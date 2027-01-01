@@ -648,6 +648,8 @@ export interface Campaign {
   spiritLayerStyle: string;
   chatCooldownEnabled: boolean;
   chatCooldownSeconds: number;
+  /** Members who are not the DM read chat and rolls from before they joined. */
+  showOlderMessages?: boolean;
   /** Players may draw on the map and point the laser; the GM always may. */
   playersMayDraw: boolean;
   /** Hours without play after which an open session ends by itself; 0: never. */
@@ -1635,6 +1637,7 @@ export interface UpdateCampaignRequest {
   spiritLayerStyle?: string;
   chatCooldownEnabled?: boolean;
   chatCooldownSeconds?: number;
+  showOlderMessages?: boolean;
   playersMayDraw?: boolean;
   endSessionAfterHours?: number;
   /** A token placed from a creature takes the stat block's size. */

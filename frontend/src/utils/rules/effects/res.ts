@@ -168,19 +168,20 @@ export function defenseLines(parts: ReadonlyArray<Pick<PartDefense, 'type' | 'le
   return parts.filter((p) => p.level && p.type).map((p) => `${MARK[p.level!]}: ${p.type} ${FACTOR[p.level!]} (${p.from} → ${p.amount})`);
 }
 
-/** The SRD 5.1 magic weapons whose name has no bonus, as a sheet's row may have them ("Flame Tongue Longsword", "Vicious Rapier"). */
+const SWORD = '(?:great|long|short)?sword|rapier|scimitar';
+/** The SRD 5.1 magic weapons whose name has no bonus, by the item's whole name; the common words among them (Berserker, Defender, Vorpal) with a weapon of the item's kind, as a sheet may have it ("Vorpal Greatsword"). */
 const SRD_MAGIC_WEAPON = new RegExp(`\\b(?:${[
-  'berserker', 'dagger of venom', 'dancing sword', 'defender', 'dragon slayer', 'dwarven thrower', 'flame tongue', 'frost brand', 'giant slayer',
+  'berserker (?:battle|great|hand)?axe', `^defender(?=$|,? \\(?(?:${SWORD}))`, 'dagger of venom', 'dancing sword', 'dragon slayer', 'dwarven thrower', 'flame tongue', 'frost brand', 'giant slayer',
   'hammer of thunderbolts', 'holy avenger', 'javelin of lightning', 'luck blade', 'mace of (?:disruption|smiting|terror)', 'nine lives stealer', 'oathbow',
   'scimitar of speed', 'staff of (?:power|striking|the magi|the woodlands|thunder and lightning|withering)', 'sun blade',
-  'sword of (?:life stealing|sharpness|wounding)', 'trident of fish command', 'vicious', 'vorpal',
+  'sword of (?:life stealing|sharpness|wounding)', 'trident of fish command', 'vicious weapon', `vorpal (?:${SWORD})`,
 ].join('|')})\\b`);
 
 /** What a weapon attack is made with, from the row's name and properties ("Silvered Longsword", "+1 Mace", "magical"); `magic` is its magic bonus where known. */
 // shortcut: a magic weapon of another book with no +N bonus and no "magic" in its name or properties reads as nonmagical; read the library item's rarity once attacks carry it.
 export function weaponHitTraits(name: string, properties: readonly string[] = [], magic = 0): HitTraits {
   const text = [name, ...properties].join(' ').toLowerCase();
-  return { magical: magic !== 0 || /\bmagic(al)?\b/.test(text) || SRD_MAGIC_WEAPON.test(text), silvered: /\bsilver(ed)?\b/.test(text), adamantine: /\badamantine\b/.test(text) };
+  return { magical: magic !== 0 || /\bmagic(al)?\b/.test(text) || SRD_MAGIC_WEAPON.test(name.trim().toLowerCase()), silvered: /\bsilver(ed)?\b/.test(text), adamantine: /\badamantine\b/.test(text) };
 }
 
 /**

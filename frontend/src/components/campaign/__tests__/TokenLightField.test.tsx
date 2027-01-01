@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import TokenLightField, { lightAtScale } from '../TokenLightField';
+import { lightAtScale } from '@/utils/rules/gearRules';
+import TokenLightField from '../TokenLightField';
 
 const torch = { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
 

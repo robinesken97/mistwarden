@@ -70,7 +70,7 @@ import { hitPointsSent, membershipForReader, readableSheetIds, sheetReadRule } f
 import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
 import { classesOf } from '../utils/sheetClasses';
-import { historyFrom, messagesVisibleTo, rolledSince, rollsVisibleTo } from '../utils/logVisibility';
+import { historyFrom, messagesSince, messagesVisibleTo, rollsSince, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { extractAssetId, normalizeAssetUrl } from '../utils/asset-urls';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
@@ -2316,7 +2316,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
           // for. A whisper whose recipient's account was deleted has no
           // recipient left, and stays its sender's alone.
           messagesVisibleTo(userId, isGm),
-          ...(from ? [{ createdAt: { gte: from } }] : []),
+          messagesSince(userId, from),
           ...(cursor ? [createdBefore(cursor)] : []),
         ],
       },
@@ -2478,8 +2478,8 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
     const where = {
       campaignId,
       // Rolls from before the GM last cleared the history stay in the table for
-      // audit, but are not served; nor are those from before this member joined.
-      ...rolledSince(campaign.rollHistoryClearedAt, historyFrom(req.campaignMembership, campaign.showOlderMessages)),
+      // audit, but are not served; nor are others' from before this member joined.
+      ...rollsSince(userId, campaign.rollHistoryClearedAt, historyFrom(req.campaignMembership, campaign.showOlderMessages)),
       // A GM sees everything. Everyone else sees public rolls plus their own
       // secret ones — never someone else's.
       ...rollsVisibleTo(userId, isGM),
@@ -3310,6 +3310,7 @@ router.put('/:campaignId/resume', campaignGM, async (req: AuthenticatedRequest, 
  * Query params:
  *   includeAudio (boolean, default false)
  *   includeTokens (boolean, default true)
+ *   includeNotes (boolean, default true): the caller's own notes
  * Requires: Campaign GM role. Per user: CAMPAIGN_ARCHIVE_RATE_LIMIT an hour
  * (20 by default), and one archive operation at a time.
  */
@@ -3318,15 +3319,16 @@ router.get('/:campaignId/export', campaignGM, downloadOnly, oneCampaignArchiveAt
     const { campaignId } = req.params;
     const includeAudio = req.query.includeAudio === 'true';
     const includeTokens = req.query.includeTokens !== 'false'; // default true
+    const includeNotes = req.query.includeNotes !== 'false'; // default true
 
-    logger.info('Campaign export started', { campaignId, includeAudio, includeTokens, userId: req.session.userId });
+    logger.info('Campaign export started', { campaignId, includeAudio, includeTokens, includeNotes, userId: req.session.userId });
 
     let prepared: PreparedExport;
     try {
       prepared = await prepareCampaignExport(
         campaignId,
         { userId: req.session.userId!, isAdmin: req.session.platformRole === 'ADMIN' },
-        { includeAudio, includeTokens }
+        { includeAudio, includeTokens, includeNotes }
       );
     } catch (error: unknown) {
       if (error instanceof ExportTooLargeError) {

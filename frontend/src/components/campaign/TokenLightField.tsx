@@ -44,10 +44,6 @@ export function fitted(light: CarriedLight): CarriedLight {
   return { ...light, brightRadius: bright, dimRadius: dim };
 }
 
-/** The same light on a map of another scale: as many feet as before. */
-export const lightAtScale = (light: CarriedLight, from: number, to: number): CarriedLight =>
-  fitted({ ...light, brightRadius: (light.brightRadius * from) / to, dimRadius: (light.dimRadius * from) / to });
-
 function RadiusField({ icon, label, name, value, onCommit }: { icon: ReactNode; label: string; name: string; value: number; onCommit: (n: number) => void }) {
   const id = useId();
   const [draft, setDraft] = useState(String(value));

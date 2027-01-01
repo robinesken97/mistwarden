@@ -25,4 +25,10 @@ it('places a torch of 20 and 40 feet on a map of any scale, and a light set on o
   act(() => result.current.setLightPlacementDefaults({ brightRadius: 3, dimRadius: 6, color: '#ffffff' }));
   rerender({ feetPerSquare: 5 });
   expect(place()).toEqual([6, 12]);
+  // Another colour on a scale that cuts its radii leaves its reach.
+  rerender({ feetPerSquare: 200 });
+  expect(place()).toEqual([0.15, 0.5]);
+  act(() => result.current.setLightPlacementDefaults({ ...result.current.lightPlacementDefaults, color: '#ff0000' }));
+  rerender({ feetPerSquare: 5 });
+  expect(place()).toEqual([6, 12]);
 });

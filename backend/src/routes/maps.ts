@@ -27,6 +27,7 @@ import { creatureHurt } from '../services/creatureConcentration';
 import { withSaveOwed } from '../utils/creatureState';
 import { droppedToZero } from '../services/featureKill';
 import { intoFormSight, rescaleSenses } from '../utils/tokenSenses';
+import { lightAtScale } from '../utils/rules/gearRules';
 import { creatureFormBroken, withFormSight } from '../services/transform';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
@@ -329,9 +330,9 @@ function scaledLights(stored: unknown, kx: number, ky: number): LightSource[] {
   return lights.map((l) => ({ ...l, x: Math.round(l.x * kx), y: Math.round(l.y * ky) }));
 }
 
-/** The same after a change of the feet per square: each reaches as many feet as before, as the light a token carries does (rescaleSenses). */
+/** The same after a change of the feet per square: each reaches as many feet as before, as the light a token carries does. */
 const lightsInFeet = (lights: LightSource[], from: number, to: number): LightSource[] =>
-  (from === to ? lights : lights.map((l) => ({ ...l, ...(rescaleSenses({ light: l }, from, to).light as LightSource) })));
+  (from === to ? lights : lights.map((l) => lightAtScale(l, from, to)));
 
 async function resendIfCurrent(campaignId: string, map: Parameters<typeof broadcastMapData>[2]): Promise<void> {
   try {

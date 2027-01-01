@@ -57,7 +57,12 @@ export function useLightTool({
     color: next.color,
   };
   const setLightPlacementDefaults = (to: LightPlacementDefaults) =>
-    setNext({ brightFt: to.brightRadius * feetPerSquare, dimFt: to.dimRadius * feetPerSquare, color: to.color });
+    setNext((was) => ({
+      // A radius left alone keeps its feet, also where this scale cuts them.
+      brightFt: to.brightRadius === lightPlacementDefaults.brightRadius ? was.brightFt : to.brightRadius * feetPerSquare,
+      dimFt: to.dimRadius === lightPlacementDefaults.dimRadius ? was.dimFt : to.dimRadius * feetPerSquare,
+      color: to.color,
+    }));
   // Drag-to-move state for lights in select mode: the light, and where it
   // stood when it was picked up, to put it back if the drag is cancelled.
   const draggingLightRef = useRef<{ id: string; startX: number; startY: number } | null>(null);

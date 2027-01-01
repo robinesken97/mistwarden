@@ -16,7 +16,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import type { CombatEventSent } from '../utils/rules/effects/combatEvent';
-import { historyFrom, messagesVisibleTo, rolledSince, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
+import { eventsSince, historyFrom, messagesSince, messagesVisibleTo, rollsSince, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import { encodeMessageCursor } from '../utils/messageCursor';
 import { gmLineFor } from '../websocket/utils';
 import { freeCastRolls, pastCombatEvents } from './combatEvents';
@@ -112,17 +112,17 @@ export async function campaignLogPage(campaignId: string, reader: LogMember, lim
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true, showOlderMessages: true } });
   const cleared = campaign?.rollHistoryClearedAt;
   const from = historyFrom(reader, campaign?.showOlderMessages === true);
-  const rollWhere = { campaignId, ...rolledSince(cleared, from), ...rollsVisibleTo(userId, isGm) };
+  const rollWhere = { campaignId, AND: [rollsSince(userId, cleared, from), rollsVisibleTo(userId, isGm)] };
   // One more than the page of each kind: whichever is left over says that there is more.
   const take = limit + 1;
   const order = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
   const [rolls, messages, untold] = await Promise.all([
     prisma.diceRoll.findMany({
-      where: { ...rollWhere, combatEventId: null, AND: cursor ? [rolledBefore(cursor)] : [] },
+      where: { AND: [rollWhere, { combatEventId: null }, ...(cursor ? [rolledBefore(cursor)] : [])] },
       include: ROLL_INCLUDE, orderBy: [{ rolledAt: 'desc' }, { id: 'desc' }], take,
     }),
     prisma.message.findMany({
-      where: { campaignId, type: { not: 'DICE_ROLL' }, AND: [messagesVisibleTo(userId, isGm), ...(from ? [{ createdAt: { gte: from } }] : []), ...(cursor ? [createdBefore(cursor)] : [])] },
+      where: { campaignId, type: { not: 'DICE_ROLL' }, AND: [messagesVisibleTo(userId, isGm), messagesSince(userId, from), ...(cursor ? [createdBefore(cursor)] : [])] },
       include: MESSAGE_INCLUDE, orderBy: order, take,
     }),
     isGm ? [] : freeCastRolls(campaignId, userId, take, cursor, cleared),
@@ -145,7 +145,7 @@ export async function campaignLogPage(campaignId: string, reader: LogMember, lim
         AND: [
           // One made before the history was cleared and changed after it stays, as on a reload (openCombatEvents).
           ...(cleared ? [{ OR: [{ createdAt: { gt: cleared } }, { updatedAt: { gt: cleared } }] }] : []),
-          ...(from ? [{ createdAt: { gte: from } }] : []),
+          eventsSince(userId, from),
           ...(read ? [createdBefore(read)] : []),
         ],
       },

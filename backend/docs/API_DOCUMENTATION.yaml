@@ -2813,7 +2813,8 @@ paths:
                   description: >-
                     Show older messages to new players. Off, a member who is
                     not the GM reads chat, rolls and combat events from when
-                    they joined on.
+                    they joined on, and of the older ones what they wrote,
+                    rolled or were whispered.
                 endSessionAfterHours:
                   type: integer
                   enum: [0, 12, 24, 48]
@@ -18205,6 +18206,12 @@ paths:
           schema:
             type: boolean
             default: true
+        - name: includeNotes
+          in: query
+          description: The caller's own notes are left out only for exactly `false`.
+          schema:
+            type: boolean
+            default: true
       responses:
         '200':
           description: >-
@@ -23536,6 +23543,14 @@ components:
           minimum: 0.5
           maximum: 100
           description: Dim-light radius in grid squares; at least brightRadius
+        reach:
+          type: object
+          description: The whole reach in feet, where a change of the map's scale cut the radii; it counts while the radii are still those in `bright` and `dim`.
+          properties:
+            brightFt: { type: number }
+            dimFt: { type: number }
+            bright: { type: number }
+            dim: { type: number }
         color:
           type: string
           pattern: '^#[0-9a-fA-F]{6}$'
@@ -24360,6 +24375,14 @@ components:
           maximum: 100
           description: Dim-light radius in grid squares (must be ≥ brightRadius)
           example: 8
+        reach:
+          type: object
+          description: The whole reach in feet, where a change of the map's scale cut the radii; it counts while the radii are still those in `bright` and `dim`.
+          properties:
+            brightFt: { type: number }
+            dimFt: { type: number }
+            bright: { type: number }
+            dim: { type: number }
         color:
           type: string
           pattern: '^#[0-9a-fA-F]{6}$'

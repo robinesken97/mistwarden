@@ -105,6 +105,17 @@ it('holds no other member\'s note, nor a picture only they may open', async () =
   expect((await filesOf(file)).filter((f) => f.path.includes(theirs))).toEqual([]);
 });
 
+it('holds none of them, nor their pictures, where the exporter leaves them out', async () => {
+  const source = await campaign('Without');
+  const letter = await picture(dm, 'Only in a note');
+  await prisma.personalNote.create({ data: { userId: dm, campaignId: source, title: 'Plot', content: `The baker /api/assets/maps/${letter}`, folder: 'Act I' } });
+  await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: dm, campaignId: source } }, data: { noteFolderOrder: ['Act I'] }, select: { id: true } });
+  const file = path.join(SCRATCH, 'without.mistwarden');
+  await (await prepareCampaignExport(source, { userId: dm, isAdmin: false }, { includeNotes: false })).writeTo(fs.createWriteStream(file));
+  expect(await textOf(file)).not.toMatch(/Plot|The baker|Act I|Only in a note/);
+  expect((await filesOf(file)).filter((f) => f.path.startsWith('notes/') || f.path.includes(letter))).toEqual([]);
+});
+
 it('splits many long notes over files an import reads, and writes none without notes', async () => {
   const source = await campaign('Long');
   await prisma.personalNote.createMany({ data: Array.from({ length: 110 }, (_, i) => ({ userId: dm, campaignId: source, title: `Log ${i}`, content: 'x'.repeat(100_000), createdAt: new Date(i) })) });

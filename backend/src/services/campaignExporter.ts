@@ -42,6 +42,8 @@ import { backFromCreature } from './creatureCombat';
 export interface ExportOptions {
   includeAudio?: boolean;
   includeTokens?: boolean;
+  /** The exporter's own notes. */
+  includeNotes?: boolean;
 }
 
 /** Who is exporting: only assets they may read go into the archive. */
@@ -155,7 +157,7 @@ export async function prepareCampaignExport(
   viewer: ExportViewer,
   options: ExportOptions = {}
 ): Promise<PreparedExport> {
-  const { includeAudio = false, includeTokens = true } = options;
+  const { includeAudio = false, includeTokens = true, includeNotes = true } = options;
 
   // 1. Fetch campaign with all related data
   const campaign = await prisma.campaign.findUnique({
@@ -436,7 +438,7 @@ export async function prepareCampaignExport(
   // note is its author's alone, and lore another member shared is theirs.
   // shortcut: every text in memory at once; write them a file at a time if a campaign's notes ever come near their limit.
   const author = { campaignId, userId: viewer.userId };
-  const notes = await prisma.personalNote.findMany({
+  const notes = !includeNotes ? [] : await prisma.personalNote.findMany({
     where: author,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: { title: true, content: true, kind: true, shared: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },

@@ -485,6 +485,19 @@ describe('a member who joined later', () => {
     }
     expect(await ofThese('bob')).toEqual(older);
   });
+
+  it('is sent the older event they rolled in, with their own rolls', async () => {
+    const pc = creature('pc', 'Aldra', { characterId: pcId });
+    const { id, rolls } = await addAttack({ actor: pc, target: creature('bob', 'Brannoc'), userId: ids.alice });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { showOlderMessages: false } });
+    await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids.alice }, data: { joinedAt: new Date() } });
+    try {
+      expect((await eventOf('alice', id))?.rolls.map((r) => r.id)).toEqual(rolls);
+      expect(await eventOf('bob', id)).toBeUndefined();
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { showOlderMessages: true } });
+    }
+  });
 });
 
 describe('what is gone since', () => {

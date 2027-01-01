@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
-- A campaign export carries the DM's own notes with their folders, which lore the players read and the pictures in the text, and an import brings them back. Whoever gets the archive can read them. Nobody else's notes are in it.
+- A campaign export carries the DM's own notes with their folders, which lore the players read and the pictures in the text, and an import brings them back. Whoever gets the archive can read them. Nobody else's notes are in it. Turning **Include my notes** off leaves them out.
 - Any injury poison coats a weapon or ammunition with **Coat a weapon**, not basic poison alone: the SRD's by their names, and an item of your library with the new effect **Poison for a weapon**, which an import also reads off the item's text. The next hit asks for the save and brings the damage and the condition, and the poison is gone from the weapon with that hit. Coated ammunition is counted, hit or missed.
 - **Compare Stealth** says who sees the hiding creature clearly, on a scene with dynamic lighting, and the DM is told as the Stealth is rolled. **Naturally Stealthy** allows hiding behind a creature one size larger, and a feature of your own books can allow hiding where it is only lightly obscured.
 - A random table's row can deal damage, heal or put an effect on creatures, beside the coins, items and further rolls it gives. The result's window asks for the **Targets** and **Apply** does it, once. With **Effects** on **Automatic** it happens at once to the creatures selected on the map.
@@ -125,7 +125,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
-- A player or spectator who joins a campaign reads its chat and dice log from when they joined on. The DM reads everything. The server has a campaign setting for showing older messages to new players, off at first, which has no switch in the app yet.
+- A player or spectator who joins a campaign reads its chat and dice log from when they joined on. **Show older messages to new players**, under **Campaign settings › Chat and players**, opens the older ones. It is off in a new campaign and on in the campaigns that exist already, so nobody there loses anything. Whoever left and comes back always reads what they wrote, rolled and were whispered, and the DM reads everything.
 - The character sheet's **Sheet** tab: out of a fight and in view only, the chevron at **Actions** opens a list with a row for every standard action and the sheet's own number (Dash, Hide, Search, Grapple, Shove), and a press on one opens what it does, as it does under **More** in a fight. The list stands open on a phone and in four columns. In three and four columns the groups run down one column and then the next, without gaps, and their order is the same at every size. With several classes each pool of Hit Dice is named by its class.
 - A species, background, feat or subclass that several of your books print stands in the lists once: the fullest book's, with the subspecies of the others under it, each with its book's name. Characters made before keep the book they were made with, in a level-up too. An opened entry in the character builder names its source at the end.
 - **Administration > Library > In several books**: for each name whose books differ, an administrator can pick another version than the fullest book's, the SRD's included, or let the players choose: the opened entry then has a **Version** list.
@@ -157,7 +157,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed
 
 - **Help** against a creature gives its advantage to the ally it names, no longer to whoever attacks first. A magic weapon of the SRD whose name has no bonus, such as Flame Tongue, counts as magical against resistances when it is a typed attack too.
-- A placed light keeps its reach in feet when the scene's feet per square change, as tokens and the lights they carry do. The light presets follow the scene's scale, and an open light or trigger shows its new size at once.
+- A placed light keeps its reach in feet when the scene's feet per square change, as tokens and the lights they carry do. The light presets follow the scene's scale, and an open light or trigger shows its new size at once. Back on the old scale a light is the same as before, also a very small or large one.
 - Two pages that change the sheltered areas of one scene at once no longer undo each other.
 - Deleting an account at the moment it accepts an invitation or joins by a link no longer ends in a server error: whichever came first counts.
 - A player can no longer read the name of a token picture or a sound from the DM's own library by asking the server for it directly.

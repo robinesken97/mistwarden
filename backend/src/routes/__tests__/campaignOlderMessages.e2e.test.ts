@@ -77,6 +77,37 @@ it('keeps what was rolled before the history was cleared out, for whoever joined
   await prisma.campaign.update({ where: { id: campaignId }, data: { rollHistoryClearedAt: null } });
 });
 
+it('gives whoever left and came back what they wrote, rolled and were whispered before, and no other', async () => {
+  const say = (content: string, data: object) => prisma.message.create({ data: { campaignId, content, type: 'PLAYER', createdAt: hour(4), ...data } });
+  const made = await Promise.all([
+    say('said before: mine', { userId: ids.late }),
+    say('said before: whispered to me', { userId: ids.dm, type: 'WHISPER', recipientId: ids.late }),
+    say('said before: whispered by me', { userId: ids.late, type: 'WHISPER', recipientId: ids.early }),
+    say('said before: whispered to another', { userId: ids.dm, type: 'WHISPER', recipientId: ids.early }),
+  ]);
+  const roll = await prisma.diceRoll.create({ data: { campaignId, userId: ids.late, expression: '1d20', result: 9, breakdown: {}, secret: false, purpose: 'my old roll', rolledAt: hour(4) } });
+  try {
+    for (const path of ['messages', 'log']) {
+      const text = JSON.stringify((await agents.late.get(`/api/campaigns/${campaignId}/${path}`).expect(200)).body);
+      for (const mine of ['before: mine', 'whispered to me', 'whispered by me']) expect(text).toContain(mine);
+      expect(text).not.toContain('whispered to another');
+      expect(text).not.toMatch(/"said before"|rolled before/);
+    }
+    for (const path of ['dice-rolls', 'log']) expect(JSON.stringify((await agents.late.get(`/api/campaigns/${campaignId}/${path}`)).body)).toContain('my old roll');
+    const summary = await visibleLog(campaignId, ids.late, false, hour(0), hour(23));
+    expect(summary).toContain('before: mine');
+    expect(summary).toContain('my old roll');
+    expect(summary).not.toContain('rolled before');
+    // A history the DM cleared stays cleared.
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rollHistoryClearedAt: hour(12) } });
+    expect(JSON.stringify((await agents.late.get(`/api/campaigns/${campaignId}/dice-rolls`)).body)).not.toContain('my old roll');
+  } finally {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rollHistoryClearedAt: null } });
+    await prisma.message.deleteMany({ where: { id: { in: made.map((m) => m.id) } } });
+    await prisma.diceRoll.delete({ where: { id: roll.id } });
+  }
+});
+
 it('is switched by the DM alone, and opens the older ones to everybody', async () => {
   const put = (who: Who, showOlderMessages: unknown) => agents[who].put(`/api/campaigns/${campaignId}`).send({ showOlderMessages });
   expect((await put('late', true)).status).toBe(403);
