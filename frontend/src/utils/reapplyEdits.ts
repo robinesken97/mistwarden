@@ -19,6 +19,9 @@
  * Pure, and never changes what it is given.
  */
 
+import { abilityModifier } from '@/utils/rules/fifthEdition';
+import { bonusSum, type ScoreAbility, type ScorePartsEntry, type ScorePartsField } from '@/utils/rules/scoreParts';
+
 export type EditPath = (string | number)[];
 
 /** A change of the user's, carried onto the newest version. */
@@ -40,6 +43,8 @@ export interface Reapplied<T> {
   merged: T;
   applied: ReappliedEdit[];
   conflicts: EditConflict[];
+  /** The newest version as it was fetched. */
+  latest?: T;
 }
 
 type Plain = Record<string, unknown>;
@@ -117,11 +122,28 @@ function merge(
   return latest;
 }
 
+/** The user's base on a 5E score whose parts both versions have: the one they typed, or the newest where they left it. */
+const baseWith = (ability: string, entry: ScorePartsEntry, conflicts: readonly EditConflict[]): number =>
+  (conflicts.find(({ path }) => path.join('.') === `scoreParts.${ability}.base`)?.mine as number | undefined) ?? entry.base;
+const totalOf = (base: number, entry: ScorePartsEntry) => Math.min(30, Math.max(1, base + bonusSum(entry.bonuses)));
+
+/** The conflicts with `mine` of such a score as it would be stored (withScoresOfParts), and its modifier left to follow it. */
+function scoreConflicts(merged: unknown, conflicts: EditConflict[]): EditConflict[] {
+  const parts = isPlain(merged) && isPlain(merged.scoreParts) ? (merged.scoreParts as ScorePartsField) : {};
+  return conflicts.flatMap((conflict) => {
+    const [head, ability, field] = conflict.path;
+    const entry = head === 'stats' ? parts[ability as ScoreAbility] : undefined;
+    if (!entry) return [conflict];
+    if (field === 'score') return [{ ...conflict, mine: totalOf(baseWith(String(ability), entry, conflicts), entry) }];
+    return conflicts.some(({ path }) => path.join('.') === `stats.${ability}.score`) ? [] : [conflict];
+  });
+}
+
 export function reapplyEdits<T>(opened: T, edited: T, latest: T): Reapplied<T> {
   const applied: ReappliedEdit[] = [];
   const conflicts: EditConflict[] = [];
   const merged = merge([], opened, edited, latest, applied, conflicts) as T;
-  return { merged, applied, conflicts };
+  return { merged, applied, conflicts: scoreConflicts(merged, conflicts), latest };
 }
 
 /** `value` with `replacement` at `path`, copying each level on the way down. */
@@ -145,6 +167,40 @@ function setAt(value: unknown, path: EditPath, replacement: unknown): unknown {
  * `keepMine[i]` true keeps the user's value for `conflicts[i]`.
  */
 export function withChoices<T>(result: Reapplied<T>, keepMine: boolean[]): T {
+  return withScoresOfParts(result, keepMine, chosen(result, keepMine));
+}
+
+/**
+ * A 5E ability score changed in both places is its parts put together again (utils/rules/scoreParts.ts): with `mine` the base as
+ * typed under the newest version's bonuses, or the bonuses corrected over its base; without, the newest version's whole. So the
+ * total never counts the other side's correction as base.
+ */
+function withScoresOfParts<T>(result: Reapplied<T>, keepMine: boolean[], sheet: T): T {
+  const parts = isPlain(sheet) ? sheet.scoreParts : undefined;
+  if (!isPlain(parts)) return sheet;
+  let out: unknown = sheet;
+  for (const ability of Object.keys(parts)) {
+    const at = result.conflicts.findIndex(({ path }) => path.join('.') === `stats.${ability}.score`);
+    const score = at < 0 ? undefined : result.conflicts[at];
+    const entry = parts[ability] as ScorePartsEntry;
+    if (!Array.isArray(entry?.bonuses)) continue;
+    let total: number;
+    if (score && !keepMine[at]) {
+      total = score.theirs as number;
+      const latest = (result.latest as { scoreParts?: ScorePartsField } | undefined)?.scoreParts?.[ability as ScoreAbility];
+      if (latest) out = setAt(out, ['scoreParts', ability], latest);
+    } else {
+      total = totalOf(score ? baseWith(ability, entry, result.conflicts) : entry.base, entry);
+      // Only where both sides touched it: a score one side alone changed stands as that side left it.
+      if (!score && !result.applied.some(({ path }) => path[0] === 'scoreParts' && path[1] === ability)) continue;
+      out = setAt(out, ['scoreParts', ability, 'base'], total - bonusSum(entry.bonuses));
+    }
+    out = setAt(out, ['stats', ability], { score: total, modifier: abilityModifier(total) });
+  }
+  return out as T;
+}
+
+function chosen<T>(result: Reapplied<T>, keepMine: boolean[]): T {
   let sheet: unknown = result.merged;
   result.conflicts.forEach((conflict, i) => {
     if (keepMine[i]) sheet = setAt(sheet, conflict.path, conflict.mine);

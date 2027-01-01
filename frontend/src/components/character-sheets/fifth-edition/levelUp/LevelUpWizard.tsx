@@ -220,8 +220,8 @@ const slotsLabel = (level: number) => `${ORDINAL[level - 1]} level slots`;
 export interface LevelUpWizardProps {
   character: Character;
   onClose: () => void;
-  /** The character as saved with the new level. */
-  onApplied: (character: Character) => void;
+  /** The character as saved with the new level. `bonusesKept`: the abilities whose increase the server did not take. */
+  onApplied: (character: Character, bonusesKept?: string[]) => void;
   /** The campaign's edition, for the slot rules; 2014 where absent. */
   edition?: string;
   /** What each score is made of (ScoreParts): the improvement then shows it before and after. The sheet's own where left out. */
@@ -457,8 +457,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
         return;
       }
       const picks = prepared?.choiceChanges ?? [];
-      const { character: saved } = await api.updateCharacter(character.id, { data, ...(picks.length && { choiceChanges: picks }), updatedAt: fresh.updatedAt });
-      onApplied(saved);
+      const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data, ...(picks.length && { choiceChanges: picks }), updatedAt: fresh.updatedAt });
+      onApplied(saved, scoreBonusesKept);
     } catch (err) {
       setProblem(
         apiErrorStatus(err) === 409 ? 'The character was changed while you applied. Your choices are kept: apply again.'

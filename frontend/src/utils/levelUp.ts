@@ -40,7 +40,7 @@ import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
 import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
 import { sheetIsDead } from '@/utils/rules/hitPoints';
-import { withScoreBonus, type ScoreBonus } from '@/utils/rules/scoreParts';
+import { bonusSum, withScoreBonus, withoutLevelBonuses, type ScoreBonus } from '@/utils/rules/scoreParts';
 import { ROW_PATH, equal, isObject, rowKey, sheetChanges } from '@/utils/rules/sheetChanges';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
@@ -1045,11 +1045,42 @@ export function levelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoice
   return { sheet: applyLevelUp(sheet, entry), entry };
 }
 
+/** A stored total that follows from a score (rules/storedTotals.ts). */
+const TOTAL_PATH = /^((savingThrows|skills)\.\w+\.bonus|passivePerception|initiative|spellcasting\.(spellSaveDC|spellAttackBonus))$/;
+
+/**
+ * The sheet less the increases its last level gave (`entry`), each score lower by what was taken off it, whatever changed the
+ * score since: a typed base, a Tome, a DM's correction. `scores`: the ones done. A sheet without the increase is left to the
+ * recorded changes.
+ */
+function withoutIncreases(sheet: FifthEditionCharacterData, entry: LevelUpEntry): { sheet: FifthEditionCharacterData; scores: Ability[] } {
+  const scores: Ability[] = [];
+  const parts = { ...sheet.scoreParts };
+  const stats = { ...sheet.stats };
+  for (const ability of Object.keys(parts) as Ability[]) {
+    const gave = entry.changes.filter((c) => c.path === `scoreParts.${ability}.bonuses`).flatMap((c) => (c.added ?? []) as ScoreBonus[]);
+    const held = parts[ability]!.bonuses;
+    const bonuses = withoutLevelBonuses(held, gave, entry.level);
+    if (bonuses.length === held.length) continue;
+    const score = Math.max(1, stats[ability].score - bonusSum(held) + bonusSum(bonuses));
+    scores.push(ability);
+    stats[ability] = { score, modifier: abilityModifier(score) };
+    // Parts the level began go with it, unless something was added since.
+    const began = entry.changes.some((c) => c.path === `scoreParts.${ability}`);
+    if (began && bonuses.length === 0) delete parts[ability];
+    else parts[ability] = { base: score - bonusSum(bonuses), bonuses };
+  }
+  if (scores.length === 0) return { sheet, scores };
+  const { scoreParts: _was, ...rest } = sheet;
+  return { sheet: { ...rest, stats, ...(Object.keys(parts).length > 0 && { scoreParts: parts }) }, scores };
+}
+
 /**
  * The sheet with the last level-up taken back where its fields still hold
  * what it wrote: a field changed by hand since keeps the hand's value, and an
  * appended entry is removed only while it is still there as written. Null
- * when there is none to undo. `kept` lists the paths left as they are.
+ * when there is none to undo. `kept` lists the paths left as they are. An ability score is lower by the increase the level gave
+ * it, also where it changed since (withoutIncreases).
  */
 export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: readonly MappingRow[] = []): { sheet: FifthEditionCharacterData; kept: string[] } | null {
   const entries = sheet.levelUps ?? [];
@@ -1058,8 +1089,12 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: read
   let out: FifthEditionCharacterData = { ...sheet, levelUps: entries.slice(0, -1) };
   if (out.levelUps!.length === 0) delete out.levelUps;
   const kept: string[] = [];
+  const increases = withoutIncreases(out, entry);
+  out = increases.sheet;
+  const done = (path: string) => (increases.scores.length > 0 && path === 'scoreParts') || increases.scores.some((a) => path.startsWith(`scoreParts.${a}`) || path.startsWith(`stats.${a}.`));
   // Last change first, so a list's entries go before anything after them is put back.
   for (const change of [...entry.changes].reverse()) {
+    if (done(change.path)) continue;
     const current = getPath(out, change.path);
     const row = ROW_PATH.exec(change.path);
     if (row && !change.added && !change.removed) {
@@ -1087,6 +1122,15 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: read
       else kept.push(change.path);
     } else {
       kept.push(change.path);
+    }
+  }
+  // A total that moved since with such a score follows the score, as the score itself does.
+  const moved = increases.scores.some((a) => entry.changes.some((c) => c.path === `stats.${a}.score` && !equal(c.after, sheet.stats[a].score)));
+  if (moved) {
+    const totals = withStoredTotals(sheet, out);
+    for (const path of kept.filter((p) => TOTAL_PATH.test(p))) {
+      out = setPath(out, path, getPath(totals, path)) ?? out;
+      kept.splice(kept.indexOf(path), 1);
     }
   }
   // An option picked since at the level now gone (a land) brought that level's spells too.

@@ -7,7 +7,7 @@ import type { FeatRow, SpeciesRow } from '@/types/characterOptions';
 import { buildCharacter, emptyBuilderState, finalScores, speciesNumbers, type BuilderState } from '@/utils/characterBuilder';
 import { exportCharacterToJSON, validateImportedCharacter } from '@/utils/character-export';
 import { ASI_FEATURE, applyLevelUp, levelUp, prepareLevelUp, undoLastLevelUp, type LevelUpChoices, type LibraryClass } from '@/utils/levelUp';
-import { bonusSum } from '@/utils/rules/scoreParts';
+import { bonusSum, type ScoreBonus } from '@/utils/rules/scoreParts';
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
 const WIZARD: LibraryClass = {
@@ -61,12 +61,26 @@ describe('a level-up', () => {
     expect(levelUp(at(1, { scoreParts: PARTS }), choices()).sheet.scoreParts).toBe(PARTS);
   });
 
-  it('undone after the base was changed by hand, its bonus is gone and the total stays the hand\'s', () => {
-    const { sheet } = levelUp(at(3, { scoreParts: PARTS }), choices({ asi: { intelligence: 2 } }));
-    const edited = stored({ ...sheet, stats: { ...sheet.stats, intelligence: score(20) }, scoreParts: { intelligence: { ...sheet.scoreParts!.intelligence!, base: 16 } } });
-    const undone = undoLastLevelUp(edited)!;
-    expect(undone.sheet.stats.intelligence.score).toBe(20);
-    expect(undone.sheet.scoreParts?.intelligence?.bonuses).toEqual([ELF]);
+  const TOME = { kind: 'item' as const, source: 'Tome of Clear Thought', amount: 2 };
+  it.each<[string, FifthEditionCharacterData['scoreParts'], (b: ScoreBonus) => { base: number; bonuses: ScoreBonus[] }, { base: number; bonuses: ScoreBonus[] }]>([
+    ['a changed base', PARTS, (up) => ({ base: 16, bonuses: [ELF, up] }), { base: 16, bonuses: [ELF] }],
+    ['a Tome', PARTS, (up) => ({ base: 15, bonuses: [ELF, up, TOME] }), { base: 15, bonuses: [ELF, TOME] }],
+    ['a Tome, on a sheet without parts before', undefined, (up) => ({ base: 17, bonuses: [up, TOME] }), { base: 17, bonuses: [TOME] }],
+    ['a DM\'s correction', PARTS, (up) => ({ base: 15, bonuses: [ELF, { ...up, amount: 1, standard: 2 }] }), { base: 15, bonuses: [ELF] }],
+    ['the increase taken away by the DM', PARTS, (up) => ({ base: 15, bonuses: [ELF, { ...up, standard: 2, removed: true }] }), { base: 15, bonuses: [ELF] }],
+  ])('undone after %s, the score is lower by the increase, and the level retaken lists it once', (_what, scoreParts, between, left) => {
+    const saves = (n: number) => ({ intelligence: { proficient: false, bonus: score(n).modifier } }) as unknown as FifthEditionCharacterData['savingThrows'];
+    const { sheet } = levelUp(at(3, { scoreParts, savingThrows: saves(17) }), choices({ asi: { intelligence: 2 } }));
+    const now = between(IMPROVED as ScoreBonus);
+    const total = now.base + bonusSum(now.bonuses);
+    const undone = undoLastLevelUp(stored({ ...sheet, savingThrows: saves(total), stats: { ...sheet.stats, intelligence: score(total) }, scoreParts: { intelligence: now } }))!;
+    const expected = left.base + bonusSum(left.bonuses);
+    expect(undone.sheet.stats.intelligence).toEqual(score(expected));
+    expect(undone.sheet.scoreParts?.intelligence).toEqual(left);
+    expect(undone.sheet.savingThrows).toEqual(saves(expected));
+    expect(undone.kept).toEqual([]);
+    const again = levelUp(undone.sheet, choices({ asi: { intelligence: 1, wisdom: 1 } })).sheet;
+    expect(again.scoreParts?.intelligence?.bonuses.filter((b) => b.kind === 'improvement')).toEqual([{ ...IMPROVED, amount: 1 }]);
   });
 
   it('prepared and applied later is the same, and one prepared before the field is applied as it is', () => {

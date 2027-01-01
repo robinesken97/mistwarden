@@ -8,9 +8,11 @@
 import { isDeepStrictEqual } from 'util';
 import { SCORE_MAX } from './rules/itemUse';
 import { FIFTH_EDITION_ABILITY_NAMES, abilityModifier, type FifthEditionAbilityName } from './rules/fifthEdition';
-import { bonusSum, type ScoreBonus, type ScorePartsField } from './rules/scoreParts';
+import { bonusSum, withoutLevelBonuses, type ScoreBonus, type ScorePartsField } from './rules/scoreParts';
 import { withStoredTotals } from './rules/storedTotals';
 import { addedLevelUps, sheetLevel } from './levelUpRules';
+import { scoreBonusSchema } from '../validators/game-systems/fifthEdition.schema';
+import { SCORE_BONUSES_MAX } from '../validators/game-systems/sheetLimits';
 
 type Rec = Record<string, unknown>;
 const rec = (value: unknown): Rec => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Rec) : {});
@@ -19,12 +21,19 @@ const partsOf = (sheet: unknown) => rec(sheet).scoreParts as ScorePartsField | u
 const scoreOf = (sheet: unknown, ability: string) => rec(rec(rec(sheet).stats)[ability]).score;
 const levelOf = (entry: unknown) => Number(rec(entry).level);
 
-/** The bonuses a level-up entry records on a score. */
-const recorded = (entry: unknown, ability: string): ScoreBonus[] =>
-  list(rec(entry).changes).map(rec).filter((c) => c.path === `scoreParts.${ability}.bonuses`).flatMap((c) => list(c.added)) as ScoreBonus[];
+/** The level as the sheet says it. Typed lower than its classes together, it is what the next level-up counts from. */
+const typedLevel = (sheet: unknown) => Number(rec(sheet).level);
 
-/** The most one level gives by each way: an improvement and a feat to all scores together, a class feature to each. */
-const MOST = { improvement: 2, feat: 2, feature: 4 } as const;
+/** The bonuses a level-up entry records on a score. An entry's changes are free in form: what is no bonus is left out. */
+const recorded = (entry: unknown, ability: string): ScoreBonus[] =>
+  list(rec(entry).changes).map(rec).filter((c) => c.path === `scoreParts.${ability}.bonuses`).flatMap((c) => list(c.added))
+    .flatMap((bonus) => { const read = scoreBonusSchema.safeParse(bonus); return read.success ? [read.data as ScoreBonus] : []; });
+
+/**
+ * The most one level gives by each way: an improvement and a feat to all scores together, a feature to each. A feature of a DM's
+ * own book may raise by any amount; the level-up stops it at 24 (frontend utils/levelUp.ts), from 1 at the lowest.
+ */
+const MOST = { improvement: 2, feat: 2, feature: 23 } as const;
 
 /** Whether the bonuses an entry records are ones a level can give. */
 function givenByLevel(entry: unknown): boolean {
@@ -42,7 +51,7 @@ function givenByLevel(entry: unknown): boolean {
 
 /** The entries whose increases come with this save: one for each level it gains. */
 function gainedEntries(stored: unknown, sent: unknown): unknown[] {
-  const [from, to] = [sheetLevel(stored), sheetLevel(sent)];
+  const [from, to] = [typedLevel(stored), typedLevel(sent)];
   const seen = new Set<number>();
   return addedLevelUps(rec(stored), rec(sent)).filter((entry) => {
     const level = levelOf(entry);
@@ -52,20 +61,10 @@ function gainedEntries(stored: unknown, sent: unknown): unknown[] {
   });
 }
 
-/** The entries of the levels this save takes back. */
+/** The entries of the levels this save takes back: ones the stored sheet's classes reached. */
 function undoneEntries(stored: unknown, sent: unknown): unknown[] {
   const kept = list(rec(sent).levelUps).map((e) => `${String(rec(e).at)} ${levelOf(e)}`);
-  return list(rec(stored).levelUps).filter((e) => levelOf(e) > sheetLevel(sent) && !kept.includes(`${String(rec(e).at)} ${levelOf(e)}`));
-}
-
-/** The bonuses less those of `gone`, each once. */
-function without(bonuses: readonly ScoreBonus[], gone: readonly ScoreBonus[]): ScoreBonus[] {
-  const left = [...bonuses];
-  for (const bonus of gone) {
-    const at = left.findIndex((b) => isDeepStrictEqual(b, bonus));
-    if (at >= 0) left.splice(at, 1);
-  }
-  return left;
+  return list(rec(stored).levelUps).filter((e) => levelOf(e) > typedLevel(sent) && levelOf(e) <= sheetLevel(stored) && !kept.includes(`${String(rec(e).at)} ${levelOf(e)}`));
 }
 
 /**
@@ -90,9 +89,9 @@ export function keepScoreParts<T>(stored: unknown, sent: T, free: boolean): { sh
     let named = !!is;
     if (!free || !now) {
       const own = [
-        ...without(was?.bonuses ?? [], undone.flatMap((e) => recorded(e, ability))),
+        ...undone.reduce<ScoreBonus[]>((left, e) => withoutLevelBonuses(left, recorded(e, ability), levelOf(e)), was?.bonuses ?? []),
         ...gained.flatMap((e) => (now ? recorded(e, ability) : [])),
-      ];
+      ].slice(0, SCORE_BONUSES_MAX);
       const changed = !!now && !isDeepStrictEqual(bonuses, own);
       const adds = is ? is.base + bonusSum(bonuses) === total : false;
       if (changed && adds) score = Math.min(SCORE_MAX, Math.max(1, is!.base + bonusSum(own)));

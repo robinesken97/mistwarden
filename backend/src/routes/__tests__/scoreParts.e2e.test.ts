@@ -186,6 +186,54 @@ describe('a player\'s level-up', () => {
   });
 });
 
+describe('what a level-up entry may say', () => {
+  const entryWith = (added: unknown[], over: object = {}) => ({ at: '2027-01-01T00:00:00.000Z', className: 'Wizard', classLevel: 4, level: 4, hpGain: 5, changes: [{ path: 'scoreParts.intelligence.bonuses', added }], ...over });
+
+  it.each<[string, unknown]>([
+    ['no number', { ...IMPROVED, amount: 'two' }], ['a part of a point', { ...IMPROVED, amount: 1.5 }], ['no source', { ...IMPROVED, source: '' }], ['a kind there is none of', { ...IMPROVED, kind: 'wish' }], ['nothing', null], ['text', 'a bonus'],
+  ])('a recorded increase with %s is left out, and the stored sheet can be saved again', async (_what, bonus) => {
+    expect((await put(player, sheet({ level: 4, levelUps: [entryWith([bonus])] }))).status).toBe(200);
+    expect(int(await stored())).toEqual([17, { base: 15, bonuses: [ELF] }]);
+    expect((await put(player, await stored())).status).toBe(200);
+  });
+
+  it('keys a bonus does not have are not stored', async () => {
+    const extra = { ...IMPROVED, note: 'x'.repeat(50) };
+    expect((await put(player, withInt(19, 15, [ELF, IMPROVED], { level: 4, levelUps: [entryWith([extra])] }))).body).not.toHaveProperty('scoreBonusesKept');
+    expect(int(await stored())).toEqual([19, { base: 15, bonuses: [ELF, IMPROVED] }]);
+  });
+
+  it('a bonus the DM set never goes with a level taken back, nor one of a level never reached', async () => {
+    const blessing: ScoreBonus = { kind: 'own', source: 'Blessing', amount: 1 };
+    const later = { ...IMPROVED, source: 'Wizard 9', level: 9 };
+    const set = { stats: { ...sheet().stats, intelligence: score(20) }, scoreParts: { intelligence: { base: 15, bonuses: [ELF, blessing, later] } } };
+    await prisma.character.update({ where: { id }, data: { data: toJson(sheet({ ...set, level: 4, levelUps: [entryWith([blessing, ELF]), entryWith([later], { level: 9, classLevel: 9 })] })) } });
+    expect((await put(player, sheet({ level: 3 }))).body.scoreBonusesKept).toEqual(['intelligence']);
+    expect((await stored()).scoreParts?.intelligence.bonuses).toEqual([ELF, blessing, later]);
+  });
+
+  it('an increase the DM corrected goes with its level', async () => {
+    const corrected = { ...IMPROVED, amount: 1, standard: 2 };
+    await prisma.character.update({ where: { id }, data: { data: toJson(withInt(18, 15, [ELF, corrected], { level: 4, levelUps: [entryWith([IMPROVED])] })) } });
+    expect((await put(player, sheet())).body).not.toHaveProperty('scoreBonusesKept');
+    expect(int(await stored())).toEqual([17, { base: 15, bonuses: [ELF] }]);
+  });
+
+  it('Level typed lower by hand, with the classes as they were, and gained again brings the increase', async () => {
+    const classes = [{ name: 'Wizard', level: 4 }];
+    await prisma.character.update({ where: { id }, data: { data: toJson(sheet({ classes })) } });
+    const res = await put(player, { ...levelled(), classes: [{ name: 'Wizard', level: 5 }] });
+    expect(res.body).not.toHaveProperty('scoreBonusesKept');
+    expect(int(await stored())).toEqual([19, { base: 15, bonuses: [ELF, IMPROVED] }]);
+  });
+
+  it('a feature of a DM\'s own book that raises a score by more than 4 is taken', async () => {
+    const res = await put(player, levelled({ kind: 'feature', source: 'Wizard 4', what: 'Testing Might', amount: 6, level: 4 }));
+    expect(res.body).not.toHaveProperty('scoreBonusesKept');
+    expect((await stored()).stats.intelligence.score).toBe(23);
+  });
+});
+
 describe('a sheet that goes elsewhere', () => {
   it('keeps its parts made anew from a file, copied and as a template', async () => {
     const made = await player.post('/api/characters').send({ name: 'Elowen', gameSystem: 'FIFTH_EDITION', campaignId, data: await stored() });

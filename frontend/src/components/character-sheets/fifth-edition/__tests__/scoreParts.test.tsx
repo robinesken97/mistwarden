@@ -51,8 +51,10 @@ describe('a player in a campaign', () => {
     expect(await saved()).toMatchObject({ stats: { intelligence: { score: 16 } }, scoreParts: { intelligence: { base: 14, bonuses: [ELF] } } });
   });
 
-  it('a score without parts is all base and gets none', async () => {
+  it('a score without parts is all base, says so, and gets none', async () => {
     const { saved } = open({ campaignId: 'c1' }, { stats: sheet.stats });
+    press('What Intelligence is made of');
+    expect(screen.getByText('Made before bonuses were recorded: the base holds all of it.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Intelligence base score'), { target: { value: '12' } });
     const now = await saved();
     expect(now.stats.intelligence).toEqual({ score: 12, modifier: 1 });

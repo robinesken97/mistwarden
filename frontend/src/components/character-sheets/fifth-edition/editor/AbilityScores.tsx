@@ -80,6 +80,7 @@ export default function AbilityScores({ form, bonusesToo }: { form: EditorForm; 
       {shown && (
         <div className="mt-4">
           <ScoreParts ability={shown} base={baseOf(shown)} standardBase={baseOf(shown, opened)} parts={partRows(bonuses(shown))}
+            note={data.scoreParts?.[shown] ? undefined : 'Made before bonuses were recorded: the base holds all of it.'}
             onBase={(base) => set(shown, base)}
             onParts={bonusesToo ? (rows) => set(shown, baseOf(shown), bonusesOf(bonuses(shown), rows)) : undefined}
             onAdd={bonusesToo && !adding && bonuses(shown).length < SCORE_BONUSES_MAX ? () => setAdding({ source: '', amount: 1 }) : undefined} />

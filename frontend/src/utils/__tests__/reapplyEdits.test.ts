@@ -171,3 +171,34 @@ describe('describeValue', () => {
     expect(describeValue('x'.repeat(200))).toHaveLength(121);
   });
 });
+
+describe('a 5E ability score both sides changed', () => {
+  const sheet = (base: number, bonus: number, own = 0) => {
+    const total = base + bonus + own;
+    return { stats: { wisdom: { score: total, modifier: Math.floor((total - 10) / 2) } }, scoreParts: { wisdom: { base, bonuses: [{ kind: 'race' as const, source: 'Elf', amount: bonus }] } } };
+  };
+  const [opened, typed, corrected] = [sheet(15, 2), sheet(16, 2), sheet(15, 1)];
+
+  it('asks once, with the score as it would be stored', () => {
+    expect(reapplyEdits(opened, typed, corrected).conflicts).toEqual([{ path: ['stats', 'wisdom', 'score'], mine: 17, theirs: 16 }]);
+  });
+
+  it('mine keeps the base as typed under the DM\'s correction; the newest version is taken whole', () => {
+    const result = reapplyEdits(opened, typed, corrected);
+    expect(withChoices(result, [true])).toEqual(sheet(16, 1));
+    expect(withChoices(result, [false])).toEqual(corrected);
+  });
+
+  it('the DM\'s correction goes over the base a player typed meanwhile', () => {
+    expect(withChoices(reapplyEdits(opened, corrected, typed), [true])).toEqual(sheet(16, 1));
+  });
+
+  it('mine keeps the typed base also where both typed one', () => {
+    const result = reapplyEdits(opened, typed, sheet(12, 1));
+    expect(withChoices(result, result.conflicts.map(() => true))).toEqual(sheet(16, 1));
+  });
+
+  it('both add up where the totals happen to be the same', () => {
+    expect(withChoices(reapplyEdits(opened, typed, sheet(15, 3)), [])).toEqual(sheet(16, 3));
+  });
+});

@@ -1252,7 +1252,7 @@ class ApiClient {
     return response.data;
   }
 
-  async updateCharacter(id: string, data: UpdateCharacterRequest): Promise<{ message: string; character: Character }> {
+  async updateCharacter(id: string, data: UpdateCharacterRequest): Promise<{ message: string; character: Character; /** The abilities whose bonuses stayed as stored: the DM's to change. */ scoreBonusesKept?: string[] }> {
     const response = await this.client.put(`/api/characters/${id}`, data);
     return response.data;
   }

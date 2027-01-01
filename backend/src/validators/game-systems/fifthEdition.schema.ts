@@ -602,17 +602,18 @@ const activeEffectSchema = z.object({
 
 /** What one ability score is made of (utils/rules/scoreParts.ts). The base follows from the total, so it may lie outside what a score may be. */
 const scoreAmount = z.number().int().min(-30).max(30);
+export const scoreBonusSchema = z.object({
+  kind: z.enum(SCORE_BONUS_KINDS),
+  source: shortText.min(1),
+  what: shortText.optional(),
+  amount: scoreAmount,
+  level: z.number().int().min(1).max(20).optional(),
+  standard: scoreAmount.optional(),
+  removed: z.literal(true).optional(),
+});
 const scorePartsEntrySchema = z.object({
   base: z.number().int().min(-2000).max(2000),
-  bonuses: z.array(z.object({
-    kind: z.enum(SCORE_BONUS_KINDS),
-    source: shortText.min(1),
-    what: shortText.optional(),
-    amount: scoreAmount,
-    level: z.number().int().min(1).max(20).optional(),
-    standard: scoreAmount.optional(),
-    removed: z.literal(true).optional(),
-  })).max(SCORE_BONUSES_MAX),
+  bonuses: z.array(scoreBonusSchema).max(SCORE_BONUSES_MAX),
 });
 
 /** One class and its level (Mistwarden, 2026-12-06). */
