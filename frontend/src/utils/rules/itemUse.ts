@@ -57,6 +57,8 @@ import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSave
 export interface UseRow {
   name: string;
   quantity?: number;
+  /** Shots fired since it was last reloaded (the house rule `firearms`). */
+  shotsFired?: number;
   kind?: string;
   subtype?: string;
   properties?: readonly string[];

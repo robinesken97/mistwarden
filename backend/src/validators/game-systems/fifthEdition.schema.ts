@@ -391,6 +391,8 @@ const inventoryItemSchema = z.object({
   // they use; a Spell Scroll's spell and level where its name does not give them. Set by the server's item.* events or
   // by the owner, never by a migration.
   ammoSpent: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
+  // Shots fired from a weapon since it was last reloaded (the house rule `firearms`).
+  shotsFired: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
   // Mistwarden (2026-12-25): the weapon a feature names: the warlock's pact weapon, the paladin's Sacred Weapon, the one its wielder chose for a feature; one row each (rules/effects/attacks.ts markedWeapons).
   pactWeapon: z.literal(true).optional(),
   sacredWeapon: z.literal(true).optional(),
@@ -668,6 +670,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   experiencePoints: z.number().int().min(0).optional(),
   // A count since 2026-12-07; `true`/`false` from older sheets still read (as 1/0).
   inspiration: z.union([z.boolean(), z.number().int().min(0).max(99)]).optional(),
+  // Fortune dice left, and the level they were counted at (a house rule; frontend utils/fortuneDice.ts).
+  fortuneDice: z.object({ level: z.number().int().min(0).max(100), left: z.number().int().min(0).max(99) }).optional(),
   savingThrows: savingThrowsSchema.optional(),
   skills: skillsSchema.optional(),
   customSkills: z.array(customSkillSchema).max(FIFTH_EDITION_CUSTOM_SKILLS_MAX).optional(),

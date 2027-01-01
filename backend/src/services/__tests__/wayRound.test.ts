@@ -129,6 +129,34 @@ describe('a token larger than one square', () => {
     }
   });
 
+  // A locked door on x = 5 across row 5 from the foot. At (4, 4) the middle of a 2 by 2 token lies on its lower end, at (4, 5) on its upper one.
+  const door5 = seg(5, 14, 5, 15, 'door-locked');
+  const walled = [seg(5, 0, 5, 14), door5, seg(5, 15, 5, 20)];
+  const OFF = { wallsStopPlayers: false };
+
+  it.each([4, 5])('that grew with its middle on a locked door moves in its own room (row %i)', (y) => {
+    for (const rules of [{}, OFF]) {
+      for (const to of [{ x: 1, y }, { x: 3, y: 5 }, { x: 4, y: 9 - y }, { x: 4, y: 8 }]) expect(move(walled, [tok('bear', 4, y, 2)], 'bear', to, { rules })).toBeNull();
+      const ridden = [tok('bear', 4, y, 2), tok('hero', 4, y, 1, { mountedOn: 'bear' })];
+      expect(move(walled, ridden, 'hero', { x: 1, y }, { rules })).toBeNull();
+    }
+  });
+
+  it.each([4, 5])('that grew with its middle on a locked door gets through it neither at once nor in two drops (row %i)', (y) => {
+    expect(move(walled, [tok('bear', 4, y, 2)], 'bear', { x: 6, y })).toBe(STOPPED);
+    expect(move(walled, [tok('bear', 4, y, 2)], 'bear', { x: 6, y: 5 }, { rules: OFF })).toBe(STOPPED);
+    // Along the door first, then on.
+    expect(move(walled, [tok('bear', 4, 9 - y, 2)], 'bear', { x: 6, y: 5 })).toBe(STOPPED);
+    // Back in its room it is stopped at the door as before.
+    expect(move(walled, [tok('bear', 3, y, 2)], 'bear', { x: 4, y })).toBe(STOPPED);
+    expect(move(walled, [tok('bear', 3, y, 2)], 'bear', { x: 6, y })).toBe(STOPPED);
+    // A larger one, or one between squares, does not shift its middle past the door to go on from there.
+    for (const rules of [{}, OFF]) {
+      expect(move(walled, [tok('bear', 3, 4, 4)].map((t) => ({ ...t, position: { x: 3, y: 3 } })), 'bear', { x: 4, y: 3 }, { rules: OFF })).toBe(STOPPED);
+      expect(move(walled, [tok('bear', 4, 4.5, 2)], 'bear', { x: 4.3, y: 4.5 }, { rules })).toBe(STOPPED);
+    }
+  });
+
   it('has one answer whether its rider or the mount is put down', () => {
     const pair = (x: number) => [tok('horse', x, 5, 2), tok('hero', x, 5, 1, { mountedOn: 'horse' })];
     for (const id of ['horse', 'hero']) {

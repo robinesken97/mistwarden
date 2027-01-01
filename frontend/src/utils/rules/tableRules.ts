@@ -78,6 +78,15 @@
  *   Different Abilities"). On, as the SRD offers it.
  * - climbOnto, disarm, markFoe, overrun, shoveAside, cleave: optional combat actions a table may add
  *   (services/turnEconomy.ts, services/turnEvents.ts). Off.
+ * - lastingInjuries, shockPrompts: the DM gets a card as a character takes a critical hit or drops to 0 hit points
+ *   (lastingInjuries), or takes half their hit point maximum or more at once (shockPrompts); services/optionalPrompts.ts.
+ * - fortuneDice: a character has 5 + half their level points, new at each level, each a d6 added to a roll or a failed
+ *   death save turned (frontend utils/fortuneDice.ts).
+ * - crowdAttacks: the DM's stat block attacks work out how many of a crowd hit (frontend utils/crowdAttacks.ts).
+ * - firearms: a weapon with the "Reload (n)" property is reloaded after n shots, one with "Spray fire" may spray an area
+ *   (services/firearms.ts).
+ * - rearAdvantage: an attack from behind the way a token faces has advantage (rules/targetContext.ts fromBehind).
+ *   All six are off by default: none is an SRD 5.1 rule.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -176,6 +185,18 @@ export interface TableRules {
   cleave: boolean;
   /** True: the DM is prompted for a morale check at half hit points (a house rule). */
   moralePrompts: boolean;
+  /** True: the DM is prompted for a lasting injury. */
+  lastingInjuries: boolean;
+  /** True: the DM is prompted for a shock save after heavy damage at once. */
+  shockPrompts: boolean;
+  /** True: characters have fortune dice. */
+  fortuneDice: boolean;
+  /** True: a crowd's hits are worked out for the DM. */
+  crowdAttacks: boolean;
+  /** True: weapons reload and may spray fire. */
+  firearms: boolean;
+  /** True: an attack from behind a creature has advantage. */
+  rearAdvantage: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
@@ -185,7 +206,12 @@ export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, wallsStopPlayers: true, moralePrompts: false,
   autoSuccess: false, proficiencyDie: false, skillOtherAbility: true, containerCapacity: false,
   climbOnto: false, disarm: false, markFoe: false, overrun: false, shoveAside: false, cleave: false,
+  lastingInjuries: false, shockPrompts: false, fortuneDice: false, crowdAttacks: false, firearms: false, rearAdvantage: false,
 };
+/** The house rules that are on or off and off by default (Campaign settings, Optional rules). */
+export const OPTIONAL_TABLE_RULES = ['lastingInjuries', 'shockPrompts', 'fortuneDice', 'crowdAttacks', 'firearms', 'rearAdvantage'] as const;
+export type OptionalTableRule = (typeof OPTIONAL_TABLE_RULES)[number];
+
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
 /** The stored rules read with the defaults: a value that is no choice counts as left out. */
@@ -225,6 +251,7 @@ export function tableRulesOf(stored: unknown): TableRules {
     if (typeof map[key] === 'boolean') out[key] = map[key];
   }
   if (typeof map.moralePrompts === 'boolean') out.moralePrompts = map.moralePrompts;
+  for (const key of OPTIONAL_TABLE_RULES) if (typeof map[key] === 'boolean') out[key] = map[key] as boolean;
   return out;
 }
 
