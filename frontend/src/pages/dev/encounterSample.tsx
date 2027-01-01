@@ -9,9 +9,9 @@ import type { EncounterSpottedEvent, EncounterStartAck, SpottedPair, SurpriseWhy
 import { nobodySurprised } from '@/utils/encounterCard';
 
 type Creature = [id: string, name: string, x: number, y: number];
-/** Where each creature of the sample stands: ThemesTable puts them on the map. */
+/** Where each creature of the sample stands, a free square between any two: ThemesTable puts them on the map. */
 export const ENCOUNTER_CREATURES: Creature[] = [
-  ['ogre', 'Ogre', 10, 5], ['gob1', 'Goblin 1', 9, 8], ['gob2', 'Goblin 2', 10, 9], ['gob3', 'Goblin 3', 11, 7], ['archer', 'Goblin Archer', 12, 9], ['wolf', 'Dire Wolf', 9, 3],
+  ['ogre', 'Ogre', 10, 5], ['gob1', 'Goblin 1', 9, 8], ['gob2', 'Goblin 2', 11, 9], ['gob3', 'Goblin 3', 11, 7], ['archer', 'Goblin Archer', 13, 9], ['wolf', 'Dire Wolf', 9, 3],
 ];
 const PARTY: Creature[] = [['aria', 'Aria', 5, 6], ['borin', 'Borin', 6, 8], ['cael', 'Cael', 4, 8]];
 const NAMES = Object.fromEntries([...ENCOUNTER_CREATURES, ...PARTY].map(([id, name]) => [id, name]));

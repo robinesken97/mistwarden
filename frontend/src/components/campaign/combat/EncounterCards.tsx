@@ -35,7 +35,7 @@ import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeMissingEvent } from '@/types/encounters';
 import { cn } from '@/utils/cn';
-import { areSurprised, encounterStart, failedWords, inQuestion, LOOK_AGAIN, meetWords, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative, type MetCreature } from '@/utils/encounterCard';
+import { areSurprised, encounterStart, failedWords, inQuestion, meetWords, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative, type MetCreature } from '@/utils/encounterCard';
 import { listed } from '@/utils/listed';
 
 /** A row's second line as whole parts, short hairlines between them. All of it quiet (data-plain): a symbol stands for a creature here, not for a value. */
@@ -58,10 +58,10 @@ function aboutCreature(c: MetCreature): ReactNode[] {
 
 const COMES_BACK = 'It comes back when they meet again or somebody new comes into sight.';
 
-/** Who met whom, for the card's lead and the strip's. */
-function Meets({ creatures, characters }: { creatures: ReadonlyArray<{ name: string }>; characters: ReadonlyArray<{ name: string }> }) {
+/** Who met whom, for the card's lead and the strip's. `short`: three characters and more are counted, so a phone keeps its line for what the press does. */
+function Meets({ creatures, characters, short = false }: { creatures: ReadonlyArray<{ name: string }>; characters: ReadonlyArray<{ name: string }>; short?: boolean }) {
   const [who, verb, whom] = meetWords(creatures, characters);
-  return <><What>{who}</What> {verb} <Who>{whom}</Who>.</>;
+  return <><What>{who}</What> {verb} <Who>{short && characters.length > 2 ? many(characters.length, 'character') : whom}</Who>.</>;
 }
 
 export interface SpottedProps { event: EncounterSpottedEvent; /** Why nobody is surprised, where nobody is (nobodySurprised). */ nobody: string; busy?: boolean; onStart: (start: EncounterStartEvent) => void; onDismiss: () => void }
@@ -109,7 +109,7 @@ export function SpottedStrip({ event, nobody, busy = false, onStart, onDismiss, 
       className={cn(TABLE_CARD, 'absolute z-[31] mx-auto p-4 text-pretty', !folded && 'flex w-fit flex-wrap items-center gap-4')}>
       {folded ? <PromptHead icon={Swords} title="Encounter" lead={<Meets creatures={creatures} characters={characters} />} name="Encounter" folded onOpen={onLook} /> : <>
         <div className="min-w-0 flex-1">
-          <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}><Meets creatures={creatures} characters={characters} /></span>} line={notes[step]} />
+          <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}><Meets creatures={creatures} characters={characters} short={phone} /></span>} line={notes[step]} />
         </div>
         <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-cols-2')}>
           {!phone && <Button variant="soft" className={button} title={COMES_BACK} disabled={busy} onClick={onDismiss}>Dismiss</Button>}
@@ -205,7 +205,7 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
       className={cn(WIDE_CARD, 'text-pretty')}
     >
       {joining.length > 0 && <Hint>{pressDoes(joining, open.length > 0)}</Hint>}
-      <Hint>{`Dismiss closes this until they meet again, somebody new comes into sight or you press ${LOOK_AGAIN} in the Initiative tab.`}</Hint>
+      <Hint>Dismiss closes this until they meet again or somebody new comes into sight.</Hint>
     </PromptCard>
   );
 }
@@ -283,7 +283,8 @@ export function InitiativeWaitCard({ missing, rolled, creatures, failed, surpris
             </RowGroup>
           )}
           {totals.length > 0 && (waiting
-            ? <RowGroup as="div"><FoldHead title="Rolled" className="[--sub-has:var(--row-air)]" value={totals.length} keep>{order}</FoldHead></RowGroup>
+            // 16 px for the shut head's tap area, which reaches under the buttons (PromptCard).
+            ? <RowGroup as="div" className="has-[>.group-head:last-child]:pb-4"><FoldHead title="Rolled" className="[--sub-has:var(--row-air)]" value={totals.length} keep>{order}</FoldHead></RowGroup>
             : <RowGroup as="div" title="Rolled" count={totals.length}>{order}</RowGroup>)}
         </WholeRowsList>
       )}

@@ -19,7 +19,7 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, CombatantEntry } from '@/types';
 import type { HiddenCreature } from '@/types/initiativeTools';
 import type { EncounterClosedEvent, EncounterSpottedEvent, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
-import { initiativeBonus, meetWords, metCharacters, metCreatures, nobodySurprised } from '@/utils/encounterCard';
+import { initiativeBonus, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised } from '@/utils/encounterCard';
 import { focusTheMap } from '@/utils/focusTheMap';
 import { listed } from '@/utils/listed';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
@@ -105,7 +105,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
     if (!spotted || !await ask(socket.dismissEncounter({ encounterId: spotted.encounterId }))) return;
     setSpotted((was) => (was?.encounterId === spotted.encounterId ? null : was));
     focusTheMap();
-    showToast('Dismissed until they meet again or somebody new comes into sight.', 'info', 8000, { label: 'Bring it back', onClick: () => void ask(socket.resetEncounters()) });
+    showToast(`Dismissed until they meet again or somebody new comes into sight. ${LOOK_AGAIN} in the Initiative tab brings it back too.`, 'info', 8000, { label: 'Bring it back', onClick: () => void ask(socket.resetEncounters()) });
   };
 
   if (ready && started) {

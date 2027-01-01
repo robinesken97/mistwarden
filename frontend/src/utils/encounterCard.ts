@@ -113,7 +113,8 @@ export function stripNotes(s: Surprise, joining: Joining): string[] {
   const [full, short] = open.length > 0 ? [`${youDecide(open)} ${UNDECIDED}`, open.length > 1 ? 'You decide who is surprised.' : youDecide(open)]
     : surprised.length > 0 ? [wouldBe(s), `${surprised.length > 2 ? surprised.length : whoOf(s)} would be surprised.`]
     : [nobody, nobody.replace(/, so nobody is surprised\.$/, '.')];
-  const last = open.length + surprised.length === 0 && shown ? shown : short;
+  // With room for one: a decision asks for the card first, whom the press shows cannot be taken back.
+  const last = open.length === 0 && shown ? shown : short;
   return [...new Set([[full, pressReveals(joining)], [full, shown], [short, shown], [last]].map((parts) => parts.filter(Boolean).join(' ')))];
 }
 

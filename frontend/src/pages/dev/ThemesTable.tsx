@@ -290,7 +290,7 @@ const TABLE_TOKENS: Token[] = [
 const TOKENS = SCENE ? SCENE.tokens : ENCOUNTER ? [
   ...TABLE_TOKENS.filter((t) => t.type === TokenType.PLAYER).map((t) => ({ ...t, conditions: [] })),
   ...encounterTokens(ENCOUNTER).filter(([id]) => !PLAYER || !keptFromPlayers(ENCOUNTER, id)).map(([id, name, x, y]) => tk(id, name, x, y, TokenType.NPC, TokenDisposition.HOSTILE, { showHpBar: false, visible: !keptFromPlayers(ENCOUNTER, id) })),
-  ...(PLAYER && ENCOUNTER === 'several' ? [tk('owl', 'Owl', 5, 8, TokenType.NPC, TokenDisposition.FRIENDLY), tk('bear', 'Brown Bear', 4, 5, TokenType.NPC, TokenDisposition.FRIENDLY)] : []),
+  ...(PLAYER && ENCOUNTER === 'several' ? [tk('owl', 'Owl', 3, 6, TokenType.NPC, TokenDisposition.FRIENDLY), tk('bear', 'Brown Bear', 5, 4, TokenType.NPC, TokenDisposition.FRIENDLY)] : []),
 ] : ART ? TABLE_TOKENS.map((t) => (t.id === 'ogre' ? { ...t, name: Q.get('name') ?? 'Bandit Captain', imageUrl: tokenArt(ART), position: { x: 8, y: 6 }, size: { width: 1, height: 1 }, conditions: [], hp: { current: 52, max: 65, temp: 0 }, showHpBar: true } as Token : t)) : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
   const its = SHEETS[i];
   if (!its) return t;

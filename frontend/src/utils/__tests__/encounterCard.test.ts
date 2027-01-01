@@ -54,7 +54,7 @@ describe('encounterCard', () => {
   it('has shorter words for a strip with less room, the decision and whom the press shows last to go', () => {
     const shown = [{ name: 'Archer', hidden: true, underFog: false }], none = { open: [], surprised: [], nobody: 'Nobody rolled Stealth, so nobody is surprised.' };
     expect(stripNotes({ ...none, surprised: ['Wolf'] }, shown)).toEqual([
-      'Wolf notices no opponent and would be surprised. Rolling initiative reveals Archer to the players.', 'Wolf notices no opponent and would be surprised. Rolling reveals Archer.', 'Wolf would be surprised. Rolling reveals Archer.', 'Wolf would be surprised.',
+      'Wolf notices no opponent and would be surprised. Rolling initiative reveals Archer to the players.', 'Wolf notices no opponent and would be surprised. Rolling reveals Archer.', 'Wolf would be surprised. Rolling reveals Archer.', 'Rolling reveals Archer.',
     ]);
     expect(stripNotes({ ...none, open: ['Wolf'], surprised: ['Ogre'] }, shown).slice(-2)).toEqual(['Wolf: you decide on surprise. Rolling reveals Archer.', 'Wolf: you decide on surprise.']);
     expect(stripNotes(none, shown).slice(-2)).toEqual(['Nobody rolled Stealth. Rolling reveals Archer.', 'Rolling reveals Archer.']);
