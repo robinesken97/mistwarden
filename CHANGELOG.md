@@ -7,6 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added
 
 - Uses of a feature can come back only once all are spent, or after 1d4 rests (chosen at **Recharge** in the features editor), and a rest takes care of it. Item charges that come back by a die roll ("1d6+1") are rolled by the rest and said in the log, while **Ammunition and charges** is on **Automatic** and dice are not rolled by hand. Two optional rules in the campaign's **Rules** settings, both off: **Healer's kit for Hit Dice** and **Hit Dice in a fight** (an action spends up to half of them; rests give more back).
+- Update `ws` for its security advisories.
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.
