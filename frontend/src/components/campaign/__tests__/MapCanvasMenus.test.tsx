@@ -1094,9 +1094,9 @@ describe('the door menu', () => {
   });
 
   it.each([
-    ['door-closed', ['# Closed Door', 'Open Door']],
+    ['door-closed', ['# Closed Door', 'Open Door', 'Force it', 'Pick the lock']],
     ['door-open', ['# Open Door', 'Close Door']],
-    ['door-locked', ['# Locked Door', '“This door is locked.”']],
+    ['door-locked', ['# Locked Door', 'Force it', 'Pick the lock', '“This door is locked.”']],
   ] as const)('shows a player a door that is %s with nothing to lock or unlock', (type, expected) => {
     h.set({ userRole: 'PLAYER', memberships: [MEMBERS.me('PLAYER')] });
     renderWithDoor(type);

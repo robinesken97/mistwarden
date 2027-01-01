@@ -86,6 +86,7 @@ describe('GmLightControls', () => {
       { label: 'Torch', bright: 4, dim: 8 },
       { label: 'Lamp', bright: 3, dim: 9 },
       { label: 'Lantern', bright: 6, dim: 12 },
+      { label: 'Lantern, hooded', bright: 0, dim: 1 },
       { label: 'Campfire', bright: 8, dim: 16 },
     ]);
   });

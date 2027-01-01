@@ -32,9 +32,10 @@ describe("the DM's door menu", () => {
 describe("anyone else's door menu", () => {
   it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR, null])('as %s: opening and closing, and a line at a locked door', (role) => {
     const ctx = { role, actions: { setType: vi.fn(), knock: vi.fn() } };
-    expect(rows(doorMenuItems(door('door-closed'), ctx))).toEqual(['heading: Closed Door', 'command: Open Door']);
+    const attempts = role === CampaignRole.PLAYER ? ['command: Force it', 'command: Pick the lock'] : [];
+    expect(rows(doorMenuItems(door('door-closed'), ctx))).toEqual(['heading: Closed Door', 'command: Open Door', ...attempts]);
     expect(rows(doorMenuItems(door('door-open'), ctx))).toEqual(['heading: Open Door', 'command: Close Door']);
-    expect(rows(doorMenuItems(door('door-locked'), ctx))).toEqual(['heading: Locked Door', 'text: This door is locked.']);
+    expect(rows(doorMenuItems(door('door-locked'), ctx))).toEqual(['heading: Locked Door', ...attempts, 'text: This door is locked.']);
   });
 });
 
