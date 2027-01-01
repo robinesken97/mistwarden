@@ -1,6 +1,6 @@
 import { RequestHandler } from 'express';
 import { prisma } from '../config/database';
-import { mayCreateCampaigns } from '../services/systemSettings';
+import { mayCreateCampaigns } from '../services/campaignCreators';
 import { requireAuth, requireAdmin } from './auth';
 import { loadCampaignMembership, requireGM, requireCampaignMember } from './rbac';
 
