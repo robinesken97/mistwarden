@@ -11,6 +11,9 @@ import { Row, type RowProps } from '@/components/ui/Row';
 /** The sign at the end of a row that opens a page or a window. */
 export const ROW_CHEVRON = <ChevronRight className="-mr-0.5 size-5 text-ink-muted" aria-hidden="true" />;
 
+/** The same with its ink on the row's right edge, where segments and hairlines above it end there too (the top bar's card). */
+export const ROW_CHEVRON_FLUSH = <ChevronRight className="-mr-[calc(1.25rem*8/24)] size-5 text-ink-muted" aria-hidden="true" />;
+
 type OpenRowProps = Omit<RowProps, 'fill' | 'lineId'> & {
   /** The button's name. */
   label: string;

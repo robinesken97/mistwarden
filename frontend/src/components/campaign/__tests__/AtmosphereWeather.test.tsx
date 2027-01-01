@@ -1,11 +1,11 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * The Atmosphere panel's weather: each row saves its own field of the scene on screen's weather, shown at once and sent in order. Wind and
- * density are numbers, so a value between two steps shows as the nearest. Without a kind the rest is off and says why.
+ * The weather of the top bar's card: each row saves its own field of the scene on screen's weather, shown at once and sent in order. Wind and
+ * density are numbers, so a value between two steps shows as the nearest. Without a kind the rest stands aside.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { chooseOption, optionLabels } from '@/test/select';
 import type { Weather } from '@/utils/weather';
 
@@ -24,6 +24,7 @@ const show = (weather: Weather | null) => {
   render(<AtmosphereWeather campaignId="c1" onEditShelters={onEdit} />);
 };
 const box = (name: string) => screen.getByRole('combobox', { name });
+const kind = (name: string) => screen.getByRole('radio', { name });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -34,19 +35,28 @@ beforeEach(() => {
 describe('the rows', () => {
   it('offer every kind, three winds, eight directions and three densities', () => {
     show(RAIN);
-    expect(optionLabels(box('Weather'))).toEqual(['None', 'Rain', 'Storm', 'Snow', 'Mist', 'Sand', 'Ash', 'Leaves', 'Sparkles']);
-    expect(box('Direction')).toHaveTextContent('To the south');
+    expect(within(screen.getByRole('radiogroup', { name: 'Weather' })).getAllByRole('radio').map((tile) => tile.textContent))
+      .toEqual(['None', 'Rain', 'Storm', 'Snow', 'Mist', 'Sand', 'Ash', 'Leaves', 'Sparkles']);
+    expect(kind('Rain')).toBeChecked();
+    expect(box('Direction')).toHaveTextContent(/^To the southTo S$/);
     expect(optionLabels(box('Direction'))).toHaveLength(8);
+    expect(optionLabels(box('Direction'))[4]).toBe('To the south');
     expect(screen.getByRole('radio', { name: 'Breezy' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Medium' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Mid' })).toBeChecked();
+  });
+
+  it('hold Wind beside Density and Direction beside Sheltered areas', () => {
+    show(RAIN);
+    expect([...document.querySelectorAll('.row-pair')].map((pair) => [...pair.querySelectorAll('.row-title')].map((t) => t.textContent)))
+      .toEqual([['Wind', 'Density'], ['Direction', 'Sheltered areas 1']]);
   });
 
   it('save the field that changed, one after the other, and show it at once', async () => {
     show(RAIN);
-    chooseOption(box('Weather'), 'snow');
+    fireEvent.click(kind('Snow'));
     fireEvent.click(screen.getByRole('radio', { name: 'Gale' }));
     chooseOption(box('Direction'), '45');
-    fireEvent.click(screen.getByRole('radio', { name: 'Heavy' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'High' }));
     expect(useWeatherStore.getState().scene?.weather).toEqual({ kind: 'snow', wind: 1, direction: 45, density: 1 });
     await waitFor(() => expect(updateMap).toHaveBeenCalledTimes(4));
     expect(updateMap.mock.calls.map((c) => c[2])).toEqual([{ weather: { kind: 'snow' } }, { weather: { wind: 1 } }, { weather: { direction: 45 } }, { weather: { density: 1 } }]);
@@ -55,39 +65,39 @@ describe('the rows', () => {
   it('show a value between two steps as the nearest', () => {
     show({ kind: 'ash', wind: 0.1, direction: 350, density: 0.8 });
     expect(screen.getByRole('radio', { name: 'Calm' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: 'Heavy' })).toBeChecked();
-    expect(box('Direction')).toHaveTextContent('To the north');
+    expect(screen.getByRole('radio', { name: 'High' })).toBeChecked();
+    expect(box('Direction')).toHaveTextContent(/^To the northTo N$/);
   });
 
-  it('are off without a kind, and say why; the sheltered areas stay', () => {
+  it('stand aside without a kind; the sheltered areas stay', () => {
     show({ ...RAIN, kind: 'none' });
-    expect(box('Direction')).toBeDisabled();
-    expect(screen.getByRole('radio', { name: 'Gale' })).toBeDisabled();
-    expect(screen.getAllByText('Choose a kind first.')).toHaveLength(1);
-    expect(box('Weather')).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Gale' })).toBeNull();
+    expect(kind('None')).toBeChecked();
+    expect(screen.getByText('No weather falls inside them.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit sheltered areas' })).toBeEnabled();
   });
 
   it('are off without a scene', () => {
     show(null);
-    expect(box('Weather')).toBeDisabled();
+    expect(kind('Rain')).toBeDisabled();
     expect(screen.getByText('Open a scene first.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit sheltered areas' })).toBeDisabled();
   });
 
   it('say what the server refused', async () => {
     updateMap.mockRejectedValueOnce(new Error('Not now.'));
     show(RAIN);
-    chooseOption(box('Weather'), 'mist');
+    fireEvent.click(kind('Mist'));
     expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
   });
 });
 
-it('Edit puts the panel away and takes up the tool on the map', () => {
+it('Sheltered areas puts the panel away and takes up the tool on the map', () => {
   const heard = vi.fn();
   window.addEventListener(EDIT_SHELTERS_EVENT, heard);
   show(RAIN);
-  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit sheltered areas' }));
   window.removeEventListener(EDIT_SHELTERS_EVENT, heard);
   expect(onEdit).toHaveBeenCalledOnce();
   expect(heard).toHaveBeenCalledOnce();

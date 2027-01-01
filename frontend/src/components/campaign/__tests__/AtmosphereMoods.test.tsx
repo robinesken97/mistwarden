@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-05.
 /**
- * The Atmosphere panel's moods: a tap on a mood asks the server
- * to put it in force (the one in force shows Active, and a tap on it ends
- * its tint), and Edit turns the tiles into doors to the mood dialog.
+ * The moods of the top bar's card: a tap on a mood asks the server
+ * to put it in force (the one in force is pressed, and a tap on it ends
+ * its tint), and its right click menu edits and deletes it.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -45,6 +45,9 @@ vi.mock('@/services/api', () => {
 
 import { api } from '@/services/api';
 import AtmospherePanel from '../AtmospherePanel';
+import { MoodGrid, useMoods } from '../AtmosphereMoods';
+
+const Moods = () => <MoodGrid campaignId="c1" {...useMoods('c1')} />;
 
 const playing: NowPlaying = {
   version: 4, assetId: 'a1', title: 'Hollow Bells', source: 'playlist', videoId: null, playlistId: 'p1', playlistName: 'Crypt', trackId: 't1',
@@ -61,9 +64,8 @@ beforeEach(() => {
 
 describe('the moods', () => {
   it('put a mood in force with one tap, and end the tint of the one in force with another', async () => {
-    render(<AtmospherePanel isOpen onClose={() => {}} />);
+    render(<Moods />);
     const crypt = await screen.findByRole('button', { name: 'Crypt', pressed: true });
-    expect(within(crypt).getByText('Active')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Tavern', pressed: false }));
     fireEvent.click(crypt);
     expect(emitAtmosphereControl.mock.calls.map(([e]) => e)).toEqual([
@@ -72,14 +74,20 @@ describe('the moods', () => {
     ]);
   });
 
-  it('name the mood in force on the Now playing card', async () => {
+  it('say in the tooltip what each one sets', async () => {
+    render(<Moods />);
+    expect(await screen.findByRole('button', { name: 'Crypt' })).toHaveAttribute('title', 'Sets tint, weather and music. Right-click for more.');
+    expect(screen.getByRole('button', { name: 'Tavern' })).toHaveAttribute('title', 'Sets tint and weather. Right-click for more.');
+  });
+
+  it('name the mood in force on the Now playing card of the Music panel, which has none to press', async () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
-    await screen.findByRole('button', { name: 'Crypt', pressed: true });
-    expect(screen.getByRole('region', { name: 'Now playing' })).toHaveTextContent('Mood: CryptCrypt, 1 of 2');
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Now playing' })).toHaveTextContent('Mood: CryptCrypt, 1 of 2'));
+    expect(screen.queryByRole('button', { name: 'New mood' })).toBeNull();
   });
 
   it('open a mood to change from its right click menu, and save what was changed', async () => {
-    render(<AtmospherePanel isOpen onClose={() => {}} />);
+    render(<Moods />);
     fireEvent.contextMenu(await screen.findByRole('button', { name: 'Tavern' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit mood' }));
     expect(emitAtmosphereControl).not.toHaveBeenCalled();
@@ -92,8 +100,8 @@ describe('the moods', () => {
     await waitFor(() => expect(api.updateMood).toHaveBeenCalledWith('c1', 'm2', { name: 'Inn', hue: '#7a4a1e', effect: 'snow', playlistId: 'p1' }));
   });
 
-  it('make a new mood from the dashed tile', async () => {
-    render(<AtmospherePanel isOpen onClose={() => {}} />);
+  it('make a new mood from the dashed chip', async () => {
+    render(<Moods />);
     fireEvent.click(await screen.findByRole('button', { name: 'New mood' }));
     const dialog = await screen.findByRole('dialog', { name: 'New mood' });
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Sewer' } });

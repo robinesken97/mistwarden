@@ -173,7 +173,7 @@ A tabbed panel — click a tab to switch between:
 
 ### The Top Bar
 The top bar shows:
-- **Dashboard** (back), the campaign name, **Live**, **Paused** or **No session**, the scene's conditions you know of, such as rain, and, when a time of day is set, a symbol with its name
+- **Dashboard** (back), the campaign name, **Live**, **Paused** or **No session**, the scene's conditions you know of, such as rain, and, when a time of day is set, its name with a symbol, which shows the scene's weather if there is any
 - A connection status, only while the page is connecting or disconnected, with **Retry**
 - **Music**, which shows what plays (see [Sound and weather on the map](#sound-and-weather-on-the-map)). On a phone it is in **⋯**
 - **Keyboard shortcuts**, a keyboard icon on a wide screen (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts))
@@ -653,7 +653,7 @@ Advantage and disadvantage cancel out, as the rules say, and one d20 is rolled. 
 
 ## Time of Day
 
-The top bar shows the time of day your DM has set for the scene, a symbol with its name (the symbol alone where the space is narrow): dawn, day, dusk and night unless your DM has named their own. When it changes, the whole map shifts colour to match over a few seconds. If your DM edits or removes the current period, your view follows at once.
+The top bar shows the time of day your DM has set for the scene, a symbol with its name: dawn, day, dusk and night unless your DM has named their own. While the scene has weather, the symbol is the weather's. Where the space is narrow you see the symbols alone. When it changes, the whole map shifts colour to match over a few seconds. If your DM edits or removes the current period, your view follows at once.
 
 *Screenshot pending — Time of Day showing the current period.*
 
