@@ -199,6 +199,8 @@ describe('New character', () => {
     expect(screen.queryByLabelText('Version')).toBeNull();
     expect(optionLabels(screen.getByLabelText('Subrace'))).toEqual(['Base', 'Marsh Elf (Guide of Hidden Isles)']);
     expect(screen.getByText('Subraces from all books are listed.')).toBeInTheDocument();
+    // The entry ends with its book, and the one the chosen subspecies is from.
+    expect(screen.getByText('Source:').parentElement).toHaveTextContent('Source: ABC, Guide of Hidden Isles');
     unmount();
 
     api.listCampaignCharacterOptions.mockResolvedValue({ species: onePerName([ELF, book, other, adds].map((s) => ({ ...s, playersChoose: true }))), backgrounds: [], feats: [] });

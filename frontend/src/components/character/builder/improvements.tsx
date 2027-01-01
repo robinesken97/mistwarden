@@ -21,7 +21,7 @@ import { cn } from '@/utils/cn';
 import { asiLevels, finalScores, type BuilderFeat, type BuilderState, type Improvement } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
 import { pickedRow } from '@/utils/onePerName';
-import VersionSelect from './VersionSelect';
+import VersionSelect, { SourceLine } from './VersionSelect';
 import type { FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { featStanding } from '@/utils/featPrerequisite';
@@ -106,9 +106,10 @@ export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | nul
   const entry = row && feats.find((f) => f.id === row.id || f.versions?.some((v) => v.id === row.id));
   if (!row || (!hasFeatText(row) && !entry?.versions)) return null;
   return (
-    <div className="flex max-w-[75ch] flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:last-child]:[text-box:trim-end_cap_text]">
-      <VersionSelect id={`feat-version-${entry?.id}`} entry={entry} value={row.id} onChange={(v) => onChange({ id: v.id, name: v.name, source: v.source })} />
+    <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:not(:first-child)]:max-w-[75ch] [&>:last-child]:[text-box:trim-end_cap_text]">
+      <div className="mb-3 empty:hidden"><VersionSelect id={`feat-version-${entry?.id}`} noun="feat" entry={entry} value={row.id} onChange={(v) => onChange({ id: v.id, name: v.name, source: v.source })} /></div>
       <FeatText row={row} />
+      <div className="mt-2"><SourceLine sources={[row.source]} /></div>
     </div>
   );
 }

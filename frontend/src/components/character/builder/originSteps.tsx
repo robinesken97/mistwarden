@@ -21,7 +21,7 @@ import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList, PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import VersionSelect from './VersionSelect';
+import VersionSelect, { SourceLine } from './VersionSelect';
 import { sourceName } from './NewCharacterChooser';
 import { StepColumns } from '@/components/character/StepFrame';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -180,7 +180,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
       <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className="mr-1.5 inline-block align-[-2px]" />}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
     </FactList>
   );
-  const version = choosesVersion(entry) && <VersionSelect id="builder-species-version" entry={entry} value={row?.id} onChange={choose} />;
+  const version = choosesVersion(entry) && <VersionSelect id="builder-species-version" noun={words.one} entry={entry} value={row?.id} onChange={choose} />;
   // Each subspecies names its book once another book than the species' has added some.
   const named = row?.data.subspecies.some((s) => s.from);
   const pick = row && row.data.subspecies.length > 0 && (
@@ -203,6 +203,8 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
     <DetailHead ring={speciesDisc(row ?? state.species, 'size-10')} title={state.species.subspecies || state.species.name} intro={row ? row.description : `Your own ${words.one}`}>{(version || pick) && <div className={FIELDS}>{version}{pick}</div>}</DetailHead>
   );
 
+  const source = row && <SourceLine sources={[row.source, sub?.from?.source]} />;
+
   const opened = row && (
     <>
       {(version || pick) && <div className={FIELDS}>{version}{pick}</div>}
@@ -211,6 +213,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
       <Marks>{marks}</Marks>
       {numbers.traits.map((t) => <p key={t} className={PROSE}><b className="font-semibold text-ink">{t}.</b> <RuleText text={traitText(t)} /></p>)}
       {languages.length > 0 && <Marks>{languages}</Marks>}
+      {source}
     </>
   );
 
@@ -232,6 +235,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
                   </RowGroup>
                 )}
                 <RowGroup title="Languages" as="div">{languages.length ? <Marks>{languages}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
+                {source}
               </>
             )}
           </>
@@ -301,7 +305,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
         </EditorField>
       )}
       {prog && level >= prog.subclassLevel && (
-        <VersionSelect id="builder-subclass-version" entry={held} value={pickedRow(ownSubclasses, { name: state.cls.subclass, source: state.cls.subclassSource })?.id}
+        <VersionSelect id="builder-subclass-version" noun="subclass" entry={held} value={pickedRow(ownSubclasses, { name: state.cls.subclass, source: state.cls.subclassSource })?.id}
           onChange={(v) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclassSource: v.source } })} />
       )}
       {prog?.subclassTitle && level < prog.subclassLevel && <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p>}
@@ -318,6 +322,8 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
   })).filter((l) => l.rows.length > 0);
   const proficient = prog && [prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count} skills from ${skills.from.length || 'any'}` : ''].filter(Boolean).join(', ');
 
+  const source = row && <SourceLine sources={[row.source, subclass?.source]} />;
+
   const opened = row && (
     <>
       {picks}
@@ -325,6 +331,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
       {facts}
       {features.flatMap((l) => l.rows.map((f) => <p key={`${l.level}${f.name}`} className={PROSE}><b className="font-semibold text-ink">{f.name}.</b> <RuleText text={firstSentence(f.text)} /></p>))}
       {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficient with:</b> {proficient}</p>}
+      {source}
     </>
   );
 
@@ -343,6 +350,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
               </RowGroup>
             ))}
             {proficient && <RowGroup title="Proficient with" as="div"><p className={PROSE}>{proficient}</p></RowGroup>}
+            {source}
           </>
         )}
       </Detail>
@@ -378,7 +386,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const picks = backgroundSkillPicks(state, numbers, row);
   const found = backgrounds.filter((b) => contains(b.name, search));
   const choose = (b: BackgroundRow) => set({ background: { name: b.name, id: b.id, source: b.source }, gold: null, backgroundSkills: [] });
-  const version = choosesVersion(entry) && <VersionSelect id="builder-background-version" entry={entry} value={row?.id} onChange={choose} />;
+  const version = choosesVersion(entry) && <VersionSelect id="builder-background-version" noun="background" entry={entry} value={row?.id} onChange={choose} />;
 
   const facts = d && (
     <FactList className={FACTS}>
@@ -402,6 +410,8 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const featureLine = d?.feature ? firstSentence(featureText(row?.featureTexts, d.feature)) : '';
   const equipment = d?.equipment.length ? `${d.equipment.join(', ')}.` : '';
 
+  const source = row && <SourceLine sources={[row.source]} />;
+
   const opened = d && (
     <>
       {version}
@@ -411,6 +421,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
       {selects}
       {d.feature && <p className={PROSE}><b className="font-semibold text-ink">{d.feature}.</b> <RuleText text={featureLine} /></p>}
       {equipment && <p className={PROSE}><b className="font-semibold text-ink">Equipment:</b> {equipment}</p>}
+      {source}
     </>
   );
 
@@ -435,6 +446,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
                   </RowGroup>
                 )}
                 {equipment && <RowGroup title="Equipment" count={d.equipment.length} as="div"><p className={PROSE}>{equipment}</p></RowGroup>}
+                {source}
               </>
             )}
           </>

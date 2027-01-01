@@ -66,7 +66,7 @@ const counted = (k: Kind, n: number) => (k === 'tables' ? `${n} ${n === 1 ? 'tab
 const kindWord = (k: (typeof LIBRARY_KINDS)[number]) => countOf(k, 1).slice(2).replace(/^./, (c) => c.toUpperCase());
 
 /** "In SRD and HOG". */
-const inBooks = (tags: string[]) => `In ${tags.map(tagLabel).join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
+const inBooks = (tags: string[], word = tagLabel) => `In ${tags.map(word).join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
 
 /** What a book's second line says: its tag, edition and when it came. */
 const bookLine = (s: LibrarySource) => facts(tagLabel(s.tag), s.edition, s.builtIn ? 'Built in' : `Imported ${importedDay(s.importedAt)}`);
@@ -285,8 +285,8 @@ export default function AdminLibraryTab() {
         <Row title="Players in a campaign" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Per campaign</span>} />
       </RowGroup>
 
-      {/* The names whose books differ first: each has its choice. */}
-      <RowGroup title="In two books" icon={Copy} headAs="h2" count={differing.length + agreeing.length || undefined} note="Each name is shown once, from the fullest book. Pick another book here, or let players choose.">
+      {/* The names whose books differ, each with its choice, then those that have none. */}
+      {(differing.length > 0 || agreeing.length === 0) && <RowGroup title="In two books" icon={Copy} headAs="h2" count={differing.length || undefined} note="Each name is shown once, from its fullest book, the one with the most content. Pick another book here, or let players choose.">
         {duplicates.length === 0 && library.data && <Row title="No name is in two books." />}
         {differing.map(({ entry, allBooks, sources: books, twoEditions, fullest, shown }) => (
           <Row
@@ -302,10 +302,11 @@ export default function AdminLibraryTab() {
                   value={shown ?? ''}
                   disabled={versionSaving}
                   onChange={(e) => void showVersion({ ...entry, source: e.target.value || null })}
-                  className="w-44 max-md:-ml-3 max-md:flex-1"
+                  optionLine={(tag) => (tag === 'players' ? undefined : titleOf(tag || fullest))}
+                  className="w-56 max-md:-ml-3 max-md:flex-1"
                 >
-                  <option value="" data-hint={tagLabel(fullest)}>{FULLEST}</option>
-                  {books.filter((tag) => tag !== fullest || tag === shown).map((tag) => <option key={tag} value={tag} data-short={tagLabel(tag)} data-hint={tagLabel(tag)}>{titleOf(tag)}</option>)}
+                  <option value="">{FULLEST} ({tagLabel(fullest)})</option>
+                  {books.filter((tag) => tag !== fullest || tag === shown).map((tag) => <option key={tag} value={tag}>{tagLabel(tag)}</option>)}
                   <option value="players">Players choose</option>
                 </Select>
                 {/* The way back to the default, in a slot of its own. */}
@@ -328,19 +329,21 @@ export default function AdminLibraryTab() {
             )}
           />
         ))}
+      </RowGroup>}
+
+      {agreeing.length > 0 && <RowGroup title="In two books, no choice" icon={Copy} headAs="h2" count={agreeing.length} note="Creatures, spells and items are listed once for each book. For everything else, the lists show the book named here.">
         {(allDuplicates ? agreeing : agreeing.slice(0, DUPLICATES_SHOWN)).map((d) => (
           <Row
             key={`${d.kind}|${d.className}|${d.name}`}
             lead={kindRing(d.kind)}
             title={d.name}
-            line={facts(kindWord(d.kind), d.className, inBooks(d.sources))}
-            trailing={<span className="text-sm text-ink-muted">{d.shown.map(tagLabel).join(', ')}</span>}
+            line={facts(kindWord(d.kind), d.className, d.shown.length < d.sources.length && `Shown from ${d.shown.map(titleOf).join(' and ')}`, inBooks(d.sources, titleOf))}
           />
         ))}
         {!allDuplicates && agreeing.length > DUPLICATES_SHOWN && (
-          <Button variant="soft" className="mt-3 h-11 w-full" onClick={() => setAllDuplicates(true)}>Show all {differing.length + agreeing.length}</Button>
+          <Button variant="soft" className="mt-3 h-11 w-full" onClick={() => setAllDuplicates(true)}>Show all {agreeing.length}</Button>
         )}
-      </RowGroup>
+      </RowGroup>}
 
       <LibraryData tables={library.data && hasTables ? (summed as LibrarySource['counts']).tables : undefined} onTables={() => void refresh()} />
 

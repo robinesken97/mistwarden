@@ -11,7 +11,7 @@
 //   ?manual     the scores are typed
 //   ?c=error    the options do not load
 //   ?c=books    an elf from two books that differ, a third that only adds subspecies, and a half-elf from three;
-//               &shown=players leaves the book to the players, &shown=custom:chv is an administrator's pick, &shown=each every row by itself (before)
+//               (also the Acolyte, the School of Evocation and a feat from two); &shown=players leaves the book to the players, &shown=custom:chv is an administrator's pick, &shown=each every row by itself (before)
 //   ?c=grants   a rogue dwarf: choices that features give, on the skills step
 //   ?cls=X&lv=N a human of that class; a Cleric has the Life Domain's spells; ?cls=Bard&lv=10 has Magical Secrets on the spells step
 // The page marks <html data-ready> once nothing loads any more.
@@ -30,7 +30,7 @@ import type { Ability } from '@/utils/levelUp';
 import type { Campaign } from '@/types';
 import type { SpellSummary } from '@/types/spells';
 import type { ClassListRow } from '@/types/classes';
-import type { BackgroundData, CharacterOptionRow, CharacterOptions, SpeciesData } from '@/types/characterOptions';
+import type { BackgroundData, CharacterOptionRow, CharacterOptions, FeatData, SpeciesData } from '@/types/characterOptions';
 
 const q = new URLSearchParams(window.location.search);
 const GRANTS = q.get('c') === 'grants';
@@ -177,9 +177,19 @@ const BOOK_ELVES = [
   { ...HALF_ELF, id: 'half-elf-chv', source: 'custom:chv', data: { ...HALF_ELF.data, size: undefined, speed: undefined, abilityBonuses: [], abilityChoices: undefined, traits: [], subspecies: [sub('Harbour Half-Elf', { wisdom: 1 }), sub('Reed Half-Elf')] } },
   { ...ELF, id: 'elf-bam', source: 'custom:bam', featureTexts: { 'Marsh Step': 'Mud and shallow water do not slow you.' }, data: { ...ELF.data, size: undefined, speed: undefined, abilityBonuses: [], traits: [], skills: [], languages: [], darkvision: undefined, subspecies: [{ ...sub('Marsh Elf', { wisdom: 1 }), traits: ['Marsh Step'] }, { ...sub('Hollow Elf', { charisma: 1 }) }] } },
 ];
-const BOOK_ROWS = [...OPTIONS.species, ...BOOK_ELVES].map((s) => (SHOWN === 'players' ? { ...s, playersChoose: true } : s.source === SHOWN ? { ...s, pinned: true } : s));
-const BOOK_SPECIES = SHOWN === 'each' ? BOOK_ROWS : onePerName(BOOK_ROWS);
-if (q.get('c') === 'books') Object.assign(CHOSEN, { species: { name: 'Elf', id: SHOWN === 'custom:chv' ? 'elf-chv' : 'elf-lrp', subspecies: 'Marsh Elf' } });
+const shownRows = <T extends { id: string; name: string; source: string; campaignId: string | null }>(rows: T[]) => {
+  const marked = rows.map((s) => (SHOWN === 'players' ? { ...s, playersChoose: true } : s.source === SHOWN ? { ...s, pinned: true } : s));
+  return SHOWN === 'each' ? marked : onePerName(marked);
+};
+const ACOLYTE = OPTIONS.backgrounds.find((b) => b.name === 'Acolyte')!;
+const WARDED = row<FeatData>('warded-lrp', 'Lantern Warded', {}, 'You keep a light no wind puts out, and it warns you of what comes near.');
+const BOOK_OPTIONS: CharacterOptions = {
+  species: shownRows([...OPTIONS.species, ...BOOK_ELVES]),
+  backgrounds: shownRows([...OPTIONS.backgrounds, { ...ACOLYTE, id: 'acolyte-lrp', source: 'custom:lrp' }, { ...ACOLYTE, id: 'acolyte-chv', source: 'custom:chv', data: { ...ACOLYTE.data, skills: ['History', 'Religion'] } }]),
+  feats: shownRows([{ ...WARDED, source: 'custom:lrp' }, { ...WARDED, id: 'warded-chv', source: 'custom:chv', data: { prerequisite: 'Wisdom 13 or higher' }, description: 'Once a day, a lantern you hold turns a creature away.' }]),
+};
+const BOOK_EVOCATION = shownRows([EVOCATION, { ...EVOCATION, id: 'evocation-lrp', source: 'custom:lrp' }, { ...EVOCATION, id: 'evocation-chv', source: 'custom:chv', progression: { features: [{ level: 2, name: 'Evocation Savant' }, { level: 2, name: 'Harbour Flame' }] } }]);
+if (q.get('c') === 'books') Object.assign(CHOSEN, { species: { name: 'Elf', id: SHOWN === 'custom:chv' ? 'elf-chv' : 'elf-lrp', subspecies: 'Marsh Elf' }, background: { name: 'Acolyte', id: 'acolyte-lrp' }, improvements: { 4: { mode: 'feat', abilities: [], feat: { id: 'warded-lrp', name: 'Lantern Warded', source: 'custom:lrp' } } } });
 
 // ?c=grants: a rogue dwarf, so that the skills step has choices that features give.
 if (GRANTS) Object.assign(CHOSEN, { species: { name: 'Dwarf', id: 's-dwarf', subspecies: 'Hill Dwarf' }, cls: { name: 'Rogue', id: 'cl-rogue', level: 1, hitDie: 8 }, classSkills: ['Stealth', 'Deception'], improvements: {}, languages: [], grantPicks: {} });
@@ -203,13 +213,13 @@ const CAMPAIGN = { id: 'c1', name: 'Harbour of Glass', gameSystem: 'FIFTH_EDITIO
 // Dev only: the API answered from memory, so the page needs no server or sign-in.
 const fail = async () => { throw new Error('The campaign’s options could not be loaded.'); };
 Object.assign(api, {
-  listCampaignClasses: q.get('c') === 'error' ? fail : async () => ({ classes: CLASSES, subclasses: [EVOCATION, LORE, LIFE] }),
+  listCampaignClasses: q.get('c') === 'error' ? fail : async () => ({ classes: CLASSES, subclasses: [...(q.get('c') === 'books' ? BOOK_EVOCATION : [EVOCATION]), LORE, LIFE] }),
   getCampaignClass: async (_campaignId: string | null, id: string) => {
     const cls = CLASSES.find((c) => c.id === id)!;
     const wizard = cls.name === 'Wizard';
-    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? [EVOCATION] : cls.name === 'Bard' ? [LORE] : cls.name === 'Cleric' ? [LIFE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
+    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? (q.get('c') === 'books' ? BOOK_EVOCATION : [EVOCATION]) : cls.name === 'Bard' ? [LORE] : cls.name === 'Cleric' ? [LIFE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
   },
-  listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => (q.get('c') === 'books' ? { ...OPTIONS, species: BOOK_SPECIES } : OPTIONS),
+  listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => (q.get('c') === 'books' ? BOOK_OPTIONS : OPTIONS),
   listFeatureMappings: async () => [],
   getCampaignSources: async () => ({ sources: [['srd', 'SRD 5.1'], ['custom:lrp', 'Lantern Road Primer'], ['custom:chv', 'Chronicle of the Harbour Vale'], ['custom:bam', 'Beasts and Marshes']].map(([tag, name]) => ({ tag, name, edition: '2014' })) }),
   listCampaignSpells: async () => [...SPELLS, ...OTHERS],

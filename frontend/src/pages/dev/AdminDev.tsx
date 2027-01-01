@@ -84,8 +84,9 @@ const LIBRARY = {
     { tag: 'custom:ash', name: 'Ashes of the Old Road, the long second printing', edition: '2024', builtIn: false, importedAt: ago(3 * DAY), counts: counts(2, 0, 4, 0, 0, 1, 0, 2) },
   ],
   duplicates: EMPTY ? [] : [
-    { kind: 'spells', name: 'Fire Bolt', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
-    { kind: 'creatures', name: 'Bandit', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
+    { kind: 'spells', name: 'Fire Bolt', sources: ['srd', 'custom:hog'], shown: ['srd', 'custom:hog'] },
+    { kind: 'creatures', name: 'Bandit', sources: ['srd', 'custom:hog'], shown: ['srd', 'custom:hog'] },
+    { kind: 'classes', name: 'Warden', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
     { kind: 'species', name: 'Moss Folk', sources: ['custom:ash', 'custom:hog'], shown: ['custom:hog'], versions: [{ edition: '2014', fullest: 'custom:hog', sources: ['custom:ash', 'custom:hog'], shown: null as string | null }] },
     { kind: 'subclasses', name: 'Order of the Tide', className: 'Warden', sources: ['custom:ash', 'custom:hog'], shown: ['custom:hog'], versions: [{ edition: '2014', fullest: 'custom:hog', sources: ['custom:ash', 'custom:hog'], shown: 'custom:ash' as string | null }] },
   ],
