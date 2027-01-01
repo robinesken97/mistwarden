@@ -2,6 +2,7 @@
 // A 5E creature's block in the sheet's look: the sheet's own head, the turn line during a fight and three tabs.
 // The GM's alone (StatBlockCards).
 
+import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { FormPages, FormState } from '@/components/sheet/states/FormSwitch';
 import { creatureNameOf, sourceNameOf } from '@/utils/effectView';
@@ -215,7 +216,7 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
             temp={hp?.temp}
             // shortcut: from three types on they stand in Senses and defences alone.
             right={immune.length > 0 && immune.length < 3 && immune.map((type) => (
-              <span key={type} title={`Immune to ${type} damage.`} className="flex items-center gap-1.5 text-sm text-ink-muted">
+              <span key={type} title={`Immune to ${type} damage.`} className={cn('flex items-center gap-1.5 text-sm', VALUE_WORD)}>
                 <DamageTypeIcon type={type} size={16} />Immune
               </span>
             ))}

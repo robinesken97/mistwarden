@@ -1374,6 +1374,14 @@ p.pp-coins {
   top: -0.05em;
   margin: 0 !important;
 }
+/* Advantage and disadvantage are words alone on paper. */
+.print-root [data-rule-term='advantage'] {
+  position: static;
+  padding-left: 0;
+}
+.print-root [data-rule-term='advantage'] > svg {
+  display: none !important;
+}
 /* The gem's holder: its drawing alone stands in the line. */
 .print-root [data-rule-term='spellSlot'] > span {
   display: contents;

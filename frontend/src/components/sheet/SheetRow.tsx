@@ -9,6 +9,8 @@ import { ChevronDown, ChevronRight, Hourglass } from 'lucide-react';
 import Button, { type ButtonProps } from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
 import Tooltip from '@/components/ui/Tooltip';
+import { EMPTY_SLOTS } from '@/components/ui/inkGap';
+import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
 import { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
 import { RING_TONE, type RingKind } from '@/utils/spellKinds';
@@ -87,7 +89,7 @@ const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 // A fact's symbol is 1.6 px of line at any size; the sketches draw the casting time's clock thinner, 1.75 units scaled with it.
-const FACT = 'flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&>svg]:size-3.5 [&>svg]:[stroke-width:1.6] [&>svg>*]:[vector-effect:non-scaling-stroke] [&>svg.lucide-clock]:[stroke-width:1.75] [&>svg.lucide-clock>*]:[vector-effect:none]';
+const FACT = 'flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&_svg]:size-3.5 [&_svg]:[stroke-width:1.6] [&_svg>*]:[vector-effect:non-scaling-stroke] [&_svg.lucide-clock]:[stroke-width:1.75] [&_svg.lucide-clock>*]:[vector-effect:none]';
 // The plus between two dice groups is bold ink here, 4 px after the symbol and a plain space before its dice (sketch `also`);
 // DiceTerm's muted one with more air belongs to the roll rows.
 const PLUS = '[&_[data-plus-gap]]:[word-spacing:calc(.25rem-.276em)] [&_[data-plus-in]]:font-bold [&_[data-plus-in]]:text-ink [&_[data-plus-in]]:[word-spacing:normal]';
@@ -185,11 +187,11 @@ function Details({ id, details: { school, first, facts, text, higher, actions, s
       {school && <p className={cn(TRIM, 'mb-3 text-ink-muted')}>{school}</p>}
       {first && <div className="mb-4">{first}</div>}
       {!!facts?.length && (
-        <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        <dl className={cn('mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1', EMPTY_SLOTS)}>
           {facts.map((fact) => (
             <Fragment key={fact.label}>
-              <dt className={FACT}>{fact.icon}<span className={TRIM}>{fact.label}</span></dt>
-              <dd className="text-ink"><span className={VALUE}>{fact.value}</span></dd>
+              <dt className={FACT}><span data-ink-gap="" className="flex shrink-0">{fact.icon}</span><span className={TRIM}>{fact.label}</span></dt>
+              <dd className={VALUE_WORD}><span className={VALUE}>{fact.value}</span></dd>
             </Fragment>
           ))}
         </dl>

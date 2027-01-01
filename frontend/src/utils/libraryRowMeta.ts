@@ -8,9 +8,6 @@
 import type { Ability, CasterKind } from '@/utils/levelUp';
 import type { SpeciesData, FeatData } from '@/types/characterOptions';
 
-/** A thin space either side of the middle dot: "STR · CHA". */
-export const ABILITY_SEPARATOR = ' · ';
-
 const ABBREVIATIONS: Record<Ability, string> = {
   strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA',
 };
@@ -18,23 +15,20 @@ const ABBREVIATIONS: Record<Ability, string> = {
 /** The three-letter code of an ability by its name ("Strength", "wisdom"); an unknown one is returned as it came, in capitals. */
 export const abilityCode = (name: string) => ABBREVIATIONS[name.trim().toLowerCase() as Ability] ?? name.trim().toUpperCase();
 
-/** Abilities as codes, each once, around the thin-spaced dot: "STR · CHA". */
-export const formatAbilities = (abilities: readonly string[]) => [...new Set(abilities.filter((a) => a.trim()).map(abilityCode))].join(ABILITY_SEPARATOR);
-
 /** The twelve SRD classes' primary abilities (a class row stores none), by lower-case name. */
 const SRD_PRIMARY: Record<string, Ability[]> = {
   barbarian: ['strength'], bard: ['charisma'], cleric: ['wisdom'], druid: ['wisdom'], fighter: ['strength', 'dexterity'], monk: ['dexterity', 'wisdom'],
   paladin: ['strength', 'charisma'], ranger: ['dexterity', 'wisdom'], rogue: ['dexterity'], sorcerer: ['charisma'], warlock: ['charisma'], wizard: ['intelligence'],
 };
 
-/** A class's primary abilities: the SRD's own by name, else its spellcasting ability, else none (an empty column). */
-export function classPrimary(row: { name: string; source: string; progression: { spellcastingAbility?: Ability } }): string {
+/** A class's primary abilities: the SRD's own by name, else its spellcasting ability, else none. */
+export function classPrimary(row: { name: string; source: string; progression: { spellcastingAbility?: Ability } }): Ability[] {
   // By name from any source, as the class icons are: a book's Fighter has the SRD Fighter's abilities.
-  const srd = SRD_PRIMARY[row.name.trim().toLowerCase()];
-  return formatAbilities(srd ?? (row.progression.spellcastingAbility ? [row.progression.spellcastingAbility] : []));
+  return SRD_PRIMARY[row.name.trim().toLowerCase()] ?? (row.progression.spellcastingAbility ? [row.progression.spellcastingAbility] : []);
 }
 
-export const CASTER_WORDS: Record<CasterKind, string> = { none: 'No spells', half: 'Half caster', 'half-up': 'Half caster, rounded up', full: 'Full caster', third: 'Third caster', pact: 'Pact magic' };
+/** A class's kind of spellcasting in words, the one source (drawn with its gem by ui/CasterWord). */
+export const CASTER_WORDS: Record<CasterKind, string> = { none: 'No spells', half: 'Half caster', 'half-up': 'Half caster', full: 'Full caster', third: 'Third caster', pact: 'Pact caster' };
 
 /** What a species without a size is shown as. */
 export const DEFAULT_SIZE = 'Medium';

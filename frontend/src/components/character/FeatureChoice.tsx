@@ -28,14 +28,14 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
 export const HEAD_UNDER_ROW = '[&>.group-head]:[--sub-above:0rem]! [&>.group-head]:[--sub-air:var(--row-air)]!';
 export const HEAD_UNDER_LIST = '[&>.group-head]:[--sub-above:0rem]! [&>.group-head]:[--sub-air:0rem]!';
 
-/** A choice of proficiencies a feature gives: pills up to five, else checked rows (a free line where the feature names none), as many as it allows. Leaving it empty grants nothing; the sheet can be edited by hand. */
-export function GrantPicker({ offer, onPick, className }: { offer: GrantOffer; onPick: (names: string[]) => void; className?: string }) {
+/** A choice of proficiencies a feature gives: pills up to five, else checked rows (a free line where the feature names none), as many as it allows. Leaving it empty grants nothing; the sheet can be edited by hand. `title`: the head's word where no row above names the feature. */
+export function GrantPicker({ offer, onPick, title = offerHead(offer), className }: { offer: GrantOffer; onPick: (names: string[]) => void; title?: string; className?: string }) {
   const full = offer.chosen.length >= offer.count;
   const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
   const label = `${offer.feature}: choose ${offerLabel(offer)}`;
   const Mark = offer.expertise ? EXPERTISE_ICON : PROFICIENCY_ICON;
   return (
-    <RowGroup as="div" headAs="h4" title={offerHead(offer)} icon={Mark} count={`${offer.chosen.length} of ${offer.count}`} note="Optional, you can also enter it on the sheet." className={className}>
+    <RowGroup as="div" headAs="h4" title={title} icon={Mark} count={`${offer.chosen.length} of ${offer.count}`} note="Optional, you can also enter it on the sheet." className={className}>
       {!offer.from ? (
         <Input aria-label={label} className="h-11" maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'}
           defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />

@@ -15,10 +15,11 @@
 
 import { EditionContext } from '@/hooks/useOriginWords';
 import { originWords } from '@/utils/originWords';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Backpack, Sparkles, User } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import { DieWord } from '@/components/ui/DieButton';
 import Modal from '@/components/ui/Modal';
 import StepFrame from '@/components/character/StepFrame';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
@@ -42,29 +43,30 @@ import { DetailsStep, EquipmentStep, SpellsStep, type SheetGets } from './gearSt
 import { openChoices } from './openChoices';
 import { leftOutNote, withPicks } from '@/utils/featureChoices';
 import { sheetChoices } from '@/utils/rules/effects';
-import { PROSE } from './lists';
+import { Marks, PROSE } from './lists';
+import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '../stepSymbols';
 import { showsItemWeight } from '@/utils/encumbrance';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { withSubclassCasting } from '@/utils/levelUp';
 
 type StepId = 'species' | 'class' | 'background' | 'abilities' | 'skills' | 'equipment' | 'spells' | 'details';
 
-/** The steps with their board icons. */
-const STEPS: Array<{ id: StepId; label: string; title: string; icon: string }> = [
-  // Named by the edition (utils/originWords.ts).
-  { id: 'species', label: '', title: '', icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z' },
-  { id: 'class', label: 'Class', title: 'Class', icon: 'M14.5 4l5.5 5.5-10 10L4.5 14zM4 20l3-3' },
-  { id: 'background', label: 'Background', title: 'Background', icon: 'M4 5h12a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z' },
-  { id: 'abilities', label: 'Abilities', title: 'Ability scores', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
-  { id: 'skills', label: 'Skills', title: 'Skills, tools and languages', icon: 'M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z' },
-  { id: 'equipment', label: 'Equipment', title: 'Equipment', icon: 'M8 6a4 4 0 0 1 8 0h3l1 15H4L5 6z' },
-  { id: 'spells', label: 'Spells', title: 'Spells', icon: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6' },
-  { id: 'details', label: 'Details', title: 'Name and picture', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6' },
-];
-
 const MAYBE = 'This character may have been created already. Look in your characters before you create it again.';
 
 const stepIcon = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+
+/** The steps with their board icons. */
+const STEPS: Array<{ id: StepId; label: string; title: string; icon: ReactNode }> = [
+  // Named by the edition (utils/originWords.ts).
+  { id: 'species', label: '', title: '', icon: stepIcon('M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z') },
+  { id: 'class', label: 'Class', title: 'Class', icon: <ClassSymbol className="size-[1.0625rem]" /> },
+  { id: 'background', label: 'Background', title: 'Background', icon: stepIcon('M4 5h12a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z') },
+  { id: 'abilities', label: 'Abilities', title: 'Ability scores', icon: <AbilitiesSymbol /> },
+  { id: 'skills', label: 'Skills', title: 'Skills, tools and languages', icon: stepIcon('M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z') },
+  { id: 'equipment', label: 'Equipment', title: 'Equipment', icon: stepIcon('M8 6a4 4 0 0 1 8 0h3l1 15H4L5 6z') },
+  { id: 'spells', label: 'Spells', title: 'Spells', icon: <SpellsSymbol /> },
+  { id: 'details', label: 'Details', title: 'Name and picture', icon: stepIcon('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6') },
+];
 
 export interface CharacterBuilderProps {
   /** null: the instance's library, and the character stays unassigned. */
@@ -239,7 +241,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const items = startingItems(state, prog ? { name: '', source: '', progression: prog } : undefined, backgroundRow, itemNames).length + state.items.length;
   const summary: SheetGets[] = [
     ...(state.species ? [{ key: 's', lead: speciesRing(), title: species!, text: numbers.traits.map((t) => traitUnder(species!, t)).join(', ') || undefined }] : []),
-    ...(state.cls ? [{ key: 'c', lead: classRing(), title: `${state.cls.name} ${state.cls.level}`, text: [state.cls.subclass, `d${state.cls.hitDie}`].filter(Boolean).join(', ') }] : []),
+    ...(state.cls ? [{ key: 'c', lead: classRing(), title: `${state.cls.name} ${state.cls.level}`, text: <Marks>{[state.cls.subclass, <DieWord key="die" die={state.cls.hitDie} />].filter(Boolean)}</Marks> }] : []),
     ...chosenImprovements(state, prog).map(({ level, asi, feat }) => ({ key: `asi${level}`, lead: classRing(), title: `Level ${level}`, text: feat ? featText(feat) : scores(asi).join(', ') })),
     ...chosenSpeciesFeats(state, numbers).map((f, i) => ({ key: `sf${i}`, lead: speciesRing(), title: `${words.One} feat`, text: featText(f) })),
     ...chosenExtraFeats(state).map((f, i) => ({ key: `f${i}`, lead: disc(Sparkles), title: 'Feat', text: featText(f) })),
@@ -270,7 +272,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
 
   return (
     <EditionContext.Provider value={campaign?.edition}>
-      <StepFrame title="New character" icon={User} steps={named.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
+      <StepFrame title="New character" icon={User} steps={named} index={index} marks={marks}
         open={{ 4: open.skills, 5: open.gear, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, leftOutNote(made.leftOut)].filter(Boolean).join(' ') || undefined}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
