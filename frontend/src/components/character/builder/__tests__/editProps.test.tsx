@@ -43,14 +43,18 @@ describe('the creator blocks editing a character', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
-  it('shows the stored scores with nothing worked out', () => {
+  it('shows the stored scores, each opening into what it is made of', async () => {
     const empty = emptyBuilderState();
-    const state = { ...empty, method: 'manual' as const, base: { ...empty.base, strength: 27 } };
-    render(<AbilitiesStep stored state={state} set={noop} numbers={speciesNumbers(undefined, undefined)} speciesName="" speciesBase={0} className="" prog={undefined} feats={[]} rolls={[]} onRoll={noop} />);
+    const state = { ...empty, method: 'manual' as const, base: { ...empty.base, strength: 25 } };
+    const set = vi.fn();
+    const parts = { strength: [{ id: 'species', source: 'Half-Orc', what: 'Species', amount: 4, symbol: null }] };
+    render(<AbilitiesStep stored={{ parts }} state={state} set={set} numbers={speciesNumbers(undefined, undefined)} speciesName="" speciesBase={0} className="" prog={undefined} feats={[]} rolls={[]} onRoll={noop} />);
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
-    expect(screen.queryByText(/^Base /)).not.toBeInTheDocument();
     expect(screen.queryByText('Species bonus')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Strength raise' })).toBeInTheDocument();
-    expect(screen.getAllByText('27')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Base raise' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Strength 29, modifier +9' }));
+    expect(screen.getByText('+4')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Base raise' }));
+    expect(set).toHaveBeenCalledWith({ base: { ...state.base, strength: 26 } });
   });
 });

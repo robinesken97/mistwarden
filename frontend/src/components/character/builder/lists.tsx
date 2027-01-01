@@ -6,7 +6,7 @@ import Unfold from '@/components/ui/Unfold';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useState, type ReactNode } from 'react';
-import { Check, Languages, Plus, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Languages, Plus, type LucideIcon } from 'lucide-react';
 import { PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import Button from '@/components/ui/Button';
 import ItemKindIcon, { type ItemKindSymbol } from '@/components/ui/ItemKindIcon';
@@ -56,15 +56,16 @@ export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => R
 export const BARE_ROW = '[--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! [&_.row-title]:font-normal!';
 export const bareSymbol = (Icon: LucideIcon) => <Icon className="size-5 text-ink-secondary" aria-hidden="true" />;
 
-export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, radio }: {
-  lead?: ReactNode; /** A bare symbol instead of a lead. */ bare?: LucideIcon; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** One of a group that holds exactly one. */ radio?: boolean;
+export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, radio, opens }: {
+  lead?: ReactNode; /** A bare symbol instead of a lead. */ bare?: LucideIcon; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** One of a group that holds exactly one. */ radio?: boolean; /** The row only opens, nothing is chosen with it: a chevron, no check. */ opens?: boolean;
 }) {
+  const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <div data-row-item data-open={open ? '' : undefined}
       className={open ? OPENED : undefined}>
-      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : { 'aria-pressed': selected })} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line}
+      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : opens ? { 'aria-expanded': selected } : { 'aria-pressed': selected })} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line}
         className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', bare && BARE_ROW)}
-        trailing={<span className="grid w-5 place-items-center text-brand-ink">{selected && <Check className="size-5" aria-hidden="true" />}</span>} />
+        trailing={<span className={cn('grid w-5 place-items-center', opens && !selected ? 'text-ink-secondary' : 'text-brand-ink')}>{opens ? <Chevron className="size-5" aria-hidden="true" /> : selected && <Check className="size-5" aria-hidden="true" />}</span>} />
       <Unfold open={!!open}><div className="ml-13 flex flex-col gap-4">{open}</div></Unfold>
     </div>
   );

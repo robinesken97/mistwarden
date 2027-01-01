@@ -32,6 +32,7 @@ import { addPicks, type FeaturePicks } from '@/utils/featureChoices';
 import { ChoicePart, GrantPicker, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
 import { Entry } from './libraryEntries';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
+import ScoreParts, { partsSum, type ScorePart } from '@/components/character/ScoreParts';
 import { ClassRing, SHORT } from './originSteps';
 import { ImprovementsCard, type FeatFacts } from './improvements';
 import { centreOnInk } from '@/components/sheet-head/bearing';
@@ -60,7 +61,7 @@ export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
     : m === 'pointBuy' ? { method: m, base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 } }
       : { method: m };
 
-export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, facts, rolls, onRoll, methods, featsAllowed = true, freeFeat = false, stored = false }: StepProps & {
+export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, subspecies, className: clsName, prog, feats, facts, rolls, onRoll, methods, featsAllowed = true, freeFeat = false, stored }: StepProps & {
   /** How many of the bonuses are the species' own; the rest are its subspecies'. */
   speciesBase: number; subspecies?: string; className?: string; prog: ClassProgression | undefined; feats: FeatRow[]; facts?: FeatFacts; rolls: number[]; onRoll: () => void;
   /** The ways the campaign allows (Campaign settings, Rules); all four without a campaign. */
@@ -69,12 +70,13 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   featsAllowed?: boolean;
   /** The campaign's free feat at level 1 (Rules tab, tableRules.ts); only with Feats on. */
   freeFeat?: boolean;
-  /** Editing a character: the six scores as its sheet holds them, nothing worked out (no method, bonuses or improvements). */
-  stored?: boolean;
+  /** Editing a character: `state.base` and what the sheet has on top of it, per score; nothing is worked out (no method, no improvements). `onParts`: the DM, who corrects a bonus. */
+  stored?: { parts: Partial<Record<Ability, ScorePart[]>>; onParts?: (ability: Ability, parts: ScorePart[]) => void; onAdd?: (ability: Ability) => void };
 }) {
   const totals = finalScores(state, numbers, prog, feats);
   const spent = pointBuySpent(state.base);
   const main = new Set<Ability>(clsName ? [...(PREREQUISITES[clsName.toLowerCase()]?.all ?? []), ...(PREREQUISITES[clsName.toLowerCase()]?.any ?? [])] : []);
+  const [shown, setShown] = useState<Ability | null>(null);
   const [adding, setAdding] = useState<{ ability: Ability; value: number; source: string } | null>(null);
 
   const offered = methods?.length ? METHODS.filter(([m]) => methods.includes(m)) : METHODS;
@@ -98,36 +100,49 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   const freeChoices = state.customOrigin || flexible ? 0 : numbers.abilityChoices ?? 0;
   const pick = (i: number, a: Ability | '') => { const next = [...state.speciesChoices]; next[i] = a as Ability; set({ speciesChoices: next }); };
 
+  if (stored) return (
+    <StepColumns aside={shown ? (
+      <ScoreParts ability={shown} base={state.base[shown]} parts={stored.parts[shown] ?? []}
+        note={stored.onParts ? 'As the DM you can correct the bonuses too.' : 'You change Base. Your DM corrects a bonus.'}
+        onBase={(n) => set({ base: { ...state.base, [shown]: n } })}
+        onParts={stored.onParts && ((parts) => stored.onParts!(shown, parts))} onAdd={stored.onAdd && (() => stored.onAdd!(shown))} />
+    ) : undefined}>
+      <p className={PROSE}>Press a score to see what it is made of.</p>
+      <div className="mt-6 grid grid-cols-3 gap-2 lg:grid-cols-6">
+        {ABILITIES.map((a) => {
+          const total = partsSum(state.base[a], stored.parts[a] ?? []);
+          return (
+            // As on the sheet: the modifier large, the score under it; 20 px of ink between all.
+            <button key={a} type="button" aria-pressed={shown === a} aria-label={`${capital(a)} ${total}, modifier ${signed(abilityModifier(total))}`} onClick={() => setShown(shown === a ? null : a)}
+              className={cn('flex min-w-0 flex-col items-center gap-5 rounded-xl py-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand short:gap-4 short:py-4',
+                shown === a ? 'bg-fill-on shadow-[inset_0_0_0_1px_var(--color-brand-ink)]' : 'bg-fill hover:bg-fill-on')}>
+              <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
+              <span key={total} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(total))}</span>
+              <span className={cn(CAP, 'font-bold text-ink-secondary')}>{total}</span>
+            </button>
+          );
+        })}
+      </div>
+    </StepColumns>
+  );
+
   const top = (
     <>
-      {!stored && <ChoiceSegments label="Method" hideLabel options={offered} value={state.method} onChange={method} />}
-      {stored && <p className={PROSE}>The scores on the sheet. Species and level increases are already in them.</p>}
+      <ChoiceSegments label="Method" hideLabel options={offered} value={state.method} onChange={method} />
       {state.method === 'standard' && <p className={cn(PROSE, 'mt-3')}>Give each score one of 15, 14, 13, 12, 10 and 8.</p>}
       {state.method === 'pointBuy' && <p className={cn(PROSE, 'mt-3')}>Points left: {POINT_BUY_BUDGET - spent} of {POINT_BUY_BUDGET}.</p>}
-      {state.method === 'manual' && !stored && <p className={cn(PROSE, 'mt-3')}>Enter the scores your table agreed on.</p>}
+      {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter the scores your table agreed on.</p>}
       {state.method === 'roll' && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className={cn(PROSE, 'min-w-0 flex-1')}>Rolled: {rolls.join(', ')}. Give each score one of them.</p>
           <Button type="button" variant="soft" icon={Dices} onClick={onRoll} className="whitespace-nowrap">Roll again</Button>
         </div>
       )}
-      <div className={cn('grid grid-cols-3 gap-2 sm:grid-cols-6', stored ? 'mt-6' : 'mt-4')}>
+      <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
         {ABILITIES.map((a) => {
           const bonus = totals[a] - state.base[a];
           const lower = <IconButton ghost size="hit" icon={Minus} label={`${capital(a)} lower`} disabled={!canStep(a, -1)} onClick={() => step(a, -1)} />;
           const raise = <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />;
-          // A stored score as on the sheet: the modifier large, the score once, between its buttons; 20 px of ink between all.
-          if (stored) return (
-            <div key={a} title={`${capital(a)}.`} className="flex min-w-0 flex-col items-center gap-5 rounded-xl bg-fill py-5 short:gap-4 short:py-4">
-              <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
-              <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
-              <div className="-my-2.5 flex h-8 items-center">
-                {lower}
-                <span className={cn(CAP, 'w-9 text-center font-bold')}>{totals[a]}</span>
-                {raise}
-              </div>
-            </div>
-          );
           return (
             <div key={a} title={main.has(a) ? `${capital(a)}, a main ability of your class.` : capital(a)}
               className={cn('flex min-w-0 flex-col items-center gap-3 rounded-xl bg-fill px-2 pt-4 pb-3 short:pt-3', main.has(a) && 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}>
@@ -252,8 +267,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   );
 
   return (
-    <StepColumns top={top} aside={stored ? undefined : aside}>
-      {!stored && <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} facts={facts} featsAllowed={featsAllowed} freeFeat={freeFeat} />}
+    <StepColumns top={top} aside={aside}>
+      <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} facts={facts} featsAllowed={featsAllowed} freeFeat={freeFeat} />
     </StepColumns>
   );
 }

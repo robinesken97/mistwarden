@@ -134,7 +134,7 @@ function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn
 }
 
 /** What is chosen, beside the list; nothing chosen says what to do. */
-const Detail = ({ label, empty, children }: { label: string; empty: string; children: ReactNode }) => (
+export const Detail = ({ label, empty, children }: { label: string; empty: string; children: ReactNode }) => (
   <aside aria-label={label} className="flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]">
     {children || <p className="text-sm text-ink-muted">{empty}</p>}
   </aside>
@@ -244,89 +244,109 @@ function LevelStepper({ level, onChange }: { level: number; onChange: (n: number
   );
 }
 
+/**
+ * What a class says about itself: description, facts, its features up to `level`, and between them what is chosen for it
+ * (`picks`). `inRow`: inside its opened row on a phone; else beside the list, under a head of its own.
+ */
+export function ClassDetails({ name, hitDie, row, detail, level, subclassName, intro, picks, inRow = false, Ring = ClassRing }: {
+  name: string; hitDie: number; /** The library's class; none for one of the player's own. */ row: ClassListRow | undefined; /** Counts once it is this row's. */ detail: ClassDetail | undefined; level: number;
+  subclassName?: string; intro?: string | null; picks: ReactNode; inRow?: boolean; Ring?: typeof ClassRing;
+}) {
+  const full = detail && detail.id === row?.id ? detail : undefined;
+  const prog = (full ?? row)?.progression;
+  const facts = (
+    <FactList className={FACTS}>
+      <Fact label="Hit die" icon={factIcon(Dices)}>d{hitDie}</Fact>
+      {row && <Fact label="Primary" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : '—'}</Fact>}
+      {prog && <Fact label="Saves" icon={factIcon(ShieldCheck)}>{prog.savingThrows.length ? abilityWords(prog.savingThrows) : '—'}</Fact>}
+      {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[prog.casterKind]}</Fact>}
+    </FactList>
+  );
+  // The class's features by level, the chosen subclass's among them.
+  const subclass = full?.subclasses.find((s) => s.name === subclassName);
+  const features = (prog?.levels.slice(0, level) ?? []).map((l, i) => ({
+    level: i + 1,
+    rows: [
+      ...l.features.map((f) => ({ name: f, text: featureText(full?.featureTexts, f) })),
+      ...(subclass?.progression.features.filter((f) => f.level === i + 1).map((f) => ({ name: f.name, text: featureText(subclass.featureTexts, f.name) })) ?? []),
+    ],
+  })).filter((l) => l.rows.length > 0);
+  const skills = prog?.skillChoices;
+  const proficient = prog && [prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count} skills from ${skills.from.length || 'any'}` : ''].filter(Boolean).join(', ');
+
+  if (inRow) return (
+    <>
+      {row && intro && <LibraryText text={intro} className="text-ink-secondary" />}
+      {facts}
+      {picks}
+      {features.flatMap((l) => l.rows.map((f) => <FeatureLine key={`${l.level}${f.name}`} name={f.name} text={f.text} />))}
+      {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficient with:</b> {proficient}</p>}
+    </>
+  );
+  return (
+    <>
+      <DetailHead ring={<Ring name={name} className="size-13" />} title={name} intro={intro} />
+      {facts}
+      {picks}
+      {features.map((l) => (
+        <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div">
+          <BlockRows>
+            {l.rows.map((f) => <Row key={f.name} lead={<Ring name={name} plain />} title={f.name} line={terms(firstSentence(f.text))} />)}
+          </BlockRows>
+        </RowGroup>
+      ))}
+      {proficient && <RowGroup title="Proficient with" as="div"><p className={PROSE}>{proficient}</p></RowGroup>}
+    </>
+  );
+}
+
+/** A feature inside an opened class row: its name, then the first sentence of its text. */
+export const FeatureLine = ({ name, text }: { name: string; text: string | null | undefined }) => <p className={PROSE}><b className="font-semibold text-ink">{text ? `${name}.` : name}</b>{text && <> <RuleText text={firstSentence(text)} /></>}</p>;
+
+/** The subclass of a class: a select and when it is chosen; before that level only the line. */
+export function SubclassField({ id, prog, level, options, value, onChange }: { id: string; prog: ClassListRow['progression']; level: number; options: SubclassListRow[]; value: string | undefined; onChange: (name: string | undefined) => void }) {
+  if (level < prog.subclassLevel) return prog.subclassTitle ? <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p> : null;
+  return (
+    <EditorField label="Subclass" htmlFor={id} hint={prog.subclassTitle ? `${prog.subclassTitle}, chosen from level ${prog.subclassLevel}.` : undefined}>
+      <Select id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)} className={SELECT_BOX}>
+        <option value="">Choose later</option>
+        {options.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+      </Select>
+    </EditorField>
+  );
+}
+
 export function ClassStep({ state, set, classes, subclasses, detail, Ring = ClassRing }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined; /** Draws a class's ring in place of the builder's own marks. */ Ring?: typeof ClassRing }) {
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = classes.find((c) => c.id === state.cls?.id);
   const level = state.cls?.level ?? 1;
   const prog = (detail?.id === row?.id ? detail : row)?.progression;
-  const texts = detail?.id === row?.id ? detail?.featureTexts : undefined;
-  const ownSubclasses = subclasses.filter((s) => row && sameName(s.className, row.name));
   const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], spells: [] });
   const found = classes.filter((c) => contains(c.name, search));
-  const skills = prog?.skillChoices;
-  const intro = row && detail?.id === row.id ? detail.description : state.cls && !row ? 'Your own class' : null;
-
-  const facts = state.cls && (
-    <FactList className={FACTS}>
-      <Fact label="Hit die" icon={factIcon(Dices)}>d{state.cls.hitDie}</Fact>
-      {row && <Fact label="Primary" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : '—'}</Fact>}
-      {prog && <Fact label="Saves" icon={factIcon(ShieldCheck)}>{prog.savingThrows.length ? abilityWords(prog.savingThrows) : '—'}</Fact>}
-      {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[prog.casterKind]}</Fact>}
-    </FactList>
-  );
-  const picks = state.cls && (
-    <>
-      <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />
-      {prog && level >= prog.subclassLevel && (
-        <EditorField label="Subclass" htmlFor="builder-subclass" hint={prog.subclassTitle ? `${prog.subclassTitle}, chosen from level ${prog.subclassLevel}.` : undefined}>
-          <Select id="builder-subclass" value={state.cls.subclass ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass: e.target.value || undefined } })} className={SELECT_BOX}>
-            <option value="">Choose later</option>
-            {ownSubclasses.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-          </Select>
-        </EditorField>
-      )}
-      {prog?.subclassTitle && level < prog.subclassLevel && <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p>}
-    </>
-  );
-  // The class's features by level, the chosen subclass's among them.
-  const subclass = detail?.id === row?.id ? detail?.subclasses.find((s) => s.name === state.cls?.subclass) : undefined;
-  const features = (prog?.levels.slice(0, level) ?? []).map((l, i) => ({
-    level: i + 1,
-    rows: [
-      ...l.features.map((name) => ({ name, text: featureText(texts, name) })),
-      ...(subclass?.progression.features.filter((f) => f.level === i + 1).map((f) => ({ name: f.name, text: featureText(subclass.featureTexts, f.name) })) ?? []),
-    ],
-  })).filter((l) => l.rows.length > 0);
-  const proficient = prog && [prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count} skills from ${skills.from.length || 'any'}` : ''].filter(Boolean).join(', ');
-
-  const opened = row && (
-    <>
-      {intro && <LibraryText text={intro} className="text-ink-secondary" />}
-      {facts}
-      {picks}
-      {features.flatMap((l) => l.rows.map((f) => <p key={`${l.level}${f.name}`} className={PROSE}><b className="font-semibold text-ink">{f.name}.</b> <RuleText text={firstSentence(f.text)} /></p>))}
-      {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficient with:</b> {proficient}</p>}
-    </>
+  const details = (inRow: boolean) => state.cls && (
+    <ClassDetails inRow={inRow} name={state.cls.name} hitDie={state.cls.hitDie} row={row} detail={detail} level={level} subclassName={state.cls.subclass} Ring={Ring}
+      intro={row ? (detail?.id === row.id ? detail.description : null) : 'Your own class'}
+      picks={(
+        <>
+          <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />
+          {prog && (
+            <SubclassField id="builder-subclass" prog={prog} level={level} options={subclasses.filter((s) => row && sameName(s.className, row.name))} value={state.cls.subclass}
+              onChange={(subclass) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass } })} />
+          )}
+        </>
+      )} />
   );
 
   return (
-    <StepColumns aside={phone ? undefined : (
-      <Detail label="Selected class" empty="Choose a class, or add your own.">
-        {state.cls && (
-          <>
-            <DetailHead ring={<Ring name={state.cls.name} className="size-13" />} title={state.cls.name} intro={intro} />
-            {facts}
-            {picks}
-            {features.map((l) => (
-              <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div">
-                <BlockRows>
-                  {l.rows.map((f) => <Row key={f.name} lead={<Ring name={state.cls!.name} plain />} title={f.name} line={terms(firstSentence(f.text))} />)}
-                </BlockRows>
-              </RowGroup>
-            ))}
-            {proficient && <RowGroup title="Proficient with" as="div"><p className={PROSE}>{proficient}</p></RowGroup>}
-          </>
-        )}
-      </Detail>
-    )}>
+    <StepColumns aside={phone ? undefined : <Detail label="Selected class" empty="Choose a class, or add your own.">{details(false)}</Detail>}>
       <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
         onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], spells: [] })}
-        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<Ring name={state.cls.name} />} onClick={() => undefined} open={phone ? <>{facts}{picks}</> : undefined} />}>
+        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<Ring name={state.cls.name} />} onClick={() => undefined} open={phone ? details(true) : undefined} />}>
         <TwoUp items={found} render={(c) => (
           <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<Ring name={c.name} />}
             line={parts([`d${c.progression.hitDie}`, ...primary(c).map((a) => <AbilityWord ability={a} inherit />)])}
-            onClick={() => choose(c)} open={phone && c.id === row?.id ? opened : undefined} />
+            onClick={() => choose(c)} open={phone && c.id === row?.id ? details(true) : undefined} />
         )} />
       </ChooseColumn>
     </StepColumns>

@@ -6,7 +6,7 @@
  * SRD 5.1's (Fighter); the imported class is made up.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -86,6 +86,19 @@ describe('the level-up wizard', () => {
   it('skips the split when the sheet records its classes', async () => {
     open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
     expect(await screen.findByRole('heading', { name: 'Class' })).toBeInTheDocument();
+  });
+
+  it('opens what the level brings inside the chosen row on a phone, and beside the list elsewhere', async () => {
+    const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 639px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      open(c);
+      expect(await screen.findByText(/^Action Surge/)).toBeInTheDocument();
+      expect(screen.queryByRole('complementary', { name: 'Selected class' })).not.toBeInTheDocument();
+      cleanup();
+    } finally { vi.unstubAllGlobals(); }
+    open(c);
+    expect(within(await screen.findByRole('complementary', { name: 'Selected class' })).getByText(/^Action Surge/)).toBeInTheDocument();
   });
 
   it('applies to the character as stored now, with the version it read', async () => {

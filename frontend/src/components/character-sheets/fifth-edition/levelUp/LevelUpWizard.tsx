@@ -23,9 +23,9 @@ import {
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
-import { AddRow, ChoiceRow, DetailHead, grantIcon, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
+import { AddRow, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
-import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, FACTS, firstSentence } from '@/components/character/builder/originSteps';
+import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, FACTS, FeatureLine, firstSentence } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList } from '../components/FactList';
@@ -39,9 +39,11 @@ import Button from '@/components/ui/Button';
 import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { CHOICE_RING } from '@/utils/optionIcons';
 import RaiseTiles from '@/components/character/RaiseTiles';
+import ScoreParts, { partsSum, type ScorePart } from '@/components/character/ScoreParts';
 import { Select } from '@/components/ui/Input';
 import api from '@/services/api';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
@@ -209,9 +211,15 @@ export interface LevelUpWizardProps {
   onApplied: (character: Character) => void;
   /** The campaign's edition, for the slot rules; 2014 where absent. */
   edition?: string;
+  /** What each score is made of (ScoreParts): the improvement then shows it before and after. Nothing on the sheet holds it yet, only the edit character mock gives it. */
+  parts?: ScorePartsOf;
+  /** Draws a class's ring on the class step in place of the builder's own marks. */
+  Ring?: typeof ClassRing;
 }
 
-export default function LevelUpWizard({ character, onClose, onApplied, edition }: LevelUpWizardProps) {
+type ScorePartsOf = Partial<Record<Ability, ScorePart[]>>;
+
+export default function LevelUpWizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUpWizardProps) {
   const sheet = character.data as FifthEditionCharacterData;
   const campaignId = character.campaignId;
   const listQuery = useQuery({
@@ -489,6 +497,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         )}
         {step === 'class' && (
           <ClassStep
+            Ring={Ring}
             enforced={table.multiclassMinimums}
             sheet={sheet}
             library={offered}
@@ -516,6 +525,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         {notNeeded && <StepColumns><p className={PROSE}>{notNeeded}</p></StepColumns>}
         {step === 'asi' && !notNeeded && (
           <AsiStep
+            parts={parts}
+            gained={classRow && { source: `${classRow.name} ${classLevel}`, symbol: Ring ? <Ring name={classRow.name} /> : <ClassRing name={classRow.name} /> }}
             sheet={sheet}
             after={prepared?.after ?? null}
             mode={improvement}
@@ -693,7 +704,8 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
   );
 }
 
-function ClassStep({ sheet, library, classes, selected, detail, preview, subclassOptions, subclassName, onSubclass, onSelect, enforced }: {
+function ClassStep({ sheet, library, classes, selected, detail, preview, subclassOptions, subclassName, onSubclass, onSelect, enforced, Ring = ClassRing }: {
+  Ring?: typeof ClassRing;
   /** The campaign asks for the ability minimums of a new class. */
   enforced: boolean;
   sheet: FifthEditionCharacterData;
@@ -716,64 +728,83 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const needs = selected && multiclass && prereq
     ? [{ name: selected.name, need: prereq }, ...classes.flatMap((c) => { const need = PREREQUISITES[c.name.toLowerCase()]; return need ? [{ name: c.name, need }] : []; })]
     : [];
-  const held = library.filter(has);
+  // In the sheet's order, the first class first.
+  const held = classes.flatMap((x) => library.filter((c) => sameName(x.name, c.name)));
   const others = library.filter((c) => !has(c));
+  const phone = useMediaQuery('(max-width: 639px)');
+  const intro = multiclass ? 'A new class: multiclassing.' : detail?.description;
+  const gains = preview ? [...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((name) => ({ name, text: detail && featureDescription(detail, name) })) : [];
+  const nothing = <p className={PROSE}>No new class features. The subclass may add some.</p>;
+  const loading = !detail && <p className={PROSE}>Loading the class.</p>;
+  const facts = selected && (
+    <FactList className={FACTS}>
+      <Fact label="Hit die" icon={factIcon(Dices)}>d{selected.progression.hitDie}</Fact>
+      <Fact label="Saves" icon={factIcon(ShieldCheck)}>{selected.progression.savingThrows.length ? abilityWords(selected.progression.savingThrows) : '—'}</Fact>
+      <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[selected.progression.casterKind]}</Fact>
+    </FactList>
+  );
+  const subclassPick = selected && preview?.subclassDue && (
+    subclassOptions.length > 0 ? (
+      <EditorField label={selected.progression.subclassTitle ?? 'Subclass'} htmlFor="level-up-subclass">
+        <Select id="level-up-subclass" value={subclassName} onChange={(e) => onSubclass(e.target.value)} className={SELECT_BOX}>
+          <option value="">Choose</option>
+          {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+        </Select>
+      </EditorField>
+    ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
+  );
+  const prerequisites = needs.length > 0 && (
+    <RowGroup title="Multiclass prerequisites" icon={ShieldCheck}>
+      <BlockRows>
+        {needs.map(({ name, need }) => (
+          <Row key={name} title={name} line={prereqText(need)}
+            lead={ring(prereqMet(need) ? Check : X)} />
+        ))}
+      </BlockRows>
+      <p className={cn(PROSE, 'mt-3')}>{enforced ? 'This campaign asks for these.' : 'SRD 5.1 asks for these. This campaign ignores them.'}</p>
+    </RowGroup>
+  );
+  // A phone shows what the level brings inside the chosen row, as the builder does: under the list nobody would find it.
+  const opened = selected && preview && (
+    <>
+      {intro && <LibraryText text={intro} className="text-ink-secondary" />}
+      {facts}
+      {subclassPick}
+      {gains.length ? gains.map((g) => <FeatureLine key={g.name} {...g} />) : nothing}
+      {prerequisites}
+      {loading}
+    </>
+  );
   const choice = (c: ClassListRow) => (
     <ChoiceRow
       key={c.id}
-      lead={<ClassRing name={c.name} />}
+      lead={<Ring name={c.name} />}
       title={c.name}
       line={<Marks className="text-ink-muted">{[`d${c.progression.hitDie}`, has(c) ? `Level ${has(c)!.level + 1}` : 'New class']}</Marks>}
       selected={selected?.id === c.id}
       onClick={() => onSelect(c.id)}
+      open={phone && selected?.id === c.id ? opened : undefined}
     />
   );
   return (
-    <StepColumns aside={selected && preview ? (
+    <StepColumns aside={selected && preview && !phone ? (
       <aside aria-label="Selected class" className="flex flex-col gap-5 pt-1.5 [&>.row-group>.group-head]:[--sub-above:1.25rem]">
-        <DetailHead ring={<ClassRing name={selected.name} className="size-13" />} title={selected.name}
-          intro={multiclass ? 'A new class: multiclassing.' : detail?.description} />
-        <FactList className={FACTS}>
-          <Fact label="Hit die" icon={factIcon(Dices)}>d{selected.progression.hitDie}</Fact>
-          <Fact label="Saves" icon={factIcon(ShieldCheck)}>{selected.progression.savingThrows.length ? abilityWords(selected.progression.savingThrows) : '—'}</Fact>
-          <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[selected.progression.casterKind]}</Fact>
-        </FactList>
-        {preview.subclassDue && (
-          subclassOptions.length > 0 ? (
-            <EditorField label={selected.progression.subclassTitle ?? 'Subclass'} htmlFor="level-up-subclass">
-              <Select id="level-up-subclass" value={subclassName} onChange={(e) => onSubclass(e.target.value)} className={SELECT_BOX}>
-                <option value="">Choose</option>
-                {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-              </Select>
-            </EditorField>
-          ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
-        )}
+        <DetailHead ring={<Ring name={selected.name} className="size-13" />} title={selected.name} intro={intro} />
+        {facts}
+        {subclassPick}
         {/* The level stands in the class's row beside it and is said once. */}
         <RowGroup title="New features" icon={Star}>
-          {preview.features.length === 0 && !preview.asi ? <p className={PROSE}>No new class features. The subclass may add some.</p> : (
+          {gains.length === 0 ? nothing : (
             <BlockRows>
-              {[...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((f) => (
-                <Row key={f} lead={<ClassRing name={selected.name} plain />} title={f}
-                  line={firstSentence(detail ? featureDescription(detail, f) : undefined) || undefined} />
-              ))}
+              {gains.map((g) => <Row key={g.name} lead={<Ring name={selected.name} plain />} title={g.name} line={firstSentence(g.text) || undefined} />)}
             </BlockRows>
           )}
         </RowGroup>
-        {needs.length > 0 && (
-          <RowGroup title="Multiclass prerequisites" icon={ShieldCheck}>
-            <BlockRows>
-              {needs.map(({ name, need }) => (
-                <Row key={name} title={name} line={prereqText(need)}
-                  lead={ring(prereqMet(need) ? Check : X)} />
-              ))}
-            </BlockRows>
-            <p className={cn(PROSE, 'mt-3')}>{enforced ? 'This campaign asks for these.' : 'SRD 5.1 asks for these. This campaign ignores them.'}</p>
-          </RowGroup>
-        )}
-        {!detail && <p className={PROSE}>Loading the class.</p>}
+        {prerequisites}
+        {loading}
       </aside>
     ) : undefined}>
-      {held.length > 0 && <RowGroup title="Your class" icon={Shield}><ChoiceList>{held.map(choice)}</ChoiceList></RowGroup>}
+      {held.length > 0 && <RowGroup title={held.length > 1 ? 'Your classes' : 'Your class'} icon={Shield}><ChoiceList>{held.map(choice)}</ChoiceList></RowGroup>}
       {others.length > 0 && (
         <RowGroup title={held.length ? 'Another class' : 'Classes'} icon={Users} count={others.length}>
           <TwoUp items={others} render={choice} />
@@ -932,7 +963,10 @@ const HEAD_IN_GAP = '[&>.group-head]:[--sub-above:1rem]! [&>.group-head]:[--sub-
 
 type ImprovementMode = 'two' | 'one' | 'feat';
 
-function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, onFeat, feats, facts, offers, onPick, featsAllowed = true }: {
+function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, onFeat, feats, facts, offers, onPick, featsAllowed = true, parts, gained }: {
+  parts?: ScorePartsOf;
+  /** The class and level the improvement comes with. */
+  gained?: Pick<ScorePart, 'source' | 'symbol'>;
   sheet: FifthEditionCharacterData;
   after: FifthEditionCharacterData | null;
   mode: ImprovementMode; onMode: (m: ImprovementMode) => void;
@@ -950,16 +984,28 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
   const changes: Gain[] = mode === 'feat' || !after ? [] : picked.flatMap((a) => {
     const was = sheet.stats[a].modifier;
     const now = after.stats[a].modifier;
-    const rows: Gain[] = [{ key: a, icon: ABILITY_ICONS[a], label: `${SHORT[a]} modifier`, was: signed(was), now: signed(now) }];
+    const rows: Gain[] = parts ? [] : [{ key: a, icon: ABILITY_ICONS[a], label: `${SHORT[a]} modifier`, was: signed(was), now: signed(now) }];
     // Constitution raises the hit points of every level held, this one included (the engine's own sum).
     if (a === 'constitution' && now !== was && after.hp) rows.push({ key: 'hp', icon: Heart, label: 'Hit points', now: signed((now - was) * after.level), lilac: true });
     return rows;
   });
+  const madeOf = (a: Ability) => {
+    const held = parts?.[a] ?? [];
+    return (
+      <ScoreParts key={a} ability={a} base={score(a) - partsSum(0, held)}
+        parts={[...held, { id: 'gained', source: gained?.source ?? '', symbol: gained?.symbol, what: 'New improvement', amount: after!.stats[a].score - score(a), added: true }]} />
+    );
+  };
   return (
     <StepColumns halves aside={mode === 'feat' ? undefined : (
-      <RowGroup title="What changes" icon={LevelIcon}>
-        {changes.length ? <Gains rows={changes} /> : <p className={PROSE}>Pick a score to see what it changes.</p>}
-      </RowGroup>
+      <>
+        {parts && after && picked.map(madeOf)}
+        {(!parts || !picked.length || changes.length > 0) && (
+          <RowGroup title="What changes" icon={LevelIcon}>
+            {changes.length ? <Gains rows={changes} /> : <p className={PROSE}>Pick a score to see what it changes.</p>}
+          </RowGroup>
+        )}
+      </>
     )}>
       <div className="flex flex-col gap-4">
         <div role="radiogroup" aria-label="Improvement" className={cn('grid', SEGMENT_TRACK, featsAllowed ? 'grid-cols-3' : 'grid-cols-2')}>
