@@ -2005,7 +2005,10 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
   }
   await storeEvent(campaignId, event);
   for (const target of event.targets.filter((t) => t.pending)) await promptSave(io, campaignId, event, target, asked.table.tokens);
-  if (event.targets.some((t) => t.pending)) return sendCombatEvent(io, campaignId, event);
+  if (event.targets.some((t) => t.pending)) {
+    await sendCombatEvent(io, campaignId, event);
+    return offerBeforeSaves(io, campaignId, event);
+  }
   if (atOnce || !(await openSavedWindow(io, campaignId, event))) await settle(io, campaignId, event);
 }
 
@@ -2193,6 +2196,7 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
   await sendCombatEvent(io, campaignId, event);
   await offerToDamaged(io, campaignId, event);
   await offerAfterRoll(io, campaignId, event, asked);
+  if (!asked) await bestEffort('combat.counter', () => savesCountered(io, campaignId, event));
 }
 
 /**
@@ -3512,8 +3516,8 @@ const closeDamaged = (campaignId: string): EventCardClose => (io, card, choice, 
 
 // ── After an attack, after a save ──
 
-/** What a card says of an attack or a save that is over: who may answer it, with what, and in answer to which creature. */
-interface AfterCard { on: 'attackOver' | 'foeHit' | 'savePassed'; token: Token; trigger: Token; options: ReturnType<typeof choicesOf>; words: (name: string) => string }
+/** What a card says of an attack or a save that is over, or of a save not rolled yet: who may answer it, with what, and in answer to which creature. */
+interface AfterCard { on: 'attackOver' | 'foeHit' | 'savePassed' | 'saveAsked'; token: Token; trigger: Token; options: ReturnType<typeof choicesOf>; words: (name: string) => string }
 
 /** Whether every player who gets this creature's cards reads that outcome of that target in their copy of the event. */
 async function outcomeTold(campaignId: string, event: CombatEvent, token: Token, tokenId: string, outcome: CombatTarget['outcome']): Promise<boolean> {
@@ -3628,17 +3632,67 @@ async function offerAfterRoll(io: Server, campaignId: string, event: CombatEvent
     const { automation, rules } = await campaignSettings(campaignId);
     const mode = modeOf(automation, 'reactions');
     if (mode === 'manual') return;
-    const [tokens, rows, fight] = [await eventTokens(campaignId, event), await mappingRows(), getCombatState(campaignId)];
+    const [tokens, rows] = [await eventTokens(campaignId, event), await mappingRows()];
     const cards = await (event.against!.kind === 'ac' ? answersToAttack : answersToSave)(campaignId, event, tokens, rules, rows);
-    for (const { on, token, trigger, options, words } of cards) {
-      if (on === 'attackOver' && targetAsked) continue;
-      const { mapId } = event.targets[0].creature;
-      const reactor = creatureOf(token, mapId);
-      const wordsOf = (name: string): OfferWords => ({ triggerTokenId: trigger.id, triggerName: name, text: words(name) });
-      await offerReaction(io, campaignId, token, { kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId, reactorName: reactor.name, ...wordsOf(tokenPublicName(trigger)), mode, options },
-        reactionTimeoutMs(automation), closeAfter(campaignId, on), { on, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0 }, wordsOf(tokenDisplayName(trigger)));
-    }
+    await offerCards(io, campaignId, event, cards.filter(({ on }) => on !== 'attackOver' || !targetAsked), automation);
   });
+}
+
+/** Send these cards, each to its creature's player and the GMs. */
+async function offerCards(io: Server, campaignId: string, event: CombatEvent, cards: readonly AfterCard[], automation: Awaited<ReturnType<typeof campaignSettings>>['automation']): Promise<void> {
+  const fight = getCombatState(campaignId);
+  const { mapId } = event.targets[0].creature;
+  for (const { on, token, trigger, options, words } of cards) {
+    const wordsOf = (name: string): OfferWords => ({ triggerTokenId: trigger.id, triggerName: name, text: words(name) });
+    await offerReaction(io, campaignId, token, { kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId, reactorName: creatureOf(token, mapId).name, ...wordsOf(tokenPublicName(trigger)), mode: modeOf(automation, 'reactions'), options },
+      reactionTimeoutMs(automation), closeAfter(campaignId, on), { on, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0 }, wordsOf(tokenDisplayName(trigger)));
+  }
+}
+
+/**
+ * Offer each creature whose player is asked for a save the attack it can make first (model.ts `saveAsked`).
+ * shortcut: a creature the server rolls for has its save at once, so a GM's makes that attack by hand.
+ */
+async function offerBeforeSaves(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
+  if (!event.actor || !getCombatState(campaignId).active) return;
+  await bestEffort('combat.beforeSave', async () => {
+    const { automation, rules } = await campaignSettings(campaignId);
+    if (modeOf(automation, 'reactions') === 'manual') return;
+    const [tokens, rows] = [await eventTokens(campaignId, event), await mappingRows()];
+    const [foe, sides] = [tokens.find((t) => t.id === event.actor!.tokenId), await sidesOf(campaignId, tokens)];
+    const cards: AfterCard[] = [];
+    for (const { creature } of event.targets.filter((t) => t.pending)) {
+      const token = tokens.find((t) => t.id === creature.tokenId);
+      if (!foe || !token || !opposed(sides.get(foe.id), sides.get(token.id))) continue;
+      const all = await reactionsOf(campaignId, token, 'saveAsked', rules, rows);
+      const open = all.length > 0 ? await neededHold(campaignId, event, 'saveAsked', token, all, foe) : [];
+      if (open.length > 0 && (await sentToItsPlayers(campaignId, token, foe.id))) cards.push({ on: 'saveAsked', token, trigger: foe, options: choicesOf(open), words: (name) => `${name} makes you save. Attack it first: on a hit you succeed.` });
+    }
+    await offerCards(io, campaignId, event, cards, automation);
+  });
+}
+
+/** An attack is over: a save its target waits for of the attacker, answered with that attack (`counter`), is made where it hit, and is rolled as any other where it missed. */
+async function savesCountered(io: Server, campaignId: string, attack: CombatEvent): Promise<void> {
+  const [target] = attack.targets;
+  if (attack.against?.kind !== 'ac' || !attack.actor || attack.spell) return;
+  const rows = await prisma.combatEvent.findMany({ where: { campaignId, unansweredAt: null, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) }, data: { path: ['stage'], equals: 'rolled' } }, select: { id: true } });
+  for (const { id } of rows) {
+    await oneAtATime(id, async () => {
+      const event = await readEvent(campaignId, id);
+      const saver = event?.actor?.tokenId === target.creature.tokenId ? event.targets.find((t) => t.pending && t.counter && t.creature.tokenId === attack.actor!.tokenId) : undefined;
+      const token = saver && (await eventTokens(campaignId, event!)).find((t) => t.id === saver.creature.tokenId);
+      if (!event || !saver || !token) return;
+      const name = saver.counter!;
+      delete saver.counter;
+      if (target.outcome !== 'hit') return storeEvent(campaignId, event);
+      delete saver.pending;
+      saver.outcome = 'success';
+      saver.reactions = [...(saver.reactions ?? []), { name, by: creatureOf(token, saver.creature.mapId) }];
+      await saveDamage(campaignId, event, saver, token);
+      await afterAnswer(io, campaignId, event);
+    });
+  }
 }
 
 /** What a feature of the holder's asks its saves against: 8 + proficiency + the ability it names, else the spell save DC; null for a sheet with neither. */
@@ -3677,8 +3731,15 @@ const closeAfter = (campaignId: string, on: AfterCard['on']): EventCardClose => 
         { pay: () => payReaction(io, campaignId, card, ready, actor), onSuccess: 'none', dc, feature: { name, effect } });
       if (!asked.ok) return asked;
     } else {
+      const event = on === 'saveAsked' ? await readEvent(campaignId, card.eventId!) : null;
+      const saver = event?.targets.find((t) => t.pending && t.creature.tokenId === token.id);
+      if (on === 'saveAsked' && !saver) return refuse('That save is answered already');
       const spent = await payReaction(io, campaignId, card, ready, actor);
       if (!spent.ok) return spent;
+      if (event && saver) {
+        saver.counter = feature ?? name;
+        await storeEvent(campaignId, event);
+      }
     }
   }
   await endOffer(io, card.id, choice, by);
@@ -4395,6 +4456,8 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
 }
 
 async function afterAnswer(io: Server, campaignId: string, event: CombatEvent, atOnce = false): Promise<void> {
+  // What could be done before a save that is answered now (`saveAsked`).
+  for (const { id, reactorTokenId } of eventOffers(campaignId, event.id)) if (!event.targets.some((t) => t.pending && t.creature.tokenId === reactorTokenId)) await endOffer(io, id, 'skip', 'dm');
   if (event.targets.some((t) => t.pending)) {
     await storeEvent(campaignId, event);
     return sendCombatEvent(io, campaignId, event);

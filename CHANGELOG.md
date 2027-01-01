@@ -27,6 +27,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A feature of your own books can react to a foe that starts or ends its turn near its holder or comes near it: with a save against damage, conditions or a push or pull, or with a move of the holder's that no opportunity attack answers.
 - A feature of your own books can change a failed save before it counts: with a bonus or a die on it, or with a new d20, for its holder or for a creature near it, as a reaction or for one of its uses alone.
 - A reaction of your own books that makes an attack miss can go on to an attack on the attacker, asked for on a second card and part of the same reaction.
+- A reaction of your own books can be an attack on a creature that asks for a save, made before that save. Where it hits, the save succeeds.
 - **Laser pointer** has its own button on the map's rail, under **Draw**: one press and it is on, without a card. It is no longer among the tools of **Draw**.
 - The map's rail is ordered by use: the tools on top, the DM's below them, **Grid** and the zoom last; in two columns the tools stand inside. The laser pointer's symbol is a comet.
 - **Spirit layer** switch in the campaign's **Rules** settings, off by default. The spirit layer has no button on the rail any more: its controls are a **Spirit** tab of the DM tools, there while the switch is on, while players see the layer or while the map has a spirit layer picture or a token on it. The menus and texts call it the spirit layer everywhere.

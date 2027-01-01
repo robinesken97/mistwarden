@@ -307,6 +307,7 @@ const target = z.object({
   reactions: reactions.optional(),
   knockOut: z.literal(true).optional(),
   pending: z.literal(true).optional(),
+  counter: name.optional(),
   added: z.literal(true).optional(),
   passedBy: name.optional(),
   disadvantage: name.optional(),

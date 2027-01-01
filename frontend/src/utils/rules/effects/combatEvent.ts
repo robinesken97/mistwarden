@@ -279,6 +279,8 @@ export interface CombatTarget {
    * (CombatSaveAnswer), or the GM resolves the event. No `outcome` while it waits (`outcome: null` is the GM's call).
    */
   pending?: true;
+  /** GMs only, while it waits: the reaction whose attack on the actor, where it hits, makes the save (model.ts `saveAsked`). */
+  counter?: string;
   /** GMs only: the server added this target from the request's area; the caster did not name it. */
   added?: true;
   /** The casting option that made it pass its save without a roll (castingOptions.ts): Careful Spell, or Sculpt Spells (no damage on it either). */

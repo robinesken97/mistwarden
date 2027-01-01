@@ -663,7 +663,7 @@ export type FeatureTurnHook =
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
 
 /** The moments a reaction window opens at, in the order the server asks them (services/combatEvents.ts, one window at a time per event). */
-export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saved', 'saveFailed', 'allySaveFailed', 'damaged', 'allyDamaged', 'attackOver', 'foeHit', 'savePassed'] as const;
+export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saveAsked', 'saved', 'saveFailed', 'allySaveFailed', 'damaged', 'allyDamaged', 'attackOver', 'foeHit', 'savePassed'] as const;
 /** The moments no combat event brings (services/combatEvents.ts offerAtMoment): a foe's turn starts or ends, or it comes near. */
 export const TURN_MOMENTS = ['turnStart', 'turnEnd', 'comesNear'] as const;
 export type TurnMoment = (typeof TURN_MOMENTS)[number];
@@ -729,6 +729,7 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   within its reach. One immune to `immuneTo` is as one that saved; who saved is safe for `oncePerTarget`;
  * - `missed`, an attack missed it: `redirect`, the attacker repeats that attack against another creature of the holder's choice
  *   (Stand Against the Tide), at no cost of the attacker's;
+ * - `saveAsked`, a foe asks the holder for a save, before it is rolled: `attack`, as above, on that foe, and where it hits the save succeeds;
  * - `saved`, the holder made a Dexterity save that halves the damage: `evade`, it takes none;
  * - `saveFailed`, the holder's save of an event failed, or `allySaveFailed`, one near it did: `plus`, `amount` or `dice` more on it, or `reroll`, its
  *   d20 is rolled again and the new one stands; with `natural1` only where it showed a 1, with `free` at the cost of a use alone;
@@ -765,7 +766,7 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'allyHit'; do: 'normal' | 'elsewhere' }
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
-  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'foeHit'; do: 'attack' }
+  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'foeHit' | 'saveAsked'; do: 'attack' }
   | { on: 'damaged'; do: 'attack'; keptBy?: string }
   | { on: 'attackOver'; do: 'attack'; minSize?: CreatureSize; afterMiss?: string }
   | { on: 'savePassed'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; gives: Array<'charmed' | 'frightened'>; atAsker?: true }

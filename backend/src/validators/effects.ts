@@ -357,7 +357,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('reaction'),
     reaction: z.discriminatedUnion('do', [
-      z.object({ on: z.enum(['castSpell', 'allyAttacked', 'attacked', 'damaged', 'attackOver', 'foeHit']), do: z.literal('attack'), minSize: creatureSize.optional(), keptBy: shortText.min(1).max(60).optional(), afterMiss: shortText.min(1).max(60).optional(), ...reactionNeeds, ...unlessShared }).strict()
+      z.object({ on: z.enum(['castSpell', 'allyAttacked', 'attacked', 'damaged', 'attackOver', 'foeHit', 'saveAsked']), do: z.literal('attack'), minSize: creatureSize.optional(), keptBy: shortText.min(1).max(60).optional(), afterMiss: shortText.min(1).max(60).optional(), ...reactionNeeds, ...unlessShared }).strict()
         .refine((r) => !r.unlessShared || r.on === 'allyAttacked', { error: 'unlessShared is for an attack on another creature' })
         .refine((r) => !r.minSize || r.on === 'attackOver', { path: ['minSize'], error: 'minSize is for who attacked the holder' })
         .refine((r) => !r.afterMiss || (r.on === 'attackOver' && !r.costs), { path: ['afterMiss'], error: 'afterMiss is for an attack that is over, as part of a reaction already paid' })

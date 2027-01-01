@@ -1166,6 +1166,68 @@ describe('damage back as a reaction', () => {
   });
 });
 
+describe('an attack before the save a foe asks for', () => {
+  const asked = async () => {
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['pc', 'dog'], ability: 'wis', dc: 30, damage: { expression: '1d1+9', parts: [{ expression: '1d1+9', type: 'psychic' }] } });
+    await quiet();
+    return eventId!;
+  };
+  const strike = async (bonus: number) => {
+    const { eventId } = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: `1d1+${bonus}` }, damage: { expression: '1d1', parts: [{ expression: '1d1', type: 'slashing' }] } });
+    await settled(eventId!);
+  };
+  const saver = (id: string) => last('gm', id)!.targets[0];
+  beforeEach(async () => {
+    await setSheet(aliceId, ward([reaction({ on: 'saveAsked', do: 'attack', marked: true })]));
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aliceId, effect: { name: 'Test Vow', source: { kind: 'feature', name: 'Test Vow' }, inState: { key: 'test-vow' }, duration: { rounds: 10 }, markTargetId: 'orc', modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsMarked'] }] } } });
+  });
+
+  it('makes the save where it hits, for its holder alone, at a reaction', async () => {
+    const eventId = await asked();
+    expect(cardsOf('alice')).toEqual([['pc', 'Orc makes you save. Attack it first: on a hit you succeed.']]);
+    expect(offersTo('bob')).toEqual([]);
+    expect(await use('alice')).toEqual({ ok: true });
+    expect(economy('pc')).toMatchObject({ reaction: true });
+    expect(saver(eventId)).toMatchObject({ pending: true });
+    await strike(29);
+    await until(() => saver(eventId).outcome === 'success', 'the save');
+    await settled(eventId);
+    expect(saver(eventId)).toMatchObject({ reactions: [{ name: NAME }], damage: { half: true } });
+    expect(saver(eventId).roll).toBeUndefined();
+    expect(JSON.stringify(heard.alice)).not.toContain('"counter"');
+  });
+
+  it('leaves the save to the dice where it misses, where it is not used, and where it is answered first', async () => {
+    const missed = await asked();
+    expect(await use('alice')).toEqual({ ok: true });
+    await strike(0);
+    // A later hit is no answer to it any more.
+    await strike(29);
+    expect(saver(missed)).toMatchObject({ pending: true });
+    expect(await ask('alice', 'combat.save', { eventId: missed, tokenId: 'pc', choice: 'roll' })).toEqual({ ok: true });
+    await settled(missed);
+    expect(saver(missed).outcome).toBe('fail');
+    clear();
+    mark('pc', { reaction: false });
+    const late = await asked();
+    await strike(29);
+    expect(saver(late)).toMatchObject({ pending: true });
+    expect(await ask('alice', 'combat.save', { eventId: late, tokenId: 'pc', choice: 'roll' })).toEqual({ ok: true });
+    expect(await use('alice')).toMatchObject({ ok: false });
+    expect(economy('pc')).toMatchObject({ reaction: false });
+  });
+
+  it('is not offered against another creature, nor against one its player is not sent', async () => {
+    await setTokens(at('orc', 5, 1, { visible: false }));
+    await asked();
+    expect(offersTo('gm')).toEqual([]);
+    await setTokens(at('orc', 5, 1));
+    await prisma.activeEffect.deleteMany({ where: { targetCharacterId: aliceId } });
+    await asked();
+    expect(offersTo('gm')).toEqual([]);
+  });
+});
+
 describe('a reaction only against the creature a state names', () => {
   it('is offered as that one attacks, hit or miss, and not for another', async () => {
     await setSheet(aliceId, ward([{ ...reaction({ on: 'attacked', do: 'attack', marked: true, feet: 30 }) }]));

@@ -254,7 +254,7 @@ function reactionTitle(r: Reaction): string | null {
   const dice = 'dice' in r && r.dice && count(r.dice.count) ? `${r.dice.count}d${r.dice.sides}` : null;
   const fixed = 'amount' in r && whole(r.amount) ? r.amount : null;
   const much = [dice, fixed].filter(Boolean).join(' + ');
-  if (r.do === 'attack' && (r.on === 'attackOver' || r.on === 'foeHit' || (r.on === 'damaged' && r.keptBy))) return 'an attack on that creature';
+  if (r.do === 'attack' && (r.on === 'attackOver' || r.on === 'foeHit' || r.on === 'saveAsked' || (r.on === 'damaged' && r.keptBy))) return 'an attack on that creature';
   if (r.do === 'save' && r.on === 'savePassed') return `${SHORT(r.ability)} save or ${r.gives.join(' or ')}${r.atAsker ? ' for who asked' : ''}`;
   if (r.do === 'save' && r.on === 'castSpell') return `${r.ability === 'casting' ? 'a save with the spell\'s ability' : `${SHORT(r.ability)} save`} or the spell fails${r.spares ? ' against you' : ''}`;
   if (r.do === 'save' && (r.on === 'turnStart' || r.on === 'turnEnd' || r.on === 'comesNear')) {
@@ -288,7 +288,7 @@ const savePassedLine = (r: Reaction): string => {
 
 /** What a reaction answers, and what it asks for: the parts of its second line. */
 const reactionLine = (r: Reaction): Array<string | false | undefined> => [
-  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'afterMiss' in r && r.afterMiss ? `when ${r.afterMiss} makes an attack miss` : 'when a foe attacked you', foeHit: 'when another creature hits a foe', attacked: 'do' in r && r.do === 'divert' && 'when attacked', savePassed: savePassedLine(r), turnStart: 'when a foe starts its turn near you', turnEnd: 'when a foe ends its turn near you', comesNear: 'when a foe comes near you', saveFailed: 'when you fail a save', allySaveFailed: 'when another creature fails a save' }[r.on as string],
+  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'afterMiss' in r && r.afterMiss ? `when ${r.afterMiss} makes an attack miss` : 'when a foe attacked you', foeHit: 'when another creature hits a foe', saveAsked: 'before a save a foe asks for, and a hit makes that save', attacked: 'do' in r && r.do === 'divert' && 'when attacked', savePassed: savePassedLine(r), turnStart: 'when a foe starts its turn near you', turnEnd: 'when a foe ends its turn near you', comesNear: 'when a foe comes near you', saveFailed: 'when you fail a save', allySaveFailed: 'when another creature fails a save' }[r.on as string],
   r.saves && 'or a save lets damage through',
   'types' in r && !!r.types && `${r.types.join(', ')} damage only`,
   r.attack && `${r.attack} attacks only`,
