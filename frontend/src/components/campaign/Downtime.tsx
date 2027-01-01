@@ -262,7 +262,7 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
                 </SettingsRow>
               ))}
               {venture && (
-                <SettingsRow label={venture === 'sellingItem' ? 'Sells for' : 'Each check passed brings'} hint={venture === 'sellingItem' ? 'Paid where every check is passed.' : undefined}>
+                <SettingsRow label={venture === 'sellingItem' ? 'Sells for' : 'Each check passed brings'} hint={venture === 'sellingItem' ? 'The money comes in when every check is passed.' : undefined}>
                   <UnitNumber label={venture === 'sellingItem' ? 'Sells for' : 'Each check passed brings'} value={draft.gainGp} onChange={(gainGp) => set({ gainGp })} unit="gp" max={GP_MAX} step={0.01} integer={false} />
                 </SettingsRow>
               )}

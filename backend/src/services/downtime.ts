@@ -132,13 +132,13 @@ async function runVenture(campaignId: string, userId: string, character: Charact
   for (const check of venture.checks) checks.push(await rollVentureCheck(campaignId, character, check));
   const gainCp = ventureGain(venture, checks.filter((c) => c.passed).length);
   if (gainCp > 0) {
-    const paid = await prisma.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
       if ((await holdCharacter(tx, character.id))?.campaignId !== campaignId) return null;
       const row = await tx.character.findUniqueOrThrow({ where: { id: character.id } });
       const sheet = (sheetAsRead(row.gameSystem, row.data) ?? {}) as Record<string, unknown>;
       return tx.character.update({ where: { id: row.id }, data: { data: toJson({ ...sheet, currency: purseWith(purseOf(sheet.currency), gainCp) }) } });
     });
-    if (paid) await bestEffort('downtime.gain', () => emitCharacterUpdated(campaignId, paid, { characterId: paid.id, userId, tokensChanged: false }));
+    if (updated) await bestEffort('downtime.gain', () => emitCharacterUpdated(campaignId, updated, { characterId: updated.id, userId, tokensChanged: false }));
   }
   const happens = venture.complication > 0 && rollOneDie(100) <= venture.complication;
   return { checks, gainCp, ...(happens && { complication: await complicationOf(campaignId, userId) }) };
