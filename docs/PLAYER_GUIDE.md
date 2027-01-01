@@ -739,7 +739,7 @@ In the opened text of a spell, feature or item, small symbols stand before the r
 
 **Ready a spell.** Press **Ready**, say what you wait for, and pick the spell and its slot. Only spells that take one action can be readied. The slot is spent and you concentrate on the spell from then on, which ends any other concentration. When your DM says the trigger happened, use the reaction and press **Cast** on the spell: it takes no other slot. If nothing happens before your next turn, or your concentration breaks, the spell is lost and the slot with it.
 
-**Spell range.** A spell cast at a creature on the map is checked against its range. Past it you are warned, asked to confirm with **Cast anyway**, or refused, as your campaign's **Effects** setting says. A spell with an area, and one that acts from something it made (Spiritual Weapon), is not checked this way.
+**Spell range.** A spell cast at a creature on the map is checked against its range. Past it you are warned, asked to confirm with **Cast anyway**, or refused, as your campaign's **Effects** setting says. A spell with an area, and one that acts from something it made (Spiritual Weapon), is not checked this way. When your familiar delivers a touch spell, the range is still measured from you: if the target is farther away than that, ask your DM, who can let the cast through.
 
 **Wall corners.** In a fight on a square map, a diagonal step past the corner of a wall counts as two squares, and the ruler shows it. Creatures that fly or move through walls are not affected.
 

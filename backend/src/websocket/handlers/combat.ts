@@ -46,7 +46,7 @@ export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket):
     }
   }
 
-  /** COMBAT.REQUEST — an attack on one target, saves of several, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); in a fight it takes its part of the turn; answered `{ ok, eventId, groupId }`, with a `warning` where the rules speak against it, or refused with `anyway: true` where the same request may be sent again with it. */
+  /** COMBAT.REQUEST — an attack on one target, saves of several, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); in a fight it takes its part of the turn; answered `{ ok, eventId, groupId }`, with a `warning` where the rules speak against it, or refused with `anyway: true` where the same request may be sent again with it, with `range: true` too where it is to be sent again with `beyondRange: true` instead. */
   socket.on('combat.request', (data: unknown, ack?: unknown) => handle('combat.request', CombatRequestSchema, data, ack, async (d) => {
     const by = member();
     const key = d.requestId && JSON.stringify([by.campaignId, by.userId, d.requestId]);
