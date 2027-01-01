@@ -179,6 +179,7 @@ const saveAttack = z.object({
   allies: z.literal(true).optional(), only: creatureTypes, notOn: creatureTypes, senses: z.enum(SAVE_ATTACK_SENSES).optional(), notCharmImmune: z.literal(true).optional(),
   immuneRounds: whole(1, 14400).optional(), action: z.enum(['action', 'bonus']), cost: fromReader(readFeatureCost, 'cost').optional(), atWill: z.literal(true).optional(),
   oncePerTarget: z.enum(ONCE_PER).optional(), marked: z.literal(true).optional(), toZero: z.literal(true).optional(), move: whole(5, 100).optional(),
+  hinders: creatureTypes, passed: z.object({ modifiers: z.array(z.lazy(() => modifierSchema)).min(1).max(8), rounds: whole(1, 14399) }).strict().optional(),
 }).strict()
   .refine((m) => !m.toZero || (m.damage !== undefined && !m.half), { message: 'A failure that takes a creature to 0 hit points leaves the damage to a success' })
   .refine((m) => !m.marked || m.area?.shape === 'one', { message: 'A mark is on one creature' })

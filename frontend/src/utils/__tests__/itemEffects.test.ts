@@ -90,6 +90,7 @@ describe('in words', () => {
     [{ kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }, 'Expertise in every tool', 'While in use'],
     [{ kind: 'creatureType', type: 'fey' }, 'Creature type: fey', 'While in use'],
     [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', dice: { count: 1, sides: 6 }, amount: 2 }, when: ['state:test'] }, 'Regain 1d6 + 2 hit points', 'While in use, while test, as your turn starts'],
+    [{ kind: 'saveAttack', area: { shape: 'sphere', feet: 10 }, ability: 'wis', dc: 13, action: 'action', damage: { dice: { count: 1, sides: 6 }, type: 'radiant' }, hinders: ['undead', 'fiend'], passed: { modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: -10 }], rounds: 1 } }, 'WIS save asked of each creature in an area', 'While in use, disadvantage for undead, fiend, on a success −10 to walking speed'],
     [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
     [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });

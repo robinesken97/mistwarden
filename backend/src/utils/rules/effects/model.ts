@@ -631,6 +631,7 @@ export interface Apart { feet?: number; outOfSight?: true }
  * once per creature until it rests, whatever its save came to. `marked`: only on the creature that bears the feature's mark (Trigger
  * `mark`), wherever it is, and the use ends the mark. `toZero`: a failure takes it to 0 hit points, and the damage is a success's.
  * `move`: one that fails may be moved up to that many feet straight away from the user or toward it (services/pushGrants.ts).
+ * `hinders`: creatures of these types make the save with disadvantage. `passed`: what one that makes it has all the same, for `rounds` on the user's clock.
  */
 export interface FeatureSaveAttack {
   area?: SaveAttackArea;
@@ -654,6 +655,8 @@ export interface FeatureSaveAttack {
   marked?: true;
   toZero?: true;
   move?: number;
+  hinders?: string[];
+  passed?: { modifiers: Modifier[]; rounds: number };
 }
 
 /**

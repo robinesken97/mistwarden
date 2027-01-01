@@ -1725,6 +1725,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `trigger: { on: 'used', used: 'Second Wind', action: { modifiers: [...] }, duration: { rounds: 1 } }`: when the holder uses that feature, or takes the action `dash`, `disengage`, `dodge`, `help` or `ready`. A feature counts where the server runs its use (a state, a healing, a save, a die, a reaction, a hit's price), not where a use is only ticked on the sheet.
 - `trigger: { on: 'diesNear', feet: 30, foe: true, action: { heal: { count: 1, sides: 6 } } }`: when another creature that near dies, a foe alone with `foe`. A character that falls unconscious has not died. With `{ damage: 5, type: 'necrotic' }` and `foesWithin` the foes near the holder take it.
 - `{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', dice: { count: 1, sides: 6 }, amount: 2 }, when: ['state:<key>'] }`: hit points back as the holder's turn starts, with dice, a number or both, only while it has some left. `atMostHalf` asks for half of them or fewer. By the campaign's `effectClock` setting.
+- `hinders: ['undead']` and `passed: { modifiers: [...], rounds: 1 }` on a `saveAttack`: creatures of that type make the feature's save with disadvantage, and one that makes it has that effect all the same. A creature's type stays out of a roll players read, and the DM is told.
 
 <!-- end of effect blocks -->
 

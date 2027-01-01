@@ -99,5 +99,9 @@ export function saveAttackEffect(name: string, { attack: { condition }, ability,
 export const saveAttackImmunity = (name: string, { immuneRounds }: FeatureSaveAttack): Effect | undefined =>
   (immuneRounds ? { name: `Safe from ${name}`, source: sourceOf(name), modifiers: [], duration: { rounds: immuneRounds }, tone: 'neutral' } : undefined);
 
+/** What one that makes the save has all the same, under a name of its own so that it never takes the place of what a failure leaves; undefined for a feature that leaves nothing. */
+export const saveAttackPassed = (name: string, { passed }: FeatureSaveAttack): Effect | undefined =>
+  (passed ? { name: `${name} (saved)`, source: sourceOf(name), modifiers: passed.modifiers, duration: { rounds: passed.rounds }, tone: 'harmful' } : undefined);
+
 /** A feature's name as its effects carry it: without what a bracket after it says ("Breath Weapon (Red)"). */
 export const saveAttackName = (entry: Pick<FeatureEntry, 'name'>): string => entry.name.replace(/\s*\([^)]*\)\s*$/, '').trim() || baseFeatureName(entry.name);

@@ -1133,7 +1133,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ...(request.kind === 'attack' && request.weapon && { weapon: { name: request.weapon.name } }),
     ...(request.kind === 'save' && request.action && { action: { name: request.action.name } }),
     ...(request.kind === 'save' && request.area && { area: { ...request.area, mapId, ...(request.damage?.parts?.[0]?.type && { damageType: request.damage.parts[0].type }) } }),
-    ...(ask && { feature: { name: ask.name, ...(ask.effect && { effect: ask.effect }), ...(ask.immunity && { immunity: ask.immunity }), ...(ask.toZero && { toZero: true as const }), ...(ask.move && { move: ask.move }) } }),
+    ...(ask && { feature: { name: ask.name, ...(ask.effect && { effect: ask.effect }), ...(ask.immunity && { immunity: ask.immunity }), ...(ask.toZero && { toZero: true as const }), ...(ask.move && { move: ask.move }), ...(ask.passed && { passed: ask.passed }), ...(ask.hinders && { hinders: ask.hinders }) } }),
     ...(asReaction?.feature && { feature: asReaction.feature }),
     ...(thrown && { flask: thrown.flask }),
     ...(request.kind === 'attack' && isMeleeAttack(request) && { melee: true as const }),
@@ -2100,7 +2100,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
   const tags = await saveTagsFor(campaignId, event, token, audience.actorTold, true);
-  const disadvantage = target.disadvantage ?? await spellHinder(campaignId, event, token, audience.actorTold, true);
+  const disadvantage = target.disadvantage ?? await spellHinder(campaignId, event, token, audience.actorTold, true, await anyReads(campaignId, audience));
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
   const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, disadvantage, tags, answer?.roller?.role !== 'PLAYER' && !(await anyReads(campaignId, audience))) : event.against.ability;
   if (abilities) target.ability = ability;
@@ -2126,9 +2126,24 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
 }
 
 /** The caster's feature that gives this creature disadvantage on its save against the spell (services/spellHinder.ts). `told` and `tell` as casterTags has them. */
-async function spellHinder(campaignId: string, event: CombatEvent, token: Token, told: boolean, tell: boolean): Promise<string | undefined> {
+async function spellHinder(campaignId: string, event: CombatEvent, token: Token, told: boolean, tell: boolean, reads = true): Promise<string | undefined> {
+  if (event.feature?.hinders) return typeHinder(campaignId, event, token, tell, reads);
   const caster = event.spell && event.actor ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor!.tokenId) : undefined;
   return caster && hinderedBy(campaignId, caster, token, { told, open: !event.secret, tell });
+}
+
+/**
+ * The feature whose save creatures of this one's type make with disadvantage, by name. A type is the DM's to know: where a player reads the save (`reads`) and the
+ * sheet of the creature is not one every member reads, it stays out of the roll and the DM is told.
+ */
+async function typeHinder(campaignId: string, event: CombatEvent, token: Token, tell: boolean, reads: boolean): Promise<string | undefined> {
+  const { name, hinders } = event.feature!;
+  const own = await sheetOf(campaignId, token);
+  const type = creatureTypeOf(token, own?.data);
+  if (!type || !hinders!.some((t) => t.trim().toLowerCase() === type)) return undefined;
+  if (event.secret || !reads || (own && (await sheetReadByAll(campaignId, own)))) return name;
+  if (tell) await tellModeKept(campaignId, name, 'disadvantage', token);
+  return undefined;
 }
 
 /** What a save's features can wait on about who cast the spell. */
@@ -2712,6 +2727,11 @@ async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promi
   if (safe && event.against) {
     for (const t of event.targets) if (t.outcome === 'success') t.consequences = [...(t.consequences ?? []), { kind: 'effect', name: safe.name, status: 'proposed', hidden: true }];
   }
+  // What one that makes the save has all the same; not one left out, which made none.
+  const passed = readEffects([event.feature?.passed])?.[0];
+  if (passed && event.against) {
+    for (const t of event.targets) if (t.outcome === 'success' && !t.leftOut && !t.consequences?.some((c) => c.kind === 'killed')) t.consequences = [...(t.consequences ?? []), { kind: 'effect', name: passed.name, status: 'proposed' }];
+  }
   const caught = event.targets.filter((t) => (!event.against || t.outcome === (event.against.kind === 'dc' ? 'fail' : 'hit')) && !t.consequences?.some((c) => c.kind === 'killed'));
   if (event.spell && transformSpell(event.spell.name)) {
     for (const target of await transformable(campaignId, event, caught)) target.consequences = [...(target.consequences ?? []), { kind: 'effect', name: event.spell.name, status: 'proposed' }];
@@ -2758,6 +2778,10 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
     if (plain.length > 0) await putOn(io, campaignId, event, immunity, plain, true);
     for (const t of safe.filter((t) => !!t.creature.characterId)) await putOn(io, campaignId, event, await immunityNamed(campaignId, event.actor?.characterId, t.creature, immunity), [t], true);
   }
+  // Each by its own name: of the two one creature may get, neither stands for the other.
+  const passed = readEffects([event.feature?.passed])?.[0];
+  const made = passed ? safe.filter((t) => t.consequences?.some((c) => isNamed(c, passed.name) && c.status === 'proposed')) : [];
+  if (passed && made.length > 0) await putOn(io, campaignId, event, passed, made, event.secret);
   const on = waiting.filter((t) => !safe.includes(t));
   const effect = on.length > 0 ? await spellEffectOf(campaignId, event) : null;
   if (!effect) return;
@@ -2773,11 +2797,15 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
   await putOn(io, campaignId, event, effect, on, event.secret);
 }
 
+const isNamed = (c: CombatConsequence, name: string): boolean => c.kind === 'effect' && c.followUp === undefined && c.name === name;
+
 /** putSpellEffectOn's one call for `on`, each target on its own where it is refused; `hidden`: a row for the DM alone. */
 async function putOn(io: Server, campaignId: string, event: CombatEvent, effect: Effect, on: CombatTarget[], hidden: boolean): Promise<void> {
   const gm = await gmRoller(campaignId);
   if (!gm) return;
   const ended: EndedRow[] = [];
+  // What a success leaves is proposed by its name, beside another such; what a failure leaves is all there is.
+  const mine = (c: CombatConsequence) => (event.feature && on.every((t) => t.outcome === 'success') ? isNamed(c, effect.name) : ofSpell(c));
   const put = (list: CombatTarget[]) => applyEffect(io, gm, {
     targets: list.map((t) => ({ tokenId: t.creature.tokenId })), effect,
     // The caster's own token as the clock, also where two tokens share a sheet (as `useReaction` passes it).
@@ -2788,11 +2816,11 @@ async function putOn(io: Server, campaignId: string, event: CombatEvent, effect:
     const found = await tx.activeEffect.findMany({ where: { id: { in: [...applied] } }, select: { id: true, targetCharacterId: true, targetTokenId: true, hidden: true } });
     for (const { creature } of list) {
       const target = stored.targets.find((t) => t.creature.tokenId === creature.tokenId)!;
-      if (!target.consequences?.some((c) => ofSpell(c) && c.status === 'proposed')) throw new Error('that effect is on already');
+      if (!target.consequences?.some((c) => mine(c) && c.status === 'proposed')) throw new Error('that effect is on already');
       // A token bound to a sheet shares its row with the sheet's other tokens: by the token, or by the sheet.
       const row = found.find((r) => r.targetTokenId === creature.tokenId || (!!r.targetCharacterId && r.targetCharacterId === creature.characterId));
       // It took the place of a row the GM hides, so it is hidden too (a secret event's reaches nobody its row is kept from but the caster).
-      if (row) target.consequences = target.consequences.map((c) => (ofSpell(c) ? { ...c, status: 'applied' as const, effectId: row.id, ...(row.hidden && !event.secret && { hidden: true as const }) } : c));
+      if (row) target.consequences = target.consequences.map((c) => (mine(c) ? { ...c, status: 'applied' as const, effectId: row.id, ...(row.hidden && !event.secret && { hidden: true as const }) } : c));
     }
   }));
   const done = await put(on);

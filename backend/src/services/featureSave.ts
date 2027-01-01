@@ -31,7 +31,7 @@ import { cellAt, tokenCentre, type GridType } from '../utils/tokenCentre';
 import type { CombatArea, CombatEvent, CombatSaveRequest, CombatTarget } from '../utils/rules/effects/combatEvent';
 import type { Effect, FeatureSaveAttack } from '../utils/rules/effects/model';
 import { allied } from '../utils/rules/effects/aura';
-import { saveAttackEffect, saveAttackFacts, saveAttackImmunity, saveAttackName, saveAttackOf, saveAttackSpent } from '../utils/rules/effects/saveAttack';
+import { saveAttackEffect, saveAttackFacts, saveAttackImmunity, saveAttackName, saveAttackOf, saveAttackPassed, saveAttackSpent } from '../utils/rules/effects/saveAttack';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import type { Token } from '../websocket/shared';
@@ -79,6 +79,10 @@ export interface FeatureAsk {
   toZero?: true;
   /** One that fails may be moved that far (services/pushGrants.ts). */
   move?: number;
+  /** What one that makes the save has all the same. */
+  passed?: Effect;
+  /** The creature types that make it with disadvantage. */
+  hinders?: string[];
   /** What the use ended is over: its mark. Once the use is written. */
   after?: () => Promise<void>;
   /** Take the use or the cost from the sheet read afresh; the sheet as written, null where nothing is taken. */
@@ -180,7 +184,7 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
     },
     named: others, notOn: reach.shape === 'sphere' && reach.range !== undefined ? null : actor.id,
     name, effect: saveAttackEffect(name, facts), immunity: saveAttackImmunity(name, attack), extends: extending, slot: attack.action, warnings, marks: !!attack.oncePerTarget, tellGm,
-    ...(attack.toZero && { toZero: true as const }), ...(attack.move && { move: attack.move }),
+    ...(attack.toZero && { toZero: true as const }), ...(attack.move && { move: attack.move }), passed: saveAttackPassed(name, attack), ...(attack.hinders && { hinders: attack.hinders }),
     after: async () => {
       afterUse(getSocketInstance(), campaignId, { token: actor, mapId: request.mapId }, [entry.name], { secret: request.secret ?? actor.visible === false });
       // Points spent as part of the action may open a bonus attack (services/turnEvents.ts).
