@@ -248,7 +248,7 @@ const FEAT_NAME = String.raw`[A-Z][\w'’-]*(?: (?:(?:of|the) )*[A-Z][\w'’-]*)
 /** "… or the Testing Adept feat", "… or a feat of your choice". */
 const SECOND_FEAT = new RegExp(`(?:,|\\b(?:or|and)) (?:(?:the|an?|one|another) )?(?:${FEAT_NAME} )?feat\\b`);
 /** Words that leave something to the player. A short or long rest is none. */
-const OFFERS = /\b(?:either|choos\w+|choices?|picks?|select|options?|alternatively|instead|whichever|prefer\w*|decides?|(?:one|two|three|four|any) of|\d{1,2} of (?:these|those|the following)|(?<!\bshort )or)\b/i;
+const OFFERS = /\b(?:either|choos\w+|choices?|picks?|select|options?|alternatively|(?:one|two|three|any) of|(?<!\bshort )or)\b/i;
 
 function background(lines: string[], h: Heading, headings: Heading[], end: (h: Heading) => number, doc: DocWords): OptionBlockRow {
   const name = h.text.replace(/^Background:\s*/i, '');
@@ -512,16 +512,20 @@ const BULLET = /^\s*[-*+]\s/;
 const NUMBERED = /^\s*(?:\d{1,2}|[a-z])[.)]\s/;
 const isItem = (line: string) => BULLET.test(line) || NUMBERED.test(line);
 const isTableRow = (line: string) => line.trimStart().startsWith('|');
-/**
- * Whether a variant leaves a pick to the player. A skill or ability score "of your choice" is stored as one, and the
- * "instead" of a trade ("forgo X and instead gain …", "Instead of the usual …") is none.
- */
+/** …and more of them in a variant; in a background's feature they stand beside its one feat. */
+const VARIANT_OFFERS = /\b(?:whichever|prefer\w*|decides?|four of|\d{1,2} of (?:these|those|the following))\b/i;
+/** "You may gain a feat instead", but not "Instead, you can …" after a trade, nor "half damage instead of full damage". */
+function offersInstead(said: string): boolean {
+  const [before, ...after] = said.split(/\binstead\b(?! of (?!(?:this|that|these|it)\b))/i);
+  return after.length > 0 && !TRADES.test(said) && (/\bmay\b/i.test(said) || /\bcan\b/i.test(before));
+}
+/** Whether a variant leaves a pick to the player. A skill or ability score "of your choice" is stored as one. */
 const isPick = (text: string) => text.replace(/\b(?:ability scores?|skills?) of your choice\b/gi, '').split(/[.\n]/)
-  .some((said) => OFFERS.test(said.replace(TRADES.test(said) ? /\binstead\b/gi : /^\s*instead of\b/i, '')));
+  .some((said) => OFFERS.test(said) || VARIANT_OFFERS.test(said) || offersInstead(said));
 /** Words on a score and what it is raised by. */
 const ON_SCORES = new RegExp(`\\b(?:increas\\w+|by \\d|${ABILITIES.join('|')})\\b|\\+\\d`, 'i');
-/** Whether the increase a variant gives is a pick: an "or" beside it ("in dim light or darkness") leaves it as read. */
-const isIncreasePick = (text: string) => text.split(/[.;\n]|, and /).some((said) => isPick(ON_SCORES.test(said) ? said : said.replace(/\bor\b/gi, '')));
+/** Whether the increase a variant gives is a pick: an "or" beside it ("in dim light or darkness") leaves it as read, unless it opens a clause ("; or you gain a feat"). */
+const isIncreasePick = (text: string) => text.split(/[.;\n]|, and /).some((said) => isPick(ON_SCORES.test(said) ? said : said.replace(/(?<!^\W*)\bor\b(?! your?\b)/gi, '')));
 /** "one of these", "2 of the following". */
 const OF_THESE = String.raw`\b(?:one|two|three|four|any|either|\d{1,2}) of (?:these|the following)\b`;
 /** Whether a trade's words lead to options below them: they end in a colon, or say "one of these" and list nothing themselves. */
@@ -977,6 +981,9 @@ function speciesParts(lines: string[], h: Heading, t: Heading, stop: number, hea
     if (traits.length && !isLore) traits[traits.length - 1][1] += `\n\n${sub.text}\n\n${textOf(read.before, doc, warnings)}`;
     else description.push(sub.text, ...read.before);
     traits.push(...read.traits);
+  }
+  for (const box of within(headings, h.at, stop)) {
+    if (VARIANTS_OF.test(box.text) && !apart.has(box)) warnings.push(`"${box.text}": no variant read, add them by hand: "${cutText(lines.slice(box.at + 1, end(box)).filter((l) => l.trim()).join(' '), 200)}"`);
   }
   let name = /\sTraits$/i.test(h.text) ? bare(h.text) : h.text;
   if (subspecies.length) name = name.replace(/\s+Subraces$/i, '');

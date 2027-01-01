@@ -940,6 +940,14 @@ describe('variants, granted languages and a background\'s feat', () => {
     expect(row.description).toContain('You look odd.');
   });
 
+  it.each(['###', '####'])('warns of a variants box of a species that yields no variant: %s', (level) => {
+    const traits = ['### Testkin Traits', '**Size.** Your size is Medium.', '**Speed.** 30 feet.', '**Night Eyes.** You see well.'];
+    const opening = 'Your testkin can forgo the ward of the Night Eyes trait and take one of these:';
+    const [row] = species('## Testkin', ...traits, `${level} Testkin Variants`, opening, '**Swim.** You swim.', '**Sneak.** You sneak.');
+    expect(row.data.subspecies).toEqual([]);
+    expect(row.warnings).toEqual([`"Testkin Variants": no variant read, add them by hand: "${opening} **Swim.** You swim. **Sneak.** You sneak."`]);
+  });
+
   it('gives a variants box below another species to its own', () => {
     const rows = species('## Testkin', '### Testkin Traits', '**Size.** Your size is Medium.', '**Speed.** 30 feet.',
       '#### Half-Elf Variants', '**Winged.** You fly. This trait replaces the Skill Versatility trait.', '#### Wild Variants', '**Loud.** You roar. This trait replaces the Night Eyes trait.');
@@ -1074,6 +1082,9 @@ describe('variants, granted languages and a background\'s feat', () => {
     'Your Strength score increases by 2, or your Dexterity score increases by 2.',
     'Your Strength or Dexterity score increases by 2.',
     'Choose one of these:\n- Your Strength score increases by 2.\n- Your Dexterity score increases by 2.',
+    'Your Strength score increases by 2; or you gain a feat.',
+    'Your Strength score increases by 2. Or you gain a feat.',
+    'Your Strength score increases by 2, and you glow, or you gain a feat.',
   ])('marks a variant whose increase is a pick, so that no builder takes it unasked: %s', (said) => {
     const [row] = species('### Tiefling Variants', `**Wild.** ${said} ${INCREASE}`);
     expect(row.data.subspecies).toMatchObject([{ ...NOTHING, name: 'Wild Tiefling', replacesTraits: [] }]);
@@ -1086,6 +1097,7 @@ describe('variants, granted languages and a background\'s feat', () => {
     'Your Dexterity score increases by 2. You glow in dim light or darkness.',
     'Your Dexterity score increases by 2, and you glow in dim light or darkness.',
     'Instead of the usual increase, your Dexterity score increases by 2.',
+    'Your Dexterity score increases by 2. You take half damage instead of full damage.',
   ])('keeps an increase beside an "or" that is no pick: %s', (said) => {
     const [row] = species('### Tiefling Variants', `**Wild.** ${said} ${INCREASE}`);
     expect(row.data.subspecies).toMatchObject([{ abilityBonuses: [{ ability: 'dexterity', value: 2 }], replacesAbilityBonuses: true }]);
@@ -1099,15 +1111,24 @@ describe('variants, granted languages and a background\'s feat', () => {
     'gain this. You have proficiency in the Stealth skill if you prefer it.',
     'gain this. The game master decides whether you have proficiency in the Stealth skill. You have proficiency in the Stealth skill.',
     'gain this. You have proficiency in the Stealth skill. You may have a swimming speed instead.',
+    'gain this. You have proficiency in the Stealth skill. Instead, you may have a swimming speed.',
+    'gain this. You have proficiency in the Stealth skill. You can gain a feat instead of this.',
   ])('grants nothing of a pick in other words: %s', (said) => {
     const [row] = species('### Half-Elf Variants', `**Heritage.** You forgo Skill Versatility and ${said}`);
     expect(row.data.subspecies).toMatchObject([NOTHING]);
     expect(row.warnings).toContain(byHand('Heritage Half-Elf'));
   });
 
-  it('still grants what a trade gives "instead"', () => {
-    const [row] = species('### Half-Elf Variants', '**Scout.** You forgo Skill Versatility and instead have proficiency in the Stealth skill.');
+  it.each([
+    'You forgo Skill Versatility and instead have proficiency in the Stealth skill.',
+    'You forgo Skill Versatility. Instead, you have proficiency in the Stealth skill.',
+    'You forgo Skill Versatility. Instead, you can breathe water. You have proficiency in the Stealth skill.',
+    'You forgo Skill Versatility. You have proficiency in the Stealth skill. You take half damage instead of full damage.',
+    'You forgo Skill Versatility. You have proficiency in the Stealth skill. You can breathe water instead of air.',
+  ])('still grants a skill beside an "instead" that is no pick: %s', (said) => {
+    const [row] = species('### Half-Elf Variants', `**Scout.** ${said}`);
     expect(row.data.subspecies).toMatchObject([{ skills: ['Stealth'] }]);
+    expect(row.warnings).toEqual([ALONE]);
   });
 
   it('keeps variants apart whose names or traits are the same once cut', () => {
@@ -1190,6 +1211,11 @@ describe('variants, granted languages and a background\'s feat', () => {
     expect(entries(readOptionMarkdown('background', twice)).map((r) => [CreateBackgroundSchema.parse(r.entry).data.feat, r.warnings])).toEqual([['Reed Initiate', []]]);
     const long = file.replace('the Reed Initiate feat', 'the Keeper of the Reeds feat');
     expect(entries(readOptionMarkdown('background', long)).map((r) => CreateBackgroundSchema.parse(r.entry).data.feat)).toEqual(['Keeper of the Reeds']);
+  });
+
+  it.each(['whichever pond you come from', 'and the DM decides which pond taught you', 'and prefer the quiet'])('keeps a background\'s one feat beside words that offer no other: %s', (said) => {
+    const file = ['## Reed Student', '**Skill Proficiencies:** Nature, Survival', '### Feature: Reed Initiate', `You gain the Reed Initiate feat, ${said}.`].join('\n\n');
+    expect(entries(readOptionMarkdown('background', file)).map((r) => [CreateBackgroundSchema.parse(r.entry).data.feat, r.warnings])).toEqual([['Reed Initiate', []]]);
   });
 
   it.each(['the Reed Initiate feat or the Pond Adept feat', 'the Reed Initiate or Pond Adept feat', 'the Reed Initiate feat or another feat of your choice',
