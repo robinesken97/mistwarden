@@ -26,7 +26,7 @@ function fakePage(anchors: Record<string, { shown?: boolean; open?: boolean; onP
     shown: (el) => anchors[nameOf(el)].shown === true,
     open: (el) => anchors[nameOf(el)].open === true,
     press: (el) => { pressed.push(nameOf(el)); anchors[nameOf(el)].onPress?.(); },
-    scrollIn: () => {},
+    scrollIn: () => true,
     wait: async () => {},
   };
   return { dom, pressed, element: (name: string) => elements.get(name) };
@@ -62,6 +62,14 @@ describe('finding a step’s target', () => {
     const page = fakePage(anchors);
     await expect(revealStep(step(['panel-dice'], ['show-session', 'tab-dice', 'bar-dice']), page.dom)).resolves.toBe(page.element('panel-dice'));
     expect(page.pressed).toEqual(['show-session', 'tab-dice']);
+  });
+
+  it('scrolls the one thing to press in until the sheet around it stands still', async () => {
+    const page = fakePage({ 'attack-shortbow': { shown: true } });
+    let looks = 0;
+    const dom: TourDom = { ...page.dom, scrollIn: () => (looks += 1) > 6, wait: async (ready) => { while (!ready()); } };
+    await expect(revealStep({ targets: ['panel-sheet'], spot: { anchor: 'attack-shortbow' } } as Parameters<typeof revealStep>[0], dom)).resolves.toBe(page.element('attack-shortbow'));
+    expect(looks).toBe(7);
   });
 
   it('goes through More on the compact layout, one row at a time', async () => {

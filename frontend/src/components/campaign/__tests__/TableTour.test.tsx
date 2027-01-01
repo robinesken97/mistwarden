@@ -136,6 +136,18 @@ describe('TableTour', () => {
     el.getBoundingClientRect = () => ({ top, bottom: top + height, left, right: left + width, width, height, x: left, y: top, toJSON: () => ({}) });
   };
 
+  it('goes over the tabs at the foot rather than over its target', async () => {
+    saveTour('c1', 'map', MAP_TOUR.findIndex((step) => step.targets.includes('grid')));
+    render(<LayoutProvider compact><nav aria-label="Panels"><button data-tour="tab-log">Log</button></nav><div data-tour="grid" />{tour()}</LayoutProvider>);
+    at(screen.getByRole('navigation', { name: 'Panels' }), 0, 712, 1024, 56);
+    const row = document.querySelector('[data-tour="grid"]')!;
+    at(row, 0, 10, 1024, 700);
+    document.elementsFromPoint = () => [row];
+    const card = await screen.findByRole('dialog', { name: 'The grid' });
+    await waitFor(() => expect(card.style.top).toBe('726px'));
+    Reflect.deleteProperty(document, 'elementsFromPoint');
+  });
+
   it("stands in the upper left corner of the map's free part, not beside the map", async () => {
     useTableChrome.setState({ mapCover: { top: 60, right: 0, bottom: 80, left: 300 } });
     saveTour('c1', 'map', 1);

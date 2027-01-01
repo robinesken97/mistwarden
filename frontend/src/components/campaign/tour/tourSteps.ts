@@ -589,8 +589,8 @@ export interface TourDom {
   /** An opener already open, which a press would close. */
   open: (el: Element) => boolean;
   press: (el: Element) => void;
-  /** Scrolls an element its container holds out of view into it. */
-  scrollIn: (el: Element) => void;
+  /** Scrolls an element its container holds out of view into it. True once it stands where it stood at the last look. */
+  scrollIn: (el: Element) => boolean;
   /** Resolves once `ready` answers true, or after a while. */
   wait: (ready: () => boolean) => Promise<void>;
 }
@@ -628,7 +628,11 @@ export async function revealStep(step: Pick<TourStep, 'targets' | 'openers' | 'f
   // The one thing to press, opened first; gone from this sheet, the step points at the rest of it.
   if (step.spot && !cancelled()) {
     const spot = await revealStep({ targets: [step.spot.anchor], openers: step.spot.openers }, dom, cancelled);
-    if (spot) return spot;
+    if (spot) {
+      // A sheet that is still opening has not its height yet, so the first scroll counts on room that goes again.
+      await dom.wait(() => cancelled() || dom.scrollIn(spot));
+      return cancelled() ? null : spot;
+    }
   }
   const target = () => {
     for (const anchor of step.targets) dom.find(anchor).forEach((el) => dom.scrollIn(el));
@@ -649,6 +653,8 @@ export async function revealStep(step: Pick<TourStep, 'targets' | 'openers' | 'f
   }
   return cancelled() ? null : target();
 }
+
+const stood = new WeakMap<Element, number>();
 
 /** The page itself. */
 export const pageDom: TourDom = {
@@ -671,8 +677,12 @@ export const pageDom: TourDom = {
   press: (el) => (el as HTMLElement).click(),
   scrollIn: (el) => {
     const box = el.getBoundingClientRect();
-    if (box.width === 0 || getComputedStyle(el).visibility === 'hidden' || el.closest('[inert]')) return;
+    if (box.width === 0 || getComputedStyle(el).visibility === 'hidden' || el.closest('[inert]')) return false;
     el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    const { top } = el.getBoundingClientRect();
+    const still = stood.get(el) === top;
+    stood.set(el, top);
+    return still;
   },
   // A sheet slides in, a column unfolds: looked at every 50 ms for up to 1.2 s.
   wait: (ready) => new Promise((resolve) => {
