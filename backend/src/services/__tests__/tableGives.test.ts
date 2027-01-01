@@ -87,3 +87,23 @@ describe('the limits of one result', () => {
     expect(() => rollOnTables(fair(11), 'p', low)).toThrow(/more than 100 different items/);
   });
 });
+
+describe('what a row does to a creature', () => {
+  const lung = { name: 'Spore Lung', conditions: ['poisoned'], rounds: 10 };
+
+  it('is rolled and summed by its type, an effect of a name once', () => {
+    const spores = table('spores', { gives: { damage: [{ dice: '2d6', type: 'poison' }, { dice: 3, type: 'poison' }, { dice: 2 }], healing: [{ dice: '1d4' }, { dice: 4 }], effects: [lung as never], rolls: [{ count: 2, tableId: 'more' }] } });
+    const more = table('more', { gives: { damage: [{ dice: 1, type: 'fire' }], effects: [{ ...lung, name: 'spore lung' } as never] } });
+    expect(rollOnTables(ownOf(spores, more), 'spores', low)).toMatchObject({
+      damage: [{ amount: 5, type: 'poison' }, { amount: 2, type: null }, { amount: 2, type: 'fire' }], healing: 5, effects: [{ name: 'spore lung' }],
+    });
+  });
+
+  it('is refused where it is no dice, type, condition or modifier of the rules', () => {
+    expect(prepared({ damage: [{ dice: 'lots', type: 'fire' }] })).toMatchObject({ ok: false });
+    expect(prepared({ effects: [{ ...lung, modifiers: [{ kind: 'bonus', target: 'ac', amount: -2 }] }] })).toMatchObject({ ok: true });
+    for (const gives of [{ damage: [{ dice: 1, type: 'sonic' }] }, { healing: [{ dice: 1, type: 'fire' }] }, { effects: [{ conditions: ['poisoned'] }] }, { effects: [{ name: 'a', conditions: ['sad'] }] }, { effects: [{ name: 'a', modifiers: [{ kind: 'wish' }] }] }]) {
+      expect(RowGivesSchema.safeParse(gives).success).toBe(false);
+    }
+  });
+});

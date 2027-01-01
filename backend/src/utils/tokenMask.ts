@@ -278,7 +278,8 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   if (!(own || token.showHpBar === true)) {
     delete sent.hp;
     const hp = token.hp as { current?: unknown } | null | undefined;
-    if (typeof hp?.current === 'number' && hp.current <= 0) sent.down = true;
+    // A bound token's own are out of date: its sheet's count.
+    if (!token.characterId && typeof hp?.current === 'number' && hp.current <= 0) sent.down = true;
   }
   // The creature's type is its controller's to know: anyone else is sent only a symbol the GM chose.
   const icon = token.icon || (own ? statBlockIcon(token.statBlock) : null);

@@ -28,7 +28,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, freshEconomy, getState, setState } from '../initiativeState';
 import type { CombatAreaMoment, CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { FACE_REFUSAL } from '../../services/typedRolls';
-import { endOpportunity, giveOpportunityBack } from '../../services/reactions';
+import { endOpportunity, giveOpportunityBack, offerReaction } from '../../services/reactions';
 import { pastCombatEvents } from '../../services/combatEvents';
 import { closeUnanswered } from '../../services/unansweredCards';
 import { visibleLog } from '../../services/playerAi';
@@ -311,6 +311,18 @@ describe('a player\'s attack', () => {
       } finally {
         await prisma.session.delete({ where: { id: session.id } });
       }
+    });
+
+    it('closes at once where the whole table is reset: an attack just made, a save with its prompt, and every open reaction', async () => {
+      const attacked = await forDm();
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'golem', targetTokenIds: ['pc'], ability: 'dex', dc: 12 });
+      await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt'), 'the prompt');
+      const card = (await offerReaction(server.io, campaignId, { controlledBy: ids.alice }, {
+        kind: 'opportunityAttack', reactorTokenId: 'pc', mapId, reactorName: 'Aldra', triggerTokenId: 'orc', triggerName: 'Orc', text: 'Orc leaves your reach.', mode: 'suggest',
+      }, null))!;
+      await closeUnanswered(new Date(), campaignId, true);
+      await until(() => last('gm', attacked)?.unanswered === true && last('alice', eventId!)?.unanswered === true, 'the closed cards');
+      await until(() => heard.alice.some(([e, p]) => e === 'reaction.resolved' && (p as { id: string }).id === card.id), 'the closed reaction');
     });
 
     /** What a member's log says of the event. */

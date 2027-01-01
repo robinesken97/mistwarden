@@ -197,6 +197,7 @@ const ROWS: EventRow[] = [
   { event: 'item.charges.cast', may: OWN, payload: () => ({ characterId: heroId, itemIndex: 2, spell: 'Fireball' }) },
   { event: 'item.scroll.read', may: OWN, payload: () => ({ characterId: heroId, itemIndex: 3 }) },
   { event: 'item.use', may: OWN, payload: () => ({ characterId: heroId, itemIndex: 4 }) },
+  { event: 'item.drunk', may: OWN, payload: () => ({ characterId: heroId, itemName: 'Potion of Healing' }) },
   // A question to the DM, who has nobody to ask.
   { event: 'item.identify.ask', may: ['player'], payload: () => ({ characterId: heroId, inventoryIndex: 4, name: 'Antitoxin' }) },
 

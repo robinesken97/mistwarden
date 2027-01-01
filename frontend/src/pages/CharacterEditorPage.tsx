@@ -459,6 +459,7 @@ export default function CharacterEditorPage() {
             onEditStart={() => { editingFromRef.current = characterRef.current; }}
             character={character}
             mode="edit"
+            isDm={(campaign?.userRole ?? campaign?.memberships?.find((m) => m.userId === user?.id)?.role) === 'GM'}
             onSave={handleSheetSave}
             onCancel={handleCancel}
             // Only 5E has a page for the sheet itself.

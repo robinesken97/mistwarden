@@ -101,6 +101,11 @@ them. They are cleared when the character enters another campaign, by
 `POST /api/characters/:id/assign` or by accepting an invitation with it, and
 a copy has none.
 
+The bonuses on a 5E sheet's ability scores (`scoreParts`) are the GM's of the
+character's campaign to change, and the owner's in no campaign. A player's or a
+stand-in's save there changes the base alone (`utils/scoreParts.ts`), but for
+the increases of a level it gains or takes back.
+
 #### 5. Campaign GM or Player (Excludes Spectators)
 No route guard refuses spectators alone. Where spectators are refused, the
 handler does it: `dice.roll` (socket) through `canRollDice`, token control

@@ -36,13 +36,15 @@ async function samples(): Promise<Token[]> {
   const made = await Promise.all(SAMPLES.map(async (s, i) => sample(s.id, s.name, s.disposition, await sampleArt(s), i)));
   // Framings go by the asset id an address ends with, and a blob's ends with one.
   const blob = () => sampleArt({ ...SAMPLES[0], size: [512, 512] });
-  const [framed, byHand] = [await blob(), await blob()];
+  const [framed, byHand, atSide] = [await blob(), await blob(), await blob()];
   rememberFraming(framingAssetId(framed)!, { focusX: 0.53, focusY: 0.06, zoom: 2 });
   rememberFraming(framingAssetId(byHand)!, { focusX: 0.5, focusY: 0.5, zoom: 1, card: { focusX: 0.55, focusY: 0.13, zoom: 3 } });
+  rememberFraming(framingAssetId(atSide)!, { focusX: 0, focusY: 0.1, zoom: 4 });
   return [
     ...made.slice(0, Number(Q.get('first') ?? 99)),
     ...(Q.has('first') ? [] : [
       sample('framed', 'Framed on the face', TokenDisposition.HOSTILE, framed),
+      sample('at-side', 'Framed at its side', TokenDisposition.HOSTILE, atSide),
       sample('by-hand', 'Cut by hand', TokenDisposition.HOSTILE, byHand),
       sample('none', 'No picture', TokenDisposition.HOSTILE, tokenArt('none')),
     ]),

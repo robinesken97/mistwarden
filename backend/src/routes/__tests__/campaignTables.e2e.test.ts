@@ -248,3 +248,90 @@ describe('a roll on a table', () => {
     expect((await gm.post(url(`/${id}/roll`)).send({ share: 'yes' })).status).toBe(400);
   });
 });
+
+describe('what a result does to creatures', () => {
+  const lung = { name: 'Spore Lung', conditions: ['poisoned'], rounds: 10 };
+  const spores = { name: 'Secret spores', die: 'd6', rows: [{ from: 1, to: 6, text: 'Spores', gives: { damage: [{ dice: 7, type: 'poison' }], effects: [lung] } }] };
+  let characterId: string;
+  let mapId: string;
+  const ogreHp = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ hp: { current: number } }>)[0].hp.current;
+  const sheetHp = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data as { hp: { current: number } }).hp.current;
+  const effects = () => prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
+  const mode = (value: string) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: value } } });
+
+  beforeEach(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { gameSystem: 'FIFTH_EDITION', automation: {} } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.character.deleteMany({ where: { campaignId } });
+    await prisma.map.deleteMany({ where: { campaignId } });
+    characterId = (await prisma.character.create({ data: { userId: ids[1], campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: { characterName: 'Mira', stats: {}, hp: { current: 20, maximum: 30, temporary: 0 } } } })).id;
+    const ogre = { id: 'ogre', name: 'Ogre', imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, type: 'npc', hp: { current: 40, max: 40, temp: 0 }, statBlock: { damageResistances: 'poison' } };
+    mapId = (await prisma.map.create({ data: { campaignId, name: 'Cave', imageUrl: '/x', baseLayerUrl: '/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [ogre, { ...ogre, id: 'crate', name: 'Crate', hp: null, statBlock: null }] } })).id;
+  });
+  afterAll(async () => { await prisma.activeEffect.deleteMany({ where: { campaignId } }); });
+
+  it('is the DM\'s to apply, once for a request, through each creature\'s own defenses', async () => {
+    const { id } = await make(spores);
+    const rolled = await gm.post(url(`/${id}/roll`)).send({ targets: [{ characterId }] });
+    expect(rolled.body).toMatchObject({ damage: [{ amount: 7, type: 'poison' }], effects: [lung] });
+    // On Suggest the roll itself does nothing.
+    expect(rolled.body).not.toHaveProperty('applied');
+    expect([await sheetHp(), (await effects()).length]).toEqual([20, 0]);
+
+    const body = { requestId: 'r1', targets: [{ characterId }, { tokenId: 'ogre' }, { tokenId: 'crate' }], damage: rolled.body.damage, effects: rolled.body.effects };
+    const applied = await gm.post(url('/apply')).send(body);
+    expect(applied.body).toEqual({ applied: [
+      { name: 'Mira', done: ['7 poison damage', 'Spore Lung'], problems: [] }, { name: 'Ogre', done: ['7 poison damage', 'Spore Lung'], problems: [] },
+      { name: 'Crate', done: ['Spore Lung'], problems: ['It keeps no hit points'] },
+    ] });
+    expect((await gm.post(url('/apply')).send(body)).body).toEqual(applied.body);
+    expect([await sheetHp(), await ogreHp()]).toEqual([13, 37]);
+    const rows = await effects();
+    expect(rows).toHaveLength(3);
+    expect(rows[0].effect).toMatchObject({ name: 'Spore Lung', modifiers: [{ kind: 'condition', condition: 'poisoned' }], duration: { rounds: 10 } });
+    // The table's name is in nothing the players may read.
+    expect(JSON.stringify(rows)).not.toContain('Secret spores');
+
+    expect((await gm.post(url('/apply')).send({ requestId: 'r2', targets: [{ characterId }], healing: 50 })).body).toEqual({ applied: [{ name: 'Mira', done: ['50 hit points back'], problems: [] }] });
+    expect(await sheetHp()).toBe(30);
+  });
+
+  it('happens at once on Automatic to the creatures named with the roll, and to nobody without them', async () => {
+    await mode('auto');
+    const { id } = await make(spores);
+    expect((await gm.post(url(`/${id}/roll`)).send({})).body).not.toHaveProperty('applied');
+    expect(await sheetHp()).toBe(20);
+    expect((await gm.post(url(`/${id}/roll`)).send({ targets: [{ characterId }] })).body).toMatchObject({ applied: [{ name: 'Mira', done: ['7 poison damage', 'Spore Lung'] }] });
+    expect(await sheetHp()).toBe(13);
+    expect((await gm.post(url(`/${id}/roll`)).send({ targets: [{ tokenId: 'gone' }] })).body).toMatchObject({ applyError: 'Token not found' });
+  });
+
+  it('happens once on Automatic for a request sent again, by another DM too, and is rolled anew where nothing was done', async () => {
+    const { id } = await make(spores);
+    const roll = (agent: typeof gm, requestId: string) => agent.post(url(`/${id}/roll`)).send({ requestId, targets: [{ characterId }] });
+    const suggested = [(await roll(gm, 'card:0')).body, (await roll(gm, 'card:0')).body];
+    expect(suggested.map((r) => typeof r.rollId)).toEqual(['string', 'string']);
+    expect(suggested[0].rollId).not.toBe(suggested[1].rollId);
+    await mode('auto');
+    await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids[1] }, data: { role: 'GM' } });
+    try {
+      const both = await Promise.all([roll(gm, 'card:0'), roll(player, 'card:0')]);
+      expect(both[0].body).toMatchObject({ applied: [{ name: 'Mira' }] });
+      expect(both[1].body.rollId).toBe(both[0].body.rollId);
+      expect((await roll(player, 'card:0')).body.applied).toEqual(both[0].body.applied);
+      expect(await sheetHp()).toBe(13);
+      await roll(gm, 'card:1');
+      expect(await sheetHp()).toBe(6);
+    } finally { await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids[1] }, data: { role: 'PLAYER' } }); }
+  });
+
+  it('is refused to everybody else, for another campaign\'s creature and with nothing in it', async () => {
+    const body = { requestId: 'r3', targets: [{ characterId }], damage: [{ amount: 7, type: 'fire' }] };
+    for (const agent of [player, spectator, stranger]) expect((await agent.post(url('/apply')).send(body)).status).toBe(403);
+    expect((await gm.post(`/api/campaigns/${otherCampaignId}/tables/apply`).send(body)).status).toBe(403);
+    for (const wrong of [{ ...body, damage: undefined }, { ...body, targets: [] }, { ...body, damage: [{ amount: 7, type: 'sonic' }] }, { ...body, targets: [{ characterId: 'gone' }] }]) {
+      expect((await gm.post(url('/apply')).send(wrong)).status).toBe(400);
+    }
+    expect(await sheetHp()).toBe(20);
+  });
+});
