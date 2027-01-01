@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import {
-  clearTour, FIGHT_TOUR, GM_TOUR, loadDone, loadTour, NO_TOKEN_HINT, NOT_LIVE_HINT, PLAYER_TOUR, revealStep, saveDone, saveTour, stepNote,
+  clearTour, FIGHT_TOUR, GM_TOUR, loadDone, loadTour, NO_TARGET_HINT, NO_TOKEN_HINT, NOT_LIVE_HINT, PLAYER_TOUR, revealStep, saveDone, saveTour, stepNote,
   TOUR_KEY, TOURS, type TourDom, type TourStep,
 } from '../tourSteps';
 
@@ -165,7 +165,7 @@ describe('finding a step’s target', () => {
 });
 
 describe('what a step asks for', () => {
-  const outside = { practice: false, ownsToken: true, live: true };
+  const outside = { practice: false, ownsToken: true, live: true, aims: true };
 
   it('only explains outside the practice campaign, in both tours', () => {
     for (const tour of [GM_TOUR, PLAYER_TOUR]) {
@@ -181,18 +181,26 @@ describe('what a step asks for', () => {
   it('says why a player without a token cannot move one, in any campaign', () => {
     const token = PLAYER_TOUR.find((s) => s.id === 'token')!;
     expect(stepNote(token, { ...outside, ownsToken: false })).toEqual({ kind: 'hint', text: NO_TOKEN_HINT });
-    expect(stepNote(token, { practice: true, ownsToken: false, live: true })).toEqual({ kind: 'hint', text: NO_TOKEN_HINT });
+    expect(stepNote(token, { practice: true, ownsToken: false, live: true, aims: true })).toEqual({ kind: 'hint', text: NO_TOKEN_HINT });
   });
 
   it('says a token waits for the session in the practice campaign, and asks for the move once it is live', () => {
     const token = PLAYER_TOUR.find((s) => s.id === 'token')!;
-    expect(stepNote(token, { practice: true, ownsToken: true, live: false })).toEqual({ kind: 'hint', text: NOT_LIVE_HINT });
-    expect(stepNote(token, { practice: true, ownsToken: true, live: true })?.kind).toBe('task');
+    expect(stepNote(token, { practice: true, ownsToken: true, live: false, aims: true })).toEqual({ kind: 'hint', text: NOT_LIVE_HINT });
+    expect(stepNote(token, { practice: true, ownsToken: true, live: true, aims: true })?.kind).toBe('task');
+  });
+
+  it('says that no target is chosen where attacks stay at the table, in both tours', () => {
+    for (const tour of [GM_TOUR, PLAYER_TOUR]) {
+      const target = tour.find((s) => s.id === 'target')!;
+      expect(stepNote(target, { ...outside, practice: true, aims: false })).toEqual({ kind: 'hint', text: NO_TARGET_HINT });
+      expect(stepNote(target, { ...outside, practice: true })).toEqual({ kind: 'task', text: target.task });
+    }
   });
 
   it('covers what each tour promises', () => {
     expect(GM_TOUR.map((s) => s.id)).toEqual(['intro', 'map', 'grid', 'fog', 'walls', 'lights', 'tokens', 'assign', 'initiative', 'log', 'rest', 'area', 'press', 'target', 'place-area', 'handouts', 'scenes', 'view', 'session', 'display', 'end']);
-    expect(PLAYER_TOUR.map((s) => s.id)).toEqual(['intro', 'token', 'press', 'log', 'sheet', 'rest', 'target', 'place-area', 'turn', 'end']);
+    expect(PLAYER_TOUR.map((s) => s.id)).toEqual(['intro', 'token', 'press', 'log', 'sheet', 'target', 'place-area', 'rest', 'turn', 'end']);
   });
 
   it('stays short', () => {
@@ -204,7 +212,7 @@ describe('what a step asks for', () => {
 
   it('writes its texts as the interface does: whole sentences, no dots in threes, semicolon or middle dot', () => {
     for (const step of Object.values(TOURS).flat()) {
-      for (const text of [step.body, step.task, ...Object.values(step.ways ?? {}).map((w) => w.task), NO_TOKEN_HINT, NOT_LIVE_HINT].filter((t): t is string => !!t)) {
+      for (const text of [step.body, step.task, ...Object.values(step.ways ?? {}).map((w) => w.task), NO_TARGET_HINT, NO_TOKEN_HINT, NOT_LIVE_HINT].filter((t): t is string => !!t)) {
         expect(text, `${step.id}: ${text}`).toMatch(/\.$/);
         expect(text, `${step.id}: ${text}`).not.toMatch(/\.\.\.|\u2026|\u22ef|;|\u00b7/);
       }
@@ -219,8 +227,8 @@ describe('what a step asks for', () => {
 
   it('asks a player to press their token also while no session is live', () => {
     const press = PLAYER_TOUR.find((s) => s.id === 'press')!;
-    expect(stepNote(press, { practice: true, ownsToken: true, live: false })).toEqual({ kind: 'task', text: press.task });
-    expect(stepNote(press, { practice: true, ownsToken: false, live: true })).toEqual({ kind: 'hint', text: NO_TOKEN_HINT });
+    expect(stepNote(press, { practice: true, ownsToken: true, live: false, aims: true })).toEqual({ kind: 'task', text: press.task });
+    expect(stepNote(press, { practice: true, ownsToken: false, live: true, aims: true })).toEqual({ kind: 'hint', text: NO_TOKEN_HINT });
   });
 });
 

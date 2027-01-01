@@ -43,8 +43,8 @@ export interface TourStep {
   body: string;
   /** In the practice campaign only: what to try now. */
   task?: string;
-  /** The step is about the player's own token, which may not exist yet; `moving-token` also waits for a live session. */
-  needs?: 'own-token' | 'moving-token';
+  /** The step is about the player's own token, which may not exist yet; `moving-token` also waits for a live session. `targets`: an attack asks for its target in this campaign. */
+  needs?: 'own-token' | 'moving-token' | 'targets';
   /** The step is about the map or its rail: what lies over them is folded or closed as it opens. */
   folds?: true;
   /** Anchors, in order; the first on screen is shown. None: a card in the middle. */
@@ -62,6 +62,8 @@ export interface TourContext {
   ownsToken: boolean;
   /** A session is live, which a player's token waits for. */
   live: boolean;
+  /** An attack asks for its target on the map: not where the table deals the damage. */
+  aims: boolean;
 }
 
 // The openers of each place a step can point into, outermost first. The map
@@ -204,6 +206,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'target',
     folds: true,
     title: 'Choose a target',
+    needs: 'targets',
     body: 'Press an attack or cast a spell, on a sheet or a stat block, then press a creature on the map. Without target rolls it with nobody chosen.',
     task: 'Open the Wolf, press its Bite, then press the Scout on the map.',
     targets: ['map'],
@@ -296,23 +299,17 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   {
     id: 'sheet',
     title: 'Your character sheet',
-    body: 'Your character’s sheet stands beside the map. Press an ability, a skill or an attack to roll it. Every character opens from Party too.',
+    body: 'Sheet opens your character’s sheet. Press an ability, a skill or an attack’s dice to roll. Every character opens from Party too.',
     task: 'Press an ability on your sheet.',
     targets: ['panel-sheet'],
     openers: RAIL('sheet'),
   },
   {
-    id: 'rest',
-    title: 'Rest',
-    body: 'When the party rests, a card asks whether your character rests too. It shows what comes back before you confirm. Short rest and Long rest are also on your sheet.',
-    targets: ['rest', 'panel-sheet'],
-    openers: RAIL('sheet'),
-  },
-  {
     id: 'target',
     title: 'Choose a target',
-    body: 'Press an attack or cast a spell on your sheet, then press a creature on the map. Without target rolls it with nobody chosen.',
-    task: 'Press your Shortbow, then press the Wolf on the map.',
+    needs: 'targets',
+    body: 'Press an attack’s d20 or cast a spell on your sheet, then press a creature on the map. Without target rolls it with nobody chosen.',
+    task: 'Press the d20 under Shortbow, then press the Wolf on the map.',
     targets: ['panel-sheet'],
     openers: RAIL('sheet'),
   },
@@ -322,6 +319,13 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     body: 'A spell with an area has a Place area button on the sheet. It shows the shape on the map and spends nothing.',
     task: 'Open Burning Hands under Spells, then press Place area.',
     targets: ['panel-sheet'],
+    openers: RAIL('sheet'),
+  },
+  {
+    id: 'rest',
+    title: 'Rest',
+    body: 'When the party rests, a card asks whether your character rests too. It shows what comes back before you confirm. Short rest and Long rest are also on your sheet, under Sheet.',
+    targets: ['rest', 'panel-sheet'],
     openers: RAIL('sheet'),
   },
   {
@@ -433,7 +437,7 @@ export const SIDE_TOUR: readonly TourStep[] = [
   {
     id: 'sheet',
     title: 'Their character sheet',
-    body: 'Pressing the token opens the sheet, and so does Party. An ability, a skill or an attack is pressed to roll it.',
+    body: 'Pressing the token opens the sheet, and so does Party. They press an ability, a skill or an attack’s dice to roll.',
     task: 'Press an ability on the Scout’s sheet.',
     ...PANEL_SHEET,
   },
@@ -463,8 +467,8 @@ export const SIDE_TOUR: readonly TourStep[] = [
   {
     id: 'target',
     title: 'Choosing a target',
-    body: 'A player presses an attack or casts a spell on the sheet, then presses a creature on the map.',
-    task: 'Press the Shortbow, then press the Wolf on the map.',
+    body: 'A player presses an attack’s d20 or casts a spell on the sheet, then presses a creature on the map.',
+    task: 'Press the d20 under Shortbow, then press the Wolf on the map.',
     ...PANEL_SHEET,
   },
   // The last one: it leaves the Spell area tool in hand, which takes the next press on the map.
@@ -483,11 +487,14 @@ export const TOURS: Record<TourKind, readonly TourStep[]> = { gm: GM_TOUR, playe
 export const TOUR_NAMES: Record<TourKind, string> = { gm: 'DM tour', player: 'Player tour', fight: 'One fight, three ways', side: 'The player’s side' };
 
 export const NO_TOKEN_HINT = 'No token on this scene is yours yet. The DM gives you one. Skip this step until then.';
+export const NO_TARGET_HINT = 'This campaign keeps attacks at the table, so a press only rolls the dice. Skip this step.';
 export const NOT_LIVE_HINT = 'Tokens wait for the DM to start the session. Skip this step, or try it once the session is live.';
 
 /** The line under a step's text: what to try (in the practice campaign), or why it cannot be tried yet. */
 export function stepNote(step: TourStep, context: TourContext): { kind: 'task' | 'hint'; text: string } | null {
-  if (step.needs) {
+  if (step.needs === 'targets') {
+    if (!context.aims) return { kind: 'hint', text: NO_TARGET_HINT };
+  } else if (step.needs) {
     if (!context.ownsToken) return { kind: 'hint', text: NO_TOKEN_HINT };
     if (step.needs === 'moving-token' && context.practice && !context.live) return { kind: 'hint', text: NOT_LIVE_HINT };
   }

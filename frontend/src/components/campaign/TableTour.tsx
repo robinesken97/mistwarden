@@ -20,10 +20,12 @@ import TitleTile from '@/components/ui/TitleTile';
 import { cn } from '@/utils/cn';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { useCompactLayout } from '@/contexts/LayoutContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useTargets } from '@/stores/targetStore';
+import { usesCombatEvents } from '@/utils/combatCast';
 import { controlsToken } from '@/utils/tokenOwnership';
 import { openRect } from './map/mapCover';
 import { useStatBlockCards } from './map/statCardSlots';
@@ -139,6 +141,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   // What a step points at, apart from its words: switching the way rewrites the card in place.
   const { id, targets, openers, folds } = step ?? {};
   const compact = useCompactLayout();
+  const aims = usesCombatEvents(useOptionalCampaign()?.campaign?.automation, true);
   const ownsToken = useGameStore((s) => Object.values(s.tokens).some((t) => controlsToken(t, userId, role)));
   const [revealed, setRevealed] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
@@ -239,7 +242,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     const next = { width: card.offsetWidth, height: card.offsetHeight };
     setCardSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
     // Measured again whenever what it holds or where it goes may have changed.
-  }, [step, revealed, box, ownsToken, live, practice, folded, extra]);
+  }, [step, revealed, box, ownsToken, live, aims, practice, folded, extra]);
 
   // Escape ends the tour before a sheet or a dialog under it takes the key, but not while a target is chosen: it lets go of that.
   useEffect(() => {
@@ -257,7 +260,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
 
   if (!step || index === null || !revealed) return null;
 
-  const note = stepNote(step, { practice, ownsToken, live });
+  const note = stepNote(step, { practice, ownsToken, live, aims });
   // A step that points at nothing, such as the first, has nothing to try.
   const asks = note?.kind === 'task' && step.targets.length > 0;
   const last = index === steps.length - 1;
