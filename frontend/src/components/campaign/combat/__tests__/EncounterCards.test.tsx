@@ -118,6 +118,8 @@ describe('WholeRowsList', () => {
     expect([130, 100, 200].map((height) => at([0, 65, 130], [65, 130, 195], height))).toEqual([0, 35, 0]);
     // 5 px of a row's own blank may go, and under a head the row itself will do.
     expect([at([0, 65, 130], [65, 130, 195], 125), at([40, 105], [105, 170], 135)]).toEqual([0, 5]);
+    // Everything fits, the height only rounded down.
+    expect(at([77, 142], [142, 207.2], 207)).toBe(0);
   });
   it('clips the row cut at the lower edge, never one taller than the list', () => {
     expect([[0, 130], [65, 100], [0, 40]].map(([top, height]) => wholeRowsClip([65, 130, 195], top, height))).toEqual([0, 35, 0]);

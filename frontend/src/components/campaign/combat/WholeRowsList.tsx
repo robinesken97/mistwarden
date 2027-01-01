@@ -23,7 +23,7 @@ const ROW_AIR = 12;
 export const wholeRowsPad = (starts: readonly number[], ends: readonly number[], height: number) => {
   const most = (ends[ends.length - 1] ?? 0) - height;
   // The end of a row is where the next begins, or the head above it.
-  const start = Math.min(...[...starts, ...ends.slice(0, -1)].filter((at) => at >= most - ROW_AIR));
+  const start = Math.min(...[0, ...starts, ...ends.slice(0, -1)].filter((at) => at >= most - ROW_AIR));
   return most > 0 && Number.isFinite(start) ? Math.max(0, start - most) : 0;
 };
 

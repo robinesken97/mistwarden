@@ -90,10 +90,11 @@ export function SpottedStrip({ event, sneaks, busy = false, onStart, onDismiss, 
   const namesOf = (ids: readonly string[]) => [...creatures, ...characters].filter((c) => ids.includes(c.tokenId)).map((c) => c.name);
   const open = namesOf(surprise.unknown);
   const surprised = namesOf(surprise.surprised);
-  // A phone leaves out who just joined, and what the press does where it shows nobody.
+  // A phone says what waits for the DM, else who would be surprised, and whom the press shows. The card has the rest.
+  const told = phone ? creatures.filter((c) => !c.underFog) : creatures;
   const note = [
-    spottedNote({ open, fresh: phone ? 0 : creatures.filter((c) => c.isNew).length, surprised, sneaks }),
-    (!phone || open.length > 0 || creatures.some((c) => c.hidden || c.underFog)) && pressDoes(creatures, open.length > 0),
+    spottedNote({ open, fresh: phone ? 0 : creatures.filter((c) => c.isNew).length, surprised: phone && open.length > 0 ? [] : surprised, sneaks }),
+    (!phone || open.length > 0 || told.some((c) => c.hidden)) && pressDoes(told, open.length > 0),
   ].filter(Boolean).join(' ');
   const button = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
   return (
@@ -109,7 +110,7 @@ export function SpottedStrip({ event, sneaks, busy = false, onStart, onDismiss, 
         <Button variant={open.length > 0 ? 'soft' : 'soft-accent'} className={button} loading={busy} onClick={() => onStart(encounterStart(event, new Set(), (id) => surprise.surprised.includes(id)))}>Roll initiative</Button>
       </div>
       {/* Its middle on the title's first line; the note runs its full width under it. */}
-      {phone && <IconButton icon={X} size="box" ghost label="Dismiss" title={COMES_BACK} disabled={busy} onClick={onDismiss} className="absolute! top-0.5 right-0.5" />}
+      {phone && <IconButton icon={X} size="box" ghost label="Dismiss" title={COMES_BACK} disabled={busy} onClick={onDismiss} className="absolute! top-0 right-0.5" />}
     </section>
   );
 }
