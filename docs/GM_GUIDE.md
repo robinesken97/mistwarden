@@ -2247,9 +2247,9 @@ Under **Weather**, in the panel:
 - **Wind**: **Calm**, **Breezy** or **Gale**.
 - **Direction**: where it blows to. North is the top of the map.
 - **Density**: **Light**, **Medium** or **Heavy**.
-- **Sheltered areas**: no weather falls inside them, such as under a roof or in a cave. **Edit** puts the panel away and takes up their tool on the map: drag a box, which snaps to whole squares, and tap an area to remove it. **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
+- **Sheltered areas**: no weather falls inside them, such as in a house or a cave. **Edit** puts the panel away and takes up their tool on the map: drag a sheltered area, which snaps to whole squares, and tap one to remove it. **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
 
-**What players learn of sheltered areas.** Never the boxes: a player is sent only the dry ground their tokens see or have seen, by the same sight, walls, light and fog that decide which tokens they see. On a scene without fog and without dynamic lighting they see the whole picture, and so all of the dry ground. **Player preview** shows your own view of them.
+**What players learn of sheltered areas.** Never their outlines: a player is sent only the dry ground their tokens see or have seen, by the same sight, walls, light and fog that decide which tokens they see. On a scene without fog and without dynamic lighting they see the whole picture, and so all of the dry ground. **Player preview** shows your own view of them.
 
 A storm flashes softly at most once in several seconds. For anyone whose device asks for reduced motion the weather stands still and is lighter, and there is no lightning.
 
