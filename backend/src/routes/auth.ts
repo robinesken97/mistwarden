@@ -1,7 +1,7 @@
 import type {} from '../types/express';
 import { Router, Request, Response } from 'express';
 import qrcode from 'qrcode';
-import { registerUser, authenticateUser, sanitizeUser, hashPassword, verifyPassword, RegistrationError, answeredBusy } from '../services/auth';
+import { registerUser, prepareRegistration, authenticateUser, sanitizeUser, hashPassword, verifyPassword, RegistrationError, answeredBusy } from '../services/auth';
 import { rememberMeMaxAge } from '../config/sessionDurations';
 import { validatePasswordStrength } from '../utils/validation';
 import { isSmtpConfigured, sendPasswordResetEmail } from '../services/email';
@@ -16,6 +16,8 @@ import { prisma } from '../config/database';
 import { getSystemSettings, getAppearanceSettings } from '../services/systemSettings';
 import rateLimit from 'express-rate-limit';
 import { failureLimiter } from '../middleware/failureLimiter';
+import { answeredBadLink, inviteLinkLimiter, refuseDeadInviteLink } from '../middleware/inviteLinkLimiter';
+import { announceJoined, linkMayCreateAccount, registerByLink } from '../services/inviteLinks';
 import { passwordCheckLimiter, accountLoginLimiter, accountLoginKey, mfaAccountLimiter } from '../middleware/authLimiters';
 import { hashingPerAddress, hashingPerAddressWhen } from '../middleware/hashingPerAddress';
 import logger from '../utils/logger';
@@ -212,13 +214,51 @@ function sendsBackupCode(req: Request): boolean {
  * POST /api/auth/register
  * Register a new user account
  * First user automatically becomes ADMIN
+ *
+ * With `inviteToken`, the token of a campaign's invitation link, the account
+ * is made although registration is closed, unless the administrator turned
+ * that off, and joins the campaign (services/inviteLinks.ts). Everything else
+ * is as without one. A link that does not work is refused first
+ * (refuseDeadInviteLink), so nothing else about the request or the campaign is
+ * answered, and it does not count as an account made from the address.
  */
-router.post('/register', hashingPerAddress, accountCreationLimiter, async (req: Request, res: Response) => {
+router.post('/register', inviteLinkLimiter, refuseDeadInviteLink, hashingPerAddress, accountCreationLimiter, async (req: Request, res: Response) => {
   const body = parseBody(RegisterBodySchema, req.body);
   if (!body.ok) return invalid(res, body.message);
-  const { email, password, displayName } = body.data;
+  const { email, password, displayName, inviteToken } = body.data;
 
   try {
+    if (inviteToken !== undefined) {
+      const token = typeof inviteToken === 'string' ? inviteToken : '';
+      const settings = await getSystemSettings();
+      if (!linkMayCreateAccount(settings)) {
+        return res.status(403).json({
+          error: 'Registration Disabled',
+          message: 'This server does not create accounts from invitation links. Please contact an administrator.',
+        });
+      }
+      const prepared = await prepareRegistration({ email, password, displayName });
+      const { user, campaignId } = await registerByLink(token, prepared, !settings.requireAdminApproval);
+
+      if (settings.requireAdminApproval) {
+        return res.status(201).json({
+          message: 'Registration submitted. Your account is pending admin approval.',
+          pendingApproval: true,
+        });
+      }
+      announceJoined(campaignId, user.id);
+
+      await regenerateSession(req);
+      req.session.userId = user.id;
+      req.session.platformRole = user.platformRole;
+      await recordSignIn(req, user.id);
+
+      return res.status(201).json({
+        message: 'User registered successfully',
+        user: sanitizeUser(user),
+        campaignId,
+      });
+    }
 
     // Check if this is the very first user (first admin setup bypasses all restrictions)
     const userCount = await prisma.user.count();
@@ -276,7 +316,7 @@ router.post('/register', hashingPerAddress, accountCreationLimiter, async (req: 
       user: sanitizeUser(user),
     });
   } catch (error) {
-    if (answeredBusy(res, error)) return;
+    if (answeredBusy(res, error) || answeredBadLink(req, res, error)) return;
     // Only a refusal of what was sent is explained; anything else is the
     // server's, and its text stays in the log.
     if (error instanceof RegistrationError) {
@@ -643,6 +683,9 @@ router.post('/reset-password', hashingPerAddress, credentialLimiter, async (req:
 
     return res.status(200).json({
       message: 'Password has been reset successfully',
+      // Whoever holds an invitation's link has just set its first password: the
+      // sign-in page fills the address in. A reset link does not say whose it is.
+      ...(wasInvitation && account.lastLoginAt === null && { email: account.email }),
     });
   } catch (error) {
     if (answeredBusy(res, error)) return;

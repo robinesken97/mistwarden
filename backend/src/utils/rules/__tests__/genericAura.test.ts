@@ -47,6 +47,7 @@ describe('whom a generic aura reaches', () => {
     expect(reached('enemies', villain)).toEqual([true, true, false, false, false]);
     expect(reached('enemies', merchant)).toEqual([false, false, false, false, false]);
   });
+  it('others: every creature but its holder', () => expect(reached('others', pc)).toEqual([false, true, true, true, true]));
   it('all: every creature, its holder too', () => expect(reached('all', pc)).toEqual([true, true, true, true, true]));
 });
 

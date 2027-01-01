@@ -74,6 +74,8 @@
       "method": "POST",
       "path": "/api/auth/register",
       "handlers": [
+        "limiter",
+        "refuseDeadInviteLink",
         "hashingPerAddress",
         "<anonymous>",
         "<anonymous>"
@@ -286,6 +288,13 @@
     {
       "method": "GET",
       "path": "/api/admin/stats",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/pending-approvals",
       "handlers": [
         "<anonymous>"
       ]
@@ -845,6 +854,36 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/invite-link",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/invite-link",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/campaigns/:campaignId/invite-link",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/campaigns/:campaignId/members/:userId",
       "handlers": [
@@ -966,6 +1005,28 @@
         "requireAuth",
         "loadCampaignMembership",
         "requireCampaignMember",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/notes/download",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/notes/download/campaign",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
         "<anonymous>"
       ]
     },
@@ -1876,6 +1937,23 @@
       "path": "/api/character-templates/:id",
       "handlers": [
         "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/invitations/link",
+      "handlers": [
+        "limiter",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/invitations/link/join",
+      "handlers": [
+        "requireAuth",
+        "limiter",
         "<anonymous>"
       ]
     },

@@ -779,15 +779,16 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
  * table (an effect put on it, services/effectTempHp.ts). They never add
  * together: it keeps the ones it has or takes these, whichever is more, as the
  * rules let it choose and no one is here to. Under the row's lock, sent as
- * `character.hp.updated`. Null when the sheet keeps no hit points to hold them.
+ * `character.hp.updated`. Null when the sheet keeps no hit points to hold them. `amount` may ask for what it has now.
  */
-export async function grantCharacterTemporaryHp(io: Server, campaignId: string, characterId: string, amount: number, fromEffect?: string): Promise<{ temp: number; kept: boolean } | null> {
+export async function grantCharacterTemporaryHp(io: Server, campaignId: string, characterId: string, amount: number | ((held: number) => number), fromEffect?: string): Promise<{ temp: number; kept: boolean } | null> {
   const outcome = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
     const fresh = await tx.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true, gameSystem: true } });
     if (!fresh) return null;
-    const held = (fresh.data as CharacterHpData | null)?.hp?.temporary;
-    const grant = grantTemporaryHitPoints(typeof held === 'number' ? held : 0, amount, fresh.gameSystem);
+    const stored = (fresh.data as CharacterHpData | null)?.hp?.temporary;
+    const held = typeof stored === 'number' ? stored : 0;
+    const grant = grantTemporaryHitPoints(held, typeof amount === 'number' ? amount : amount(held), fresh.gameSystem);
     if (!grant) return null;
     const taken = takeTemporaryHp(fresh.gameSystem, fresh.data, Math.max(grant.keep ?? 0, grant.take));
     if ('error' in taken) return null;

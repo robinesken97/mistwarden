@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-25: the Settings tab of the Admin page, out of pages/AdminPage.
-/** The instance's settings, and what its environment variables set, read only. */
+/** The server's settings, and what its environment variables set, read only. */
 
 import { useState, useEffect, type Dispatch, type SetStateAction } from 'react';
 import { Clock, Mail, Settings, Upload } from 'lucide-react';
@@ -47,6 +47,7 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
     instanceName: '',
     allowRegistration: false,
     requireAdminApproval: true,
+    inviteLinksCreateAccounts: true,
   });
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsError, setSettingsError] = useState('');
@@ -61,6 +62,7 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
       instanceName: settings.instanceName,
       allowRegistration: settings.allowRegistration,
       requireAdminApproval: settings.requireAdminApproval,
+      inviteLinksCreateAccounts: settings.inviteLinksCreateAccounts,
     });
   }, [settings]);
 
@@ -114,14 +116,14 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
   return (
     <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
       <div>
-        <RowGroup title="Instance" icon={Settings} headAs="h2">
+        <RowGroup title="Server" icon={Settings} headAs="h2">
           {settingsLoading && !settings ? (
             <LoadingRows label="Loading settings" />
           ) : !settings ? (
             <SettingsLoadFailed message={settingsLoadError} onRetry={onRetry} />
           ) : (
             <>
-              <SettingsField label="Instance name" htmlFor="admin-instance-name" hint="Shown in the browser tab and in the emails the instance sends." className="fields-mid mb-3">
+              <SettingsField label="Server name" htmlFor="admin-instance-name" hint="Shown in the browser tab and in the emails the server sends." className="fields-mid mb-3">
                 <Input id="admin-instance-name" className="h-11 text-base" value={settingsForm.instanceName} maxLength={100} onChange={(e) => setSettingsForm((f) => ({ ...f, instanceName: e.target.value }))} placeholder="Mistwarden" />
               </SettingsField>
               <SettingsRow label="Allow public registration" hint="Anyone can create an account on the registration page." hintId="allowRegistration-help">
@@ -130,14 +132,17 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
               <SettingsRow label="Require admin approval" hint="New accounts must be approved by an admin before they can sign in." hintId="requireAdminApproval-help">
                 <OnOff label="Require admin approval" checked={settingsForm.requireAdminApproval} onChange={(v) => setSettingsForm((f) => ({ ...f, requireAdminApproval: v }))} describedBy="requireAdminApproval-help" />
               </SettingsRow>
+              <SettingsRow label="Invitation links may create accounts" hint="A new player with a DM's invitation link can create an account even while public registration is off." hintId="inviteLinksCreateAccounts-help">
+                <OnOff label="Invitation links may create accounts" checked={settingsForm.inviteLinksCreateAccounts} onChange={(v) => setSettingsForm((f) => ({ ...f, inviteLinksCreateAccounts: v }))} describedBy="inviteLinksCreateAccounts-help" />
+              </SettingsRow>
               {settingsError && <p role="alert" className="mt-3 text-sm text-danger-ink">{settingsError}</p>}
               <Button variant="primary" className="mt-3 h-11 w-full" onClick={() => void handleSaveSettings()} loading={settingsSaving} disabled={settingsSaving}>Save settings</Button>
             </>
           )}
         </RowGroup>
 
-        <RowGroup title="Email (SMTP)" icon={Mail} headAs="h2" note={READ_ONLY}>
-          {configLoading ? <LoadingRows label="Loading server configuration" count={1} /> : !smtp ? configLost('Could not load SMTP configuration.') : (
+        <RowGroup title="Email" icon={Mail} headAs="h2" note={READ_ONLY}>
+          {configLoading ? <LoadingRows label="Loading server configuration" count={1} /> : !smtp ? configLost('Could not load the email settings.') : (
             <>
               <Row
                 title={smtp.configured ? 'Configured' : 'Not configured'}

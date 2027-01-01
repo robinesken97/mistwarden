@@ -318,7 +318,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     itself.push(command('edit', 'Edit', Pencil, () => act.edit(token)));
     rare.itself.push(
       { id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => act.duplicate(token) },
-      { id: 'save-as-template', label: 'Save as Template', icon: Bookmark, run: () => act.saveAsTemplate(token) },
+      { id: 'save-as-template', label: 'Save to Library', icon: Bookmark, run: () => act.saveAsTemplate(token) },
     );
     const more = [rare.play, rare.fight, rare.place, rare.itself].flatMap((group) => group.map((choice, i) => ({ ...choice, rule: i === 0 })));
     itself.push(...submenu('more', 'More', Ellipsis, more));

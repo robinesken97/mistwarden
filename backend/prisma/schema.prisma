@@ -137,6 +137,7 @@ model User {
   ownedCampaigns      Campaign[]           @relation("CampaignOwner")
   campaignMemberships CampaignMembership[]
   campaignInvitations CampaignInvitation[]
+  campaignRemovals    CampaignRemoval[]
   characters          Character[]
   messages            Message[]
   receivedMessages    Message[]            @relation("MessageRecipient")
@@ -259,8 +260,9 @@ model Campaign {
   playersMayDraw Boolean @default(true)
 
   // Mistwarden, 2026-11-28: a token placed from a creature takes the stat
-  // block's size; off, it starts at 1x1.
-  useCreatureSize Boolean @default(false)
+  // block's size; off, it starts at 1x1. On for a new campaign since
+  // 2027-01-01; campaigns made before, and older archives, keep theirs.
+  useCreatureSize Boolean @default(true)
 
   // Mistwarden, 2026-12-13: whether the sheets track what a character carries
   // (the carried weight and capacity, Bulk, encumbrance). Off, they hide it
@@ -413,6 +415,8 @@ model Campaign {
   // Relations
   memberships         CampaignMembership[]
   invitations         CampaignInvitation[]
+  inviteLink          CampaignInviteLink?
+  removals            CampaignRemoval[]
   maps                Map[]                @relation("CampaignMaps")
   characters          Character[]
   standIns            CharacterStandIn[]
@@ -500,9 +504,37 @@ model CampaignInvitation {
   status     InvitationStatus @default(PENDING)
   createdAt  DateTime         @default(now())
   expiresAt  DateTime?
+  // Mistwarden, 2027-01-01: made for an account created through the invitation link that waits for approval. It holds the place the account took.
+  viaLink    Boolean          @default(false)
 
   @@unique([userId, campaignId])
   @@index([userId, status])
+}
+
+// Mistwarden, 2027-01-01: the campaign's one invitation link
+// (services/inviteLinks.ts). A new link takes the row over, and turning it
+// off deletes the row. Only the token's SHA-256 is kept, never the token.
+model CampaignInviteLink {
+  campaignId String   @id
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  maxUses    Int
+  uses       Int      @default(0)
+}
+
+// Mistwarden, 2027-01-01: a member the DM removed, whom an invitation link
+// does not let back in. Gone once they accept an invitation by name.
+model CampaignRemoval {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  removedAt  DateTime @default(now())
+
+  @@id([campaignId, userId])
+  @@index([userId])
 }
 
 // ============================================
@@ -1753,6 +1785,8 @@ model SystemSettings {
   // User Registration Settings
   allowRegistration    Boolean @default(false)
   requireAdminApproval Boolean @default(true)
+  // Mistwarden, 2027-01-01: whether a live invitation link may create an account while allowRegistration is off
+  inviteLinksCreateAccounts Boolean @default(true)
 
   // Appearance
   themeId           String  @default("mistwarden")

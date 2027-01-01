@@ -137,8 +137,8 @@ describe('the search row and filter of the token templates', () => {
     listReturns(template({}));
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await screen.findByText('Goblin');
-    expect(screen.getByRole('searchbox', { name: 'Search templates' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((n) => n && /^(Sort|New|Import)/.test(n))).toEqual(['New template']);
+    expect(screen.getByRole('searchbox', { name: 'Search saved tokens' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((n) => n && /^(Sort|New|Import)/.test(n))).toEqual(['New saved token']);
     const type = screen.getByRole('combobox', { name: 'Token type' });
     expect(type.textContent).toBe('Type');
     chooseOption(type, 'npc');
@@ -151,7 +151,7 @@ describe('creating a token template', () => {
     listReturns(template({}));
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
-    await userEvent.click(await screen.findByRole('button', { name: /New template/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /New saved token/ }));
 
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), 'Orc');
     await userEvent.type(screen.getByLabelText('Max HP'), '15');
@@ -169,7 +169,7 @@ describe('the Token Templates panel as a dialog', () => {
     const onClose = vi.fn();
     listReturns(template({}));
     render(<TokenTemplateLibrary isOpen onClose={onClose} />);
-    const dialog = screen.getByRole('dialog', { name: 'Token Templates' });
+    const dialog = screen.getByRole('dialog', { name: 'Saved tokens' });
     expect(dialog.className).toMatch(/\bleft-0\b/);
     await waitFor(() => expect(api.listTokenTemplates).toHaveBeenCalled());
 
@@ -179,4 +179,27 @@ describe('the Token Templates panel as a dialog', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+});
+
+describe('a library of more saved tokens than the list asks for', () => {
+  it('says that the first ones are shown, and nothing where all are', async () => {
+    api.listTokenTemplates.mockResolvedValueOnce({ templates: [template({})], total: 130 });
+    const { unmount } = render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
+    expect(await screen.findByText('Showing the first 1 of 130. Search to narrow the list.')).toBeInTheDocument();
+    unmount();
+    listReturns(template({}));
+    render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
+    await waitFor(() => expect(screen.queryByText('Loading saved tokens.')).toBeNull());
+    expect(screen.queryByText(/Showing the first/)).toBeNull();
+  });
+});
+
+it('offers the display mode Round, with what it does', async () => {
+  listReturns(template({}));
+  render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
+  await waitForDialogFocus();
+  await userEvent.click(await screen.findByRole('button', { name: /New saved token/ }));
+  expect(screen.getByText('Round')).toBeInTheDocument();
+  expect(screen.getByText('Round cuts the picture to a circle with a ring.')).toBeInTheDocument();
+  expect(screen.queryByText(/Pog/)).toBeNull();
 });

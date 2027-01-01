@@ -19,7 +19,7 @@ import { collectSheetFeatures } from '../../featureEntries';
 import { namedLeft } from './dice';
 import { collectModifiers, type SourcedModifier } from './evaluate';
 import { formulaValue } from './formula';
-import type { Effect, ReactionHook, ReactionMoment } from './model';
+import { TURN_MOMENTS, type Effect, type ReactionHook, type ReactionMoment, type TurnMoment } from './model';
 import { spellEffectFor, type SpellMappingRow } from './srdSpells';
 
 export const D20_PICKS = ['higher', 'lower'] as const;
@@ -88,18 +88,21 @@ export function wieldedWith(sheet: unknown, wanted: WeaponProperty | readonly st
 
 /** Whether a reaction answers this moment: its own, the holder's own hit (`self`), a save of its own that lets damage through (`saves`). */
 const answers = ({ on: own, self, saves }: ReactionHook, on: ReactionMoment): boolean =>
-  own === on || (on === 'hit' && own === 'allyHit' && self === true) || (on === 'saved' && saves === true && (own === 'hit' || (own === 'allyHit' && self === true)));
+  own === on || (on === 'hit' && own === 'allyHit' && self === true) || (on === 'saved' && own === 'saveFailed') || (on === 'saved' && saves === true && (own === 'hit' || (own === 'allyHit' && self === true)));
+
+const isTurnMoment = (on: ReactionMoment): on is TurnMoment => (TURN_MOMENTS as readonly string[]).includes(on);
 
 /** What tells the reactions of one feature apart, by what they do where they deal no damage. */
-const DOES: Partial<Record<ReactionHook['do'], string>> = { ac: 'Armor Class', halve: 'half the damage', reduce: 'less damage', miss: 'a miss', instead: 'take the damage', reroll: 'a new d20', attack: 'attack' };
-const apart = (hook: ReactionHook): string => ('type' in hook ? hook.type : DOES[hook.do] ?? hook.do);
+const DOES: Partial<Record<ReactionHook['do'], string>> = { ac: 'Armor Class', halve: 'half the damage', none: 'no damage', reduce: 'less damage', miss: 'a miss', instead: 'take the damage', reroll: 'a new d20', plus: 'more on the save', attack: 'attack', normal: 'a normal hit', elsewhere: 'another target', divert: 'another target' };
+const apart = (hook: ReactionHook): string => ('type' in hook && hook.type ? hook.type : DOES[hook.do] ?? hook.do);
 
 /** The reactions the sheet can take when `on` happens to its holder, each once; `mods` are the modifiers it counts (the sheet's own by default). */
 export function reactionOptions(sheet: unknown, on: ReactionMoment, rows: readonly SpellMappingRow[] = [], mods: readonly SourcedModifier[] = collectModifiers({ sheet })): ReactionOption[] {
   const out: ReactionOption[] = [];
   const add = (option: ReactionOption) => { if (!out.some((o) => o.key === option.key)) out.push(option); };
-  /** A feature with more than one reaction to this moment has each of them on the card, told apart by its words; two that differ only in the attack they answer share the feature's name. */
+  /** A feature with more than one reaction to this moment has each of them on the card, told apart by its words; two that differ only in the attack they answer share the feature's name. At a turn's moment the last stands for all. */
   const addFeature = (option: ReactionOption) => {
+    if (isTurnMoment(on)) out.splice(0, out.length, ...out.filter((o) => o.source !== 'feature' || o.name !== option.name));
     const own = out.filter((o) => o.source === 'feature' && !o.pick && (o.feature ?? o.name) === option.name);
     if (own.some((o) => JSON.stringify(o.hook) === JSON.stringify(option.hook))) return;
     const base = option.name;
@@ -159,7 +162,7 @@ export function reactionDice(hook: Pick<Extract<ReactionHook, { do: 'reduce' }>,
 
 /** The damage dice of a `save` reaction cast with a slot of `slotLevel` (Hellish Rebuke: 2d10, 4d10 with a slot of 3rd level); `taken`: the damage it answers. */
 export const reboundDice = ({ hook, level }: ReactionOption, sheet: unknown, slotLevel = level ?? 0, taken = 0): string | null =>
-  (hook.do === 'save' && 'type' in hook ? reactionDice({ ...hook, amount: hook.amount === 'same' ? taken : hook.amount }, sheet, (hook.perSlot ?? 0) * Math.max(0, slotLevel - (level ?? slotLevel))) : null);
+  (hook.do === 'save' && 'type' in hook && (hook.on === 'damaged' || hook.on === 'allyDamaged') ? reactionDice({ ...hook, amount: hook.amount === 'same' ? taken : hook.amount }, sheet, (hook.perSlot ?? 0) * Math.max(0, slotLevel - (level ?? slotLevel))) : null);
 
 const entries = (block: unknown, list: string): Array<{ name: string; text: string }> => {
   const raw = rec(block)[list];

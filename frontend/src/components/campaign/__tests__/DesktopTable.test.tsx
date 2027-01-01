@@ -885,17 +885,41 @@ describe('the top bar buttons', () => {
 
 describe('the ⋯ list', () => {
   // Keyboard shortcuts is a button in the wide layout's bar.
-  const everyone = ['Tour', 'Display on this device', 'Campaign info'];
+  const rows = (guide: string) => ['Tour', guide, 'Display on this device', 'Campaign info', 'Profile'];
+  const everyone = rows('Player guide');
 
   it("gives the DM only everyone's rows on the wide layout, where the DM's are in the bar", () => {
     renderTable();
-    expect(rowNames(openList('More'))).toEqual(everyone);
+    expect(rowNames(openList('More'))).toEqual(rows('DM guide'));
   });
 
-  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s Members and colour and everyone's rows; leaving is in Campaign info alone", (role) => {
+  it.each([['GM', 'DM guide', 'GM_GUIDE.md'], ['PLAYER', 'Player guide', 'PLAYER_GUIDE.md']])('opens a %s the %s in a tab of its own', (role, label, file) => {
+    state.role = role;
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderTable();
+    fireEvent.click(within(openList('More')).getByRole('button', { name: label }));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining(`/docs/${file}`), '_blank', 'noopener,noreferrer');
+    open.mockRestore();
+  });
+
+  it('opens the profile, which leads back to this table', () => {
+    const left = vi.fn();
+    state.leavePage = left;
+    renderTable();
+    fireEvent.click(within(openList('More')).getByRole('button', { name: 'Profile' }));
+    expect(left).toHaveBeenCalledWith('/profile', { table: '/campaigns/campaign-1' });
+    state.leavePage = () => undefined;
+  });
+
+  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s Members and colour, everyone's rows and Leave campaign after them, which asks first", async (role) => {
     state.role = role;
     renderTable();
-    expect(rowNames(openList('More'))).toEqual(['Members and colour', ...everyone]);
+    expect(rowNames(openList('More'))).toEqual(['Members and colour', ...everyone, 'Leave campaign']);
+    fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
+    await listClosed('More');
+    // The question outlives the menu that asked it.
+    const ask = screen.getByRole('dialog', { name: 'Leave Test?' });
+    expect(within(ask).getByRole('button', { name: 'Leave campaign' })).toBeTruthy();
   });
 
   it('gives an owner who is not running the table Owner Settings first', () => {

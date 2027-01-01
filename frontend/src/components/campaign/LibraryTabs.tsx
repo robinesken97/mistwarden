@@ -2,14 +2,14 @@
 // ============================================
 // LibraryTabs: the Library tab's sub-tabs, under its header
 //
-// Tokens · Creatures · Spells · Items · Options as the sheet's tab bar
+// Tokens · Creatures · Spells · Items · Options · Tables as the sheet's tab bar
 // (HeadTabs), and under Tokens a segment switch for the Token Manager and the
-// Token Templates. Each opens its Library panel (tableChromeStore's
+// saved tokens (token templates). Each opens its Library panel (tableChromeStore's
 // `library`); the header above is the panel's own (SlideOver's
 // PanelTabsContext). A player's Library holds the Spells and the Options.
 // ============================================
 
-import { ScrollText, Skull, Sparkles, type LucideIcon } from 'lucide-react';
+import { Dices, ScrollText, Skull, Sparkles, type LucideIcon } from 'lucide-react';
 import HeadTabs from '@/components/sheet-head/HeadTabs';
 import { LibrarySegments } from './LibraryControls';
 import { LIBRARY_ICONS } from './libraryIcons';
@@ -28,6 +28,7 @@ const MAIN: SubTab[] = [
   { id: 'spells', label: 'Spells', tour: 'spells', icon: Sparkles },
   { id: 'items', label: 'Items', tour: 'items', icon: LIBRARY_ICONS.items },
   { id: 'options', label: 'Options', tour: 'options', icon: ScrollText },
+  { id: 'tables', label: 'Tables', tour: 'tables', icon: Dices },
 ];
 /** What a player's Library holds. */
 const PLAYER_PANELS: readonly LibraryTabPanel[] = ['spells', 'options'];
@@ -48,11 +49,13 @@ export default function LibraryTabs({ isGM }: { isGM: boolean }) {
   const tabs = isGM ? MAIN : MAIN.filter((t) => PLAYER_PANELS.includes(t.id));
   return (
     <div className="shrink-0">
-      <HeadTabs id="library" label="Library" tabs={tabs} active={main} onSelect={show} flush controls={null} />
+      <HeadTabs id="library" label="Library" tabs={tabs} active={main} onSelect={show} flush controls={null}
+        // Six equal parts are narrower than "Creatures" on a phone: each tab takes its word's width and a share of the rest.
+        className={isGM ? 'grid-cols-[repeat(6,auto)]!' : undefined} />
       {main === 'tokens' && (
-        // Until the Scenes panel lists the map's tokens (approved sketch), the Token Manager stays here beside the Templates.
+        // Until the Scenes panel lists the map's tokens (approved sketch), the Token Manager stays here beside the saved tokens.
         <LibrarySegments label="Tokens" id="library-tokens" value={library === 'templates' ? 'templates' : 'tokens'}
-          options={[['tokens', 'Manager'], ['templates', 'Templates']]} onChange={openLibrary} />
+          options={[['tokens', 'Manager'], ['templates', 'Saved tokens']]} onChange={openLibrary} />
       )}
     </div>
   );

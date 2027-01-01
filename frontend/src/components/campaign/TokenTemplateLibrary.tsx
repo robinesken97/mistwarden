@@ -128,7 +128,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       setTotal(result.total);
       if (!searchQuery && !typeFilter) setNoneAtAll(result.total === 0);
     } catch {
-      setError('Failed to load token templates.');
+      setError('Failed to load the saved tokens.');
     } finally {
       setIsLoading(false);
     }
@@ -215,7 +215,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       setTotal((prev) => prev - 1);
       if (expandedId === id) setExpandedId(null);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to delete template.');
+      setError(apiErrorMessage(err) || 'Failed to delete the saved token.');
     }
   }, [campaign, expandedId]);
 
@@ -240,7 +240,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       await api.copyTokenTemplateToCampaign(campaign.id, template.id, target.id);
       setNotice(`Copied “${template.name}” to ${target.name}.`);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to copy template.');
+      setError(apiErrorMessage(err) || 'Failed to copy the saved token.');
     } finally {
       setCopyingId(null);
     }
@@ -259,15 +259,15 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       className="max-w-md bg-paper-white shadow-2xl flex flex-col"
     >
       {/* Header */}
-      <SlideOverHeader icon={Stamp} title="Token Templates" />
+      <SlideOverHeader icon={Stamp} title="Saved tokens" />
 
       {/* Search & Filters */}
       <LibraryScroll className={LIST_SCROLL} head={(
         <LibrarySearch
-          noun="templates"
+          noun="saved tokens"
           value={searchQuery}
           onChange={setSearchQuery}
-          add={{ label: 'New template', run: () => { setEditingTemplate(null); setShowForm(true); } }}
+          add={{ label: 'New saved token', run: () => { setEditingTemplate(null); setShowForm(true); } }}
           filters={bare ? undefined : (
             <LibraryFilterRow>
             <FilterSelect
@@ -291,11 +291,11 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
           <LibraryStatus message={notice ? { ok: true, text: notice } : null} />
           <LibraryStatus message={error ? { ok: false, text: error } : null} />
           {isLoading && templates.length === 0 ? (
-            <p className={NONE}>Loading templates.</p>
+            <p className={NONE}>Loading saved tokens.</p>
           ) : templates.length === 0 ? (
-            <p className={NONE}>{searchQuery || typeFilter ? 'No templates match.' : 'No saved token templates yet. Save tokens from the map or create a new template.'}</p>
+            <p className={NONE}>{searchQuery || typeFilter ? 'No saved tokens match.' : 'No saved tokens yet. Save one from a token’s menu on the map, or make one with +.'}</p>
           ) : (
-            <RowGroup as="div" title={searchQuery.trim() ? 'Results' : 'All templates'} count={total}>
+            <RowGroup as="div" title={searchQuery.trim() ? 'Results' : 'All saved tokens'} count={total}>
               {templates.map((template) => (
                 <TemplateRow
                   key={template.id}
@@ -309,6 +309,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
               ))}
             </RowGroup>
           )}
+          {total > templates.length && templates.length > 0 && <p className={NONE}>Showing the first {templates.length} of {total}. Search to narrow the list.</p>}
         </div>
       </LibraryScroll>
     </SlideOver>
@@ -351,7 +352,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     )}
     <ConfirmDialog
       isOpen={templateToDelete !== null}
-      title="Delete token template"
+      title="Delete saved token"
       icon={Trash2}
       subtitle={templateToDelete?.name}
       message="Delete it from this campaign? Tokens already on a map stay. This cannot be undone."
@@ -557,14 +558,14 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
         onCreated(created);
       }
     } catch (err) {
-      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update template.' : 'Failed to create template.'));
+      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update the saved token.' : 'Failed to create the saved token.'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <EditorWindow icon={CircleUserRound} title={isEdit ? 'Edit template' : 'New token template'} subtitle={editingTemplate?.name ?? campaign?.name} verb={isEdit ? 'Save' : 'Create'}
+    <EditorWindow icon={CircleUserRound} title={isEdit ? 'Edit saved token' : 'New saved token'} subtitle={editingTemplate?.name ?? campaign?.name} verb={isEdit ? 'Save' : 'Create'}
       values={{ name, type, disposition, displayMode, width, height, notes, imageUrl, showHpBar, hpMaxText, statBlock }}
       canSubmit={!!name.trim()} busy={isSubmitting} error={formError} onSubmit={() => void handleSubmit()} onClose={onCancel}>
       <EditorHead>Basics</EditorHead>
@@ -587,9 +588,9 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
         <ChoiceSegments label="Token type" value={type} onChange={setType} options={[['player', 'Player'], ['npc', 'NPC'], ['object', 'Object']]} className={SCENE_SEG} />
       </Block>
       <Block>
-        <ChoiceSegments label="Display mode" value={displayMode} onChange={setDisplayMode} options={[['pog', 'Pog'], ['top-down', 'Top-down'], ['full-art', 'Full art']]} className={SCENE_SEG}
+        <ChoiceSegments label="Display mode" value={displayMode} onChange={setDisplayMode} options={[['pog', 'Round'], ['top-down', 'Top-down'], ['full-art', 'Full art']]} className={SCENE_SEG}
           describedBy={displayMode === 'pog' ? `${id}-pog` : undefined} />
-        {displayMode === 'pog' && <Hint id={`${id}-pog`}>Pog is a round token.</Hint>}
+        {displayMode === 'pog' && <Hint id={`${id}-pog`}>Round cuts the picture to a circle with a ring.</Hint>}
       </Block>
 
       <EditorHead>On the map</EditorHead>

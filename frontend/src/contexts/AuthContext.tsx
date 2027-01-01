@@ -259,10 +259,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const register = useCallback(async (
     email: string,
     password: string,
-    displayName: string
+    displayName: string,
+    inviteToken?: string
   ): Promise<{ pendingApproval?: boolean }> => {
     try {
-      const response = await authService.register(email, password, displayName);
+      const response = await authService.register(email, password, displayName, inviteToken);
       if (response.pendingApproval) {
         // Account created but pending admin approval — do not authenticate
         return { pendingApproval: true };

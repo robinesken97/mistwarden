@@ -905,6 +905,13 @@ export async function importCampaign(
               edition: campaignSettings.edition ?? '2014',
               rules: campaignSettings.rules ?? {},
               optionalRules: campaignSettings.optionalRules ?? {},
+              // Undefined leaves each at the database's default.
+              automation: campaignSettings.automation,
+              abilityMethods: campaignSettings.abilityMethods,
+              chatCooldownEnabled: campaignSettings.chatCooldownEnabled,
+              chatCooldownSeconds: campaignSettings.chatCooldownSeconds,
+              playersMayUseAi: campaignSettings.playersMayUseAi,
+              aiDraftsPerDay: campaignSettings.aiDraftsPerDay,
               contentPolicy: campaignSettings.contentPolicy ?? defaultContentPolicy(campaignSettings.edition ?? '2014'),
               sceneFolderOrder: campaignSettings.sceneFolderOrder ?? [],
               galleryFolderOrder: campaignSettings.galleryFolderOrder ?? [],
@@ -1028,8 +1035,8 @@ export async function importCampaign(
           let tokenTemplateCount = 0;
           const templatesEntry = directory.files.find((f) => f.path === 'token-templates/templates.json');
           if (templatesEntry) {
-            const templatesRaw = await readListEntry(archivePath, templatesEntry, total, 'tokenTemplate', 'Token templates', report,
-              { max: IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, one: 'token template', many: 'token templates' });
+            const templatesRaw = await readListEntry(archivePath, templatesEntry, total, 'tokenTemplate', 'Saved tokens', report,
+              { max: IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, one: 'saved token', many: 'saved tokens' });
             if (Array.isArray(templatesRaw)) {
               tokenTemplateCount = await inBatches(templatesRaw, (raw) => {
                 const row = prepareTokenTemplate(raw, { remapAsset, isTokenPicture, report });
