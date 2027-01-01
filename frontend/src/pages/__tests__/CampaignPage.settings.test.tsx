@@ -99,7 +99,7 @@ describe('Campaign settings over the table', () => {
     expect(mounts).toEqual({ music: 1, socket: 1 });
 
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    fireEvent.click(screen.getByRole('button', { name: /Owner Settings/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Owner settings/ }));
 
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     expect(path).toBe('/campaigns/campaign-1/settings');

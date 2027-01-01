@@ -11,6 +11,7 @@ import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableCards } from '@/stores/tableCardsStore';
+import { useOpenSheet } from '@/stores/openSheetStore';
 import type { Token } from '@/types';
 import type { CheckPrompt, CheckState, LairNotice, UndeadTurnCard } from '@/types/tableCards';
 
@@ -22,7 +23,7 @@ import { lairOptions, TableCards, type TableCardSocket } from '../TableCards';
 
 type Answer = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 const send = () => vi.fn(async (..._: unknown[]): Promise<Answer> => ({ ok: true }));
-const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send() };
+const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), declineRest: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send() };
 const store = () => useTableCards.getState();
 const show = (isGm: boolean, dice: 'app' | 'table' = 'app') => render(
   <ToastProvider><ToastContainer /><TableNoticeHost /><TableCards socket={socket as unknown as TableCardSocket} isGm={isGm} campaignId="c1" automation={{ dice }} /></ToastProvider>,
@@ -50,6 +51,47 @@ beforeEach(() => {
   store().reset(true);
   useGameStore.getState().clearGameState();
   useGameStore.setState({ tokens: { wight: { id: 'wight', name: 'Wight', type: 'npc' } as unknown as Token, cleric: { id: 'cleric', name: 'Ilse', type: 'player' } as unknown as Token } });
+});
+
+describe('the DM\'s rest', () => {
+  const OFFER = { offerId: 'o1', characterId: 'brann', name: 'Brann', rest: 'long' as const };
+
+  it('opens the rest window of the character\'s own sheet, and stays until the rest is taken', async () => {
+    store().restOffered(OFFER);
+    show(false);
+    const card = screen.getByRole('region', { name: 'Long rest' });
+    expect(card).toHaveTextContent('The party takes a long rest. Does Brann rest too?');
+    await press('Long rest');
+    expect(useOpenSheet.getState()).toMatchObject({ asked: { characterId: 'brann' }, resting: 'brann' });
+    expect(cards()).toHaveLength(1);
+    act(() => store().restOver('o1'));
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('is put off with Not now', async () => {
+    store().restOffered({ ...OFFER, rest: 'short' });
+    show(false);
+    await press('Not now');
+    expect(socket.declineRest).toHaveBeenCalledExactlyOnceWith('o1');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('goes where another device answered it, and stays where the answer was lost', async () => {
+    store().restOffered(OFFER);
+    show(false);
+    socket.declineRest.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.' });
+    await press('Not now');
+    expect(cards()).toHaveLength(1);
+    socket.declineRest.mockResolvedValueOnce({ ok: false, error: 'No rest is offered to that character of yours now' });
+    await press('Not now');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('is no card of the DM\'s', () => {
+    store().restOffered(OFFER);
+    show(true);
+    expect(cards()).toHaveLength(0);
+  });
 });
 
 describe('a check the DM asks for', () => {

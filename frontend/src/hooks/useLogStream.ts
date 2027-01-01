@@ -282,13 +282,6 @@ export function useLogStream(campaignId: string | undefined) {
     if (back) hold(log.current.held);
   }, [hold]);
 
-  /** A roll made in this browser while the session is paused: the server never has it. */
-  const addLocalRoll = useCallback((roll: DiceRolledEvent) => {
-    const { held } = log.current;
-    const kept = { ...roll, clientKey: newClientId(), timestamp: datedLast(held, roll.timestamp) };
-    hold(rollArrived(held, kept), { latest: { key: kept.clientKey, own: true, secret: !!roll.secret } });
-  }, [hold]);
-
   // ── Sending ──
 
   const targets = useMemo(() => whisperTargets(campaign?.memberships ?? [], campaign?.characters ?? []), [campaign?.memberships, campaign?.characters]);
@@ -404,7 +397,6 @@ export function useLogStream(campaignId: string | undefined) {
     quiet: reads > 0,
     latest: latest && (showSecret || !latest.secret) ? latest : null,
     onAtNewest,
-    addLocalRoll,
     send,
     retry,
     discard,

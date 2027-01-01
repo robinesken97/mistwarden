@@ -35,7 +35,7 @@ const client = {
   onReactionOffer: vi.fn((cb: (o: ReactionOffer) => void) => handlers.set('reaction.offer', cb)),
   onReactionResolved: vi.fn((cb: (r: { id: string }) => void) => handlers.set('reaction.resolved', cb)),
   ...Object.fromEntries(Object.entries({
-    onCombatArea: 'combat.area', onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
+    onCombatArea: 'combat.area', onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onRestOffer: 'rest.offer', onRestOver: 'rest.over', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
     onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   on: vi.fn((event: string, cb: (data: never) => void) => handlers.set(event, cb)),
@@ -202,6 +202,21 @@ describe('the table\'s other cards', () => {
     push('check.prompt', prompt);
     push('check.over', { requestId: 'q1', withdrawn: true });
     expect(cards().checks).toEqual({});
+  });
+
+  it('keeps one rest card a character, until it is over or another join', () => {
+    const { rerender } = renderHook(() => useCombatEventsSync('c1'));
+    push('rest.offer', { offerId: 'o1', characterId: 'pc', name: 'Brann', rest: 'short' });
+    push('rest.offer', { offerId: 'o2', characterId: 'pc', name: 'Brann', rest: 'long' });
+    expect(cards().rests).toMatchObject({ pc: { offerId: 'o2' } });
+    push('rest.over', { offerId: 'o1', characterId: 'pc' });
+    expect(Object.keys(cards().rests)).toEqual(['pc']);
+    push('rest.over', { offerId: 'o2', characterId: 'pc' });
+    expect(cards().rests).toEqual({});
+    push('rest.offer', { offerId: 'o3', characterId: 'pc', name: 'Brann', rest: 'long' });
+    joinedEpoch = 2;
+    rerender();
+    expect(cards().rests).toEqual({});
   });
 
   it('closes a reminder and a Turn Undead card as the server says', () => {

@@ -70,3 +70,10 @@ it('says so where the join and leave messages could not be removed', async () =>
   expect(await screen.findByRole('alert')).toHaveTextContent('Not cleared. Check your connection and try again.');
   expect(screen.getByRole('dialog')).toBeTruthy();
 });
+
+it('has Compare Stealth over the clearings where it is given', () => {
+  const onCompareStealth = vi.fn();
+  render(<LogHeadActions {...props()} onCompareStealth={onCompareStealth} />);
+  choose('Compare Stealth');
+  expect(onCompareStealth).toHaveBeenCalledTimes(1);
+});

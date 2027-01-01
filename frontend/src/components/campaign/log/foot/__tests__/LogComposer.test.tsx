@@ -2,7 +2,7 @@
 import { it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { createRef, type Ref } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { CampaignRole, CampaignStatus, type CampaignMembership, type Message } from '@/types';
+import { CampaignRole, type CampaignMembership, type Message } from '@/types';
 import { MAX_CHAT_MESSAGE_LENGTH } from '@/constants/chatLimits';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
@@ -256,10 +256,10 @@ it('offers "Roll it" for a typed formula only, never beside a whisper', async ()
   expect(screen.queryByRole('button', { name: 'Roll it' })).toBeNull();
 });
 
-const foot = (role: CampaignRole, status = CampaignStatus.ACTIVE, ref?: Ref<LogComposerHandle>) => render(
+const foot = (role: CampaignRole, ref?: Ref<LogComposerHandle>) => render(
   <LogFoot
-    campaign={{ status }} role={role} user={{ id: 'me', displayName: 'Me' }}
-    socket={{ isConnected: () => true, rollDice: vi.fn(), onDiceRolled: () => {}, off: () => {} }} connected addLocalRoll={vi.fn()}
+    campaign={{ id: 'c1' }} role={role} user={{ id: 'me', displayName: 'Me' }}
+    socket={{ isConnected: () => true, rollDice: vi.fn(async () => ({ ok: true as const, id: 'r1' })), onDiceRolled: () => {}, off: () => {} }} connected
     saved={{ macros: [], loading: false, error: null, setError: vi.fn(), saving: false, deletingId: null, load: vi.fn(async () => {}), add: vi.fn(), update: vi.fn(), remove: vi.fn() }}
   >
     {(roll) => <LogComposer ref={ref} campaign={campaign()} user={{ id: 'me' }} onSend={onSend} roll={roll} />}
@@ -283,8 +283,8 @@ it('lets a spectator talk, with no "Roll it"', () => {
   expect(onSend).toHaveBeenCalledWith('2d6', null);
 });
 
-it('empties the box after "Roll it" on a paused table, so a second press cannot roll it again', async () => {
-  foot(CampaignRole.PLAYER, CampaignStatus.PAUSED);
+it('empties the box after "Roll it", so a second press cannot roll it again', async () => {
+  foot(CampaignRole.PLAYER);
   type('2d6 + 3');
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Roll it' })); });
   expect(box().value).toBe('');
@@ -294,7 +294,7 @@ it('empties the box after "Roll it" on a paused table, so a second press cannot 
 
 it('closes the calculator for a whisper pressed in the log, so that the box and the recipient are seen', () => {
   const ref = createRef<LogComposerHandle>();
-  foot(CampaignRole.PLAYER, CampaignStatus.ACTIVE, ref);
+  foot(CampaignRole.PLAYER, ref);
   fireEvent.click(screen.getByRole('button', { name: /^(Write a roll|Calculator)/ }));
   expect(screen.queryByRole('textbox', { name: 'Dice expression' })).not.toBeNull();
   act(() => ref.current!.whisperBack({ userId: 'mira', recipientId: 'me' } as Message));

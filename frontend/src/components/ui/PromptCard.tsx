@@ -42,7 +42,7 @@ export interface PromptAction {
   onClick: () => void;
   disabled?: boolean;
   loading?: boolean;
-  /** The main action without the accent: nothing is asked of the reader yet (Resolve now, while the saves come in). */
+  /** The main action without the accent: nothing is asked of the reader yet (Roll the rest and go on, while the saves come in). */
   soft?: boolean;
 }
 

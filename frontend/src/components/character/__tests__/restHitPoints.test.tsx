@@ -11,6 +11,7 @@ import type { Character } from '@/types';
 import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableCards } from '@/stores/tableCardsStore';
 import { useSheetActions, type SheetActions } from '../useSheetActions';
 import { spellSymbol } from '@/utils/libraryRowContent';
 
@@ -72,6 +73,7 @@ beforeEach(() => {
   mocks.updateCharacter.mockReset();
   rolled.mockReset();
   useGameStore.setState({ effects: [] });
+  useTableCards.getState().reset(true);
 });
 
 describe('the rest window\'s words', () => {
@@ -89,6 +91,45 @@ describe('the rest window\'s words', () => {
     expect(dialog.textContent).toContain('Nothing on the sheet changes.');
     expect(within(dialog).queryByText('Comes back')).toBeNull();
     expect(within(dialog).queryByText('Ends')).toBeNull();
+  });
+});
+
+describe('a rest the DM passed', () => {
+  const offer = (rest: 'short' | 'long') => act(() => useTableCards.getState().restOffered({ offerId: 'o1', characterId: 'c1', name: 'Liora', rest }));
+  const sentRest = () => { const { rest, restOffer } = mocks.updateCharacter.mock.calls[0][1]; return { rest, restOffer }; };
+
+  it('names its card in the save, so that the server counts it once', async () => {
+    const t = setup({ data: sheet(30) });
+    offer('long');
+    const dialog = t.open();
+    // Closed on another device meanwhile: the save still names it, and the server decides.
+    act(() => useTableCards.getState().restOver('o1'));
+    await t.rest(dialog);
+    expect(sentRest()).toEqual({ rest: 'long', restOffer: 'o1' });
+  });
+
+  it('names no card for another rest, or without one', async () => {
+    const t = setup({ data: sheet(30) });
+    offer('short');
+    await t.rest(t.open());
+    expect(sentRest()).toEqual({ rest: 'long', restOffer: undefined });
+  });
+
+  it('heals nothing where the server says the rest was taken, and says so', async () => {
+    const t = setup({ data: sheet(30) });
+    offer('long');
+    const dialog = t.open();
+    mocks.updateCharacter.mockRejectedValue({ response: { status: 410, data: { message: 'This rest was already taken or is over. Nothing was changed.' } } });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Long rest' }));
+    expect(await within(dialog).findByText('This rest was already taken or is over. Nothing was changed.')).toBeTruthy();
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
+    expect(t.changeCharacterHp).not.toHaveBeenCalled();
+  });
+
+  it('warns of no second long rest in 24 hours, which the DM was asked about', () => {
+    const t = setup({ data: sheet(30, { longRest: { minutes: 60, passed: true } }) });
+    offer('long');
+    expect(t.open().textContent).not.toContain('One long rest in 24 hours');
   });
 });
 

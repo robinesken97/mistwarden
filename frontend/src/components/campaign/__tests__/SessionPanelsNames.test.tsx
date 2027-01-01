@@ -12,7 +12,6 @@ vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: r
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
 vi.mock('../log/LogPanel', nothing);
-vi.mock('../VibeTracker', nothing);
 vi.mock('../InitiativeTracker', nothing);
 vi.mock('../SessionControls', nothing);
 vi.mock('../PersonalNotes', nothing);

@@ -1,32 +1,4 @@
-// The Log's preset rolls and the roll a paused table makes in the browser.
-import { rollDice as rollExpression } from '@/utils/dice-parser';
-import type { DiceRolledEvent } from '@/types';
-
-/**
- * A roll worked out in the browser, for a paused table: no server, no
- * database, no GM visibility. It uses the server's own parser (the same
- * file, byte for byte), so it reads every expression as a running table
- * would. Call it with an expression `diceExpressionProblem` has passed.
- */
-export function rollLocally(
-  expression: string,
-  user: { id: string; displayName: string },
-  characterName?: string,
-  purpose?: string,
-): DiceRolledEvent {
-  const breakdown = rollExpression(expression);
-  return {
-    userId: user.id,
-    userName: user.displayName,
-    characterName: characterName?.trim() || null,
-    expression,
-    result: breakdown.total,
-    breakdown,
-    purpose: purpose?.trim() || null,
-    timestamp: new Date().toISOString(),
-    secret: false,
-  };
-}
+// The log's preset rolls.
 
 /** The dice, d20 first: the die rolled most. */
 export const QUICK_ROLLS = [

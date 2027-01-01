@@ -26,6 +26,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import { CampaignRole } from '@/types';
 import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect, TypedRoll } from '@/types';
+import { useTableCards } from '@/stores/tableCardsStore';
 import { longRestHeals } from '@/utils/rules/tableRules';
 import type { Advancement } from '@/types/librarySources';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -161,6 +162,9 @@ export interface SheetActionProps {
   levelUpDisabled: boolean;
   levelUpHint?: string;
   onUndoLevelUp?: () => void;
+  /** The DM's yes to the next level, where the campaign asks for it (Campaign.requireLevelUpApproval), and whether it is given. */
+  onAllowLevelUp?: (allow: boolean) => void;
+  levelUpAllowed?: boolean;
   onSetFeatureUses?: (index: number, name: string, used: number) => void;
   /** Takes in the character a pick of a feature's choice saved (POST /characters/:id/choices); for the owner and the GM, who alone may choose. */
   onChoicesChanged?: (character: Character) => void;
@@ -239,6 +243,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const [restPicks, setRestPicks] = useState<FeaturePicks>({});
   const [rest, setRest] = useState<RestKind | null>(null);
   const [resting, setResting] = useState(false);
+  // The card of the DM's rest this window answers, as it was when the window opened: closed meanwhile (another device took it), the server refuses the save.
+  const [restCard, setRestCard] = useState<string | null>(null);
   // The slot levels chosen to come back with the short rest (Arcane Recovery).
   const [restSlots, setRestSlots] = useState<number[]>([]);
   const [sheetProblem, setSheetProblem] = useState<string | null>(null);
@@ -312,7 +318,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The change, then Armor Class and speed worked out again where they follow the sheet.
   const settled = (sheet: FifthEditionCharacterData, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>
     settleDerivedStats(change(sheet));
-  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, resting?: 'short' | 'long') => {
+  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, resting?: { rest: RestKind; restOffer?: string }) => {
     const run = saves.current.then(async () => {
       // Another client saved between the read and the write (the server answers 409): the change is applied
       // again to what is stored now, so two people tapping at once both count.
@@ -320,7 +326,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const { character: fresh } = await api.getCharacter(character.id);
         unsaved.current.stored = fresh;
         try {
-          const { character: saved } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...(resting && { rest: resting }) });
+          const { character: saved } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...resting });
           unsaved.current.stored = saved;
           keepOwner(saved);
           onCharacterChanged?.(saved);
@@ -1003,9 +1009,19 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp || levelUpWaitingForTraining,
     levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : levelUpWaitingForTraining ? 'Needs training first' : undefined,
     onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
+    // A player's character alone waits for it.
+    onAllowLevelUp: isGm && requireLevelUpApproval && character.campaignId && character.userId !== viewerId ? (allow) => {
+      setSheetProblem(null);
+      api.setCharacterLevelUpApproval(character.campaignId!, character.id, allow).then(({ character: saved }) => {
+        keepOwner(saved);
+        onCharacterChanged?.(saved);
+        showToast?.(allow ? `${character.name} may level up now.` : `${character.name} waits for you to level up.`, 'success');
+      }, (error: unknown) => setSheetProblem(saveProblem(error, 'The level-up could not be allowed.')));
+    } : undefined,
+    levelUpAllowed: character.levelUpApproved === true,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onChoicesChanged: builds ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,
-    onRest: canEdit ? (kind) => { setSheetProblem(null); setRestSlots([]); setRestPicks({}); setRest(kind); } : undefined,
+    onRest: canEdit ? (kind) => { setSheetProblem(null); setRestSlots([]); setRestPicks({}); setRest(kind); const card = useTableCards.getState().rests[character.id]; setRestCard(card?.rest === kind ? card.offerId : null); } : undefined,
     trackEncumbrance,
     inspirationAsPoints,
     inspirationEffect,
@@ -1047,7 +1063,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const preview = rest ? restPreview(character, rest, restForm, automation, resting5e, restHeals ? knownMaximum : undefined) : null;
 
   const countsRests = !!character.campaignId && table.longRestLimit && table.restVariant === 'normal';
-  const restedAgo = rest === 'long' && countsRests ? longRestTooSoon(lastLongRestOf(sheetNow), restMinutes('normal', 'long')) : null;
+  // A rest the DM passed was theirs to allow.
+  const restedAgo = rest === 'long' && countsRests && !restCard ? longRestTooSoon(lastLongRestOf(sheetNow), restMinutes('normal', 'long')) : null;
 
   // Once a day, "when you finish a short rest": offered with the rest, and on the Spells tab. A short rest gives pact slots back by itself.
   const recovered = rest === 'short' && preview ? arcaneRecovery(preview.before) : null;
@@ -1143,7 +1160,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
                     return recoverSlots(rested.sheet, pools);
                   }
                   return rest === 'long' && countsRests ? { ...rested.sheet, longRest: { minutes: 0 } } : rested.sheet;
-                }, rest);
+                }, { rest, ...(restCard && { restOffer: restCard }) });
                 if (form) await sendHp(form.maximum - form.current);
                 // shortcut: damage landing between the save and this call is healed too; telling it apart needs a rest the server takes itself.
                 else if (restHeals) await sendHp(MAX_HP_DELTA);
@@ -1168,7 +1185,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
                 // After what already stands there: a hit point answer that was lost stays said.
                 else if (rest === 'long' && foretelling) setSheetProblem((before) => [before, 'The foretold rolls were not rolled. Roll them again or enter them by hand.'].filter(Boolean).join(' '));
               })
-              .then(() => setRest(null))
+              .then(() => { setRest(null); showToast?.(`${character.name} took a ${rest} rest.`, 'success'); })
               .catch((error: unknown) => setSheetProblem(saveProblem(error, 'The rest could not be saved.')))
               .finally(() => setResting(false));
           }}

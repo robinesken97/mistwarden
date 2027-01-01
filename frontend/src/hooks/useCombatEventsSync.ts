@@ -29,7 +29,7 @@ import type { CombatAreaMoment, CombatEventSent, CombatSavePrompt } from '@/util
 import type { CreatureConcentration } from '@/types';
 import type { ReactionOffer } from '@/types/economy';
 import { heardStandIn, useStandIns, type StandInChanged } from '@/utils/standIns';
-import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, LegendaryNotice, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
+import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, LegendaryNotice, RestOffer, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 
 /** How long the moment an area goes off is on the maps: its burst and a glance at its outline, all there is where no event follows it. */
 export const AREA_MOMENT_MS = 1500;
@@ -70,6 +70,8 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     const asked = (p: CheckPrompt) => cards().checkAsked(p);
     const answered = (a: { requestId: string; creatureId: string }) => cards().checkAnswered(a.requestId, a.creatureId);
     const over = ({ requestId }: { requestId: string }) => cards().checkOver(requestId);
+    const restOffered = (o: RestOffer) => cards().restOffered(o);
+    const restOver = ({ offerId }: { offerId: string }) => cards().restOver(offerId);
     const request = (r: CheckState) => cards().requestArrived(r);
     const reminded = (c: EventPromptCard) => cards().eventArrived(c);
     const reminderClosed = ({ id }: { id: string }) => cards().eventClosed(id);
@@ -90,6 +92,8 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     socket.onCheckPrompt(asked);
     socket.onCheckAnswered(answered);
     socket.onCheckOver(over);
+    socket.onRestOffer(restOffered);
+    socket.onRestOver(restOver);
     socket.onCheckState(request);
     socket.onEventPrompt(reminded);
     socket.onEventPromptClosed(reminderClosed);
@@ -103,6 +107,8 @@ export function useCombatEventsSync(campaignId: string | undefined) {
       socket.off('check.prompt', asked);
       socket.off('check.answered', answered);
       socket.off('check.over', over);
+      socket.off('rest.offer', restOffered);
+      socket.off('rest.over', restOver);
       socket.off('check.state', request);
       socket.off('event.prompt', reminded);
       socket.off('event.prompt.close', reminderClosed);

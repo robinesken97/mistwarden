@@ -25,8 +25,13 @@ interface OpenSheetState {
   /** Counts the sheets shown on request: the table brings its panel up on each. */
   raised: number;
   shown: ShownCharacter | null;
+  /** The character whose sheet opens its rest window once it shows: a rest card's (`openRest`). */
+  resting: string | null;
 }
 
-export const useOpenSheet = create<OpenSheetState>(() => ({ asked: null, raised: 0, shown: null }));
+export const useOpenSheet = create<OpenSheetState>(() => ({ asked: null, raised: 0, shown: null, resting: null }));
+
+/** Bring up a character's sheet with the rest window of its open card (tableCardsStore `rests`). */
+export const openRest = (characterId: string) => useOpenSheet.setState({ asked: { characterId }, resting: characterId });
 
 export const openSheet = (asked: SheetRef & { quiet?: boolean }) => useOpenSheet.setState({ asked: { ...asked } });

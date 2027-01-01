@@ -63,6 +63,9 @@ export interface SheetProps {
   levelUpHint?: string;
   /** Takes back the last level-up; offered while the sheet keeps one. */
   onUndoLevelUp?: () => void;
+  /** The DM's yes to the next level, where the campaign asks for it (Campaign.requireLevelUpApproval), and whether it is given. */
+  onAllowLevelUp?: (allow: boolean) => void;
+  levelUpAllowed?: boolean;
   /**
    * Ticks a feature's uses: its position as collectSheetFeatures lists them,
    * its name, and how many are now spent. For the owner and the GM; without

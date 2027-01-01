@@ -14,9 +14,9 @@ export type SessionTab = (typeof SESSION_TABS)[number];
  * Each panel's name and icon, as the rail's tabs show them; the compact
  * layout's bar and its More list name them the same.
  */
-export const SESSION_TAB_LOOKS: Record<SessionTab, { label: string; icon: LucideIcon }> = {
+export const SESSION_TAB_LOOKS: Record<SessionTab, { label: string; /** The panel head's, where the tab has no room for it. */ title?: string; icon: LucideIcon }> = {
   // Rolls and messages in one list (log/LogPanel.tsx).
-  log: { label: 'Log', icon: Dices },
+  log: { label: 'Dice', title: 'Dice and chat', icon: Dices },
   initiative: { label: 'Initiative', icon: ListOrdered },
   // Its own tab rather than a widget under Session: long-form writing needs the
   // full height of the rail, and people come back to it constantly during play.
@@ -43,7 +43,7 @@ export const WIDE_TAB_GROUP: Record<WideTab, number> = {
   sheet: 0, party: 0, initiative: 1, log: 1, notes: 2, handouts: 2, scenes: 3, library: 3, session: 4,
 };
 
-export const WIDE_TAB_LOOKS: Record<WideTab, { label: string; icon: LucideIcon }> = {
+export const WIDE_TAB_LOOKS: Record<WideTab, { label: string; title?: string; icon: LucideIcon }> = {
   ...SESSION_TAB_LOOKS,
   // The rail draws the shown character's ring in its place (DesktopTable).
   sheet: { label: 'Sheet', icon: UserRound },
@@ -66,8 +66,7 @@ const WIDE_TAB_SUBTITLES: Record<WideTab, string | { gm: string; player: string 
   handouts: { gm: 'What you show your players', player: 'What the DM shows you' },
   scenes: 'Maps of this campaign',
   library: "Your campaign's collection",
-  // The time of day for everyone, the session controls the GM's alone, the recaps everyone's.
-  session: 'Time of day and sessions',
+  session: 'Start, pause and end play',
 };
 
 export function wideTabSubtitle(tab: WideTab, isGM: boolean): string {

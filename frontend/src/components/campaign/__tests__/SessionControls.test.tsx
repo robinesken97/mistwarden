@@ -99,7 +99,7 @@ describe('SessionControls', () => {
     render(<SessionControls />);
     expect(screen.getByText('Session 3')).toBeInTheDocument();
     expect(screen.getByText('Paused')).toBeInTheDocument();
-    expect(screen.getByText(/Players can’t move tokens/)).toBeInTheDocument();
+    expect(screen.getByText(/^Players can’t move their tokens. Everyone can still roll dice.$/)).toBeInTheDocument();
   });
 
   it('shows a refused request in the panel', async () => {
@@ -128,7 +128,7 @@ describe('SessionControls', () => {
     expect(end()).toBeEnabled();
     fireEvent.click(end());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(endSession).toHaveBeenLastCalledWith('campaign-1', 'session-3', true, 'The ford held.');
+    expect(endSession).toHaveBeenLastCalledWith('campaign-1', 'session-3', 'The ford held.');
     expect(screen.queryByText(said)).toBeNull();
   });
 
@@ -166,14 +166,10 @@ describe('reopening and the forgotten session', () => {
     expect(listSessions).not.toHaveBeenCalled();
   });
 
-  it('saves the hours after which a forgotten session ends', async () => {
+  it('leaves when a forgotten one ends to Campaign settings', () => {
     context = { status: CampaignStatus.INACTIVE, activeSession: null };
     render(<SessionControls />);
-
-    fireEvent.change(document.querySelector('select')!, { target: { value: '48' } });
-
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('campaign-1', { endSessionAfterHours: 48 }));
-    await waitFor(() => expect(refreshCampaign).toHaveBeenCalled());
+    expect(screen.queryByText('End a forgotten session')).toBeNull();
   });
 
   it('leaves the time a reopened session was closed out of its timer', () => {
@@ -191,6 +187,6 @@ describe('reopening and the forgotten session', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText(/Session notes/), { target: { value: '' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'End session' }));
-    await waitFor(() => expect(endSession).toHaveBeenCalledWith('campaign-1', 'session-3', true, ''));
+    await waitFor(() => expect(endSession).toHaveBeenCalledWith('campaign-1', 'session-3', ''));
   });
 });

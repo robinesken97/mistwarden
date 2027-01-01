@@ -1,17 +1,12 @@
-// Sending a typed or preset roll: who may, the paused table's local roll, the wait for the answer and the flood cooldown. Used by the log's foot.
+// Sending a typed or preset roll: who may, the wait for the answer and the flood cooldown. Used by the log's foot.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type socketClient from '@/services/socket';
 import { diceExpressionProblem } from '@/utils/diceExpression';
-import { rollLocally } from '@/utils/quickRolls';
-import type { DiceRolledEvent } from '@/types';
 
 interface Options {
   socket: Pick<typeof socketClient, 'isConnected' | 'rollDice'> | null;
   connected: boolean;
   spectator: boolean;
-  paused: boolean;
-  user: { id: string; displayName: string } | null;
-  addLocalRoll: (roll: DiceRolledEvent) => void;
 }
 
 export interface RollFields {
@@ -20,7 +15,7 @@ export interface RollFields {
   secret?: boolean;
 }
 
-export function useDiceSend({ socket, connected, spectator, paused, user, addLocalRoll }: Options) {
+export function useDiceSend({ socket, connected, spectator }: Options) {
   const [error, setError] = useState<string | null>(null);
   const [isRolling, setIsRolling] = useState(false);
   // Rate limit state
@@ -69,19 +64,6 @@ export function useDiceSend({ socket, connected, spectator, paused, user, addLoc
       setError('Spectators watch the dice. They cannot roll.');
       return false;
     }
-    // When session is paused, roll entirely client-side — no server, no DB, no GM visibility
-    if (paused) {
-      if (!user) return false;
-      const validationError = diceExpressionProblem(expr);
-      if (validationError) { setError(validationError); return false; }
-      setError(null);
-      setIsRolling(true);
-      addLocalRoll(rollLocally(expr, user, characterName, purpose));
-      clearPendingRoll();
-      return false;
-    }
-
-    // Normal online roll via WebSocket
     if (rateLimitCooldown > 0) {
       return false;
     }

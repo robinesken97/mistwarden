@@ -6,13 +6,17 @@
  * middle (tour/tourSteps.ts finds targets; its own tests cover that).
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import TableTour from '../TableTour';
+
+const toast = vi.hoisted(() => ({ showToast: vi.fn(), dismissToast: vi.fn() }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => toast }));
 import { saveTour, startTour, TOUR_KEY } from '../tour/tourSteps';
 
 const tour = (practice = false) => <TableTour campaignId="c1" kind="gm" practice={practice} live={false} userId="u1" role="GM" />;
 
+beforeEach(() => { toast.showToast.mockClear(); toast.dismissToast.mockClear(); });
 afterEach(() => window.localStorage.clear());
 
 describe('TableTour', () => {
@@ -21,6 +25,17 @@ describe('TableTour', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     act(() => startTour());
     expect(await screen.findByRole('dialog', { name: 'The DM’s tour' })).toBeInTheDocument();
+  });
+
+  it('offers itself once on a device, in one line that starts it', async () => {
+    const first = render(tour());
+    expect(toast.showToast).toHaveBeenCalledExactlyOnceWith('New here? The tour shows you around.', 'info', 0, expect.objectContaining({ label: 'Take the tour' }));
+    act(() => toast.showToast.mock.calls[0][3].onClick());
+    expect(await screen.findByRole('dialog', { name: 'The DM’s tour' })).toBeInTheDocument();
+    expect(toast.dismissToast).toHaveBeenCalled();
+    first.unmount();
+    render(tour());
+    expect(toast.showToast).toHaveBeenCalledTimes(1);
   });
 
   it('lets presses through everywhere but its card', async () => {

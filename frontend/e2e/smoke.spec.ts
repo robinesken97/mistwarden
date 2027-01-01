@@ -62,7 +62,7 @@ test('creates a campaign and opens its table, with a live connection through the
     await expect(page.getByRole('textbox', { name: 'Chat message' })).toBeVisible();
     expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   } else {
-    await expect(page.getByRole('tab', { name: 'Log' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Dice' })).toBeVisible();
   }
 });
 
