@@ -73,6 +73,7 @@ import {
   learnOffers,
   offerFromList,
   offerLine,
+  fromLesson,
   outsideSchools,
   schoolRefusal,
   levelPreview, subclassFeaturesGained, type HpPart,
@@ -608,7 +609,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
             if (ownIds && !ownIds.has(s.id) && !lesson?.room) return { refused: `${s.name} is not on the ${castCls!.name} list.` };
             if (!lesson?.room && freeLeft <= 0 && outsideSchools(schools, s)) return { refused: schoolRefusal(schools!, s) };
-            setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: lesson?.ability, lesson: lesson?.feature, ...(lesson?.alwaysPrepared && { alwaysPrepared: true }) }]);
+            setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ...fromLesson(lesson) }]);
             return `Added ${s.name}.`;
           }}
         />

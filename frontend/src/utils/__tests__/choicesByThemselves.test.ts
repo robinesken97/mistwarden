@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
-import { outsideSchools, type LibraryClass } from '../levelUp';
+import { fromLesson, outsideSchools, pickedLesson, type LearnOffer, type LibraryClass } from '../levelUp';
 import { buildCharacter, emptyBuilderState, grantOffersForBuild, rollWealth, startingGold, startingItems, type BuilderState } from '../characterBuilder';
 import { applyGrants, grantOffers, type GrantSource } from '../profGrants';
 
@@ -33,6 +33,19 @@ describe('a proficiency gained twice', () => {
     expect([built.skills!.intimidation.proficient, built.skills!.survival.proficient]).toEqual([true, true]);
   });
 
+  it('a row and its own feature give one tool: nothing is offered, whoever else gives it still is', () => {
+    const own: GrantSource = { id: 'species:x:craft#0', feature: 'Craft', grants: [{ what: 'tool', give: ["Smith's tools"] }] };
+    const held = { ...STARTER, proficiencies: { armor: '', weapons: '', tools: "Smith's tools", languages: '' } } as FifthEditionCharacterData;
+    expect(grantOffers(held, [own], {}, { species: ["Smith's tools"] })).toEqual([]);
+    expect(grantOffers(held, [own], {}, { class: ["Smith's tools"] }).map((o) => o.instead)).toEqual(["Smith's tools"]);
+  });
+
+  it('a language gained twice offers nothing: the SRD swaps skills and tools', () => {
+    const source: GrantSource = { id: 'feat:x:x#0', feature: 'X', grants: [{ what: 'language', give: ['Elvish'] }] };
+    const held = { ...STARTER, proficiencies: { armor: '', weapons: '', tools: '', languages: 'Elvish' } } as FifthEditionCharacterData;
+    expect(grantOffers(held, [source])).toEqual([]);
+  });
+
   const source: GrantSource = { id: 'feat:x:x#0', feature: 'X', grants: [{ what: 'tool', give: ["Thieves' tools"] }] };
   const held = { ...STARTER, proficiencies: { armor: '', weapons: '', tools: "Thieves' tools", languages: '' } } as FifthEditionCharacterData;
 
@@ -61,6 +74,14 @@ describe('starting wealth and equipment by class and level', () => {
 
   it('gold typed by hand stays as typed', () => {
     expect(startingGold(state({ gold: 7, wealth: 120 }), FIGHTER.progression, SOLDIER)).toBe(7);
+  });
+});
+
+describe('a spell past a lesson\'s count', () => {
+  const offers = [{ feature: 'Any Spell', pick: { count: 1, level: 1 } }] as LearnOffer[];
+  it('is not the lesson\'s, so the class\'s schools hold for it', () => {
+    expect(fromLesson(pickedLesson(offers, { level: 1 }))).toEqual({ lesson: 'Any Spell' });
+    expect(fromLesson(pickedLesson(offers, { level: 1 }, undefined, [{ lesson: 'Any Spell' }]))).toEqual({});
   });
 });
 

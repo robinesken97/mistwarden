@@ -714,20 +714,25 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   // What the features give (expertise, a subclass's skills, the Dwarf's tools), added to what the origins above gave; the picks are the player's.
   const tools = ctx.cls && classToolSource(ctx.cls.name, ctx.cls.progression.proficiencies?.tools);
   // What the species and the background both give is gained twice: another of its kind may be picked in its place.
-  const both = (what: 'skill' | 'tool' | 'language', given: readonly string[], held: (name: string) => boolean) => given.filter(held).map((name) => twiceSource(what, name));
+  const both = (what: 'skill' | 'tool', given: readonly string[], held: (name: string) => boolean) => given.filter(held).map((name) => twiceSource(what, name));
   const has = (list: readonly string[]) => (name: string) => list.some((x) => boxHas(x, name));
   const twice = [
     ...both('skill', background?.data.skills ?? [], (name) => numbers.skills.includes(name)),
     ...both('tool', background?.data.tools ?? [], has([...numbers.proficiencies, ...(prog?.proficiencies?.tools && !tools ? [prog.proficiencies.tools] : [])])),
-    ...both('language', background?.data.languages ?? [], has(numbers.languages)),
   ];
   const sources = [...grantSources(sheet.featuresAndTraits ?? [], ctx.mappings ?? []), ...(tools ? [tools.source] : []), ...twice];
   // The class's own sentence goes once its choice is made.
-  if (tools && grantOffers(sheet, sources, state.grantPicks, numbers.skills).some((o) => o.id.startsWith(`${tools.source.id}/`) && o.chosen.length >= o.count)) {
+  // A feature of a row that gives what the row itself wrote gives it once.
+  const carried = {
+    species: [...numbers.skills, ...numbers.proficiencies],
+    background: [...(background?.data.skills ?? []), ...(background?.data.tools ?? [])],
+    class: prog?.proficiencies?.tools && !tools ? [prog.proficiencies.tools] : [],
+  };
+  if (tools && grantOffers(sheet, sources, state.grantPicks, carried).some((o) => o.id.startsWith(`${tools.source.id}/`) && o.chosen.length >= o.count)) {
     sheet.proficienciesAndLanguages = (sheet.proficienciesAndLanguages as string[]).filter((p) => p.toLowerCase() !== tools.sentence.toLowerCase());
   }
-  const offers = grantOffers(sheet, sources, state.grantPicks, numbers.skills);
-  sheet = applyGrants(sheet, sources, state.grantPicks, numbers.skills);
+  const offers = grantOffers(sheet, sources, state.grantPicks, carried);
+  sheet = applyGrants(sheet, sources, state.grantPicks, carried);
   if (prog && ctx.cls) sheet = withPrepared(sheet, ctx.cls.name, state.spells, ctx.edition);
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
   // Without effects: the stored total is read back as the Dexterity modifier plus the other bonus.

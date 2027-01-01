@@ -589,6 +589,14 @@ export function pickedLesson(
 }
 
 /**
+ * What a picked spell takes from its lesson (pickedLesson): only from one with room left. Past a lesson's count the spell is
+ * the class's own, and held to the class's limits (its schools).
+ */
+export const fromLesson = (lesson: ReturnType<typeof pickedLesson>) => (lesson?.room
+  ? { lesson: lesson.feature, ...(lesson.ability && { ability: lesson.ability }), ...(lesson.alwaysPrepared && { alwaysPrepared: true }) }
+  : {});
+
+/**
  * The always-prepared spells (a mapping's `alwaysSpells`: Domain Spells, Oath
  * Spells) of the levelled class's features as listed, its own or its
  * subclass's by their origin, for every group up to the class's level: spell
@@ -851,8 +859,10 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
     ...grantSources(features, choices.mappings ?? [], kept),
   ].filter((s): s is NonNullable<typeof s> => !!s);
   const derived = withStoredTotals(sheet, out);
-  const offers = grantOffers(derived, sources, choices.grantPicks);
-  const result = applyGrants(derived, sources, choices.grantPicks);
+  // A class held already wrote its row's tools when it was taken: its own feature that gives one again gives no second.
+  const carried = { class: existing && prog.proficiencies?.tools ? [prog.proficiencies.tools] : [] };
+  const offers = grantOffers(derived, sources, choices.grantPicks, carried);
+  const result = applyGrants(derived, sources, choices.grantPicks, carried);
   const entry: LevelUpEntry = {
     at: (choices.at ?? new Date()).toISOString(),
     className: levelled.name,
