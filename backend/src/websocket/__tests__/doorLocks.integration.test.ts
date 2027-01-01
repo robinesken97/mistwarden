@@ -485,8 +485,14 @@ describe('door.try: a player forces or picks a locked door', () => {
     expect((await storedDoor()).type).toBe('door-locked');
   });
 
-  it('asks the DM where the door has no DC', async () => {
+  it('asks the DM where the door has no DC, once a minute for a token and door', async () => {
     await setDoor({});
-    expect(await attempt('force')).toEqual({ ok: false, error: 'The DM decides this one: they have been told' });
+    const told: unknown[] = [];
+    const hear = (p: unknown) => told.push(p);
+    gm.on('effect.hook', hear);
+    for (let i = 0; i < 3; i++) expect(await attempt('force')).toEqual({ ok: false, error: 'The DM decides this one: they have been told' });
+    await sleep(300);
+    gm.off('effect.hook', hear);
+    expect(told).toHaveLength(1);
   });
 });

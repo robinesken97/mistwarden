@@ -10,7 +10,7 @@ import { prisma } from '../config/database';
 import { withMapsLocked } from '../utils/mapTokens';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { ABILITY_LABELS } from '../utils/rules/fifthEdition';
-import { hazardDc, hazardOf, passHazardHours, passSceneMinutes, readSceneConditions, type HoursDue } from '../utils/sceneConditions';
+import { endedHazards, hazardDc, hazardOf, passHazardHours, passSceneMinutes, readSceneConditions, type HoursDue } from '../utils/sceneConditions';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { holdCharacter } from '../utils/memberCharacters';
 import { heldEffectsOn, immuneConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
@@ -30,6 +30,7 @@ export async function passSceneTime(campaignId: string, minutes: number): Promis
   await bestEffort('the saves of the scene', async () => {
     const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMap: { select: { id: true, sceneConditions: true } } } });
     const map = campaign?.currentMap;
+    if (map) await endHazardsElsewhere(campaignId, map);
     if (!map || !readSceneConditions(map.sceneConditions).some((c) => c.save || hazardOf(c))) return;
     const { due, hours, tokens } = await withMapsLocked([map.id], async (tx) => {
       const row = await tx.map.findUniqueOrThrow({ where: { id: map.id }, select: { sceneConditions: true, tokens: true } });
@@ -49,6 +50,22 @@ export async function passSceneTime(campaignId: string, minutes: number): Promis
 
 // ── Extreme heat and extreme cold (optional scene rules) ──
 
+/** Time that passes where a hazard is not ends it: the hours it had on the campaign's other scenes start again. */
+async function endHazardsElsewhere(campaignId: string, current: { id: string; sceneConditions: unknown }): Promise<void> {
+  const running = new Set(readSceneConditions(current.sceneConditions).flatMap((c) => hazardOf(c) ?? []));
+  const others = await prisma.map.findMany({ where: { campaignId, id: { not: current.id } }, select: { id: true, sceneConditions: true } });
+  for (const { id } of others.filter((m) => endedHazards(readSceneConditions(m.sceneConditions), running))) {
+    await withMapsLocked([id], async (tx) => {
+      const row = await tx.map.findUnique({ where: { id }, select: { sceneConditions: true } });
+      const list = endedHazards(readSceneConditions(row?.sceneConditions), running);
+      if (list) await tx.map.update({ where: { id }, data: { sceneConditions: toJson(list) } });
+    });
+  }
+}
+
+/** Most saves one step of time rolls for a character: a week of hours. */
+const HOURS_ROLLED_MAX = 24 * 7;
+
 const HAZARD_DAMAGE = { extremeHeat: 'fire', extremeCold: 'cold' } as const;
 const COLD_GEAR = /cold[- ]weather/i;
 
@@ -62,10 +79,14 @@ async function weatherSaves(campaignId: string, characterIds: readonly string[],
   const mode = await campaignEffectsMode(campaignId);
   const io = getSocketInstance();
   for (const id of characterIds) {
-    // One day at most at once: nobody stands a week in it unasked.
-    for (let hour = from; hour <= Math.min(to, from + 23); hour++) {
+    // Failures that are written on no sheet: told once, after the step.
+    let unwritten = 0;
+    let name = '';
+    let level = 0;
+    for (let hour = from; hour <= Math.min(to, from + HOURS_ROLLED_MAX - 1); hour++) {
       const character = await prisma.character.findFirst({ where: { id, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, userId: true, name: true, data: true, gameSystem: true } });
       if (!character) break;
+      name = character.name;
       const sheet = (sheetAsRead(character.gameSystem, character.data) ?? {}) as { inventory?: Array<{ name?: unknown }>; exhaustionLevel?: unknown };
       if (hazard === 'extremeCold' && sheet.inventory?.some((r) => typeof r?.name === 'string' && COLD_GEAR.test(r.name))) break;
       // As a day of travel has it (services/travelDay.ts): none for the dead or the immune.
@@ -73,18 +94,21 @@ async function weatherSaves(campaignId: string, characterIds: readonly string[],
       const applied = await effectsOn(campaignId, { targetCharacterId: id, targetTokenId: null }, true);
       if (defendedDamage(sheet, applied, 10, HAZARD_DAMAGE[hazard]).amount < 10) break;
       const armored = hazard === 'extremeHeat' && ['medium', 'heavy'].includes(fifthEditionWornArmor(sheet).body ?? '');
-      const dc = hazardDc(hazard, hour);
-      const rolled = await rollRowSave(io, campaignId, { targetCharacterId: id, targetTokenId: null, hidden: !shown }, 'con', label, dc, undefined, {
+      const rolled = await rollRowSave(io, campaignId, { targetCharacterId: id, targetTokenId: null, hidden: !shown }, 'con', label, hazardDc(hazard, hour), undefined, {
         keptTo: shown ? await playerController(campaignId, character.userId) : null, ...(armored && { disadvantage: 'Medium or heavy armor' }),
       });
       if (!rolled || rolled.passed !== false) continue;
-      const level = exhaustionLevel(sheet.exhaustionLevel) + 1;
+      level = exhaustionLevel(sheet.exhaustionLevel) + unwritten + 1;
       // A hidden condition writes on no sheet a player reads, and a sixth level kills: both are the DM's to write.
-      if (mode !== 'auto' || !shown || level >= 6) {
-        await tellGms(campaignId, label, `${label}: ${character.name} fails the save and gains a level of exhaustion (level ${Math.min(level, 6)}). It is not written on the sheet.`);
-      } else await tire(campaignId, id);
+      if (mode === 'auto' && shown && level < 6) await tire(campaignId, id);
+      else unwritten++;
+      if (level >= 6) break;
+    }
+    if (unwritten) {
+      await tellGms(campaignId, label, `${label}: ${name} fails ${unwritten === 1 ? 'the save' : `${unwritten} saves`} and gains ${unwritten === 1 ? 'a level' : `${unwritten} levels`} of exhaustion (level ${Math.min(level, 6)}). It is not written on the sheet.`);
     }
   }
+  if (to - from >= HOURS_ROLLED_MAX) await tellGms(campaignId, label, `${label}: a week of hours is rolled, the ${to - from + 1 - HOURS_ROLLED_MAX} after it are yours to judge.`);
 }
 
 /** One more level of exhaustion on the sheet, never past 5, the hit points kept within the maximum it leaves. */

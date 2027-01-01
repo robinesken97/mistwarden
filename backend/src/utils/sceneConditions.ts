@@ -64,19 +64,26 @@ export interface SavesDue { label: string; save: NonNullable<SceneCondition['sav
 /** Hours of extreme heat or cold that came due: the `from`th to the `to`th since it set in. */
 export interface HoursDue { label: string; shown: boolean; hazard: SceneHazard; from: number; to: number }
 
-/** The hours the list's extreme heat and cold fill with these minutes; their whole time is kept, as the heat's DC grows by it. */
+/**
+ * The hours the list's extreme heat and cold fill with these minutes; their whole time is kept, as the heat's DC grows by
+ * it. The same hazard on two entries asks once, by the one that has run longest; it is the players' where either is shown.
+ */
 export function passHazardHours(list: readonly SceneCondition[], minutes: number): { list: SceneCondition[]; hours: HoursDue[] } {
-  const hours: HoursDue[] = [];
-  const after = list.map((c) => {
-    const hazard = hazardOf(c);
-    if (!hazard) return c;
-    const before = c.passedMinutes ?? 0;
-    const passed = before + minutes;
-    const [from, to] = [Math.floor(before / 60) + 1, Math.floor(passed / 60)];
-    if (to >= from) hours.push({ label: c.label, shown: c.shown, hazard, from, to });
-    return { ...c, passedMinutes: passed };
+  const hours = SCENE_HAZARDS.flatMap((hazard) => {
+    const same = list.filter((c) => hazardOf(c) === hazard).sort((a, b) => (b.passedMinutes ?? 0) - (a.passedMinutes ?? 0));
+    if (!same.length) return [];
+    const before = same[0].passedMinutes ?? 0;
+    const [from, to] = [Math.floor(before / 60) + 1, Math.floor((before + minutes) / 60)];
+    const shown = same.find((c) => c.shown);
+    return to >= from ? [{ label: (shown ?? same[0]).label, shown: !!shown, hazard, from, to }] : [];
   });
-  return { list: after, hours };
+  return { list: list.map((c) => (hazardOf(c) ? { ...c, passedMinutes: (c.passedMinutes ?? 0) + minutes } : c)), hours };
+}
+
+/** The list with the hours of every hazard not among `running` at their start again: time passed without it. Null where nothing changes. */
+export function endedHazards(list: readonly SceneCondition[], running: ReadonlySet<SceneHazard>): SceneCondition[] | null {
+  const ended = (c: SceneCondition) => { const h = hazardOf(c); return !!h && !running.has(h) && !!c.passedMinutes; };
+  return list.some(ended) ? list.map((c) => (ended(c) ? { ...c, passedMinutes: 0 } : c)) : null;
 }
 
 /** The DC of an hour: 10 against the cold; against the heat 5, 1 higher for each hour after the first. */

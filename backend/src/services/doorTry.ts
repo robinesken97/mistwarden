@@ -113,6 +113,16 @@ async function checkFor(campaignId: string, token: Token, how: DoorTry['how']): 
   return { token, check: terms ? { check: own.check, bonus: terms.total, terms: terms.terms } : own, more };
 }
 
+/** One notice to the DM for a token at a door a minute, however often it is tried. */
+const NOTICE_MS = 60_000;
+const noticed = new Map<string, number>();
+function dmNotYetTold(key: string, now = Date.now()): boolean {
+  for (const [k, at] of noticed) if (now - at >= NOTICE_MS) noticed.delete(k);
+  if (noticed.has(key)) return false;
+  noticed.set(key, now);
+  return true;
+}
+
 const once = answeredOnce<Outcome<DoorTried>>();
 
 export interface DoorTryContext {
@@ -160,7 +170,9 @@ async function tryDoorNow(io: Server, actor: EconomyActor, data: DoorTry, contex
 
   const dc = lockDcOf(door, data.how);
   if (dc === null) {
-    await tellGms(campaignId, 'Locked door', `${token.name} tries to ${data.how} a locked door that has no DC. Open it in the Walls tools if it gives.`);
+    if (dmNotYetTold(JSON.stringify([campaignId, token.id, door.id]))) {
+      await tellGms(campaignId, 'Locked door', `${token.name} tries to ${data.how} a locked door that has no DC. Open it in the Walls tools if it gives.`);
+    }
     return refuse(DM_DECIDES);
   }
 

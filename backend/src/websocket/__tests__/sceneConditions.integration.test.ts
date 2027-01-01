@@ -453,6 +453,29 @@ describe('extreme heat, extreme cold, a strong wind and high altitude', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });
 
+  it('asks once an hour for the same hazard twice, and counts every hour of a long step', () => {
+    const twice = [{ ...heat(false), passedMinutes: 90 }, { ...heat(), id: 'more', label: 'Glare', passedMinutes: 0 }] as never;
+    const first = sceneMath.passHazardHours(twice, 30);
+    expect(first.hours).toEqual([{ label: 'Glare', shown: true, hazard: 'extremeHeat', from: 2, to: 2 }]);
+    expect(sceneMath.passHazardHours(first.list, 30).hours).toEqual([]);
+    expect(sceneMath.passHazardHours(first.list, 3 * 1440).hours).toMatchObject([{ from: 3, to: 74 }]);
+  });
+
+  it('starts the hours again once time passes without the hazard', async () => {
+    const other = await prisma.map.create({ data: { campaignId, name: 'Dunes', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [], sceneConditions: toJson([{ ...heat(), passedMinutes: 600 }]) } });
+    const kept = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: other.id } })).sceneConditions as Array<{ passedMinutes?: number }>)[0].passedMinutes;
+    try {
+      await scene([{ ...heat(), id: 'here' }]);
+      await pass(1);
+      expect(await kept()).toBe(600);
+      await scene([]);
+      await pass(1);
+      expect(await kept()).toBe(0);
+    } finally {
+      await prisma.map.delete({ where: { id: other.id } });
+    }
+  });
+
   it('counts an hour of travel at high altitude as two toward the forced march, the miles unchanged', async () => {
     const day = () => gm.post(`/api/campaigns/${campaignId}/travel/preview`).send({ characterIds: [brann], pace: 'normal', hours: 5, perCharacter: { pounds: 1, gallons: 1 } });
     const low = (await day()).body;

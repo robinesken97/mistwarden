@@ -628,4 +628,21 @@ describe('gear used in play: a hunting trap, restraints, a climber\'s kit', () =
       expect(await light()).toEqual({ brightRadius, dimRadius, color: '#ffcc66', enabled });
     }
   });
+
+  it('uses the last trap once, however many ask at once', async () => {
+    const [one, two] = await Promise.all([use(player, 0), use(player, 0)]);
+    expect([one.ok, two.ok].sort()).toEqual([false, true]);
+    expect(await prisma.mapArea.count({ where: { mapId } })).toBe(1);
+  });
+
+  it('leaves a light the lantern did not set, burning as it is', async () => {
+    const torch = { brightRadius: 4, dimRadius: 8, color: '#ff9933', enabled: true };
+    const tokens = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string }>;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens.map((t) => (t.id === 'mirela' ? { ...t, light: torch } : t))) } });
+    const light = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; light?: unknown }>).find((t) => t.id === 'mirela')!.light;
+    for (const mode of ['lit', 'hooded', 'out']) {
+      expect(await call(player, 'item.use', { characterId: charId, itemIndex: 4, light: mode })).toEqual({ ok: false, error: 'Your token carries another light: the DM takes it off first' });
+      expect(await light()).toEqual(torch);
+    }
+  });
 });
