@@ -66,11 +66,14 @@ import type { TrapAttack } from '../validators/areas';
 import logger from '../utils/logger';
 import type { Token } from '../websocket/shared';
 import type { AuthenticatedFields } from '../websocket/auth';
+import { sheetCreatureType } from '../utils/rules/effects/evaluate';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { campaignSettings } from './turnEconomy';
 import { crossingEntry, frameOf, isBurningSide, turnKey, zoneDamage } from './areaZones';
 import { getState as getCombatState } from '../websocket/initiativeState';
+// A cycle (combatEvents.ts imports this file), used at call time only.
+import { sheetOf } from './combatEvents';
 import { campaignEffectsMode } from './effects';
 import type { AreaActor } from './mapAreas';
 import { dropAreas, resendAreas, type AreaOutcome } from './mapAreas';
@@ -157,17 +160,16 @@ export const TRIGGER_GM_ONLY = 'Only the DM can resolve a trap';
 
 // ── Who sets it off ──
 
-/** A token's creature type as the trigger reads it: its stat block's first type word; a character's is humanoid. */
-export function creatureTypeOf(token: Pick<Token, 'type' | 'characterId' | 'statBlock'>): string | null {
-  // shortcut: every character counts as humanoid (SRD 5.1 player races); read the sheet once a race can be another type.
-  if (token.characterId || token.type === 'player') return 'humanoid';
+/** A token's creature type as the trigger reads it: its stat block's first type word; a character's is humanoid (SRD 5.1 player races), unless a feature on its `sheet` names another. */
+export function creatureTypeOf(token: Pick<Token, 'type' | 'characterId' | 'statBlock'>, sheet?: unknown): string | null {
+  if (token.characterId || token.type === 'player') return sheetCreatureType(sheet) ?? 'humanoid';
   const text = (token.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
   // "Medium humanoid (any race)" is a humanoid, as tokenIcons.ts reads it.
   return typeof text === 'string' ? creatureTypeWord(text) : null;
 }
 
-/** A creature's type as far as it is known: a sheet names none, so only a player character's (`pcSheet`, services/sheetHp.ts sheetReadByAll) is taken for humanoid, an NPC sheet's is null. */
-export const knownTypeOf = (token: Pick<Token, 'type' | 'characterId' | 'statBlock'>, pcSheet: boolean): string | null => (token.characterId && !pcSheet ? null : creatureTypeOf(token));
+/** A creature's type as far as it is known: a `sheet` seldom names one, so only a player character's (`pcSheet`, services/sheetHp.ts sheetReadByAll) is taken for humanoid, an NPC sheet's without a word of it is null. */
+export const knownTypeOf = (token: Pick<Token, 'type' | 'characterId' | 'statBlock'>, pcSheet: boolean, sheet?: unknown): string | null => (token.characterId && !pcSheet ? sheetCreatureType(sheet) : creatureTypeOf(token, sheet));
 
 /**
  * Whether a token stands where a trigger is: on the token layer, not the spirit layer (another plane, utils/spirit-layer.ts),
@@ -178,10 +180,10 @@ export function onTheGlyphsPlane(token: Partial<Pick<Token, 'layer'>>): boolean 
 }
 
 /** Whether this trigger fires for this token: never for an object; for one kind, only a creature of it. */
-export function firesFor(area: Pick<MapArea, 'triggerFiresOn' | 'triggerCreatureType'>, token: Pick<Token, 'type' | 'characterId' | 'statBlock'> & Partial<Pick<Token, 'layer'>>): boolean {
+export function firesFor(area: Pick<MapArea, 'triggerFiresOn' | 'triggerCreatureType'>, token: Pick<Token, 'type' | 'characterId' | 'statBlock'> & Partial<Pick<Token, 'layer'>>, sheet?: unknown): boolean {
   if (token.type === 'object' || !onTheGlyphsPlane(token)) return false;
   if (area.triggerFiresOn !== 'kind') return true;
-  return creatureTypeOf(token) === area.triggerCreatureType;
+  return creatureTypeOf(token, sheet) === area.triggerCreatureType;
 }
 
 /**
@@ -418,11 +420,13 @@ export async function setOff(
 export async function triggersAfterMove(io: Server, event: TokenMovedEvent): Promise<void> {
   // Most maps hold no trigger: a move there costs one count, no lock.
   if ((await prisma.mapArea.count({ where: { mapId: event.mapId, kind: 'trigger', triggerOn: 'enter', disabled: false } })) === 0) return;
+  const mover = (await prisma.map.findFirst({ where: { id: event.mapId }, select: { tokens: true } }).then((m) => readTokens(m?.tokens))).find((t) => t.id === event.tokenId);
+  const sheet = mover && (await sheetOf(event.campaignId, mover))?.data;
   await setOff(io, event.campaignId, event.mapId, (triggers, tokens, frame) => {
     const token = tokens.find((t) => t.id === event.tokenId);
     if (!token) return [];
     return triggers
-      .filter((a) => a.triggerOn === 'enter' && !isBurningSide(a) && firesFor(a, token) && movedInto(areaPath(a, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport', event.path, areaHitFor(a, frame)))
+      .filter((a) => a.triggerOn === 'enter' && !isBurningSide(a) && firesFor(a, token, sheet) && movedInto(areaPath(a, frame).outline, frame, token, event.from, event.to, event.kind === 'teleport', event.path, areaHitFor(a, frame)))
       .map((area) => ({ area, setter: token }));
   });
 }

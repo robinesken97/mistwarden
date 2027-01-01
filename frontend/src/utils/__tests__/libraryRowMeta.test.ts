@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 import { describe, it, expect } from 'vitest';
 import {
-  ABILITY_SEPARATOR, CASTER_WORDS, classPrimary, featMeta, formatAbilities, prerequisiteText, separators, speciesSize, speciesSpecial,
+  CASTER_WORDS, classPrimary, featMeta, prerequisiteText, separators, speciesSize, speciesSpecial,
 } from '../libraryRowMeta';
 
 describe('separators', () => {
@@ -26,42 +26,26 @@ describe('separators', () => {
   });
 });
 
-describe('formatAbilities', () => {
-  it('writes the codes round a thin-spaced middle dot', () => {
-    expect(formatAbilities(['strength', 'charisma'])).toBe('STR · CHA');
-    expect(ABILITY_SEPARATOR).toBe(' · ');
-  });
-
-  it('writes one ability alone, with no dot', () => {
-    expect(formatAbilities(['wisdom'])).toBe('WIS');
-  });
-
-  it('writes each ability once, none for none', () => {
-    expect(formatAbilities(['Dexterity', 'dexterity', 'wisdom'])).toBe('DEX · WIS');
-    expect(formatAbilities([])).toBe('');
-  });
-});
-
 describe('classPrimary', () => {
   const progression = { spellcastingAbility: undefined };
   it('knows the twelve SRD classes by name', () => {
-    expect(classPrimary({ name: 'Paladin', source: 'srd', progression })).toBe('STR · CHA');
-    expect(classPrimary({ name: 'wizard', source: 'srd', progression })).toBe('INT');
-    expect(classPrimary({ name: 'Barbarian', source: 'srd', progression })).toBe('STR');
+    expect(classPrimary({ name: 'Paladin', source: 'srd', progression })).toEqual(['strength', 'charisma']);
+    expect(classPrimary({ name: 'wizard', source: 'srd', progression })).toEqual(['intelligence']);
+    expect(classPrimary({ name: 'Barbarian', source: 'srd', progression })).toEqual(['strength']);
   });
 
   it('knows them by name from an imported book too', () => {
-    expect(classPrimary({ name: 'Fighter', source: 'custom:tome', progression })).toBe(`STR${ABILITY_SEPARATOR}DEX`);
-    expect(classPrimary({ name: 'Paladin', source: 'custom:tome', progression: { spellcastingAbility: 'wisdom' } })).toBe(`STR${ABILITY_SEPARATOR}CHA`);
+    expect(classPrimary({ name: 'Fighter', source: 'custom:tome', progression })).toEqual(['strength', 'dexterity']);
+    expect(classPrimary({ name: 'Paladin', source: 'custom:tome', progression: { spellcastingAbility: 'wisdom' } })).toEqual(['strength', 'charisma']);
   });
 
   it('falls back on the spellcasting ability for any other class, else leaves it empty', () => {
-    expect(classPrimary({ name: 'Inventor', source: 'custom:tome', progression: { spellcastingAbility: 'intelligence' } })).toBe('INT');
-    expect(classPrimary({ name: 'Brawler', source: 'custom', progression })).toBe('');
+    expect(classPrimary({ name: 'Inventor', source: 'custom:tome', progression: { spellcastingAbility: 'intelligence' } })).toEqual(['intelligence']);
+    expect(classPrimary({ name: 'Brawler', source: 'custom', progression })).toEqual([]);
   });
 
   it('words the caster kinds', () => {
-    expect(CASTER_WORDS).toEqual({ none: 'No spells', half: 'Half caster', 'half-up': 'Half caster, rounded up', full: 'Full caster', third: 'Third caster', pact: 'Pact magic' });
+    expect(CASTER_WORDS).toEqual({ none: 'No spells', half: 'Half caster', 'half-up': 'Half caster', full: 'Full caster', third: 'Third caster', pact: 'Pact caster' });
   });
 });
 

@@ -137,6 +137,8 @@ export interface WeaponAttackInput {
   damageParts?: Array<{ expression: string; type: string | null }>;
   /** A worked-out row of a versatile weapon held in both hands: its one-handed dice, which a throw rolls (attacks.ts DerivedAttack). */
   oneHandedDamageRoll?: string;
+  /** What features add where it is thrown (attacks.ts DerivedAttack). */
+  whenThrown?: readonly AttackOptionOffer[];
   riders?: AttackRider[];
   /** Dice an effect adds to the roll (Bless): the sheet shows them, the server adds them to its roll by itself. */
   toHitDice?: Array<{ label: string; dice: string }>;
@@ -232,7 +234,8 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   // A versatile weapon thrown from both hands rolls its one-handed dice (SRD 5.1, Versatile: the larger die is a melee attack's).
   if (o.situation?.thrownRange !== undefined && attack.oneHandedDamageRoll) return weaponAttackRequest(ctx, targetTokenId, { ...attack, damageRoll: attack.oneHandedDamageRoll, oneHandedDamageRoll: undefined }, o);
   const situation = o.situation ?? {};
-  const onOptions = o.options ?? [];
+  // What features add to a throw alone joins the options that are on.
+  const onOptions = [...(o.options ?? []), ...(situation.thrownRange !== undefined ? attack.whenThrown ?? [] : [])];
   const toHit = attack.attackBonus + onOptions.reduce((sum, offer) => sum + offer.toHit, 0);
   // Only what the options and riders add: the row's own terms the sheet joins to them (sheetRollTerms.ts requestWithTerms).
   const byOption = onOptions.filter((offer) => offer.toHit).map((offer) => namedTerm(offer.name, offer.toHit));

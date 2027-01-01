@@ -2,6 +2,7 @@
 // A 5E creature's block in the sheet's look: the sheet's own head, the turn line during a fight and three tabs.
 // The GM's alone (StatBlockCards).
 
+import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { FormPages, FormState } from '@/components/sheet/states/FormSwitch';
 import { creatureNameOf, sourceNameOf } from '@/utils/effectView';
@@ -37,6 +38,7 @@ import type socketClient from '@/services/socket';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { STEP_ICON, useMoveMenu } from '@/components/campaign/tokenCard/moveModes';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
+import PortraitHead, { usePortrait } from '@/components/campaign/TokenPortrait';
 import ConditionsSection from '@/components/campaign/tokenCard/ConditionsSection';
 import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
 import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
@@ -47,6 +49,7 @@ import { useCreatureAim } from './useCreatureAim';
 import BlockTab from './BlockTab';
 import SpellGroups from './SpellGroups';
 import InfoTab from './InfoTab';
+import { useLibraryCreature } from './useLibraryCreature';
 import { ABILITY_OF, immuneTypes, initiativeBonus, speedFacts, typeParts } from './model';
 
 type Tab = 'block' | 'effects' | 'info';
@@ -153,6 +156,9 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
   const { tip, props: tipProps } = usePartsTipByHand();
 
   const name = tokenDisplayName(token);
+  // The picture the map draws for the block shown (a turned creature's own page: its own), else the library creature's, which the DM alone is shown.
+  const library = useLibraryCreature(shownToken.imageUrl ? undefined : shownToken);
+  const [picture, pictureFailed] = usePortrait(shownToken.imageUrl || library?.imageUrl);
   const id = `creature-${token.id}`;
   const bonus = initiativeBonus(statBlock);
   const facts = acAndSpeedFacts(statBlock);
@@ -191,22 +197,29 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
     { id: 'info' as const, label: 'Info', icon: Info },
   ];
   const max = hp?.max ?? statBlock.hpMax;
+  const type = [...typeParts(statBlock), ...(square ? [square] : [])];
   const immune = immuneTypes(statBlock.damageImmunities);
 
   return (
     <div
       data-creature-sheet=""
-      className={cn('flex min-h-0 flex-col select-text', !!grip && 'overflow-y-auto overscroll-contain')}
+      className={cn('flex min-h-0 flex-col rounded-[inherit] select-text', !!grip && 'overflow-y-auto overscroll-contain')}
       {...tipProps}
     >
-      <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4 pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
-        <HeadName
-          creature
-          name={name}
-          type={[...typeParts(statBlock), ...(square ? [square] : [])]}
-          leading={<TokenSymbolAvatar token={shownToken} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>:empty]:size-5!" />}
-          buttons={buttons}
-        />
+      <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4', picture ? 'rounded-[inherit] pt-4' : 'pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
+        {picture ? (
+          <PortraitHead src={picture} name={name} token={token} gmView onFail={pictureFailed} buttons={buttons}>
+            <HeadName creature name={name} type={type} />
+          </PortraitHead>
+        ) : (
+          <HeadName
+            creature
+            name={name}
+            type={type}
+            leading={<TokenSymbolAvatar token={shownToken} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>:empty]:size-5!" />}
+            buttons={buttons}
+          />
+        )}
         {turned && <TurnedForm token={token} turned={turned} onOwnPage={onOwnPage} onPage={(own) => setOwnPage(own ? turned.effectId : null)} />}
         {max != null && (
           <HeadHitPoints
@@ -215,7 +228,7 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
             temp={hp?.temp}
             // shortcut: from three types on they stand in Senses and defences alone.
             right={immune.length > 0 && immune.length < 3 && immune.map((type) => (
-              <span key={type} title={`Immune to ${type} damage.`} className="flex items-center gap-1.5 text-sm text-ink-muted">
+              <span key={type} title={`Immune to ${type} damage.`} className={cn('flex items-center gap-1.5 text-sm', VALUE_WORD)}>
                 <DamageTypeIcon type={type} size={16} />Immune
               </span>
             ))}
@@ -231,7 +244,8 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
           <BlockTab source={token.id} statBlock={statBlock} creature={creature} onRoll={onOwnPage ? undefined : onRoll} aim={onOwnPage ? null : aim} running={onOwnPage ? [] : runningAttacks(effects, creature?.casting ?? [], statBlock)}
             spells={!!(creature?.casting.length || creature?.unread) && <SpellGroups tokenId={token.id} statBlock={statBlock} creature={creature} onRoll={onRoll} />}
             // As the character sheet: buttons in a fight, else the one line to read.
-            standard={!onOwnPage && combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
+            standard={!onOwnPage && combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />}
+            standardNote={onOwnPage || combatant ? undefined : 'Add it under Initiative to use Dash, Dodge and so on.'} />
         )}
         {tab === 'info' && <InfoTab token={shownToken} statBlock={statBlock} />}
         {tab === 'effects' && (

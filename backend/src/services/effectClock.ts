@@ -55,7 +55,7 @@ import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { formDefenses, formSaveReasons } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
 import { spellDcOf } from '../utils/creatureSpells';
-import { collectModifiers, deathSaveBonus, featureAuras, genericAuraKey, rollDiceExpression, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, deathSaveBonus, sheetCreatureType, featureAuras, genericAuraKey, rollDiceExpression, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import { characterSheets } from './sides';
 import { effectDiceTerms, type RollTerm } from '../utils/rules/effects/rollTerms';
@@ -121,6 +121,7 @@ import { suffocated, suffocatingTurns } from './suffocating';
 import { sheetNamedTo, sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
+import { askerHinders } from './spellHinder';
 import { tellGms } from './falls';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { formCreatureOf, formOf, formViewOf } from './transform';
@@ -317,8 +318,9 @@ async function sourceReflects(campaignId: string, row: HookRow, effect: Effect):
 /** Whether the creature an effect is on is of one of these types; null where that is not known, as an NPC sheet names no type (services/areaTriggers.ts knownTypeOf). */
 async function isOfType(campaignId: string, row: HookRow, types: readonly string[]): Promise<boolean | null> {
   if (row.targetCharacterId) {
-    const sheet = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, npc: true } });
-    return sheet && (await sheetReadByAll(campaignId, sheet)) ? types.includes('humanoid') : null;
+    const sheet = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, npc: true, data: true } });
+    const own = sheetCreatureType(sheet?.data) ?? (sheet && (await sheetReadByAll(campaignId, sheet)) ? 'humanoid' : null);
+    return own === null ? null : types.includes(own);
   }
   const token = row.targetTokenId ? (await mapOfToken(campaignId, row.targetTokenId))?.token : null;
   const type = token ? creatureTypeOf(token) : null;
@@ -394,7 +396,7 @@ async function auraSaveHook(io: Server, campaignId: string, row: HookRow, effect
   if (ours.some((h) => h.effect.name === mark?.name || (h.effect.name === name && h.effect.modifiers.some((m) => m.kind === 'condition' && m.condition === save.gives)))) return;
   const token = row.targetTokenId ? (await mapOfToken(campaignId, row.targetTokenId))?.token : null;
   const own = row.targetCharacterId ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { data: true } }) : null;
-  const from = knownTypeOf(holder, !!sheet && (await sheetReadByAll(campaignId, sheet)));
+  const from = knownTypeOf(holder, !!sheet && (await sheetReadByAll(campaignId, sheet)), sheet?.data);
   if (immuneConditions([save.gives], { sheet: own?.data, statBlock: token?.statBlock, applied: held, from }).length > 0) return;
   const hidden = row.hidden || holder.visible === false || holder.obscured === true;
   const numbers = await playersSeeNumbers(prisma, campaignId);
@@ -884,7 +886,8 @@ export async function rollRowSave(
   asked?: { roller?: DiceRoller; face?: number; typed?: TypedRoll; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; /** Who reads the creature's name on a save everybody is sent (forcedMove.ts sightNamed). */ namedTo?: NamedTo; tags?: SaveTags; askers?: ReadonlyArray<string | null | undefined>; namedBy?: string; coverOn?: Token },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean; /** The stat block traits its mode counted (SaveRoller): for the GMs alone. */ traits?: string[]; /** Those whose advantage was not rolled: the d20 was made at the table (`face`). For the GMs alone. */ traitsNotRolled?: string[] } | null> {
   let tags = asked?.tags;
-  const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, tags);
+  let hinder = asked?.disadvantage;
+  const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(hinder ? [{ label: hinder, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, tags);
   let roller = await rollerWith(true);
   if (!roller) return null;
   // A plain creature's save outside a combat event (a trigger's, a zone's, a turn hook's) is a secret roll, made as its
@@ -909,8 +912,9 @@ export async function rollRowSave(
   const reads: RollReads = asked?.combat ? asked.combat.audience : secret ? (userId) => sentTo.has(userId) : () => true;
   const against = asked?.askers ? await askerTags(campaignId, row, asked.askers, reads) : {};
   tags = { ...tags, ...against };
+  if (asked?.askers && tags.vsSpell) hinder ??= await askerHinders(campaignId, row, asked.askers, reads, read);
   // The roller stands as it is where the GMs alone read the save and nothing counts against who asks it: each one reads the map again.
-  if (read || Object.keys(against).length > 0) roller = await rollerWith(!read) ?? roller;
+  if (read || hinder || Object.keys(against).length > 0) roller = await rollerWith(!read) ?? roller;
   if (asked?.namedBy && !(await readersSent(campaignId, asked.namedBy, reads))) effectName = 'Save';
   if (!cover && asked?.coverOn && (await coverGiven(campaignId, row, asked.coverOn, reads))) cover = { label: coverLabel('half', 'Dex save'), amount: COVER_BONUS.half };
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);

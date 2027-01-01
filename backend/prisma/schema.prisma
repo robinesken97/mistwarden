@@ -442,7 +442,7 @@ model Campaign {
   playlists           AtmospherePlaylist[]
   moods               AtmosphereMood[]
   tables              CampaignTable[]
-  timeClocks      TimeClock[]
+  timeClocks          TimeClock[]
   itemSecrets         ItemSecret[]
   sourceOverrides     CampaignSource[]
   deathSaveProposals  DeathSaveProposal[]
@@ -775,6 +775,7 @@ model Character {
   activeEffects      ActiveEffect[]
   itemSecrets        ItemSecret[]
   standIn            CharacterStandIn?
+  restCardsTaken     RestCardTaken[]
 
   // Metadata
   createdAt DateTime @default(now())
@@ -783,6 +784,17 @@ model Character {
   @@index([userId])
   @@index([campaignId])
   @@index([gameSystem])
+}
+
+/// A rest card (services/restOffers.ts) whose rest a sheet has saved, written in that save: named again after a server restart,
+/// it is that rest and no second one. Never sent to anyone; kept for as long as a card lasts.
+model RestCardTaken {
+  offerId     String    @id
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  takenAt     DateTime  @default(now())
+
+  @@index([characterId])
 }
 
 /// Mistwarden, 2026-12-26: who plays a character while its owner is away, named by the DM. A row of its own, so no payload, copy or export of a character carries it. In force as services/standIn.ts reads it.
@@ -1240,6 +1252,8 @@ model Asset {
   focusX Float @default(0.5)
   focusY Float @default(0.5)
   zoom   Float @default(1)
+  /// How it is cut in the head of its card (validators/assetFraming.ts CardFraming); null: the card finds the figure itself.
+  cardFraming Json?
 
   createdAt DateTime @default(now())
 
@@ -1686,6 +1700,16 @@ model LibrarySource {
   importedAt DateTime @default(now())
 
   campaignOverrides CampaignSource[]
+}
+
+/// Mistwarden, 2027-01-01: the book an administrator shows for a name several
+/// books tell differently (services/librarySources.ts setShownVersion), or
+/// "players" where they choose; no row means the fullest. No relation to the source: the choice outlives
+/// the book's deletion and holds again once it is imported anew.
+model ShownVersion {
+  /// kind|class|name|edition (utils/onePerName.ts shownKey)
+  key    String @id
+  source String
 }
 
 /// A campaign's choice for one source where it differs from the default

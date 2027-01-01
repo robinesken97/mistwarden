@@ -380,6 +380,15 @@ describe('a versatile weapon\'s damage line is the one for the sheet\'s hand use
   });
 });
 
+describe('a bonus for thrown weapons alone', () => {
+  const javelin = { name: 'Javelin', attackBonus: 5, damageRoll: '1d6+3', damageType: 'piercing', range: 5, properties: ['thrown (30/120)'], whenThrown: [{ name: 'Test Drill', toHit: 1, damage: 2, reckless: false }] };
+  it('joins the roll and the damage of a throw, and no blow with the same weapon', () => {
+    const [far, near] = [{ situation: { thrownRange: 30 } }, {}].map((o) => weaponAttackRequest(ctx, 't', javelin, o));
+    expect(far).toMatchObject({ ok: true, request: { roll: { expression: '1d20+6' }, damage: { expression: '1d6+3+2' } } });
+    expect(near).toMatchObject({ ok: true, request: { roll: { expression: '1d20+5' }, damage: { expression: '1d6+3' } } });
+  });
+});
+
 describe('a thrown weapon, as the sheet calls the builder: the attack row, the inventory row\'s hand use, the throw\'s range', () => {
   const holding = (name: string) => ({ ...fighter, inventory: [{ name, equipped: true, hands: 2 }] }) as unknown as FifthEditionCharacterData;
   it.each(['Spear', 'Trident'])('a %s held in both hands and thrown is a ranged weapon attack: no melee flag, no grip, the throw\'s range', async (name) => {

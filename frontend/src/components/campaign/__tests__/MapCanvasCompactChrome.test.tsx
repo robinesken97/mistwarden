@@ -287,13 +287,13 @@ describe('the dock at the map’s foot', () => {
     expect(dock()).toHaveStyle({ top: '0px', right: '0px', bottom: '0px', left: '0px' });
   });
 
-  it('shows the details card a tap shows at the map’s bottom left, as wide as its content', () => {
+  it('shows the details card a tap shows at the map’s bottom left, as wide with a picture as without', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
     act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 4, 15)]); });
     tap(1, square(4, 15));
     const card = screen.getByText('Goblin').closest('.absolute') as HTMLElement;
-    expect(classesOf(card)).toEqual(expect.arrayContaining(['bottom-2', 'left-2', 'w-max']));
+    expect(classesOf(card)).toEqual(expect.arrayContaining(['bottom-2', 'left-2', 'w-96']));
     fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
     expect(screen.queryByText('Goblin')).toBeNull();
   });

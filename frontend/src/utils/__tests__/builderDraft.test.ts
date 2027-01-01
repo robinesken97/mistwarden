@@ -83,4 +83,27 @@ describe('a draft on a library that changed', () => {
     expect(settled.state.classSkills).toEqual(['History']);
     expect(settled.gone).toEqual([{ what: 'subclass', name: 'Life Domain' }]);
   });
+
+  it.each(['life-domain', 'LIFE DOMAIN'])('keeps a subclass and subspecies the library now spells otherwise: %s', (subclass) => {
+    const held = { ...full(), species: { id: 's1', name: 'elf', subspecies: 'high-elf' }, cls: { ...full().cls!, subclass } };
+    const settled = settleDraft(held, library);
+    expect(settled.gone).toEqual([]);
+    // Under the library's spelling, by which the steps show it.
+    expect([settled.state.species?.subspecies, settled.state.cls?.subclass]).toEqual(['High Elf', 'Life Domain']);
+  });
+
+  it("keeps the version of a choice another book prints, after a re-import too", () => {
+    const books = <T extends object>(row: T) => [{ ...row, id: 'shown', source: 'srd', versions: [{ ...row, id: 'other', source: 'custom:other' }] }];
+    const shelf = { ...library, species: books(library.species[0]), backgrounds: books(library.backgrounds[0]), feats: books(library.feats[0]), subclasses: books(library.subclasses[0]) };
+    const held = (id: string) => {
+      const of = (row: { name: string }) => ({ id, name: row.name, source: 'custom:other' });
+      return state({ species: of(library.species[0]), background: of(library.backgrounds[0]), extraFeats: [of(library.feats[0])], cls: { ...full().cls!, subclassSource: 'custom:other' } });
+    };
+    for (const id of ['other', 'before the import']) {
+      const settled = settleDraft(held(id), shelf);
+      expect(settled.gone).toEqual([]);
+      expect([settled.state.species?.id, settled.state.background?.id, settled.state.extraFeats[0]?.id]).toEqual(['other', 'other', 'other']);
+      expect(settled.state.cls).toMatchObject({ subclass: 'Life Domain', subclassSource: 'custom:other' });
+    }
+  });
 });

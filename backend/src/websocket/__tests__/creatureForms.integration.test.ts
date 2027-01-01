@@ -129,6 +129,50 @@ describe('a change of form', () => {
   });
 });
 
+describe('a form under an effect that changes the size', () => {
+  // Without the map these other events name.
+  const plain = (event: string, payload: object) => new Promise<{ applied: string[] }>((resolve) => { gm.emit(event, payload, resolve); });
+  const grow = async () => (await plain('effect.apply', { targets: [{ tokenId: 'bear' }], effect: { name: 'Test Growth', source: { kind: 'spell', name: 'Test Growth' }, modifiers: [{ kind: 'size', steps: 1 }] } })).applied[0];
+  const isSide = async (side: number) => {
+    await until(async () => (await token('bear')).size.width === side);
+    expect((await token('bear')).size).toEqual({ width: side, height: side });
+  };
+  const scale = async (feetPerSquare: number) => expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ feetPerSquare })).status).toBe(200);
+  afterEach(() => prisma.activeEffect.deleteMany({ where: { campaignId } }));
+
+  it.each(['by choice', 'by damage'])('is the true size again where the effect ended during the form (%s)', async (how) => {
+    const id = await grow();
+    await isSide(2);
+    expect(await form('bear', 'bear')).toMatchObject({ ok: true });
+    await isSide(3);
+    await plain('effect.end', { id });
+    await isSide(2);
+    await (how === 'by choice' ? form('bear', null) : hit('bear', 200, 'fire'));
+    await isSide(1);
+  });
+
+  it.each(['by choice', 'by damage'])('is enlarged still where the form ended first (%s)', async (how) => {
+    await form('bear', 'bear');
+    const id = await grow();
+    await isSide(3);
+    await (how === 'by choice' ? form('bear', null) : hit('bear', 200, 'fire'));
+    await isSide(2);
+    await plain('effect.end', { id });
+    await isSide(1);
+  });
+
+  it('goes with the map\'s scale, and ends at the true size of the new one', async () => {
+    const id = await grow();
+    await isSide(2);
+    await scale(10);
+    await isSide(1);
+    await plain('effect.end', { id });
+    await isSide(0.5);
+    await scale(5);
+    await isSide(1);
+  });
+});
+
 describe('an edit of the token in a form', () => {
   const put = (body: object) => agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/bear`).send(body);
   const plainBlock = { ac: 11, speed: '30 ft.', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } };

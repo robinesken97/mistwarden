@@ -111,7 +111,7 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
           className="-mt-2.5 -mb-0.5"
         />}
         {dest && (
-          <div className="parts-line text-sm"><span className="library-row-parts">
+          <div className="parts-line text-sm"><span data-plain="" className="library-row-parts">
             <span className={check && !check.inRange ? 'text-danger-ink' : undefined}>
               <Ruler {...FACT} />{!check ? 'Destination set' : check.inRange ? `Destination ${check.distanceFt} ft` : `Out of range ${check.distanceFt} ft`}
             </span>

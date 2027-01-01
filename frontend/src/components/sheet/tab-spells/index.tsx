@@ -128,7 +128,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const { linked } = useLinkedSpells(campaignId, linkRows(data));
   const edition = props.rollRules?.edition;
 
-  const rows = spellsRows(data, linked);
+  const rows = spellsRows(data, linked, core.mods.rolled);
   const casts = hasSpellcasting(data);
   const limit = fifthEditionPreparedMax(data, edition);
   const prepares = casts && limit.prepares;

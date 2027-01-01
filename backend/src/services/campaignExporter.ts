@@ -23,6 +23,7 @@ import { writeZipTo, type ZipEntrySource } from '../utils/zipWriter';
 import { storedFilePath } from '../utils/storedPath';
 import { getCampaignArchiveSizeLimit, megabytes } from '../utils/campaignArchiveSize';
 import { readTokens, readJsonObject } from '../utils/prisma-json';
+import { cardFramingOf, type AssetFraming } from '../validators/assetFraming';
 import { extractAssetId } from '../utils/asset-urls';
 import { vibePeriodAudioAssetId } from '../utils/vibeAudio';
 import { canReadAsset } from './permissions';
@@ -31,6 +32,7 @@ import { MAX_EXTENSION_LENGTH, MAX_ORIGINAL_NAME_LENGTH, shortenFileName } from 
 import { DRAWING_ORDER, campaignGmId, drawingForArchive } from './mapDrawings';
 import { areaForArchive } from './mapAreas';
 import { MAX_TABLES } from '../validators/randomTables';
+import { withoutSizes } from './effectSize';
 import { backFromCreature } from './creatureCombat';
 
 // ── Exported types ──────────────────────────────────────────────────────────
@@ -91,6 +93,7 @@ interface AssetDetails {
   focusX: number;
   focusY: number;
   zoom: number;
+  cardFraming?: AssetFraming;
 }
 
 /**
@@ -134,7 +137,7 @@ async function resolveAssetFile(assetId: string, viewer: ExportViewer, campaignI
     type: asset.type,
     fileSize: asset.fileSize,
     details: (asset.scope === 'CAMPAIGN' && asset.campaignId === campaignId) || (asset.scope === 'USER' && asset.uploadedById === viewer.userId)
-      ? { name: asset.name, description: asset.description, tags: asset.tags, focusX: asset.focusX, focusY: asset.focusY, zoom: asset.zoom }
+      ? { name: asset.name, description: asset.description, tags: asset.tags, focusX: asset.focusX, focusY: asset.focusY, zoom: asset.zoom, cardFraming: cardFramingOf(asset.cardFraming) ?? undefined }
       : null,
   };
 }
@@ -227,7 +230,8 @@ export async function prepareCampaignExport(
     const nightPictureRef = map.nightImageUrl ? await registerAsset(map.nightImageUrl) : null;
 
     // Register token image assets
-    const tokens = includeTokens ? readTokens(map.tokens).reduce((list, t) => backFromCreature(list, t.id, map), readTokens(map.tokens)) : [];
+    // As themselves: effects are not exported, so neither is a form or a size they gave.
+    const tokens = includeTokens ? readTokens(map.tokens).reduce((list, t) => backFromCreature(list, t.id, map), await withoutSizes(prisma, campaignId, readTokens(map.tokens))) : [];
     for (const token of tokens) {
       if (token.imageUrl) {
         const tokenAssetRef = await registerAsset(token.imageUrl);

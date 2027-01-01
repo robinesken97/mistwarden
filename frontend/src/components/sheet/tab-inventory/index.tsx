@@ -29,7 +29,7 @@ import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { NEW_ITEM } from '@/components/character-sheets/fifth-edition/components/ItemFields';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import Markdown from '@/components/common/Markdown';
-import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18, VALUE_WORD } from '@/components/ui/AbilityWord';
 import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import AutomationHint from '@/components/ui/AutomationHint';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -295,7 +295,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const previewing = useTableChrome((s) => s.playerPreview);
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === props.character.id) : undefined));
   const standardActions = useOptionalCampaign()?.campaign?.automation?.standardActions ?? 'suggest';
-  const fastHands = !!combatant && !core.form && bonusActions(data).some((a) => a.does.includes('useObject'));
+  const fastHands = !!combatant && !core.form && bonusActions(data, core.mods.applied).some((a) => a.does.includes('useObject'));
   const choices = useCharacterChoices(props.character.id, props.character.updatedAt, props.onChoicesChanged);
   const [imbuing, setImbuing] = useState<{ index: number; name: string } | null>(null);
   /** The choices whose picks go into items. */
@@ -578,7 +578,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const weapon = weaponFacts(row, link, attacks);
     const out: SheetFact[] = [];
     const spell = pickedScrollSpell(row);
-    if (spell) out.push({ icon: <WandSparkles aria-hidden="true" />, label: 'Spell', value: <span><CastSymbol name={spell} className={cn('mr-1.5 inline-block size-3.5', ICON_ON_CAPS_14)} />{spell}</span> });
+    if (spell) out.push({ icon: <WandSparkles aria-hidden="true" />, label: 'Spell', value: <span className={VALUE_WORD}><CastSymbol name={spell} className={cn('mr-1.5 inline-block size-3.5', ICON_ON_CAPS_14)} />{spell}</span> });
     const rarity = link?.rarity ?? row.rarity;
     if (rarity) out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Rarity', value: <span className="capitalize">{rarity}</span> });
     if (weapon) {

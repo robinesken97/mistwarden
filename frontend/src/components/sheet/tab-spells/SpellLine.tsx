@@ -36,7 +36,7 @@ import { rangeInBrief, spellSource, spellSymbol } from '@/utils/libraryRowConten
 import { libraryChanged } from '@/utils/libraryRows';
 import { formatFormula } from '@/utils/rollFormula';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { attackSpellRange, readDamageType, spellTermText, type SourcedModifier } from '@/utils/rules/effects';
+import { readDamageType, spellRangeOf, spellTermText, type SourcedModifier } from '@/utils/rules/effects';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
 import { removeSpell } from '@/utils/sheetSpells';
@@ -46,7 +46,7 @@ import { spellKind } from '@/utils/spellKinds';
 import { durationInBrief, higherLevelLine, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { ClassMark } from './ClassHead';
 import { concentratesOnRow, markOf, type SpellsRow } from './model';
-import AbilityWord, { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import AbilityWord, { ICON_ON_CAPS_14, ICON_ON_CAPS_18, VALUE_WORD } from '@/components/ui/AbilityWord';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import Tooltip from '@/components/ui/Tooltip';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, spellcastingAbilityKey, type AbilityKey } from '@/utils/rules/fifthEdition';
@@ -125,7 +125,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const full = useQuery({ ...spellTextQuery(campaignId, linked?.id ?? ''), enabled: open && !!linked });
 
   const time = castingTimeOf(row);
-  const range = linked?.attackType ? attackSpellRange(linked.range, mods) : linked?.range ?? spell.range;
+  const range = spellRangeOf({ name: spell.name, range: linked?.range ?? spell.range, attackType: linked?.attackType }, mods);
   const cast = preview(innate?.level ?? null);
   const fixed = /^(\d+) ([a-z]+)$/i.exec(linked?.damage ?? '');
   const dice = cast.heal ? [{ expression: rollHeadline(cast.heal.expression) }]
@@ -197,10 +197,10 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
       label: 'Cast with',
       value: (
         <span data-cast-with="" className="parts-line block">
-          <span className="library-row-parts text-ink!">
+          <span className="library-row-parts">
             {by && <span><AbilityWord ability={by} /></span>}
             <span><ShieldCheck className={cn('mr-1.5 inline size-3.5', ICON_ON_CAPS_14)} aria-hidden="true" />DC {dc}</span>
-            <span>{hit >= 0 ? `+${hit}` : hit}</span>
+            <span className={VALUE_WORD}>{hit >= 0 ? `+${hit}` : hit}</span>
           </span>
         </span>
       ),

@@ -966,6 +966,9 @@ export interface FifthEditionCustomSkill {
   otherBonus?: number;
 }
 
+/** A name that is a tool's (SRD 5.1, "Tools"), as a skill of the player's own or a proficiency goes by it. */
+export const TOOL_WORD = /\b(tools?|kit|supplies|utensils|set|instruments?|vehicles?|bagpipes|drum|dulcimer|flute|lute|lyre|horn|shawm|viol)\b/i;
+
 /** The modifier a sheet's named ability has, recomputed from its score. */
 export function sheetAbilityModifier(data: unknown, ability: string): number {
   const sheet = data as Record<string, unknown> | null | undefined;
@@ -1000,6 +1003,8 @@ export function fifthEditionCustomSkillBreakdown(data: unknown, skill: FifthEdit
     ...proficiencyTerms(data, level),
     { label: 'Other', amount: extra },
     ...grantedProficiencyTerms({ what: 'skill', skill: null, ability: key }, level, mods, data),
+    // Expertise a feature gives in the tools the character is proficient with.
+    ...(level !== 'none' && TOOL_WORD.test(skill.name) ? grantedProficiencyTerms({ what: 'tool', name: skill.name }, level, mods, data) : []),
     ...statTerms([`check.${key}`, 'check.all'], mods, data),
   ]);
 }

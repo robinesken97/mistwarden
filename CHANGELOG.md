@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- More effect blocks for features of your own books, listed in ARCHITECTURE under **Effect blocks**: what a state suspends or switches on, thrown weapons, damage types, reach, spells, tools, difficult terrain, creature type and size. Mindless Rage suspends a charm or fright the barbarian already has, Enlarge/Reduce changes the token, and adamantine armor turns a critical hit rolled on the map into a normal one.
 - Players with **Roll real dice** on can attack a target: after the creature is chosen the sheet asks for the d20 (both with advantage or disadvantage), and after a hit for the damage dice. The app adds the bonuses and does the rest, from critical hits and resistance to reactions and hit points. Spells with an attack roll and the attack of a reaction work the same way, and the log marks these rolls as typed.
 - **Download my notes** in the **+** menu of the **Notes** tab: every member saves their own notes and saved rolls as one Markdown file while they are in the campaign. The DM also has **Download campaign notes**, with their lore, the lore a former DM had shared, and the recaps of past sessions. No file holds another member's personal notes.
 - **Tables**, a tab of its own in the **Library** for the DM's random tables, which were a category of **Options**.
@@ -108,10 +109,18 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A feature of your own books that names a creature can do more: move to another creature once the named one falls, add a die to saves that creature asks for and to checks to escape its grapple, or give advantage on attacks while its holder and the creature it names, such as a double, both stand within 5 feet of the target.
 - An aura of a feature of your own books can act on every creature but its holder.
 - An effect a feature of your own books gives to allies can be bound to its user's rage, cost no action, and give the user temporary hit points for each creature chosen.
+- Weather is drawn anew, on the map itself, so it moves and zooms with it: **Rain**, **Storm** with lightning, **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** and **Sparkles**, each with its **Wind**, **Direction** and **Density** in the Atmosphere panel. **Sheltered areas**, which you draw on the map, stay dry; players are sent only the dry ground they see or have seen. With reduced motion it stands still and never flashes. Needs a database migration.
+- The token card and a creature's card open with the token's picture as a banner behind the name, in place of the small round one. The app finds the figure and cuts the banner to its head, and **Picture in the card** in the token's **Token image** window and in the asset library sets the cut by hand, with a way back to the automatic one. A press on the banner shows the whole picture, for a player only where the DM has not framed the token. Outside a fight the **Actions** of a creature's card say how to use them. Needs a database migration.
 - Weather is drawn anew, on the map itself, so it moves and zooms with it: **Rain**, **Storm** with lightning, **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** and **Sparkles**, each with its **Wind**, **Direction** and **Density** in the top bar's **Atmosphere** card. **Sheltered areas**, which you draw on the map, stay dry; players are sent only the dry ground they see or have seen. With reduced motion it stands still and never flashes. Needs a database migration.
+- **From walls** in the sheltered areas' card marks every room that walls, windows and doors close in with one press, so that it does not rain into buildings. Walled yards and rooms behind secret doors are left out and named, and a press adds them; **Undo** takes a press back. The MCP server does the same with `shelter_rooms`, with a dry run.
 
 ### Changed
 
+- A species, background, feat or subclass that several of your books print stands in the lists once: the fullest book's, with the subspecies of the others under it, each with its book's name. Characters made before keep the book they were made with, in a level-up too. An opened entry in the character builder names its source at the end.
+- **Administration > Library > In several books**: for each name whose books differ, an administrator can pick another version than the fullest book's, the SRD's included, or let the players choose: the opened entry then has a **Version** list.
+- A value beside its symbol looks the same everywhere: bold, in the softer ink, as INT and WIS do. Hit dice and kinds of spellcasting (full, half, third, pact) have a symbol of their own, and a class's, species' and background's facts stand in ruled lines.
+- Leveling up into another class: where the campaign asks for the multiclass minimums, a class you do not meet them for is greyed out and its line says what is missing ("Needs WIS 13, you have 10."). The DM can still pick it. A class taken after the first shows no saving throws, as it gives none.
+- In the character builder and at a level-up an ability's tile shows its modifier large and the score under it (before and after for the one that rises), and a class's features stand under a head per level on the phone too, each opening to its whole text. A closed feature says in one line what it does, an opened class begins with a sentence on what it is, and a class you have names the skills it gave you. Advantage and disadvantage carry their symbols in rules texts.
 - Folders in **Scenes**, **Notes** and **Handouts** have a **⋯** beside their name for their menu, so it needs no right click and no long press.
 - The note at **Export campaign** names what an export leaves out, and the guide no longer calls it a backup. The questions before a campaign is deleted say that everyone's notes and handouts go with it.
 - **Creature size from stat block** is on for new campaigns. Existing campaigns keep their setting. Needs a database migration.
@@ -136,6 +145,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A token that grew to three or more squares a side beside a locked door moves in its own room and does not get past the door. Getting on a mount is stopped by walls and locked doors as a move is.
+- A rest from the DM's card counts once even where the server restarts between the save and its answer, and with nobody on the map the card goes to the character played last. Needs a database migration.
 - A scroll of a spell your domain, oath or other class feature keeps always prepared is read as one of your class's spells, on the class's list or not.
 - **Invite player** counts only those who joined with the link, not somebody who declined or whose account was deleted; names a place held for an approved account; and no longer promises an account where the server lets the link create none. Needs a migration.
 - In the **Party** tab the menu of a character says **Remove character from campaign**, apart from removing the player.

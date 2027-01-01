@@ -6,9 +6,10 @@ import Unfold from '@/components/ui/Unfold';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useState, type ReactNode } from 'react';
-import { Check, Languages, Plus, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Languages, Plus, type LucideIcon } from 'lucide-react';
 import { PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import Button from '@/components/ui/Button';
+import { dieOption } from '@/components/ui/DieButton';
 import ItemKindIcon, { type ItemKindSymbol } from '@/components/ui/ItemKindIcon';
 import { BlockRows } from '@/components/ui/Block';
 import { Input, Select } from '@/components/ui/Input';
@@ -24,8 +25,8 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** A running line of a step: 14/20 in the second ink, 16 px of ink under what stands above it. */
 export const PROSE = 'text-sm leading-5 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
-/** No hairline on an opened row, nor under it. */
-export const AROUND_OPEN = '[&>[data-open]>:first-child]:border-t-0 [&>[data-open]+*>:first-child]:border-t-0';
+/** No hairline on an opened row, nor under it; nor round one whose details stand beside the list. `!`: index.css draws the line outside the layers; see-through, so no row changes its height. */
+export const AROUND_OPEN = '[&>[data-open]>:first-child]:border-t-transparent! [&>[data-open]+*>:first-child]:border-t-transparent! [&>[data-lit]>:first-child]:border-t-transparent! [&>[data-lit]+*>:first-child]:border-t-transparent!';
 
 /** The opened row and what stands under it: the lighter surface with the lilac edge, past the text line. */
 // A list takes its rows' outer air back; a surface at an end needs it again (16 under a head, 28 over the next).
@@ -39,11 +40,14 @@ export function ChoiceList({ children }: { children: ReactNode }) {
   return <div onKeyDown={moveFocus}><BlockRows className={AROUND_OPEN}>{children}</BlockRows></div>;
 }
 
+/** Stacked, the first half's last row may be the opened one: no hairline under it either. */
+const UNDER_OPEN_HALF = '[&>:has(>[data-open]:last-child)+*>:first-child>:first-child]:border-t-transparent!';
+
 /** A list in two columns from 1024 px (the first one longer by the odd row), one below that. */
 export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => ReactNode }) {
   const half = Math.ceil(items.length / 2);
   return (
-    <div onKeyDown={moveFocus} className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 @max-[30rem]:block!">
+    <div onKeyDown={moveFocus} className={cn('lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 @max-[30rem]:block!', UNDER_OPEN_HALF)}>
       {/* Stacked (a small screen, or a narrow @container), the two read as one list: neither gives its outer row air back where they meet. */}
       <BlockRows className={cn(AROUND_OPEN, items.length > half && 'max-lg:mb-0! @max-[30rem]:mb-0!')}>{items.slice(0, half).map(render)}</BlockRows>
       {items.length > half && <BlockRows className={cn(AROUND_OPEN, 'max-lg:mt-0! max-lg:[&>:first-child>:first-child]:border-t max-lg:[&>:first-child>:first-child]:border-hairline @max-[30rem]:mt-0! @max-[30rem]:[&>:first-child>:first-child]:border-t @max-[30rem]:[&>:first-child>:first-child]:border-hairline')}>{items.slice(half).map(render)}</BlockRows>}
@@ -56,15 +60,16 @@ export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => R
 export const BARE_ROW = '[--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! [&>.row-text]:py-1 [&_.row-title]:font-normal!';
 export const bareSymbol = (Icon: LucideIcon) => <Icon className="size-5 text-ink-secondary" aria-hidden="true" />;
 
-export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, radio }: {
-  lead?: ReactNode; /** A bare symbol instead of a lead. */ bare?: LucideIcon; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** One of a group that holds exactly one. */ radio?: boolean;
+export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, lit, radio, opens, disabled }: {
+  lead?: ReactNode; /** A bare symbol instead of a lead. */ bare?: LucideIcon; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** What it opens stands beside the list: the row alone takes the selected fill. */ lit?: boolean; /** One of a group that holds exactly one. */ radio?: boolean; /** The row only opens, nothing is chosen with it: a chevron, no check. */ opens?: boolean; /** Cannot be chosen: muted, the reason in `line`. */ disabled?: boolean;
 }) {
+  const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <div data-row-item data-open={open ? '' : undefined}
+    <div data-row-item data-open={open ? '' : undefined} data-lit={lit && !open ? '' : undefined}
       className={open ? OPENED : undefined}>
-      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : { 'aria-pressed': selected })} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line}
+      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : opens ? { 'aria-expanded': selected } : { 'aria-pressed': selected })} disabled={disabled} off={disabled} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line} fill={lit && !open ? 'before:bg-fill-on' : undefined}
         className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', bare && BARE_ROW)}
-        trailing={<span className="grid w-5 place-items-center text-brand-ink">{selected && <Check className="size-5" aria-hidden="true" />}</span>} />
+        trailing={!disabled && <span className={cn('grid w-5 place-items-center', opens && !selected ? 'text-ink-secondary' : 'text-brand-ink')}>{opens ? <Chevron className="size-5" aria-hidden="true" /> : selected && <Check className="size-5" aria-hidden="true" />}</span>} />
       <Unfold open={!!open}><div className="ml-13 flex flex-col gap-4">{open}</div></Unfold>
     </div>
   );
@@ -116,8 +121,8 @@ export function OwnEntry({ label, field = label, placeholder = field, submit = '
             <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} aria-label={field}
               placeholder={placeholder} className={cn(FIELD_BOX, 'flex-1')} />
             {asksDie && (
-              <Select aria-label="Hit die" value={hitDie} onChange={(e) => setHitDie(Number(e.target.value))} className={cn(SELECT_BOX, 'w-20! shrink-0')}>
-                {[6, 8, 10, 12].map((d) => <option key={d} value={d}>d{d}</option>)}
+              <Select aria-label="Hit die" value={`d${hitDie}`} optionIcon={dieOption} onChange={(e) => setHitDie(Number(e.target.value.slice(1)))} className={cn(SELECT_BOX, 'w-24! shrink-0')}>
+                {[6, 8, 10, 12].map((d) => <option key={d} value={`d${d}`}>d{d}</option>)}
               </Select>
             )}
             {!children && button}
@@ -130,18 +135,18 @@ export function OwnEntry({ label, field = label, placeholder = field, submit = '
   );
 }
 
-/** The head of what is chosen: its ring, its name and one line on it. */
 /** A library row's description, its Markdown shown as the library shows it, tables included. */
 export function LibraryText({ text, className }: { text: string; className?: string }) {
   return <div className={cn('prose-notes min-w-0 overflow-x-auto text-sm leading-5', className)} style={{ color: 'inherit' }}><Markdown terms>{text}</Markdown></div>;
 }
 
+/** The head of what is chosen: its ring, as wide as the rows' under it, its name and one line on it. */
 export function DetailHead({ ring, title, intro, children }: { ring: ReactNode; title: string; intro?: string | null; /** What there is to choose, over the text, where it is seen without scrolling. */ children?: ReactNode }) {
   return (
     // On a phone it follows its list in one column: space parts the two.
     <div className={cn('flex gap-3 max-sm:mt-5', intro || children ? 'items-start' : 'items-center')}>
       {ring}
-      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', !!(intro || children) && 'pt-1.5')}>
+      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', !!(intro || children) && 'pt-0.5')}>
         <h3 className={cn(CAP, 'font-body text-xl leading-5 font-bold text-ink break-words')}>{title}</h3>
         {children && <div className={cn('flex flex-col gap-4 pt-3', intro && 'pb-1.5')}>{children}</div>}
         {intro && <LibraryText text={intro} className="text-ink-muted" />}

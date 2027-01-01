@@ -80,3 +80,11 @@ it('removes a cantrip kept as a bare name though the library knows it', () => {
   expect(removeSpell(sheet, -1, 'Fire Bolt', 'bolt').spellcasting!.cantrips).toEqual(['Light']);
   expect(() => removeSpell(sheet, -1, 'Shield', 'x')).toThrow();
 });
+
+it('a spell a feature casts without concentration asks for none, any other does', () => {
+  const spells = ['Bless', 'Haste'].map((name) => ({ name, level: 1, prepared: true, ritual: false, concentration: true }));
+  const effects = [{ name: 'Test Focus', source: { kind: 'feature', name: 'Test Focus' }, modifiers: [{ kind: 'spellMod', mod: { do: 'noConcentration', spell: 'bless' } }] }];
+  const sheet = { spellcasting: { spells }, featuresAndTraits: [{ name: 'Test Focus', description: '', effects }] } as unknown as FifthEditionCharacterData;
+  const rows = spellsRows(sheet, spells.map(({ name }) => ({ id: name, name, level: 1, concentration: true }) as unknown as SpellSummary));
+  expect(rows.map((row) => [row.spell.name, row.spell.concentration, row.linked!.concentration])).toEqual([['Bless', false, false], ['Haste', true, true]]);
+});

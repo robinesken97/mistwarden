@@ -37,6 +37,7 @@ import { creatureFormBroken } from '../../services/transform';
 // A cycle (effectClock.ts heals through healToken), used at call time only.
 import { rollRowSave, tell, type HookRow } from '../../services/effectClock';
 // The same cycle.
+import { throughForm } from '../../services/effectSize';
 import { creatureAtZero, creatureBroken, formEndedAtZero } from '../../services/creatureCombat';
 import { creatureHurt } from '../../services/creatureConcentration';
 import { stirred } from '../../services/idleTurn';
@@ -161,7 +162,7 @@ export async function damageToken(
   const attacker = await characterModifiers(campaignId, hit.attackerCharacterId);
   const hindered = hindersConcentration(attacker);
   const write = (saved: Awaited<ReturnType<typeof rollFortitude>> | null) => withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, ...FOG_SELECT } });
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, wallSegments: true, feetPerSquare: true, ...FOG_SELECT } });
     if (!map) return { error: 'Map not found' } as const;
     let tokens = readTokens(map.tokens);
     const was = { ...map, tokens: [...tokens] };
@@ -184,7 +185,7 @@ export async function damageToken(
     const amount = acts ? hitBy.amount : sent;
     // The form a spell gave it takes the damage first; from here on it is the creature it was, hit by what is left (services/creatureCombat.ts).
     // shortcut: Undead Fortitude's DC counts the whole hit, what the form took included; carry the part through where a table meets it.
-    const broken = creatureBroken(tokens, tokenId, amount, map);
+    const broken = token.turned ? await throughForm(tx, campaignId, { tokenId }, map, tokens, (own) => creatureBroken(own, tokenId, amount, map)) : null;
     if (broken) {
       tokens = broken.tokens;
       token = tokens[index];
@@ -205,7 +206,7 @@ export async function damageToken(
     // The save its concentration owes for the damage (utils/concentrationSaves.ts), in the same write.
     const { token: hurt, owes: owesSave } = withSaveOwed({ ...token, hp: { ...hp, current: hp.current + amount - met } }, tokens[index], hindered);
     tokens[index] = hurt;
-    const atZero = droppedToZero(hp.current, next.current) ? formEndedAtZero(tokens, tokenId, map) : null;
+    const atZero = droppedToZero(hp.current, next.current) ? await throughForm(tx, campaignId, { tokenId }, map, tokens, (own) => formEndedAtZero(own, tokenId, map)) : null;
     const now = { ...map, tokens: atZero?.tokens ?? tokens };
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(now.tokens) } });
     // A DM-only effect among the sources is never told to the table.

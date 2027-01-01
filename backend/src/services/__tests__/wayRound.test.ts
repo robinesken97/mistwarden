@@ -150,10 +150,91 @@ describe('a token larger than one square', () => {
     // Back in its room it is stopped at the door as before.
     expect(move(walled, [tok('bear', 3, y, 2)], 'bear', { x: 4, y })).toBe(STOPPED);
     expect(move(walled, [tok('bear', 3, y, 2)], 'bear', { x: 6, y })).toBe(STOPPED);
-    // A larger one, or one between squares, does not shift its middle past the door to go on from there.
+  });
+
+  it.each([3, 4, 5])('that grew to %i squares a side across a locked door moves on its own side alone', (side) => {
+    for (const rules of [{}, OFF]) for (const rider of [false, true]) {
+      const grown = (x: number, y: number) => [tok('bear', x, y, side), ...(rider ? [tok('hero', x, y, 1, { mountedOn: 'bear' })] : [])];
+      const id = rider ? 'hero' : 'bear';
+      for (const y of [4, 5]) {
+        expect(move(walled, grown(4, y), id, { x: 7, y: 5 }, { rules })).toBe(STOPPED);
+        for (const to of [{ x: 0, y }, { x: 0, y: 5 }, { x: 5 - side, y: 4 }]) expect(move(walled, grown(4, y), id, to, { rules })).toBeNull();
+      }
+    }
+  });
+
+  // Every drop there is, one after another, on a small map that a locked door cuts in two from edge to edge.
+  it.each([1, 2, 3, 4, 5])('of %i squares a side never gets to the other side of a locked door, in however many drops', (side) => {
+    const small = { width: 12, height: 7 };
+    const gate = [{ ...seg(6, 0, 6, 7, 'door-locked') }];
+    for (const rules of [{}, OFF]) for (const west of [true, false]) {
+      const inOwn = (x: number) => (west ? x < 6 : x >= 6);
+      const fitting = (x: number) => (west ? x + side <= 6 : x >= 6 && x + side <= small.width);
+      for (const start of west ? [0, 4, 5] : [6, 11]) {
+        const seen = new Set([`${start},2`]);
+        const open = [{ x: start, y: 2 }];
+        for (let at = open.pop(); at; at = open.pop()) {
+          for (let x = 0; x <= small.width - side; x++) for (let y = 0; y <= small.height - side; y++) {
+            if (seen.has(`${x},${y}`) || move(gate, [tok('bear', at.x, at.y, side)], 'bear', { x, y }, { rules, on: small }) !== null) continue;
+            seen.add(`${x},${y}`);
+            open.push({ x, y });
+          }
+        }
+        const reached = [...seen].map((key) => key.split(',').map(Number));
+        // Where it stood as a small creature is where it shrinks back to: its lower left square.
+        expect(reached.filter(([x]) => !inOwn(x))).toEqual([]);
+        for (let x = 0; x < small.width; x++) for (let y = 0; y <= small.height - side; y++) if (fitting(x)) expect(seen.has(`${x},${y}`)).toBe(true);
+      }
+    }
+  });
+
+  // A corridor along the squares from 8 on, its walls on both sides, a locked door in the wall on its far side, above or right of it.
+  describe.each([3, 4, 5])('of %i squares a side, in a corridor narrower than itself', (side) => {
+    it.each([1, 2])('%i wide, moves along it and past a locked door in its wall', (wide) => {
+      for (const upright of [true, false]) {
+        const line = (at: number, from: number, to: number, type: WallType = 'wall') => (upright ? seg(at, 20 - from, at, 20 - to, type) : seg(from, 20 - at, to, 20 - at, type));
+        const walls = [line(8, 0, 20), line(8 + wide, 0, 8), line(8 + wide, 8, 9, 'door-locked'), line(8 + wide, 9, 20)];
+        const at = (along: number, over = 8) => (upright ? { x: over, y: along } : { x: along, y: over });
+        for (const rules of [{}, OFF]) {
+          const go = (from: number, to: number) => move(walls, [tok('bear', at(from).x, at(from).y, side)], 'bear', at(to), { rules });
+          for (const from of [1, 4, 7, 8, 9, 12]) for (const to of [1, 4, 7, 8, 9, 12]) expect({ upright, from, to, refused: go(from, to) }).toEqual({ upright, from, to, refused: null });
+        }
+        // Beside the door it does not leave by it, nor by the squares it has behind it. (With walls stopping nobody the wall next to the door is open to all.)
+        expect(move(walls, [tok('bear', at(8).x, at(8).y, side)], 'bear', at(8, 8 + wide))).toBe(STOPPED);
+      }
+    });
+
+    it.each([1, 2])('%i wide, does not get through a locked door across it', (wide) => {
+      for (const upright of [true, false]) {
+        const line = (at: number) => (upright ? seg(at, 0, at, 20) : seg(0, 20 - at, 20, 20 - at));
+        const door = upright ? seg(8, 10, 8 + wide, 10, 'door-locked') : seg(10, 12, 10, 12 - wide, 'door-locked');
+        const at = (along: number) => (upright ? { x: 8, y: along } : { x: along, y: 8 });
+        for (const rules of [{}, OFF]) {
+          const go = (from: number, to: number) => move([line(8), line(8 + wide), door], [tok('bear', at(from).x, at(from).y, side)], 'bear', at(to), { rules });
+          expect([go(0, 10), go(0, 14), go(14, 0)]).toEqual([STOPPED, STOPPED, STOPPED]);
+          expect([go(0, 10 - side), go(14, 10)]).toEqual([null, null]);
+        }
+      }
+    });
+  });
+
+  it('that grew at the map\'s edge is pulled back onto it in its own room', () => {
+    // The last column but one, beside a wall with a locked door on x = 15, rows counted up.
+    const edge = [seg(15, 0, 15, 14), seg(15, 14, 15, 15, 'door-locked'), seg(15, 15, 15, 20)];
     for (const rules of [{}, OFF]) {
-      expect(move(walled, [tok('bear', 3, 4, 4)].map((t) => ({ ...t, position: { x: 3, y: 3 } })), 'bear', { x: 4, y: 3 }, { rules: OFF })).toBe(STOPPED);
-      expect(move(walled, [tok('bear', 4, 4.5, 2)], 'bear', { x: 4.3, y: 4.5 }, { rules })).toBe(STOPPED);
+      expect(move(edge, [tok('bear', 19, 5, 3)], 'bear', { x: 19, y: 9 }, { rules })).toBeNull();
+      expect(move(edge, [tok('bear', 19, 5, 3)], 'bear', { x: 10, y: 5 }, { rules })).toBe(STOPPED);
+      // No room for it between the door and the edge: it stays for the DM to move.
+      const narrow = edge.map((w) => ({ ...w, x1: 19 * G, x2: 19 * G }));
+      expect(move(narrow, [tok('bear', 19, 5, 3)], 'bear', { x: 19, y: 5 }, { rules })).toBe(STOPPED);
+    }
+  });
+
+  it('is one hex on a hex map, and stays on its side of a locked door', () => {
+    const gate = [seg(5, 0, 5, 20, 'door-locked')];
+    for (const gridType of ['hexPointy', 'hexFlat']) for (const rules of [{}, OFF]) {
+      expect(move(gate, [tok('bear', 2, 5, 3)], 'bear', { x: 8, y: 5 }, { rules, on: { gridType } })).toBe(STOPPED);
+      expect(move(gate, [tok('bear', 2, 5, 3)], 'bear', { x: 1, y: 7 }, { rules, on: { gridType } })).toBeNull();
     }
   });
 

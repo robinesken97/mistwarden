@@ -156,7 +156,7 @@ import { isTypingInto } from './map/typingTarget';
 import { keyBelongsToMap, mapKeyAction, createRepeatPacer, ARROW_REPEAT_MS, MAP_KEYS_HINT, RAIL_TOOL_KEYS, toolKeyBelongsToMap, type RailTool } from './map/keyboard';
 import { selectableTokens, nextSelectedId, squareFromArrow, panToKeepInView, keepInViewMargin, settleArrowEcho, type ArrowKey, type StepDirection } from './map/selection';
 import { cellCentre, isHexGrid, tokenCentre, type GridFrame } from '@/utils/tokenCentre';
-import { wallSteps, difficultCellSet, movementRule } from '@/utils/movementCost';
+import { wallSteps, difficultCellSet, isFreeArea, movementRule, type FreeGround } from '@/utils/movementCost';
 import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
@@ -212,6 +212,7 @@ import { setTokenFlag } from '@/utils/tokenFlags';
 import WeatherLayer from '@/components/campaign/map/weather/WeatherLayer';
 import { areaOnScreen, ShelterControls, ShelterOutlines } from '@/components/campaign/ShelterControls';
 import { EDIT_SHELTERS_EVENT, useShelterTool } from './map/tools/useShelterTool';
+import { useSheltersFromWalls } from './map/tools/useSheltersFromWalls';
 import { useWeatherStore } from '@/stores/weatherStore';
 import { hasWeather, type Box } from '@/utils/weather';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
@@ -1184,6 +1185,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const areas = mapAreas.areas.filter(areaIsMagical);
     return { cells: areaFrame ? areaDifficultCells(areas, areaFrame) : new Set<string>(), costs: areaFrame ? areaMovementCosts(areas, areaFrame) : new Map<string, number>() };
   }, [areaFrame, mapAreas.areas]);
+  // The same without the kinds a feature frees a creature of (ice, a spell's ground).
+  const groundWithout = useCallback((free: FreeGround, strides: boolean) => {
+    const areas = mapAreas.areas.filter((a) => (!strides || areaIsMagical(a)) && !isFreeArea(free, { label: a.label, magical: areaIsMagical(a) }));
+    return { cells: areaFrame ? areaDifficultCells(areas, areaFrame) : new Set<string>(), costs: areaFrame ? areaMovementCosts(areas, areaFrame) : new Map<string, number>() };
+  }, [areaFrame, mapAreas.areas]);
   /** What the token's card says of the ground under it: a square of its footprint difficult, and the area that makes it so. */
   const terrainUnder = (token: Token): string | null => {
     if (!currentMap || !areaFrame || (currentMap.gridType ?? 'square') !== 'square') return null;
@@ -1515,10 +1521,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const raised = areaWalls(mapAreas.areas.filter((a) => a.audience === 'ALL' && !a.hiddenFromPlayers), areaFrame).filter((w) => w.blocksMovement);
     return wallSteps([...wallSegments.filter((w) => w.type !== 'door-open'), ...raised], gridFrame(currentMap));
   }, [currentMap, areaFrame, campaign?.gameSystem, wallSegments, mapAreas.areas]);
-  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket, creaturesOnMap, moveWalls);
+  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket, creaturesOnMap, moveWalls, groundWithout);
   // A token being carried, against the same budget (heldOver, below).
   const heldTurn = useTurnMovement(draggedToken?.id);
-  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket, creaturesOnMap, moveWalls);
+  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket, creaturesOnMap, moveWalls, groundWithout);
   const actingTokenId = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
 
 
@@ -2661,6 +2667,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     on: isGM && gmTool?.kind === 'shelter', campaignId: campaign?.id, map: currentMap,
     onRefused: (message) => showToast(message, 'error'), onPutAway: () => setGmTool(null),
   });
+  const sheltersFromWalls = useSheltersFromWalls({ map: currentMap, walls: wallSegments, areas: shelterTool.areas, save: shelterTool.save });
   const difficultTool = useDifficultTool({ isGM, shown: toolsShown && gmTool === null && gmTab === 'terrain', campaignId: campaign?.id, map: currentMap, updateMap, onRefused: (message) => showToast(message, 'error'), socket });
   const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket, onWarning: (message) => showToast(message, 'warning') });
   // P8: Move on the tapped area's card, for an area its caster moves (Flaming Sphere, Moonbeam: area.move).
@@ -6346,7 +6353,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       case 'gm':
         if (gmTool?.kind === 'shelter') return (
           <RailCard title="Sheltered areas" line="No weather falls inside them." icon={House} onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }} strip={strip}>
-            <ShelterControls count={shelterTool.areas.length} onClearAll={shelterTool.clearAll} />
+            <ShelterControls count={shelterTool.areas.length} onClearAll={shelterTool.clearAll} fromWalls={sheltersFromWalls} allInSight={!currentMap?.fogEnabled && !currentMap?.lightingEnabled} />
           </RailCard>
         );
         return (

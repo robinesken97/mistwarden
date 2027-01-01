@@ -298,7 +298,7 @@ function statBlockType(token: ContextToken): { type: string | null; size: Creatu
   return { type, size };
 }
 
-function footprintSize(token: ContextToken, map: ContextMap): CreatureSize | null {
+function footprintSize(token: ContextToken, map: Pick<ContextMap, 'feetPerSquare'>): CreatureSize | null {
   const fps = map.feetPerSquare > 0 ? map.feetPerSquare : 5;
   const feet = Math.max(token.size?.width ?? 1, token.size?.height ?? 1) * fps;
   if (!(feet > 0)) return null;
@@ -307,6 +307,19 @@ function footprintSize(token: ContextToken, map: ContextMap): CreatureSize | nul
   if (feet < 15) return 'Large';
   if (feet < 20) return 'Huge';
   return 'Gargantuan';
+}
+
+/** A size so many categories larger, or smaller: no smaller than Tiny, no larger than Gargantuan. */
+export const sizeStep = (size: CreatureSize, steps: number): CreatureSize => SIZES[Math.max(0, Math.min(SIZES.length - 1, SIZES.indexOf(size) + steps))];
+
+/** A creature's own size: its species', its stat block's, else its footprint's. */
+export const creatureSize = (token: ContextToken, map: Pick<ContextMap, 'feetPerSquare'>): CreatureSize | null => speciesSize(token.species) ?? statBlockType(token).size ?? footprintSize(token, map);
+
+/** The size a creature has with what the table's effects do to it (`size`). One read off its footprint has it there already (services/effectSize.ts). */
+function sizeWith(token: ContextToken, map: ContextMap, effects: readonly ContextEffect[]): CreatureSize | null {
+  const own = speciesSize(token.species) ?? statBlockType(token).size;
+  const steps = effectsOn(token, effects).reduce((sum, e) => (e.modifiers ?? []).reduce((n, m) => (m.kind === 'size' ? n + m.steps : n), sum), 0);
+  return own ? sizeStep(own, steps) : footprintSize(token, map);
 }
 
 /** Whether an attack is thrown or fired at this distance: a melee weapon that is thrown too is so beyond its reach. */
@@ -350,7 +363,7 @@ export function targetContext(
   return {
     disposition: (target.disposition as TargetDisposition | null | undefined) ?? null,
     creatureType: stat.type,
-    size: speciesSize(target.species) ?? stat.size ?? footprintSize(target, map),
+    size: sizeWith(target, map, effects),
     distanceFt,
     conditions,
     tags,
