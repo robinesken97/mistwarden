@@ -44,6 +44,15 @@ interface StepProps {
 
 /** A line of a list that is no row of something taken: an add row, ruled like the rows. */
 
+/** Rows of which exactly one is taken: a starting-equipment line, equipment or wealth. */
+function OneOf({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="radiogroup" aria-label={label}>
+      <ChoiceList>{children}</ChoiceList>
+    </div>
+  );
+}
+
 /** A starting-equipment choice: the item's symbol, its words, the check. */
 function Option({ campaignId, name, selected, onClick }: { campaignId: string | null; name: string; selected: boolean; onClick: () => void }) {
   const item = libraryItem(useCampaignItemsQuery(campaignId, true).data ?? [], name);
@@ -119,14 +128,12 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
         <div>
           {wealth && (
             <RowGroup title="Choose one" as="div">
-              <div role="radiogroup" aria-label="Starting equipment or wealth">
-                <ChoiceList>
-                  <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title="Class equipment" selected={!takesWealth} onClick={() => set({ wealth: undefined })} />
-                  <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title="Starting wealth instead"
-                    line={`${wealth.dice}${wealth.times ? ` × ${wealth.times}` : ''} gp${takesWealth ? `, rolled ${state.wealth}` : ''}`}
-                    selected={takesWealth} onClick={() => { if (!takesWealth) set({ wealth: rollWealth(wealth) }); }} />
-                </ChoiceList>
-              </div>
+              <OneOf label="Starting equipment or wealth">
+                <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title="Class equipment" selected={!takesWealth} onClick={() => set({ wealth: undefined })} />
+                <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title="Starting wealth instead"
+                  line={`${wealth.dice}${wealth.times ? ` × ${wealth.times}` : ''} gp${takesWealth ? `, rolled ${state.wealth}` : ''}`}
+                  selected={takesWealth} onClick={() => { if (!takesWealth) set({ wealth: rollWealth(wealth) }); }} />
+              </OneOf>
             </RowGroup>
           )}
           {!!extra?.items?.length && (
@@ -140,14 +147,12 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
             const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
             return (
               <RowGroup key={i} title="Choose one" as="div">
-                <div role="radiogroup" aria-label={`Starting equipment, line ${i + 1}`}>
-                  <ChoiceList>
-                    {options.map((o, j) => (
-                      <Option key={j} campaignId={campaignId} name={o} selected={j === chosen}
-                        onClick={() => { const next = [...state.equipmentChoices]; next[i] = j; set({ equipmentChoices: next }); }} />
-                    ))}
-                  </ChoiceList>
-                </div>
+                <OneOf label={`Starting equipment, line ${i + 1}`}>
+                  {options.map((o, j) => (
+                    <Option key={j} campaignId={campaignId} name={o} selected={j === chosen}
+                      onClick={() => { const next = [...state.equipmentChoices]; next[i] = j; set({ equipmentChoices: next }); }} />
+                  ))}
+                </OneOf>
                 {picks(i)}
               </RowGroup>
             );
