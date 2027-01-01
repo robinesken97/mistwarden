@@ -876,7 +876,13 @@ describe('Help and Frenzy', () => {
     // A DM's secret attack leaves it, and says so.
     expect((await swing({ secret: true }, gm)).warning).toMatch(/Help for this attack still stands/);
     expect(await effects()).toHaveLength(1);
-    await swing();
+    // So does one of a hidden token, which no player is sent.
+    await place({ brann: { visible: false } });
+    expect((await swing({}, gm)).warning).toMatch(/Help for this attack still stands/);
+    expect(await effects()).toHaveLength(1);
+    await place();
+    fight();
+    expect((await swing()).ok).toBe(true);
     expect(await effects()).toHaveLength(0);
   });
 

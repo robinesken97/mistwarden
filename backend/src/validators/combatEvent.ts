@@ -251,6 +251,7 @@ const reactions = z.array(z.object({
   d20: z.enum(D20_PICKS).optional(),
   disadvantage: z.literal(true).optional(),
   cancels: z.literal(true).optional(),
+  normal: z.literal(true).optional(),
   failed: z.literal(true).optional(),
   rollId: id.optional(),
   hidden: z.literal(true).optional(),

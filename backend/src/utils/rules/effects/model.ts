@@ -955,6 +955,8 @@ export interface Effect {
    * sheet: `amount` from the pool or the uses of the feature `name`, neither where it took none; `temp`: the temporary hit points its start gave, and those held before. What taking it back gives back (services/featureStates.ts).
    */
   switched?: { name?: string; amount?: number; temp?: { got: number; had: number } };
+  /** Instances only, set by the server alone and never sent: the temporary hit points who gave it gains for this creature, once it is in force (services/effectTempHp.ts). */
+  userTempHp?: number;
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
   state?: FeatureState;
   /** Instances: the creature is in this state while the effect is on it. `foe`: it names a creature (`markTargetId`) and gives no advantage against it. */

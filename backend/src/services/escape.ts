@@ -33,7 +33,7 @@ import type { Token } from '../websocket/shared';
 import { getState } from '../websocket/initiativeState';
 import { gmRoller, rollForMember, type DiceRoller } from './dice';
 import { playerController, skillCheck } from './effectClock';
-import { endEffect, inForce, termsReadBy } from './effects';
+import { endEffect, inForce, sentToItsPlayers, termsReadBy } from './effects';
 import { memberSent, playersSeeing, sightAudience } from './forcedMove';
 import { resendInitiativeState } from './initiative';
 import { playersSeeNumbers } from './mapAreas';
@@ -147,9 +147,9 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
   const ability = effect.escape?.ability;
   // A spell's area without one (Black Tentacles): the ability alone, no skill.
   const either: readonly EscapeCheck[] = effect.source.kind === 'area' ? [{ ability: 'str' }, { ability: 'dex' }] : [ATHLETICS, ACROBATICS];
-  // Who holds it, for dice against a marked creature: kept out where a reader of the roll may not be sent that one.
+  // Who holds it, for dice against a marked creature: kept out where a player of this creature is not sent that one, whoever rolls: the roll would tell of it.
   const by = placed.find((p) => (row.sourceTokenId ? p.token.id === row.sourceTokenId : !!row.sourceCharacterId && p.token.characterId === row.sourceCharacterId))?.token;
-  const foe = by && (row.hidden || (by.visible !== false && (gm || (await memberSent(campaignId, actor, by.id))))) ? [by.id, ...(by.characterId ? [by.characterId] : [])] : [];
+  const foe = by && (row.hidden || (by.visible !== false && (await sentToItsPlayers(campaignId, own.token, by.id)))) ? [by.id, ...(by.characterId ? [by.characterId] : [])] : [];
   const mine = await bestCheck(campaignId, own.token, ability ? [{ ability }] : either, row.hidden);
   const grappler = contest ? placed.find((p) => (row.sourceTokenId ? p.token.id === row.sourceTokenId : !!row.sourceCharacterId && p.token.characterId === row.sourceCharacterId)) : undefined;
   const theirs = grappler && await bestCheck(campaignId, grappler.token, [ATHLETICS], row.hidden);

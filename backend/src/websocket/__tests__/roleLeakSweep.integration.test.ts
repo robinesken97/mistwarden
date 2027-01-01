@@ -5399,6 +5399,36 @@ describe('a named creature and a mark, hidden and shown', () => {
   });
 });
 
+/** That a state's creature may be named anew (`markFree`): the owner of who it comes from is told so of one that names none, never of one that names a creature they are not sent. */
+describe('a state free to name another creature, and one that names a hidden one', () => {
+  const free = {} as Record<Who, string[]>;
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const named = (name: string, more: object) => prisma.activeEffect.create({ data: {
+      campaignId, appliedById: ids.gm, targetCharacterId: wizardId, sourceCharacterId: wizardId, effect: toJson({ name, source: { kind: 'feature', name }, modifiers: [], inState: { key: name.toLowerCase().replace(' ', '-'), foe: true }, ...more }),
+    } });
+    await named('Test Free', {});
+    await named('Test Held', { markTargetId: HIDDEN_TOKEN });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await barrier();
+    for (const who of WHO) {
+      const views = heard[who].filter(([e]) => e === 'effects.state').flatMap(([, p]) => (p as { effects: Array<{ markFree?: true; effect: { name: string } }> }).effects);
+      free[who] = [...new Set(views.filter((v) => v.markFree).map((v) => v.effect.name))];
+    }
+  });
+  afterAll(() => prisma.activeEffect.deleteMany({ where: { campaignId } }));
+
+  it('tells the GM and the owner of the free one alone', () => {
+    expect([free.gm, free.alice]).toEqual([['Test Free'], ['Test Free']]);
+  });
+
+  it.each(MEMBERS.filter((who) => who !== 'alice'))('%s is told of none', (who) => {
+    expect(free[who]).toEqual([]);
+  });
+});
+
 /**
  * Countercharm from a bard the players are not sent (SRD 5.1; rules/effects/srdFeatures.class.ts): an aura on their own characters
  * beside it, which they are told of as of any aura from a holder they are not sent: "Aura" from "Unknown". Then the orc performs, in everyone's sight, so what is missing before is meaningful.

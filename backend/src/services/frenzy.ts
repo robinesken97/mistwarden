@@ -26,7 +26,7 @@ import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { FRENZY } from './combatCosts';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { GIVEN_IN_RAGE, endRows, inForce, sendEffectsState } from './effects';
+import { GIVEN_IN_RAGE, GIVEN_ONLY_IN_RAGE, endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, say } from './featureTurn';
 import { emitHitPoints } from './sheetHp';
 
@@ -68,7 +68,7 @@ async function settleFrenzy(io: Server, campaignId: string, characterId: string)
 /** End what the character gave others while it raged, once it no longer does; what still waits for the DM too. Never throws. */
 async function endGivenInRage(io: Server, campaignId: string, characterId: string): Promise<void> {
   await bestEffort('features.rageGifts', async () => {
-    const where = { campaignId, sourceCharacterId: characterId, effect: { path: ['source', 'id'], string_starts_with: GIVEN_IN_RAGE } };
+    const where = { campaignId, sourceCharacterId: characterId, OR: [GIVEN_IN_RAGE, GIVEN_ONLY_IN_RAGE].map((start) => ({ effect: { path: ['source', 'id'], string_starts_with: start } })) };
     if ((await prisma.activeEffect.count({ where })) === 0 || (await rages(campaignId, characterId))) return;
     const ended: EndedRow[] = [];
     if ((await endRows(prisma, where, ended)) === 0) return;

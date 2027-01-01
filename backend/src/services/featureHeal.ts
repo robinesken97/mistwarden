@@ -61,7 +61,7 @@ import { harmsItsTarget, hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { GIVEN, GIVEN_IN_RAGE, GIVEN_ONLY, applyEffect, seenBy, endRows, inForce, resolveTargets, sendEffectsState, type WithinApply } from './effects';
+import { GIVEN, GIVEN_IN_RAGE, GIVEN_ONLY, GIVEN_ONLY_IN_RAGE, applyEffect, seenBy, endRows, inForce, resolveTargets, sendEffectsState, type WithinApply } from './effects';
 import { grantEffectTempHp } from './effectTempHp';
 import { say } from './featureTurn';
 import { rages } from './frenzy';
@@ -232,7 +232,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   };
   try {
     if (feature.gives) {
-      const put = await giveEffect(io, member, healerId, entry.name, feature.gives, patients, async (tx) => { pending = await spend(tx); }).catch(async (error: unknown) => {
+      const put = await giveEffect(io, member, healerId, entry.name, feature.gives, feature.gives.userTempHp === undefined ? 0 : formulaValue(feature.gives.userTempHp, sheet), patients, async (tx) => { pending = await spend(tx); }).catch(async (error: unknown) => {
         if (!(await stands())) throw error;
         logger.error('feature.heal: what the effect set off failed', { err: error, campaignId });
         return null;
@@ -265,9 +265,6 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   }
   if ([...given.values()].some((g) => !g.reached)) warnings.push('Not every creature was healed');
   if (feature.temp) for (const patient of patients) await giveTemporary(io, campaignId, healer, entry.name, feature, patient, feature.points === undefined ? total + (feature.hitDice ? await hitDiceOf(patient) : 0) : patient.points);
-
-  const userTemp = feature.gives?.userTempHp === undefined ? 0 : formulaValue(feature.gives.userTempHp, sheet) * patients.length;
-  if (userTemp > 0) await grantCharacterTemporaryHp(io, campaignId, healerId, userTemp);
 
   // Told: the healer's sheet, the turn, the roll as a spell's healing, the effects that ended.
   // Read again: a later creature of this use may have been the healer.
@@ -431,11 +428,11 @@ async function giveTo(io: Server, campaignId: string, feature: FeatureHeal, pati
  * The effect a use gives, on every creature it names. `spend` writes the use in the same transaction. The feature's effect from an
  * earlier use ends as the new one takes force, at once or once the DM accepts it (effects.ts sameSpellRows).
  */
-async function giveEffect(io: Server, member: HealMember, healerId: string, feature: string, { name = feature, modifiers, duration, state, single, once, whileRage }: FeatureGives, patients: readonly Patient[], spend: WithinApply) {
+async function giveEffect(io: Server, member: HealMember, healerId: string, feature: string, { name = feature, modifiers, duration, state, single, once, whileRage }: FeatureGives, userTempHp: number, patients: readonly Patient[], spend: WithinApply) {
   const put = await applyEffect(io, member, {
     targets: patients.map(({ named: [first] }) => (first.tokenId ? { tokenId: first.tokenId } : { characterId: first.characterId! })), sourceCharacterId: healerId,
     // Every use is a new one, also a moment after the last: the request's own repeat is caught before (`once`).
-    effect: { name, source: { kind: 'feature', name: feature, id: `${whileRage ? GIVEN_IN_RAGE : single ? GIVEN_ONLY : GIVEN}${randomUUID()}` }, modifiers, duration, tone: 'beneficial', ...(state && { inState: { key: state } }), ...(once && { once }) },
+    effect: { name, source: { kind: 'feature', name: feature, id: `${whileRage ? (single ? GIVEN_ONLY_IN_RAGE : GIVEN_IN_RAGE) : single ? GIVEN_ONLY : GIVEN}${randomUUID()}` }, modifiers, duration, tone: 'beneficial', ...(state && { inState: { key: state } }), ...(once && { once }), ...(userTempHp > 0 && { userTempHp }) },
   }, spend);
   if (put.ok) await grantEffectTempHp(io, member.campaignId, put.created);
   return put;

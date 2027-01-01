@@ -21,7 +21,6 @@
  * Whatever the campaign's `effects` setting: the state is over by the rules, as one whose rounds ran out is. Never throws.
  */
 
-import type { Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -106,8 +105,8 @@ async function endStatesAgainst(io: Server, campaignId: string, foeId: string): 
     const kept = named.filter(moves);
     const rows = named.filter((r) => !kept.includes(r));
     for (const { row } of kept) {
-      const { markTargetId: _fallen, ...effect } = row.effect as Prisma.JsonObject;
-      await prisma.activeEffect.updateMany({ where: { id: row.id, campaignId }, data: { effect } });
+      // That key alone, where it still names the fallen one: the effect read above may be older than the row.
+      await prisma.$executeRaw`UPDATE "ActiveEffect" SET "effect" = "effect" - 'markTargetId' WHERE "id" = ${row.id} AND "campaignId" = ${campaignId} AND "effect"->>'markTargetId' = ${foeId}`;
     }
     const ended: EndedRow[] = [];
     await endRows(prisma, { campaignId, id: { in: rows.map((r) => r.row.id) } }, ended);

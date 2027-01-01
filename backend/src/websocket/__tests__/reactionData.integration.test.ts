@@ -2193,6 +2193,28 @@ describe('a failed save changed', () => {
     expect(economy('pc')).toMatchObject({ reaction: true });
   });
 
+  it('is refused before anything is paid once another rolled the 1 again', async () => {
+    const lucky = ward([reaction({ on: 'allySaveFailed', do: 'reroll', natural1: true, feet: 30, sees: true })]);
+    const { id: caelId } = await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Cael', gameSystem: 'FIFTH_EDITION', npc: false, data: toJson(lucky) } });
+    await setTokens(at('dog', 2, 1, { characterId: caelId, controlledBy: ids.alice, type: 'player', hp: null }));
+    await setSheet(aliceId, lucky);
+    await setSheet(bobId, table(plain()));
+    const id = await saveOf('bob', { choice: 'typed', total: 3, natural: 1 }, { dc: 40 });
+    await until(() => offersTo('alice').length === 2, 'the cards');
+    const card = (tokenId: string) => offersTo('alice').find((o) => o.reactorTokenId === tokenId)!.id;
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      expect(await ask('alice', 'reaction.resolve', { id: card('pc'), choice: 'use' })).toEqual({ ok: true });
+    } finally {
+      dice.mockRestore();
+    }
+    expect(await ask('alice', 'reaction.resolve', { id: card('dog'), choice: 'use' })).toEqual({ ok: false, error: 'That die shows no 1 any more' });
+    expect(economy('dog')?.reaction ?? false).toBe(false);
+    expect(await ask('alice', 'reaction.resolve', { id: card('dog'), choice: 'skip' })).toEqual({ ok: true });
+    await settled(id);
+    expect(last('gm', id)!.targets[0].reactions).toHaveLength(1);
+  });
+
   it('is not offered for a 1 on a die the holder\'s player is not sent', async () => {
     const hook = { on: 'allySaveFailed', do: 'reroll', feet: 30, sees: true };
     // The dog is Brannoc's here: its stat block's save is read by his player alone.
@@ -2506,6 +2528,35 @@ describe('a hit turned on another creature', () => {
     // The DM alone answers here, and sees both layers.
     await setTokens((t) => at('pc', 1, 1, { controlledBy: null })(at('knight', 4, 1, { layer: 'spirit' })(t)));
     expect(await named()).toEqual([`${NAME} onto Brannoc`, `${NAME} onto Mastiff`]);
+  });
+
+  it('stays the normal hit a reaction made of a critical one, whoever is hit then', async () => {
+    await setSheet(bobId, ward([reaction({ on: 'allyHit', do: 'normal', feet: 30 })]));
+    const hit = async () => {
+      const twenty = jest.spyOn(Math, 'random').mockReturnValue(0.999);
+      try {
+        return (await orcAttack('dog', {}, '1d20+9')).eventId!;
+      } finally {
+        twenty.mockRestore();
+      }
+    };
+    const eventId = await hit();
+    await until(() => offersTo('alice').length === 1 && offersTo('bob').length === 1, 'the cards');
+    expect(await use('bob')).toEqual({ ok: true });
+    expect(await use('alice', pick('alice', 'Knight'))).toEqual({ ok: true });
+    await settled(eventId);
+    expect(last('gm', eventId)!.targets).toMatchObject([{ creature: { tokenId: 'knight' }, outcome: 'hit', damage: { amount: 20 } }]);
+    expect(last('gm', eventId)!.targets[0]).not.toHaveProperty('critical');
+    for (const who of ['alice', 'bob'] as const) expect(JSON.stringify(copies(who, eventId))).not.toContain('"normal":');
+    // Without that reaction the natural 20 is critical on the knight too.
+    clear();
+    fight();
+    const other = await hit();
+    await until(() => offersTo('alice').length === 1 && offersTo('bob').length === 1, 'the cards');
+    expect(await use('bob', undefined, 'skip')).toEqual({ ok: true });
+    expect(await use('alice', pick('alice', 'Knight'))).toEqual({ ok: true });
+    await settled(other);
+    expect(last('gm', other)!.targets[0]).toMatchObject({ critical: true });
   });
 
   it('misses an Armor Class it does not reach', async () => {

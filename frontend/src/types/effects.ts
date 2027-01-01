@@ -43,6 +43,8 @@ export interface EffectView {
   canEscape?: true;
   /** Your own character's effect carries a mark, on a creature you are not sent: that one is set, never whose. */
   marked?: true;
+  /** Your own character's state that names a creature names none now: it may be put on another. */
+  markFree?: true;
 }
 
 /**

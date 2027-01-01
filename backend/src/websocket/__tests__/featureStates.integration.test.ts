@@ -595,14 +595,24 @@ describe('a state that names one creature', () => {
       const data = sworn() as unknown as Extra & { featuresAndTraits: Extra[] };
       return { ...data, featuresAndTraits: [...data.featuresAndTraits, { name: 'Test Pursuit', description: '', effects: [{ name: 'Test Pursuit', source: { kind: 'feature', name: 'Test Pursuit' }, modifiers: [{ kind: 'knack', does: 'markMoves', when: [waits] }] }] }] };
     };
+    /** The oath as the player was last sent it. */
+    const sent = () => (seenByPlayer.map((t) => JSON.parse(t) as [string, { effects: Array<{ marked?: true; markFree?: true; effect: { name: string; markTargetId?: string } }> }]).filter(([e]) => e === 'effects.state').at(-1)?.[1].effects ?? []).find((v) => v.effect.name === 'Test Oath') ?? {} as { marked?: true; markFree?: true };
+    const free = () => ('effect' in sent() ? sent().markFree : null);
     const fell = async () => { await call(gm, 'token.damage', { mapId, tokenId: 'orc', parts: [{ amount: 200 }] }); };
 
     it('stays as that creature falls, naming nobody, and then names another within its feet, for no use', async () => {
       await begin(moving());
       const { applied: [id] = [] } = await swear('orc');
       expect(await call(player, 'effect.mark', { id, target: { tokenId: 'pal' } })).toMatchObject({ ok: false });
+      // Out of sight is not fallen: the player is told that it names one still.
+      await place(hero(), foe('orc', 2, { visible: false }), foe('pal', 3));
+      player.emit('effects.request_state');
+      await eventually(() => sent().marked, (told) => told === true);
+      expect(free()).toBeUndefined();
+      await place(hero(), foe('orc', 2), foe('pal', 3));
       await fell();
       await eventually(markOf, (mark) => mark === undefined);
+      await eventually(free, (told) => told === true);
       await eventually(() => seenByPlayer.join('\n'), (t) => t.includes('Test Oath can move to another creature'));
       expect(seenByPlayer.join('\n')).not.toContain('its target fell');
       await place(hero(), foe('orc', 2), foe('pal', 9));
@@ -612,6 +622,25 @@ describe('a state that names one creature', () => {
       expect(await call(player, 'effect.mark', { id, target: { tokenId: 'pal' } })).toMatchObject({ ok: true });
       expect([await markOf(), await used()]).toEqual(['pal', 1]);
       expect(await call(player, 'effect.mark', { id, target: { tokenId: 'orc' } })).toMatchObject({ ok: false });
+    });
+
+    it('keeps what was written to the effect while that creature fell', async () => {
+      await begin(moving());
+      const { applied: [id] = [] } = await swear('orc');
+      const read = prisma.activeEffect.findMany.bind(prisma.activeEffect);
+      const late = jest.spyOn(prisma.activeEffect, 'findMany').mockImplementation((async (args: Parameters<typeof read>[0]) => {
+        const found = await read(args);
+        // Only the read of the states that name the fallen one; then another write lands.
+        if (JSON.stringify(args?.where ?? {}).includes('markTargetId')) await prisma.$executeRaw`UPDATE "ActiveEffect" SET "effect" = jsonb_set("effect", '{name}', '"Test Oath, renewed"') WHERE "id" = ${id}`;
+        return found;
+      }) as never);
+      try {
+        await fell();
+        await eventually(markOf, (mark) => mark === undefined);
+      } finally {
+        late.mockRestore();
+      }
+      expect((await heroRows())[0].effect).toMatchObject({ name: 'Test Oath, renewed' });
     });
 
     it('ends as ever where that feature speaks of another state', async () => {
@@ -667,6 +696,15 @@ describe('an effect that one roll ends', () => {
     expect(await stands()).toBe(true);
   });
 
+  it('stays after a hidden token\'s attack, which no player is sent', async () => {
+    await ready({ kind: 'attack', melee: true });
+    await place({ ...hero(), visible: false }, foe('orc', 2));
+    expect(await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'orc', weapon: { name: 'Greataxe' }, weaponAttack: { range: 5, properties: [], ability: 'str' }, roll: { expression: '1d20+5' } }))
+      .toMatchObject({ ok: true, warning: expect.stringContaining('Test Opening still stands') });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await stands()).toBe(true);
+  });
+
   it('is sent to a player without the roll that ends it', async () => {
     await ready({ kind: 'attack' });
     await call(gm, 'effect.apply', { targets: [{ characterId: heroId }], effect: { name: 'Test Glow', source: { kind: 'manual', name: 'Test Glow' }, modifiers: [] } });
@@ -677,10 +715,26 @@ describe('an effect that one roll ends', () => {
 
 describe('Multiattack Defense', () => {
   const ranger = () => sheet('Ranger', 7, { classes: [{ name: 'Ranger', level: 7, subclass: 'Hunter' }], armorClass: 10, featuresAndTraits: [{ name: 'Multiattack Defense', description: '' }] });
-  const strike = async (actorTokenId = 'orc') => {
-    const { eventId } = await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId, targetTokenId: 'hero', roll: { expression: '1d1+29' } });
+  const strike = async (actorTokenId = 'orc', more: Extra = {}) => {
+    const { eventId } = await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId, targetTokenId: 'hero', roll: { expression: '1d1+29' }, ...more });
     return (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets[0]?.ac))!.targets[0];
   };
+  const waiting = { damage: { expression: '1d1', parts: [{ expression: '1d1', type: 'slashing' }] }, stopAfterHit: true };
+
+  it('counts a hit whose damage is not rolled yet, and one of an earlier turn for nothing', async () => {
+    await begin(ranger());
+    const first = await strike('orc', waiting);
+    expect((await strike()).ac).toBe(first.ac! + 4);
+    // Its damage comes once the next creature's turn runs.
+    await prisma.combatEvent.deleteMany({ where: { campaignId } });
+    fightOf('orc', 'hero', 'pal');
+    await strike('orc', waiting);
+    const { id: eventId } = events.at(-1)!;
+    fightOf('pal', 'hero', 'orc');
+    expect(await call(gm, 'combat.damage', { eventId, additions: [] })).toMatchObject({ ok: true });
+    await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => ['resolved', 'applied'].includes(e!.stage));
+    expect((await strike()).ac).toBe(first.ac);
+  });
 
   it('adds 4 to the Armor Class against the creature that hit, for the rest of the turn', async () => {
     await automation({ attackDamage: 'manual' });
@@ -703,6 +757,26 @@ describe('Multiattack Defense', () => {
   });
 });
 
+describe('dice on an attack against the creature a state names', () => {
+  const pressing = () => sheet('Paladin', 7, { featuresAndTraits: [{ name: 'Test Zeal', description: '', effects: [{ name: 'Test Zeal', source: { kind: 'feature', name: 'Test Zeal' }, modifiers: [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 6 }, when: ['state:test-oath', 'vsMarked'] }], state: { key: 'test-oath', duration: { rounds: 10 }, foeWithin: 60, noAdvantage: true } }] }] });
+  const rolled = async (targetTokenId: string, socket = player) => {
+    const { eventId } = await call(socket, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId, weapon: { name: 'Greataxe' }, weaponAttack: { range: 5, properties: [], ability: 'str' }, roll: { expression: '1d20+5' } });
+    const event = await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.roll?.rollId);
+    return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: event!.roll!.rollId! } })).expression;
+  };
+
+  it('are rolled against that one alone, and in a DM\'s public roll only where its player is sent it', async () => {
+    await automation({ standardActions: 'manual' });
+    await begin(pressing());
+    expect(await call(player, 'effect.apply', { targets: [{ characterId: heroId }], effect: switchableStates(pressing()).find((s) => s.key === 'test-oath')!.effect, sourceCharacterId: heroId, markTarget: { tokenId: 'orc' } })).toMatchObject({ ok: true });
+    expect(await rolled('orc')).toContain('1d6');
+    expect(await rolled('pal')).not.toContain('1d6');
+    expect(await rolled('orc', gm)).toContain('1d6');
+    await place(hero(), foe('orc', 2, { visible: false }), foe('pal', 3));
+    expect(await rolled('orc', gm)).not.toContain('1d6');
+  });
+});
+
 describe('dice on a save against the creature a state names', () => {
   const warded = () => sheet('Ranger', 7, { featuresAndTraits: [{ name: 'Test Ward', description: '', effects: [{ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 6 }, when: ['state:test-oath', 'vsMarked'] }], state: { key: 'test-oath', duration: { rounds: 10 }, foeWithin: 60, noAdvantage: true } }] }] });
   const saveAgainst = async (actorTokenId: string | null, more: Extra = {}) => {
@@ -719,6 +793,26 @@ describe('dice on a save against the creature a state names', () => {
     expect(await saveAgainst('orc')).toContain('1d6');
     expect(await saveAgainst('pal')).not.toContain('1d6');
     expect(await saveAgainst(null)).not.toContain('1d6');
+  });
+
+  it('of two states that name different creatures count each against its own', async () => {
+    await begin(sheet('Ranger', 7));
+    const named = (name: string, markTargetId: string, sides: number) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: gmId, effect: toJson({
+      name, source: { kind: 'feature', name }, modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides }, when: ['vsMarked'] }], inState: { key: name.toLowerCase().replace(' ', '-'), foe: true }, markTargetId,
+    }) } });
+    await named('Test Ward', 'orc', 6);
+    await named('Test Guard', 'pal', 8);
+    expect(await saveAgainst('orc')).toMatch(/^(?!.*1d8).*1d6/);
+    expect(await saveAgainst('pal')).toMatch(/^(?!.*1d6).*1d8/);
+  });
+
+  it('count on a save a hit asks for', async () => {
+    await begin(warded());
+    await place(hero(), foe('orc', 2, { statBlock: { ac: 10, creatureType: 'Medium beast', actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.' }] } }), foe('pal', 3));
+    await name();
+    await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'hero', weapon: { name: 'Bite' }, weaponAttack: { range: 5, properties: [] }, roll: { expression: '1d1+29' }, damage: { expression: '1d1', parts: [{ expression: '1d1', type: 'piercing' }] } });
+    const save = await eventually(() => prisma.diceRoll.findFirst({ where: { campaignId, kind: 'save' } }), (r) => !!r);
+    expect(save!.expression).toContain('1d6');
   });
 
   it('stay out of a save whose asker the player is not sent: the DM alone is told', async () => {

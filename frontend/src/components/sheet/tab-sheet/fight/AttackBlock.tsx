@@ -37,9 +37,8 @@ import {
   type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { alwaysPicks } from '@/utils/featureBlocks';
-import { attackDamageRoll, attackRollDice, sheetSpellSymbol } from '@/utils/sheetAttacks';
-import { rollDiceTerms } from '@/utils/rules/effects/evaluate';
-import { attackFits, type HitItem } from '@/utils/rules/effects/attacks';
+import { attackDamageRoll, attackRollDice, attackRowDice, sheetSpellSymbol } from '@/utils/sheetAttacks';
+import { type AttackTarget, type HitItem } from '@/utils/rules/effects/attacks';
 import { ammoWeapon, spendAmmunition } from '@/utils/rules/itemUse';
 import { levelName, riderUsed, ownTurnRider, spendsOnCast, spendsPact } from '@/utils/sheetMechanics';
 import { classPicture, itemDisplayName, smiteIcon, spellSymbol } from '@/utils/libraryRowContent';
@@ -94,6 +93,8 @@ export interface AttackBlockProps {
   turnKey: string | null;
   othersTurn: boolean;
   targetType?: string;
+  /** The token selected on the map: what an effect gives against a named creature counts where it is that one. */
+  target?: AttackTarget;
   added: Pick_[];
   setAdded: (next: Pick_[] | ((now: Pick_[]) => Pick_[])) => void;
   /** Casting the spells that add dice to a weapon hit, from the attack itself. */
@@ -192,7 +193,8 @@ export default function AttackBlock(p: AttackBlockProps) {
   const against = (r: AttackRider) => (lacksMark(r, riderContext.viewOf(r.effectId!)) ? 'no mark' : String(r.on));
   const isOn = (r: AttackRider) => (switched[r.effectId!]?.against === against(r) ? switched[r.effectId!].on : r.on);
   const socket = useOptionalWebSocket()?.socket;
-  const rollDice = attackRollDice(asOption, mods, sheet);
+  // With a target still to be pressed the server adds what counts against that one alone: the selected token may be another.
+  const rollDice = attackRollDice(asOption, mods, sheet, p.aim ? undefined : p.target);
   const expression = `1d20${rollDice}${formatBonus(toHit)}`;
   const purpose = attackPurpose(attack.name);
   const shown = riders.filter((r) => r.effectId);
@@ -389,7 +391,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     void rollDamage(firstLine);
   });
 
-  const toHitDice = rollDiceTerms([`attack.${attackFits(asOption, 'ranged') ? 'ranged' : 'melee'}`, 'attack.all'], mods, sheet);
+  const toHitDice = attackRowDice(asOption, mods, sheet, p.target);
   const toHitGroups: DiceGroup[] = [
     // With real dice the line says the whole roll, its d20 too.
     { expression: `${p.realDice ? '1d20' : ''}${formatBonus(toHit)}${toHitDice.filter((d) => d.dice.startsWith('-')).map((d) => d.dice).join('')}` },

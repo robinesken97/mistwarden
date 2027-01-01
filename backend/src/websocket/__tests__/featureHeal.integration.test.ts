@@ -622,6 +622,33 @@ describe('a feature that gives an effect', () => {
       expect(await rows()).toEqual([]);
     });
 
+    it('gives its user nothing before the DM accepts it, then for each creature accepted', async () => {
+      await automation({ standardActions: 'auto', effects: 'suggest' });
+      await setSheet(healerId, gift());
+      await rage();
+      const temporary = async () => (await read(healerId)).hp.temporary;
+      expect(await bless([{ characterId: friendId }, { tokenId: 'wolf' }])).toMatchObject({ ok: true });
+      expect(await temporary()).toBe(0);
+      const waiting = await prisma.activeEffect.findMany({ where: { campaignId, pending: true } });
+      expect(waiting).toHaveLength(2);
+      for (const [i, { id }] of waiting.entries()) {
+        expect(await call(gm, 'effect.accept', { id })).toMatchObject({ ok: true });
+        expect(await temporary()).toBe(5 * (i + 1));
+      }
+    });
+
+    it('that holds only once ends the earlier one everywhere, and with that rage', async () => {
+      await automation({ standardActions: 'auto', effects: 'auto' });
+      await setSheet(healerId, gift({ single: true }));
+      const { id } = await rage();
+      expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: true });
+      expect(await bless([{ tokenId: 'wolf' }])).toMatchObject({ ok: true });
+      expect((await rows()).map((r) => r.on)).toEqual(['wolf']);
+      await call(gm, 'effect.end', { id });
+      for (let i = 0; i < 60 && (await rows()).length > 0; i += 1) await new Promise((r) => setTimeout(r, 50));
+      expect(await rows()).toEqual([]);
+    });
+
     it('ends what still waits for the DM too, and leaves what another feature gave', async () => {
       await automation({ standardActions: 'auto', effects: 'suggest' });
       await setSheet(healerId, giving());

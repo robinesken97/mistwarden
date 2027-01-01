@@ -397,7 +397,7 @@ async function auraSaveHook(io: Server, campaignId: string, row: HookRow, effect
   const owed = `make a ${ABILITY_LABELS[save.ability]} saving throw, DC ${save.dc}, or be ${save.gives} until the aura ends`;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return say(owed);
-  const saved = await rollRowSave(io, campaignId, { ...row, hidden }, save.ability, name, save.dc, undefined, { tags: { ...(await auraHolderTag(campaignId, row, [holder.id])), ...saveTags({ effect: { modifiers: [{ kind: 'condition', condition: save.gives }] } }) } });
+  const saved = await rollRowSave(io, campaignId, { ...row, hidden }, save.ability, name, save.dc, undefined, { tags: { ...(await askerTags(campaignId, row, [holder.id])), ...saveTags({ effect: { modifiers: [{ kind: 'condition', condition: save.gives }] } }) } });
   if (!saved || saved.passed === null) return say(`${owed} (roll it by hand)`);
   if (saved.passed) {
     if (mark) await markSafe(io, campaignId, target, source, mark);
@@ -532,7 +532,7 @@ export async function effectsOn(campaignId: string, row: Pick<ActiveEffect, 'tar
 }
 
 /** What a save is against, as the tags features wait on (Gnome Cunning, Dwarven Resilience, Fey Ancestry, Brave); a tag nothing speaks for stays open. */
-export type SaveTags = Partial<Record<ContextTag, true>>;
+export type SaveTags = Partial<Record<ContextTag, true>> & { /** With `vsMarked`: the ids of who asks (its token's, its character's), as only dice of a state that names that one count. */ foe?: readonly string[] };
 /** The SRD's spells whose plants ask for a save (Land's Stride). */
 const PLANT_SPELLS: ReadonlySet<string> = new Set(['entangle', 'wall of thorns']);
 export function saveTags(from: { spell?: boolean; /** The spell's name, or that of its area. */ named?: string | null; magic?: boolean; trap?: boolean; damage?: ReadonlyArray<string | null | undefined>; effect?: Pick<Effect, 'modifiers'> }): SaveTags {
@@ -551,16 +551,26 @@ export const holdersSavedAgainst = (effects: readonly Effect[]): string[] =>
   effects.flatMap((e) => (e.modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'save' && m.when?.includes('vsAuraHolder')) ? auraHolderOf(e) ?? [] : []));
 
 /**
- * The tag of a save that one of `by` (token or character ids) asks through a spell or a feature of its own, of a creature in its aura
- * (a cast's: services/combatEvents.ts casterTags). None where a player of that creature is not sent the holder: the roll would tell of it.
+ * The tags of a save that one of `by` (token or character ids) asks through a spell or a feature of its own (a cast's:
+ * services/combatEvents.ts casterTags): of a creature in its aura, and of one whose state names it. None where a player of that
+ * creature is not sent who asks: the roll would tell of it.
  */
-export async function auraHolderTag(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, by: ReadonlyArray<string | null | undefined>): Promise<SaveTags> {
-  const holders = holdersSavedAgainst(await effectsOn(campaignId, row, true));
-  if (holders.length === 0) return {};
+export async function askerTags(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'> & { hidden?: boolean }, by: ReadonlyArray<string | null | undefined>): Promise<SaveTags> {
+  const held = await effectsOn(campaignId, row, true);
+  const holders = holdersSavedAgainst(held);
+  const named = new Set(held.flatMap((e) => e.markTargetId ?? []));
+  if (holders.length === 0 && named.size === 0) return {};
   const tokens = (await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } })).flatMap((m) => readTokens(m.tokens));
-  const holder = tokens.find((t) => holders.includes(t.id) && (by.includes(t.id) || (!!t.characterId && by.includes(t.characterId))));
+  const asks = tokens.filter((t) => by.includes(t.id) || (!!t.characterId && by.includes(t.characterId)));
+  const holder = asks.find((t) => holders.includes(t.id));
   const target = tokens.find((t) => (row.targetCharacterId ? t.characterId === row.targetCharacterId : t.id === row.targetTokenId));
-  return holder && target && (await sentToItsPlayers(campaignId, target, holder.id)) ? { vsAuraHolder: true } : {};
+  if (!target) return {};
+  const foe = asks.find((t) => named.has(t.id) || (!!t.characterId && named.has(t.characterId)));
+  return {
+    ...(holder && (await sentToItsPlayers(campaignId, target, holder.id)) && { vsAuraHolder: true }),
+    // A hidden row's save is the GMs' alone to read.
+    ...(foe && (row.hidden || (await sentToItsPlayers(campaignId, target, foe.id))) && { vsMarked: true, foe: [foe.id, ...(foe.characterId ? [foe.characterId] : [])] }),
+  };
 }
 
 /** Whether an effect on the row's creature gives it half cover (`cover`), for a roll its players read: not one the DM alone knows of, nor an aura whose holder they are not sent. `inAc`: it goes into an Armor Class, which every player reads where the campaign shows target numbers: then none of them may miss the holder. */
@@ -598,7 +608,8 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const read = sheetAsRead(character.gameSystem, character.data);
     const sheet = (hiddenToo ? read : sheetWithoutHiddenConditions(read)) as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; currency?: unknown; stats?: { strength?: { score?: unknown } } } | null;
     const inForm = formOf(sheet);
-    const mods = collectModifiers({ sheet, applied: live, mind: inForm?.mind });
+    const all = collectModifiers({ sheet, applied: live, mind: inForm?.mind });
+    const mods = tags.vsMarked ? againstFoe(all, tags.foe ?? []) : all;
     // A heavy load under the campaign's encumbrance variant (utils/rules/tableRules.ts): disadvantage on Strength, Dexterity and Constitution saves.
     const table = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true, trackEncumbrance: true } });
     const strength = sheet?.stats?.strength?.score;
@@ -642,7 +653,8 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const kept = new Set(hiddenToo ? [] : (token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
     const conditions = (Array.isArray(token.conditions) ? token.conditions : []).filter((c) => typeof c !== 'string' || !kept.has(c.trim().toLowerCase()));
     // The states an effect puts it in end with some of its conditions (Dodge: grappled, stunned).
-    const mods = collectModifiers({ sheet: { conditions }, applied: live });
+    const all = collectModifiers({ sheet: { conditions }, applied: live });
+    const mods = tags.vsMarked ? againstFoe(all, tags.foe ?? []) : all;
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
     const given = [...rollReasons(sel, mods, tags), ...more];
@@ -848,7 +860,7 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return tellIt(owed);
   const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc, undefined, {
-    tags: { ...saveTags({ spell: effect.source.kind === 'spell', named: effect.source.name, magic: await sourceIsMagical(campaignId, effect.source), effect }), ...(await auraHolderTag(campaignId, row, [row.sourceTokenId, row.sourceCharacterId])) },
+    tags: { ...saveTags({ spell: effect.source.kind === 'spell', named: effect.source.name, magic: await sourceIsMagical(campaignId, effect.source), effect }), ...(await askerTags(campaignId, row, [row.sourceTokenId, row.sourceCharacterId])) },
   });
   if (!saved) return tellIt(`${owed} (roll it by hand)`);
   const { total, passed, named } = saved;

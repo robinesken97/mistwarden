@@ -46,7 +46,6 @@ import { HiddenMark } from '@/components/ui/HiddenMark';
 import { conditionKey, keptConditions } from '@/utils/conditions';
 import { heldGrantedDice } from '@/utils/featureBlocks';
 import { marksTarget } from '@/utils/castEffect';
-import { namesFoe } from '@/utils/rules/effects/states';
 import { effectLeft, sourceNameOf, timeSpan } from '@/utils/effectView';
 import { ABILITY_NAME, mayEscape, useEscape, useOwnToken } from '@/components/character/useEscape';
 import DcPart from '@/components/ui/DcPart';
@@ -167,7 +166,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     <SheetRowButton className={slot} loading={pending} disabled={disabled} aria-label={`${label} ${name}`} onClick={onClick}>{label}</SheetRowButton>
   );
   /** Moving a mark (Hunter's Mark, Hex), in the opened row of the effect that holds it. */
-  const movable = (view: EffectView) => actions.connected && (marksTarget(view.effect) || (namesFoe(view.effect) && !view.effect.markTargetId)) && view.canEnd && !view.pending;
+  const movable = (view: EffectView) => actions.connected && (marksTarget(view.effect) || view.markFree) && view.canEnd && !view.pending;
   const moveBlock = (view: EffectView) => (
     <div className="flex flex-col gap-2">
       <Hint>{marksTarget(view.effect) ? 'Move puts the mark on the creature selected on the map, as a bonus action, when the marked one drops to 0 HP.' : 'Move names the creature selected on the map, as the one before fell.'}</Hint>

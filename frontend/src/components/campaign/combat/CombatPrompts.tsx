@@ -34,11 +34,11 @@ export interface CombatSocket {
 interface Props { socket: CombatSocket; automation: CampaignAutomation | null | undefined }
 
 /** A creature's save bonus as the server adds it (effectClock.ts saveRoller): its sheet or stat block with the effects on it; null where this member cannot tell (no sheet to read, a form). `dice`: a sheet's added dice (Bless). */
-function useSaveBonus(token: Token | undefined, characterId: string | null, { tokenId, marked }: CombatSavePrompt): { bonus: (ability: AbilityKey) => number | null; dice: (ability: AbilityKey) => string } {
+function useSaveBonus(token: Token | undefined, characterId: string | null, { tokenId, dice: sent }: CombatSavePrompt): { bonus: (ability: AbilityKey) => number | null; dice: (ability: AbilityKey) => string } {
   const sheet = useSheetOf(characterId);
   const effects = useEffectsOfToken({ id: tokenId, characterId });
   const applied = effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
-  const dice = (ability: AbilityKey) => (sheet ? rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], collectModifiers({ sheet, applied }), sheet, marked)) : '');
+  const dice = (ability: AbilityKey) => sent?.[ability] ?? (sheet ? rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], collectModifiers({ sheet, applied }), sheet)) : '');
   const bonus = (ability: AbilityKey) => {
     if (characterId) {
       if (!sheet || (sheet.hp as { form?: unknown } | undefined)?.form) return null;

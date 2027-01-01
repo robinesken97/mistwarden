@@ -170,6 +170,15 @@ describe('the player\'s save prompt', () => {
       expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 15 });
     });
 
+    it('adds the dice the server says count against who asks, in place of the sheet\'s own', async () => {
+      asCharacter({ savingThrows: { dexterity: { bonus: 2 } } });
+      store().reset();
+      store().promptArrived({ ...PROMPT, dice: { dex: '+1d6' } });
+      player();
+      await userEvent.click(button('Roll save'));
+      expect(screen.getByRole('dialog')).toHaveTextContent('1d6');
+    });
+
     it('says the d20\'s own 1', async () => {
       asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
       player();

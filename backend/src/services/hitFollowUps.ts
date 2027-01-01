@@ -67,7 +67,7 @@ import { gmRoller, rollForMember } from './dice';
 import { NAMED, applyEffect, campaignEffectsMode, endRows, resendEffects, sentToItsPlayers } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { auraHolderTag, playerController, rollRowSave, saveTags } from './effectClock';
+import { askerTags, playerController, rollRowSave, saveTags } from './effectClock';
 import { say } from './featureTurn';
 import { claimNextHits } from './markedFoes';
 import { flaskPlans } from './thrownFlasks';
@@ -116,18 +116,22 @@ const onceIn = (campaignId: string, plan: PlannedFollowUp): string | undefined =
 };
 
 /** Who hit whom in the turn that runs, by campaign. shortcut: forgotten with a restart, as `usedInTurn` is. */
-const hitsOfTurn = new Map<string, { turn: string; hits: Set<string> }>();
-function noteHit(campaignId: string, attackerId: string, targetId: string): void {
-  const { turnId } = getCombatState(campaignId);
-  if (!turnId) return;
-  const now = hitsOfTurn.get(campaignId);
-  if (now?.turn === turnId) now.hits.add(`${attackerId}:${targetId}`);
-  else hitsOfTurn.set(campaignId, { turn: turnId, hits: new Set([`${attackerId}:${targetId}`]) });
+const hitsOfTurn = new Map<string, { turn: string; /** By event, so that one made a miss later is none. */ hits: Map<string, string> }>();
+/** An attack's hit, as it stands now; of an attack of an earlier turn nothing is kept. */
+export function noteHit(campaignId: string, event: CombatEvent): void {
+  const { turnId, round, currentTokenId } = getCombatState(campaignId);
+  const [target] = event.targets;
+  if (!turnId || event.against?.kind !== 'ac' || !event.actor || !target || event.round !== round || (event.turn && event.turn.tokenId !== currentTokenId)) return;
+  const kept = hitsOfTurn.get(campaignId);
+  const now = kept?.turn === turnId ? kept : { turn: turnId, hits: new Map<string, string>() };
+  hitsOfTurn.set(campaignId, now);
+  if (target.outcome === 'hit') now.hits.set(event.id, `${event.actor.tokenId}:${target.creature.tokenId}`);
+  else now.hits.delete(event.id);
 }
 /** Whether an attack of this creature has hit that one already in the turn that runs. */
 export const hitBefore = (campaignId: string, attackerId: string, targetId: string): boolean => {
   const now = hitsOfTurn.get(campaignId);
-  return !!now && now.turn === getCombatState(campaignId).turnId && now.hits.has(`${attackerId}:${targetId}`);
+  return !!now && now.turn === getCombatState(campaignId).turnId && [...now.hits.values()].includes(`${attackerId}:${targetId}`);
 };
 
 /** What an attack event tells of its hit. */
@@ -223,7 +227,7 @@ async function rollSaveOf(io: Server, campaignId: string, event: CombatEvent, to
   const { ability, dc } = plan.save!;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
   return rollRowSave(io, campaignId, row, ability, 'Save', dc, undefined, {
-    tags: { ...saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }), ...(event.actor && (await auraHolderTag(campaignId, row, [event.actor.tokenId]))) },
+    tags: { ...saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }), ...(event.actor && (await askerTags(campaignId, row, [event.actor.tokenId]))) },
     ...(await saveReaders(campaignId, event, token)),
   });
 }
@@ -430,7 +434,7 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
   // Of a target the hit killed, only what the attacker gets goes on.
   const alive = (t: CombatTarget) => !t.consequences?.some(killed);
   const stays = (p: PlannedFollowUp) => !!p.gains && !p.save;
-  if (hit) for (const t of caught) if (event.actor.tokenId && t.creature.tokenId) noteHit(campaignId, event.actor.tokenId, t.creature.tokenId);
+  noteHit(campaignId, event);
   if (caught.length === 0 || (!hit && !event.action)) return;
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === event.actor!.tokenId);
