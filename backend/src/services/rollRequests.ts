@@ -180,7 +180,7 @@ function passesByRule(sheet: unknown, statBlock: unknown, { kind, ability, skill
     const bonus = sheetProficiencyBonus(sheet);
     return automaticSuccess({
       dc, score: stored === null ? null : sheetAbilityScore(sheet, name, stored), level: totalLevel(sheet),
-      proficient: !!terms?.some((t) => (t.kind === 'proficiency' || t.kind === 'expertise') && t.amount >= bonus),
+      proficient: !!terms?.some((t) => t.granted || ((t.kind === 'proficiency' || t.kind === 'expertise') && t.amount >= bonus)),
     });
   }
   const block = fifthBlock(statBlock);

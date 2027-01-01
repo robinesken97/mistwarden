@@ -6,6 +6,7 @@ import {
   LOAD_SPEED_PENALTY, TABLE_RULE_DEFAULTS, TABLE_RULE_KEYS, carriedWeight, durationWords, heavyLoad, levelUpHpAllowed, levelUpHpDie, levelUpHpWays,
   classMinimums, loadLevel, loadSpeedPenalty, longRestHeals, mayMulticlassInto, restMinutes, restTakes, tableRulesOf,
 } from '../tableRules';
+import { grantedProficiencyTerms } from '../effects/evaluate';
 
 const root = path.resolve(__dirname, '../../../../..');
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -187,6 +188,17 @@ describe('optional check rules', () => {
     expect(proficiencyDice(terms, 3)).toEqual({ dice: '+2d6', removed: 6, terms: [terms[0], { amount: 0, kind: 'expertise', dice: '2d6' }, terms[2]] });
     expect(proficiencyDice(terms, 0)).toEqual({ dice: '', removed: 0, terms });
     expect([1, 2, 6, 7].map(proficiencyDieSides)).toEqual([null, 4, 12, null]);
+  });
+
+  it('count a proficiency a feature gives as one, and leave a half a number', () => {
+    const sheet = { level: 5, proficiencyBonus: 3 };
+    const given = (level: 'half' | 'proficient' | 'expertise', have: 'none' | 'proficient' = 'none') => grantedProficiencyTerms(
+      { what: 'save', ability: 'wis' }, have, [{ source: { kind: 'feature', name: 'Gift' }, effectName: 'Gift', modifier: { kind: 'proficiency', what: 'save', key: 'wis', level } }], sheet);
+    expect(proficiencyDice(given('proficient'), 3)).toMatchObject({ dice: '+1d6', removed: 3 });
+    expect(proficiencyDice(given('expertise'), 3)).toMatchObject({ dice: '+2d6', removed: 6 });
+    expect(proficiencyDice(given('expertise', 'proficient'), 3)).toMatchObject({ dice: '+1d6', removed: 3 });
+    expect(proficiencyDice(given('half'), 3)).toMatchObject({ dice: '', removed: 0 });
+    expect(given('half')[0].granted).toBeUndefined();
   });
 
   it('weigh what a container holds against what it may', () => {

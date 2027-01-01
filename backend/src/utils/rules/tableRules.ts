@@ -362,13 +362,13 @@ export function proficiencyDieSides(bonus: number): number | null {
  * The proficiency dice in place of a breakdown's proficiency terms: one die for the bonus, two where it is doubled
  * (expertise). Any other term, a half proficiency too, stays a number. `removed` is what the flat bonus loses.
  */
-export function proficiencyDice<T extends { amount: number; kind?: string; dice?: string }>(terms: readonly T[], bonus: number): { terms: T[]; dice: string; removed: number } {
+export function proficiencyDice<T extends { amount: number; kind?: string; dice?: string; granted?: boolean }>(terms: readonly T[], bonus: number): { terms: T[]; dice: string; removed: number } {
   const sides = proficiencyDieSides(bonus);
   let dice = '';
   let removed = 0;
   const out = terms.map((term) => {
     const times = term.amount === bonus ? 1 : term.amount === bonus * 2 ? 2 : 0;
-    if (!sides || !times || (term.kind !== 'proficiency' && term.kind !== 'expertise')) return term;
+    if (!sides || !times || !(term.granted || term.kind === 'proficiency' || term.kind === 'expertise')) return term;
     dice += `+${times}d${sides}`;
     removed += term.amount;
     return { ...term, amount: 0, dice: `${times}d${sides}` };
