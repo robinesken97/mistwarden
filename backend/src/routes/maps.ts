@@ -329,6 +329,10 @@ function scaledLights(stored: unknown, kx: number, ky: number): LightSource[] {
   return lights.map((l) => ({ ...l, x: Math.round(l.x * kx), y: Math.round(l.y * ky) }));
 }
 
+/** The same after a change of the feet per square: each reaches as many feet as before, as the light a token carries does (rescaleSenses). */
+const lightsInFeet = (lights: LightSource[], from: number, to: number): LightSource[] =>
+  (from === to ? lights : lights.map((l) => ({ ...l, ...(rescaleSenses({ light: l }, from, to).light as LightSource) })));
+
 async function resendIfCurrent(campaignId: string, map: Parameters<typeof broadcastMapData>[2]): Promise<void> {
   try {
     const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
@@ -1548,7 +1552,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     const fogMoved: { fog: boolean; explored: Array<{ userId: string; memory: SentMemory }> } = { fog: false, explored: [] };
     // The sheets whose form keeps a size for its end, rescaled with the map (services/effectSize.ts).
     let inForms: Character[] = [];
-    const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
+    const { updatedMap, before, moved, relit } = await withMapsLocked([id], async (tx) => {
       inForms = [];
       fogMoved.fog = false;
       fogMoved.explored = [];
@@ -1638,11 +1642,13 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
           }
         }
       }
+      const lights = lightsInFeet(kx === 1 && ky === 1 ? (Array.isArray(current.lights) ? current.lights as unknown as LightSource[] : []) : scaledLights(current.lights, kx, ky), current.feetPerSquare, feetNow);
       if (kx === 1 && ky === 1) {
-        return { updatedMap: await tx.map.update({ where: { id }, data: updateData }), before: current, moved: null };
+        const relit = feetChanged && lights.length > 0 ? lights : null;
+        if (relit) updateData.lights = toJson(relit);
+        return { updatedMap: await tx.map.update({ where: { id }, data: updateData }), before: current, moved: null, relit };
       }
       const walls = scaledWalls(current.wallSegments, kx, ky);
-      const lights = scaledLights(current.lights, kx, ky);
       if (shelteredAreas === undefined) updateData.shelteredAreas = toJson(scaledShelteredAreas(readShelteredAreas(current.shelteredAreas), kx, ky));
       const updated = await tx.map.update({ where: { id }, data: { ...updateData, wallSegments: toJson(walls), lights: toJson(lights) } });
       // The drawings in one statement, kept to the region the map's new
@@ -1652,7 +1658,8 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       return {
         updatedMap: updated,
         before: current,
-        moved: { wallsBefore: current.wallSegments, walls, lightsBefore: current.lights, lights, drawingsScaled, areasScaled },
+        moved: { wallsBefore: current.wallSegments, walls, drawingsScaled, areasScaled },
+        relit: lights,
       };
     });
 
@@ -1664,10 +1671,11 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // GM's own page takes them too.
     if (moved) {
       await tellMapReadersAs(campaignId, id, 'walls:replaced', (role) => wallsReplacedSentTo(role, id, moved.wallsBefore, moved.walls));
-      await tellMapReadersAs(campaignId, id, 'lights:replaced', (role) => lightsReplacedSentTo(role, id, moved.lightsBefore, moved.lights));
       if (moved.drawingsScaled > 0) await resendDrawings(campaignId, id);
       if (moved.areasScaled > 0) await resendAreas(campaignId, id);
     }
+
+    if (relit) await tellMapReadersAs(campaignId, id, 'lights:replaced', (role) => lightsReplacedSentTo(role, id, before.lights, relit));
 
     if (updateData.difficultCells !== undefined) {
       await tellMapReaders(campaignId, id, 'map:difficult:updated', { mapId: id, difficultCells: updatedMap.difficultCells, ...(difficultCells !== undefined && echoedOpId(req.body)) });

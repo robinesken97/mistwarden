@@ -121,8 +121,17 @@ describe('resizing a map', () => {
 
   it('leaves walls and lights alone for any other change', async () => {
     const mapId = await newMap();
-    expect((await edit(mapId, { name: 'Great Hall', feetPerSquare: 10 })).status).toBe(200);
+    expect((await edit(mapId, { name: 'Great Hall', gridOpacity: 0.5 })).status).toBe(200);
     expect(await stored(mapId)).toEqual({ walls: [WALL], lights: [LAMP] });
+  });
+
+  it('keeps each light reaching as many feet when the feet per square change, as a carried one does', async () => {
+    const mapId = await newMap();
+    expect((await edit(mapId, { feetPerSquare: 10 })).status).toBe(200);
+    expect(await stored(mapId)).toEqual({ walls: [WALL], lights: [{ ...LAMP, brightRadius: LAMP.brightRadius / 2, dimRadius: LAMP.dimRadius / 2 }] });
+    // With the picture at once.
+    expect((await edit(mapId, { feetPerSquare: 5, gridSize: 100 })).status).toBe(200);
+    expect((await stored(mapId)).lights).toEqual([{ ...LAMP, x: 300, y: 500 }]);
   });
 });
 
@@ -162,6 +171,9 @@ describe('a page open on the map', () => {
       expect((await edit(mapId, { gridSize: 100 })).status).toBe(200);
       expect((await walls).segments).toEqual([{ ...WALL, x1: 200, y1: 400, x2: 600, y2: 400 }]);
       expect((await lights).lights).toEqual([{ ...LAMP, x: 300, y: 500 }]);
+      const rescaled = waitForEvent<{ mapId: string; lights: typeof LAMP[] }>(page, 'lights:replaced');
+      expect((await edit(mapId, { feetPerSquare: 10 })).status).toBe(200);
+      expect((await rescaled).lights).toEqual([{ ...LAMP, x: 300, y: 500, brightRadius: LAMP.brightRadius / 2, dimRadius: LAMP.dimRadius / 2 }]);
     } finally {
       page.disconnect();
     }

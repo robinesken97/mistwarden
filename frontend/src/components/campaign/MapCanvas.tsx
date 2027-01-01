@@ -1046,7 +1046,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     lightPlacementDefaults, setLightPlacementDefaults,
     draggingLightRef,
   } = useLightTool({
-    isGM, previewing, mapId: currentMap?.id, lightMode, setLightMode, lightSources, setLightSources, pushLights, previewLights, lightSourcesRef,
+    isGM, previewing, mapId: currentMap?.id, feetPerSquare: currentMap?.feetPerSquare || 5, lightMode, setLightMode, lightSources, setLightSources, pushLights, previewLights, lightSourcesRef,
     socket, ownEdits, mapControls, rightPanActiveRef, markDirty, refuse: refuseMapEdit,
   });
 
@@ -6140,6 +6140,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         lighting={sceneLighting}
         placementDefaults={lightPlacementDefaults}
         onDefaultsChange={setLightPlacementDefaults}
+        feetPerSquare={currentMap?.feetPerSquare}
       />
     );
   };

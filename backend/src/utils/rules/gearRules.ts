@@ -61,7 +61,7 @@ const CARRIED_LIGHTS = [['Candle', 'candle'], ['Torch', 'torch'], ['Lamp', 'lamp
 /**
  * Which gear a carried light is, read by its two radii as the token's light fields name it, a lantern with its hood down too;
  * null for any other light. Read in the map's squares first (rules/itemUse.ts lanternLight), then in 5-foot squares, which
- * the Lights panel's presets are on every map.
+ * the Lights panel's presets were on every map before 2027-01-01.
  */
 export function carriedGearLight(light: { brightRadius: number; dimRadius: number }, feetPerSquare: number): { label: string; hours: number } | null {
   for (const feet of [feetPerSquare > 0 ? feetPerSquare : 5, 5]) {

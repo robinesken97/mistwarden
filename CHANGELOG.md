@@ -148,6 +148,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A placed light keeps its reach in feet when the scene's feet per square change, as tokens and the lights they carry do. The light presets follow the scene's scale, and an open light or trigger shows its new size at once.
 - Two pages that change the sheltered areas of one scene at once no longer undo each other.
 - Deleting an account at the moment it accepts an invitation or joins by a link no longer ends in a server error: whichever came first counts.
 - A player can no longer read the name of a token picture or a sound from the DM's own library by asking the server for it directly.

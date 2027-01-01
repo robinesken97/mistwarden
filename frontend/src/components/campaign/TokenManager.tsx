@@ -7,7 +7,7 @@ import { cn } from '@/utils/cn';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { DISPOSITION_PICKED, DISPOSITION_WORDS } from '@/utils/tokenColours';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Loader2,
   Eye,
@@ -35,7 +35,7 @@ import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
 import { IconButton, Select } from '@/components/ui';
 import TokenVisionField, { squaresForFeet, useSheetDarkvisionFeet } from './TokenVisionField';
-import TokenLightField from './TokenLightField';
+import TokenLightField, { lightAtScale } from './TokenLightField';
 import type { CarriedLight } from '@/types/walls';
 import RemoveTokenDialog from './RemoveTokenDialog';
 import { spotOnScreen } from './map/placeSpot';
@@ -163,6 +163,13 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
   useEffect(() => {
     if (pickedDarkvision !== undefined) setSightRadius(squaresForFeet(pickedDarkvision, feetPerSquare));
   }, [pickedDarkvision, feetPerSquare]);
+  // The light chosen for the next token reaches as many feet on another scale.
+  const lightScale = useRef(feetPerSquare);
+  useEffect(() => {
+    const from = lightScale.current;
+    lightScale.current = feetPerSquare;
+    if (from !== feetPerSquare) setLight((chosen) => chosen && lightAtScale(chosen, from, feetPerSquare));
+  }, [feetPerSquare]);
   // A scene template is never a destination: tokens on it would be prepared for no table.
   const otherMaps = (campaign?.maps ?? []).filter((m) => m.id !== viewedMap?.id && !m.isTemplate);
   const canAdd = !!tokenName.trim() && !!viewedMap;
@@ -565,7 +572,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           )}
 
           {/* A carried torch or lantern; an object can carry one too (a brazier on a cart) */}
-          <TokenLightField value={light} onChange={setLight} />
+          <TokenLightField value={light} onChange={setLight} feetPerSquare={feetPerSquare} />
 
           {/* Assign to player (NPC and Player only) */}
           {tokenType !== TokenType.OBJECT && players.length > 0 && (
