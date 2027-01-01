@@ -2387,7 +2387,9 @@ answered the same, and a new password (a reset link, an administrator's temporar
 password or a password change) clears the account's count at once. That covers the password step of a sign-in only: the two-factor code step
 (`POST /api/auth/mfa/verify-login`) keeps its own limit of 5 wrong codes per 15
 minutes per address, and 5 per 15 minutes per account from any address, and it
-too counts only wrong codes. Where every request counts, the success
+too counts only wrong codes. A wrong code when turning two-factor off counts there as well.
+A new password clears the account's wrong passwords from a session too, and an
+administrator clearing the sign-in lock clears them all; the wrong codes stay after a new password. Where every request counts, the success
 is the thing being limited: sending a password-reset email, or creating an
 account.
 

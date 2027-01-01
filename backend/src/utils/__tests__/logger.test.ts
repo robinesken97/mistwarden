@@ -146,6 +146,7 @@ describe('a credential logged by its key', () => {
     logger.warn('Mail failed', {
       auth: { user: 'mailer', pass: 'v1' },
       account: { mfaBackupCodes: ['v2'], backupCode: 'v3', passphrase: 'v4', privateKey: 'v5' },
+      settings: { smtpPass: 'v6', SMTP_PASS: 'v7', secretKey: 'v8', recoveryCodes: ['v9'] },
       bypass: 'shown',
     });
     const [entry] = await logs.stop();
@@ -164,6 +165,14 @@ describe('a credential logged by its key', () => {
     expect(logs.lines.join('')).not.toMatch(/s3cret|word@/);
     expect(entry.message).toBe('Could not run psql postgresql://[Hidden]@database:5432/cozyvtt?schema=public');
     expect(entry.url).toBe('https://[Hidden]@ai.example.net/v1');
+  });
+
+  it.each(['p/w', 'p?w', 'p#w', '/p?w#', '12/w@x'])('is not written inside an address where it holds %s as typed', async (password) => {
+    const logs = captureLogs();
+    logger.error(`Could not reach postgresql://cozyvtt:${password}@database:5432/cozyvtt`);
+    const [entry] = await logs.stop();
+
+    expect(entry.message).toBe('Could not reach postgresql://[Hidden]@database:5432/cozyvtt');
   });
 
   it('leaves an address without a sign-in as it is', async () => {

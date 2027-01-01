@@ -3,7 +3,9 @@
  * No answer carries a secret of the instance or of an account.
  *
  * Every GET route, read from the app itself so a new one is swept without
- * being listed, is asked by an administrator, a DM and a player. The password
+ * being listed, is asked by an administrator, a DM and a player. One of them
+ * has to be answered: a route that needs something this file does not make is
+ * named in ELSEWHERE, with the file that reads it. The password
  * hashes, two-factor secrets and backup codes of the accounts, the hashes of
  * their reset and invitation links, and the keys in the environment (the mail
  * password, the AI key, the session secret, the setup token, the database's
@@ -58,6 +60,31 @@ const secrets: Record<string, string> = { ...KEYS, 'the database address': proce
 let campaignId: string;
 let mapId: string;
 let characterId: string;
+/** One of each thing a route below is asked for by its id, by the part of the address before it. */
+const made: Record<string, string> = {};
+/** A picture of one pixel. */
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex');
+
+/** GET routes nobody is answered 200 here, and the test file that reads each. */
+const ELSEWHERE: Record<string, string> = {
+  'GET /api/sheet-form': 'routes/__tests__/sheetForm.e2e.test.ts',
+  // The one exception named at the top.
+  'GET /api/admin/backups/:filename/download': 'routes/__tests__/adminRoutes.e2e.test.ts',
+  'GET /api/campaigns/left/:campaignId': 'routes/__tests__/leftCampaignNotes.e2e.test.ts',
+  'GET /api/campaigns/left/:campaignId/notes': 'routes/__tests__/leftCampaignNotes.e2e.test.ts',
+  'GET /api/campaigns/left/:campaignId/notes/:noteId': 'routes/__tests__/leftCampaignNotes.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/macros/:macroId': 'routes/__tests__/diceMacros.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/library-tables/:source/:key': 'routes/__tests__/libraryTables.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/maps/:id/export-uvtt': 'routes/__tests__/exportReferenceChecks.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/spells/:spellId': 'routes/__tests__/spells.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/classes/:classId': 'routes/__tests__/classes.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/items/:itemId': 'routes/__tests__/items.e2e.test.ts',
+  'GET /api/spells/:spellId': 'routes/__tests__/instanceLibrary.e2e.test.ts',
+  'GET /api/classes/:classId': 'routes/__tests__/instanceLibrary.e2e.test.ts',
+  'GET /api/items/:itemId': 'routes/__tests__/instanceLibrary.e2e.test.ts',
+  'GET /api/assets/import-zip/:jobId': 'routes/__tests__/assetZipImport.e2e.test.ts',
+  'GET /api/assets/audio/:id': 'routes/__tests__/atmosphereAudioAccess.e2e.test.ts',
+};
 
 /** The names of the secrets a text holds. */
 const held = (text: string) => Object.keys(secrets).filter((name) => text.includes(secrets[name]));
@@ -99,6 +126,24 @@ beforeAll(async () => {
     data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [] },
   })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  fs.mkdirSync(path.join(SCRATCH, 'uploads'), { recursive: true });
+  const asset = async (type: 'MAP' | 'TOKEN' | 'DOCUMENT' | 'AVATAR', name: string, bytes: Buffer, mimeType: string) => {
+    const filePath = path.join(SCRATCH, 'uploads', name);
+    fs.writeFileSync(filePath, bytes);
+    return (await prisma.asset.create({ data: {
+      type, scope: type === 'AVATAR' ? 'USER' : 'CAMPAIGN', campaignId: type === 'AVATAR' ? null : campaignId, uploadedById: type === 'AVATAR' ? userIds.player : userIds.dm,
+      filename: name, originalName: name, mimeType, fileSize: bytes.length, filePath, name,
+    } })).id;
+  };
+  made['/assets/maps/'] = await asset('MAP', 'hall.png', PNG, 'image/png');
+  made['/assets/tokens/'] = made['/assets/'] = await asset('TOKEN', 'fox.png', PNG, 'image/png');
+  made['/assets/documents/'] = await asset('DOCUMENT', 'notes.md', Buffer.from('A note'), 'text/markdown');
+  await asset('AVATAR', 'face.png', PNG, 'image/png');
+  await prisma.user.update({ where: { id: userIds.player }, data: { avatarUrl: `/api/assets/avatars/${userIds.player}` } });
+  made['/character-templates/'] = (await prisma.characterTemplate.create({ data: { createdById: userIds.dm, name: 'Template', gameSystem: 'FIFTH_EDITION', data: {} } })).id;
+  made['/notes/'] = (await prisma.personalNote.create({ data: { campaignId, userId: userIds.dm, title: 'Note', content: 'Text' } })).id;
+  made['/creatures/'] = (await prisma.creatureTemplate.create({ data: { campaignId, name: 'Wolf', gameSystem: 'FIFTH_EDITION', source: 'custom', statBlock: {} } })).id;
+  made['/token-templates/'] = (await prisma.tokenTemplate.create({ data: { campaignId, name: 'Guard' } })).id;
   const { url } = await createInviteLink(campaignId, { expiresInDays: 7, maxUses: 5 });
   secrets['the invitation link'] = url.split('#')[1];
   secrets['the invitation link\'s hash'] = hashResetToken(url.split('#')[1]);
@@ -107,6 +152,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.asset.deleteMany({ where: { uploadedById: { in: Object.values(userIds) } } });
   await cleanupCampaigns([campaignId]);
   await cleanupUsers(Object.values(userIds));
   await prisma.$disconnect();
@@ -121,15 +167,22 @@ afterAll(async () => {
 function addressOf(route: string, role: Role): string {
   return route
     .replace(':campaignId', campaignId)
-    .replace('/maps/:id', `/maps/${mapId}`)
+    .replace(`${campaignId}/maps/:id`, `${campaignId}/maps/${mapId}`)
     .replace('/characters/:id', `/characters/${characterId}`)
     .replace(':characterId', characterId)
     .replace('/users/:id', `/users/${role === 'admin' ? userIds.player : userIds[role]}`)
     .replace(':userId', userIds.player)
-    .replace(/:\w+/g, () => randomUUID());
+    .replace('/templates/:gameSystem/:templateName', '/templates/FIFTH_EDITION/blank')
+    .replace(/(\/[^:]*\/)?:\w+/g, (found) => {
+      const before = found.slice(0, found.indexOf(':'));
+      const of = Object.keys(made).filter((part) => before.endsWith(part)).sort((a, b) => b.length - a.length)[0];
+      return before + (of ? made[of] : randomUUID());
+    });
 }
 
 const routes = mountedRoutes(app).filter((r) => r.method === 'GET');
+/** The routes somebody was answered 200. */
+const read = new Set<string>();
 
 it.each(ROLES)('no GET route tells the %s one, nor does the log', async (role) => {
   const logs = captureLogs();
@@ -137,7 +190,10 @@ it.each(ROLES)('no GET route tells the %s one, nor does the log', async (role) =
   let answered = 0;
   for (const route of routes) {
     const res = await fetchAll(agents[role], addressOf(route.path, role));
-    if (res.status === 200) answered += 1;
+    if (res.status === 200) {
+      answered += 1;
+      read.add(routeKey(route));
+    }
     for (const name of held(`${(res.body as Buffer).toString('utf8')}\n${JSON.stringify(res.headers)}`)) told.push(`${routeKey(route)}: ${name}`);
   }
   await logs.stop();
@@ -145,6 +201,12 @@ it.each(ROLES)('no GET route tells the %s one, nor does the log', async (role) =
   expect(held(logs.lines.join('\n'))).toEqual([]);
   // Enough of them had something to say for that to mean something.
   expect(answered).toBeGreaterThan(role === 'player' ? 40 : 60);
+});
+
+it('has read every GET route, or names the file that does', () => {
+  // A route here is new, or needs something made above before it answers: make it, or name the file that reads it.
+  expect(routes.map(routeKey).filter((key) => !read.has(key)).sort()).toEqual(Object.keys(ELSEWHERE).sort());
+  for (const file of Object.values(ELSEWHERE)) expect([file, fs.existsSync(path.resolve(__dirname, '../..', file))]).toEqual([file, true]);
 });
 
 it('a campaign archive holds none, unpacked', async () => {

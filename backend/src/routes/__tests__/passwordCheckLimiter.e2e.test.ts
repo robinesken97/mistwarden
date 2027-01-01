@@ -19,6 +19,7 @@
 import express from 'express';
 import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
+import { issueResetToken } from '../../services/passwordResetTokens';
 import { newTotpSecret } from '../../utils/totp';
 import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
 
@@ -132,4 +133,67 @@ it('never counts a correct password', async () => {
     expect((await agent.post('/api/auth/change-password').send({ currentPassword: password, newPassword: next })).status).toBe(200);
     password = next;
   }
+});
+
+describe('a new password, and an administrator, clear the count', () => {
+  const NEXT = 'Another1!Cozy';
+  /** Ten wrong passwords from a session, each from its own address; the next check is refused. */
+  async function lock(agent: request.Agent): Promise<void> {
+    const change = () => agent.set('X-Forwarded-For', freshAddress()).post('/api/auth/change-password').send({ currentPassword: WRONG, newPassword: NEXT });
+    for (let i = 0; i < 10; i += 1) expect((await change()).status).toBe(401);
+    expect((await change()).status).toBe(429);
+  }
+  const signIn = async (email: string, password: string) => {
+    const agent = request.agent(app).set('X-Forwarded-For', freshAddress());
+    expect((await agent.post('/api/auth/login').send({ email, password })).status).toBe(200);
+    return agent;
+  };
+  const emailOf = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id } })).email;
+  async function admin(): Promise<request.Agent> {
+    const user = await createTestUser({ displayName: 'Password check admin', role: 'ADMIN' });
+    created.push(user.id);
+    return signIn(user.email, TEST_PASSWORD);
+  }
+  const replace = (agent: request.Agent, from: string) => agent.post('/api/auth/change-password').send({ currentPassword: from, newPassword: NEXT });
+
+  it('lets the temporary password an administrator sets be replaced at once', async () => {
+    const { id, agent } = await signedIn();
+    await lock(agent);
+    const reset = await (await admin()).post(`/api/users/${id}/reset-password`);
+    expect(reset.status).toBe(200);
+    const again = await signIn(await emailOf(id), reset.body.temporaryPassword);
+    expect((await replace(again, reset.body.temporaryPassword)).status).toBe(200);
+  });
+
+  it('after a reset by link', async () => {
+    const { id, agent } = await signedIn();
+    await lock(agent);
+    const token = await issueResetToken(id, 60_000);
+    expect((await request(app).post('/api/auth/reset-password').set('X-Forwarded-For', freshAddress()).send({ token, newPassword: 'Linked1!Cozy' })).status).toBe(200);
+    expect((await replace(await signIn(await emailOf(id), 'Linked1!Cozy'), 'Linked1!Cozy')).status).toBe(200);
+  });
+
+  it('after a password change', async () => {
+    const { agent } = await signedIn();
+    const wrong = () => agent.set('X-Forwarded-For', freshAddress()).delete('/api/auth/account').send({ password: WRONG });
+    for (let i = 0; i < 9; i += 1) expect((await wrong()).status).toBe(401);
+    expect((await replace(agent, TEST_PASSWORD)).status).toBe(200);
+    for (let i = 0; i < 2; i += 1) expect((await wrong()).status).toBe(401);
+  });
+
+  it('when an administrator clears the sign-in lock', async () => {
+    const { id, agent } = await signedIn();
+    await lock(agent);
+    expect((await (await admin()).delete(`/api/admin/users/${id}/sign-in-lock`)).status).toBe(200);
+    expect((await replace(agent, TEST_PASSWORD)).status).toBe(200);
+  });
+
+  it('but not the wrong codes: a changed password gives no more guesses at turning two-factor off', async () => {
+    const { id, agent } = await signedIn();
+    await prisma.user.update({ where: { id }, data: { mfaEnabled: true, mfaSecret: newTotpSecret() } });
+    const guess = (password: string) => agent.set('X-Forwarded-For', freshAddress()).post('/api/auth/mfa/disable').send({ password, token: 'not-it' });
+    for (let i = 0; i < 5; i += 1) expect((await guess(TEST_PASSWORD)).status).toBe(401);
+    expect((await replace(agent, TEST_PASSWORD)).status).toBe(200);
+    expect((await guess(NEXT)).status).toBe(429);
+  });
 });

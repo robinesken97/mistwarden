@@ -104,6 +104,8 @@ interface EventRow {
   payload: () => unknown;
   /** The event is never answered: a refusal is an `error` or nothing, and going through shows in what is stored or heard. */
   unanswered?: true;
+  /** Who is told nothing when refused; the others are told with an `error`. */
+  silentTo?: readonly Caller[];
   /** The payload names nothing of this campaign, so the DM of another does it at their own table. */
   atOwnTable?: true;
   /** What a refused sender alone is sent, to put their page back as it was. */
@@ -116,7 +118,7 @@ const ROWS: EventRow[] = [
   // Said and rolled
   { event: 'chat.message', may: MEMBERS, atOwnTable: true, payload: () => ({ content: 'Good evening' }) },
   { event: 'dice.roll', may: PLAYING, atOwnTable: true, payload: () => ({ expression: '1d20' }) },
-  { event: 'map.ping', may: MEMBERS, unanswered: true, payload: () => ({ mapId, x: 100, y: 100 }) },
+  { event: 'map.ping', may: MEMBERS, unanswered: true, silentTo: ['stranger'], payload: () => ({ mapId, x: 100, y: 100 }) },
 
   // The sheet
   { event: 'character.hp.update', may: OWN, unanswered: true, payload: () => ({ characterId: heroId, delta: -1 }) },
@@ -167,25 +169,25 @@ const ROWS: EventRow[] = [
 
   // The map
   { event: 'token.move.start', may: OWN, unanswered: true, payload: () => ({ tokenId: 'hero', mapId }) },
-  { event: 'token.move', may: OWN, unanswered: true, payload: () => ({ tokenId: 'hero', mapId, x: 6, y: 5 }) },
+  { event: 'token.move', may: OWN, unanswered: true, silentTo: ['nobody', 'stranger', 'spectator', 'otherPlayer'], payload: () => ({ tokenId: 'hero', mapId, x: 6, y: 5 }) },
   { event: 'token.move.end', may: OWN, unanswered: true, putBack: 'token.moved', payload: () => ({ tokenId: 'hero', mapId, x: 6, y: 5 }) },
   { event: 'drawing:add', may: PLAYING, payload: () => ({ mapId, drawing: { kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } }) },
   { event: 'drawing:remove', may: OWN, payload: async () => ({ mapId, drawingId: await putDrawing(ids.player) }) },
   // Only what the sender drew themselves, whoever sends it.
   { event: 'drawing:clear_mine', may: PLAYING, payload: () => ({ mapId }) },
-  { event: 'drawing:preview', may: PLAYING, unanswered: true, payload: () => ({ mapId, preview: { previewId: 'stroke-1', kind: 'pen', color: '#1a1a1a', width: 2, points: [[1, 1]] } }) },
-  { event: 'wall:update', what: 'a door opened', may: PLAYING, unanswered: true, payload: () => ({ mapId, segment: { ...door, type: 'door-open' } }) },
-  { event: 'door.try', may: ['player'], takenIn: 'doorLocks.integration.test.ts', unanswered: true, payload: async () => {
+  { event: 'drawing:preview', may: PLAYING, unanswered: true, silentTo: ['nobody', 'stranger', 'spectator'], payload: () => ({ mapId, preview: { previewId: 'stroke-1', kind: 'pen', color: '#1a1a1a', width: 2, points: [[1, 1]] } }) },
+  { event: 'wall:update', what: 'a door opened', may: PLAYING, unanswered: true, silentTo: ['nobody'], payload: () => ({ mapId, segment: { ...door, type: 'door-open' } }) },
+  { event: 'door.try', may: ['player'], takenIn: 'doorLocks.integration.test.ts', unanswered: true, silentTo: ['nobody'], payload: async () => {
     await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ ...door, type: 'door-locked', lockDc: 15 }]) } });
     return { doorId, how: 'force' };
   } },
-  { event: 'exploration:reveal', what: 'in the player\'s memory', may: OWN, takenIn: 'exploration.integration.test.ts', unanswered: true, payload: () => ({ mapId, ...sees(FRAME, [0, 1, 2]), userId: ids.player }) },
+  { event: 'exploration:reveal', what: 'in the player\'s memory', may: OWN, takenIn: 'exploration.integration.test.ts', unanswered: true, silentTo: ['nobody', 'stranger', 'spectator', 'otherPlayer'], payload: () => ({ mapId, ...sees(FRAME, [0, 1, 2]), userId: ids.player }) },
 
   // The music
-  { event: 'atmosphere.queue', what: 'opened to the players', may: ['dm'], unanswered: true, atOwnTable: true, payload: () => ({ action: 'players', value: true }) },
+  { event: 'atmosphere.queue', what: 'opened to the players', may: ['dm'], unanswered: true, silentTo: ['nobody'], atOwnTable: true, payload: () => ({ action: 'players', value: true }) },
   // Counted for the table the sender has joined; the server goes on only from the track it plays itself.
-  { event: 'atmosphere.listening', may: MEMBERS, takenIn: 'nowPlaying.integration.test.ts', unanswered: true, atOwnTable: true, payload: () => ({ unlocked: true }) },
-  { event: 'atmosphere.track.ended', may: MEMBERS, takenIn: 'nowPlaying.integration.test.ts', unanswered: true, atOwnTable: true, payload: () => ({ version: 1, assetId: randomUUID() }) },
+  { event: 'atmosphere.listening', may: MEMBERS, takenIn: 'nowPlaying.integration.test.ts', unanswered: true, silentTo: ['nobody'], atOwnTable: true, payload: () => ({ unlocked: true }) },
+  { event: 'atmosphere.track.ended', may: MEMBERS, takenIn: 'nowPlaying.integration.test.ts', unanswered: true, silentTo: ['nobody'], atOwnTable: true, payload: () => ({ version: 1, assetId: randomUUID() }) },
 ];
 
 /** Requests for the table as it stands: what each sends, and the event a member is answered with (null where there may be nothing to say). */
@@ -229,14 +231,44 @@ async function stored(): Promise<string> {
 function listen(): { heard: string[]; stop: () => void } {
   const heard: string[] = [];
   const stops = MEMBERS.map((who) => {
-    const note = (event: string) => { if (event !== 'error' && event !== 'pong') heard.push(`${who}: ${event}`); };
+    const note = (event: string, sent?: { y?: number }) => {
+      if (event === 'error' || event === 'pong' || (event === 'map.pinged' && sent?.y === MARKER_Y)) return;
+      heard.push(`${who}: ${event}`);
+    };
     sockets[who].onAny(note);
     return () => sockets[who].offAny(note);
   });
   return { heard, stop: () => stops.forEach((s) => s()) };
 }
-/** Long enough for what the last change sent to have arrived. */
-const quiet = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+/**
+ * Waits until what was under way has been sent: the DM pings the map, which stores nothing, and the ping has reached
+ * every member. It is read from the database and sent to each like any other event, so it arrives after them.
+ */
+let pings = 0;
+async function marker(): Promise<void> {
+  const x = 1 + (pings++ % 900);
+  const heard = MEMBERS.map((who) => new Promise<void>((resolve) => {
+    const note = (ping: { x: number; y: number }) => {
+      if (ping.y !== MARKER_Y || ping.x !== x) return;
+      sockets[who].off('map.pinged', note);
+      resolve();
+    };
+    sockets[who].on('map.pinged', note);
+  }));
+  sockets.dm.emit('map.ping', { mapId, x, y: MARKER_Y });
+  await Promise.all(heard);
+}
+const MARKER_Y = 777;
+/** The `error` a refusal without an acknowledgement is told with. */
+const refusal = (caller: Caller) => new Promise<void>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error(`${caller} was told nothing`)), 5000);
+  sockets[caller].once('error', () => { clearTimeout(timer); resolve(); });
+});
+/** A handler that drops an event in silence has read at most what this asks for, twice over. */
+const dropped = async (caller: Caller) => {
+  await new Promise((resolve) => { sockets[caller].once('pong', resolve); sockets[caller].emit('ping'); });
+  for (let i = 0; i < 2; i++) await marker();
+};
 type Answer = { ok: boolean; error?: string };
 const ask = (caller: Caller, event: string, payload: unknown) => sockets[caller].timeout(10000).emitWithAck(event, payload) as Promise<Answer>;
 
@@ -332,15 +364,19 @@ it('names files that send the event', () => {
 describe.each(ROWS.map((r) => [r.what ? `${r.event} (${r.what})` : r.event, r] as const))('%s', (_name, row) => {
   it('refuses everyone it is not for, changes nothing and tells nobody', async () => {
     const payload = await row.payload();
-    await quiet();
+    await marker();
     const { heard, stop } = listen();
     const before = await stored();
     const others = CALLERS.filter((c) => !row.may.includes(c));
     for (const caller of others) {
-      if (row.unanswered) sockets[caller].emit(row.event, payload);
-      else expect([caller, (await ask(caller, row.event, payload)).ok]).toEqual([caller, caller === 'stranger' && row.atOwnTable === true]);
+      if (row.unanswered) {
+        const silent = row.silentTo?.includes(caller) || (caller === 'stranger' && row.atOwnTable);
+        const done = silent ? null : refusal(caller);
+        sockets[caller].emit(row.event, payload);
+        await (done ?? dropped(caller));
+      } else expect([caller, (await ask(caller, row.event, payload)).ok]).toEqual([caller, caller === 'stranger' && row.atOwnTable === true]);
     }
-    await quiet(row.unanswered ? 300 : 150);
+    await marker();
     stop();
     expect(heard.filter((h) => !others.some((c) => row.putBack && h === `${c}: ${row.putBack}`))).toEqual([]);
     expect(await stored()).toBe(before);
@@ -353,13 +389,13 @@ describe.each(ROWS.map((r) => [r.what ? `${r.event} (${r.what})` : r.event, r] a
       expect(await ask(caller, row.event, payload)).toMatchObject({ ok: true });
       return;
     }
-    await quiet();
+    await marker();
     const { heard, stop } = listen();
     const before = await stored();
     sockets[caller].emit(row.event, payload);
     let through = false;
     for (let i = 0; i < 40 && !through; i++) {
-      await quiet(50);
+      await new Promise((r) => setTimeout(r, 50));
       through = heard.length > 0 || (await stored()) !== before;
     }
     stop();
@@ -381,7 +417,9 @@ describe.each(Object.entries(REQUESTS))('%s', (event, { payload, answer }) => {
       const note = (name: string, sent: unknown) => told.push(`${name} ${JSON.stringify(sent)}`);
       sockets[caller].onAny(note);
       sockets[caller].emit(event, payload());
-      await quiet();
+      await dropped(caller);
+      // The stranger's own table answers them; a roll there, answered once stored, comes after it.
+      if (caller === 'stranger') expect(await ask(caller, 'dice.roll', { expression: '1d4' })).toMatchObject({ ok: true });
       sockets[caller].offAny(note);
       const ofTheTable = [campaignId, mapId, heroId, allyId, doorId, '"hero"', '"foe"', ids.player, ids.dm];
       expect(told.filter((line) => ofTheTable.some((id) => line.includes(id)))).toEqual([]);
