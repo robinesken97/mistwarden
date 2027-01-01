@@ -133,7 +133,7 @@ async function spray(io: Server, actor: ItemActor, character: Character, data: I
   const claim = await claimSlot(actor, character, able.entry?.tokenId, 'action', data.spend);
   if (!claim.ok) return refuse(claim.error);
   let rounds: { before: UseRow[]; after: UseRow[] } | null = null;
-  const paid = await changeInventory<GearAnswer>(actor, character, (fresh) => {
+  const took = await changeInventory<GearAnswer>(actor, character, (fresh) => {
     const before = fresh.inventory as UseRow[];
     const held = before[data.itemIndex];
     if (held?.name !== row.name) return refuse('The inventory changed: open the sheet again');
@@ -148,15 +148,15 @@ async function spray(io: Server, actor: ItemActor, character: Character, data: I
   const giveBack = async () => {
     claim.undo?.();
     const taken = rounds;
-    if (!paid.ok || !taken) return;
+    if (!took.ok || !taken) return;
     await changeInventory(actor, character, (fresh) => {
       const back = giveRounds(fresh.inventory as UseRow[], taken.before, taken.after);
       return { ok: true, inventory: size === null ? back : countShots(back, data.itemIndex, -SPRAY_SHOTS) };
     });
   };
-  if (!paid.ok) {
+  if (!took.ok) {
     claim.undo?.();
-    return paid;
+    return took;
   }
 
   const centre = tokenCentre(target, frame);
@@ -178,5 +178,5 @@ async function spray(io: Server, actor: ItemActor, character: Character, data: I
   }
   if (claim.undo) await resendInitiativeState(io, actor.campaignId);
   const said = [...new Set([...able.warnings, ...claim.warnings, ...('warning' in asked && asked.warning ? [asked.warning] : [])])];
-  return said.length > 0 ? { ...paid, warning: said.join('. ') } : paid;
+  return said.length > 0 ? { ...took, warning: said.join('. ') } : took;
 }
