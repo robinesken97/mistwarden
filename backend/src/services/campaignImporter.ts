@@ -36,6 +36,7 @@ import { shortenFileName, MAX_ORIGINAL_NAME_LENGTH } from '../validators/assets'
 import { ASSET_LIMITS } from '../validators/assetLimits';
 import { MAX_PINNED_SCENES } from '../validators/maps';
 import { MAX_TABLES } from '../validators/randomTables';
+import { MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
 import { importedEventPrompts } from './eventPrompts';
 import { toJson } from '../utils/prisma-json';
 import type { AssetFraming } from '../validators/assetFraming';
@@ -66,6 +67,7 @@ import {
   prepareCharacterOption,
   prepareItem,
   prepareTables,
+  prepareNote,
   importedGameSystem,
   label,
   type SkippedItem,
@@ -921,7 +923,7 @@ export async function importCampaign(
             },
           });
           await tx.campaignMembership.create({
-            data: { id: randomUUID(), userId: importingUserId, campaignId: newCampaignId, role: 'GM', color: PLAYER_COLORS[0] },
+            data: { id: randomUUID(), userId: importingUserId, campaignId: newCampaignId, role: 'GM', color: PLAYER_COLORS[0], noteFolderOrder: campaignSettings.noteFolderOrder ?? [] },
           });
           if (assets.length > 0) {
             await tx.asset.createMany({
@@ -1070,6 +1072,19 @@ export async function importCampaign(
           // The DM's event prompts, each naming the import's own copy of its table.
           if (campaignSettings.eventPrompts?.length) {
             await tx.campaign.update({ where: { id: newCampaignId }, data: { eventPrompts: toJson(importedEventPrompts(campaignSettings.eventPrompts, newTableIds, (text) => report.warn(text))) }, select: { id: true } });
+          }
+
+          // The exporter's own notes, now the importer's, the pictures in them pointed at this import's copies (Mistwarden, 2027-01-01).
+          const noteEntries = directory.files.filter((f) => /^notes\/notes-\d+\.json$/.test(f.path)).sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }));
+          let notesLeft = MAX_NOTES_PER_CAMPAIGN;
+          for (const entry of noteEntries) {
+            const raws = await readListEntry(archivePath, entry, total, null, 'Notes', report, { max: notesLeft, one: 'note', many: 'notes' });
+            if (!Array.isArray(raws)) continue;
+            notesLeft -= Math.min(raws.length, notesLeft);
+            await inBatches(raws, (raw) => {
+              const note = prepareNote(raw, (id) => assetRefMap.get(id), new Date(importedAt), report);
+              return note ? { ...note, userId: importingUserId, campaignId: newCampaignId } : null;
+            }, (data: Prisma.PersonalNoteCreateManyInput[]) => tx.personalNote.createMany({ data }));
           }
 
           // The campaign's own classes and subclasses, each keeping its source (Mistwarden, 2026-12-06).

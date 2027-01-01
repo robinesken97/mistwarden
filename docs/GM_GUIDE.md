@@ -1090,7 +1090,7 @@ If you DM multiple campaigns, you can copy a saved token from one campaign to an
 
 ## Campaign Export & Import
 
-Export your campaign as a portable `.mistwarden` archive and import it on another Mistwarden instance. It is not a full backup: characters, notes, handouts and sessions are not in it (see **What's NOT included** below). For a full backup, whoever runs the server uses **Backups** in the Admin Panel.
+Export your campaign as a portable `.mistwarden` archive and import it on another Mistwarden instance. It is not a full backup: characters, the players' notes, handouts and sessions are not in it (see **What's NOT included** below). For a full backup, whoever runs the server uses **Backups** in the Admin Panel.
 
 ### Exporting a Campaign
 
@@ -1109,6 +1109,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - All tokens placed on maps
 - Custom creatures and their stat blocks
 - Saved tokens, and the campaign's own spells, items, classes, species, backgrounds, feats and random tables
+- Your own notes, lore and session notes, with their folders, and which lore the players read. The pictures in their text go with them. **Whoever gets the archive can read them all**, so delete what nobody should read from a copy you give away
 - All associated asset files (map images, token images) that you can open yourself. Those in the campaign's own library and in your own **Personal** library go with their name, description and tags, so the Asset Library shows them in the imported campaign as it does here, and its search and tag chips find them as they did. A picture from another member's own library that the campaign uses, such as a player's token art, goes as its file alone, named after it in the imported campaign: what its owner called it stays theirs. A picture's or sound file's name over 255 characters, which versions of CozyVTT before 1.5.2 kept from an upload, goes shortened to 255 with its extension kept, as an upload shortens it today. A picture that has been deleted, or that someone uploaded to their own library and who has since left the campaign, is left out: the map or token that used it arrives without a picture, with everything else intact. Such a map shows "This map has no picture" until you choose one in **Edit scene**; a token without one is drawn as a plain marker until you choose one in the token editor
 - Campaign settings: name, description, game system, time of day, spirit layer, the **Chat and players** settings and everything on the **Rules** tab, **Automation** and the ability score methods included. An archive made before automation, ability score methods, the message cooldown and the AI permissions were carried imports with those at their defaults
 - With **Include audio** on, the sound files the atmosphere uses, so the ambient track plays again in the imported campaign. Without it, the imported campaign's ambient sound has no track, its playlists come without the tracks that were left out, the import window says which, and you can choose new ones in the Music panel
@@ -1116,7 +1117,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 **What's NOT included:**
 - Character sheets (player privacy)
 - Handouts: documents, gallery pictures and who sees them
-- Everyone's notes, your lore included, and saved rolls. **Download my notes** and **Download campaign notes** in the **+** menu of the **Notes** tab save yours as text files
+- Everyone else's notes, and everyone's saved rolls. **Download my notes** and **Download campaign notes** in the **+** menu of the **Notes** tab save yours as text files
 - Session records and recaps
 - Chat history and the dice log
 - Effects in force, running clocks and the initiative order

@@ -15,6 +15,7 @@
  */
 
 import type { Writable } from 'stream';
+import type { AssetType } from '@prisma/client';
 import path from 'path';
 import fs from 'fs';
 import { prisma } from '../config/database';
@@ -27,6 +28,7 @@ import { cardFramingOf, type AssetFraming } from '../validators/assetFraming';
 import { extractAssetId } from '../utils/asset-urls';
 import { vibePeriodAudioAssetId } from '../utils/vibeAudio';
 import { canReadAsset } from './permissions';
+import { assetIdsNamedIn } from './sharedDocumentPictures';
 import { IMPORT_LIMITS } from '../validators/campaignImport';
 import { MAX_EXTENSION_LENGTH, MAX_ORIGINAL_NAME_LENGTH, shortenFileName } from '../validators/assets';
 import { DRAWING_ORDER, campaignGmId, drawingForArchive } from './mapDrawings';
@@ -65,6 +67,7 @@ function dataFileLabel(name: string): string {
   if (name.startsWith('items/')) return 'items';
   if (name.startsWith('classes/')) return 'classes';
   if (name.startsWith('character-options/')) return 'character options';
+  if (name.startsWith('notes/')) return 'notes';
   if (name.startsWith('assets/')) return 'picture and sound list';
   return 'settings';
 }
@@ -75,6 +78,9 @@ export class ExportTooLargeError extends Error {
     this.name = 'ExportTooLargeError';
   }
 }
+
+/** What one file of notes holds at most before the next is begun: well inside what an import reads, as one full-length note is. */
+const NOTES_FILE_CHARS = 2_000_000;
 
 /**
  * Bytes a ZIP spends on each entry besides its content: two headers and a
@@ -107,7 +113,7 @@ interface ArchivedAsset {
   filePath: string;
   mimeType: string;
   originalName: string;
-  type: string;
+  type: AssetType;
   fileSize: number;
   details: AssetDetails | null;
 }
@@ -194,14 +200,14 @@ export async function prepareCampaignExport(
 
   /**
    * Register an asset for inclusion. Returns the UUID reference key. With
-   * `onlyType`, an asset of any other type is left out.
+   * `onlyTypes`, an asset of any other type is left out.
    */
-  async function registerAsset(url: string | null | undefined, onlyType?: 'AUDIO'): Promise<string | null> {
+  async function registerAsset(url: string | null | undefined, ...onlyTypes: AssetType[]): Promise<string | null> {
     const id = extractAssetId(url);
     if (!id) return null;
     if (!assetMap.has(id)) {
       const resolved = await resolveAssetFile(id, viewer, campaignId);
-      if (resolved && (!onlyType || resolved.type === onlyType)) {
+      if (resolved && (onlyTypes.length === 0 || onlyTypes.includes(resolved.type))) {
         // Skip audio files unless explicitly included
         if (resolved.type === 'AUDIO' && !includeAudio) return null;
         assetIds.add(id);
@@ -426,6 +432,28 @@ export async function prepareCampaignExport(
     base: item.baseItem,
   }));
 
+  // 5d. The exporter's own notes (Mistwarden, 2027-01-01), with the pictures and sounds their text shows. Nobody else's: a
+  // note is its author's alone, and lore another member shared is theirs.
+  // shortcut: every text in memory at once; write them a file at a time if a campaign's notes ever come near their limit.
+  const author = { campaignId, userId: viewer.userId };
+  const notes = await prisma.personalNote.findMany({
+    where: author,
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { title: true, content: true, kind: true, shared: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },
+  });
+  const noteFolderOrder = notes.length === 0 ? undefined : (await prisma.campaignMembership.findUnique({
+    where: { userId_campaignId: { userId: viewer.userId, campaignId } }, select: { noteFolderOrder: true },
+  }))?.noteFolderOrder;
+  const noteFiles: string[][] = [];
+  let inFile = Infinity;
+  for (const note of notes) {
+    for (const id of assetIdsNamedIn(note.content)) await registerAsset(id, 'MAP', 'TOKEN', 'AUDIO');
+    const text = JSON.stringify(note);
+    if (inFile + text.length > NOTES_FILE_CHARS) { noteFiles.push([]); inFile = 0; }
+    noteFiles[noteFiles.length - 1].push(text);
+    inFile += text.length;
+  }
+
   // 6. Build asset manifest
   const assetManifest: Record<string, Omit<ArchivedAsset, 'filePath' | 'details'> & Partial<AssetDetails>> = {};
   for (const [id, info] of assetMap.entries()) {
@@ -499,6 +527,7 @@ export async function prepareCampaignExport(
     aiDraftsPerDay: campaign.aiDraftsPerDay,
     sceneFolderOrder: campaign.sceneFolderOrder,
     galleryFolderOrder: campaign.galleryFolderOrder,
+    noteFolderOrder,
     // A table is named by its id in tables/tables.json.
     eventPrompts: campaign.eventPrompts,
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.
@@ -544,6 +573,7 @@ export async function prepareCampaignExport(
   if (tablesData.length > 0) {
     dataFiles.push({ name: 'tables/tables.json', content: JSON.stringify(tablesData) });
   }
+  noteFiles.forEach((texts, i) => dataFiles.push({ name: `notes/notes-${i}.json`, content: `[${texts.join(',')}]` }));
   if (classesData.length > 0) {
     dataFiles.push({ name: 'classes/classes.json', content: JSON.stringify(classesData, null, 2) });
   }

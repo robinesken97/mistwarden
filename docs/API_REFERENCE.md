@@ -1062,7 +1062,7 @@ Copy a token template to another campaign. Requires GM role in both the source a
 
 ### `GET /api/campaigns/:campaignId/export`
 
-Export a campaign as a `.mistwarden` ZIP archive. Requires GM role. Each user may export 20 campaigns an hour, and run one archive operation (export, import or preview) at a time; a request past either answers `429` with a `message` saying so.
+Export a campaign as a `.mistwarden` ZIP archive. Requires GM role. It carries the caller's own notes (`notes/notes-<n>.json`) with folder, place, `shared` and the order of the folders, and the pictures and sounds their text names; nobody else's notes. An import makes them the importer's and points those addresses at its copies. Each user may export 20 campaigns an hour, and run one archive operation (export, import or preview) at a time; a request past either answers `429` with a `message` saying so.
 
 **Query params:**
 - `includeAudio` — `true` to include audio assets (default: `false`): the campaign's ambient track and playlist tracks (and any track an older atmosphere period still names, kept but never played). An import plays the imported copies.

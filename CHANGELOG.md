@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- A campaign export carries the DM's own notes with their folders, which lore the players read and the pictures in the text, and an import brings them back. Whoever gets the archive can read them. Nobody else's notes are in it.
 - More for features and items of a DM's own books: one can change the creatures its holder summons (hit points, attacks, saves, magical attacks), heal its holder by the damage a hit deals, or be for some classes, a level or attunement alone. A companion's saving throws grow with its owner too. **Ask for a check** has **Needs sight**, which a blinded creature fails.
 - More effect blocks for features of your own books, listed in ARCHITECTURE under **Effect blocks**: what a state suspends or switches on, thrown weapons, damage types, reach, spells, tools, difficult terrain, creature type and size. Mindless Rage suspends a charm or fright the barbarian already has, Enlarge/Reduce changes the token, and adamantine armor turns a critical hit rolled on the map into a normal one.
 - Players with **Roll real dice** on can attack a target: after the creature is chosen the sheet asks for the d20 (both with advantage or disadvantage), and after a hit for the damage dice. The app adds the bonuses and does the rest, from critical hits and resistance to reactions and hit points. Spells with an attack roll and the attack of a reaction work the same way, and the log marks these rolls as typed.

@@ -839,7 +839,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Export"
                 icon={Download}
-                note={<>A .mistwarden archive with scenes, tokens, your own creatures, spells, items, options and tables, their files and the campaign’s settings. It is no full backup. Left out are characters, everyone’s notes, handouts, sessions, chat and dice log, running effects and clocks, the initiative order, secrets of items, saved rolls, favorite creatures, members and invitations, the choice of books, and files nothing in the archive uses. Download notes in the Notes panel. Audio adds the tracks your atmosphere plays.</>}
+                note={<>A .mistwarden archive with scenes, tokens, your own creatures, spells, items, options and tables, their files, your own notes and lore, and the campaign’s settings. It is no full backup. Left out are characters, everyone else’s notes, handouts, sessions, chat and dice log, running effects and clocks, the initiative order, secrets of items, saved rolls, favorite creatures, members and invitations, the choice of books, and files nothing in the archive uses. Download notes in the Notes panel. Audio adds the tracks your atmosphere plays.</>}
               >
                 <SettingsRow label="Include audio" hint="The atmosphere music, a larger file.">
                   <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />

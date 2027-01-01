@@ -25,6 +25,7 @@ import { TOKEN_ICONS } from '../utils/tokenIcons';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { MAX_MOODS, MoodSchema } from './moods';
 import { TableSchema } from './randomTables';
+import { CreatePersonalNoteSchema, MAX_NOTE_CONTENT_LENGTH, NoteKindSchema } from './personalNotes';
 import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { GalleryFolderOrderSchema } from './gallery';
@@ -200,6 +201,8 @@ export const CampaignSettingsSchema = z.object({
   aiDraftsPerDay: UpdateCampaignSchema.shape.aiDraftsPerDay.catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
+  // The order of the exporter's own note folders, whose notes are in notes/.
+  noteFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before the event prompts, or no list: none. Each entry is read by itself (services/eventPrompts.ts importedEventPrompts).
   eventPrompts: z.array(z.unknown()).max(100).optional().catch(undefined),
   // Absent before the gallery's folder order (Mistwarden, 2026-12-14), or not a list of folder names: none.
@@ -223,6 +226,18 @@ export const CampaignSettingsSchema = z.object({
 
 /** One mood of an archive; playlistId names a playlist of the same archive. */
 export const ImportMoodSchema = MoodSchema.extend({ playlistId: z.string().max(100).nullable().optional().catch(undefined) });
+
+/** One of the exporter's own notes, of notes/notes-<n>.json. A folder, a place or a time that cannot be read costs only itself. */
+export const ImportNoteSchema = z.object({
+  title: CreatePersonalNoteSchema.shape.title,
+  content: z.string().max(MAX_NOTE_CONTENT_LENGTH),
+  kind: NoteKindSchema.catch('note'),
+  shared: z.boolean().catch(false),
+  folder: FolderPathSchema.catch(null),
+  sortIndex: FolderPositionSchema.nullable().catch(null),
+  createdAt: z.iso.datetime().optional().catch(undefined),
+  updatedAt: z.iso.datetime().optional().catch(undefined),
+}).strip();
 
 /** One random table of tables/tables.json; its id is what other tables' rows name it by. */
 export const ImportTableSchema = TableSchema.extend({ id: z.string().max(100).optional().catch(undefined) });

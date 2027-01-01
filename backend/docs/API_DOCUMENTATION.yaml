@@ -18084,7 +18084,9 @@ paths:
       tags: [Campaign Export/Import]
       summary: Export campaign
       description: |
-        Export a campaign as a .mistwarden ZIP archive (GM only). The archive is
+        Export a campaign as a .mistwarden ZIP archive (GM only). It carries
+        the caller's own notes with the pictures their text shows, and nobody
+        else's. The archive is
         sent as it is made, with no `Content-Length`; asset files are stored
         in it uncompressed. Before anything is sent, the asset files' recorded
         sizes, the JSON files and the ZIP's own overhead are added up, and an
