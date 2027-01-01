@@ -888,7 +888,9 @@ async function checkAsker(member: CombatMember, request: CombatRequest, offered 
   const [mine, without] = gm ? [null, null] : (await Promise.all([seenBy(member.campaignId, me), seenBy(member.campaignId, me, NO_COVER)])).map((all) => all.get(member.userId) ?? null);
   // An id the asker is not sent reads as no token at all, so the answer cannot tell them something is there.
   // What a card named to them stays named, though the painted fog has it since: its own attack, and the one that left.
-  const named = (id: string) => gm || mine?.sent.has(id) === true || ((offered || id === chance?.moverId) && without?.sent.has(id) === true);
+  // So does one that left into the dark or behind a wall with that step: the card was given where the reactor saw it. One the DM hid since does not.
+  const stepped = !!chance?.from && table.tokens.some((t) => t.id === chance.moverId && t.visible !== false && (t.layer ?? 'token') !== 'spirit');
+  const named = (id: string) => gm || mine?.sent.has(id) === true || (offered && without?.sent.has(id) === true) || (id === chance?.moverId && (stepped || without?.sent.has(id) === true));
   const find = (id: string) => table.tokens.find((t) => t.id === id && named(id));
   const actorId = request.actorTokenId;
   if (actorId === null && !gm) return refuse('Only the DM rolls a save with no creature behind it');
@@ -903,7 +905,7 @@ async function checkAsker(member: CombatMember, request: CombatRequest, offered 
   const ids = request.kind === 'attack' ? [request.targetTokenId] : request.targetTokenIds;
   const found = ids.map(find);
   if (found.some((t) => !t)) return refuse(NOT_FOUND);
-  const left = chance && ids.includes(chance.moverId) && without?.tokenIds.has(chance.moverId) ? [chance.moverId] : [];
+  const left = chance && ids.includes(chance.moverId) && (stepped || without?.tokenIds.has(chance.moverId)) ? [chance.moverId] : [];
   const seen = mine && { ...mine, tokenIds: new Set([...mine.tokenIds, ...left]), sent: new Set([...mine.sent, ...left]) };
   return { ok: true, member, table, actor, named: found as Token[], seen };
 }
