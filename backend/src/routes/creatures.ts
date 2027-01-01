@@ -151,6 +151,8 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
 
     const take = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
     const skip = Math.max(0, parseInt(offset, 10) || 0);
+    // What the filter menus offer is the same for every search and page, and the types are read from every stat block: `menus=0` leaves both out.
+    const menus = req.query.menus !== '0';
 
     // Independent scopes, so they are ANDed rather than sharing one OR:
     //  - visibility: global creatures (campaignId null) plus this campaign's own
@@ -176,7 +178,7 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     const typeLine = Prisma.sql`coalesce("statBlock"->>'creatureType', "creatureType")`;
     const unlisted = library.hidden.NOT.source.in;
     const inScope = Prisma.sql`("campaignId" IS NULL OR "campaignId" = ${campaignId})${gameSystem ? Prisma.sql` AND ("gameSystem" = ${gameSystem}::"GameSystem" OR "gameSystem" IS NULL)` : Prisma.empty}${unlisted.length ? Prisma.sql` AND NOT ("campaignId" IS NULL AND "source" IN (${Prisma.join(unlisted)}))` : Prisma.empty}`;
-    const rawTypes = (await prisma.$queryRaw<Array<{ line: string | null }>>`SELECT DISTINCT ${typeLine} AS line FROM "CreatureTemplate" WHERE ${inScope}`)
+    const rawTypes = !menus && !type ? [] : (await prisma.$queryRaw<Array<{ line: string | null }>>`SELECT DISTINCT ${typeLine} AS line FROM "CreatureTemplate" WHERE ${inScope}`)
       .flatMap((r) => (r.line ? [r.line] : []));
     const creatureKinds = [...new Set(rawTypes.map(creatureKind).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 
@@ -224,19 +226,18 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
       }),
       prisma.creatureTemplate.count({ where }),
       // Every import's source this campaign may list, whatever the page, search or filter: the filter's entries.
-      prisma.creatureTemplate.findMany({
+      // Grouped in the database: `distinct` would read every row here first.
+      menus ? prisma.creatureTemplate.groupBy({
+        by: ['source'],
         where: { AND: [...scopes, { campaignId: null, source: { startsWith: IMPORT_SOURCE_PREFIX } }] },
-        distinct: ['source'],
-        select: { source: true },
         orderBy: { source: 'asc' },
-      }),
+      }) : [],
     ]);
 
     return res.json({
       creatures: page,
       total,
-      importedSources: imported.map((c) => c.source),
-      creatureKinds,
+      ...(menus && { importedSources: imported.map((c) => c.source), creatureKinds }),
       limit: take,
       offset: skip,
     });

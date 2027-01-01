@@ -14368,6 +14368,14 @@ paths:
             Filter by game system. A creature with no system recorded is
             system-agnostic and is always included, regardless of this filter.
             A value outside the enum answers 400.
+        - name: menus
+          in: query
+          schema:
+            type: string
+            enum: ['0']
+          description: >-
+            `0` leaves out `importedSources` and `creatureKinds`, which are the
+            same for every search, filter and page: the client reads them once.
         - name: limit
           in: query
           description: Clamped into 1-100; 0 or a non-number gives the default.

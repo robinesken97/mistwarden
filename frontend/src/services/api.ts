@@ -1734,7 +1734,7 @@ class ApiClient {
 
   async listCreatures(
     campaignId: string,
-    params?: { search?: string; source?: string; cr?: string; type?: string; sort?: 'cr' | '-cr'; gameSystem?: string; limit?: number; offset?: number }
+    params?: { search?: string; source?: string; cr?: string; type?: string; sort?: 'cr' | '-cr'; gameSystem?: string; limit?: number; offset?: number; /** Leaves the filter menus' entries out. */ menus?: '0' }
   ): Promise<{ creatures: CreatureTemplate[]; total: number; limit: number; offset: number; importedSources?: string[]; creatureKinds?: string[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/creatures`, { params });
     return { ...response.data, creatures: response.data.creatures.map(withKnownCreatureChoices) };

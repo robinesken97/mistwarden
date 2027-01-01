@@ -45,6 +45,7 @@ import type { BackgroundRow, CharacterOptions, FeatRow, SpeciesRow } from '@/typ
 import { nameKey, onePerName, rowVersions, sameName, type OnePerName } from '@/utils/onePerName';
 import { subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
 import { BooksOf } from '@/hooks/useBookTitle';
+import { useRowsNear } from '@/hooks/useRowsNear';
 import { traitUnder } from '@/utils/characterBuilder';
 import type { ClassListRow } from '@/types/classes';
 import VersionSelect from '@/components/character/builder/VersionSelect';
@@ -252,6 +253,8 @@ function OptionsLibraryContent() {
       && (typeFilter === '' || (typeFilter === 'half') === !!e.halfFeat));
   }, [entries, search, picks, typeFilter]);
 
+  const near = useRowsNear(Math.min(shown.length, SHOWN_MAX), JSON.stringify([segment, search, picks, typeFilter]));
+
   const srd = segment === 'conditions' || entries.some((e) => e.srdTexts) || [...entries.map((e) => e.from), ...entries.flatMap((e) => (e.subraces ?? []).map((r) => r.row))].some((from) => optionSource(from).label === 'SRD');
   const kind = NOUNS[segment].kind;
   const noun = segment === 'species' ? words.many : NOUNS[segment].noun;
@@ -312,7 +315,7 @@ function OptionsLibraryContent() {
         {shown.length > 0 && (
           <div key={segment}>
             <RowGroup as="div" title={search.trim() ? 'Results' : `All ${noun}`} count={shown.length}>
-              {shown.slice(0, SHOWN_MAX).map((e) => (
+              {shown.slice(0, near.drawn).map((e) => (
                 <SheetRow
                   key={e.id}
                   title={e.name}
@@ -325,6 +328,7 @@ function OptionsLibraryContent() {
                 />
               ))}
             </RowGroup>
+            {near.drawn < Math.min(shown.length, SHOWN_MAX) && <div ref={near.end} />}
             {shown.length > SHOWN_MAX && <p className="pb-4 pt-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {shown.length}. Search to narrow the list.</p>}
           </div>
         )}

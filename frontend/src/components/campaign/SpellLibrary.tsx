@@ -52,6 +52,7 @@ import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from
 import type { MenuAction } from '@/components/ui/menu';
 import type { SpellInput, SpellSummary } from '@/types/spells';
 import { useAutofocusMark } from '@/hooks/useFocusTrap';
+import { useRowsNear } from '@/hooks/useRowsNear';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
 
@@ -154,6 +155,7 @@ function SpellLibraryContent() {
       && fromSources(s, sources)
       && (range === '' || spellRangeKind(s.range) === range)), sort, (s) => s.level);
   }, [spells, search, level, sources, range, sort]);
+  const near = useRowsNear(shown.length, JSON.stringify([search, level, sources, range, sort]));
   const mayListSrd = spells.some((s) => s.source === 'srd') || (status.data?.srdCount ?? 0) > 0;
 
   // The search row's "+" and import: the GM's own spells, or an administrator's for the server; the imports an administrator's.
@@ -269,7 +271,7 @@ function SpellLibraryContent() {
         {spellsQuery.isSuccess && spells.length > 0 && shown.length === 0 && <p className={NONE}>No spells match.</p>}
         {shown.length > 0 && (
           <RowGroup as="div" title={search.trim() ? 'Results' : 'All spells'} count={shown.length} end={<LibrarySortSelect sort={sort} onPick={pickSort} value="Level" />}>
-            {shown.map((s) => (
+            {shown.slice(0, near.drawn).map((s) => (
               <SpellEntry
                 key={s.id}
                 campaignId={campaignId}
@@ -282,6 +284,7 @@ function SpellLibraryContent() {
             ))}
           </RowGroup>
         )}
+        {near.drawn < shown.length && <div ref={near.end} />}
         </div>
       {mayListSrd && (
         // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown: under the list it credits.
