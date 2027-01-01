@@ -161,7 +161,7 @@ export async function damageToken(
   const attacker = await characterModifiers(campaignId, hit.attackerCharacterId);
   const hindered = hindersConcentration(attacker);
   const write = (saved: Awaited<ReturnType<typeof rollFortitude>> | null) => withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, ...FOG_SELECT } });
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...FOG_SELECT } });
     if (!map) return { error: 'Map not found' } as const;
     let tokens = readTokens(map.tokens);
     const was = { ...map, tokens: [...tokens] };
