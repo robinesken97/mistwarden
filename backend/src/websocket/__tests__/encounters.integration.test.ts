@@ -281,11 +281,23 @@ describe('the hint that hostile creatures are near', () => {
       creatures: [{ tokenId: 'second', name: 'second', hidden: true }, { tokenId: 'goblin', name: 'goblin', hidden: false }], nearestFt: 45, isNew: true,
     }] }]);
     await look();
-    // One more of the same camp is no new group.
-    await place(brann(), isra(), camp('second', 13), goblin(BEHIND), camp('third', 14));
-    await look();
     expect(near()).toHaveLength(1);
     quiet();
+  });
+
+  it('sends the open hint again as its group changes, and not once it is dismissed', async () => {
+    await look();
+    const groups = () => near().map((n) => [n.encounterId === near()[0].encounterId, n.groups.map((g) => [g.creatures.map((c) => c.tokenId), g.isNew])]);
+    await place(brann(), isra(), camp('second', 13), goblin(BEHIND), camp('third', 14));
+    await look();
+    expect(groups()).toEqual([[true, [[['second', 'goblin'], true]]], [true, [[['second', 'goblin', 'third'], true]]]]);
+    await place(brann(), isra(), camp('second', 13), camp('third', 14));
+    await look();
+    expect(groups()[2]).toEqual([true, [[['second', 'third'], false]]]);
+    await call(gm, 'encounter.dismiss', { encounterId: near()[0].encounterId });
+    await place(brann(), isra(), camp('second', 13), camp('third', 14), camp('fourth', 15));
+    await look();
+    expect(near()).toHaveLength(3);
   });
 
   it('tells of another group by itself, in the same open hint, and of one beyond 60 feet not at all', async () => {
@@ -517,6 +529,8 @@ describe('an attack out of hiding before the fight', () => {
     await place(brann(), goblin(), { ...goblin({ statBlock: { senses: 'passive Perception 21', abilities: { dex: 14 } } }), id: 'keen', name: 'keen', position: { x: 7, y: 5 } });
     await hide('brann', 20);
     await strike();
+    // Sharper now than the total: it was not as the attack came.
+    await place(brann(), goblin({ statBlock: { senses: 'passive Perception 25', abilities: { dex: 14 } } }), { ...goblin(), id: 'keen', name: 'keen', position: { x: 7, y: 5 } });
     await inOrder('brann', 'goblin', 'keen');
     expect(await suggested()).toEqual(['goblin']);
   });

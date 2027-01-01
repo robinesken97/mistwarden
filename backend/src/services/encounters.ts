@@ -19,7 +19,7 @@
  * character, while nobody of either side sees the other and nobody of the party has a Stealth total, so that the DM can ask for Stealth in time. Worked
  * out in the same look and open in the same place: one of the two at most. Creatures no more than GROUP_FT apart are one group (utils/tokenGroups.ts), which
  * is told once, and again only after all of it was farther than FAR_FT, or by what tells a pair again. Who is deleted, dead or that far leaves the
- * open hint. It closes as the sides see each other (`spotted`, and encounter.spotted follows), as one of the party hides (`sneaking`), with
+ * open hint, who joins a group of it is told with it. It closes as the sides see each other (`spotted`, and encounter.spotted follows), as one of the party hides (`sneaking`), with
  * the last of its creatures (`gone`), and as an encounter does.
  *
  * `encounter.attack`: an attack was made and no fight runs, for the DM to start one.
@@ -278,13 +278,13 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
     if (opened || inSight.size > 0 || sneaks) return;
     const news = groups.filter((g) => g.nearestFt <= NEAR_FT && !known.includes(g));
     const told = idsOf(hint?.groups ?? []);
-    const stay = known.filter(has(told)).map((g) => ({ ...g, isNew: false }));
+    // A group told of whom others have joined is news again.
+    const stay = known.filter(has(told)).map((g) => ({ ...g, isNew: g.creatures.some((c) => !told.has(c.tokenId)) }));
     const all = [...news, ...stay];
     if (all.length === 0) return hint ? closeOpen(io, campaignId, 'gone') : undefined;
     now.near = idsOf([...known, ...news]);
-    // Who came to a group told of is no news; who is gone from it is.
     const left = idsOf(stay);
-    if (news.length === 0 && [...told].every((id) => left.has(id))) return;
+    if (news.length === 0 && left.size === told.size && [...told].every((id) => left.has(id))) return;
     const near: EncounterNear = { encounterId: hint?.encounterId ?? randomUUID(), mapId, groups: all };
     now.open = near;
     return tellDms(io, campaignId, (gm) => gm.emit('encounter.near', near));

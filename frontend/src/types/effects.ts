@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 import type { LastingSpell, LastingKind } from '@/utils/rules/effects/lasting';
 import type { TypedRoll } from '@/types';
+import type { CheckOutcome, CheckRequest } from './tableCards';
 import type { AbilityKey, DamageType, Effect } from '@/utils/rules/effects/model';
 import type { PartDefense } from '@/utils/rules/effects/res';
 
@@ -76,6 +77,10 @@ export interface EffectHookEvent {
   tokenId?: string;
   /** The effect one press ends, for the DM and the player alike: a rage that may be over. `sheet:rage`: the one the sheet of `characterId` keeps by hand. */
   ends?: string;
+  /** To the DM: what an asked check or the Search action came to. */
+  outcome?: CheckOutcome;
+  /** To the DM: a `check.request` ready to send, for a search the table does not roll by itself. */
+  ask?: CheckRequest;
 }
 
 /** What `time.pass` takes. */

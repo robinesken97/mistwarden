@@ -15,6 +15,14 @@ export type RollKind = (typeof ROLL_KINDS)[number];
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from './diceLimits';
 import { DIE_PICKS_MAX, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX } from '../utils/rules/fifthEdition';
 
+/** A die granted to a character, as its sheet's `grantedDice` holds it at `index`. */
+export const heldDieFields = {
+  index: z.number({ error: 'grantedDie.index must be a number' }).int().min(0).max(GRANTED_DICE_MAX - 1),
+  die: z.number({ error: 'grantedDie.die must be a number' }).refine((n) => GRANT_DIE_SIDES.includes(n), { error: `grantedDie.die must be one of ${GRANT_DIE_SIDES.join(', ')}` }),
+  from: z.string({ error: 'grantedDie.from must be text' }).min(1).max(GRANTED_DIE_TEXT_MAX),
+  featureName: z.string({ error: 'grantedDie.featureName must be text' }).min(1).max(GRANTED_DIE_TEXT_MAX),
+};
+
 export const DiceRollSchema = z.object(
   {
     expression: z.string({ error: 'Dice expression required' }).min(1, { error: 'Dice expression required' }),
@@ -59,10 +67,7 @@ export const DiceRollSchema = z.object(
       .object(
         {
           characterId: z.string({ error: 'grantedDie.characterId must be text' }).min(1).max(100),
-          index: z.number({ error: 'grantedDie.index must be a number' }).int().min(0).max(GRANTED_DICE_MAX - 1),
-          die: z.number({ error: 'grantedDie.die must be a number' }).refine((n) => GRANT_DIE_SIDES.includes(n), { error: `grantedDie.die must be one of ${GRANT_DIE_SIDES.join(', ')}` }),
-          from: z.string({ error: 'grantedDie.from must be text' }).min(1).max(GRANTED_DIE_TEXT_MAX),
-          featureName: z.string({ error: 'grantedDie.featureName must be text' }).min(1).max(GRANTED_DIE_TEXT_MAX),
+          ...heldDieFields,
           // Roll the die alone (the roll menu's row, once the roll is seen) in place of adding it to this roll.
           alone: z.boolean({ error: 'grantedDie.alone must be true or false' }).optional(),
         },

@@ -1270,7 +1270,7 @@ class SocketClient {
   }
 
   /** Real dice: what the server would roll for a check, for the number window; the same request with `typed` then makes it. */
-  askThrow(event: 'stealth.roll' | 'effect.escape' | 'effect.dispel', data: object): Promise<AskedThrow> {
+  askThrow(event: 'stealth.roll' | 'effect.escape' | 'effect.dispel' | 'door.try', data: object): Promise<AskedThrow> {
     return this.askFor<Extract<AskedThrow, { ok: true }>>(event, { ...data, ask: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
@@ -1736,9 +1736,9 @@ class SocketClient {
     return this.askFor<DoorKnockAck>('door.knock', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  /** A player forces or picks a locked door (`door.try`). The door comes as `wall:updated`; what the table is to be told of the try goes to the `error` listeners, as a refusal does. */
-  async tryDoor(doorId: string, how: 'force' | 'pick'): Promise<void> {
-    const answer = await this.askAndSayRefusal<{ ok: true; opened: boolean; total: number; warning?: string }>('door.try', { doorId, how, requestId: randomId() });
+  /** A player forces or picks a locked door (`door.try`), `typed` the total thrown with real dice. The door comes as `wall:updated`; what the table is to be told of the try goes to the `error` listeners, as a refusal does. */
+  async tryDoor(doorId: string, how: 'force' | 'pick', typed?: TypedRoll): Promise<void> {
+    const answer = await this.askAndSayRefusal<{ ok: true; opened: boolean; total: number; warning?: string }>('door.try', { doorId, how, requestId: randomId(), ...(typed && { typed }) });
     if (!answer.ok) return;
     const said = answer.opened ? (how === 'pick' ? 'The lock is open.' : 'The door gives way.') : `The door holds (${answer.total}).`;
     for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.warning ? `${said} ${answer.warning}` : said });

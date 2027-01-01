@@ -31,7 +31,7 @@
 
 import type { Server } from 'socket.io';
 import type { Prisma } from '@prisma/client';
-import { opposed, type Side } from '../utils/rules/effects/aura';
+import { allied, opposed, type Side } from '../utils/rules/effects/aura';
 import { sidesOf } from './sides';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
@@ -52,6 +52,7 @@ import {
 import { collectModifiers, formSenses, hasKnack, liveSenses, printedSenses, sensingSheet, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { readEffects, type AbilityKey, type Effect, type Knack, type StatTarget } from '../utils/rules/effects/model';
 import type { CheckRoll } from '../validators/checks';
+import type { TypedRoll } from '../validators/typedRoll';
 import { type SceneEffect } from '../validators/maps';
 import type { PerceptionAsk, StealthClear, StealthRoll } from '../validators/stealth';
 import { sheetIsDead } from '../utils/rules/hitPoints';
@@ -816,7 +817,7 @@ async function aidOf(io: Server, actor: EconomyActor, { token, mapId }: { token:
  * table as any other and names neither target nor reason; a player is told only what the light and the shown conditions give, for an effect's name may be
  * one they are not told (services/effects.ts projectEffects).
  */
-export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll): Promise<Outcome<{ tokenId: string; skill: string; total: number; rollId: string; mode: PerceptionMode; reasons: RollModeReason[]; firstAid?: FirstAid }>> {
+export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll, /** The total thrown by hand. */ typed?: TypedRoll): Promise<Outcome<{ tokenId: string; skill: string; total: number; rollId: string; mode: PerceptionMode; reasons: RollModeReason[]; firstAid?: FirstAid }>> {
   const gm = actor.role === 'GM';
   if (data.bonus !== undefined && !gm) return refuse('Only the DM can give the bonus');
   if (data.secret !== undefined && !gm) return refuse('Only the DM can roll a check in secret');
@@ -830,7 +831,7 @@ export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll
   const target = data.targetTokenId === undefined || (await mayName(actor, data.targetTokenId)) ? data.targetTokenId : '';
   const more = data.skill === 'perception' && target !== undefined ? await sightReasons(actor, found.mapId, found.token, target, secret === true)
     : target !== undefined ? await charmReason(actor, found.mapId, found.token, target, data.skill) : [];
-  const rolled = await rollSkill(io, actor, found, skillOf(data.skill), data, { secret, hiddenToo: gm && secret === true, more });
+  const rolled = await rollSkill(io, actor, found, skillOf(data.skill), { ...data, typed }, { secret, hiddenToo: gm && secret === true, more });
   if (!rolled.ok) return rolled;
   const aid = data.skill === 'medicine' && target ? await aidOf(io, actor, found, target, rolled.total) : null;
   return { ok: true, tokenId: data.tokenId, skill: data.skill, total: rolled.total, rollId: rolled.rollId, mode: rolled.mode, reasons: gm ? rolled.reasons : more, ...(aid && { firstAid: aid }) };
@@ -1121,4 +1122,34 @@ export async function surpriseAmong(campaignId: string, creatures: ReadonlyArray
   const [found, why] = [surprisedOf(watchers), surpriseWhy(watchers)];
   const reasons = passives.counted();
   return { suggestion: { ...found, ...(reasons.length && { reasons }) }, why };
+}
+
+// ── Searching ──
+
+/** One that hides, against the total of a check to find it. `light`: how its place is to the searcher, left out in good light; in the dark it is found by hearing alone. */
+export interface HiddenSought { tokenId: string; name: string; stealth: number; found: boolean; light?: Exclude<PlaceSeen, 'clear'> }
+
+/** The Stealth totals kept now, and their map: what a search asked for now is compared with, whatever changes until it is rolled. */
+export interface StealthTotals { mapId: string; totals: ReadonlyMap<string, number> }
+export async function stealthKept(campaignId: string): Promise<StealthTotals | null> {
+  const map = await shownMap(campaignId);
+  return map && { mapId: map.mapId, totals: standing(campaignId, map) };
+}
+
+/** A check's total against these totals of who hides and is not of this creature's own side, a neutral creature too, or of the one named: a contest, so a tie finds nothing. For the DM alone. */
+export async function soughtBy(campaignId: string, searcher: { tokenId: string | null; characterId: string | null }, total: number | null, kept: StealthTotals | null, only?: string): Promise<HiddenSought[]> {
+  const map = kept && await prisma.map.findFirst({ where: { id: kept.mapId, campaignId }, select: { tokens: true } });
+  if (!kept || !map) return [];
+  const { mapId, totals: stands } = kept;
+  const tokens = readTokens(map.tokens).filter((t) => t.type !== 'object');
+  const viewer = tokens.find((t) => t.id === searcher.tokenId) ?? tokens.find((t) => !!searcher.characterId && t.characterId === searcher.characterId);
+  const sides = await sidesOf(campaignId, tokens);
+  const hiding = tokens.filter((t) => stands.has(t.id) && t.id !== viewer?.id && (only ? t.id === only : !viewer || !allied(sides.get(viewer.id), sides.get(t.id))));
+  const lit = viewer && hiding.length > 0 ? await litMap(campaignId, mapId) : null;
+  const sees = lit && sightForDm(lit, (await creaturesOf(campaignId, [viewer!], true))[0], new Set(hiding.map((t) => t.id)));
+  return hiding.map((t) => {
+    const stealth = stands.get(t.id)!;
+    const light = sees?.(t.id) ?? 'clear';
+    return { tokenId: t.id, name: t.name, stealth, found: total !== null && total > stealth, ...(light !== 'clear' && { light }) };
+  });
 }
