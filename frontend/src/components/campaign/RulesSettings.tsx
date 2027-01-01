@@ -412,7 +412,7 @@ export default function RulesSettings() {
                 <OnOff label="Disarm" checked={table.disarm} onChange={(v) => saveTable({ disarm: v },
                   v ? 'Creatures may disarm now.' : 'Nobody disarms now.')} />
               </SettingsRow>
-              <SettingsRow label="Mark a foe" hint="A melee fighter marks a foe: an opportunity attack on it costs no reaction.">
+              <SettingsRow label="Mark a foe" hint="Mark a foe in melee: an opportunity attack on it costs no reaction.">
                 <OnOff label="Mark a foe" checked={table.markFoe} onChange={(v) => saveTable({ markFoe: v },
                   v ? 'Creatures may mark foes now.' : 'Nobody marks foes now.')} />
               </SettingsRow>
