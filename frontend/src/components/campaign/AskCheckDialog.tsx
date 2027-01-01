@@ -71,6 +71,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
   const [ability, setAbility] = useState<AbilityKey>('str');
   const [dc, setDc] = useState('');
   const [showDc, setShowDc] = useState(false);
+  const [sight, setSight] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -86,7 +87,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
     setError('');
     const answer = await socket.requestCheck({
       targets: asked.map((a) => a.ref),
-      check: kind === 'skill' ? { kind, skill, ...(otherAbility && withAbility && withAbility !== own && { ability: withAbility }) } : { kind, ability },
+      check: kind === 'save' ? { kind, ability } : { ...(kind === 'skill' ? { kind, skill, ...(otherAbility && withAbility && withAbility !== own && { ability: withAbility }) } : { kind, ability }), ...(sight && { sight }) },
       ...(hasDc && { dc: Number(dc) }),
       ...(hasDc && showDc && { showDc }),
     });
@@ -161,6 +162,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
             hint={kind === 'save' ? 'Left empty, you judge the rolls.' : 'Left empty, you judge the rolls. With one, a group succeeds when at least half of it does.'}>
             {(control) => <Input {...control} inputMode="numeric" className={`${NUMBER_BOX} w-full`} value={dc} maxLength={2} onChange={(e) => setDc(e.target.value)} />}
           </Field>
+          {kind !== 'save' && <EditorSwitch label="Needs sight" hint="A blinded creature fails it." checked={sight} onChange={setSight} />}
           <EditorSwitch label="Show the DC" hint={hasDc ? 'The players asked see it, and whether they made it.' : 'Needs a DC.'} checked={hasDc && showDc} disabled={!hasDc} onChange={setShowDc} />
         </BlockStack>
       </ListScroll>
