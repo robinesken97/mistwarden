@@ -65,7 +65,7 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, 
   return (
     <div ref={box} data-head-shrunk className={cn('@container relative flex min-h-15 flex-wrap items-center gap-x-2 gap-y-3 px-4', wrapped ? (word ? 'py-4' : 'pt-4 pb-[1.5625rem]') : 'py-2')}>
       {/* Under everything: the whole row opens the head, and the end slot stays its own button. */}
-      <button type="button" aria-label={`Show the whole head of ${name}`} onClick={onOpen} className="absolute inset-0 outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
+      <button type="button" data-tour="sheet-head" aria-label={`Show the whole head of ${name}`} onClick={onOpen} className="absolute inset-0 outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
       {/* As wide as the name is in one line: with no room for that beside the figures, they go under it. */}
       <div className="pointer-events-none flex max-w-full items-center gap-2">
         <h2 className={cn('font-body text-base leading-5 font-bold text-ink', INK)}>{name}</h2>

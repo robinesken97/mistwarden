@@ -102,6 +102,8 @@ const CLOSE_TOOLS = 'close-tools';
 const FIT_MAP = 'fit-map';
 
 export const PANEL_SHEET = { targets: ['panel-sheet'], openers: RAIL('sheet') };
+// A sheet scrolled down, or a short one on another tab, has its abilities folded away.
+const ABILITIES = { anchor: 'sheet-abilities', openers: ['tab-sheet', 'sheet-head'] };
 // What the practice campaign's Scout attacks and casts with, each on its tab of the sheet.
 const SHORTBOW = { anchor: 'attack-shortbow', openers: ['tab-sheet', 'sheet-tab-sheet'] };
 const BURNING_HANDS = { anchor: 'spell-burning-hands', openers: ['tab-sheet', 'sheet-tab-spells'], then: 'area-button' };
@@ -352,6 +354,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     title: 'Your character sheet',
     body: 'Sheet opens your character’s sheet. Press an ability, a skill or an attack’s dice to roll. Every character opens from Party too.',
     task: 'Press an ability on your sheet.',
+    spot: ABILITIES,
     targets: ['panel-sheet'],
     openers: RAIL('sheet'),
   },
@@ -510,6 +513,7 @@ export const SIDE_TOUR: readonly TourStep[] = [
     title: 'Their character sheet',
     body: 'Pressing the token opens the sheet, and so does Party. They press an ability, a skill or an attack’s dice to roll.',
     task: 'Press an ability on the Scout’s sheet.',
+    spot: ABILITIES,
     keeps: 'view',
     ...PANEL_SHEET,
   },
