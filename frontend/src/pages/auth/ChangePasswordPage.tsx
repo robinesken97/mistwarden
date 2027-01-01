@@ -9,6 +9,7 @@
 
 import { useState, FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { heldInvite, JOIN_PATH } from '@/utils/inviteLink';
 import { KeyRound } from 'lucide-react';
 import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AuthField, AuthLead, AuthLinks, PasswordRequirements } from '@/components/common/AuthCard';
 import { useAuth } from '@/contexts/AuthContext';
@@ -62,7 +63,8 @@ export default function ChangePasswordPage() {
     setLoading(true);
     try {
       await changePassword(currentPassword, password);
-      navigate('/dashboard', { replace: true });
+      // Somebody who came by an invitation link goes on to the campaign.
+      navigate(heldInvite()?.joining ? JOIN_PATH : '/dashboard', { replace: true });
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message;
       setError(msg || 'Failed to change password. Please try again.');

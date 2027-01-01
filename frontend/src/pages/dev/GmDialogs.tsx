@@ -129,6 +129,12 @@ stub.importCampaign = async () => {
   if (STATE === 'error') throw new Error('The server ran out of room while importing the archive.');
   return result();
 };
+/** The invitation link: none, or with s=link one just made, s=linklive one made before, s=linkfull one used up. */
+const LINK = { createdAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z', maxUses: 6, uses: STATE === 'linkfull' ? 6 : 2 };
+const QR = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h1v2H6z"/></svg>')}`;
+stub.getInviteLink = async () => (STATE.startsWith('link') ? LINK : null);
+stub.createInviteLink = async () => ({ link: LINK, url: 'https://table.example/join#sample-token-of-the-dev-page-0123456789abcdefg', qrCode: QR });
+stub.endInviteLink = async () => undefined;
 stub.listInvitableUsers = async (_id: string, term: string) => {
   if (STATE === 'error') throw new Error('Failed to search for people to invite');
   if (STATE === 'none' || STATE === 'short') return { users: [], hasMore: false };
@@ -233,6 +239,7 @@ function Invite() {
         await type('input[type=search]', term);
         await wait(1200);
       }
+      if (STATE === 'link') { await wait(300); await press('New link'); await wait(300); }
       if (STATE === 'chosen' || STATE === 'sending') { await press('Ilya'); await wait(300); }
       if (STATE === 'sending') { await press('Invite'); await wait(300); }
       await wait(300); ready();

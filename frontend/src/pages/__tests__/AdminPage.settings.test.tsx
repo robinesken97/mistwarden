@@ -29,7 +29,7 @@ vi.mock('@/contexts/ThemeContext', () => ({
 }));
 
 const SETTINGS: AdminSystemSettings = {
-  id: 's1', instanceName: 'Friday Night Table', timezone: 'UTC', allowRegistration: true, requireAdminApproval: false, usersReadImportedTexts: false,
+  id: 's1', instanceName: 'Friday Night Table', timezone: 'UTC', allowRegistration: true, requireAdminApproval: false, inviteLinksCreateAccounts: true, usersReadImportedTexts: false,
   themeId: 'cozy-default', customThemeColors: null, fontId: 'default',
   customLogoUrl: null, customFaviconUrl: null, customMascotUrl: null,
 };

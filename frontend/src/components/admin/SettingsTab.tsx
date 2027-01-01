@@ -47,6 +47,7 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
     instanceName: '',
     allowRegistration: false,
     requireAdminApproval: true,
+    inviteLinksCreateAccounts: true,
   });
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsError, setSettingsError] = useState('');
@@ -61,6 +62,7 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
       instanceName: settings.instanceName,
       allowRegistration: settings.allowRegistration,
       requireAdminApproval: settings.requireAdminApproval,
+      inviteLinksCreateAccounts: settings.inviteLinksCreateAccounts,
     });
   }, [settings]);
 
@@ -129,6 +131,9 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
               </SettingsRow>
               <SettingsRow label="Require admin approval" hint="New accounts must be approved by an admin before they can sign in." hintId="requireAdminApproval-help">
                 <OnOff label="Require admin approval" checked={settingsForm.requireAdminApproval} onChange={(v) => setSettingsForm((f) => ({ ...f, requireAdminApproval: v }))} describedBy="requireAdminApproval-help" />
+              </SettingsRow>
+              <SettingsRow label="Invitation links may create accounts" hint="A new player with a DM's invitation link can create an account even while public registration is off." hintId="inviteLinksCreateAccounts-help">
+                <OnOff label="Invitation links may create accounts" checked={settingsForm.inviteLinksCreateAccounts} onChange={(v) => setSettingsForm((f) => ({ ...f, inviteLinksCreateAccounts: v }))} describedBy="inviteLinksCreateAccounts-help" />
               </SettingsRow>
               {settingsError && <p role="alert" className="mt-3 text-sm text-danger-ink">{settingsError}</p>}
               <Button variant="primary" className="mt-3 h-11 w-full" onClick={() => void handleSaveSettings()} loading={settingsSaving} disabled={settingsSaving}>Save settings</Button>

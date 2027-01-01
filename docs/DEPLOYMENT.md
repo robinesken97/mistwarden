@@ -1072,6 +1072,8 @@ Test it after deploying with **Send Test Email** on the **Settings** tab of the 
 
 **Campaign invitations do not depend on SMTP.** A GM invites someone who already has an account, and the invitation shows up on that player's dashboard for them to accept — no link is involved and nothing needs to be shared by hand. As of 1.2.2 the accompanying email is opt-in per invitation and off by default, so a campaign runs perfectly well on an instance with no mail server. This is the opposite of the *account* invitations in the row above, which are an email or nothing.
 
+For players without an account, a DM makes an [invitation link](GM_GUIDE.md#the-invitation-link), which needs no mail server either. Its address is built from `APP_URL`, as email links are, and the part after `#` never reaches your proxy's logs. Whether it may create accounts while registration is closed is **Invitation links may create accounts** under **Admin → Settings**.
+
 Either way, an account created by an admin **must set its own password on first sign-in** — the
 temporary password works for nothing else, so an admin never keeps usable access to someone's
 account. Invitation links are valid for **7 days**; use **Invite** on the Users tab to send a fresh
@@ -1972,7 +1974,7 @@ Before going live:
 - [ ] **Proxies listed** — If a tunnel or proxy passes visitors to the bundled nginx, `NGINX_TRUSTED_PROXIES` in `.env` lists it, and `docker compose logs --tail 5 nginx` shows visitors' own addresses (see [Visitor addresses and sign-in limits](#visitor-addresses-and-sign-in-limits)). With a tunnel on the same server, `HTTP_PORT` and `HTTPS_PORT` start with `127.0.0.1:`
 - [ ] **CORS_ORIGIN** — Set to your specific domain, not a wildcard
 - [ ] **Setup finished** — The setup wizard has been completed, so `curl -s https://your-domain.com/api/setup/status` prints `"setupCompleted":true`. Until then the wizard, protected by the setup token, is the only thing the instance offers
-- [ ] **Registration** — **Enable Public Registration** is **off** for private instances. You choose this in the setup wizard, and can change it later with **Allow Public Registration** in **Admin → Settings**
+- [ ] **Registration** — **Enable Public Registration** is **off** for private instances. You choose this in the setup wizard, and can change it later with **Allow Public Registration** in **Admin → Settings**. **Invitation links may create accounts** there is on by default: turn it off if only you should add people
 - [ ] **Admin MFA** — Every administrator account has two-factor authentication on. Mistwarden requires it: an administrator without it sees a banner for 7 days, then can only set it up, change their password or sign out
 - [ ] **Backups tested** — Automated backups configured and a restore drill completed successfully
 - [ ] **Upload isolation** — `backend/uploads/` is served only through authenticated backend endpoints, not directly by the web server
@@ -2085,7 +2087,7 @@ There is no need to serve it from your instance. The bundled nginx only sees its
 The routes are the same whether the file is published or not, since the web client's own code shows them to anyone who loads the page. What protects an instance is:
 
 - every request is checked on the server: that the caller is signed in, their role in the campaign, and that they may touch what they ask for (`backend/src/middleware/` and `backend/src/services/permissions.ts`)
-- rate limits: 5 failed sign-ins per 15 minutes and 10 new accounts per hour from one address, 5 changes of one's own email address an hour per account, 300 requests a minute from one address, 30 uploads a minute per user, 20 campaign imports, 20 import previews and 20 campaign exports an hour per user, one at a time, 20 campaign invitation emails an hour per GM, and a limit per account on every kind of event sent to the live table (chat, dice, token moves, the GM's controls), set far above what a game sends
+- rate limits: 5 failed sign-ins per 15 minutes and 10 new accounts per hour from one address, 20 invitation links that do not work per 15 minutes from one address, 5 changes of one's own email address an hour per account, 300 requests a minute from one address, 30 uploads a minute per user, 20 campaign imports, 20 import previews and 20 campaign exports an hour per user, one at a time, 20 campaign invitation emails an hour per GM, and a limit per account on every kind of event sent to the live table (chat, dice, token moves, the GM's controls), set far above what a game sends
 - uploads checked by what the file contains, not by its name or the type it claims
 - Argon2id password hashing and a strong `SESSION_SECRET`
 - security headers on every response: from helmet on the API, and from the frontend container on the app page (the manual install's Nginx example sets them itself)

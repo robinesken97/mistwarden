@@ -18,9 +18,11 @@ import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AUTH_LINK_BUTTON, AuthFiel
 import { Hourglass, UserPlus } from 'lucide-react';
 import PasswordStrengthIndicator from '@/components/PasswordStrengthIndicator';
 import { apiErrorMessage, apiErrorStatus, apiErrorText } from '@/utils/errors';
+import { forgetInvite } from '@/utils/inviteLink';
+import type { SignInInvite } from './LoginPage';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
 
-export default function RegisterPage() {
+export default function RegisterPage({ invite }: { invite?: SignInInvite & { token: string } }) {
   const { register, authenticated } = useAuth();
 
   // Form state
@@ -109,10 +111,12 @@ export default function RegisterPage() {
 
     try {
       setLoading(true);
-      const result = await register(email, password, displayName);
+      const result = await register(email, password, displayName, invite?.token);
 
       if (result.pendingApproval) {
         // Account submitted — waiting for admin approval
+        // The place is kept on the server; this tab has nothing left to do with the link.
+        if (invite) forgetInvite();
         setPendingApproval(true);
         return;
       }
@@ -144,6 +148,7 @@ export default function RegisterPage() {
           <AuthLead>
             Your account has been created and is <strong>pending admin approval</strong>. You will be able to sign in once an administrator approves your account.
           </AuthLead>
+          {invite && <AuthLead>Your place in <strong>{invite.campaignName}</strong> is kept: the invitation is on your dashboard when you sign in.</AuthLead>}
           <Link to="/auth/login" className={AUTH_LINK_BUTTON}>
             Back to sign in
           </Link>
@@ -153,7 +158,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthPage icon={UserPlus} title="Create account" subtitle="Join Mistwarden and start your adventure.">
+    <AuthPage icon={UserPlus} title={invite ? 'Create account to join' : 'Create account'} subtitle={invite ? invite.campaignName : 'Join Mistwarden and start your adventure.'}>
       <form onSubmit={handleSubmit} className={AUTH_BODY}>
         {error && <AuthLead tone="bad" role="alert">{error}</AuthLead>}
 
@@ -224,11 +229,13 @@ export default function RegisterPage() {
         />
 
         <Button type="submit" variant="soft-accent" loading={loading} className={AUTH_BUTTON}>
-          {loading ? 'Creating account' : 'Create account'}
+          {loading ? 'Creating account' : invite ? 'Create account and join' : 'Create account'}
         </Button>
 
         <AuthLinks>
-          <Link to="/auth/login" className={AUTH_LINK}>Already have an account? Sign in</Link>
+          {invite
+            ? <button type="button" className={AUTH_LINK} onClick={invite.onOther}>Already have an account? Sign in</button>
+            : <Link to="/auth/login" className={AUTH_LINK}>Already have an account? Sign in</Link>}
         </AuthLinks>
       </form>
     </AuthPage>
