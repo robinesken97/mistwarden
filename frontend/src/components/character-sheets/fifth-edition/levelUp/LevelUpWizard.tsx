@@ -27,7 +27,7 @@ import StepFrame, { StepColumns } from '@/components/character/StepFrame';
 import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '@/components/character/stepSymbols';
 import { AddRow, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
-import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, Detail, FACTS, FeatureRows, firstSentence, primary, SavesFact, WHOLE_ROW } from '@/components/character/builder/originSteps';
+import { abilityWords, CASTER, ClassGlyph, ClassRing, effectLine, factIcon, Detail, FACTS, FeatureRows, firstSentence, multiclassText, primary, SavesFact, WHOLE_ROW } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList } from '../components/FactList';
@@ -56,6 +56,8 @@ import { classPickerIds, levelInWords } from '@/utils/spells';
 import CheckChip from '@/components/ui/CheckChip';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { ORDINAL } from '@/utils/featureUses';
+import { classIntro } from '@/utils/classIntro';
+import { shortOf } from '@/utils/featureLines';
 import { rowKey } from '@/utils/rules/sheetChanges';
 import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { castingClasses, isSpellOfClass, withSpellAbility } from '@/utils/rules/spellAbility';
@@ -502,6 +504,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition, 
             Ring={Ring}
             enforced={table.multiclassMinimums}
             bound={table.multiclassMinimums && !isGm}
+            mappings={rows}
             sheet={sheet}
             library={offered}
             classes={classes}
@@ -707,12 +710,13 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
   );
 }
 
-function ClassStep({ sheet, library, classes, selected, detail, preview, subclassOptions, subclassName, onSubclass, onSelect, enforced, bound, Ring = ClassRing }: {
+function ClassStep({ sheet, library, classes, selected, detail, preview, subclassOptions, subclassName, onSubclass, onSelect, enforced, bound, mappings, Ring = ClassRing }: {
   Ring?: typeof ClassRing;
   /** The campaign asks for the ability minimums of a new class. */
   enforced: boolean;
   /** And they bind this viewer: a class they rule out cannot be chosen. */
   bound: boolean;
+  mappings: readonly MappingRow[];
   sheet: FifthEditionCharacterData;
   library: ClassListRow[];
   classes: FifthEditionClassLevel[];
@@ -745,8 +749,11 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const held = classes.flatMap((x) => library.filter((c) => sameName(x.name, c.name)));
   const others = library.filter((c) => !has(c));
   const phone = useMediaQuery('(max-width: 639px)');
-  const intro = multiclass ? 'A new class: multiclassing.' : detail?.description;
-  const gains = preview ? [...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((name) => ({ name, text: detail && featureDescription(detail, name) })) : [];
+  const intro = selected && classIntro(selected.name, detail?.description);
+  const gains = preview ? [...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((name) => {
+    const text = detail && featureDescription(detail, name);
+    return { name, text, line: effectLine(name, { level: preview.classLevel, origin: { kind: 'class', owner: selected!.name }, short: shortOf(detail?.shorts, name), text }) };
+  }) : [];
   const nothing = <p className={PROSE}>No new class features. The subclass may add some.</p>;
   const loading = !detail && <p className={PROSE}>Loading the class.</p>;
   const facts = selected && (
@@ -787,6 +794,9 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
       {gains.length === 0 ? nothing : <FeatureRows name={selected!.name} rows={gains} Ring={Ring} />}
     </RowGroup>
   );
+  const proficiencies = selected && multiclass && classes.length > 0 && (
+    <RowGroup title="Proficiencies" className={phone ? WHOLE_ROW : undefined}><p className={PROSE}>{multiclassText(selected.name, selected.progression, mappings)}</p></RowGroup>
+  );
   // A phone shows what the level brings inside the chosen row, as the builder does: under the list nobody would find it.
   const opened = selected && preview && (
     <>
@@ -794,6 +804,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
       {facts}
       {subclassPick}
       {newFeatures}
+      {proficiencies}
       {prerequisites}
       {loading}
     </>
@@ -825,6 +836,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
         {facts}
         {subclassPick}
         {newFeatures}
+        {proficiencies}
         {prerequisites}
         {loading}
       </Detail>
@@ -897,7 +909,7 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, parts, a
 
 type OpenedChoice = ChoiceView & { swapOffered: boolean };
 
-interface FeatureCard { key: string; name: string; text?: string | null; /** Its choice is the next step's. */ next?: boolean; /** An earlier level's, offered now, with a tick. */ late?: boolean }
+interface FeatureCard { key: string; name: string; text?: string | null; /** What it does, on the closed row. */ line?: string; /** Its choice is the next step's. */ next?: boolean; /** An earlier level's, offered now, with a tick. */ late?: boolean }
 
 function FeaturesStep({ cls, name, subclass, fromSubclass, declined, onDecline, preview, existingSubclass, feat, loading, offers, onPick, choices, sheet, rows, campaignId, onSteps }: {
   cls: LibraryClass;
@@ -923,11 +935,12 @@ function FeaturesStep({ cls, name, subclass, fromSubclass, declined, onDecline, 
   onSteps: (feature: string, steps: ChoiceStep[]) => void;
 }) {
   const sub = subclass && 'features' in subclass.progression ? subclass as { name: string; source: string; progression: { features: Array<{ level: number; name: string }> }; featureTexts?: Record<string, string> | null } : undefined;
+  const lineOf = (kind: 'class' | 'subclass', owner: string, row: Parameters<typeof featureDescription>[0], feature: string) => effectLine(feature, { level: preview.classLevel, origin: { kind, owner }, short: shortOf(row.shorts, feature), text: featureDescription(row, feature) });
   const own: FeatureCard[] = [
-    ...preview.features.map((f) => ({ key: `c-${f}`, name: f, text: featureDescription(cls, f) })),
+    ...preview.features.map((f) => ({ key: `c-${f}`, name: f, text: featureDescription(cls, f), line: lineOf('class', name, cls, f) })),
     ...(preview.asi && !feat ? [{ key: 'asi', name: ASI_FEATURE, text: 'Increase one ability score by 2, or two ability scores by 1 each. You can\'t increase an ability score above 20 this way. Your DM may allow a feat instead.', next: true }] : []),
   ];
-  const fromSub: FeatureCard[] = fromSubclass.map((f) => ({ key: `s-${f.name}`, name: f.name, text: featureDescription(sub!, f.name), late: !!existingSubclass && f.level < preview.classLevel }));
+  const fromSub: FeatureCard[] = fromSubclass.map((f) => ({ key: `s-${f.name}`, name: f.name, text: featureDescription(sub!, f.name), line: lineOf('subclass', sub!.name, sub!, f.name), late: !!existingSubclass && f.level < preview.classLevel }));
   const fromFeat: FeatureCard[] = feat ? [{ key: 'feat', name: feat.name, text: feat.description }] : [];
   // An offer sits under the feature that gives it (the first of that name not served yet); one with no feature (a class's multiclass proficiencies) gets a row of its own.
   // A library may write the name with a curly apostrophe, the choice with a straight one.
@@ -963,7 +976,7 @@ function FeaturesStep({ cls, name, subclass, fromSubclass, declined, onDecline, 
     // A feature that is one choice and nothing else is that choice's row.
     const only = choicesOf.get(c.key)!;
     if (only.length === 1 && !offersOf.get(c.key)!.length) return <Fragment key={c.key}>{part(only[0], 0, (line, control, below) => card(c, line, control, below))}</Fragment>;
-    return card(c, firstSentence(c.text) || undefined, undefined, belowOf(c), true);
+    return card(c, c.line || firstSentence(c.text) || undefined, undefined, belowOf(c), true);
   };
   const right = fromSub.length + fromFeat.length === 0 ? undefined : (
     <>

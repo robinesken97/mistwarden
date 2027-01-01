@@ -107,7 +107,7 @@ describe('Library › Options › Species', () => {
     expect(screen.getAllByRole('button', { name: /^Gnome/ })).toHaveLength(1);
     await userEvent.click(gnome);
     expect(screen.getByText('Small and curious.')).toBeInTheDocument();
-    expect(screen.getByText(/Advantage on saves/)).toBeInTheDocument();
+    expect(screen.getByText(/on saves/)).toBeInTheDocument();
     expect(screen.queryByText('Book gnome.')).toBeNull();
     expect(screen.queryByText(/Forest folk/)).toBeNull();
     expect(screen.queryByText(/You build gadgets/)).toBeNull();

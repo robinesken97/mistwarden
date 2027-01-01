@@ -73,7 +73,6 @@ const WIZARD_3 = {
 
 // Builder's classes hold what its own pictures need; here their levels, proficiencies and texts are the seeded SRD library's own.
 const SRD = library as unknown as { classes: ClassDetail[]; subclasses: Array<SubclassListRow & Pick<ClassDetail, 'featureTexts'>> };
-const INTROS: Record<string, string> = { Rogue: 'A quick and careful fighter who wins by skill, stealth and the right moment.' };
 const { listCampaignClasses, getCampaignClass } = api;
 const full = <T extends ClassListRow>(c: T): T => ({ ...c, progression: { ...c.progression, ...SRD.classes.find((x) => x.name === c.name)?.progression } });
 Object.assign(api, {
@@ -81,7 +80,7 @@ Object.assign(api, {
   getCampaignClass: async (_campaign: string | null, id: string) => {
     const c = full(await getCampaignClass(null, id));
     const texts = (rows: ReadonlyArray<{ name: string; featureTexts?: Record<string, string> | null }>, name: string) => rows.find((x) => x.name === name)?.featureTexts ?? {};
-    return { ...c, description: INTROS[c.name] ?? c.description, featureTexts: texts(SRD.classes, c.name), subclasses: c.subclasses.map((x) => ({ ...x, featureTexts: texts(SRD.subclasses, x.name) })) };
+    return { ...c, description: SRD.classes.find((x) => x.name === c.name)?.description ?? c.description, featureTexts: texts(SRD.classes, c.name), subclasses: c.subclasses.map((x) => ({ ...x, featureTexts: texts(SRD.subclasses, x.name) })) };
   },
   getCampaignSources: async () => ({ edition: '2014', sources: [] }),
   getCharacter: async () => ({ character: V === '3d' ? WIZARD_3 : CHARACTER }),
@@ -134,9 +133,9 @@ function StoredClasses({ classes, subclasses }: { classes: ClassListRow[]; subcl
   const [expertise, setExpertise] = useState(['Stealth', 'Investigation']);
   const row = classes.find((c) => c.name === open);
   const detail = useQuery({ queryKey: ['class', row?.id], queryFn: () => api.getCampaignClass(null, row!.id), enabled: !!row }).data;
-  const held = [{ name: 'Wizard', level: 4, hitDie: 6, subclass: 'School of Evocation' }, { name: 'Rogue', level: 1, hitDie: 8, subclass: undefined }];
+  const held = [{ name: 'Wizard', level: 4, hitDie: 6, subclass: 'School of Evocation', skills: ['Arcana', 'Investigation'] }, { name: 'Rogue', level: 1, hitDie: 8, subclass: undefined, skills: ['Stealth'] }];
   const details = (c: (typeof held)[number], inRow: boolean) => (
-    <ClassDetails inRow={inRow} Ring={StoredRing} name={c.name} hitDie={c.hitDie} row={row} detail={detail && withClassFields(detail)} level={c.level} subclassName={c.subclass} intro={detail?.description} second={c.name === held[0].name ? undefined : []}
+    <ClassDetails inRow={inRow} Ring={StoredRing} name={c.name} hitDie={c.hitDie} row={row} detail={detail && withClassFields(detail)} level={c.level} subclassName={c.subclass} intro={detail?.description} second={c.name === held[0].name ? undefined : []} skills={c.skills}
       picks={row && (
         <>
           {/* 8 px more than the column's gap: 24 px of ink from the facts to the field's label, or to the line in its place. */}

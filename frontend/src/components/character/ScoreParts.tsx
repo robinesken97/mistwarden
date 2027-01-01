@@ -6,9 +6,9 @@
  * (a removed bonus's struck figure is it).
  */
 import type { ReactNode } from 'react';
-import { Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { Change, Value } from '@/components/common/ChangeList';
+import { Value } from '@/components/common/ChangeList';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { BlockRows } from '@/components/ui/Block';
 import IconButton from '@/components/ui/IconButton';
@@ -101,7 +101,17 @@ export default function ScoreParts({ ability, base, standardBase, parts, onBase,
       <BlockRows ruleFirst className="[--row-rule:color-mix(in_srgb,var(--color-ink)_45%,transparent)]">
         <Row lead={<SymbolDisc ring={CHOICE_RING} className="size-10"><AbilityIcon ability={ability} size={20} /></SymbolDisc>} title="Total"
           line={`Modifier ${grows ? `${signed(abilityModifier(before))} → ` : ''}${signed(abilityModifier(total))}`}
-          trailing={figure('Total', grows ? <Change from={inked(before)} to={inked(total)} /> : <Value>{inked(total)}</Value>)} />
+          trailing={figure('Total', <Value>
+            {grows ? (
+              // The old total hangs before the new one, which stays on the column's line.
+              <span className="relative mx-auto block w-fit [text-box:trim-both_cap_alphabetic]">
+                <span className="absolute top-1/2 right-full flex -translate-y-1/2 items-center font-normal text-ink-muted">
+                  <span className="[text-box:trim-both_cap_alphabetic]">{before}</span><ArrowRight aria-hidden="true" className="mx-[.16rem] size-4" /><span className="sr-only"> to </span>
+                </span>
+                {inked(total)}
+              </span>
+            ) : inked(total)}
+          </Value>)} />
       </BlockRows>
     </RowGroup>
   );

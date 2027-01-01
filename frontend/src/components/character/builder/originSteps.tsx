@@ -23,6 +23,8 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { StepColumns } from '@/components/character/StepFrame';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/utils/cn';
+import { classIntro } from '@/utils/classIntro';
+import { featureLine, shortOf, type FeatureLineOf } from '@/utils/featureLines';
 import { featureText, type Ability } from '@/utils/levelUp';
 import { proficiencyBonusForLevel } from '@/utils/rules/fifthEdition';
 import { xpText } from '@/utils/sheetMechanics';
@@ -32,7 +34,7 @@ import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { plainLine } from '@/utils/plainText';
-import { ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
+import { AROUND_OPEN, ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
 import StateIcon from '@/components/ui/StateIcon';
@@ -137,9 +139,12 @@ function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn
   );
 }
 
+// A head over an opened row keeps its block's width here: facts and fields stand over it, not the row's list alone.
+const HEADS_IN_LINE = '[&>.row-group>.group-head]:mx-0! [&>.group-head]:mx-0!';
+
 /** What is chosen, beside the list; nothing chosen says what to do. */
 export const Detail = ({ label, empty, children }: { label: string; empty: string; children: ReactNode }) => (
-  <aside aria-label={label} className="flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]">
+  <aside aria-label={label} className={cn('flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]', HEADS_IN_LINE)}>
     {children || <p className="text-sm text-ink-muted">{empty}</p>}
   </aside>
 );
@@ -252,10 +257,11 @@ function LevelStepper({ level, onChange }: { level: number; onChange: (n: number
  * What a class says about itself: description, facts, its features up to `level`, and between them what is chosen for it
  * (`picks`). `inRow`: inside its opened row on a phone; else beside the list, under a head of its own.
  * `second`: a class taken after the first, with the campaign's feature mappings: what multiclassing gives, no saving throws.
+ * `skills`: those chosen for it; without them the choice itself is named.
  */
-export function ClassDetails({ name, hitDie, row, detail, level, subclassName, intro, picks, second, inRow = false, Ring = ClassRing }: {
+export function ClassDetails({ name, hitDie, row, detail, level, subclassName, intro, picks, second, skills: chosen, inRow = false, Ring = ClassRing }: {
   name: string; hitDie: number; /** The library's class; none for one of the player's own. */ row: ClassListRow | undefined; /** Counts once it is this row's. */ detail: ClassDetail | undefined; level: number;
-  subclassName?: string; intro?: string | null; picks: ReactNode; second?: readonly MappingRow[]; inRow?: boolean; Ring?: typeof ClassRing;
+  subclassName?: string; intro?: string | null; picks: ReactNode; second?: readonly MappingRow[]; skills?: readonly string[]; inRow?: boolean; Ring?: typeof ClassRing;
 }) {
   const full = detail && detail.id === row?.id ? detail : undefined;
   const prog = (full ?? row)?.progression;
@@ -267,23 +273,24 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, i
       {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[prog.casterKind]}</Fact>}
     </FactList>
   );
+  const about = row ? classIntro(name, intro) : intro;
   // The class's features by level, the chosen subclass's among them.
   const subclass = full?.subclasses.find((s) => s.name === subclassName);
   const features = (prog?.levels.slice(0, level) ?? []).map((l, i) => ({
     level: i + 1,
     rows: [
-      ...l.features.map((f) => ({ name: f, text: featureText(full?.featureTexts, f) })),
-      ...(subclass?.progression.features.filter((f) => f.level === i + 1).map((f) => ({ name: f.name, text: featureText(subclass.featureTexts, f.name) })) ?? []),
+      ...l.features.map((f) => ({ name: f, text: featureText(full?.featureTexts, f), line: effectLine(f, { level, origin: { kind: 'class', owner: name }, short: shortOf(full?.shorts, f), text: featureText(full?.featureTexts, f) }) })),
+      ...(subclass?.progression.features.filter((f) => f.level === i + 1).map((f) => ({ name: f.name, text: featureText(subclass.featureTexts, f.name), line: effectLine(f.name, { level, origin: { kind: 'subclass', owner: subclass.name }, short: shortOf(subclass.shorts, f.name), text: featureText(subclass.featureTexts, f.name) }) })) ?? []),
     ],
   })).filter((l) => l.rows.length > 0);
   const skills = prog?.skillChoices;
-  const proficient = prog && (second ? multiclassText(name, prog, second)
-    : sentences([[prog.proficiencies?.armor, prog.proficiencies?.weapons].filter(Boolean).join(', '), skills && chooseText(skills.count, skills.from.length, 'skill')]));
+  const proficient = prog && (second ? multiclassText(name, prog, second, chosen)
+    : sentences([[prog.proficiencies?.armor, prog.proficiencies?.weapons, prog.proficiencies?.tools, ...(chosen ?? [])].filter(Boolean).join(', '), !chosen && skills && chooseText(skills.count, skills.from.length, 'skill')]));
 
   return (
     <>
-      {!inRow ? <DetailHead ring={<Ring name={name} />} title={name} intro={intro} />
-        : row && intro && <LibraryText text={intro} className="text-ink-secondary" />}
+      {!inRow ? <DetailHead ring={<Ring name={name} />} title={name} intro={about} />
+        : row && about && <LibraryText text={about} className="text-ink-secondary" />}
       {facts}
       {picks}
       {features.map((l) => (
@@ -301,28 +308,31 @@ export const SavesFact = ({ saves, second }: { saves: readonly Ability[]; second
   <Fact label="Saving Throws" icon={factIcon(ShieldCheck)}>{second ? 'None' : saves.length ? abilityWords([...saves]) : '—'}</Fact>
 );
 
-const sentences = (parts: ReadonlyArray<string | undefined>) => parts.filter(Boolean).map((t) => `${t}.`).join(' ');
+const sentences = (parts: ReadonlyArray<string | false | undefined>) => parts.filter(Boolean).map((t) => `${t}.`).join(' ');
 /** "Choose 1 of 11 skills", never broken. */
 const chooseText = (count: number, of: number, what: string) => `Choose\u00a0${count}${of ? `\u00a0of\u00a0${of}` : ''}\u00a0${what}${(of || count) === 1 ? '' : 's'}`;
 /** What the class gives as a second one, from the same source as the level-up (utils/levelUp.ts): "Light armor, thieves' tools. Choose 1 of 11 skills." */
-function multiclassText(name: string, prog: ClassListRow['progression'], mappings: readonly MappingRow[]) {
+export function multiclassText(name: string, prog: ClassListRow['progression'], mappings: readonly MappingRow[], skills?: readonly string[]) {
   const source = multiclassSource(name, mappings, prog.skillChoices?.from, prog.multiclass?.proficiencies);
   const given = (source?.grants.flatMap((g) => g.give ?? []) ?? []).join(', ').toLowerCase();
-  return sentences([given.charAt(0).toUpperCase() + given.slice(1),
-    ...(source?.grants ?? []).map(({ what, pick }) => pick && chooseText(pick.count, (pick.fromClassList ? source!.classList : pick.from)?.length ?? 0, what))]) || 'None';
+  return sentences([[given.charAt(0).toUpperCase() + given.slice(1), ...(skills ?? [])].filter(Boolean).join(', '),
+    ...(source?.grants ?? []).map(({ what, pick }) => pick && !(skills && what === 'skill') && chooseText(pick.count, (pick.fromClassList ? source!.classList : pick.from)?.length ?? 0, what))]) || 'None';
 }
 
-/** A group inside an opened row: as wide as the row, so its rings stand under the row's own; 28 px of ink over its head. A row opened in it has no second frame, its text ends 12 px over the hairline. */
-export const WHOLE_ROW = '-ml-13 [&>.group-head]:[--sub-above:1rem] [&_[data-open]]:m-0! [&_[data-open]]:rounded-none! [&_[data-open]]:bg-transparent! [&_[data-open]]:px-0! [&_[data-open]]:pb-[.4375rem]! [&_[data-open]]:shadow-none!';
+/** A group inside an opened row: as wide as the row, so its rings stand under the row's own; 28 px of ink over its head. A row opened in it stands out from that lighter ground (ink at 7 %, its muted text one step brighter to keep its contrast) and stays 4 px inside its edge. */
+export const WHOLE_ROW = '-ml-13 [&>.group-head]:mx-0! [&>.group-head]:[--sub-above:1rem] [&_[data-open]]:-mx-1! [&_[data-open]]:px-1! [&_[data-open]_.prose-notes]:pr-1 [&_[data-open]]:rounded-lg! [&_[data-open]]:[--rgb-ink-muted:var(--rgb-ink-secondary)] [&_[data-open]]:bg-[color-mix(in_srgb,var(--color-ink)_7%,var(--color-fill-on))]!';
 
-/** Features as rows: the class's symbol, the name, the first sentence of the text; a longer text opens in full, as on the level-up's Features step. */
-export const FeatureRows = ({ name, rows, Ring = ClassRing }: { name: string; rows: ReadonlyArray<{ name: string; text?: string | null }>; Ring?: typeof ClassRing }) => (
-  <BlockRows>
+/** A closed feature's line: what it does (utils/featureLines.ts), else its text's first sentence. */
+export const effectLine = (name: string, of: FeatureLineOf) => featureLine(name, of) ?? firstSentence(of.text);
+
+/** Features as rows: the class's symbol, the name, `line`; a longer text opens in full, as on the level-up's Features step. */
+export const FeatureRows = ({ name, rows, Ring = ClassRing }: { name: string; rows: ReadonlyArray<{ name: string; text?: string | null; line: string }>; Ring?: typeof ClassRing }) => (
+  <BlockRows className={AROUND_OPEN}>
     {rows.map((f) => {
-      const first = firstSentence(f.text);
+      const text = plainLine(f.text);
       return (
-        <Entry key={f.name} peek lead={<Ring name={name} plain />} title={f.name} line={terms(first)}>
-          {plainLine(f.text) !== first && <div className="prose-notes" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown terms>{f.text!.trim()}</Markdown></div>}
+        <Entry key={f.name} peek lead={<Ring name={name} plain />} title={f.name} line={terms(f.line)}>
+          {text && text !== f.line && <div className="prose-notes" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown terms>{f.text!.trim()}</Markdown></div>}
         </Entry>
       );
     })}

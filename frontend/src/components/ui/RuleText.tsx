@@ -8,7 +8,7 @@
 // ============================================
 
 import { Fragment, useMemo, type ReactNode } from 'react';
-import { CirclePlus, FlameKindling, Heart, Moon, Ruler, Shield, ShieldCheck, Sword, type LucideIcon } from 'lucide-react';
+import { ArrowBigDown, ArrowBigUp, CirclePlus, FlameKindling, Heart, Moon, Ruler, Shield, ShieldCheck, Sword, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { cutRuleTerms, type RuleTerm, type RuleTextPart } from '@/utils/ruleTerms';
 import { knownStateIcon } from '@/utils/tokenStates';
@@ -47,6 +47,7 @@ function symbolOf(term: RuleTerm): ReactNode {
     case 'hitPoints': return lucide(Heart, term.key === 'heal' ? 'text-success-ink' : undefined);
     case 'armorClass': return lucide(Shield);
     case 'rest': return lucide(term.key === 'short' ? FlameKindling : Moon);
+    case 'advantage': return lucide(term.key === 'advantage' ? ArrowBigUp : ArrowBigDown);
     case 'spellSlot': return <span aria-hidden="true" className={cn(SYMBOL, '[--sheet-accent:currentColor]')}><SlotGem left /></span>;
     case 'concentration': return <StateIcon name="concentrating" size={SIZE} className={SYMBOL} />;
     case 'dice': case 'castingModifier': case 'spellAttack': return null;

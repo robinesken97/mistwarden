@@ -30,7 +30,7 @@ const LIFE = {
   progression: { features: [{ level: 1, name: 'Disciple of Life' }, { level: 2, name: 'Channel Divinity: Preserve Life' }] },
 };
 const DETAIL = {
-  ...CLERIC, description: '**Hit Dice:** 1d8\n\n| Level | Spells |\n|---|---|\n| 1st | bless |', featureTexts: {},
+  ...CLERIC, description: 'A **warden** of light.\n\n| Level | Spells |\n|---|---|\n| 1st | bless |', featureTexts: {},
   subclasses: [{ ...LIFE, description: null, featureTexts: { 'Disciple of Life': 'Your healing is stronger.', 'Channel Divinity: Preserve Life': 'You heal many.' } }],
 } as unknown as ClassDetail;
 
@@ -56,7 +56,7 @@ describe("a class's details", () => {
     progression: { hitDie: 8, savingThrows: ['dexterity', 'intelligence'], casterKind: 'none', subclassLevel: 3, levels: levels({ 1: ['Sneak Attack'] }),
       proficiencies: { armor: 'Light armor', weapons: 'simple weapons' }, skillChoices: { count: 2, from: ['stealth', 'acrobatics', 'perception'] } },
   } as unknown as ClassDetail;
-  const show = (second?: []) => render(<ClassDetails name="Rogue" hitDie={8} row={ROGUE} detail={ROGUE} level={1} picks={null} second={second} />);
+  const show = (second?: [], skills?: string[]) => render(<ClassDetails name="Rogue" hitDie={8} row={ROGUE} detail={ROGUE} level={1} picks={null} second={second} skills={skills} />);
   const plain = () => document.body.textContent!.replace(/\u00a0/g, ' ');
 
   it('a first class gives its starting list and its saving throws', () => {
@@ -72,8 +72,16 @@ describe("a class's details", () => {
     expect(screen.getByText('Saving Throws').closest('div')).toHaveTextContent('None');
   });
 
-  it("a feature's row opens to its whole text", () => {
+  it('skills chosen already stand by name in place of the choice', () => {
+    show([], ['Stealth']);
+    expect(plain()).toContain("Light armor, thieves' tools, Stealth.");
+    expect(plain()).not.toContain('Choose');
+  });
+
+  it("a feature's closed row says what it does and opens to its whole text", () => {
     show();
+    expect(plain()).toContain('Once a turn, +1d6 on a finesse or ranged hit');
+    expect(plain()).not.toContain('strike subtly');
     expect(plain()).not.toContain('Once per turn');
     fireEvent.click(screen.getByRole('button', { name: /Sneak Attack/ }));
     expect(plain()).toContain('You know how to strike subtly. Once per turn, you deal 1d6 more.');
