@@ -5,7 +5,7 @@
  */
 
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
+import { Award, BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
 import Price from '@/components/ui/Price';
@@ -149,7 +149,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   const phone = useMediaQuery('(max-width: 639px)');
   const row = species.find((s) => s.id === state.species?.id);
   const numbers = speciesNumbers(row, state.species?.subspecies);
-  const choose = (s: SpeciesRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
+  const choose = (s: SpeciesRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses && !x.replacesTraits)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
   const found = species.filter((s) => contains(s.name, search));
 
   const marks = [
@@ -353,6 +353,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const facts = d && (
     <FactList className={FACTS}>
       <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', ') || '—'}</Fact>
+      {d.feat && <Fact label="Feat" icon={factIcon(Award)}>{d.feat}</Fact>}
       <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? <Price costCp={d.gold * 100} exact around={24} /> : '—'}</Fact>
     </FactList>
   );

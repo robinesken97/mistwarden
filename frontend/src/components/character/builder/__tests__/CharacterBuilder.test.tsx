@@ -238,6 +238,22 @@ describe('New character', () => {
     expect(within(dialog).getByText('+1 Constitution')).toBeInTheDocument();
   });
 
+  it('offers the elemental languages, and names the feat a background gives in the summary', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({
+      species: [], feats: [],
+      backgrounds: [{ id: 'r', name: 'Reed Student', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: 'c1', description: '', featureTexts: {}, data: { skills: [], tools: [], languages: [], languageChoices: 1, equipment: [], feature: 'Reed Lore', feat: 'Reed Initiate' } }],
+    });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Background' }));
+    await userEvent.click(await within(dialog).findByText('Reed Student'));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Skills/ }));
+    expect(within(dialog).getAllByRole('combobox').flatMap(optionLabels)).toEqual(expect.arrayContaining(['Aquan', 'Auran', 'Ignan', 'Terran']));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Details/ }));
+    expect(within(dialog).getByText('Reed Lore, Reed Initiate')).toBeInTheDocument();
+  });
+
   it('shows a feat\'s prerequisite and text only after its toggle, and the toggle does not pick the feat', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({
       species: [{ ...ELF, data: { ...ELF.data, featChoices: 1 } }], backgrounds: [],
