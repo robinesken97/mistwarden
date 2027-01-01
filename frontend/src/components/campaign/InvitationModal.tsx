@@ -5,7 +5,7 @@
 import { characterRing, classFacts } from '@/components/character/characterFacts';
 import { facts } from '@/components/common/rowParts';
 import { useState, useEffect } from 'react';
-import { Users } from 'lucide-react';
+import { Plus, Users } from 'lucide-react';
 import { api } from '@/services/api';
 import Toast, { useToast } from '@/components/Toast';
 import { CampaignRole } from '@/types';
@@ -24,7 +24,8 @@ import { systemsCompatible } from '@/utils/gameSystemCompatibility';
 interface InvitationModalProps {
   invitation: CampaignInvitation;
   onClose: () => void;
-  onAccept: () => void;
+  /** Accepted. `create`: the player wants to make a character for the campaign now. */
+  onAccept: (create: boolean) => void;
   onDecline: () => void;
 }
 
@@ -76,11 +77,11 @@ export default function InvitationModal({
   };
 
   // Handle accept invitation
-  const handleAccept = async () => {
+  const handleAccept = async (create = false) => {
     try {
       setProcessing(true);
       await api.acceptInvitation(invitation.id, selectedCharacterIds);
-      onAccept();
+      onAccept(create);
     } catch (error) {
       showToast(apiErrorMessage(error) || 'Failed to accept invitation.', 'error');
     } finally {
@@ -118,7 +119,7 @@ export default function InvitationModal({
           // The Modal's footer rule: a row of two equal columns on a phone (the labels are short enough for half a row), side by side at the right from 640 px.
           <>
             <Button type="button" variant="soft" onClick={handleDecline} disabled={processing}>Decline</Button>
-            <Button type="button" variant="soft-accent" onClick={handleAccept} disabled={processing}>{processing ? 'Processing' : 'Accept'}</Button>
+            <Button type="button" variant="soft-accent" onClick={() => void handleAccept()} disabled={processing}>{processing ? 'Processing' : 'Accept'}</Button>
           </>
         }
       >
@@ -145,7 +146,10 @@ export default function InvitationModal({
             {loading ? (
               <Hint>Loading characters</Hint>
             ) : loadError ? null : characters.length === 0 ? (
-              <Row flush title="No compatible characters available" line="Create a new character or unassign one from another campaign to bring it here." />
+              <>
+                <Row flush title="No compatible characters available" line="Make a new one for this campaign, or unassign one from another campaign to bring it here." />
+                <Button type="button" variant="soft" icon={Plus} className="mt-4 w-full" disabled={processing} onClick={() => void handleAccept(true)}>Accept and create character</Button>
+              </>
             ) : (
               <CheckList label="Characters to bring">
                 {characters.map((character) => (

@@ -185,7 +185,7 @@ function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: strin
               own={mine} onSwitch={(id) => void show({ characterId: id }, 'quiet')} />
           ) : failed ? (
             <Empty line="The sheet could not be loaded." action={<Button variant="soft" onClick={() => { setFailed(null); void show(failed, 'default'); }}>Try again</Button>} />
-          ) : standing ? null : <NoSheet isGM={isGM} />}
+          ) : standing ? null : <NoSheet isGM={isGM} campaignId={campaign.id} />}
         </div>
       </div>
       {windowed && <OtherSystemSheet key={windowed.character.id} shown={windowed} campaign={campaign} onClose={() => setWindowed(null)} />}
@@ -223,7 +223,7 @@ function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown
             tokenId={shown.ref.tokenId}
             viewerId={user?.id}
             onRollModeChange={offersRollMode ? actions.setRollMode : undefined}
-            onOpenLarge={readOnly ? undefined : () => navigate(`/characters/${character.id}/play`)}
+            onOpenLarge={readOnly ? undefined : () => navigate(`/characters/${character.id}/play`, { state: { table: campaign.id } })}
             switchTo={hasPlace && own.some((c) => c.id === id) ? own.filter((c) => c.id !== id).map((c) => ({ name: c.name, run: () => onSwitch(c.id) })) : undefined}
             end={FOLD_SLOT}
           />
@@ -246,10 +246,10 @@ function OtherSystemSheet({ shown, campaign, onClose }: { shown: Shown; campaign
 }
 
 /** No sheet to show: the GM picks a creature, a player brings a character. */
-function NoSheet({ isGM }: { isGM: boolean }) {
+function NoSheet({ isGM, campaignId }: { isGM: boolean; campaignId: string }) {
   const navigate = useNavigate();
   return isGM ? <Empty line="Select a creature on the map." />
-    : <Empty line="You have no character in this campaign yet." action={<Button variant="soft" onClick={() => navigate('/characters')}>Create character</Button>} />;
+    : <Empty line="You have no character in this campaign yet." action={<Button variant="soft" onClick={() => navigate('/characters', { state: { create: true, table: campaignId } })}>Create character</Button>} />;
 }
 
 function Empty({ line, action }: { line: string; action?: ReactNode }) {

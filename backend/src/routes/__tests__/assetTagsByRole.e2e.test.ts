@@ -117,13 +117,13 @@ describe('the list', () => {
     expect(await listedTags('admin', { campaignId: table })).toEqual({ dms: ALL.dms, players: ALL.players, drawn: ALL.drawn });
   });
 
-  it('gives a player the tags of a global asset and of their own, and an empty list for the DM\'s', async () => {
-    expect(await listedTags('player')).toEqual({ ...ALL, dms: [], drawn: [] });
-    expect(await listedTags('player', { campaignId: table })).toEqual({ dms: [], players: ALL.players, drawn: [] });
+  it('gives a player the tags of a global asset and of their own, and an empty list for the DM\'s map', async () => {
+    expect(await listedTags('player')).toEqual({ players: ALL.players, global: ALL.global, drawn: [] });
+    expect(await listedTags('player', { campaignId: table })).toEqual({ players: ALL.players, drawn: [] });
   });
 
   it.each(['spectator', 'borrower'] as const)('gives a %s the tags of a global asset alone', async (who) => {
-    expect(await listedTags(who)).toEqual({ dms: [], players: [], global: ALL.global, drawn: [] });
+    expect(await listedTags(who)).toEqual({ global: ALL.global, drawn: [] });
   });
 });
 
@@ -176,8 +176,8 @@ describe('the search by tag', () => {
     expect(await found('spectator', shared)).toEqual(['global']);
   });
 
-  it('still finds the DM\'s asset by its name for a player', async () => {
-    expect(await found('player', `${word} dms`)).toEqual(['dms']);
+  it('still finds the DM\'s map by its name for a player', async () => {
+    expect(await found('player', `${word} drawn`)).toEqual(['drawn']);
   });
 });
 
