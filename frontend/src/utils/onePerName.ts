@@ -79,10 +79,9 @@ function canonical(v: unknown): string {
 /** How many values a row's data holds. */
 const fullness = (v: unknown): number => (v && typeof v === 'object' ? Object.values(v).reduce<number>((n, x) => n + fullness(x), 0) : v ? 1 : 0);
 
-/** How much of what a player needs of a species a row has: size, speed, ability bonuses, traits. Every other kind's row stands for itself. */
+/** How much of what a player needs of a species a row has: size, speed, ability bonuses, traits. Every other kind's rows have none of these, so all of them count as full. */
 function needs(r: LibraryRow): number {
-  const { size, speed, traits, abilityBonuses, abilityChoices, flexibleAbilities, subspecies } = record(r.data);
-  if (!Array.isArray(subspecies)) return 4;
+  const { size, speed, traits, abilityBonuses, abilityChoices, flexibleAbilities } = record(r.data);
   const some = (v: unknown) => Array.isArray(v) && v.length > 0;
   return [size, speed, some(traits), some(abilityBonuses) || abilityChoices || flexibleAbilities].filter(Boolean).length;
 }

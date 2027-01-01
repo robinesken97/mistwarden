@@ -34,6 +34,13 @@ describe('onePerName', () => {
     expect(subs(row).map(([, from]) => from)).toEqual([undefined, 'custom:adds', 'custom:adds']);
   });
 
+  it('shows a book before the SRD where both say as much, also for a row stored without a list of subspecies', () => {
+    const { subspecies: _none, ...bare } = SRD.data;
+    const srd = { ...SRD, data: bare as Species['data'] };
+    expect(onePerName([srd, species('custom:same', { ...bare, traits: ['Roots'] })]).map((r) => r.id)).toEqual(['custom:same']);
+    expect(onePerName([{ ...srd, data: {} as Species['data'] }, FULL])[0].id).toBe('custom:full');
+  });
+
   it('takes the next fullest where the base book is switched off', () => {
     const second = species('custom:second', { size: 'Small', speed: 25, traits: ['Roots'] });
     expect(onePerName([FULL, second, SRD])[0].id).toBe('custom:full');
