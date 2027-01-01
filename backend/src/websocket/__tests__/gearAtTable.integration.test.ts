@@ -99,7 +99,7 @@ describe('a healing potion given to another creature', () => {
     expect(answer.rolled).toBeLessThanOrEqual(10);
     expect(await read(fallen)).toMatchObject({ hp: { current: answer.rolled }, deathSaves: { successes: 0, failures: 0 } });
     expect((await read(anna)).inventory).toEqual([{ ...POTION, quantity: 1 }]);
-    expect(await prisma.diceRoll.findFirst({ where: { campaignId }, orderBy: { createdAt: 'desc' } })).toMatchObject({ kind: 'heal', result: answer.rolled });
+    expect(await prisma.diceRoll.findFirst({ where: { campaignId }, orderBy: { rolledAt: 'desc' } })).toMatchObject({ kind: 'heal', result: answer.rolled });
   });
 
   it('heals a token without a sheet, and the giver itself where nobody is named', async () => {

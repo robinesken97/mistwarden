@@ -2052,9 +2052,9 @@ model TimeClock {
   campaignId String
   campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
-  /// "stable:<characterId>" or "light:<tokenId>"
+  /// "stable:<characterId>", "light:<tokenId>", "light:<characterId>:<gear>" (lit from the inventory) or "save:<characterId or tokenId>:<affliction>"
   key     String
-  /// Stable: the minutes left of the 1d4 hours. Light: the minutes burned.
+  /// Stable: the minutes left of the 1d4 hours. Light: the minutes burned. Save: the minutes since a poison's daily save last came due.
   minutes Int
   /// Light: which gear burns; another one starts over.
   source  String @default("")

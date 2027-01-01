@@ -12,6 +12,9 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
+import { RateLimiter } from '../shared';
+import { getSocketInstance } from '../utils';
+import { passTime } from '../../services/effectClock';
 import type { EffectView } from '../../services/effects';
 import type { AfflictedTarget } from '../../services/afflictions';
 
@@ -334,7 +337,11 @@ describe('saves that come due as time passes', () => {
   const pass = (gm: Seat, more: object) => call(gm.socket, 'time.pass', more);
   const lines = async (s: Seat) => { await settled(s); return s.heard().split('\n').filter((l) => l.startsWith('effect.hook ')).map((l) => JSON.parse(l.slice('effect.hook '.length)) as { text: string; saves?: unknown[]; characterId?: string; tokenId?: string }); };
   const give = async (gm: Seat, affliction: string, target: object, more: object = {}) => (await call(gm.socket, 'affliction.apply', { affliction, targets: [target], ...more })).targets![0].id!;
-  beforeEach(() => prisma.timeClock.deleteMany({ where: { campaignId } }));
+  beforeEach(async () => {
+    // Each read of the lines asks for the state, more often than one user may.
+    jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
+    await prisma.timeClock.deleteMany({ where: { campaignId } });
+  });
 
   it('tells the DM one line for each creature after a long rest, with what asks for the save', async () => {
     const [gm, player] = [await seat('gm'), await seat('player')];
@@ -381,7 +388,7 @@ describe('saves that come due as time passes', () => {
     const next = (await call(gm.socket, 'affliction.advance', { id, result: 'success' })).id;
     await pass(gm, { minutes: 440 });
     expect(await lines(gm)).toMatchObject([{ text: 'rat: save due against Pale Tincture (DC 16 Constitution).', saves: [{ effectId: next, count: 1 }] }]);
-    await pass(gm, { minutes: 1440 * 2 + 5 });
+    await passTime(getSocketInstance(), campaignId, { minutes: 1440 * 2 + 5 });
     expect((await lines(gm))[1]).toMatchObject({ text: 'rat: 2 saves due against Pale Tincture (DC 16 Constitution).', saves: [{ count: 2 }] });
     // Cured and poisoned anew, the day starts over.
     await call(gm.socket, 'effect.end', { id: next });

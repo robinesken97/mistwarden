@@ -27,7 +27,9 @@
  *   score by 2, once, and is used up; its 48 hours of study are the table's.
  *   A hunting trap is set as a trigger on the user's square; manacles, rope
  *   or chain restrain a creature until it gets free; a climber's kit anchors;
- *   a hooded lantern lights the user's token, hooded or out.
+ *   a hooded lantern lights the user's token, hooded or out. A torch, candle
+ *   or lamp does too, and is used up as it burns down (services/timePassing.ts).
+ *   A healing potion is drunk or given to a creature within 5 feet.
  *
  * The campaign's `automation.ammoCharges` decides for ammunition and charges
  * as it does for the sheet's Use (frontend sheetMechanics chargeSpendChoice):
@@ -51,13 +53,14 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { getState, markDeathSaveRolled } from '../websocket/initiativeState';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
+import { healToken } from '../websocket/handlers/damage';
 import { creatureTypeOf } from './areaTriggers';
 import { rolledToken, rollForMember } from './dice';
 import { useFirearm } from './firearms';
 import { countShots, reloadSize, shotsFired, weaponRowOf } from '../utils/firearms';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { typedExpression, typedWords } from './typedRolls';
+import { damageThrows, typedExpression, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets, termsReadBy } from './effects';
 import { resendInitiativeState } from './initiative';
 import { canControlToken } from './permissions';
@@ -70,7 +73,11 @@ import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/ef
 import { hasFeature } from '../utils/rules/effects/castingOptions';
 import { collectModifiers, hasKnack, sheetCreatureType } from '../utils/rules/effects/evaluate';
 import type { Effect } from '../utils/rules/effects/model';
-import { ANTITOXIN, HUNTING_TRAP } from '../utils/rules/gearRules';
+import { ANTITOXIN, carriedGearLight, HUNTING_TRAP, thrownFlaskOf } from '../utils/rules/gearRules';
+import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
+import { tokenDisplayName } from '../utils/tokenDisplayName';
+import { tellGms } from './falls';
+import { say } from './featureTurn';
 import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
 import { tokenCentre } from '../utils/tokenCentre';
 import { NewAreaSchema } from '../validators/areas';
@@ -85,6 +92,7 @@ import {
   ammoWeapon, itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, attacksWithoutRow, gearLeft, healersKitOn, spendGear, usedGearOf,
   abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook, isMagic,
+  BURNING_GEAR, burningGearOf, burningLight, healingPotionOf, type BurningGear,
   CLIMBERS_KIT_EFFECT, isRestraint, restraintEffect, lanternLight, type LanternMode,
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
@@ -407,8 +415,10 @@ async function scrollTime(io: Server, actor: ItemActor, character: Character, ca
 }
 
 /** What `item.use` answers: the gear, whether it did anything, whether a use or piece was spent and what is left in the row. */
-/** `ability` and `score`: what a Manual or Tome raised, and to what. */
-export interface GearAnswer { item: UsedGear | 'abilityBook' | 'firearm'; done: boolean; spent: boolean; left: number; warning?: string; ability?: string; score?: number }
+/** `ability` and `score`: what a Manual or Tome raised, and to what. `rolled`: what a potion's dice gave; `healed`: the hit points its drinker got, for the DM and who plays the drinker. */
+export interface GearAnswer { item: UsedGear | BurningGear | 'healingPotion' | 'abilityBook' | 'firearm'; done: boolean; spent: boolean; left: number; warning?: string; ability?: string; score?: number; rolled?: number; healed?: number }
+/** The socket that asked, which alone is sent its copy of a secret roll. */
+type Asker = { emit(event: string, data: unknown): unknown };
 
 /** A player's one answer for every creature the kit does nothing for: it never says why, nor how the creature stands. */
 export const KIT_CANNOT_HELP = "The healer's kit cannot help that creature";
@@ -425,17 +435,22 @@ async function campaignToken(campaignId: string, tokenId: string) {
 const once = answeredOnce<Outcome<GearAnswer>>();
 
 /** `item.use`: sent again with its `requestId`, it is answered as the first time and takes no second piece. */
-export const useGear = (io: Server, actor: ItemActor, character: Character, data: ItemUse): Promise<Outcome<GearAnswer> & Repeated> =>
-  once(actor, data.requestId, () => useGearNow(io, actor, character, data));
+export const useGear = (io: Server, actor: ItemActor, character: Character, data: ItemUse, asker?: Asker): Promise<Outcome<GearAnswer> & Repeated> =>
+  once(actor, data.requestId, () => useGearNow(io, actor, character, data, asker));
 
 /** Use the healer's kit or the antitoxin of the row (utils/rules/itemUse.ts). The DM is answered a warning where a player is refused. */
-async function useGearNow(io: Server, actor: ItemActor, character: Character, data: ItemUse): Promise<Outcome<GearAnswer>> {
+async function useGearNow(io: Server, actor: ItemActor, character: Character, data: ItemUse, asker?: Asker): Promise<Outcome<GearAnswer>> {
   const at = rowAt(inventoryOf(sheetOf(character.data)), data.itemIndex, data.itemName);
   if (!at.ok) return at;
   if (data.fire) return useFirearm(io, actor, character, { ...data, itemName: at.row.name });
   if (abilityBookOf(at.row)) return data.weapon || data.targetTokenId ? refuse(`${at.row.name} is read by the one who carries it`) : readBook(actor, character, { ...data, itemName: at.row.name });
+  const potion = healingPotionOf(at.row);
+  const burning = burningGearOf(at.row);
   const gear = usedGearOf(at.row);
-  if (!gear) return refuse(`${at.row.name} is not used this way`);
+  if (!gear && !potion && !burning) return refuse(`${at.row.name} is not used this way`);
+  if (data.typed && !potion) return refuse('Only a healing potion takes a typed total');
+  // SRD 5.1, Activating an Item: a magic item's action is not Use an Object, so no feature makes it a bonus action.
+  if (potion && data.slot === 'bonus') return refuse('A potion takes the action');
   if (gear === 'basicPoison' ? !data.weapon : !!data.weapon) return refuse(gear === 'basicPoison' ? 'Name the weapon the poison coats' : `${at.row.name} goes on no weapon`);
   if (gear === 'basicPoison' && data.targetTokenId) return refuse('Basic poison coats a weapon you carry');
   // Either takes an action: refused as one is (turnEconomy.ts), surprised or unable to act.
@@ -452,12 +467,26 @@ async function useGearNow(io: Server, actor: ItemActor, character: Character, da
   const spending = spends(await ammoChargesMode(actor.campaignId), data.spend);
   // The row checked before its first use is the row spent from.
   const named = { ...data, itemName: at.row.name };
+  if (burning) {
+    const burn = () => useBurning(io, actor, character, named, burning, entry?.tokenId);
+    // Only lighting it is an action.
+    return withSaid(data.light === 'lit' ? await forItsAction(io, actor, character, named, entry?.tokenId, burn) : await burn(), [surprised, unable]);
+  }
+  if (potion) {
+    const give = () => givePotion(io, actor, character, named, potion, target, spending, entry?.tokenId, asker);
+    return withSaid(await forItsAction(io, actor, character, { ...named, slot: 'action' }, entry?.tokenId, give), [surprised, unable]);
+  }
+  if (!gear) return refuse(`${at.row.name} is not used this way`);
   const act = () => (gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending)
     : gear === 'antitoxin' ? drinkAntitoxin(io, actor, character, named, target, spending)
       : gear === 'basicPoison' ? coatWeapon(io, actor, character, named, spending)
         : useInPlay(io, actor, character, named, gear, spending, entry?.tokenId));
-  const used = await forItsAction(io, actor, character, named, entry?.tokenId, act);
-  const said = [surprised, unable, used.ok ? used.warning : null].filter(Boolean);
+  return withSaid(await forItsAction(io, actor, character, named, entry?.tokenId, act), [surprised, unable]);
+}
+
+/** The answer with what else the DM is told before its own warning. */
+function withSaid(used: Outcome<GearAnswer>, more: ReadonlyArray<string | null | undefined>): Outcome<GearAnswer> {
+  const said = [...more, used.ok ? used.warning : null].filter(Boolean);
   return used.ok && said.length > 0 ? { ...used, warning: said.join('. ') } : used;
 }
 
@@ -569,6 +598,69 @@ async function drinkAntitoxin(io: Server, actor: ItemActor, character: Character
   return putOnAndTake(io, actor, character, data, target, ANTITOXIN_EFFECT, told, spending);
 }
 
+export const POTION_TOO_FAR = 'Stand within 5 feet of the creature to give it the potion';
+const NOT_ON_MAP = 'That creature is not on this map';
+
+/**
+ * A healing potion drunk, or given to a creature within 5 feet: its action is forItsAction's. The potion is taken first, so
+ * the last one heals once, and given back where it then could not be rolled or given. A player is told what the dice gave and
+ * never what became of another's creature (dead, no hit points kept): that is the DM's and its player's to hear.
+ */
+async function givePotion(io: Server, actor: ItemActor, character: Character, data: ItemUse, expression: string, target: GearTarget, spending: boolean, tokenId: string | undefined, asker?: Asker): Promise<Outcome<GearAnswer>> {
+  const gm = actor.role === 'GM';
+  const before = takeGear(actor, sheetOf(character.data), data, false);
+  if (!before.ok) return before;
+  const drinker = 'characterId' in target ? target.characterId : null;
+  let token: Awaited<ReturnType<typeof campaignToken>>;
+  let far: string | null = null;
+  if (data.targetTokenId && drinker !== character.id) {
+    const here = await onCurrentMap(actor.campaignId, character.id, tokenId);
+    const near = here?.tokens.find((t) => t.id === data.targetTokenId);
+    token = near ?? (await campaignToken(actor.campaignId, data.targetTokenId));
+    if (!token || token.type === 'object') return refuse(NOT_ON_MAP);
+    far = !here ? GEAR_NEEDS_TOKEN : !near ? NOT_ON_MAP : tokenDistanceFt(here.own, near, here.map as unknown as ContextMap) > 5 ? POTION_TOO_FAR : null;
+    if (far && !gm) return refuse(far);
+  }
+  const name = data.itemName!;
+  if (data.typed) {
+    const throws = damageThrows({ expression }, false);
+    const [low, high] = throws?.reduce(([l, h], t) => [l + t.low + t.flat, h + t.high + t.flat], [0, 0]) ?? [-Infinity, Infinity];
+    if (data.typed.total < low || data.typed.total > high) return refuse(`${name} gives ${low} to ${high}`);
+  }
+
+  const row = inventoryOf(sheetOf(character.data))[data.itemIndex]!;
+  const taken = await changeInventory<{ spent: boolean; left: number; warning?: string }>(actor, character, (sheet) => takeGear(actor, sheet, data, spending));
+  if (!taken.ok) return taken;
+  const giveBack = async () => { if (taken.spent) await giveThrownBack(actor, { characterId: character.id, row }); };
+  const hidden = token?.visible === false;
+  const secret = gm && (hidden || !(await sheetReadByAll(actor.campaignId, character)));
+  let total: number;
+  let healed: number | null = null;
+  try {
+    const rolled = await rollForMember(io, actor, {
+      expression: data.typed ? typedExpression(data.typed) : expression, kind: 'heal', label: name, purpose: `${name}: healing${data.typed ? typedWords(data.typed) : ''}`,
+      characterName: character.name, sheetId: character.id, ...(secret && { secret: true }),
+    }, asker);
+    if (!rolled.ok) {
+      await giveBack();
+      return refuse(rolled.error);
+    }
+    total = Math.max(0, rolled.roll.result);
+    if (drinker) {
+      const got = await changeCharacterHitPoints(io, actor.campaignId, drinker, total, undefined, undefined, false, async (_tx, { gained, told }) => { healed = gm ? gained : told; });
+      const dead = got && got.dead ? await prisma.character.findUnique({ where: { id: drinker }, select: { id: true, userId: true } }) : null;
+      if (dead) await say(io, actor.campaignId, dead, 'Healing', DEAD_HEALS_NOTHING, hidden);
+    } else healed = (await healToken(io, actor.campaignId, data.targetTokenId!, total))?.gained ?? null;
+  } catch (error) {
+    if (healed === null) await giveBack();
+    throw error;
+  }
+  if (healed === null) await tellGms(actor.campaignId, name, `${name}: ${token ? tokenDisplayName(token) : character.name} regains ${total} hit points. Apply it by hand.`, token?.id);
+  const knows = gm || (drinker ? (await prisma.character.count({ where: { id: drinker, ...playedBy(actor.userId) } })) > 0 : !!token && playsToken(actor.userId, token));
+  const said = [far, taken.warning].filter(Boolean).join('. ');
+  return { ok: true, item: 'healingPotion', done: true, spent: taken.spent, left: taken.left, rolled: total, ...(knows && healed !== null && { healed }), ...(said && { warning: said }) };
+}
+
 /** The gear's effect put on, then its piece taken. */
 async function putOnAndTake(io: Server, actor: ItemActor, character: Character, data: ItemUse, target: GearTarget, effect: Effect, told: Omit<GearAnswer, 'done'>, spending: boolean, /** Who puts the effect on and takes it off again; the piece is always `actor`'s to take. */ by: ItemActor = actor): Promise<Outcome<GearAnswer>> {
   const applied = await applyEffect(io, by, { targets: [target], effect, sourceCharacterId: character.id });
@@ -635,7 +727,7 @@ async function useInPlay(io: Server, actor: ItemActor, character: Character, dat
     if (!found.ok) return found;
     bound = found.targets[0]!;
     const target = here!.tokens.find((t) => t.id === data.targetTokenId);
-    if (!target || target.type === 'object') return refuse('That creature is not on this map');
+    if (!target || target.type === 'object') return refuse(NOT_ON_MAP);
     if (gear === 'manacles' && (target.size?.width ?? 1) > 1) tooLarge = BIND_TOO_LARGE;
     if (actor.role !== 'GM') {
       if (tooLarge) return refuse(tooLarge);
@@ -651,7 +743,7 @@ async function useInPlay(io: Server, actor: ItemActor, character: Character, dat
   const byRules: ItemActor = { ...actor, role: 'GM' };
   const done = gear === 'huntingTrap'
     ? await setTrap(actor, byRules, character, data, here!, told, uses)
-    : gear === 'hoodedLantern' ? await setLantern(io, actor, character, here!, data.light!, told)
+    : gear === 'hoodedLantern' ? await setLight(io, actor, character, here!, { name: data.itemName!, mode: data.light!, light: (feet) => lanternLight(data.light!, feet) }, told)
       : await putOnAndTake(io, actor, character, data, bound ?? { characterId: character.id }, isRestraint(gear) ? restraintEffect(gear) : CLIMBERS_KIT_EFFECT, told, uses, byRules);
   const said = done.ok ? [tooLarge, done.warning].filter(Boolean) : [];
   return said.length > 0 ? { ...done, warning: said.join('. ') } as typeof done : done;
@@ -665,31 +757,79 @@ const lightKey = (light: unknown): string => {
   return JSON.stringify([l.brightRadius, l.dimRadius, l.color]);
 };
 
+/** Whether the light a token carries is one its character's own gear set (setLight), not the DM's or a spell's. */
+export const litFromGear = (token: { light?: unknown; metadata?: unknown }): boolean => !!token.light && (token.metadata as { lantern?: unknown } | null | undefined)?.lantern === lightKey(token.light);
+
+/** The gear a light is set for. `burns`: the word it goes by while it burns, where the gear is used up by it. */
+interface LightSet { name: string; mode: LanternMode; light: (feetPerSquare: number) => ReturnType<typeof lanternLight>; burns?: string }
+
 /**
- * The lantern's light on the token of who holds it; what each player then sees is the map's rules' to say. It writes over
- * and puts out only a light it set itself, kept as `metadata.lantern`: another that burns (the DM's, a torch, a spell's)
- * stays as it is, and one that is out gives way when the lantern is lit.
+ * The gear's light on the token of who holds it; what each player then sees is the map's rules' to say. It writes over
+ * and puts out only a light the character's gear set itself, kept as `metadata.lantern`: another that burns (the DM's, a
+ * spell's) stays as it is, and one that is out gives way when the gear is lit. A torch, candle or lamp puts out no other's light.
  */
-async function setLantern(io: Server, actor: ItemActor, character: Character, here: NonNullable<Awaited<ReturnType<typeof onCurrentMap>>>, mode: LanternMode, told: Omit<GearAnswer, 'done'>): Promise<Outcome<GearAnswer>> {
-  const refused = await withMapsLocked([here.map.id], async (tx) => {
+async function setLight(io: Server, actor: ItemActor, character: Character, here: NonNullable<Awaited<ReturnType<typeof onCurrentMap>>>, { name, mode, light: lightOf, burns }: LightSet, told: Omit<GearAnswer, 'done'>): Promise<Outcome<GearAnswer>> {
+  const outcome = await withMapsLocked([here.map.id], async (tx): Promise<{ refused: string } | { changed: boolean }> => {
     const map = await tx.map.findUnique({ where: { id: here.map.id }, select: { tokens: true } });
     const tokens = readTokens(map?.tokens);
     const own = tokens.find((t) => t.id === here.own.id);
-    if (!own) return GEAR_NEEDS_TOKEN;
-    const held = own.light as { enabled?: boolean } | null | undefined;
-    const its = !!held && own.metadata?.lantern === lightKey(held);
-    if (held && !its && (held.enabled || mode === 'out')) return OTHER_LIGHT;
+    if (!own) return { refused: GEAR_NEEDS_TOKEN };
+    const held = own.light;
+    if (held && !litFromGear(own) && (held.enabled || mode === 'out')) return { refused: OTHER_LIGHT };
+    if (burns) {
+      const lit = !!held?.enabled && carriedGearLight(held, here.map.feetPerSquare)?.label === burns;
+      if (mode === 'out' && !lit) return { refused: `${name} is not lit` };
+      if (mode === 'lit' && lit) return { changed: false };
+    }
     // Nothing of its own to put out.
-    if (!held && mode === 'out') return null;
-    const light = lanternLight(mode, here.map.feetPerSquare);
+    if (!held && mode === 'out') return { changed: true };
+    const light = lightOf(here.map.feetPerSquare);
     const next = tokens.map((t) => (t.id === own.id ? { ...t, light, metadata: { ...t.metadata, lantern: lightKey(light) } } : t));
     await tx.map.update({ where: { id: here.map.id }, data: { tokens: toJson(next) } });
-    return null;
+    return { changed: true };
   });
-  if (refused) return refuse(refused);
+  if ('refused' in outcome) return refuse(outcome.refused);
+  if (!outcome.changed) return { ok: true, ...told, done: false, warning: `${name} burns already` };
   await emitTokensChanged(io, actor.campaignId, character);
   resendSightAfterChange(io, actor.campaignId, here.map.id);
   return { ok: true, ...told, done: true };
+}
+
+const NO_OIL = 'No oil left for the lamp';
+const isOil = (row: UseRow) => thrownFlaskOf(row.name) === 'oil' && quantityOf(row) > 0;
+
+/** A torch, candle or lamp lit or put out. Nothing is used up yet: it burns as time passes, and takeBurned takes it once it is burned down. */
+async function useBurning(io: Server, actor: ItemActor, character: Character, data: ItemUse, gear: BurningGear, tokenId: string | undefined): Promise<Outcome<GearAnswer>> {
+  const name = data.itemName!;
+  if (data.targetTokenId) return refuse(`${name} is used on your own creature`);
+  if (!data.light) return refuse('Say whether it burns or is out');
+  if (data.light === 'hooded') return refuse(`${name} has no hood: light it or put it out`);
+  const sheet = sheetOf(character.data);
+  const lit = data.light === 'lit';
+  const before = lit ? takeGear(actor, sheet, data, false) : { ok: true as const, left: gearLeft(inventoryOf(sheet)[data.itemIndex]!), warning: undefined };
+  if (!before.ok) return before;
+  const dry = lit && gear === 'lamp' && !inventoryOf(sheet).some(isOil) ? NO_OIL : null;
+  if (dry && actor.role !== 'GM') return refuse(dry);
+  const here = await onCurrentMap(actor.campaignId, character.id, tokenId);
+  if (!here) return refuse(GEAR_NEEDS_TOKEN);
+  const set = await setLight(io, actor, character, here, { name, mode: data.light, light: (feet) => burningLight(gear, lit, feet), burns: BURNING_GEAR[gear] }, { item: gear, spent: false, left: before.left });
+  return withSaid(set, [before.warning, dry]);
+}
+
+/**
+ * What has burned down leaves the inventory: the torch or candle itself, a flask of oil for a lamp. Answers what is left to do
+ * by hand, where the campaign counts by hand (its `ammoCharges`); null where nothing is, as for a lantern.
+ */
+export async function takeBurned(campaignId: string, character: Character, label: string): Promise<string | null> {
+  const gear = burningGearOf({ name: label });
+  if (!gear) return null;
+  if (!spends(await ammoChargesMode(campaignId), undefined)) return `Take ${gear === 'lamp' ? 'a flask of oil' : 'it'} off the inventory by hand.`;
+  await changeInventory<object>({ campaignId, userId: character.userId, role: 'GM' }, character, (sheet) => {
+    const inventory = inventoryOf(sheet);
+    const index = inventory.findIndex((row) => (gear === 'lamp' ? isOil(row) : burningGearOf(row) === gear && quantityOf(row) > 0));
+    return index < 0 ? { ok: true, inventory: null } : { ok: true, ...afterUse(sheet, useUpOne(inventory, index), index) };
+  });
+  return null;
 }
 
 /** The hunting trap on the square the user stands on: the trap's numbers, shown to the players, gone once it has shut. */

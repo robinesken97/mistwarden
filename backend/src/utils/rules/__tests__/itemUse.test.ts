@@ -10,6 +10,7 @@ import {
   ammoKindOf, chargesOf, isMagic, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
   abilityBookOf, ANTITOXIN_EFFECT, attacksWithoutRow, readAbilityBook, curseBroken, gearLeft, healersKitOn, overAttuned, secondCopyAttuned, withStoredCurses, spendGear, usedGearOf,
   scrollUsedUp, spendAmmunition, spendItemCharges, useUpOne, usesAmmunition, weaponAmmoKind, SPELL_SCROLL_NUMBERS, SRD_ITEM_SPELLS, type UseRow,
+  burningGearOf, burningLight, healingPotionOf,
 } from '../itemUse';
 import { SRD_CHARGED_ITEMS } from '../effects/chargedItems';
 import { SRD_SPELL_NAMES } from '../effects/srdSpellNames';
@@ -407,5 +408,20 @@ describe('Manuals and Tomes', () => {
     expect(readAbilityBook(reader(14), 'constitution')).toMatchObject({ sheet: { hp: { current: 25, maximum: 35 } } });
     expect(readAbilityBook(reader(14, { hp: { current: 0, maximum: 30 }, deathSaves: { successes: 0, failures: 3 } }), 'constitution')).toMatchObject({ sheet: { hp: { current: 0, maximum: 35 } } });
     expect(readAbilityBook(reader(14, { inventory: [{ name: 'Amulet of Health', equipped: true }] }), 'constitution')).toMatchObject({ sheet: { hp: { current: 20, maximum: 35 } } });
+  });
+});
+
+describe('healing potions, and lights that burn down', () => {
+  it('reads what a healing potion rolls: its own roll, else the SRD\'s by its name', () => {
+    expect(healingPotionOf({ name: 'Potion of Superior Healing' })).toBe('8d4+8');
+    expect(healingPotionOf({ name: 'Potion of Healing', useRoll: '2d4+4' })).toBe('2d4+4');
+    expect(healingPotionOf({ name: 'Brown Elixir', heals: true, useRoll: '1d8' })).toBe('1d8');
+    for (const row of [{ name: 'Brown Elixir', useRoll: '1d8' }, { name: 'Brown Elixir', heals: true }, { name: 'Staff of Healing', heals: true, useRoll: '1d8' }, { name: 'Potion of Climbing' }]) expect(healingPotionOf(row)).toBeNull();
+  });
+
+  it('knows a torch, a candle and a lamp by name, and no lantern or oil', () => {
+    expect(['Torch', 'torches (10)', 'Candles', 'Lamp'].map((name) => burningGearOf({ name }))).toEqual(['torch', 'torch', 'candle', 'lamp']);
+    for (const name of ['Hooded Lantern', 'Lamp Oil (flask)', 'Oil (flask)', 'Torch Holder']) expect(burningGearOf({ name })).toBeNull();
+    expect(burningLight('candle', true, 10)).toEqual({ brightRadius: 0.5, dimRadius: 1, color: '#ffcc66', enabled: true });
   });
 });

@@ -48,7 +48,8 @@ import { srdChargedItem } from './effects/chargedItems';
 import { sheetTotalLevel } from './effects/formula';
 import type { Effect } from './effects/model';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
-import { ANTITOXIN, CLIMBERS_KIT_FT, GEAR_BONDS, GEAR_LIGHTS, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison, lightSquares } from './gearRules';
+import { SRD_POTION_ROLLS } from './effects/chargedItems';
+import { ANTITOXIN, CLIMBERS_KIT_FT, GEAR_BONDS, GEAR_LIGHTS, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison, lightSquares, type GearLight } from './gearRules';
 import { abilityModifier, sheetAbilityScore, type FifthEditionAbilityName } from './fifthEdition';
 import { withStoredTotals } from './storedTotals';
 import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSaves } from './hitPoints';
@@ -66,6 +67,9 @@ export interface UseRow {
   libraryBonus?: number;
   rarity?: string;
   consumable?: boolean;
+  /** What using it rolls, and whether that is healing (a potion's "2d4+2"). */
+  useRoll?: string;
+  heals?: boolean;
   charges?: { max: number; used: number; recharge: string; rechargeRoll?: string };
   /** Ammunition fired from this row since its last recovery. */
   ammoSpent?: number;
@@ -478,6 +482,30 @@ export function lanternLight(mode: LanternMode, feetPerSquare: number): { bright
   const lantern = GEAR_LIGHTS.hoodedLantern;
   const { bright, dim } = lightSquares(mode === 'hooded' ? lantern.hoodDown : lantern, feetPerSquare > 0 ? feetPerSquare : 5);
   return { brightRadius: bright, dimRadius: Math.max(0.5, dim), color: '#ffcc66', enabled: mode !== 'out' };
+}
+
+/** What a hand-carried light that is used up is: itself, or the oil it burns. */
+export type BurningGear = 'candle' | 'torch' | 'lamp';
+/** By name, with the word the burning light goes by (rules/gearRules.ts carriedGearLight). */
+export const BURNING_GEAR: Readonly<Record<BurningGear, string>> = { candle: 'Candle', torch: 'Torch', lamp: 'Lamp' };
+/** Which of them a row is, by its name; null for any other, the lanterns too. */
+export const burningGearOf = (row: Pick<UseRow, 'name'>): BurningGear | null => {
+  const key = gearKey(row.name).replace(/^torches$/, 'torch').replace(/s$/, '');
+  return Object.keys(BURNING_GEAR).includes(key) ? (key as BurningGear) : null;
+};
+
+/** The light the token of who holds it carries, in grid squares as the map keeps it. */
+export function burningLight(gear: BurningGear, lit: boolean, feetPerSquare: number): { brightRadius: number; dimRadius: number; color: string; enabled: boolean } {
+  const light: GearLight = GEAR_LIGHTS[gear];
+  const { bright, dim } = lightSquares(light, feetPerSquare > 0 ? feetPerSquare : 5);
+  return { brightRadius: bright, dimRadius: Math.max(0.5, dim), color: '#ffcc66', enabled: lit };
+}
+
+/** What the healing potion of this row rolls: its own roll, else the SRD's by its name; null for a row that is none. */
+export function healingPotionOf(row: Pick<UseRow, 'name' | 'useRoll' | 'heals' | 'charges'>): string | null {
+  const srd = SRD_POTION_ROLLS[lower(row.name)];
+  if (srd) return row.useRoll?.trim() || srd;
+  return row.heals && !row.charges && /\b(potion|elixir)\b/i.test(row.name) ? row.useRoll?.trim() || null : null;
 }
 
 /** What an anchored climber's kit puts on who wears it. */

@@ -67,7 +67,7 @@ export type ScrollRead = z.infer<typeof ScrollReadSchema>;
 /**
  * `item.use`: use the healer's kit, the antitoxin, the basic poison or the Manual or Tome at `itemIndex`, on the creature of `targetTokenId` (the character
  * itself where unset); `spend: false` keeps the piece in suggest mode. Basic poison names the `weapon` or the ammunition of the
- * same inventory it coats, by its name; a hooded lantern names its `light`; `slot` 'bonus' takes the bonus action for it where a feature lets (Fast Hands). `requestId`: the client's own id of this use; sent again with it, nothing is spent twice.
+ * same inventory it coats, by its name; a hooded lantern, a torch, a candle or a lamp names its `light` (`hooded` is the lantern's alone); `typed` is a healing potion's total thrown by hand; `slot` 'bonus' takes the bonus action for it where a feature lets (Fast Hands). `requestId`: the client's own id of this use; sent again with it, nothing is spent twice.
  */
 export const ItemUseSchema = z.object({
   characterId: id,
@@ -78,8 +78,10 @@ export const ItemUseSchema = z.object({
   slot: z.enum(['action', 'bonus']).optional(),
   // The weapon at `itemIndex` is reloaded, or sprays fire at `targetTokenId` (the house rule `firearms`).
   fire: z.enum(['reload', 'spray']).optional(),
-  // A hooded lantern: how it is left.
+  // A hooded lantern, a torch, a candle, a lamp: how it is left.
   light: z.enum(['lit', 'hooded', 'out']).optional(),
+  // A healing potion's total, rolled with real dice.
+  typed: TypedRollSchema.optional(),
   spend: z.boolean().optional(),
   requestId: id.optional(),
 }).strict();
