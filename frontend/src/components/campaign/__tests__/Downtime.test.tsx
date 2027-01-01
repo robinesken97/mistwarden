@@ -68,7 +68,7 @@ describe('Downtime', () => {
       worked('b', 'Tovi', { status: 'applied', ventured: { checks: [{ skill: 'deception', dc: 12, total: null, passed: null }], gainCp: 0 } }),
     ] });
     await press();
-    for (const words of ['Deception 17, passed', 'Brings 10 gp', 'Complication: A rival takes note', 'Deception is yours to roll']) expect(await screen.findByText(words)).toBeInTheDocument();
+    for (const words of ['Deception 17, passed', 'Brings 10 gp', 'Complication: A rival takes note', 'Complication: A debt comes due', 'Deception is yours to roll']) expect(await screen.findByText(words)).toBeInTheDocument();
   });
 
   it('asks for the item to sell, and research for a check only where one is chosen', async () => {
@@ -123,5 +123,22 @@ describe('Downtime', () => {
     const sent = api.applyDowntime.mock.calls.map((c) => c[1].downtimeId);
     expect(sent).toHaveLength(2);
     expect(sent[0]).toBe(sent[1]);
+  });
+
+  it('sends them again though the purses read empty by now, and shows what came of them', async () => {
+    api.applyDowntime.mockImplementationOnce(async () => {
+      api.previewDowntime.mockResolvedValue({ days: 7, characters: [worked('a', 'Maren', { status: 'short', shortCp: 250 }), worked('b', 'Tovi', { status: 'short', shortCp: 250 })] });
+      throw new Error('network');
+    });
+    open();
+    await press();
+    await screen.findByText('These days were sent before');
+    // What the window reads once it is opened again or a field is changed.
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Days' }), { target: { value: '8' } });
+    expect(await screen.findAllByText('2 gp 5 sp short')).toHaveLength(2);
+    api.applyDowntime.mockResolvedValue({ downtimeId: 'd', days: 8, timePassed: true, characters: [worked('a', 'Maren', { status: 'already-applied', ventured: { checks: [], gainCp: 0, complication: { text: 'A debt comes due' } } })] });
+    await press();
+    expect(await screen.findByText('Complication: A debt comes due')).toBeInTheDocument();
+    expect(screen.getByText('These days were settled before. The time passed.')).toBeInTheDocument();
   });
 });

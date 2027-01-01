@@ -753,9 +753,10 @@ export const fifthEditionCharacterDataSchema = z.object({
   lastTravelDay: z.string().max(64).optional(),
   // When the last long rest ended, in the campaign's passed time (utils/rules/dayRules.ts LastLongRest).
   longRest: z.object({ minutes: z.number().int().min(0).max(1440), passed: z.literal(true).optional() }).strict().optional(),
-  // The days between adventures (services/downtime.ts): the ids of the last few applied, and what is learned or made so far.
+  // The days between adventures (services/downtime.ts): the ids of the last few applied, those of them the time passed with, and what is learned or made so far.
   downtime: z.object({
     applied: z.array(z.string().max(64)).max(10).optional(),
+    passed: z.array(z.string().max(64)).max(10).optional(),
     projects: z.array(z.object({ kind: z.enum(['training', 'crafting', 'magicItem', 'level']), name: z.string().min(1).max(100), days: z.number().int().min(0).max(100000), of: z.number().int().min(1).max(100000) }).strict()).max(20).optional(),
   }).strict().optional(),
   hitDice: sheetList(hitDiceSchema).optional(),

@@ -7269,7 +7269,7 @@ paths:
       tags: [Campaigns]
       summary: Apply the days between adventures
       description: >-
-        GM only, in a 5E campaign. Takes the costs from each purse and keeps what is learned or made so far. A purse that holds too little pays nothing. A repeated `downtimeId` takes nothing twice, and is told again what the checks came to.
+        GM only, in a 5E campaign. Takes the costs from each purse and keeps what is learned or made so far. A purse that holds too little pays nothing. A repeated `downtimeId` takes nothing twice, and is told again what the checks came to and whether the time passed.
       operationId: applyDowntime
       security:
         - cookieAuth: []

@@ -36,7 +36,7 @@ import type { LastingEndRequest, LastingGive } from '../validators/effects';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '../validators/game-systems/sheetLimits';
 import { getState } from '../websocket/initiativeState';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
-import { answeredOnce } from './answeredOnce';
+import { acted, answeredOnce } from './answeredOnce';
 import { campaignEffectsMode, type EffectMember, type EffectOutcome } from './effects';
 import { toGms, tellGms } from './falls';
 import { resendInitiativeState } from './initiative';
@@ -148,6 +148,7 @@ async function end(io: Server, member: EffectMember, data: LastingEndRequest): P
     return { sheet: after.sheet, answer: { ended: after.ended.map((e) => e.id) } };
   });
   if ('error' in outcome) return refuse(outcome.error);
+  acted();
   const { ended } = outcome.answer;
   const hp = ended.length > 0 ? await sendSheet(io, member.campaignId, outcome.character, numbers) : (await hitPointsSent(member.campaignId, [outcome.character]))(data.characterId, true);
   if (ended.length > 0 || data.eventId) await sayClosed(member.campaignId, data.characterId, ended, data.eventId);

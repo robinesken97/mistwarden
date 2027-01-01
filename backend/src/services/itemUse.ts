@@ -60,7 +60,7 @@ import { rolledToken, rollForMember } from './dice';
 import { useFirearm } from './firearms';
 import { countShots, reloadSize, shotsFired, weaponRowOf } from '../utils/firearms';
 import { tableRulesOf } from '../utils/rules/tableRules';
-import { answeredOnce, type Repeated } from './answeredOnce';
+import { acted, answeredOnce, type Repeated } from './answeredOnce';
 import { typedExpression, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets, termsReadBy } from './effects';
 import { resendInitiativeState } from './initiative';
@@ -140,7 +140,11 @@ export async function changeInventory<T extends object>(
     return { ok: true as const, answer: answer as unknown as T, updated };
   });
   if (!outcome.ok) return outcome;
-  if (outcome.updated) await emitCharacterUpdated(actor.campaignId, outcome.updated, { characterId: character.id, userId: actor.userId, tokensChanged: false });
+  const { updated } = outcome;
+  if (updated) {
+    acted();
+    await bestEffort('item.sheet', () => emitCharacterUpdated(actor.campaignId, updated, { characterId: character.id, userId: actor.userId, tokensChanged: false }));
+  }
   return { ok: true, ...outcome.answer };
 }
 
@@ -562,6 +566,7 @@ async function useHealersKit(io: Server, actor: ItemActor, character: Character,
     }
     return refuse(KIT_CANNOT_HELP);
   }
+  acted();
   // Stable: the death save its turn asked for is not made any more.
   const marked = markDeathSaveRolled(actor.campaignId, targetId!);
   if (marked === 'marked' || marked === 'owed') await resendInitiativeState(io, actor.campaignId);
@@ -592,6 +597,7 @@ async function putOnAndTake(io: Server, actor: ItemActor, character: Character, 
   if (!applied.ok) return applied;
   // The same request again (a double tap): its effect stands, no second vial is spent.
   if (applied.created.length === 0) return { ok: true, ...told, done: true };
+  acted();
   const taken = await changeInventory<Omit<GearAnswer, 'item' | 'done'>>(actor, character, (sheet) => takeGear(actor, sheet, data, spending));
   if (taken.ok) return { ...taken, item: told.item, done: true };
   // The last vial went elsewhere meanwhile: what it did goes too.
@@ -708,6 +714,7 @@ async function setLantern(io: Server, actor: ItemActor, character: Character, he
     return null;
   });
   if (refused) return refuse(refused);
+  acted();
   await emitTokensChanged(io, actor.campaignId, character);
   resendSightAfterChange(io, actor.campaignId, here.map.id);
   return { ok: true, ...told, done: true };
@@ -723,6 +730,7 @@ async function setTrap(actor: ItemActor, byRules: ItemActor, character: Characte
   });
   const placed = await addArea(byRules, here.map.id, area);
   if (!placed.ok) return refuse(placed.error);
+  acted();
   const taken = await changeInventory<Omit<GearAnswer, 'item' | 'done'>>(actor, character, (sheet) => takeGear(actor, sheet, data, spending));
   if (taken.ok) return { ...taken, item: told.item, done: true };
   // The last trap went elsewhere meanwhile: the one set goes too.

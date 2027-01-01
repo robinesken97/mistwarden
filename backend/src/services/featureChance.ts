@@ -26,7 +26,7 @@ import { chanceAtMost, chanceRest, featureChanceOf, ROUNDS_PER_DAY } from '../ut
 import { sheetAsRead } from '../legacy/sheetConversion';
 import type { FeatureChanceRequest } from '../validators/featureHeal';
 import { emitCharacterUpdated } from '../websocket/utils';
-import { answeredOnce, type Repeated } from './answeredOnce';
+import { acted, answeredOnce, type Repeated } from './answeredOnce';
 import { slotClaim, takeClaim } from './combatCosts';
 import { rollForMember } from './dice';
 import { applyEffect, campaignEffectsMode, inForce } from './effects';
@@ -124,6 +124,7 @@ async function roll(io: Server, member: HealMember, character: Character, data: 
     throw error;
   }
 
+  acted();
   if (written.sheet) await emitCharacterUpdated(campaignId, written.sheet, { characterId: character.id, userId: member.userId, tokensChanged: false });
   if (turn.undo) await resendInitiativeState(io, campaignId);
   if (rolled !== undefined) {

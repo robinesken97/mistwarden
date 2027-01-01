@@ -18,10 +18,10 @@
  *
  * The request's id on each sheet (`downtime.applied`, the last few) says that the days were written there: a repeat takes nothing twice.
  * The campaign's time passes with the first request of an id that writes a sheet, the last hours of it as a long rest, so
- * that nothing that lasts until one outlives the days.
+ * that nothing that lasts until one outlives the days. The same sheets keep that it did (`downtime.passed`), for a repeat to be told.
  */
 
-import type { Character } from '@prisma/client';
+import { Prisma, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { ownerStillIn } from '../utils/characterCampaign';
@@ -158,7 +158,7 @@ async function complicationOf(campaignId: string, userId: string): Promise<{ tex
   }
 }
 
-type Applied = { downtimeId: string; days: number; characters: DowntimeResult[]; timePassed: boolean };
+type Applied = { downtimeId: string; days: number; characters: DowntimeResult[]; /** Whether the time has passed for this id, now or with an earlier request of it. */ timePassed: boolean };
 
 /**
  * The answers to each `downtimeId`, by campaign, for a request sent again after a lost one: promises, as the repeat may come while the
@@ -168,7 +168,7 @@ type Applied = { downtimeId: string; days: number; characters: DowntimeResult[];
 const answersTo = new Map<string, Array<Promise<Applied | null>>>();
 const ANSWERS_KEPT = 1000;
 
-/** Apply the days, once for a `downtimeId`: a repeat changes nothing, and is told what the checks of the first came to. */
+/** Apply the days, once for a `downtimeId`: a repeat changes nothing, and is told what the first did: what its checks came to, and whether the time passed. */
 export async function applyDowntime(campaignId: string, userId: string, request: DowntimeApply): Promise<Applied> {
   const key = `${campaignId}:${request.downtimeId}`;
   const answers = answersTo.get(key) ?? [];
@@ -176,13 +176,22 @@ export async function applyDowntime(campaignId: string, userId: string, request:
   const applying = applyNow(campaignId, userId, request);
   answersTo.set(key, [...answers, applying.catch(() => null)].slice(-10));
   const answer = await applying;
-  for (const result of answer.characters.filter((c) => c.status === 'already-applied')) {
-    for (const other of answersTo.get(key) ?? []) {
-      const ventured = (await other)?.characters.find((c) => c.characterId === result.characterId)?.ventured;
+  for (const other of await Promise.all(answersTo.get(key) ?? [])) {
+    // The first may still have been letting the days pass as this one read the sheets.
+    if (other?.timePassed) answer.timePassed = true;
+    for (const result of answer.characters.filter((c) => c.status === 'already-applied')) {
+      const ventured = other?.characters.find((c) => c.characterId === result.characterId)?.ventured;
       if (ventured) result.ventured = ventured;
     }
   }
   return answer;
+}
+
+/** Keep on these sheets that the days of this id passed, beside the id. No save of theirs is refused for it: a sheet's save never writes `downtime` (utils/travelFields.ts). */
+async function keepPassed(characterIds: string[], downtimeId: string): Promise<void> {
+  const id = JSON.stringify([downtimeId]);
+  await prisma.$executeRaw`UPDATE "Character" SET data = jsonb_set(data, '{downtime,passed}', COALESCE(data #> '{downtime,passed}', '[]'::jsonb) || ${id}::jsonb)
+    WHERE id IN (${Prisma.join(characterIds)}) AND data #> '{downtime,applied}' @> ${id}::jsonb`;
 }
 
 async function applyNow(campaignId: string, userId: string, request: DowntimeApply): Promise<Applied> {
@@ -192,10 +201,12 @@ async function applyNow(campaignId: string, userId: string, request: DowntimeApp
   const written: Character[] = [];
   // One order for every request, so two at once wait for each other rather than deadlock.
   const inOrder = [...request.characters].sort((a, b) => (a.characterId < b.characterId ? -1 : 1));
-  const first = await prisma.$transaction(async (tx) => {
+  const { first, passedBefore } = await prisma.$transaction(async (tx) => {
     // Two requests of one id at once: the second waits here and finds the first one's sheets.
     await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
-    const before = await tx.character.count({ where: { campaignId, data: { path: ['downtime', 'applied'], array_contains: [downtimeId] } } });
+    const keeping = (list: 'applied' | 'passed') => tx.character.count({ where: { campaignId, data: { path: ['downtime', list], array_contains: [downtimeId] } } });
+    const before = await keeping('applied');
+    const passedBefore = before > 0 && (await keeping('passed')) > 0;
     for (const { characterId, ...plan } of inOrder) {
       const held = rows.has(characterId) && (await holdCharacter(tx, characterId))?.campaignId === campaignId;
       const row = held ? await tx.character.findUnique({ where: { id: characterId } }) : null;
@@ -210,14 +221,17 @@ async function applyNow(campaignId: string, userId: string, request: DowntimeApp
       if (outcome.refused) { results.set(characterId, { ...told, ...outcome, status: 'refused', reason: outcome.refused }); continue; }
       if (outcome.shortCp) { results.set(characterId, { ...told, ...outcome, status: 'short' }); continue; }
       const projects = projectsAfter(kept, outcome.project);
-      const data = { ...sheet, currency: outcome.purse, downtime: { applied: [downtimeId, ...(kept.applied ?? [])].slice(0, APPLIED_MAX), ...(projects.length > 0 && { projects }) } };
+      const applied = [downtimeId, ...(kept.applied ?? [])].slice(0, APPLIED_MAX);
+      const passed = (kept.passed ?? []).filter((id) => applied.includes(id));
+      const data = { ...sheet, currency: outcome.purse, downtime: { applied, ...(passed.length > 0 && { passed }), ...(projects.length > 0 && { projects }) } };
       written.push(await tx.character.update({ where: { id: characterId }, data: { data: toJson(data), ...(outcome.trainedFor && { trainedForLevel: outcome.trainedFor }) } }));
       results.set(characterId, { ...told, ...outcome, status: 'applied' });
     }
-    return before === 0 && written.length > 0;
+    return { first: before === 0 && written.length > 0, passedBefore };
   });
   for (const character of written) await bestEffort('downtime.sheet', () => emitCharacterUpdated(campaignId, character, { characterId: character.id, userId, tokensChanged: false }));
-  const timePassed = first && request.passTime === true ? await passDays(campaignId, userId, days) : false;
+  const passesNow = first && request.passTime === true && await passDays(campaignId, userId, days);
+  if (passesNow) await bestEffort('downtime.passed', () => keepPassed(written.map((c) => c.id), downtimeId));
   // Once the days are over, and only for a sheet just written: a repeat rolls nothing.
   for (const character of written) {
     const result = results.get(character.id)!;
@@ -229,5 +243,5 @@ async function applyNow(campaignId: string, userId: string, request: DowntimeApp
       result.saved = rolled && rolled.passed !== null ? { total: rolled.total, passed: rolled.passed } : null;
     });
   }
-  return { downtimeId, days, characters: request.characters.map((c) => results.get(c.characterId)!), timePassed };
+  return { downtimeId, days, characters: request.characters.map((c) => results.get(c.characterId)!), timePassed: passesNow || passedBefore };
 }

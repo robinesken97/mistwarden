@@ -25,6 +25,7 @@ import { sameFields } from '../utils/sameFields';
 import { getSocketInstance } from '../websocket/utils';
 import { answeredOnce } from './answeredOnce';
 import { sendChatMessage } from './chat';
+import logger from '../utils/logger';
 import { campaignEffectsMode } from './effects';
 import { ImportSourceFields, importSource, type ImportOutcome } from './creatureImport';
 import { campaignItems } from './itemLinks';
@@ -199,7 +200,11 @@ async function rollNow(campaignId: string, userId: string, start: StoredTable, o
   const result = { rollId: randomUUID(), ...rolled, ...(targets && (await appliedAtOnce(campaignId, userId, rolled, targets))) };
   if (!share) return { ...result, shared: false };
   const content = result.steps.map((step) => step.result).join('\n').slice(0, MAX_CHAT_MESSAGE_LENGTH);
-  const outcome = await sendChatMessage(getSocketInstance(), { campaignId, userId, role: 'GM' }, { content, type: 'GM' });
+  // The roll stands, and so does what it did to its targets: a message that fails is told beside it.
+  const outcome = await sendChatMessage(getSocketInstance(), { campaignId, userId, role: 'GM' }, { content, type: 'GM' }).catch((error: unknown) => {
+    logger.error('A table\'s roll could not be shared; the roll stands', { err: error, campaignId });
+    return { ok: false as const, error: 'The message could not be sent' };
+  });
   return { ...result, shared: outcome.ok, ...(!outcome.ok && { shareError: outcome.error }) };
 }
 

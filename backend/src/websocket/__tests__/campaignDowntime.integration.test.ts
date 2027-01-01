@@ -128,6 +128,22 @@ describe('the days between adventures', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });
 
+  it('tell a request sent again whether the time passed with the first, from the sheet too', async () => {
+    const body = days({ downtimeId: randomUUID(), days: 1, passTime: true });
+    const both = await Promise.all([send('apply', body), send('apply', body)]);
+    expect(both.map((a) => a.body.timePassed)).toEqual([true, true]);
+    expect((await stored()).downtime).toMatchObject({ applied: [body.downtimeId], passed: [body.downtimeId] });
+    // Applied before a restart: nothing but the sheet knows of it.
+    const [passed, stood] = [randomUUID(), randomUUID()];
+    await setSheet({ downtime: { applied: [stood, passed], passed: [passed] } });
+    const again = async (downtimeId: string) => (await send('apply', { ...body, downtimeId })).body;
+    expect(await again(passed)).toMatchObject({ timePassed: true, characters: [{ status: 'already-applied' }] });
+    expect(await again(stood)).toMatchObject({ timePassed: false, characters: [{ status: 'already-applied' }] });
+    // The next days keep it beside the id.
+    await send('apply', days({ downtimeId: randomUUID() }));
+    expect((await stored()).downtime.passed).toEqual([passed]);
+  });
+
   it('roll an activity\'s checks for the player and the DM, pay what they bring once, and tell the DM alone of a complication', async () => {
     await prisma.campaignTable.create({ data: { campaignId, name: 'Downtime complications', die: 'd4', rows: [{ from: 1, to: 4, text: 'A rival takes note' }] } });
     await setSheet({ skills: { athletics: { bonus: 20 }, insight: { bonus: -20 } } });

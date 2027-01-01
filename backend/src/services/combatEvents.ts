@@ -172,7 +172,7 @@ import { castHeld, SAVE_FIRST, saveOwed, settleHeldSpell } from './heldSpells';
 import { immersedNow } from './immersion';
 import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf, knownTypeOf } from './areaTriggers';
-import { answeredOnce, type Repeated } from './answeredOnce';
+import { acted, answeredOnce, type Repeated } from './answeredOnce';
 import { damageThrows, typedD20Words, typedDamage, typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
 import { asHidden, FOG_SELECT } from './fogCover';
@@ -1318,6 +1318,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (!voice!.shown && !voice!.kept && !attacked) await bestEffort('stealth.spell', () => endHiding(campaignId, actor, 'spell'));
   };
   if (empty) {
+    // What it took of the turn and the sheet is not given back from here on.
+    acted();
     // Told to nobody, and offered as any other cast is: that no window opens would say that nobody was there.
     if (isCast) {
       event.kind = 'cast';
@@ -1398,7 +1400,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
         const back = await materials?.giveBack?.();
         if (back) await emitCharacterUpdated(campaignId, back, { characterId: back.id, userId: member.userId, tokensChanged: false });
       });
-    } else await letGo();
+    } else {
+      acted();
+      await letGo();
+    }
     if (!stands && !waits && !event.roll && piece?.piece) await bestEffort('combat.flask', () => giveThrownBack(member, piece.piece!));
     // Every exit where nothing was rolled (the store failed, the roll was refused or threw) gives the reaction back.
     if (reacting && !waits && !event.roll) await giveReactionBack(io, campaignId, reacting.id);

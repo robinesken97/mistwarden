@@ -28,7 +28,7 @@ import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import type { Token } from '../websocket/shared';
 import { getState } from '../websocket/initiativeState';
-import { answeredOnce, type Repeated } from './answeredOnce';
+import { acted, answeredOnce, type Repeated } from './answeredOnce';
 import { arcaneLockHolds, freed, isDoor, lockDcOf, storedWalls } from './doorLocks';
 import { bestCheck, rollCheck, type BestCheck } from './escape';
 import { tellGms } from './falls';
@@ -189,6 +189,7 @@ async function tryDoorNow(io: Server, actor: EconomyActor, data: DoorTry, contex
     if (spend && changeEconomy(campaignId, token.id, (e) => ({ ...e, action: false })).ok) await resendInitiativeState(io, campaignId);
     return rolled;
   }
+  acted();
   const opened = rolled.total >= dc;
   if (opened) {
     const change = await withMapsLocked([mapId], async (tx) => {
