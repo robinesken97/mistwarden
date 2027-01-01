@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
 // The states of the encounter cards over the sample table (/dev/themes-table?encounter=<state>, dev only): for the DM one, three, six, hidden, new,
-// failed, waiting, ready; with ?player ask, several, app. Nothing is sent: a press only goes on to the next card.
+// failed, waiting, ready; with ?player ask, several, rolled, failed (what the players' screen shows then: nothing). Nothing is sent: a press only goes on to the next card.
 
 import { useState } from 'react';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
@@ -26,37 +26,42 @@ const pair = (creature: string, character: string, over: Partial<Omit<SpottedPai
 };
 const HIDDEN = { hidden: true }, FOG = { underFog: true as const }, UNSEEN = { characterSees: false };
 const SIX = [
-  pair('ogre', 'borin'), pair('ogre', 'aria'), pair('gob1', 'borin'), pair('gob1', 'aria'), pair('gob1', 'cael'), pair('gob2', 'borin', UNSEEN),
-  pair('gob3', 'aria', { creatureSees: false }), pair('archer', 'borin', UNSEEN, HIDDEN), pair('archer', 'aria', UNSEEN, HIDDEN), pair('wolf', 'aria', UNSEEN, FOG),
+  pair('ogre', 'borin'), pair('ogre', 'aria'), pair('gob1', 'borin'), pair('gob1', 'aria'), pair('gob1', 'cael'), pair('gob2', 'borin', UNSEEN, FOG),
+  pair('gob3', 'aria', { creatureSees: false }), pair('archer', 'borin', UNSEEN, HIDDEN), pair('archer', 'aria', UNSEEN, HIDDEN), pair('wolf', 'aria', { creatureSees: false }),
 ];
 const spotted = (pairs: SpottedPair[], surprise: Partial<EncounterSpottedEvent['surprise']> = {}): EncounterSpottedEvent => ({ encounterId: 'enc-1', mapId: 'keep', pairs, surprise: { surprised: [], unknown: [], ...surprise } });
 const SPOTTED: Record<string, EncounterSpottedEvent> = {
   one: spotted([pair('gob1', 'borin')]),
   three: spotted([pair('gob1', 'borin'), pair('gob3', 'aria', { creatureSees: false }), pair('archer', 'cael', UNSEEN, HIDDEN)], { surprised: ['gob3'] }),
-  six: spotted(SIX, { surprised: ['cael', 'gob3'], unknown: ['wolf'] }),
+  six: spotted(SIX, { surprised: ['gob3'], unknown: ['wolf'] }),
   hidden: spotted([pair('archer', 'borin', UNSEEN, HIDDEN), pair('archer', 'aria', UNSEEN, HIDDEN)], { surprised: ['aria'], byHearingOnly: ['borin'] }),
-  new: spotted([pair('gob1', 'borin'), pair('gob2', 'borin'), pair('wolf', 'aria', { isNew: true })], { unknown: ['wolf'] }),
+  new: spotted([pair('gob1', 'borin'), pair('gob2', 'borin'), pair('wolf', 'aria', { creatureSees: false, isNew: true })], { unknown: ['wolf'] }),
 };
 
 const missing = (ids: string[]) => ids.map((tokenId) => ({ tokenId, mapId: 'keep', name: NAMES[tokenId], userIds: { borin: ['p2'], cael: ['p3'] }[tokenId] ?? ['p1'] }));
 const ROLLED = [{ tokenId: 'aria', name: 'Aria', userIds: ['p1'], value: 17 }];
+const CREATURES = [['gob1', 15], ['gob3', 15], ['archer', 9]].map(([id, value]) => ({ tokenId: id as string, name: NAMES[id], value: value as number }));
 const FAILED: Extract<EncounterStartAck, { ok: true }>['failed'] = [{ step: 'show', tokenIds: ['archer'], error: 'Still under the fog: reveal the fog there to show it' }];
+
+const OWN = [{ tokenId: 'aria', name: 'Aria' }, { tokenId: 'owl', name: 'Owl' }, { tokenId: 'bear', name: 'Brown Bear' }];
 
 /** The tokens the chosen state has on the map: only the creatures it tells of; the later cards follow `three`, whose archer the press has shown by then. */
 export const encounterTokens = (state: string): Creature[] => ENCOUNTER_CREATURES.filter(([id]) => (SPOTTED[state] ?? SPOTTED.three).pairs.some((p) => p.creature.tokenId === id));
 export const keptFromPlayers = (state: string, id: string) => (state in SPOTTED || state === 'failed') && !!(SPOTTED[state] ?? SPOTTED.three).pairs.find((p) => p.creature.tokenId === id)?.creature.hidden;
 
-export default function EncounterSample({ state }: { state: string }) {
-  const [at, setAt] = useState(state);
+export default function EncounterSample({ state, player }: { state: string; player: boolean }) {
+  // The player beside the DM's failed start has rolled and is told nothing of it.
+  const [at, setAt] = useState(player && state === 'failed' ? 'rolled' : state);
   const wait = (ids: string[], rolled: typeof ROLLED, failed: typeof FAILED = []) => (
-    <InitiativeWaitCard missing={missing(ids)} rolled={rolled} failed={failed} nameOf={(id) => NAMES[id]} playerOf={(id) => PLAYERS[id]} onRoll={() => setAt('ready')} onAskAgain={() => undefined} onStart={() => setAt('')} />
+    <InitiativeWaitCard missing={missing(ids)} rolled={rolled} creatures={CREATURES} failed={failed} nameOf={(id) => NAMES[id]} playerOf={(id) => PLAYERS[id]} onRoll={() => setAt('ready')} onRetry={() => setAt('waiting')} onCallOff={() => setAt('')} onStart={() => setAt('')} />
   );
   const card = SPOTTED[at] ? <SpottedCard key={at} event={SPOTTED[at]} onStart={() => setAt('waiting')} onDismiss={() => setAt('')} />
     : at === 'waiting' ? wait(['borin', 'cael'], ROLLED)
     : at === 'failed' ? wait(['borin', 'cael'], ROLLED, FAILED)
     : at === 'ready' ? wait([], [...ROLLED, { tokenId: 'borin', name: 'Borin', userIds: ['p2'], value: 11 }, { tokenId: 'cael', name: 'Cael', userIds: ['p3'], value: 8 }])
-    : at === 'ask' || at === 'app' ? <InitiativePromptCard tokens={[{ tokenId: 'aria', name: 'Aria' }]} atTable={at === 'ask'} onRoll={() => setAt('')} />
-    : at === 'several' ? <InitiativePromptCard tokens={[{ tokenId: 'aria', name: 'Aria' }, { tokenId: 'owl', name: 'Owl' }, { tokenId: 'bear', name: 'Brown Bear' }]} atTable onRoll={() => setAt('')} />
+    : at === 'ask' ? <InitiativePromptCard key={at} tokens={OWN.slice(0, 1)} onRoll={() => setAt('rolled')} onClose={() => setAt('')} />
+    : at === 'rolled' ? <InitiativePromptCard key={at} tokens={[{ ...OWN[0], value: 17 }]} onRoll={() => undefined} onClose={() => setAt('')} />
+    : at === 'several' ? <InitiativePromptCard tokens={OWN} onRoll={() => setAt('')} onClose={() => setAt('')} />
     : null;
   return card && <TableNotice>{card}</TableNotice>;
 }

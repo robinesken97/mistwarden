@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2027-01-01.
 /** What the encounter cards show and send, worked out from `encounter.spotted` (types/encounters.ts). */
 
-import type { EncounterSpottedEvent, EncounterStartEvent, SpottedPair } from '@/types/encounters';
+import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, SpottedPair } from '@/types/encounters';
+import { listed } from '@/utils/listed';
 
 /** A hostile creature with every character it met, the nearest first. */
 export interface MetCreature {
@@ -31,23 +32,41 @@ export function metCreatures(pairs: readonly SpottedPair[]): MetCreature[] {
 /** The characters in the pairs, each once. */
 export const metCharacters = (pairs: readonly SpottedPair[]) => [...new Map(pairs.map((p) => [p.character.tokenId, p.character])).values()];
 
-/** Who sees whom, in words. Of a creature kept from the players only its own side is said: that they do not see it, its mark says. */
-export function sightWords({ met, hidden, underFog }: Pick<MetCreature, 'met' | 'hidden' | 'underFog'>): string[] {
-  const all = met.length;
-  const sees = met.filter((p) => p.creatureSees).length;
-  const seenBy = met.filter((p) => p.characterSees).length;
-  const kept = hidden || underFog;
-  if (sees === all && seenBy === all && !kept) return ['See each other'];
-  return [
-    ...(sees === 0 ? ['Sees nobody'] : sees < all ? [`Sees ${sees} of ${all}`] : kept ? ['Sees them'] : []),
-    ...(kept || seenBy === all ? [] : [seenBy === 0 ? 'Unseen' : `Seen by ${seenBy} of ${all}`]),
-  ];
+/** Whom a creature met, those it sees first, `verb` on the first of each kind; and who does not see it, unless it is kept from the players: its mark says that. */
+export function sightOf({ met, hidden, underFog }: Pick<MetCreature, 'met' | 'hidden' | 'underFog'>): { met: Array<SpottedPair & { verb?: string }>; unseenBy?: string } {
+  const kinds = [{ verb: 'Sees', pairs: met.filter((p) => p.creatureSees) }, { verb: 'Does not see', pairs: met.filter((p) => !p.creatureSees) }];
+  const blind = hidden || underFog ? [] : met.filter((p) => !p.characterSees).map((p) => p.character.name);
+  return {
+    met: kinds.flatMap(({ verb, pairs }) => pairs.map((p, i) => (i === 0 ? { ...p, verb } : p))),
+    ...(blind.length > 0 && { unseenBy: blind.length > 1 && blind.length === met.length ? 'Nobody sees it' : `${listed(blind)} ${blind.length === 1 ? 'does' : 'do'} not see it` }),
+  };
+}
+
+/** What one press does: whom it shows to the players by name, up to two and the count of the others, and who rolls. */
+export function pressDoes(shown: readonly string[]): string {
+  const names = shown.length > 2 ? `${shown[0]}, ${shown[1]} and ${shown.length - 2} more` : listed(shown);
+  return `${names && `Shows ${names} to the players. `}Rolls for your creatures and asks the players.`;
+}
+
+type Failed = Extract<EncounterStartAck, { ok: true }>['failed'][number];
+/** A part of the start that did not work: whether the creature fights, what to do, and whether trying again can help. */
+export function failedWords({ step, error }: Pick<Failed, 'step' | 'error'>): { parts: string[]; again: boolean } {
+  const why = `${error.replace(/\.$/, '')}.`;
+  const gone = /no longer on the map/i.test(error);
+  switch (step) {
+    // The server names the fog as the cause; anything else the DM can still do by hand.
+    case 'show': return { parts: ['In the fight, but the players do not see it.', /fog/i.test(error) ? why : 'Try again, or show it yourself on the map.'], again: !gone };
+    case 'add': return { parts: ['Not in the fight.', why], again: !gone };
+    case 'surprise': return { parts: ['In the fight, but not marked as surprised.', why], again: false };
+    case 'ask': return { parts: ['In the fight, but its player was not asked.', why], again: !gone };
+    case 'roll': return { parts: ['In the fight, but without a roll.', why], again: !gone };
+  }
 }
 
 /** Why the server holds somebody surprised, or cannot say; undefined where it says nothing. */
 export function surpriseReason(surprise: EncounterSpottedEvent['surprise'], tokenId: string): string | undefined {
   if (surprise.surprised.includes(tokenId)) return 'Notices no opponent.';
-  if (surprise.unknown.includes(tokenId)) return 'No passive Perception to judge by.';
+  if (surprise.unknown.includes(tokenId)) return 'Passive Perception is missing. You decide.';
   if (surprise.byHearingOnly?.includes(tokenId)) return 'Hears an opponent but sees none.';
   return undefined;
 }

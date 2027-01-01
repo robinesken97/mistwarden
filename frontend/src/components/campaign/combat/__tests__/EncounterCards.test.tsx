@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { SpottedPair } from '@/types/encounters';
 import { InitiativePromptCard, InitiativeWaitCard, SpottedCard } from '../EncounterCards';
+import { wholeRowsHeight } from '../WholeRowsList';
 
 const pair = (creature: string, character: string, hidden = false): SpottedPair => ({
   creature: { tokenId: creature, name: creature, hidden }, character: { tokenId: character, name: character }, creatureSees: true, characterSees: true, distanceFt: 30, isNew: false,
@@ -13,7 +14,8 @@ describe('SpottedCard', () => {
     const onStart = vi.fn();
     render(<SpottedCard event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] } }} onStart={onStart} onDismiss={vi.fn()} />);
     expect(screen.queryByRole('switch', { name: 'Ogre surprised' })).toBeNull();
-    fireEvent.click(screen.getByText('Someone else'));
+    fireEvent.click(screen.getByText('Add someone surprised'));
+    expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Aria surprised', 'Wolf surprised', 'Ogre surprised']);
     fireEvent.click(screen.getByRole('switch', { name: 'Ogre surprised' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Aria surprised' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Wolf/ }));
@@ -25,15 +27,20 @@ describe('SpottedCard', () => {
 });
 
 describe('InitiativeWaitCard', () => {
-  it('asks again only while somebody is missing and names what did not work', () => {
-    const shared = { nameOf: (id: string) => id, playerOf: (id: string) => id, onRoll: vi.fn(), onAskAgain: vi.fn(), onStart: vi.fn() };
-    const { rerender } = render(<InitiativeWaitCard {...shared} missing={[{ tokenId: 'Borin', mapId: 'm', name: 'Borin', userIds: [] }]} rolled={[]} failed={[{ step: 'show', tokenIds: ['Ogre'], error: 'Still under the fog' }]} />);
-    expect(screen.getByText('Still under the fog.')).toBeTruthy();
+  it('rolls for a player, tries a failed part again and calls the fight off', () => {
+    const on = { onRoll: vi.fn(), onRetry: vi.fn(), onCallOff: vi.fn(), onStart: vi.fn() };
+    render(<InitiativeWaitCard {...on} nameOf={(id) => id} playerOf={(id) => id} missing={[{ tokenId: 'Borin', mapId: 'm', name: 'Borin', userIds: [] }]} rolled={[]} creatures={[{ tokenId: 'Wolf', name: 'Wolf', value: 15 }]}
+      failed={[{ step: 'show', tokenIds: ['Ogre'], error: 'Still under the fog: reveal the fog there to show it' }, { step: 'add', tokenIds: ['Rat'], error: 'No longer on the map' }]} />);
+    expect(screen.getByText('In the fight, but the players do not see it.')).toBeTruthy();
+    expect(screen.getByText('15')).toBeTruthy();
     expect(screen.getByText('No player can roll')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Try again for Rat' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again for Ogre' }));
+    expect(on.onRetry).toHaveBeenCalledWith('show', 'Ogre');
     fireEvent.click(screen.getByRole('button', { name: 'Roll for Borin' }));
-    expect(shared.onRoll).toHaveBeenCalledWith('Borin');
-    rerender(<InitiativeWaitCard {...shared} missing={[]} rolled={[{ tokenId: 'Borin', name: 'Borin', userIds: [], value: 12 }]} failed={[]} />);
-    expect(screen.queryByRole('button', { name: 'Ask again' })).toBeNull();
+    expect(on.onRoll).toHaveBeenCalledWith('Borin');
+    fireEvent.click(screen.getByRole('button', { name: 'Call it off' }));
+    expect(on.onCallOff).toHaveBeenCalled();
   });
 });
 
@@ -41,15 +48,28 @@ describe('InitiativePromptCard', () => {
   const tokens = [{ tokenId: 'a', name: 'Aria' }, { tokenId: 'o', name: 'Owl' }];
   it('sends the typed total and lets the server roll the rest; nothing while a total is wrong', () => {
     const onRoll = vi.fn();
-    render(<InitiativePromptCard tokens={tokens} atTable onRoll={onRoll} />);
+    render(<InitiativePromptCard tokens={tokens} onRoll={onRoll} onClose={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Roll for 2' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Total of Aria'), { target: { value: '1x' } });
-    expect((screen.getByRole('button', { name: 'Roll the rest' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Roll for 1' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Total of Aria'), { target: { value: '17' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Roll the rest' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Roll for 1' }));
     expect(onRoll).toHaveBeenCalledWith([{ tokenId: 'a', typed: { total: 17 } }, { tokenId: 'o' }]);
   });
-  it('has no field where the app rolls', () => {
-    render(<InitiativePromptCard tokens={tokens} atTable={false} onRoll={vi.fn()} />);
+  it('asks only for what has not rolled, and closes once all have', () => {
+    const onRoll = vi.fn(), onClose = vi.fn();
+    const { rerender } = render(<InitiativePromptCard tokens={[{ ...tokens[0], value: 17 }, tokens[1]]} onRoll={onRoll} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Roll for 1' }));
+    expect(onRoll).toHaveBeenCalledWith([{ tokenId: 'o' }]);
+    rerender(<InitiativePromptCard tokens={tokens.map((t) => ({ ...t, value: 9 }))} onRoll={onRoll} onClose={onClose} />);
     expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('wholeRowsHeight', () => {
+  it('ends the list under the last row that fits whole, at least under the first', () => {
+    expect([200, 130, 129, 40].map((room) => wholeRowsHeight([65, 130, 195], room))).toEqual([195, 130, 65, 65]);
   });
 });

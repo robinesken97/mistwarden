@@ -33,6 +33,7 @@ import { TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import { TokenType, type Token } from '@/types';
 import type { AutomationMode } from '@/types/librarySources';
 import { cn } from '@/utils/cn';
+import { listed } from '@/utils/listed';
 import { eventHead, eventWord, notSetOn, rowCreature } from '@/utils/combatEventRows';
 import { allEvents, type CombatEventsState } from '@/stores/combatEventsStore';
 import { spellSymbol } from '@/utils/libraryRowContent';
@@ -53,7 +54,7 @@ export const PLACE = 'mx-auto w-full min-[1024px]:mr-0';
 export const STATUS_SLOT = 96;
 
 /** "Odo", "Odo and Tamsin", "Odo, Tamsin and Imp". */
-export const listed = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+export { listed };
 /** A creature by the name the GM knows it by. */
 const gmName = (c: CombatEventSent['targets'][number]['creature']) => { const row = rowCreature(c); return row.realName ?? row.name; };
 
