@@ -5,7 +5,7 @@
 // ============================================
 
 import { useState } from 'react';
-import { Check, Eye, FileText, Images, Library, Loader2, Pencil, Search, type LucideIcon, Trash2 } from 'lucide-react';
+import { Check, Eye, FileText, Images, Library, Loader2, Pencil, type LucideIcon, Trash2 } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { facts } from '@/components/common/rowParts';
 import { documentFormat, FORMAT_LABEL } from '@/components/documents/DocumentReader';
@@ -13,6 +13,7 @@ import { Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
+import { SearchBox } from '@/components/ui/SearchBox';
 import Modal from '@/components/ui/Modal';
 import { Row } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
@@ -227,10 +228,7 @@ function AddFromLibrary({ h, onClose }: { h: Handouts; onClose: () => void }) {
         <Hint>Everything you can add is already here. Upload a rulebook to the Library from Documents on your dashboard.</Hint>
       ) : (
         <>
-          <div className="relative mb-4">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your documents" aria-label="Search your documents" className="h-11 border-transparent pl-[38px] text-base" />
-          </div>
+          <div className="mb-4"><SearchBox well value={query} onChange={setQuery} placeholder="Search your documents" aria-label="Search your documents" /></div>
           {found?.length === 0 ? <Hint>Nothing is named like that.</Hint> : (
             <div className="row-list">
               {found?.map((asset) => (

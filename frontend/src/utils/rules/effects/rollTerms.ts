@@ -72,8 +72,8 @@ export function readRollTerms(raw: unknown): RollTerm[] | null {
 }
 
 /** The dice effects add to or take off a roll of these targets (evaluate.ts rollDiceTerms) as terms, each with the symbol of its source. */
-export const effectDiceTerms = (targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<RollTerm & { dice: string }> =>
-  mods.flatMap((m) => rollDiceTerms(targets, [m], data).map(({ dice }) => ({ ...sourceTerm(m.source, 0), dice })));
+export const effectDiceTerms = (targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown, vsMarked = false): Array<RollTerm & { dice: string }> =>
+  mods.flatMap((m) => rollDiceTerms(targets, [m], data, vsMarked).map(({ dice }) => ({ ...sourceTerm(m.source, 0), dice })));
 
 /**
  * The terms where they are sound for `expression`, else null: at most 12, their numbers adding up to the expression's own, and

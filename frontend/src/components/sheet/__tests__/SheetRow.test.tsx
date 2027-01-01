@@ -83,6 +83,8 @@ describe('SheetRow', () => {
     expect(surface).toHaveClass('[.group-head+&]:mt-4', '[.group-head+[data-attack-entry]>&:first-child]:mt-3', '[.row-group>&:last-child]:mb-7');
     expect(surface.className).toContain('color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))');
     expect(surface.className).toContain('color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))');
+    // 12 px from its edge to the ring or a name over two lines, whatever stands at the row's end.
+    expect(surface.firstElementChild).toHaveClass('pt-3!', '[&>.row-trail]:-my-0.5');
     // Every button in it, the die and damage buttons too, not only the ones that carry `bg-fill`.
     expect(surface.className).toContain('[&_button]:[--color-fill:');
   });

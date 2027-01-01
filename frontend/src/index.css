@@ -1224,6 +1224,8 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
    row had them (--row-tall: the highest trailing control, 2.0625rem: a title and one line of facts). */
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item] > .row { --row-tall: 2.75rem; align-items: flex-start; }
 [data-sheet-wide] [data-inventory-tab] > [data-inventory-group='carried'] > [data-row-item] > .row { --row-tall: 2.5rem; }
+/* An opened row's buttons reach 2 px past the ring only where the row is centred (SheetRow.tsx). */
+[data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item][data-open] > .row > .row-trail { margin-block: 0; }
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item] > .row > .row-ring { margin-top: calc((var(--row-tall) - 2.5rem) / 2); }
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item] > .row > .row-text:has(> .row-line) { margin-top: calc((var(--row-tall) - 2.0625rem) / 2); }
 /* The class features run across their columns in one box: a line in each gap there too, like those between the boxes (Robin 26.12.). */

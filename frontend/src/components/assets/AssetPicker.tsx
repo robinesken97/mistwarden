@@ -9,13 +9,14 @@
 import { useState } from 'react';
 import { assetDirectory } from '@/utils/assetUrl';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Image as ImageIcon, Search, Upload } from 'lucide-react';
+import { Image as ImageIcon, Upload } from 'lucide-react';
 import { api } from '@/services/api';
 import type { Asset } from '@/types';
 import { AssetType, AssetScope } from '@/types';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
 import AssetGrid from '@/components/assets/AssetGrid';
 import { Button } from '@/components/ui';
+import { SearchBox } from '@/components/ui/SearchBox';
 import { cn } from '@/utils/cn';
 import { Block } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
@@ -108,17 +109,7 @@ export default function AssetPicker({
         >
           {/* Its own air under the buttons above: it stands outside their block, so the height animation takes it along. */}
           <Block className="pt-3">
-            <div className="relative">
-              <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" />
-              <input
-                type="text"
-                placeholder={searchPlaceholder}
-                aria-label={searchPlaceholder}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="input-field pl-8! text-sm"
-              />
-            </div>
+            <SearchBox placeholder={searchPlaceholder} aria-label={searchPlaceholder} value={search} onChange={setSearch} />
 
             <AssetGrid
               type={type}

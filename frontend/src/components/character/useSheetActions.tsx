@@ -804,7 +804,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       return { ...rest, featuresAndTraits: after.features } as FifthEditionCharacterData;
     }, 'The use could not be saved.');
     if (!done) return;
-    if (combatant && campaign?.automation?.standardActions !== 'manual') void socket?.setEconomy({ tokenId: combatant.tokenId, patch: { [heal.action]: true } }).then((answer) => { if (!answer.ok) setSheetProblem(answer.error); });
+    if (combatant && heal.action && campaign?.automation?.standardActions !== 'manual') void socket?.setEconomy({ tokenId: combatant.tokenId, patch: { [heal.action]: true } }).then((answer) => { if (!answer.ok) setSheetProblem(answer.error); });
     const { sent, regained } = await regain(total);
     if (sent === 'refused') setPendingHeal({ item: entry.name, amount: total });
     else if (sent === 'taken') await say(lineText('uses', entry.name, `healed ${regained}`, rollText(expression, total)));
