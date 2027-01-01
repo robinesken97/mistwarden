@@ -7,6 +7,7 @@
 
 import { originWords } from '@/utils/originWords';
 import React, { useState, useEffect, useRef, useId } from 'react';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useStandsIn } from '@/hooks/useStandsIn';
 import { Character } from '../../../types';
 import type { CharacterData } from '../../../types';
@@ -97,6 +98,8 @@ interface FifthEditionCharacterEditorProps {
   onCancel: () => void;
   /** Whether to offer a token picture to upload; see CharacterSheetProps. */
   allowTokenPicture?: boolean;
+  /** Whether the viewer is the DM of the character's campaign; asked of the campaign page where left out. */
+  isDm?: boolean;
   /** The open section, held by the sheet so that it is still open when the editor is opened again. */
   sectionState?: [TabId, (section: TabId) => void];
 }
@@ -327,9 +330,12 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
   onDirtyChange,
   onDone,
   allowTokenPicture = true,
+  isDm,
   sectionState,
 }) => {
   const standsIn = useStandsIn(character.id);
+  const atTable = useOptionalCampaign()?.userRole === 'GM';
+  const viewerIsDm = isDm ?? atTable;
   const ownSection = useState<TabId>('character');
   const [activeTab, setActiveTab] = sectionState ?? ownSection;
   const portraitInputId = useId();
@@ -1262,7 +1268,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             )}
             {activeTab === 'stats' && (
               <StatsSection form={form} levelBonus={levelBonus} initiativeModifier={initiativeModifier} passivePerception={passivePerception}
-                passiveOtherBonusMin={passiveOtherBonusMin} exhaustion={exhaustion} />
+                passiveOtherBonusMin={passiveOtherBonusMin} exhaustion={exhaustion} bonusesToo={!campaignId || viewerIsDm} />
             )}
             {activeTab === 'skills' && <SkillsSection form={form} abilityOf={SKILL_ABILITIES} />}
             {activeTab === 'attacks' && (

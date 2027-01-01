@@ -170,6 +170,7 @@ const ROWS: Row[] = [
   { route: 'POST /api/campaigns/:campaignId/tables', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/tables`).send({}) },
   { route: 'PATCH /api/campaigns/:campaignId/tables/:tableId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.patch(`/api/campaigns/${c.campaignId}/tables/${NO_MAP}`).send({}) },
   { route: 'DELETE /api/campaigns/:campaignId/tables/:tableId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.delete(`/api/campaigns/${c.campaignId}/tables/${NO_MAP}`) },
+  { route: 'POST /api/campaigns/:campaignId/tables/apply', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/tables/apply`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/tables/:tableId/roll', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/tables/${NO_MAP}/roll`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/library-tables/:source/:key/roll', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/library-tables/custom:none/none/roll`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/library-tables/:source/:key/copy', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/library-tables/custom:none/none/copy`).send({}) },

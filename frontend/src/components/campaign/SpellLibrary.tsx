@@ -129,7 +129,7 @@ function SpellLibraryContent() {
   const [sources, setSources] = useState<string[]>([]);
   /** 'touch', 'ranged', or '' for all (Self spells show only there). */
   const [range, setRange] = useState('');
-  const [sort, , pickSort] = useLibrarySort('spells');
+  const [sort, pickSort] = useLibrarySort('spells');
   const [openId, setOpenId] = useState<string | null>(null);
   const toggleRow = useCallback((id: string) => setOpenId((was) => (was === id ? null : id)), []);
   const [editing, setEditing] = useState<SpellDraft | null>(null);

@@ -11,24 +11,28 @@
  * table is gone, and a roll says that it is missing.
  */
 
+import { randomUUID } from 'crypto';
 import type { LibraryTable } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
-import { LibraryKeySchema, MAX_TABLES, TableSchema, type LibraryRef } from '../validators/randomTables';
+import { LibraryKeySchema, MAX_TABLES, TableSchema, type ApplyResult, type LibraryRef } from '../validators/randomTables';
 import { MAX_CHAT_MESSAGE_LENGTH } from '../validators/chatLimits';
 import { escapeLikePattern } from '../utils/likePattern';
 import { toJson } from '../utils/prisma-json';
 import { isItemFamily } from '../utils/rules/effects/itemVariants';
 import { sameFields } from '../utils/sameFields';
 import { getSocketInstance } from '../websocket/utils';
+import { answeredOnce } from './answeredOnce';
 import { sendChatMessage } from './chat';
+import { campaignEffectsMode } from './effects';
 import { ImportSourceFields, importSource, type ImportOutcome } from './creatureImport';
 import { campaignItems } from './itemLinks';
 import { campaignLibrary, forgetEmptySource, recordLibrarySource } from './librarySources';
 import {
   libraryRefs, MAX_TABLE_DEPTH, prepareRows, refKey, rollFrom, tableIds, totalRange, type StoredTable, type TableResult, type TableRow,
 } from './randomTables';
+import { applyResult, type AppliedTo } from './tableResults';
 
 const IMPORT_LOCK_KEY = 703_118_2034;
 
@@ -180,15 +184,36 @@ async function withLinks(campaignId: string, userId: string, result: TableResult
  * Roll on a table for the DM, and with `share` send the table the rolled
  * texts as a chat message of theirs, under the campaign's chat cooldown; a
  * refused message leaves the roll answered. A roll over a limit throws
- * TableLimitError, with nothing sent.
+ * TableLimitError, with nothing sent. `targets`: appliedAtOnce; one whose result was
+ * done at once is answered again for the same `requestId`, whichever DM asks, and not rolled anew.
  */
-export async function rollForGm(campaignId: string, userId: string, start: StoredTable, own: ReadonlyMap<string, StoredTable>, share: boolean) {
-  const result = await withLinks(campaignId, userId, rollFrom(start, own, await reachable(start, own)));
+export async function rollForGm(campaignId: string, userId: string, start: StoredTable, own: ReadonlyMap<string, StoredTable>, share: boolean, targets?: ApplyResult['targets'], requestId?: string) {
+  if (!targets || (await campaignEffectsMode(campaignId)) !== 'auto') return rollNow(campaignId, userId, start, own, share);
+  const answer = await doneOnce({ campaignId, userId: '' }, requestId, async () => {
+    const roll = await rollNow(campaignId, userId, start, own, share, targets);
+    return { ok: !!roll.applied, roll };
+  });
+  return answer.roll;
+}
+
+/** The rolls that were done at once. Kept past a lost answer's time: a reminder card stays open until a DM closes it. shortcut: a restart forgets them. */
+const doneOnce = answeredOnce<{ ok: boolean; roll: Awaited<ReturnType<typeof rollNow>> }>(null);
+
+async function rollNow(campaignId: string, userId: string, start: StoredTable, own: ReadonlyMap<string, StoredTable>, share: boolean, targets?: ApplyResult['targets']): Promise<TableResult & { rollId: string; applied?: AppliedTo[]; applyError?: string; shared: boolean; shareError?: string }> {
+  const rolled = await withLinks(campaignId, userId, rollFrom(start, own, await reachable(start, own)));
+  const result = { rollId: randomUUID(), ...rolled, ...(targets && (await appliedAtOnce(campaignId, userId, rolled, targets))) };
   if (!share) return { ...result, shared: false };
   const content = result.steps.map((step) => step.result).join('\n').slice(0, MAX_CHAT_MESSAGE_LENGTH);
   const outcome = await sendChatMessage(getSocketInstance(), { campaignId, userId, role: 'GM' }, { content, type: 'GM' });
   return { ...result, shared: outcome.ok, ...(!outcome.ok && { shareError: outcome.error }) };
 }
 
-export const rollLibraryTable = (campaignId: string, userId: string, table: LibraryTable, share: boolean) =>
-  rollForGm(campaignId, userId, storedLibrary(table), new Map(), share);
+export const rollLibraryTable = (campaignId: string, userId: string, table: LibraryTable, share: boolean, targets?: ApplyResult['targets'], requestId?: string) =>
+  rollForGm(campaignId, userId, storedLibrary(table), new Map(), share, targets, requestId);
+
+/** What the result does to the targets named with the roll, done at once: the campaign's effects are on Automatic. */
+async function appliedAtOnce(campaignId: string, userId: string, { damage, healing, effects }: TableResult, targets: ApplyResult['targets']): Promise<{ applied?: AppliedTo[]; applyError?: string }> {
+  if (!damage && !healing && !effects) return {};
+  const done = await applyResult(getSocketInstance(), { campaignId, userId }, { requestId: randomUUID(), targets, damage, healing, effects });
+  return done.ok ? { applied: done.applied } : { applyError: done.error };
+}

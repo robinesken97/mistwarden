@@ -386,8 +386,11 @@ describe('taking back', () => {
 
   it('puts all of it back: the party, the fog, the sheets, the clock and what the time ended', async () => {
     await effect();
+    // A potion that still works, and one whose time is over on the way.
+    await prisma.timeClock.createMany({ data: [{ campaignId, key: `potion:${aldra}`, minutes: 600, source: 'Potion' }, { campaignId, key: `potion:${brin}`, minutes: 30, source: 'Potion' }] });
     const before = await everything();
     await walk(east(24), { perCharacter: { pounds: 0, gallons: 0 }, announce: true });
+    expect(await prisma.timeClock.findMany({ where: { campaignId } })).toMatchObject([{ key: `potion:${aldra}`, minutes: 480 }]);
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
     expect((await undo()).status).toBe(200);
     const was = JSON.parse(before), is = JSON.parse(await everything());

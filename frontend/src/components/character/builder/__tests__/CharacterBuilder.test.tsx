@@ -475,6 +475,14 @@ describe('the draft on this device', () => {
     wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} />);
     expect(await screen.findByText('No longer in the library, choose again: Elf.')).toBeInTheDocument();
   });
+
+  it('says where a choice is from another book now', async () => {
+    localStorage.clear();
+    await chooseElf();
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [{ ...ELF, id: 'moved', source: 'custom:lantern' }], backgrounds: [], feats: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} />);
+    expect(await screen.findByText('Now from another book, check the choices: Elf (LANTERN).')).toBeInTheDocument();
+  });
 });
 
 // Mistwarden (2027-01-01): Create right after a reload, and a second press or tab.

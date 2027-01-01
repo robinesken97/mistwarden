@@ -168,6 +168,7 @@ const GM_ONLY = [
   'PATCH /api/campaigns/:campaignId/tables/:tableId',
   'DELETE /api/campaigns/:campaignId/tables/:tableId',
   'POST /api/campaigns/:campaignId/tables/:tableId/roll',
+  'POST /api/campaigns/:campaignId/tables/apply',
   'GET /api/campaigns/:campaignId/event-prompts',
   'PUT /api/campaigns/:campaignId/event-prompts',
   'POST /api/campaigns/:campaignId/messages',

@@ -54,6 +54,7 @@ function fieldName(path: string): string {
   if (path === 'hp.maximum') return 'Hit point maximum';
   if (head === 'proficiencyBonus') return 'Proficiency bonus';
   if (head === 'stats') return second.slice(0, 3).toUpperCase();
+  if (head === 'scoreParts') return second ? `${second.slice(0, 3).toUpperCase()} bonuses` : 'Ability score bonuses';
   if (head === 'hitDice') return 'Hit Dice';
   if (head === 'featuresAndTraits') return 'Features';
   if (head === 'spellcasting') {
