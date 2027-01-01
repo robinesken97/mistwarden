@@ -928,24 +928,24 @@ export function readableTagsWhere(reader: AssetTagReader | null): Prisma.AssetWh
   return { OR: [{ scope: 'GLOBAL' }, { uploadedById: reader.userId }, { campaignId: { in: [...reader.runs] } }] };
 }
 
-/** The campaign assets named for what the DM has in store: every file name says which creature or scene is to come. */
+/** The assets named for what the DM has in store: every file name says which creature or scene is to come. */
 const DM_NAMED_TYPES: AssetType[] = ['TOKEN', 'AUDIO'];
 
 /**
  * Whether the reader is told of this asset by name (Mistwarden, 2027-01-01):
- * not of a token picture or a sound in a campaign they do not run, unless
- * they uploaded it. Its file is still served to them where canReadAsset says
- * so, as the map shows the one and plays the other. listedAssetsWhere asks
- * the same of a query.
+ * not of a token picture or a sound in a campaign they do not run or from
+ * someone else's own library. Its file is still served to them where
+ * canReadAsset says so, as the map shows the one and plays the other.
+ * listedAssetsWhere asks the same of a query.
  */
 export function mayReadAssetName(asset: Pick<AssetAccessFacts, 'type' | 'scope' | 'uploadedById' | 'campaignId'>, reader: AssetTagReader | null): boolean {
-  return asset.scope !== 'CAMPAIGN' || !DM_NAMED_TYPES.includes(asset.type) || mayReadAssetTags(asset, reader);
+  return !DM_NAMED_TYPES.includes(asset.type) || mayReadAssetTags(asset, reader);
 }
 
 /** The assets mayReadAssetName tells the reader of, as a filter for a listing and its count. */
 export function listedAssetsWhere(reader: AssetTagReader | null): Prisma.AssetWhereInput {
   if (!reader) return {};
-  return { OR: [{ scope: { not: 'CAMPAIGN' } }, { type: { notIn: DM_NAMED_TYPES } }, readableTagsWhere(reader)] };
+  return { OR: [{ type: { notIn: DM_NAMED_TYPES } }, readableTagsWhere(reader)] };
 }
 
 /** The tag, in any case, that marks a token picture as a creature's where neither the creature library nor its name does. */

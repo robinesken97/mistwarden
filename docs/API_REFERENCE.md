@@ -1667,7 +1667,7 @@ of the campaign it is in, and to everyone for a `GLOBAL` asset. For anyone
 else `tags` is an empty list, and `search` does not find the asset by them.
 `GET /api/assets/:id` and `PATCH /api/assets/:id/scope` answer by the same rule.
 
-A token picture or sound of a campaign you do not run, unless you uploaded it, has a plain name (`Token`, `Audio`) in `GET /api/assets/:id` and its download. So has any other track the DM plays, or has next, from their own library or the server's, while the DM has **Players see titles** off (the default).
+A token picture or sound of a campaign you do not run, or of someone else's own library, is answered `404` by `GET /api/assets/:id`, and its download has a plain name (`token`, `audio`). A track of the server's library that the DM plays, or has next, has a plain name in both, while the DM has **Players see titles** off (the default).
 
 **Response:** the assets, shortened here, and the page they are on.
 
@@ -1721,7 +1721,7 @@ A request may carry at most 100 text fields. A field name is at most 100 bytes, 
 
 ### `GET /api/assets/:id`
 
-Get a single asset's metadata, in the shape the list gives it, without `canChange`. `tags` is an empty list unless they are yours to read, as in the list. A token picture or a sound the list leaves out that you may still load, such as one on the map, is named `Token` or `Audio`, without its description, and downloads as `token` or `audio`.
+Get a single asset's metadata, in the shape the list gives it, without `canChange`. `tags` is an empty list unless they are yours to read, as in the list. A token picture or a sound of a campaign you do not run or of someone else's own library, such as one on the map, is answered `404`, though its file is served. Any other the list leaves out is named `Token` or `Audio`, without its description. Both download as `token` or `audio`.
 
 ---
 

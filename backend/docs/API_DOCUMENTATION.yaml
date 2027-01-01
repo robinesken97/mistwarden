@@ -10417,10 +10417,12 @@ paths:
         A campaign asset with no campaign recorded is its uploader's and an
         admin's alone. `campaign` and `campaignId` name the asset's campaign
         only to that campaign's members and to admins; anyone else is sent
-        both as `null`. A campaign's token picture or sound is named `Token`
-        or `Audio`, with no description or tags, to a caller who neither runs
-        the campaign nor uploaded it. So is any other track a GM plays, or has
-        next, to that campaign's other members while `playersSeeTitles` is off.
+        both as `null`. A token picture or sound of a campaign, or of someone's
+        own library, is answered 404 to a caller who neither runs the campaign
+        nor uploaded it, though its file is served. A track of the server's
+        library that a GM plays, or has next, is named `Audio`, with no
+        description or tags, to that campaign's other members while
+        `playersSeeTitles` is off.
       operationId: getAssetById
       security:
         - cookieAuth: []

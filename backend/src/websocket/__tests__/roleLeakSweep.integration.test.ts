@@ -1319,7 +1319,7 @@ describe('the tags of the DM\'s asset', () => {
     const list = await agents[who].get('/api/assets').query({ campaignId });
     const search = await agents[who].get('/api/assets').query({ campaignId, search: TAG });
     const alone = await agents[who].get(`/api/assets/${assetId}`);
-    return { listed: (list.body.assets as Array<{ id: string; tags: string[] }>).find((a) => a.id === assetId), alone: alone.body.asset as { tags: string[] }, found: search.body.pagination.total as number };
+    return { listed: (list.body.assets as Array<{ id: string; tags: string[] }>).find((a) => a.id === assetId), alone: alone.body.asset as { tags: string[] } | undefined, found: search.body.pagination.total as number };
   };
 
   beforeAll(async () => {
@@ -1338,9 +1338,9 @@ describe('the tags of the DM\'s asset', () => {
     expect(await reads('gm')).toMatchObject({ listed: { tags: [TAG] }, alone: { tags: [TAG] }, found: 1 });
   });
 
-  it.each(MEMBERS)('%s is not told of the asset in the list, reads it alone without them, and does not find it by them', async (who) => {
+  it.each(MEMBERS)('%s is not told of the asset in the list nor alone, and does not find it by them', async (who) => {
     const got = await reads(who);
-    expect(got).toMatchObject({ listed: undefined, alone: { tags: [] }, found: 0 });
+    expect(got).toMatchObject({ listed: undefined, alone: undefined, found: 0 });
     expect(JSON.stringify(got)).not.toContain(TAG);
   });
 });
@@ -1385,7 +1385,6 @@ describe('the titles of the DM\'s music', () => {
       return { url: url.split('?')[0], status: res.status, headers: res.headers, body: Buffer.isBuffer(res.body) ? null : res.body };
     }));
   };
-  const facts = async (who: Who, id: string) => (await agents[who].get(`/api/assets/${id}`)).body.asset as { name: string; originalName: string };
 
   beforeAll(async () => {
     process.env.YOUTUBE_ENABLED = 'true';
@@ -1422,13 +1421,13 @@ describe('the titles of the DM\'s music', () => {
     for (const who of MEMBERS) {
       const got = await reads(who);
       expect({ who, named: got.filter((r) => SECRETS.test(decodeURIComponent(JSON.stringify(r)))).map((r) => r.url) }).toEqual({ who, named: [] });
-      // The track and the next still load, under a name that says nothing.
+      // The track and the next still load, under a name that says nothing; their details are not there.
       const at = (url: string) => got.find((r) => r.url === url)!;
       for (const id of [files.on, files.next]) {
         expect({ who, audio: at(`/api/assets/audio/${id}`).status }).toEqual({ who, audio: 200 });
         expect(at(`/api/assets/${id}/download`).headers['content-disposition']).toBe('attachment; filename=audio.mp3');
       }
-      expect(await facts(who, files.on)).toMatchObject({ name: 'Audio', originalName: 'audio', description: null, tags: [] });
+      for (const id of [files.on, files.next, files.queued]) expect({ who, status: at(`/api/assets/${id}`).status }).toEqual({ who, status: 404 });
     }
   });
 
@@ -1470,7 +1469,6 @@ describe('the titles of the DM\'s music', () => {
     await act('gm', 'atmosphere.queue', { action: 'titles', value: true });
     for (const who of WHO) {
       expect(last(who)).toMatchObject({ title: NAMES.queued, resume: { playlistName: NAMES.list } });
-      expect((await facts(who, files.queued)).name).toBe(NAMES.queued);
       expect(JSON.stringify((await agents[who].get(`/api/campaigns/${campaignId}`)).body)).toContain(NAMES.queued);
     }
     // The campaign's own sounds stay out of a member's library, whatever the switch says.
@@ -1478,7 +1476,6 @@ describe('the titles of the DM\'s music', () => {
     await act('gm', 'atmosphere.queue', { action: 'titles', value: false });
     expect(last('gm')).toMatchObject({ title: NAMES.queued });
     for (const who of MEMBERS) {
-      expect((await facts(who, files.queued)).name).toBe('Audio');
       expect(SECRETS.test(JSON.stringify(last(who)))).toBe(false);
       expect((await reads(who)).filter((r) => SECRETS.test(decodeURIComponent(JSON.stringify(r)))).map((r) => r.url)).toEqual([]);
     }
