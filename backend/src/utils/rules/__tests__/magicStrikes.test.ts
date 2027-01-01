@@ -39,3 +39,32 @@ describe('magicStrikes', () => {
     expect(() => effects({ kind: 'magicStrikes', names: ['Shortbow'], of: 'beastForm' })).toThrow();
   });
 });
+
+describe('a creature\'s own magic weapons', () => {
+  const bite = { name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage.' };
+  const form = (traits: Array<{ name: string; description: string }>) => formView(sheet([]), { name: 'Shape', challengeRating: '1', creatureType: 'Large fiend', statBlock: { ac: 12, speed: '30 ft.', abilities: {}, actions: [bite], traits } }, { mind: 'own', keepsProficiencies: true }, 3).attacks[0].properties ?? [];
+
+  it('come with a form whose trait says its weapon attacks are magical', () => {
+    expect(form([{ name: 'Hellish Weapons', description: 'The devil\'s weapon attacks are magical and deal more.' }])).toEqual(['magical (Hellish Weapons)']);
+    expect(form([{ name: 'Keen Smell', description: 'It has advantage on checks that rely on smell.' }])).toEqual([]);
+  });
+});
+
+describe('magic ammunition', () => {
+  const shot = (...ammo: Array<{ name: string; quantity: number }>) => {
+    const data = { ...sheet([]), inventory: [{ name: 'Longbow', equipped: true }, { name: 'Longsword', equipped: true }, ...ammo] };
+    return deriveAttacks(data, []).filter((a) => a.properties.includes('magical (ammunition)')).map((a) => a.name);
+  };
+
+  it('makes the weapon that fires it magical while nothing else is there to fire', () => {
+    expect(shot({ name: '+1 Arrows', quantity: 5 })).toEqual(['Longbow']);
+    expect(shot({ name: '+1 Arrows', quantity: 5 }, { name: 'Arrows', quantity: 0 })).toEqual(['Longbow']);
+  });
+
+  it('says nothing beside plain arrows, with none left, or for another weapon\'s ammunition', () => {
+    expect(shot({ name: '+1 Arrows', quantity: 5 }, { name: 'Arrows', quantity: 3 })).toEqual([]);
+    expect(shot({ name: '+1 Arrows', quantity: 0 })).toEqual([]);
+    expect(shot({ name: '+1 Crossbow bolts', quantity: 5 })).toEqual([]);
+    expect(shot()).toEqual([]);
+  });
+});
