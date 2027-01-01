@@ -44,7 +44,7 @@ export function registerStealthHandlers(io: Server, socket: AuthenticatedSocket)
     }
   }
 
-  /** STEALTH.ROLL — a token's Dexterity (Stealth) check, rolled on the server for its player or the DM, always secret, and its total kept for the comparison (StealthRollSchema); answered with `total` and `rollId`. With `ask` only answered what it would roll (`expression`), for dice thrown by hand and sent as `typed`. */
+  /** STEALTH.ROLL — a token's Dexterity (Stealth) check, rolled on the server for its player or the DM, always secret, and its total kept for the comparison (StealthRollSchema); answered with `total` and `rollId`. Where an opponent sees the token clearly the GMs alone are told so (`effect.hook`), unless `standardActions` is manual. With `ask` only answered what it would roll (`expression`), for dice thrown by hand and sent as `typed`. */
   socket.on('stealth.roll', (data: unknown, ack?: unknown) => handle('stealth.roll', StealthRollSchema, data, ack, (d) => rollStealth(io, actor(), d)));
 
   /** STEALTH.CLEAR — a token hides no longer: its total is forgotten, by its player or the DM; the DM without `tokenId` clears every one, or with `party` those of the party's side on the map shown (StealthClearSchema). */
@@ -62,7 +62,7 @@ export function registerStealthHandlers(io: Server, socket: AuthenticatedSocket)
     void handle('stealth.ask.party', StealthAskPartySchema, data ?? {}, ack, () => askPartyStealth(io, actor()));
   });
 
-  /** STEALTH.COMPARE — each hidden token's total against the passive Perception of every opponent on the map shown, the light on it as that opponent sees it and the map's scene conditions on sight counted, by their labels in an opponent's `reasons`; `hints` names those on hearing, which are not counted (PerceptionSchema); only answers. */
+  /** STEALTH.COMPARE — each hidden token's total against the passive Perception of every opponent on the map shown, the light on it as that opponent sees it and the map's scene conditions on sight counted, by their labels in an opponent's `reasons`; `hints` names those on hearing, which are not counted; on a map with dynamic lighting `inView` marks an opponent that sees the hidden one clearly, and `hiddenBy` names the feature that lets it hide there (PerceptionSchema); only answers. */
   socket.on('stealth.compare', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can compare Stealth and Perception'); return; }
     void handle('stealth.compare', PerceptionSchema, data ?? {}, ack, (d) => compareStealth(actor(), d));

@@ -191,6 +191,21 @@ describe('a Stealth check the DM asks for', () => {
     expect(await kept()).toEqual({ aldra: total });
   });
 
+  it('tells the DM alone who sees the character clearly, as Hide does', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true, wallSegments: toJson([]) } });
+    try {
+      await answer('alice', await ask([{ tokenId: 'aldra' }]), aldraId, typed(17));
+      const end = Date.now() + 5000;
+      while (!heard.gm.some(([e, p]) => e === 'effect.hook' && /aldra hides in clear view of/.test(String(p.text)))) {
+        if (Date.now() > end) throw new Error('the DM is not told');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      for (const who of ['alice', 'bob', 'spec'] as const) expect(await told(who, 'effect.hook')).toEqual([]);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false } });
+    }
+  });
+
   it('counts for surprise, and goes as any other total does: by an attack, and with the map', async () => {
     const entry = (tokenId: string): CombatantEntry => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: null, characterId: null });
     setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: ['aldra', 'goblin'].map(entry) });

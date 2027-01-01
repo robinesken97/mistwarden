@@ -94,9 +94,18 @@ const coordinate = z.number({ error: AREA_ANCHOR_REFUSAL }).finite({ error: AREA
 export const hasTrapFields = (a: { detectDc: number | null; disableDc: number | null; magical: boolean | null; dispelDc: number | null; disabled: boolean }): boolean =>
   a.detectDc !== null || a.disableDc !== null || a.magical !== null || a.dispelDc !== null || a.disabled;
 
+
+const TRAP_TURN_REFUSAL = `A trap in the initiative order has an initiative from ${AREA_LIMITS.minTrapInitiative} to ${AREA_LIMITS.maxTrapInitiative} and 1 to ${AREA_LIMITS.maxTrapActions} actions, and stays on the scene`;
+/** A trap's place in the initiative order and how often it acts there (services/trapTurns.ts). */
+export const TrapTurnSchema = z.object({
+  initiative: z.number({ error: TRAP_TURN_REFUSAL }).int({ error: TRAP_TURN_REFUSAL }).min(AREA_LIMITS.minTrapInitiative, { error: TRAP_TURN_REFUSAL }).max(AREA_LIMITS.maxTrapInitiative, { error: TRAP_TURN_REFUSAL }),
+  actions: z.number({ error: TRAP_TURN_REFUSAL }).int({ error: TRAP_TURN_REFUSAL }).min(1, { error: TRAP_TURN_REFUSAL }).max(AREA_LIMITS.maxTrapActions, { error: TRAP_TURN_REFUSAL }),
+}, { error: TRAP_TURN_REFUSAL }).strict();
+export type TrapTurn = z.infer<typeof TrapTurnSchema>;
+
 /** Whether an area says anything of what a trap alone does as it goes off. */
-export const hasAttackFields = (a: Record<'attack' | 'extraDamage' | 'extraDamageType' | 'damageOnSave' | 'extraDamageOnSave' | 'conditionAlways' | 'escapeDc' | 'escapeAbility' | 'fallFt', unknown>): boolean =>
-  a.attack !== null || a.extraDamage !== null || a.extraDamageType !== null || a.damageOnSave !== null || a.extraDamageOnSave !== null
+export const hasAttackFields = (a: Record<'turnOrder' | 'attack' | 'extraDamage' | 'extraDamageType' | 'damageOnSave' | 'extraDamageOnSave' | 'conditionAlways' | 'escapeDc' | 'escapeAbility' | 'fallFt', unknown>): boolean =>
+  a.turnOrder !== null || a.attack !== null || a.extraDamage !== null || a.extraDamageType !== null || a.damageOnSave !== null || a.extraDamageOnSave !== null
   || a.conditionAlways !== null || a.escapeDc !== null || a.escapeAbility !== null || a.fallFt !== null;
 
 /** An area as it is placed: everything but its id, author and time, which the server sets. */
@@ -194,6 +203,7 @@ export const NewAreaSchema = z
       escapeAbility: z.enum(ABILITY_KEYS, { error: AREA_SAVE_REFUSAL }).nullable().default(null),
       fallFt: z.number({ error: TRAP_FALL_REFUSAL }).int({ error: TRAP_FALL_REFUSAL })
         .min(AREA_LIMITS.minFallFt, { error: TRAP_FALL_REFUSAL }).max(AREA_LIMITS.maxFallFt, { error: TRAP_FALL_REFUSAL }).nullable().default(null),
+      turnOrder: TrapTurnSchema.nullable().default(null),
     },
     { error: 'Invalid area' }
   )
@@ -211,6 +221,7 @@ export const NewAreaSchema = z
   .refine((a) => a.fallFt === null || a.attack === null, { error: TRAP_FALL_ATTACK_REFUSAL })
   .refine((a) => a.conditionAlways === null || a.conditionAlways !== a.condition, { error: TRAP_ALWAYS_REFUSAL })
   .refine((a) => (a.escapeDc !== null) === (a.escapeAbility !== null) && (a.escapeDc === null || a.condition !== null || a.conditionAlways !== null), { error: TRAP_ESCAPE_REFUSAL })
+  .refine((a) => a.turnOrder === null || (a.kind === 'trigger' && !a.onceOnly), { error: TRAP_TURN_REFUSAL })
   .refine((a) => a.dispelDc === null || a.magical === true, { error: TRAP_DISPEL_REFUSAL })
   .refine((a) => (a.triggerOn === 'door') === (a.triggerDoorId !== null), { error: TRIGGER_DOOR_REFUSAL })
   .refine((a) => a.storedSpellName !== null || (a.storedSpellId === null && a.storedSpellLevel === null && a.glyphSlotLevel === null), { error: TRIGGER_STORED_SPELL_REFUSAL })
