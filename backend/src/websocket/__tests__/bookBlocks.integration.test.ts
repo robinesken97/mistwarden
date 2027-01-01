@@ -16,6 +16,8 @@ import { TEST_PASSWORD, createTestUser } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { identifyItem, makeUnidentified } from '../../services/itemSecrets';
+import { grownToken } from '../../services/companions';
+import { grownStatBlock } from '../../utils/companionGrowth';
 import { clearEventPrompts } from '../../services/eventPrompts';
 import { clearState } from '../initiativeState';
 import { changeCharacterHitPoints } from '../handlers/characters';
@@ -497,6 +499,50 @@ describe('creatures a feature of their summoner changes', () => {
     await emitCharacterUpdated(campaignId, await prisma.character.findUniqueOrThrow({ where: { id: heroId } }), { characterId: heroId, tokensChanged: false });
     await quiet();
     expect((await read(id)).from).toEqual([]);
+  });
+
+  const GROWING = { ...HOUND, growth: { hpMax: { totalLevel: true, times: 5 }, attack: { add: { proficiency: true } } } };
+  const GROWN = { hp: [25, 25, 4], hit: '+5 to hit', dex: 0, from: [] };
+
+  it('that grow too keep what grew as the summon mark goes, and lose the rest', async () => {
+    const id = await add({ statBlock: GROWING });
+    expect(await read(id)).toEqual({ hp: [33, 33, 4], hit: '+6 to hit', dex: 2, from: [WARDEN] });
+    expect((await gmAgent.put(at(id)).send({ summon: null })).status).toBe(200);
+    expect(await read(id)).toEqual(GROWN);
+    // As one that never had it: an owner found later goes on from the printed numbers.
+    expect((await tokenOf(id)).statBlock).toEqual(grownStatBlock(GROWING, hero()));
+  });
+
+  it('that grow too are copied with what grew alone', async () => {
+    await add({ statBlock: GROWING });
+    expect((await gmAgent.post(`/api/campaigns/${campaignId}/maps/${mapId}/duplicate`).send({})).status).toBe(201);
+    const maps = await prisma.map.findMany({ where: { campaignId, id: { not: mapId } } });
+    const copy = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.name.startsWith('Ash Hound'))!;
+    await prisma.map.deleteMany({ where: { campaignId, id: { not: mapId } } });
+    expect([copy.hp, copy.statBlock]).toEqual([{ current: 25, max: 25, temp: 4 }, grownStatBlock(GROWING, hero())]);
+  });
+
+  it.each([['edits', HOUND], ['clears', null]])('have their own hit points again as the DM %s the stat block, their summoner gone', async (_, statBlock) => {
+    const gone = await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Passing', gameSystem: 'FIFTH_EDITION', data: toJson(hero({ featuresAndTraits: [buff()] })) } });
+    const id = await add({ summon: { ...summon(), casterCharacterId: gone.id } });
+    expect(await read(id)).toEqual(GIVEN);
+    await prisma.character.delete({ where: { id: gone.id } });
+    expect((await gmAgent.put(at(id)).send({ statBlock })).status).toBe(200);
+    expect((await tokenOf(id)).hp).toEqual({ current: 10, max: 10, temp: 4 });
+  });
+
+  it('have their own hit points again as the stat block is cleared, their summoner there', async () => {
+    const id = await add();
+    expect((await gmAgent.put(at(id)).send({ statBlock: null })).status).toBe(200);
+    expect((await tokenOf(id)).hp).toEqual({ current: 10, max: 10, temp: 4 });
+  });
+
+  it('read the campaign\'s setting on the connection that holds the map', async () => {
+    const reads = jest.spyOn(prisma.campaign, 'findUnique');
+    try {
+      await prisma.$transaction(async (tx) => { await grownToken(tx, campaignId, { ...base, id: 'x', name: 'x', position: { x: 1, y: 1 }, hp: null, statBlock: HOUND, summon: { ...summon(), casterTokenId: null, slotLevel: null, effectId: null, castAt: null } } as never); });
+      expect(reads).not.toHaveBeenCalled();
+    } finally { reads.mockRestore(); }
   });
 
   it('copied with their map are plain creatures again', async () => {

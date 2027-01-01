@@ -167,6 +167,16 @@ describe('what a creature has from its summoner', () => {
     await waitFor(() => expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'goblin', { boons: 'off' }));
   });
 
+  it('is offered for a growing creature that only its controller ties to a character', () => {
+    show({ controlledBy: 'alice', statBlock: { ...statBlock, growth: { ac: { add: { proficiency: true } } } } });
+    expect(screen.getByRole('switch', named)).toBeInTheDocument();
+  });
+
+  it('is not offered for one that is only handed to a player', () => {
+    show({ controlledBy: 'alice' });
+    expect(screen.queryByRole('switch', named)).toBeNull();
+  });
+
   it('is not offered for a creature that is nobody\'s', () => {
     show({});
     expect(screen.queryByRole('switch', named)).toBeNull();

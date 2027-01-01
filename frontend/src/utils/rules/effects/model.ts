@@ -887,7 +887,7 @@ export interface Trigger {
   reaction?: boolean;
   /**
    * `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). `healDealt`, of a hit alone: the holder
-   * regains what the hit dealt, or half of it, after the creature's defenses; with `type` only what it dealt of that damage type.
+   * regains what the hit dealt a creature, or half of it, after its defenses, and nothing for an object; with `type` only what it dealt of that damage type.
    */
   action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
   when?: StateTag[];
