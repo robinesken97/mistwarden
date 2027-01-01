@@ -844,10 +844,20 @@ export type HookAction =
 /** `last`: runs only in the effect's last round, as `end` does. `notOn`: not where the creature that has the effect is of one of these types. `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true; last?: true; notOn?: string[] }
 
+/** The moments a trigger without an attack of its own waits for (services/moments.ts). */
+export const MOMENTS = ['castSpell', 'zeroHp'] as const;
+export type TriggerMoment = (typeof MOMENTS)[number];
+/** Which spells a trigger means, each only where it is given: cast at a level from `least` to `most` (a cantrip is 0), of one of these `schools`, on the spell list of the class `list`. */
+export interface SpellMatch { least?: number; most?: number; schools?: string[]; list?: string }
+
 /**
  * What a feature or an item does when something happens. Evaluated: `on: 'hit'`, an attack of the holder hits, and
- * `on: 'natural1'`, the d20 of its weapon attack comes up 1 (evaluate.ts collectTriggers, services/hitFollowUps.ts); the others
- * are declared so stored data needs no migration later.
+ * `on: 'natural1'`, the d20 of its weapon attack comes up 1 (evaluate.ts collectTriggers, services/hitFollowUps.ts), and the
+ * moments (MOMENTS; moments.ts, services/moments.ts); the others are declared so stored data needs no migration later.
+ *
+ * At a moment all of it falls on the holder, or with `foesWithin` on each foe of its within that many feet, which makes the `save`. It happens, is
+ * asked or is said as `automation.effects` is, and one with a `cost` is always asked. `castSpell`: the holder has cast a spell that `spell` fits, and it was not countered.
+ * `zeroHp`: the holder reduced a creature to 0 hit points, with `spell` by a spell it fits.
  *
  * On a natural 1 all of it falls on the holder: `damage`, `modifiers` and the `save` against them are its own (a weapon's drawback).
  *
@@ -872,8 +882,10 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
  */
 export interface Trigger {
-  on: 'hit' | 'natural1' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
+  on: 'hit' | 'natural1' | 'damaged' | 'enterArea' | 'startTurnInArea' | TriggerMoment;
   reaction?: boolean;
+  spell?: SpellMatch;
+  foesWithin?: number;
   /** `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). */
   action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number };
   when?: StateTag[];

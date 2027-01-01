@@ -351,6 +351,7 @@ const announced = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   frenzy: z.literal(true).optional(),
+  newCast: z.literal(true).optional(),
   piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }), ammo: z.literal(true).optional(), weapon: whole(0, 10_000).optional(), countOnly: z.literal(true).optional() }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),

@@ -228,6 +228,8 @@ import { damageToken, healToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { unlockedDamage } from '../utils/rules/effects/bonusAttacks';
 import { noteOutcome } from './turnEvents';
+import { afterTheBlow, atMoment } from './moments';
+import type { SpellFacts } from '../utils/rules/effects/moments';
 import { economyOf, getState as getCombatState, toldTurnId } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -1307,7 +1309,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const waiting: Omit<CombatAnnounced, 'at'> = {
     request: carried, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' }, ...at,
     ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }), ...(claim?.frenzy && { frenzy: true as const }), ...(piece?.piece && { piece: piece.piece }),
-    ...(onMover && chance?.from && { stood: { tokenId: chance.moverId, ...chance.from } }),
+    ...(onMover && chance?.from && { stood: { tokenId: chance.moverId, ...chance.from } }), ...(newCast && { newCast: true as const }),
   };
   const isCast = newCast && !request.casting?.metamagic?.includes('Subtle Spell');
   /** The cast is made: a voice that was there to be heard gives the position away, countered or not. */
@@ -1327,6 +1329,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     const waits = isCast && await oneAtATime(event.id, () => openAnnounced(io, campaignId, event, { ...waiting, empty: true }));
     await concentrate();
     if (!waits) await sendShape(io, campaignId, event);
+    if (newCast && actor && !waits) afterCast(io, campaignId, event, actor);
     await spoken();
     await letGo();
     return { ok: true, eventId: event.id, groupId: null, ...told, nobody: true };
@@ -1376,6 +1379,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     }
 
     await concentrate();
+    if (newCast && actor && !waits) afterCast(io, campaignId, event, actor);
     // The same answer for an area over only creatures the asker is not sent as for one over none (above).
     // Judged as not waiting: a player is sent nothing of an announced event, and "nobody" would say that somebody can counter it.
     const seesNobody = request.kind === 'save' && !!request.area && !(await viewersFor(campaignId, event, [member])
@@ -2384,12 +2388,40 @@ export function registerPlayerResultHooks(): void {
  */
 async function applyEvent(io: Server, campaignId: string, event: CombatEvent, leave: ReadonlySet<string> = new Set()): Promise<boolean> {
   const struck: Struck[] = [];
+  const spell = event.spell ? await castFacts(campaignId, event.spell).catch(() => null) : null;
   try {
-    return await landEvent(io, campaignId, event, leave, struck);
+    return await afterTheBlow({ spell, secret: event.secret }, () => landEvent(io, campaignId, event, leave, struck));
   } finally {
     // After the event's own effects: damage back may end the concentration they hang on.
     for (const s of struck) await bestEffort('combat.reflect', () => strikeBack(io, campaignId, s.back, s.blow, { secret: event.secret, quiet: s.quiet }));
   }
+}
+
+/** A cast as a feature's trigger asks for it (rules/effects/moments.ts); null for a spell the library does not know and no slot tells the level of. */
+async function castFacts(campaignId: string, spell: NonNullable<CombatEvent['spell']>): Promise<SpellFacts | null> {
+  const row = await spellRowOf(campaignId, { ...spell, id: spell.id ?? undefined, slotLevel: spell.slotLevel ?? undefined });
+  const level = spell.slotLevel ?? row?.level;
+  return level === undefined ? null : { level: Math.max(level, row?.level ?? 0), school: row?.school ?? null, lists: row?.classes ?? [] };
+}
+
+/** A new cast has been made and was not countered: what its caster's features do then (services/moments.ts). Not waited for, as the caster's answer does not hang on it. */
+function afterCast(io: Server, campaignId: string, event: CombatEvent, caster: Token): void {
+  inBackground('what a cast sets off', () => bestEffort('moments.cast', async () => {
+    const spell = await castFacts(campaignId, event.spell!);
+    if (spell) await atMoment(io, campaignId, { token: caster, mapId: event.actor!.mapId }, { on: 'castSpell', spell }, { secret: event.secret });
+  }));
+}
+
+/** A save that a feature asks of these creatures at a moment (services/moments.ts), as an event of its own; false where it could not be asked. */
+export async function requestMomentSave(io: Server, campaignId: string, { mapId, actor, targets, name, save, damage, effect, move }: { mapId: string; actor: Token; targets: readonly Token[]; name: string; save: { ability: AbilityKey; dc: number; half: boolean }; damage: readonly DamageRollPart[]; effect?: Effect; move?: number }): Promise<boolean> {
+  const gm = await gmRoller(campaignId);
+  if (!gm) return false;
+  const expression = damage.map((p) => p.expression).join('+');
+  const asked = await resolveRequest(io, { campaignId, userId: gm.userId, role: 'GM' }, {
+    kind: 'save', mapId, actorTokenId: actor.id, targetTokenIds: targets.map((t) => t.id), ability: save.ability, ...(expression && { damage: { expression, parts: [...damage] } }),
+  }, { pay: async () => ({ ok: true }), onSuccess: save.half ? 'half' : 'none', dc: save.dc, feature: { name, ...(effect && { effect }), ...(move && { move }) } });
+  if (!asked.ok) logger.warn('the save of a moment was not asked', { campaignId, name, error: asked.error });
+  return asked.ok;
 }
 
 /** What reached a target's hit points, its damage applied: a buffer pool's share is none of it. */
@@ -3465,6 +3497,8 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
   delete event.announced;
   if (ask.empty) {
     await sendShape(io, campaignId, event);
+    const caster = ask.newCast && event.actor ? (await mapTokens(campaignId, event.actor.mapId))?.tokens.find((t) => t.id === event.actor!.tokenId) : undefined;
+    if (caster) afterCast(io, campaignId, event, caster);
     await prisma.combatEvent.deleteMany({ where: { id: event.id } });
     return;
   }
@@ -3490,6 +3524,7 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
     const target = table.tokens.find((t) => t.id === event.targets[0]?.creature.tokenId);
     if (done.ok) {
       if (request.kind === 'attack' && target) await afterAttack(io, asked, request, event, target, member.role === 'GM' && event.secret, ask.frenzy === true);
+      if (ask.newCast && event.spell) afterCast(io, campaignId, event, actor);
       return;
     }
     logger.warn('a waiting attack or cast could not be rolled', { campaignId, eventId: event.id, error: done.error });

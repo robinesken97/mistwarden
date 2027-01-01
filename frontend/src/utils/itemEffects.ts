@@ -7,7 +7,7 @@
  */
 
 import type { DiceGroup } from '@/components/ui/DiceTerm';
-import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type EffectCondition, type Knack, type Modifier, type RollSelector, type SENSES, type StatTarget, type Trigger, type When } from './rules/effects/model';
+import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, MOMENTS, type DiceFormula, type Effect, type EffectCondition, type Formula, type Knack, type Modifier, type RollSelector, type SENSES, type SpellMatch, type StatTarget, type Trigger, type When } from './rules/effects/model';
 import type { BonusActionMove } from './rules/effects/bonusAttacks';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
@@ -368,6 +368,32 @@ export function modifierLine(m: Modifier): string {
   ].filter(Boolean).join(', ');
 }
 
+const amountOf = (of: Formula | DiceFormula): string => (typeof of === 'number' ? String(of) : typeof of === 'object' && 'sides' in of && count(of.count) ? `${of.count}d${of.sides}` : 'some');
+const ORDINAL = (level: number) => (level === 0 ? 'a cantrip' : `level ${level}`);
+/** "a spell of level 1 or higher, evocation, of the Cleric list". */
+function spellWords({ least, most, schools, list }: SpellMatch): string {
+  const level = least !== undefined && least === most ? ORDINAL(least) : least !== undefined && most !== undefined ? `level ${least} to ${most}` : least ? `level ${least} or higher` : most !== undefined ? `${ORDINAL(most)}${most ? ' or lower' : ''}` : null;
+  return ['a spell', [level && (level === 'a cantrip' ? 'that is a cantrip' : `of ${level}`), schools && `of ${schools.join(' or ')}`, list && `of the ${list} list`].filter(Boolean).join(', ')].filter(Boolean).join(' ');
+}
+
+/** What a trigger does, as a row's title; null for one the app has no words for. */
+export function triggerTitle(t: Trigger): string | null {
+  const a = t.action;
+  const does = 'heal' in a ? `Regain ${amountOf(a.heal)} hit points` : 'tempHp' in a ? `${amountOf(a.tempHp)} temporary hit points` : 'damage' in a ? `${capital(amountOf(a.damage))} ${a.type ? `${a.type} ` : ''}damage`
+    : 'push' in a ? `Pushed ${a.push} ft` : 'prompt' in a ? a.prompt
+      : 'modifiers' in a ? a.modifiers.map((m) => (m.kind === 'condition' ? capital(m.condition) : modifierTitle(m))).filter(Boolean).join(', ') || null : null;
+  return does && t.save ? `${SHORT(t.save.ability)} save or ${low(does)}` : does;
+}
+/** When a trigger acts, and on whom: the row's second line. Empty for a trigger the app has no words for. */
+export function triggerLine(t: Trigger): string {
+  const when: Partial<Record<Trigger['on'], string>> = {
+    castSpell: `After you cast ${spellWords(t.spell ?? {})}`,
+    zeroHp: `When you bring a creature to 0 hit points${t.spell ? ` with ${spellWords(t.spell)}` : ''}`,
+  };
+  if (!when[t.on]) return '';
+  return [when[t.on], t.foesWithin && `for each foe within ${t.foesWithin} ft`, t.save?.half && 'half on a success', t.cost && `for ${[t.cost.from].flat()[0]}`, t.oncePerTurn && 'once per turn', ...(t.when ?? []).map((tag) => low(tagWords(tag)))].filter(Boolean).join(', ');
+}
+
 /** One row of the group: a modifier, or a whole effect that has none (a trigger). */
 export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; natural1?: EffectDraft; title: string; /** Damage a row deals: the row writes it as dice with the type's symbol, the title stays the words. */ damage?: DiceGroup; line: string; ring: SpellKind }
 
@@ -381,6 +407,8 @@ export function effectRing(m: Modifier | null, of: Pick<Effect, 'tone' | 'trigge
     const { trigger, hooks = [] } = of;
     const natural1 = trigger?.on === 'natural1' && (!!trigger.save || 'damage' in trigger.action || 'modifiers' in trigger.action);
     if (natural1 || hooks.some((h) => 'damage' in h.action)) return 'harms';
+    if (trigger && 'foesWithin' in trigger) return 'helps';
+    if (trigger && (MOMENTS as readonly string[]).includes(trigger.on)) return 'damage' in trigger.action ? 'harms' : 'helps';
     return [...hooks.map((h) => h.action), ...(trigger ? [trigger.action] : [])].some((a) => 'heal' in a || 'tempHp' in a) ? 'helps' : 'plain';
   }
   switch (m.kind) {
@@ -402,6 +430,9 @@ export const effectLines = (effects: readonly Effect[]): EffectLine[] => effects
     const d = natural1Draft(effect);
     const does = d && (d.does === 'text' ? d.text : d.does === 'condition' ? capital(d.conditions.join(', ')) : `${d.dice}${d.die} ${d.type} damage`);
     const damage = d?.does === 'damage' ? { expression: `${d.dice}${d.die}`, type: d.type } : undefined;
+    const line = !d && effect.trigger ? triggerLine(effect.trigger) : '';
+    const title = line && triggerTitle(effect.trigger!);
+    if (title) return [{ effect: i, modifier: null, m: null, ring: effectRing(null, effect), title, line }];
     return [{ effect: i, modifier: null, m: null, ring: effectRing(null, effect), ...(d ? { natural1: d, title: does!, damage, line: 'On a Natural 1' } : other) }];
   }
   return effect.modifiers.map((m, j) => {

@@ -6,7 +6,7 @@ import {
 } from '../itemEffects';
 import { collectModifiers, rollDiceTerms, sheetRollReasons, sheetSenses } from '../rules/effects/evaluate';
 import { SRD_FEATURES } from '../rules/effects/srdFeatures';
-import type { Effect, Modifier } from '../rules/effects/model';
+import type { Effect, Modifier, Trigger } from '../rules/effects/model';
 import {
   fifthEditionArmorClassBreakdown, fifthEditionOtherSpeeds, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, fifthEditionSpeed, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDCBreakdown, sheetAbilityScore,
 } from '../rules/fifthEdition';
@@ -92,6 +92,15 @@ describe('in words', () => {
     [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
     [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
+
+  it.each<[Trigger, string, string, string]>([
+    [{ on: 'castSpell', spell: { least: 1, schools: ['evocation'], list: 'Cleric' }, action: { heal: { count: 1, sides: 6 } } }, 'Regain 1d6 hit points', 'After you cast a spell of level 1 or higher, of evocation, of the Cleric list', 'helps'],
+    [{ on: 'zeroHp', spell: { most: 0 }, action: { tempHp: 5 } }, '5 temporary hit points', 'When you bring a creature to 0 hit points with a spell that is a cantrip', 'helps'],
+    [{ on: 'castSpell', foesWithin: 10, save: { ability: 'dex', dc: 13, half: true }, action: { damage: { count: 2, sides: 6 }, type: 'fire' } }, 'DEX save or 2d6 fire damage', 'After you cast a spell, for each foe within 10 ft, half on a success', 'helps'],
+    [{ on: 'castSpell', action: { damage: 2, type: 'necrotic' } }, '2 necrotic damage', 'After you cast a spell', 'harms'],
+  ])('a trigger at a moment: %j', (trigger, title, line, ring) => {
+    expect(effectLines([{ name: 'Test', source: { kind: 'item', name: 'Test' }, modifiers: [], trigger }])).toEqual([expect.objectContaining({ modifier: null, title, line, ring })]);
+  });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {
     const items = Object.entries(SRD_FEATURES).filter(([key]) => key.startsWith('item:') && key !== 'item:*:net');

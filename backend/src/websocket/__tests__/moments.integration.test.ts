@@ -1,0 +1,258 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * What a feature does at a moment of its holder's that is no attack (services/moments.ts), over the socket: after a cast, as a
+ * creature drops to 0 hit points; applied, asked or only said as the campaign's setting is, and what a player is not told.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { cleanupUsers, createTestUser } from '../../__tests__/helpers/db';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { getBlankCharacterTemplate } from '../../validators/game-systems';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import { effectSchema } from '../../validators/effects';
+import type { Effect, Modifier, Trigger } from '../../utils/rules/effects/model';
+import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import { clearState, getState, setState } from '../initiativeState';
+
+jest.setTimeout(40000);
+
+type Extra = Record<string, unknown>;
+type Answer = { ok: boolean; error?: string; eventId?: string; warning?: string };
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string, playerId: string, campaignId: string, mapId: string, heroId: string;
+let gm: ClientSocket, player: ClientSocket;
+const said: { gm: string[]; player: string[] } = { gm: [], player: [] };
+const offers: ReactionOffer[] = [];
+const sentToPlayer: string[] = [];
+
+const blank = getBlankCharacterTemplate('FIFTH_EDITION' as never) as Extra;
+const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
+/** A feature of a DM's own book: what its effect holds, checked as a save of the sheet would. */
+const feature = (name: string, more: Partial<Effect>, entry: Extra = {}) => ({
+  name, description: '', effects: [effectSchema.parse({ name, source: { kind: 'feature', name }, modifiers: [], ...more })], ...entry,
+});
+const onMoment = (name: string, trigger: Trigger, entry: Extra = {}) => feature(name, { trigger }, entry);
+const sheet = (features: unknown[], extra: Extra = {}) => ({
+  ...blank, characterName: 'Vela', class: 'Wizard', level: 5, classes: [{ name: 'Wizard', level: 5 }], proficiencyBonus: 3, hp: { current: 20, maximum: 40, temporary: 0 }, conditions: [], activeEffects: [],
+  stats: { strength: stat(10), dexterity: stat(10), constitution: stat(10), intelligence: stat(16), wisdom: stat(10), charisma: stat(10) }, featuresAndTraits: features, ...extra,
+});
+const store = (features: unknown[], extra?: Extra) => prisma.character.update({ where: { id: heroId }, data: { data: toJson(sheet(features, extra)) } });
+const hero = async () => (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as { hp: { current: number; temporary: number }; featuresAndTraits: Array<{ uses?: { used: number } }> };
+const hp = async () => (await hero()).hp.current;
+const tokenHp = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)?.hp?.current;
+const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
+  const answer = await socket.timeout(10000).emitWithAck(event, payload) as Answer;
+  if (!answer.error?.startsWith('Too many')) return answer;
+  await new Promise((r) => setTimeout(r, 1000));
+  return call(socket, event, payload);
+};
+async function eventually<T>(read: () => Promise<T> | T, ok: (value: T) => boolean): Promise<T> {
+  for (let i = 0; i < 60; i += 1) {
+    const value = await read();
+    if (ok(value)) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`never held: ${JSON.stringify(await read())}`);
+}
+const settled = () => new Promise((r) => setTimeout(r, 400));
+const rows = () => prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
+const tok = (id: string, x: number, extra: Extra = {}) => ({
+  id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
+});
+const foe = (id: string, x: number, extra: Extra = {}) => tok(id, x, { disposition: 'hostile', hp: { current: 5, max: 30, temp: 0 }, statBlock: { ac: 1, creatureType: 'Medium humanoid', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } }, ...extra });
+const place = (...tokens: Extra[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('hero', 1, { characterId: heroId, controlledBy: playerId, type: 'player' }), ...tokens]) } });
+const fight = (...order: string[]) => setState(campaignId, { active: true, round: 1, currentTokenId: order[0], turnId: randomUUID(), combatants: order.map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, ...(tokenId === 'hero' && { characterId: heroId }) })) } as never);
+const automation = (value: Extra) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto', playerResults: 'auto', ...value } as never } });
+const cast = (name: string, more: Extra = {}, socket = player) => call(socket, 'combat.request', { kind: 'cast', mapId, actorTokenId: 'hero', targetTokenIds: [], spell: { name }, ...more });
+const spend = (modifiers: Modifier[]): Trigger['action'] => ({ modifiers });
+
+beforeAll(async () => {
+  const [g, p] = [await createTestUser({ email: `moments-gm-${runId}@test.mistwarden.local` }), await createTestUser({ email: `moments-p-${runId}@test.mistwarden.local` })];
+  [gmId, playerId] = [g.id, p.id];
+  campaignId = (await prisma.campaign.create({ data: { name: `Moments ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION', status: 'ACTIVE' } })).id;
+  heroId = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Vela', gameSystem: 'FIFTH_EDITION', data: toJson(sheet([])) } })).id;
+  await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId, role: 'GM', characterIds: [] }, { userId: playerId, campaignId, role: 'PLAYER', characterIds: [heroId] }] });
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Yard', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  const spell = (name: string, level: number, school: string, classes: string[]) => ({ campaignId, name, level, school, classes, castingTime: '1 action', range: '60 feet', source: 'custom' });
+  await prisma.spellTemplate.createMany({ data: [spell('Test Spark', 0, 'Evocation', ['Wizard']), spell('Test Gleam', 1, 'Divination', ['Wizard']), spell('Test Flare', 2, 'Evocation', ['Wizard', 'Cleric'])] });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+  gm.on('effect.hook', (e: { text: string }) => { said.gm.push(e.text); });
+  player.on('effect.hook', (e: { text: string }) => { said.player.push(e.text); });
+  player.on('reaction.offer', (o: ReactionOffer) => { offers.push(o); });
+  player.onAny((event: string, payload: unknown) => { sentToPlayer.push(JSON.stringify([event, payload])); });
+});
+
+beforeEach(async () => {
+  clearOffers();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await automation({});
+  await place(foe('orc', 2));
+  said.gm.length = 0;
+  said.player.length = 0;
+  offers.length = 0;
+  sentToPlayer.length = 0;
+});
+
+afterAll(async () => {
+  gm?.disconnect();
+  player?.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.spellTemplate.deleteMany({ where: { campaignId } });
+  await prisma.campaign.delete({ where: { id: campaignId } });
+  await cleanupUsers([gmId, playerId]);
+});
+
+describe('after a cast', () => {
+  const mending: Trigger = { on: 'castSpell', spell: { least: 1, schools: ['evocation'], list: 'Cleric' }, action: { heal: 4 } };
+
+  it('a spell of that level, school and list heals its caster; no other spell does', async () => {
+    await store([onMoment('Test Mending', mending)]);
+    for (const name of ['Test Spark', 'Test Gleam']) expect(await cast(name)).toMatchObject({ ok: true });
+    await settled();
+    expect([await hp(), said.player]).toEqual([20, []]);
+    expect(await cast('Test Flare', { spell: { name: 'Test Flare', slotLevel: 2 } })).toMatchObject({ ok: true });
+    await eventually(hp, (n) => n === 24);
+    await eventually(() => said.player, (s) => s.includes('Test Mending: regains 4 hit points'));
+  });
+
+  it('counts the slot it was cast with for its level', async () => {
+    await store([onMoment('Test Mending', { on: 'castSpell', spell: { least: 3 }, action: { heal: 4 } })]);
+    await cast('Test Flare', { spell: { name: 'Test Flare', slotLevel: 2 } });
+    await settled();
+    expect(await hp()).toBe(20);
+    await cast('Test Flare', { spell: { name: 'Test Flare', slotLevel: 3 } });
+    await eventually(hp, (n) => n === 24);
+  });
+
+  it('puts an effect on the caster, once however often it comes, under the feature\'s name', async () => {
+    await store([onMoment('Test Ward', { on: 'castSpell', action: spend([{ kind: 'bonus', target: 'ac', amount: 1 }]), duration: { rounds: 1 } })]);
+    await cast('Test Spark');
+    await eventually(rows, (r) => r.length === 1);
+    await cast('Test Spark');
+    await settled();
+    const on = await rows();
+    expect(on).toHaveLength(1);
+    expect(on[0]).toMatchObject({ targetCharacterId: heroId, effect: { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' } } });
+  });
+
+  it('two features at one cast both act, whichever the sheet lists first', async () => {
+    const both = [onMoment('Test Mending', { on: 'castSpell', action: { heal: 4 } }), onMoment('Test Shell', { on: 'castSpell', action: { tempHp: 6 } })];
+    for (const features of [both, [...both].reverse()]) {
+      await store(features);
+      await cast('Test Spark');
+      await eventually(hero, (h) => h.hp.current === 24 && h.hp.temporary === 6);
+    }
+  });
+
+  it('asks each foe near for a save and leaves the friends alone', async () => {
+    await place(foe('orc', 2), foe('far', 9), tok('pal', 3, { disposition: 'friendly', hp: { current: 5, max: 5, temp: 0 } }));
+    await store([onMoment('Test Burst', { on: 'castSpell', foesWithin: 10, save: { ability: 'dex', dc: 40, half: true }, action: { damage: 3, type: 'fire' } })]);
+    await cast('Test Spark');
+    await eventually(() => tokenHp('orc'), (n) => n === 2);
+    await settled();
+    expect([await tokenHp('far'), await tokenHp('pal')]).toEqual([5, 5]);
+  });
+
+  it('by hand it is only said', async () => {
+    await automation({ effects: 'manual' });
+    await store([onMoment('Test Mending', { on: 'castSpell', action: { heal: 4 } })]);
+    await cast('Test Spark');
+    await eventually(() => said.player, (s) => s.includes('Test Mending: regains 4 hit points (apply it by hand)'));
+    expect(await hp()).toBe(20);
+  });
+
+  it('on suggest its player is asked in a fight, and nothing happens before the yes or after a no', async () => {
+    await automation({ effects: 'suggest' });
+    await store([onMoment('Test Mending', { on: 'castSpell', action: { heal: 4 } })]);
+    fight('hero', 'orc');
+    await cast('Test Spark');
+    const [first] = await eventually(() => offers, (o) => o.length === 1);
+    expect(first).toMatchObject({ kind: 'event', reactorTokenId: 'hero', text: 'Test Mending: regains 4 hit points?' });
+    expect(await hp()).toBe(20);
+    expect(await call(player, 'reaction.resolve', { id: first.id, choice: 'use' })).toMatchObject({ ok: true });
+    expect(await hp()).toBe(24);
+    expect(getState(campaignId).combatants[0].economy?.reaction ?? false).toBe(false);
+    await cast('Test Spark');
+    const second = (await eventually(() => offers, (o) => o.length === 2))[1];
+    await call(player, 'reaction.resolve', { id: second.id, choice: 'skip' });
+    await settled();
+    expect(await hp()).toBe(24);
+  });
+
+  it('one that costs something is asked in auto too, is paid once, and is not asked with nothing left', async () => {
+    await store([onMoment('Test Mending', { on: 'castSpell', cost: { from: 'Test Mending' }, action: { heal: 4 } }, { uses: { max: 1, used: 0, recharge: 'long' } })]);
+    fight('hero', 'orc');
+    await cast('Test Spark');
+    const [card] = await eventually(() => offers, (o) => o.length === 1);
+    expect(await hp()).toBe(20);
+    await call(player, 'reaction.resolve', { id: card.id, choice: 'use' });
+    expect([await hp(), (await hero()).featuresAndTraits[0].uses?.used]).toEqual([24, 1]);
+    await cast('Test Spark');
+    await settled();
+    expect(offers).toHaveLength(1);
+  });
+
+  it('a secret cast, and an effect hidden from the players, are the DM\'s to apply', async () => {
+    await store([onMoment('Test Mending', { on: 'castSpell', action: { heal: 4 } })]);
+    await cast('Test Spark', { secret: true }, gm);
+    await eventually(() => said.gm, (s) => s.some((t) => t.startsWith('Test Mending: hero: regains 4 hit points') && t.includes('apply it by hand')));
+    await store([]);
+    const effect: Effect = { name: 'Test Curse', source: { kind: 'spell', name: 'Test Curse' }, modifiers: [], duration: { rounds: 10 }, trigger: { on: 'castSpell', action: { damage: 2, type: 'necrotic' } } };
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, hidden: true, effect: toJson(effect) } });
+    await cast('Test Spark');
+    await eventually(() => said.gm, (s) => s.some((t) => t.startsWith('Test Curse')));
+    await settled();
+    expect(await hp()).toBe(20);
+    expect(sentToPlayer.filter((s) => s.includes('Test Curse') || (s.includes('effect.hook') && s.includes('Test Mending')))).toEqual([]);
+  });
+});
+
+describe('a spell that brings a creature to 0 hit points', () => {
+  const feast = onMoment('Test Feast', { on: 'zeroHp', spell: { least: 1 }, action: { heal: 3 } });
+  const blast = (targets: string[], name = 'Test Flare', slotLevel: number | null = 2) => call(gm, 'combat.request', {
+    kind: 'save', mapId, actorTokenId: 'hero', targetTokenIds: targets, ability: 'dex', dc: 40, spell: { name, ...(slotLevel && { slotLevel }) }, damage: { expression: '20', parts: [{ expression: '20', type: 'fire' }] },
+  });
+
+  it('heals its caster, for each creature it drops', async () => {
+    await place(foe('orc', 2), foe('ogre', 3));
+    await store([feast]);
+    expect(await blast(['orc', 'ogre'])).toMatchObject({ ok: true });
+    await eventually(hp, (n) => n === 26);
+  });
+
+  it('not for a cantrip, nor for a creature it leaves standing, nor for damage without a spell', async () => {
+    await place(foe('orc', 2), foe('ogre', 3, { hp: { current: 25, max: 30, temp: 0 } }), foe('rat', 4));
+    await store([feast]);
+    await blast(['orc'], 'Test Spark', null);
+    await blast(['ogre']);
+    await call(gm, 'token.damage', { mapId, tokenId: 'rat', parts: [{ amount: 9 }], attackerCharacterId: heroId });
+    await eventually(async () => [await tokenHp('orc'), await tokenHp('ogre'), await tokenHp('rat')], (n) => n.join() === '0,5,0');
+    await settled();
+    expect(await hp()).toBe(20);
+  });
+
+  it('of a creature its player is not shown the DM alone is told', async () => {
+    await place(foe('orc', 2, { visible: false }));
+    await store([feast]);
+    await blast(['orc']);
+    await eventually(() => said.gm, (s) => s.some((t) => t.startsWith('Test Feast') && t.includes('hidden from the players')));
+    await settled();
+    expect([await hp(), said.player.filter((t) => t.startsWith('Test Feast'))]).toEqual([20, []]);
+  });
+});

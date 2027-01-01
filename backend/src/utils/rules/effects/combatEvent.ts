@@ -405,6 +405,8 @@ export interface CombatAnnounced {
   frenzy?: true;
   /** The flask taken for the throw (services/itemUse.ts ThrownPiece), to be given back where it cannot be rolled. */
   piece?: { characterId: string; row: { name: string }; ammo?: true; weapon?: number; countOnly?: true };
+  /** A new cast, not one gone on with nor a readied one let go: what its caster's features do at a cast is still to come. */
+  newCast?: true;
   /** An area with nobody in it: nothing follows but the spell being countered, and nobody is told that there was nobody. */
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
