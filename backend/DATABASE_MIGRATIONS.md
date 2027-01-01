@@ -331,6 +331,8 @@ about; the list is not exhaustive.
 - `20270101000000_level_training` - Adds `Character.trainedForLevel`, the level
   a character has finished its training for where the campaign asks for it,
   empty for every character. It runs by itself with the other migrations.
+- `20270101090000_campaign_calendar` - Adds `Campaign.calendar`, the campaign's
+  in-game date (`{ day, minute }`); null where no calendar is kept. No row is changed.
 - `20270101120000_scene_weather` - The weather belongs to the scene. Adds
   `Map.weather` (kind, wind, direction, density), `Map.shelteredAreas` (boxes no
   weather falls inside) and `MapExploration.shelterSeen` (what each player saw of

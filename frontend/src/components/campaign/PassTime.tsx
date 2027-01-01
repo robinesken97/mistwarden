@@ -20,6 +20,7 @@ import Button from '@/components/ui/Button';
 import { durationWords, restMinutes, tableRulesOf } from '@/utils/rules/tableRules';
 import { CampaignRole } from '@/types';
 import Downtime, { newDowntime } from './Downtime';
+import CalendarDate from './CalendarDate';
 import TravelDay, { keepTravelDay, keptTravelDay, newTravelDay } from './TravelDay';
 import RuleText from '@/components/ui/RuleText';
 
@@ -96,6 +97,7 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
       )}>
         <div data-pass-time="">
           <ModalLead>{asks ? <span role="alert">{asks.why}</span> : <RuleText text="A minute is ten rounds. A rest also ends what lasts until it." />}</ModalLead>
+          {userRole === CampaignRole.GM && campaign?.calendar !== undefined && <CalendarDate />}
           <PictureGroup name="Time" rows={rows(MINUTES)} />
           <PictureGroup name="Rest" rows={rows(rests)} />
           {travels && <PictureGroup name="Travel" rows={[row({ title: 'Travel day', line: 'Pace, rations, forced march', icon: Footprints }, () => { openTravel(); close(); })]} />}
