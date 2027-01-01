@@ -20,7 +20,7 @@ import { isHiddenCondition } from '@/utils/conditions';
 import { creatureSpaces, entersSpaces, standsInTheWay } from '@/utils/moveSpaces';
 import { opposed, type Side } from '@/utils/rules/effects/aura';
 import { targetContext } from '@/utils/rules/targetContext';
-import { difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
+import { type WallSteps, difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { collectModifiers } from '@/utils/rules/effects/evaluate';
 
@@ -141,6 +141,8 @@ export function useMovePath(
   socket?: Heard,
   /** Whose side each creature is on, as far as this page knows (utils/tokenSides.ts), and which are down: other creatures' spaces are on the way as the server judges them. */
   creatures?: { sides: ReadonlyMap<string, Side>; isDown: (token: Token) => boolean },
+  /** The walls on the way (utils/movementCost.ts wallSteps), where the server judges by them; counted with the movement rule alone. */
+  walls?: WallSteps,
 ): MovePathSource | null {
   const square = !!map && (map.gridType ?? 'square') === 'square';
   const token = useMemo(() => {
@@ -191,7 +193,7 @@ export function useMovePath(
   const statSpeed = token?.statBlock?.speed;
   const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') }, token?.conditions?.filter((c) => !isHiddenCondition(token, c)));
   return useMemo(
-    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed, blocked: spaces.blocked }, movedFt, budgetFt, ...(acts && width && height && { map: { width, height } }) }),
-    [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, spaces, movedFt, budgetFt, acts, width, height],
+    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed, blocked: spaces.blocked, ...(counted && walls && { walls }) }, movedFt, budgetFt, ...(acts && width && height && { map: { width, height } }) }),
+    [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, spaces, movedFt, budgetFt, acts, width, height, counted, walls],
   );
 }

@@ -59,7 +59,7 @@ export async function castRange(member: CombatMember, request: CombatRequest & T
     where: { id: request.mapId, campaignId },
     select: { ...GRID_FRAME_SELECT, tokens: true, feetPerSquare: true, diagonalRule: true, campaign: { select: { gameSystem: true, currentMapId: true } } },
   });
-  if (!map || map.campaign.gameSystem !== 'FIFTH_EDITION' || !(map.gridSize > 0) || !canReadMap(member.role, request.mapId, map.campaign.currentMapId)) return pass;
+  if (!map || (map.campaign.gameSystem ?? 'FIFTH_EDITION') !== 'FIFTH_EDITION' || !(map.gridSize > 0) || !canReadMap(member.role, request.mapId, map.campaign.currentMapId)) return pass;
   const tokens = readTokens(map.tokens);
   const actor = tokens.find((t) => t.id === request.actorTokenId);
   if (!actor || !canControlToken(member.role, actor, member.userId)) return pass;

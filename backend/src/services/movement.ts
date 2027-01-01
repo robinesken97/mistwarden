@@ -30,7 +30,8 @@
  *   a space costs as difficult terrain and is no place to end a move, and a foe's cannot be passed but by one two sizes larger
  *   or smaller. A move that no way leads to with the feet left is refused. What a player is not sent never refuses them and
  *   costs nobody, since every player reads the feet moved, nor does a side some player is not told of (MoveSight `foes`);
- *   the GMs are told instead (`told`, tellMove). Walls are not looked at.
+ *   the GMs are told instead (`told`, tellMove). Walls refuse no move; in 5E on a square grid a diagonal past a wall
+ *   corner counts two squares, and a way round never steps through one (utils/movementCost.ts wallSteps).
  * - What makes each foot cost more and only the DM knows (a hidden Prone) adds no feet either, and the GMs are told.
  * - A change of height costs its feet, added to those along the ground.
  * - Each move is of a kind (`economy.moving`; creatureSpeeds.ts moveKinds):
@@ -63,7 +64,7 @@ import { hexDistance, isHexGrid, straightDirection, type GridFrame } from '../ut
 import { type CreatureSize } from '../utils/rules/targetContext';
 import { creatureSpaces, entersSpaces, ownTiny, sameHeight, sharesSpace, standsInTheWay } from '../utils/moveSpaces';
 import { opposed } from '../utils/rules/effects/aura';
-import { cheapestWay, difficultCellSet, moveIsSlowed, movementBudgetFt, movementRule, pathCostFt, straightPath, type Cell, type MoveMode, type MoveRules } from '../utils/movementCost';
+import { cheapestWay, difficultCellSet, moveIsSlowed, movementBudgetFt, movementRule, pathCostFt, straightPath, wallSteps, type Cell, type MoveMode, type MoveRules } from '../utils/movementCost';
 import { readTokens } from '../utils/prisma-json';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { coupledIds } from '../utils/mounts';
@@ -71,8 +72,9 @@ import { currentHpInPlay } from '../utils/characterHp';
 import { sheetIsDead } from '../utils/rules/hitPoints';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { type Token } from '../websocket/shared';
-import { areaDifficultCells, areaIsMagical, areaMovementCosts } from '../utils/areaGeometry';
+import { areaDifficultCells, areaIsMagical, areaMovementCosts, areaWalls } from '../utils/areaGeometry';
 import { frameOf } from './areaZones';
+import { storedWalls } from './doorLocks';
 import { economyOf, getState, type CombatState, type StraightWalk, type TurnEconomy } from '../websocket/initiativeState';
 import { onCharacterUpdated } from '../websocket/utils';
 import { inBackground } from '../utils/backgroundWork';
@@ -210,7 +212,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const map = await tx.map.findUnique({
     where: { id: mapId },
     select: {
-      difficultCells: true, feetPerSquare: true, diagonalRule: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true,
+      difficultCells: true, wallSegments: true, feetPerSquare: true, diagonalRule: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true,
       campaign: { select: { gameSystem: true, automation: true, rules: true } },
       areas: { where: { kind: 'area', audience: 'ALL' } },
     },
@@ -264,10 +266,15 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const spaces = creatureSpaces(token, others.filter(counts), { isFoe: (t) => sight!.foes.has(t.id), sizeOf: (t) => sight!.sizes.get(t.id) ?? null, nimble: mover.nimble, enters: sight?.enters === true, feetPerSquare });
   const difficult = strides || runs ? terrain : new Set([...terrain, ...spaces.slow]);
   const costly = areaMovementCosts(runs ? [] : areas, frame);
+  // What stands in the way of a step (5E): the drawn walls and shut doors, and the walls spells raise that nothing passes, those every player is sent.
+  const walls = (map.campaign.gameSystem ?? 'FIFTH_EDITION') !== 'FIFTH_EDITION' || hex ? undefined : wallSteps([
+    ...storedWalls(map.wallSegments).filter((w) => w.type !== 'door-open'),
+    ...areaWalls(map.areas.filter((a) => !a.hiddenFromPlayers), frame).filter((w) => w.blocksMovement),
+  ], map);
   // SRD 5.1, Grappling: the speed is halved while it drags, so whatever a foot costs costs double.
   const times = drag?.halved ? 2 : 1;
   const rulesOf = (slowed: boolean): MoveRules =>
-    ({ feetPerSquare, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult, costly, size: token.size, slowed, blocked: spaces.blocked });
+    ({ feetPerSquare, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult, costly, size: token.size, slowed, blocked: spaces.blocked, walls });
   /** The way within `left` feet, its end where the token really stops, and what the move costs; null where creatures close it. On a hex map the feet alone. */
   const travel = (slowed: boolean, left: number): { feet: number; way?: Cell[] } | null => {
     if (hex) return { feet: Math.round(hexDistance(token.position, to, map) * feetPerSquare + climbedFt) * times };
@@ -308,9 +315,12 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
       if (said.reaches) return MOVE_STOPPED;
       const dragging = times > 1 ? '. Dragging a creature costs double' : '';
       if (said.feet === null) return `No way leads there${said.left === Infinity ? '' : ` with the ${said.left} ft left this turn`}: creatures stand in the way${dragging}`;
+      const went = said.way ?? straightPath(token.position, to);
       const plain = hex ? said.feet : Math.round(pathCostFt(token.position, straightPath(token.position, to), { ...rulesOf(said.slowed), difficult: new Set(), costly: undefined }) + climbedFt * (said.slowed ? 2 : 1)) * times;
       const around = said.feet > plain ? '. Difficult terrain is in the way: this is the cheapest way through it or round it' : '';
-      return `That is ${said.feet} ft, ${said.left} ft left this turn${dragging}${around}`;
+      const corner = walls && went.some((cell, i) => walls.cuts(i ? went[i - 1] : token.position, cell, token.size))
+        ? '. A diagonal past a wall corner counts two squares' : '';
+      return `That is ${said.feet} ft, ${said.left} ft left this turn${dragging}${around}${corner}`;
     }
     ({ feet, kind, way } = used);
     was = e.straight;

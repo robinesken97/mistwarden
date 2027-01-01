@@ -528,3 +528,22 @@ describe('a token update over REST', () => {
     expect([moved('brann'), heard]).toEqual([0, ['brann put']]);
   });
 });
+
+describe('a diagonal past a wall corner', () => {
+  // The wall ends at the point the squares (1,1), (2,1), (1,2) and (2,2) share: squares of 50 px on a map 20 high.
+  const wall = (type: string) => prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 100, y1: 900, x2: 100, y2: 950, type }]) } });
+  afterAll(() => prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([]) } }));
+
+  it('counts two squares, and one past an open door', async () => {
+    await patchToken('wolf', { position: { x: 5, y: 5 } });
+    await wall('wall');
+    expect(await drop(gm, 'brann', { x: 2, y: 2 })).toBeNull();
+    expect(moved('brann')).toBe(10);
+    clearState(campaignId);
+    fight('brann');
+    await patchToken('brann', { position: { x: 1, y: 1 } });
+    await wall('door-open');
+    expect(await drop(gm, 'brann', { x: 2, y: 2 })).toBeNull();
+    expect(moved('brann')).toBe(5);
+  });
+});
