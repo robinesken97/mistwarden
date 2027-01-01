@@ -259,6 +259,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'weaponType': return `Weapon damage is ${m.type}`;
     case 'spellMod': return m.mod.do === 'saveHinder' ? 'Disadvantage for others on saves against your spells' : m.mod.do === 'noConcentration' ? `Casts ${m.mod.spell} without concentration` : m.mod.do === 'range' ? `Range of ${m.mod.spell} ${m.mod.feet} ft` : null;
     case 'reach': return `Melee attacks reach ${m.feet} ft farther`;
+    case 'creatureType': return `Creature type: ${m.type}`;
     case 'knack': return KNACK_WORDS[m.does] ?? null;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;

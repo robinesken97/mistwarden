@@ -957,6 +957,18 @@ describe('saves against the spells of a creature that hinders them', () => {
   });
 });
 
+describe('a character of another creature type', () => {
+  it('is healed by no spell as an undead, and is as any other', async () => {
+    const healed = async (type: string) => {
+      await begin(sheet('Cleric', 7, { featuresAndTraits: [{ name: 'Test Blood', description: '', effects: [{ name: 'Test Blood', source: { kind: 'feature', name: 'Test Blood' }, modifiers: [{ kind: 'creatureType', type }] }] }] }));
+      const { eventId } = await call(gm, 'combat.request', { kind: 'heal', mapId, actorTokenId: 'pal', targetTokenIds: ['hero'], heal: { expression: '1d1' }, spell: { name: 'Cure Wounds' } });
+      return (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets[0]?.heal))!.targets[0].heal!.withheld;
+    };
+    expect(await healed('undead')).toBe('undead');
+    expect(await healed('fey')).toBeUndefined();
+  });
+});
+
 describe('a spell its caster casts without concentration', () => {
   const held = async (spell: string, data: Extra) => {
     await begin(data);

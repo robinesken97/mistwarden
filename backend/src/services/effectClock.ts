@@ -55,7 +55,7 @@ import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { formDefenses, formSaveReasons } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
 import { spellDcOf } from '../utils/creatureSpells';
-import { collectModifiers, deathSaveBonus, featureAuras, genericAuraKey, rollDiceExpression, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, deathSaveBonus, sheetCreatureType, featureAuras, genericAuraKey, rollDiceExpression, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import { characterSheets } from './sides';
 import { effectDiceTerms, type RollTerm } from '../utils/rules/effects/rollTerms';
@@ -315,8 +315,9 @@ async function sourceReflects(campaignId: string, row: HookRow, effect: Effect):
 /** Whether the creature an effect is on is of one of these types; null where that is not known, as an NPC sheet names no type (services/areaTriggers.ts knownTypeOf). */
 async function isOfType(campaignId: string, row: HookRow, types: readonly string[]): Promise<boolean | null> {
   if (row.targetCharacterId) {
-    const sheet = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, npc: true } });
-    return sheet && (await sheetReadByAll(campaignId, sheet)) ? types.includes('humanoid') : null;
+    const sheet = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, npc: true, data: true } });
+    const own = sheetCreatureType(sheet?.data) ?? (sheet && (await sheetReadByAll(campaignId, sheet)) ? 'humanoid' : null);
+    return own === null ? null : types.includes(own);
   }
   const token = row.targetTokenId ? (await mapOfToken(campaignId, row.targetTokenId))?.token : null;
   const type = token ? creatureTypeOf(token) : null;
@@ -392,7 +393,7 @@ async function auraSaveHook(io: Server, campaignId: string, row: HookRow, effect
   if (ours.some((h) => h.effect.name === mark?.name || (h.effect.name === name && h.effect.modifiers.some((m) => m.kind === 'condition' && m.condition === save.gives)))) return;
   const token = row.targetTokenId ? (await mapOfToken(campaignId, row.targetTokenId))?.token : null;
   const own = row.targetCharacterId ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { data: true } }) : null;
-  const from = knownTypeOf(holder, !!sheet && (await sheetReadByAll(campaignId, sheet)));
+  const from = knownTypeOf(holder, !!sheet && (await sheetReadByAll(campaignId, sheet)), sheet?.data);
   if (immuneConditions([save.gives], { sheet: own?.data, statBlock: token?.statBlock, applied: held, from }).length > 0) return;
   const hidden = row.hidden || holder.visible === false || holder.obscured === true;
   const numbers = await playersSeeNumbers(prisma, campaignId);

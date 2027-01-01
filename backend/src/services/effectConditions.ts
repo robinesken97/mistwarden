@@ -35,7 +35,7 @@ import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { withMapsLocked } from '../utils/mapTokens';
-import { collectModifiers } from '../utils/rules/effects/evaluate';
+import { collectModifiers, sheetCreatureType } from '../utils/rules/effects/evaluate';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import {
   unsureImmunities, effectImmunities, FIFTH_EDITION_CONDITIONS, heldEffectsOn, hiddenSheetConditions, immunityRefusal, sheetConditions, sheetWithConditions, sheetWithHiddenConditions, tokensFollowSheetConditions,
@@ -335,9 +335,9 @@ async function typeOfSource(campaignId: string, row: Pick<ActiveEffect, 'sourceT
   const { sourceTokenId, sourceCharacterId } = row;
   const token = sourceTokenId ? (await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } })).flatMap((m) => readTokens(m.tokens)).find((t) => t.id === sourceTokenId) : undefined;
   const sheetId = token?.characterId ?? (token ? null : sourceCharacterId);
-  const sheet = sheetId ? await prisma.character.findFirst({ where: { id: sheetId, campaignId }, select: { id: true, userId: true, npc: true } }) : null;
+  const sheet = sheetId ? await prisma.character.findFirst({ where: { id: sheetId, campaignId }, select: { id: true, userId: true, npc: true, data: true } }) : null;
   const pc = !!sheet && (await sheetReadByAll(campaignId, sheet));
-  return token ? knownTypeOf(token, pc) : pc ? 'humanoid' : null;
+  return token ? knownTypeOf(token, pc, sheet?.data) : sheetCreatureType(sheet?.data) ?? (pc ? 'humanoid' : null);
 }
 
 /**

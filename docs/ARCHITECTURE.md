@@ -1706,6 +1706,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'spellMod', mod: { do: 'noConcentration', spell: 'bless' } }`: the holder casts that spell without concentration.
 - `{ kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } }`: that spell reaches so far where its own range is shorter.
 - `{ kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }`: double proficiency bonus with every tool the character is proficient with, or with the one named.
+- `{ kind: 'creatureType', type: 'fey' }`: a character is of that type, not a humanoid, for spells, features, items and traps that ask.
 
 <!-- end of effect blocks -->
 

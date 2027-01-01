@@ -302,7 +302,7 @@ async function wholeByLibrary(campaignId: string, event: CombatEvent, tokens: re
     for (const { creature } of event.targets) {
       const token = tokens.find((t) => t.id === creature.tokenId);
       const sheet = token && (await sheetOf(campaignId, token));
-      if (!spellTakes(name, token ? knownTypeOf(token, !!sheet && (await sheetReadByAll(campaignId, sheet))) : null)) return false;
+      if (!spellTakes(name, token ? knownTypeOf(token, !!sheet && (await sheetReadByAll(campaignId, sheet)), sheet?.data) : null)) return false;
     }
   }
   if (against?.kind === 'ac') return !!row.attackType && !row.saveAbility;
@@ -642,7 +642,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
   const seen: Map<string, Seen> = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
   const sheets = (await prisma.character.findMany({
     where: { campaignId, id: { in: [...new Set(events.flatMap(eventSheetIds))] } },
-    select: { id: true, userId: true },
+    select: { id: true, userId: true, data: true },
   }));
   // One rule for a sheet (services/sheetHp.ts, L2/L3): its hit points, and whether it is read whole (an NPC sheet's save roll names its bonus).
   const sheetRule = await sheetReadRule(campaignId, sheets, [...players].map(([userId, role]) => ({ userId, role })));
@@ -656,7 +656,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
     const typeOf = (tokenId: string) => {
       const token = raw.get(tokenId);
       const sheet = token?.characterId ? sheets.find((s) => s.id === token.characterId) : undefined;
-      return token ? knownTypeOf(token, !!sheet && sheetRule.whole({}, sheet)) : null;
+      return token ? knownTypeOf(token, !!sheet && sheetRule.whole({}, sheet), sheet?.data) : null;
     };
     return (m) => {
       if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, seesDown: () => true, readsSave: () => true, readByAll: () => true, seeTargetNumbers: true, seeDefenses: true, namesSheet: () => true, knowsType: typeOf };
@@ -966,7 +966,7 @@ async function damageTarget(campaignId: string, event: CombatEvent, token: Token
   let hit = await defend(campaignId, token, taken.parts, traits, acts, attacker, ofHit);
   const oiled = acts && await withOil(campaignId, target, token, taken.parts, hit);
   if (oiled) hit = await defend(campaignId, token, oiled, traits, acts, attacker, ofHit);
-  if (acts) hit = spared(event, token, hit);
+  if (acts) hit = spared(event, token, hit, event.flask ? (await sheetOf(campaignId, token))?.data : undefined);
   target.damage = {
     amount: hit.amount, applied: false, ...(taken.half && { half: true }),
     defenses: acts ? defenseLevels(hit.parts) : [], parts: hit.parts,
@@ -1613,7 +1613,7 @@ async function rollHealing(io: Server, asked: Asked, event: CombatEvent, { expre
   event.heal = { rollId: roll.id, total: Math.max(0, roll.result) };
   for (const target of event.targets) {
     const token = asked.table.tokens.find((t) => t.id === target.creature.tokenId);
-    const type = token ? creatureTypeOf(token) : null;
+    const type = token ? creatureTypeOf(token, (await sheetOf(asked.member.campaignId, token))?.data) : null;
     target.heal = { amount: event.heal.total, applied: false, ...((type === 'undead' || type === 'construct') && { withheld: type }) };
   }
   await settle(io, asked.member.campaignId, event);
@@ -1902,7 +1902,7 @@ const OTHERWORLDLY: ReadonlySet<string> = new Set(['aberration', 'celestial', 'e
 async function wardedAgainst({ actor, member: { campaignId }, seen }: Asked, target: Token): Promise<boolean> {
   if (!actor) return false;
   const by = await sheetOf(campaignId, actor);
-  const type = knownTypeOf(actor, !!by && (await sheetReadByAll(campaignId, by)));
+  const type = knownTypeOf(actor, !!by && (await sheetReadByAll(campaignId, by)), by?.data);
   // An NPC sheet names no type: whether it counts is the DM's to say, and only the DM is told.
   if (type === null ? !by : !OTHERWORLDLY.has(type)) return false;
   const sheet = (await sheetOf(campaignId, target))?.data;
@@ -2143,7 +2143,7 @@ async function casterTags(campaignId: string, event: CombatEvent, token: Token, 
   const caster = table?.tokens.find((t) => t.id === event.actor!.tokenId);
   if (!table || !caster) return {};
   const own = await sheetOf(campaignId, caster);
-  const type = knownTypeOf(caster, !!own && (await sheetReadByAll(campaignId, own)));
+  const type = knownTypeOf(caster, !!own && (await sheetReadByAll(campaignId, own)), own?.data);
   // A secret event's save is the GMs' to read, its prompt the player's.
   const counts = event.secret ? tell : told;
   const tags: SaveTags = {};
@@ -2683,7 +2683,7 @@ async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promi
   const tokens = await eventTokens(campaignId, event);
   const caster = tokens.find((t) => t.id === event.actor?.tokenId);
   const by = caster && (await sheetOf(campaignId, caster));
-  const from = caster ? knownTypeOf(caster, !!by && (await sheetReadByAll(campaignId, by))) : null;
+  const from = caster ? knownTypeOf(caster, !!by && (await sheetReadByAll(campaignId, by)), by?.data) : null;
   for (const target of caught) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token) continue;
@@ -4626,8 +4626,8 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   delete event.awaitsDamage;
   delete event.hit;
   if (additions.length > 0) {
-    const sheet = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, npc: true } }) : null;
-    const known = knownTypeOf(token, !!sheet && (await sheetReadByAll(campaignId, sheet)));
+    const sheet = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, npc: true, data: true } }) : null;
+    const known = knownTypeOf(token, !!sheet && (await sheetReadByAll(campaignId, sheet)), sheet?.data);
     event.additions = additions.map(({ name, versus }) => ({
       name, ...(versus && { versus, ...(known && { known, ...(versus.types.some((t) => t.toLowerCase() === known) !== versus.answer && { differs: true as const }) }) }),
     }));

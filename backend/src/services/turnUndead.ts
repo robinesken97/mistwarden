@@ -60,7 +60,7 @@ import { creatureTypeOf } from './areaTriggers';
 import { mappingRows, mappingsOnSheet } from './featureMappings';
 import { rollRowSave, saveTags } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { replacedFeatures } from '../utils/rules/effects/evaluate';
+import { replacedFeatures, sheetCreatureType } from '../utils/rules/effects/evaluate';
 import { APPLY_REPEAT_MS, applyEffect, campaignEffectsMode, seenBy, endRows, inForce, sendEffectsState, type EffectMember, type EffectsRecipient } from './effects';
 import { sendInitiativeState, type Recipient } from './initiative';
 import { canControlToken, canReadMap } from './permissions';
@@ -183,17 +183,20 @@ const has = (token: Token, ...conditions: string[]): boolean => {
   const own = (Array.isArray(token.conditions) ? token.conditions : []).map((c) => String(c).trim().toLowerCase());
   return conditions.every((c) => own.includes(c));
 };
-const isOf = (t: Token, types: readonly string[]) => t.type !== 'object' && types.includes(creatureTypeOf(t) ?? '');
 const isUp = (t: Token) => !(t.hp && t.hp.current <= 0);
 /** Whether it may see or hear someone near (the head of this file). */
 const perceives = (t: Token) => !has(t, 'unconscious') && !has(t, 'petrified') && !has(t, 'blinded', 'deafened');
 
 /** The creatures a turning asks, each with what its save and its failure come to. `only`: the one chosen, for a turning of one. */
 async function undeadNear(cleric: Token, map: NonNullable<Awaited<ReturnType<typeof mapTokens>>>, limit: number | null, { types, one, hear }: TurningFeature, only?: string): Promise<UndeadTarget[]> {
-  // A player character is turned by nothing, also where a feature adds its kind (`turnsAlso`: humanoid).
+  // A player character is turned by nothing, also where a feature adds its kind (`turnsAlso`: humanoid), unless a feature of its own says it is of one (sheetCreatureType).
   const characterIds = map.tokens.flatMap((t) => (t.characterId ? [t.characterId] : []));
-  const players = new Set(characterIds.length ? (await prisma.character.findMany({ where: { id: { in: characterIds }, npc: false }, select: { id: true } })).map((c) => c.id) : []);
-  const undead = map.tokens.filter((t) => t.id !== cleric.id && isOf(t, types) && t.layer === cleric.layer && isUp(t) && t.type !== 'player' && !players.has(t.characterId ?? ''));
+  const characters = characterIds.length ? await prisma.character.findMany({ where: { id: { in: characterIds } }, select: { id: true, npc: true, data: true } }) : [];
+  const players = new Set(characters.filter((c) => c.npc === false).map((c) => c.id));
+  const sheets = new Map(characters.map((c) => [c.id, c.data]));
+  const typeOf = (t: Token) => creatureTypeOf(t, sheets.get(t.characterId ?? ''));
+  const named = (t: Token) => sheetCreatureType(sheets.get(t.characterId ?? '')) !== null;
+  const undead = map.tokens.filter((t) => t.id !== cleric.id && t.type !== 'object' && types.includes(typeOf(t) ?? '') && t.layer === cleric.layer && isUp(t) && (named(t) || (t.type !== 'player' && !players.has(t.characterId ?? ''))));
   const near = undead.filter((t) => (!one || t.id === only) && perceives(t) && !(hear && has(t, 'deafened')) && tokenDistanceFt(cleric, t, map) <= TURN_FEET);
   if (near.length === 0) return [];
   // A stat block does not hold its creature's name: the library row it was placed from does, else the token's own says it.
@@ -210,7 +213,7 @@ async function undeadNear(cleric: Token, map: NonNullable<Awaited<ReturnType<typ
     const rating = typeof cr === 'string' || typeof cr === 'number' ? parseChallengeRating(cr) : null;
     return {
       tokenId: t.id, name: t.name, challengeRating: rating === null ? null : String(cr),
-      destroyedOnFail: limit !== null && rating !== null && rating <= limit && creatureTypeOf(t) === 'undead', ...(advantage && { advantage }),
+      destroyedOnFail: limit !== null && rating !== null && rating <= limit && typeOf(t) === 'undead', ...(advantage && { advantage }),
     };
   });
 }

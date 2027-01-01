@@ -106,7 +106,7 @@ export async function againstWard(io: Server, asker: Asker, attacker: Token, tar
     harms ??= await harmful(campaignId, request!);
     if (!harms) return {};
     const by = await sheetOf(campaignId, attacker);
-    const type = knownTypeOf(attacker, !!by && (await sheetReadByAll(campaignId, by)));
+    const type = knownTypeOf(attacker, !!by && (await sheetReadByAll(campaignId, by)), by?.data);
     const mode = await campaignEffectsMode(campaignId);
     for (const w of wards) {
       const { ability, by: types } = w.ward;

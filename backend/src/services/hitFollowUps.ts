@@ -181,7 +181,7 @@ async function sizeOn(mapId: string, token: Token, beside: Token, sheet: unknown
 async function fits(campaignId: string, plan: PlannedFollowUp, event: CombatEvent, actor: Token, target: Token, sheet: unknown): Promise<boolean | 'size' | 'type'> {
   const { maxSize, targetFilter: who, only } = plan;
   if (only) {
-    const type = creatureTypeOf(target);
+    const type = creatureTypeOf(target, sheet);
     return type ? only.includes(type) : 'type';
   }
   const form = sheet ? await formCreatureOf(sheet) : null;
@@ -199,7 +199,7 @@ async function fits(campaignId: string, plan: PlannedFollowUp, event: CombatEven
   if (!who) return true;
   if (target.type === 'object') return false;
   if (!who.not?.length && who.is !== 'humanoid') return true;
-  const type = creatureTypeOf(form ? { ...target, characterId: null, type: 'npc', statBlock: { creatureType: line } } as unknown as Token : target);
+  const type = creatureTypeOf(form ? { ...target, characterId: null, type: 'npc', statBlock: { creatureType: line } } as unknown as Token : target, sheet);
   if (!type) return 'type';
   if (who.is === 'humanoid' && type !== 'humanoid') return false;
   const race = (sheet as { race?: unknown } | null | undefined)?.race;

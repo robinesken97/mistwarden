@@ -418,6 +418,10 @@ export function defendedNpcHit(
   return { ...hitAfterDefenses(parts, hit, defensesAgainst(attacker, [...own.modifiers, ...petrifiedDefenses(conditions), ...collectModifiers({ applied })], hit)), unread: own.unread };
 }
 
+/** The creature type a feature of the sheet says its holder is (`creatureType`), or null where none does: a character is humanoid then. */
+export const sheetCreatureType = (data: unknown): string | null =>
+  collectModifiers({ sheet: data }).reduce<string | null>((type, { modifier: m }) => (m.kind === 'creatureType' ? m.type : type), null);
+
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */
 export const sheetModifiers = (data: unknown): SourcedModifier[] => collectModifiers({ sheet: data });
 
