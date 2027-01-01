@@ -21,6 +21,7 @@ import { resendInitiative } from './initiative';
 import logger from '../utils/logger';
 import type { VibeSettingsInput } from '../validators/campaigns';
 import { canReadAsset } from './permissions';
+import { sendByRole, vibeSettingsFor } from './nowPlaying';
 import { replaceVibeSettingsKeepingLive } from './vibeSettingsColumn';
 
 /**
@@ -92,7 +93,7 @@ export async function saveVibeSettings(
   // pages catch up when they next load the campaign.
   try {
     const io = getSocketInstance();
-    announceVibeSave(io, campaignId, actingUserId, saved);
+    await announceVibeSave(io, campaignId, actingUserId, saved);
     // Ticking lights decide on the period in force, or deleting that period.
     await resendSightIfLightsTurned(io, campaignId, before, saved);
   } catch (err) {
@@ -115,21 +116,23 @@ export function vibeAfterSave(saved: { periods: readonly { name: string }[] }, c
 
 /**
  * Tell the table about a save: every member is sent the periods and the vibe
- * as stored. What is playing is left alone.
+ * as stored, the music in them as each may read it (vibeSettingsFor). What is
+ * playing is left alone.
  */
-export function announceVibeSave(
+export async function announceVibeSave(
   io: Server,
   campaignId: string,
   actingUserId: string,
   saved: { currentVibe: string | null; vibeSettings: Prisma.JsonValue },
-): void {
-  io.to(campaignId).emit('vibe.settings.updated', {
+): Promise<void> {
+  const timestamp = new Date().toISOString();
+  await sendByRole(io, campaignId, (s, isGM) => s.emit('vibe.settings.updated', {
     campaignId,
-    vibeSettings: saved.vibeSettings,
+    vibeSettings: vibeSettingsFor(saved.vibeSettings, isGM),
     currentVibe: saved.currentVibe,
     updatedBy: actingUserId,
-    timestamp: new Date().toISOString(),
-  });
+    timestamp,
+  }));
 }
 
 /**

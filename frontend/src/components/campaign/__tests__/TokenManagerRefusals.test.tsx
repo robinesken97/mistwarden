@@ -1,7 +1,7 @@
 /**
  * The Token Manager says why the server refused.
  *
- * Every action but Move to Map reported a refusal as a fixed sentence, such
+ * Every action but Move to scene reported a refusal as a fixed sentence, such
  * as "Failed to add token to map.", so a GM who hit the limit of 1,000 tokens
  * on a map, a rate limit or a picture the server would not take had nothing
  * to go on. Each now shows the server's reason, and the fixed sentence only
@@ -90,13 +90,13 @@ it('says why removing a token was refused', async () => {
   expect(await screen.findByText('Token not found')).toBeInTheDocument();
 });
 
-it('words the form for a finger: Round for the shape, and the menu for showing a hidden token', async () => {
+it('words the form for a finger: Round for the shape, and no right click for showing a hidden token', async () => {
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'New token' }));
   const form = screen.getByRole('dialog', { name: 'Add token' });
   await waitForDialogFocus(form);
   expect(form).toHaveTextContent('Round cuts the picture to a circle with a ring.');
   fireEvent.click(screen.getByRole('radio', { name: 'NPC' }));
-  expect(form).toHaveTextContent('Reveal it later in its menu.');
+  expect(form).toHaveTextContent('Show it later with Reveal to Players, in the bar at the token.');
   expect(form).not.toHaveTextContent(/Pog|right-click/i);
 });

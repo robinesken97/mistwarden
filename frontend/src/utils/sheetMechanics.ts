@@ -817,6 +817,11 @@ export function awardXp(sheet: Sheet, amount: number): Sheet {
   return { ...sheet, experiencePoints: (sheet.experiencePoints ?? 0) + amount };
 }
 
+/** An award taken back: off what the sheet holds now, never below 0. */
+export function takeBackXp(sheet: Sheet, amount: number): Sheet {
+  return { ...sheet, experiencePoints: Math.max(0, (sheet.experiencePoints ?? 0) - amount) };
+}
+
 /**
  * One hit die of the pool at `index` spent and its roll's `total` healed, off the table (the play
  * page with no table to roll at; at one the server rolls and heals, character.hitdice.spend):

@@ -5,9 +5,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PassTime from '../PassTime';
 
-const emitTimePass = vi.fn((_request: unknown): Promise<{ ok: boolean; error?: string; anyway?: true }> => Promise.resolve({ ok: true }));
+const emitTimePass = vi.fn((_request: unknown): Promise<{ ok: boolean; error?: string; anyway?: true; offered?: number }> => Promise.resolve({ ok: true }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitTimePass } }) }));
 const seat = vi.hoisted(() => ({ role: 'GM', gameSystem: 'FIFTH_EDITION' }));
+const showToast = vi.hoisted(() => vi.fn());
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', gameSystem: seat.gameSystem }, userRole: seat.role }) }));
 vi.mock('../TravelDay', () => ({ default: () => <p>The travel window</p>, newTravelDay: () => ({ unsure: false }), keptTravelDay: () => null, keepTravelDay: () => undefined }));
@@ -22,17 +24,20 @@ const open = (rules?: unknown) => {
 
 describe('PassTime', () => {
   it.each([
-    [/^1 minute/, { minutes: 1 }, 'One minute passed'],
-    [/^10 minutes/, { minutes: 10 }, 'Ten minutes passed'],
-    [/^1 hour/, { minutes: 60 }, 'One hour passed'],
-    [/^Short rest/, { rest: 'short' }, 'A short rest passed'],
-    [/^Long rest/, { rest: 'long' }, 'A long rest passed'],
-  ])('%s sends %o, says so and closes', async (name, request, said) => {
+    [/^1 minute/, { minutes: 1 }, 'One minute passed.'],
+    [/^10 minutes/, { minutes: 10 }, 'Ten minutes passed.'],
+    [/^1 hour/, { minutes: 60 }, 'One hour passed.'],
+    [/^Short rest/, { rest: 'short' }, 'A short rest passed.'],
+    [/^Long rest/, { rest: 'long' }, 'A long rest passed.'],
+  ])('%s asks first, then sends %o, says so and closes', async (name, request, said) => {
     emitTimePass.mockClear();
     const onClose = open();
     await userEvent.click(screen.getByRole('button', { name }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/\.$/);
+    expect(emitTimePass).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name }));
     expect(emitTimePass).toHaveBeenCalledWith(request);
-    await waitFor(() => expect(document.querySelector('[data-pass-time-said]')).toHaveTextContent(said));
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith(said, 'success'));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -41,20 +46,23 @@ describe('PassTime', () => {
     let answer: (value: { ok: boolean }) => void = () => undefined;
     emitTimePass.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
     open();
+    fireEvent.click(screen.getByRole('button', { name: /^Long rest/ }));
     const button = screen.getByRole('button', { name: /^Long rest/ });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(emitTimePass).toHaveBeenCalledTimes(1);
     answer({ ok: true });
-    await waitFor(() => expect(button).not.toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^1 minute/ })).not.toBeDisabled());
   });
 
   it('stays open when the server refuses', async () => {
     emitTimePass.mockResolvedValueOnce({ ok: false });
     const onClose = open();
+    showToast.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: /^1 minute/ }));
     await userEvent.click(screen.getByRole('button', { name: /^1 minute/ }));
     expect(onClose).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-pass-time-said]')).toHaveTextContent('');
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it('asks before a second long rest in 24 hours, and takes it anyway', async () => {
@@ -62,11 +70,30 @@ describe('PassTime', () => {
     emitTimePass.mockResolvedValueOnce({ ok: false, anyway: true, error: 'One long rest in 24 hours. Mira: the last one ended 9 hours ago' });
     const onClose = open();
     await userEvent.click(screen.getByRole('button', { name: /^Long rest/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Long rest/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('One long rest in 24 hours. Mira: the last one ended 9 hours ago.');
     expect(onClose).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Rest anyway' }));
     expect(emitTimePass).toHaveBeenLastCalledWith({ rest: 'long', anyway: true });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('goes back without letting any time pass', async () => {
+    emitTimePass.mockClear();
+    open();
+    await userEvent.click(screen.getByRole('button', { name: /^Long rest/ }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Each player gets a card to rest their own character.');
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('button', { name: /^1 minute/ })).toBeInTheDocument();
+    expect(emitTimePass).not.toHaveBeenCalled();
+  });
+
+  it('says how many characters were sent a rest card', async () => {
+    emitTimePass.mockResolvedValueOnce({ ok: true, offered: 3 });
+    open();
+    await userEvent.click(screen.getByRole('button', { name: /^Short rest/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Short rest/ }));
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith('A short rest passed. 3 characters have a rest card.', 'success'));
   });
 
   it('opens the days between adventures in their own place', async () => {

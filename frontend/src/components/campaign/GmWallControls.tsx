@@ -12,6 +12,7 @@ import type { WallType } from '@/types/walls';
 import { lockDcOf, type DoorLock, type DoorLockChange } from '@/utils/doorLocks';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import SceneLighting, { type SceneLightingProps } from './map/SceneLighting';
 import { ButtonRow, CardButton, CardMore, CardSelect, ColourGrid, GroupHeading, Seg, Slider, type SegOption } from './map/cardParts';
 import { wallSnapFlags, wallSnapOf, type WallSnap } from './map/mapControlItems';
 
@@ -26,6 +27,8 @@ export const WALL_PRESET_COLORS = [
 ];
 
 export interface GmWallControlsProps {
+  /** The scene's lighting switches, over the tool. Absent: none. */
+  lighting?: SceneLightingProps;
   wallMode: WallToolMode;
   onWallModeChange: (mode: WallToolMode) => void;
   /** Puts the tool down with the line or polygon it began; MapCanvas calls it as the tab or card closes. */
@@ -93,9 +96,9 @@ const MODES: SegOption<Exclude<WallToolMode, null>>[] = [
 
 /** What the armed mode does, under the modes. */
 const MODE_HINTS: Record<Exclude<WallToolMode, null>, string> = {
-  'wall-draw': 'Tap to place points. Double tap or Esc finishes the line.',
-  'wall-select': 'Tap a wall to change its type or delete it. Shift or Add to selection adds more.',
-  'wall-split': 'Point at a wall to see where it splits, then tap to split it.',
+  'wall-draw': 'Tap to place points. Double tap or Done finishes the line.',
+  'wall-select': 'Tap a wall to change its type or delete it. Add to selection adds more.',
+  'wall-split': 'Tap a wall where it should split.',
   'wall-erase': 'Drag over walls to erase them.',
   'wall-polygon': 'Tap each corner. Double tap or Done closes the room.',
   'wall-brush': 'Paint over walls to trace them. Snap Grid keeps them straight.',
@@ -111,6 +114,7 @@ const SWATCHES = WALL_PRESET_COLORS.map((c) => ({ name: c.label, value: c.value 
 
 /** GM tools' Walls tab (the card's body; MapCanvas puts the armed tool down when the tab or card closes). */
 export default function GmWallControls({
+  lighting,
   wallMode,
   onWallModeChange,
   wallType,
@@ -166,6 +170,7 @@ export default function GmWallControls({
 
   return (
     <>
+      {!chosen && lighting && <SceneLighting {...lighting} />}
       {!chosen && (<>
         <GroupHeading>Tool</GroupHeading>
         <Seg label="Tool" caption={null} options={MODES} value={wallMode} onChange={onWallModeChange} columns={3} tools deselect />
@@ -256,7 +261,7 @@ export default function GmWallControls({
           </>)}
           {/* Shift's adding to the selection, for a finger or a pen. */}
           {selecting && onAddToSelectionChange && (
-            <BlockRow label="Add to selection" hint="A tap adds a wall, as Shift does.">
+            <BlockRow label="Add to selection" hint="Each tap adds a wall, or takes it out.">
               <OnOff label="Add to selection" checked={addToSelection} onChange={onAddToSelectionChange} />
             </BlockRow>
           )}

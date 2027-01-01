@@ -14,7 +14,7 @@ import { campaignGM, campaignMember } from '../middleware/compose';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prisma } from '../config/database';
 import { getSocketInstance } from '../websocket/utils';
-import { changeQueue, mayPlayAsset, playlistDeleted, readTableMusic, reorderPlaylist, TableBusyError } from '../services/nowPlaying';
+import { changeQueue, mayAddTrack, playlistDeleted, readTableMusic, reorderPlaylist, TableBusyError } from '../services/nowPlaying';
 import { createPlaylist, trackRows } from '../services/playlists';
 import { lookupVideoTitle, parseVideoId, youtubeEnabled } from '../services/youtube';
 import logger from '../utils/logger';
@@ -63,7 +63,7 @@ export const tableLater = (error: unknown) => {
 async function refusedTrack(campaignId: string, userId: string, tracks: Array<{ assetId: string }>): Promise<string | null> {
   for (const { assetId } of tracks) {
     const asset = await prisma.asset.findUnique({ where: { id: assetId } });
-    if (!(await mayPlayAsset(campaignId, asset, userId))) return assetId;
+    if (!(await mayAddTrack(campaignId, asset, userId, true))) return assetId;
   }
   return null;
 }

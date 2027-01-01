@@ -16,6 +16,7 @@
  * row's text is mounted only while it is open.
  */
 
+import { originWords, type OriginWords } from '@/utils/originWords';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { createElement, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -58,6 +59,7 @@ import { cn } from '@/utils/cn';
 const SHOWN_MAX = 200;
 
 export const OPTION_SEGMENTS = [
+  // Named by the edition (utils/originWords.ts).
   ['species', 'Species'], ['classes', 'Classes'], ['backgrounds', 'Backgrounds'], ['feats', 'Feats'], ['conditions', 'Conditions'],
 ] as const;
 export type OptionSegment = (typeof OPTION_SEGMENTS)[number][0];
@@ -151,14 +153,14 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
  * The Species list: one entry per name, merging only the rows the Source filter lets through (groupSpecies).
  * Its line is size | speed | "N subraces", or its special (darkvision, a swim speed) with none.
  */
-export function speciesEntries(options: CharacterOptions | undefined, sources: readonly string[]): OptionEntry[] {
+export function speciesEntries(options: CharacterOptions | undefined, sources: readonly string[], words = originWords()): OptionEntry[] {
   const all = options?.species ?? [];
   return groupSpecies(all, all.filter((r) => fromSources(r, sources))).map((g) => {
     const { main, subraces } = g;
     return {
       id: main.id, name: main.name.trim(), from: main, species: main, picture: originSymbol('species', main).src, readable: main.description !== null,
       speciesBase: [main, ...all.filter((r) => r.name.trim().toLowerCase() === main.name.trim().toLowerCase())].find((r) => r.data.abilityBonuses?.length),
-      line: { value: g.size, facts: [g.speed ? `${g.speed} ft` : '', subraces.length ? `${subraces.length} subspecies` : speciesSpecial(main.data, main.featureTexts)] },
+      line: { value: g.size, facts: [g.speed ? `${g.speed} ft` : '', subraces.length ? `${subraces.length} ${subraces.length === 1 ? words.subOne : words.subMany}` : speciesSpecial(main.data, main.featureTexts)] },
       text: () => <OptionText description={main.description} featureTexts={main.featureTexts} omit={subraceKeys(main)} />,
       subraces,
     };
@@ -182,6 +184,7 @@ export default function OptionsLibrary({ isOpen, onClose }: { isOpen: boolean; o
 /** The library while it is open: only then does it ask the server for anything. */
 function OptionsLibraryContent() {
   const { campaign, userRole } = useCampaign();
+  const words = originWords(campaign?.edition);
   const { user } = useAuth();
   const campaignId = campaign?.id ?? null;
   const isGM = userRole === 'GM';
@@ -215,7 +218,7 @@ function OptionsLibraryContent() {
     () => optionEntries(segment, optionsQuery.data, classesQuery.data?.classes, campaignId ?? '', readsImported),
     [segment, optionsQuery.data, classesQuery.data, campaignId, readsImported],
   );
-  const entries = useMemo(() => (segment === 'species' ? speciesEntries(optionsQuery.data, picks) : rows), [segment, optionsQuery.data, picks, rows]);
+  const entries = useMemo(() => (segment === 'species' ? speciesEntries(optionsQuery.data, picks, words) : rows), [segment, optionsQuery.data, picks, rows, words]);
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     const keep = new Set(preferNonSrd(entries.map((e) => ({ id: e.id, name: e.name, source: e.from.source, unreadable: !e.readable })), picks.join()).map((e) => e.id));
@@ -227,9 +230,11 @@ function OptionsLibraryContent() {
   }, [entries, search, picks, typeFilter]);
 
   const srd = segment === 'conditions' || [...entries.map((e) => e.from), ...entries.flatMap((e) => (e.subraces ?? []).map((r) => r.row))].some((from) => optionSource(from).label === 'SRD');
-  const { noun, kind } = NOUNS[segment];
+  const kind = NOUNS[segment].kind;
+  const noun = segment === 'species' ? words.many : NOUNS[segment].noun;
   const loading = query?.isLoading ?? false;
-  const category = OPTION_SEGMENTS.find(([v]) => v === segment)![1];
+  const segments = OPTION_SEGMENTS.map(([value, label]) => [value, value === 'species' ? words.Many : label] as const);
+  const category = segments.find(([v]) => v === segment)![1];
   const sources = rows.map((e) => e.from);
   const scopes = FILTER_SCOPES.filter((k) => sources.some((from) => spellScope(from) === k));
   const sourceOf = (from: OptionEntry['from']) => (from.source === 'srd' && from.campaignId === null ? 'SRD 5.1' : itemSourceTitle(from, titles));
@@ -246,7 +251,7 @@ function OptionsLibraryContent() {
           filters={(
             <LibraryFilterRow>
               <FilterSelect plain aria-label="Category" widest={['Backgrounds', 'Conditions']} short={category} value={segment} onChange={(e) => setSegment(e.target.value as OptionSegment)}>
-                {OPTION_SEGMENTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {segments.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </FilterSelect>
               {segment === 'feats' && rows.length > 0 && (
                 <FilterSelect aria-label="Type" widest={['Half-feat']} short={typeFilter === '' ? 'Type' : typeFilter === 'half' ? 'Half-feat' : 'Feat'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
@@ -280,7 +285,7 @@ function OptionsLibraryContent() {
                     actions: (
                       <>
                         <div className={PROSE}>{e.text()}</div>
-                        {!!e.subraces?.length && <SubraceList subraces={e.subraces} species={e.speciesBase} name={e.name} picture={e.picture} sourceOf={sourceOf} />}
+                        {!!e.subraces?.length && <SubraceList words={words} subraces={e.subraces} species={e.speciesBase} name={e.name} picture={e.picture} sourceOf={sourceOf} />}
                       </>
                     ),
                     source: e.kind === 'condition' ? undefined : sourceOf(e.from),
@@ -350,10 +355,10 @@ function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow 
  * A species' subraces under its text, a group of their own: a row each (the bonuses in all, then the key trait) that opens its
  * own texts, one at a time.
  */
-function SubraceList({ subraces, species, name, picture, sourceOf }: { subraces: Subrace[]; species?: SpeciesRow; name: string; picture?: string; sourceOf: (from: OptionEntry['from']) => string }) {
+function SubraceList({ words, subraces, species, name, picture, sourceOf }: { words: OriginWords; subraces: Subrace[]; species?: SpeciesRow; name: string; picture?: string; sourceOf: (from: OptionEntry['from']) => string }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <RowGroup as="div" headAs="h4" title="Subspecies" count={subraces.length}>
+    <RowGroup as="div" headAs="h4" title={words.SubMany} count={subraces.length}>
       {subraces.map((r) => {
         const key = `${r.row.id}:${r.sub.name}`;
         // The bonuses a character of this subrace gets in all (species plus subrace); one that changes nothing says so.
@@ -364,7 +369,7 @@ function SubraceList({ subraces, species, name, picture, sourceOf }: { subraces:
             key={key}
             title={r.sub.name}
             symbol={<OptionSymbol kind="species" name={name} picture={picture} />}
-            parts={[ability, plain ? 'As the species' : subraceKeyTrait(r.sub)].filter(Boolean)}
+            parts={[ability, plain ? `As the ${words.one}` : subraceKeyTrait(r.sub)].filter(Boolean)}
             open={open === key}
             onToggle={() => setOpen(open === key ? null : key)}
             details={{ actions: <div className={PROSE}><SubraceText r={r} /></div>, source: sourceOf(r.row) }}

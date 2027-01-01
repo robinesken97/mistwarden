@@ -279,7 +279,7 @@ describe('the card', () => {
     const quiet = expectNoEvent(gm, 'area.damage', 1000);
     expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'skip' })).toMatchObject({ ok: true });
     await quiet;
-    expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: false, error: 'That trigger is no longer waiting' });
+    expect(await call(gm, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: false, error: 'That trap is no longer waiting' });
     expect(await hpOf(zombie)).toBe(60);
   });
 
@@ -296,7 +296,7 @@ describe('the card', () => {
 
   it('is never the player\'s to answer', async () => {
     const card = await fire();
-    expect(await call(player, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: false, error: 'Only the DM can resolve a trigger' });
+    expect(await call(player, 'trigger.resolve', { id: card.id, choice: 'resolve' })).toMatchObject({ ok: false, error: 'Only the DM can resolve a trap' });
     await call(gm, 'trigger.resolve', { id: card.id, choice: 'skip' });
   });
 });
@@ -305,8 +305,8 @@ describe('placing a trigger', () => {
   it('is the DM\'s alone, even with Players may draw on, but for a glyph its caster hides', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: true } });
     try {
-      expect(await place(player, glyph({ hiddenFromPlayers: false }))).toMatchObject({ ok: false, error: 'Only the DM can place a trigger' });
-      expect(await place(player, glyph({ onceOnly: false }))).toMatchObject({ ok: false, error: 'Only the DM can place a trigger' });
+      expect(await place(player, glyph({ hiddenFromPlayers: false }))).toMatchObject({ ok: false, error: 'Only the DM can place a trap' });
+      expect(await place(player, glyph({ onceOnly: false }))).toMatchObject({ ok: false, error: 'Only the DM can place a trap' });
       // A Glyph of Warding as its caster places it: hidden, once only. Sent to no player, the caster included.
       const silent = expectNoEvent(player, 'area:added', QUIET_MS);
       const gmTold = waitForEvent<{ area: { id: string; authorId: string; hiddenFromPlayers: boolean } }>(gm, 'area:added', WAIT_MS);
@@ -321,7 +321,7 @@ describe('placing a trigger', () => {
   });
 
   it('on a door names a door of this map', async () => {
-    expect(await place(gm, glyph({ triggerOn: 'door', triggerDoorId: randomUUID() }))).toMatchObject({ ok: false, error: 'The door that sets the trigger off is not on this map' });
+    expect(await place(gm, glyph({ triggerOn: 'door', triggerDoorId: randomUUID() }))).toMatchObject({ ok: false, error: 'The door that sets the trap off is not on this scene' });
     expect(await place(gm, glyph({ triggerOn: 'door' }))).toMatchObject({ ok: false, error: 'A trigger set off by a door names that door' });
   });
 });
@@ -389,12 +389,12 @@ describe('a glyph on a door', () => {
 describe('a glyph the DM sets off', () => {
   it('fires for the creature named, the DM\'s alone to do', async () => {
     const placed = await place(gm, glyph({ triggerOn: 'manual' }));
-    expect(await call(player, 'trigger.fire', { mapId, areaId: placed.id, tokenId: bandit })).toMatchObject({ ok: false, error: 'Only the DM can set a trigger off' });
+    expect(await call(player, 'trigger.fire', { mapId, areaId: placed.id, tokenId: bandit })).toMatchObject({ ok: false, error: 'Only the DM can set a trap off' });
     expect(await call(gm, 'trigger.fire', { mapId, areaId: placed.id, tokenId: 'nobody' })).toMatchObject({ ok: false, error: 'That creature is not on this map' });
     const fired = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired', WAIT_MS);
     expect(await call(gm, 'trigger.fire', { mapId, areaId: placed.id, tokenId: bandit })).toMatchObject({ ok: true });
     expect(await fired).toMatchObject({ tokenId: bandit, triggerOn: 'manual' });
-    expect(await call(gm, 'trigger.fire', { mapId, areaId: placed.id, tokenId: bandit })).toMatchObject({ ok: false, error: 'That trigger is not on this map' });
+    expect(await call(gm, 'trigger.fire', { mapId, areaId: placed.id, tokenId: bandit })).toMatchObject({ ok: false, error: 'That trap is not on this scene' });
   });
 });
 

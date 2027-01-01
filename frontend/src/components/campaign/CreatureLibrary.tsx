@@ -79,6 +79,9 @@ import { showHpBarByDefault } from '@/utils/tokenFlags';
 import { sizeOnMap } from '@/utils/tokenSize';
 import { EditorField, EditorHead, EditorWindow } from './EditorWindow';
 import GrowthFields from './GrowthFields';
+import PlaceHiddenRow, { placedHidden, placedNotice } from './PlaceHidden';
+import { spotOnScreen } from './map/placeSpot';
+import { useOptionalToast } from '@/contexts/ToastContext';
 import { printedStatBlock } from '@/utils/companionPrinted';
 import { GROWTH_FIELDS, growthDrafts, growthFromDrafts } from '@/utils/growthDrafts';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
@@ -134,6 +137,7 @@ interface CreatureLibraryProps {
 
 export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProps) {
   const { campaign, viewedMap } = useCampaign();
+  const showToast = useOptionalToast();
   // A campaign stored with a system the app no longer supports is one with none here.
   const campaignSystem = playedGameSystem(campaign?.gameSystem);
 
@@ -311,10 +315,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     if (!campaign || !viewedMap) return;
     setPlacingId(creature.id);
 
-    const position = {
-      x: Math.floor(viewedMap.width / 2),
-      y: Math.floor(viewedMap.height / 2),
-    };
+    const hidden = placedHidden(creature.disposition);
+    // The stat block's size only when the campaign says so (Use creature size from stat block).
+    // Its footprint in feet over the map's feet per square (utils/tokenSize.ts).
+    const size = campaign.useCreatureSize && creature.size ? sizeOnMap(creature.size, viewedMap.feetPerSquare) : { width: 1, height: 1 };
 
     // HP from the creature's stat block; creatures saved before HP was tracked
     // fall back to 10, which the GM can adjust via NpcQuickEditor
@@ -324,16 +328,14 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       const tokenPayload = {
         name: creature.name,
         imageUrl: creature.imageUrl || '',
-        position,
-        // The stat block's size only when the campaign says so (Use creature size from stat block).
-        // Its footprint in feet over the map's feet per square (utils/tokenSize.ts).
-        size: campaign.useCreatureSize && creature.size ? sizeOnMap(creature.size, viewedMap.feetPerSquare) : { width: 1, height: 1 },
+        position: spotOnScreen(viewedMap, size),
+        size,
         type: TokenType.NPC,
         displayMode: creature.displayMode || 'pog',
         disposition: creature.disposition,
         hp: { current: hpMax, max: hpMax, temp: 0 },
         showHpBar: showHpBarByDefault(creature.disposition),
-        visible: true,
+        visible: !hidden,
         controlledBy: null,
         conditions: [],
         notes: '',
@@ -348,12 +350,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         tokenPayload
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
+      showToast?.(placedNotice(creature.name, hidden), 'success');
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to place creature on map.');
+      setError(apiErrorMessage(err) || 'Could not place that creature on the map.');
     } finally {
       setPlacingId(null);
     }
-  }, [campaign, viewedMap]);
+  }, [campaign, viewedMap, showToast]);
 
   // ── Duplicate creature ──
   const handleDuplicate = useCallback(async (creatureId: string) => {
@@ -548,6 +551,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         />
       )}>
       <div {...menuHandlers}>
+        {creatures.length + favorites.length > 0 && <PlaceHiddenRow />}
         {favorites.length > 0 && (
           <RowGroup as="div">
             <FolderHead title="Favorites" count={favorites.length} unit="creature" open={showFavorites} onToggle={() => setShowFavorites(!showFavorites)} />

@@ -270,6 +270,24 @@ export function finalScores(state: BuilderState, numbers: SpeciesNumbers, prog: 
   return out;
 }
 
+/** What finalScores adds to each base score, by where it comes from. */
+export function scoreParts(state: BuilderState, numbers: SpeciesNumbers, prog: ClassProgression | undefined, feats: FeatRow[] | undefined): Record<Ability, Array<{ from: string; value: number }>> {
+  const species = speciesBonus(state, numbers);
+  const stages: Array<[string, Record<Ability, number>]> = [
+    ['species', Object.fromEntries(ABILITIES.map((a) => [a, state.base[a] + species[a]])) as Record<Ability, number>],
+    ['extra', abilityTotals(state, numbers)],
+    ['feat', startingScores(state, numbers, feats)],
+  ];
+  for (const { level, asi, feat: chosen } of chosenImprovements(state, prog)) {
+    const next = { ...stages[stages.length - 1][1] };
+    raise(next, chosen ? featBonus(chosen, feats) : asi);
+    stages.push([`level ${level}`, next]);
+  }
+  return Object.fromEntries(ABILITIES.map((a) => [a, stages
+    .map(([from, scores], i) => ({ from, value: scores[a] - (i ? stages[i - 1][1][a] : state.base[a]) }))
+    .filter((p) => p.value !== 0)])) as Record<Ability, Array<{ from: string; value: number }>>;
+}
+
 /** The chosen spells by level, cantrips first, alphabetical inside. */
 export function spellsByLevel(spells: BuilderSpell[]): Array<{ level: number; spells: BuilderSpell[] }> {
   return [...new Set(spells.map((s) => s.level))].sort((a, b) => a - b)

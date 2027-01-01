@@ -17,7 +17,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X,
-  Crown,
+  CirclePlay, Crown,
   Download,
   Ellipsis,
   RotateCcw,
@@ -56,6 +56,8 @@ import { playerColor } from '@/utils/playerColor';
 import { RingSymbol } from '@/components/common/ChangeList';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import IconButton from '@/components/ui/IconButton';
+import { MEMBERS_LABEL } from './campaignNames';
+import { GHOST_IN_ROW } from './map/cardParts';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { FIELD, NEXT_COLUMN, OnOff, ROW, RowLabel, SettingsField, SettingsRow } from '@/components/ui/SettingsBlocks';
 import PageFrame from '@/components/ui/PageFrame';
@@ -80,6 +82,8 @@ interface CampaignSettingsProps {
   onClose: () => void;
   /** The tab it opens on (an Automation hint opens Rules); Campaign by default. */
   initialTab?: SettingsTabId;
+  /** The rule the Rules tab opens at, by its key. */
+  initialRule?: string;
   /**
    * Told once the campaign is deleted, with the notice every tab of the
    * campaign is sent too (useAccessRevoked says it once, whichever comes
@@ -133,7 +137,7 @@ const RESET_STARTS_OVER = [
 ];
 const RESET_STAYS = [resetRow(Users, 'Members and their other characters'), resetRow(Radio, 'A session still open')];
 
-export default function CampaignSettings({ onClose, onDeleted, initialTab = 'campaign' }: CampaignSettingsProps) {
+export default function CampaignSettings({ onClose, onDeleted, initialTab = 'campaign', initialRule }: CampaignSettingsProps) {
   const { campaign, refreshCampaign, userRole } = useCampaign();
 
   /**
@@ -530,7 +534,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       <PageFrame
         floating
         icon={Settings}
-        title="Campaign settings"
+        title={isGmViewer ? 'Campaign settings' : isOwner ? 'Owner settings' : MEMBERS_LABEL}
         subtitle={campaign.name}
         headActions={(
           <button type="button" onClick={onClose} aria-label="Back to the table" title="Back to the table." className={CLOSE_BUTTON}>
@@ -543,7 +547,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       <div {...(tabs.length > 1 ? sheetTabPanel('settings', tab) : {})} className="pb-4">
         {tab === 'rules' && (
           <>
-            <RulesSettings />
+            <RulesSettings rule={initialRule} />
             <p className="mt-4 text-sm text-ink-muted">Changes apply at once for everyone in the campaign. Saved automatically.</p>
           </>
         )}
@@ -568,7 +572,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       placeholder="My Campaign"
                     />
                   </SettingsField>
-                  <SettingsField label="Description" htmlFor="cs-description" grow className="fields-mid" hint={<span className="block text-right">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span>}>
+                  <SettingsField label="Description" htmlFor="cs-description" grow className="fields-mid" hint={<span className="flex justify-between gap-4"><span>Everyone in the campaign can read this.</span><span className="shrink-0">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span></span>}>
                     <Textarea
                       id="cs-description"
                       value={description}
@@ -582,6 +586,18 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                 </RowGroup>
 
                 {/* ════ CHAT AND PLAYERS ════ */}
+                <RowGroup title="Session" icon={CirclePlay}>
+                  <SettingsRow label="End a forgotten session" hint="After this long without play.">
+                    <Select className={GHOST_IN_ROW} aria-label="End a forgotten session" value={String(campaign.endSessionAfterHours ?? 24)}
+                      onChange={(e) => void save({ endSessionAfterHours: Number(e.target.value) }, 'Failed to save the session setting.', 'Session setting saved')}>
+                      <option value="0">Off</option>
+                      <option value="12">12 hours</option>
+                      <option value="24">24 hours</option>
+                      <option value="48">48 hours</option>
+                    </Select>
+                  </SettingsRow>
+                </RowGroup>
+
                 <RowGroup title="Chat and players" icon={MessageSquare}>
                     <SettingsRow label="Message cooldown" hint="Stops players from sending messages too quickly.">
                       <OnOff

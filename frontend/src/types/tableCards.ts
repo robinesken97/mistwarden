@@ -57,6 +57,9 @@ export type CheckAnswerAck = { ok: true; creatureId: string; total: number | nul
 export interface CheckRequest { targets: CreatureRef[]; check: { kind: 'ability' | 'save'; ability: AbilityKey } | { kind: 'skill'; skill: string; ability?: AbilityKey }; dc?: number; showDc?: boolean }
 export type CheckRequestAck = { ok: true; request: CheckState } | { ok: false; error: string };
 
+/** `rest.offer`: the DM's rest, for one character of this player (backend services/restOffers.ts). Its sheet takes it. */
+export interface RestOffer { offerId: string; characterId: string; name: string; rest: 'short' | 'long' }
+
 /** What one entry of the DM's own rules asks for. */
 export interface EventAsks { save?: { ability: AbilityKey; dc?: number }; tableId?: string; note?: string }
 /** `event.prompt`: a moment of the DM's own rules, to the DMs. The same `id` again takes the earlier card's place. */

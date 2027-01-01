@@ -63,7 +63,7 @@ describe('a table’s words', () => {
 describe('Library › Tables', () => {
   it('is no longer a category of Options', () => {
     render(<QueryClientProvider client={new QueryClient()}><OptionsLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
-    expect(optionLabels(screen.getByRole('combobox', { name: 'Category' }))).toEqual(['Species', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
+    expect(optionLabels(screen.getByRole('combobox', { name: 'Category' }))).toEqual(['Races', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
     expect(api.listCampaignTables).not.toHaveBeenCalled();
   });
 

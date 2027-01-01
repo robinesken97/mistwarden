@@ -71,11 +71,15 @@ const rowsOf = (items: MenuItem[], id: string) => submenuRows(commandOf(items, i
 
 const TURNS = 'Rotate [Rotate Left, Rotate Right]';
 const SIZES = 'Size [0.5 × 0.5, 1 × 1, 2 × 2, 3 × 3, 4 × 4]';
-const MOVE = 'Move to Map [Map B, Map C]';
+const MOVE = 'Move to scene [Map B, Map C]';
 const SEEN = 'Players see [Hide from Players, Obscure Identity, Hide Name]';
 const MORE = 'More [Sense traps, Spirit layer, Duplicate, Save to Library]';
+/** Height offers the ground and these feet. */
+const FEET = [5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120];
+const HEIGHTS = `Height [On the ground, ${FEET.map((ft) => `${ft} ft`).join(', ')}]`;
+const HEIGHT_IDS = [0, ...FEET].map((ft) => `height:${ft}`);
 /** A creature's menu for the DM, after its play group's first row. */
-const GM_REST = ['---', 'Add to Initiative', '---', TURNS, SIZES, MOVE, '---', SEEN, '---', 'Edit', MORE, '---', 'Remove from Map'];
+const GM_REST = ['---', 'Add to Initiative', '---', TURNS, SIZES, HEIGHTS, MOVE, '---', SEEN, '---', 'Edit', MORE, '---', 'Remove from Map'];
 
 describe('what a viewer who is not the DM is offered', () => {
   it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR, null])('as %s: the sheet, its rolls and the turns, as allowed', (role) => {
@@ -119,7 +123,7 @@ describe("the DM's items", () => {
     expect(labels(items)).toEqual(['Roll', 'Apply effect', ...GM_REST]);
     expect(allIds(items)).toEqual([
       'roll-creature', 'apply-effect', 'separator-fight', 'add-to-initiative', 'separator-place', 'rotate-left', 'rotate-right',
-      'size:0.5', 'size:1', 'size:2', 'size:3', 'size:4', 'map:map-b', 'map:map-c', 'separator-see', 'visibility', 'identity', 'name',
+      'size:0.5', 'size:1', 'size:2', 'size:3', 'size:4', ...HEIGHT_IDS, 'map:map-b', 'map:map-c', 'separator-see', 'visibility', 'identity', 'name',
       'separator-token', 'edit', 'sense-traps', 'plane', 'duplicate', 'save-as-template', 'separator-remove', 'remove',
     ]);
   });
@@ -206,16 +210,16 @@ describe("the DM's items", () => {
 
 // Granted to the character's sheet on a character's token, and to the
 // token's own hit points on a creature's (utils/temporaryHp decides who).
-describe('Temporary HP', () => {
+describe('Temporary hit points', () => {
   it("follows a character's rolls, for a player on their own character", () => {
     const pc = token({ characterId: 'char-1', type: TokenType.PLAYER });
     expect(labels(tokenMenuItems(pc, context({ role: CampaignRole.PLAYER, mayViewSheet: true, mayRoll: true, mayGrantTemporaryHp: true }))))
-      .toEqual(['View Character Sheet', 'Roll', 'Temporary HP', '---', TURNS]);
+      .toEqual(['View Character Sheet', 'Roll', 'Temporary hit points', '---', TURNS]);
   });
 
   it("follows a creature's Roll for the DM", () => {
     expect(labels(tokenMenuItems(token(), context({ mayGrantTemporaryHp: true }))))
-      .toEqual(['Roll', 'Apply effect', 'Temporary HP', ...GM_REST]);
+      .toEqual(['Roll', 'Apply effect', 'Temporary hit points', ...GM_REST]);
   });
 
   it("is never a player's on a creature, whatever the context says", () => {
@@ -265,7 +269,7 @@ describe('how the items look', () => {
   it('gives each a symbol, and a colour to Remove from Map alone', () => {
     const items = tokenMenuItems(token({ characterId: 'char-1' }), context({ mayViewSheet: true, mayRoll: true, mayTeleport: true, mayPush: true }));
     for (const row of everything(items)) {
-      if (row.id.startsWith('size:') || row.id.startsWith('map:')) continue;
+      if (row.id.startsWith('size:') || row.id.startsWith('height:') || row.id.startsWith('map:')) continue;
       expect(row.icon, row.label).toBeDefined();
     }
     expect(everything(items).filter((i) => i.tone).map((i) => [i.label, i.tone])).toEqual([['Remove from Map', 'danger']]);
@@ -277,10 +281,10 @@ describe('how the items look', () => {
       .toEqual(['Turn 45 degrees anticlockwise', 'Turn 45 degrees clockwise']);
   });
 
-  it('keeps the menu open for the turns and the sizes alone', () => {
+  it('keeps the menu open for the turns, the sizes and the heights alone', () => {
     const items = tokenMenuItems(token({ characterId: 'char-1' }), context({ mayViewSheet: true, mayRoll: true }));
     expect(everything(items).filter((i) => i.kind === 'command' && i.keepsOpen).map((i) => i.id))
-      .toEqual(['rotate-left', 'rotate-right', 'size:0.5', 'size:1', 'size:2', 'size:3', 'size:4']);
+      .toEqual(['rotate-left', 'rotate-right', 'size:0.5', 'size:1', 'size:2', 'size:3', 'size:4', ...HEIGHT_IDS]);
   });
 });
 
@@ -333,7 +337,7 @@ describe('Size', () => {
   });
 });
 
-describe('Move to Map', () => {
+describe('Move to scene', () => {
   it('holds the other maps in the campaign’s order, each moving the token there', () => {
     const ctx = context();
     const move = commandOf(tokenMenuItems(token(), ctx), 'move-to-map');
@@ -500,7 +504,7 @@ describe('the rare actions on a creature', () => {
   });
 });
 
-describe("a player's Height", () => {
+describe('Height', () => {
   it('offers the heights, with one set elsewhere in its place, and asks only for another', () => {
     const own = token({ elevation: 35 });
     const ctx = context({ role: CampaignRole.PLAYER, mayRotate: false, mayRaise: true });
@@ -515,9 +519,18 @@ describe("a player's Height", () => {
     expect(ctx.actions.setHeight).toHaveBeenCalledWith(own, 0);
   });
 
-  it("is not there on another's token, nor for the DM or a spectator", () => {
+  it("is not there on another's token, nor for a spectator", () => {
     expect(ids(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).not.toContain('height');
-    for (const role of [CampaignRole.GM, CampaignRole.SPECTATOR]) expect(ids(tokenMenuItems(token(), context({ role, mayRaise: true })))).not.toContain('height');
+    expect(ids(tokenMenuItems(token(), context({ role: CampaignRole.SPECTATOR, mayRaise: true })))).not.toContain('height');
+  });
+
+  // It was "Flying" in Edit Token alone.
+  it('is the DM’s on any creature, and on no object', () => {
+    const ctx = context();
+    const goblin = token();
+    press(tokenMenuItems(goblin, ctx), 'height:30');
+    expect(ctx.actions.setHeight).toHaveBeenCalledWith(goblin, 30);
+    expect(ids(tokenMenuItems(token({ type: TokenType.OBJECT }), context()))).not.toContain('height');
   });
 });
 

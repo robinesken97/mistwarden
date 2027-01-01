@@ -35,7 +35,7 @@ export const FifthEditionCharacterSheet: React.FC<CharacterSheetProps & { printa
   // Saving leaves edit mode only through the editor's onDone, which it calls
   // when nothing was typed while the save was in flight. Going back to the
   // view here, as soon as the save finished, threw that typing away.
-  const handleSave = async (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => {
+  const handleSave = async (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => {
     if (onSave) {
       await onSave(data, showToast, tokenImageUrl);
     }
