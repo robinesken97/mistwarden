@@ -95,7 +95,7 @@ function StoredClasses() {
         <Row lead={<ClassRing name="Wizard" />} title="Wizard 4" line="School of Evocation" />
         <Row lead={<ClassRing name="Rogue" />} title="Rogue 1" line="d8" />
       </RowGroup>
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 border-t border-hairline pt-3">
         <Button type="button" variant="soft" icon={ArrowUp}>Level up</Button>
         <Button type="button" variant="soft" icon={RotateCcw}>Undo level-up</Button>
       </div>
@@ -125,7 +125,7 @@ function Changes({ removes }: { removes: boolean }) {
           <Row lead={disc(SKILL_ICONS.history)} title="History" line="Skill proficiency" />
         </RowGroup>
       )}
-      <RowGroup title="Stays">
+      <RowGroup title="Stays" className="[&>.row:last-child]:pb-0!">
         {!removes && <Row lead={disc(Sparkles)} title="Ledger Access" line="Remove it on the sheet" />}
         {!removes && <Row lead={disc(SKILL_ICONS.history)} title="History" line="Remove it on the sheet" />}
         <Row lead={disc(SKILL_ICONS.insight)} title="Insight" line="Both backgrounds give it" />
@@ -164,7 +164,7 @@ function Mock() {
               : <ClassStep state={state} set={set} classes={classes.classes} subclasses={classes.subclasses} detail={detail && withClassFields(detail)} />)}
             {at === 'background' && <BackgroundStep state={state} set={set} backgrounds={options.backgrounds} numbers={numbers} />}
             {at === 'abilities' && (
-              <AbilitiesStep {...abilities} set={set} speciesName="High Elf" speciesBase={1} subspecies="High Elf" className="Wizard" prog={detail?.progression} feats={[]} rolls={[]} onRoll={noop} />
+              <AbilitiesStep {...abilities} set={set} speciesName="High Elf" speciesBase={1} subspecies="High Elf" className="" prog={detail?.progression} feats={[]} rolls={[]} onRoll={noop} />
             )}
             {at === 'all' && (
               <div className="mx-auto flex min-h-0 w-full max-w-[24rem] flex-1 flex-col [&_.sticky.bottom-0]:hidden">

@@ -1,11 +1,12 @@
 /**
  * The window of a flow with steps (sketch nacht/skizzen/bauen): the rail of steps, the head with what is chosen, the
  * body in one or two columns and the footer with the step track. The character builder and the level-up share it.
- * A phone keeps the same blocks: the rail opens from "Steps", "Save as draft" stands behind "...".
+ * A phone keeps the same blocks: the rail opens from "Steps", "Save as draft" stands behind "..." (editing: its two head buttons
+ * take a row of their own, and the last step leaves saving to its footer button).
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowRight, Check, List, Minus, MoreHorizontal, Save, ScrollText, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, List, Minus, MoreHorizontal, Save, X, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import StepTrack from '@/components/ui/StepTrack';
@@ -59,7 +60,7 @@ export interface StepFrameProps {
   onDraft?: () => void;
   /** The head's button for `onDraft`: editing a character saves from every step. */
   draftLabel?: string;
-  /** A further head button before it (editing: the way to every field); a phone has both behind "...". */
+  /** A further head button before it (editing: the way to every field). */
   extra?: { label: string; onClick: () => void };
   onClose: () => void;
   /** A step's body: StepColumns. */
@@ -120,7 +121,7 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, draftLabel = 'Save as draft', extra, onClose, problem, note, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, draftLabel, extra, onClose, problem, note, children }: StepFrameProps) {
   const frame = useFocusTrap(true, onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -131,6 +132,14 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
   const step = steps[index];
   const last = index === steps.length - 1;
   const previous = steps[index - 1];
+  // Editing (own head buttons): both stay visible on a phone, and the last step saves with its footer button alone.
+  const editing = !!extra || draftLabel !== undefined;
+  const draft = editing && last ? undefined : onDraft;
+  const phone = useMediaQuery('(max-width: 639px)');
+  const headButtons = [
+    extra && <Button key="extra" type="button" variant={phone ? 'soft' : 'soft-ghost'} disabled={busy} onClick={extra.onClick}>{extra.label}</Button>,
+    draft && <Button key="draft" type="button" variant={phone ? 'soft' : 'soft-ghost'} disabled={busy} onClick={draft}>{draftLabel ?? 'Save as draft'}</Button>,
+  ];
 
   // A change of step puts the keyboard and a screen reader at the new step's head.
   useEffect(() => {
@@ -167,7 +176,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
         </nav>
 
         <div className={cn(TABLE_CARD, 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:rounded-none max-sm:border-0')}>
-          <header className="flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5">
+          <header className="flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5 max-sm:flex-wrap">
             <TitleTile icon={icon} className="rounded-lg short:hidden" />
             {/* A low window (a phone on its side): head and foot are one line high each, for the step itself. */}
             <div className="flex min-w-0 flex-1 flex-col gap-3 short:flex-row short:items-center short:gap-4">
@@ -186,23 +195,20 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               <List className="size-4" aria-hidden="true" />{/* With the draft menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, (onDraft || extra) && 'sr-only')}>Steps</span>
             </Button>
             <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
-              {extra && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={extra.onClick}>{extra.label}</Button>}
-              {onDraft && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onDraft}>{draftLabel}</Button>}
-              {(onDraft || extra) && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
+              {!phone && headButtons}
+              {!editing && onDraft && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
               <IconButton ghost size="hit" icon={X} label="Close" disabled={busy} onClick={onClose} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />
             </div>
+            {phone && editing && headButtons.some(Boolean) && <div className="mt-1 flex w-full gap-2 *:flex-1">{headButtons}</div>}
           </header>
 
           {menuOpen && (
             <>
               <div className="absolute inset-0 z-10" data-menu-backdrop="" onClick={() => setMenuOpen(false)} />
               <div ref={menu} role="menu" aria-label="More" className="absolute right-2 top-16 z-20 min-w-48 rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
-                {onDraft && <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onDraft(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
-                  <Save className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>{draftLabel}</span>
-                </button>}
-                {extra && <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); extra.onClick(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
-                  <ScrollText className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>{extra.label}</span>
-                </button>}
+                <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onDraft?.(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
+                  <Save className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>Save as draft</span>
+                </button>
               </div>
             </>
           )}

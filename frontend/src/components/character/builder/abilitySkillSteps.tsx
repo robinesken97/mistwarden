@@ -130,7 +130,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
               ) : (
                 <div className="flex h-11 w-full items-center justify-between">
                   <IconButton ghost size="hit" icon={Minus} label={`${capital(a)} lower`} disabled={!canStep(a, -1)} onClick={() => step(a, -1)} />
-                  <span className={cn(CAP, 'font-bold tabular-nums')}>{state.base[a]}</span>
+                  {/* A stored score stands once, as the large figure. */}
+                  {!stored && <span className={cn(CAP, 'font-bold tabular-nums')}>{state.base[a]}</span>}
                   <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />
                 </div>
               )}
