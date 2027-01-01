@@ -213,7 +213,7 @@ const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disad
 /** What a knack does, for the ones the effect rows name. */
 const KNACK_WORDS: Partial<Record<Knack, string>> = {
   critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
-  nimble: 'Moves through the space of any larger creature',
+  nimble: 'Moves through the space of any larger creature', guardAfterHit: '+4 Armor Class against a creature that hit, for the rest of the turn', markMoves: 'Moves to another creature once its target falls',
 };
 const EXTRA_AFTER = {
   firstTurn: 'With the Attack action on the first turn of a fight', miss: 'Once per turn, after a weapon attack that missed',
@@ -254,30 +254,52 @@ function reactionTitle(r: Reaction): string | null {
   const dice = 'dice' in r && r.dice && count(r.dice.count) ? `${r.dice.count}d${r.dice.sides}` : null;
   const fixed = 'amount' in r && whole(r.amount) ? r.amount : null;
   const much = [dice, fixed].filter(Boolean).join(' + ');
-  if (r.do === 'attack' && (r.on === 'attackOver' || r.on === 'foeHit')) return 'an attack on that creature';
-  if (r.do === 'save' && r.on === 'savePassed') return `${SHORT(r.ability)} save or ${r.gives.join(' or ')}`;
-  if (r.do === 'save' && r.on === 'castSpell') return `${SHORT(r.ability)} save or the spell fails`;
+  if (r.do === 'attack' && (r.on === 'attackOver' || r.on === 'foeHit' || r.on === 'saveAsked' || (r.on === 'damaged' && r.keptBy))) return 'an attack on that creature';
+  if (r.do === 'save' && r.on === 'savePassed') return `${SHORT(r.ability)} save or ${r.gives.join(' or ')}${r.atAsker ? ' for who asked' : ''}`;
+  if (r.do === 'save' && r.on === 'castSpell') return `${r.ability === 'casting' ? 'a save with the spell\'s ability' : `${SHORT(r.ability)} save`} or the spell fails${r.spares ? ' against you' : ''}`;
+  if (r.do === 'save' && (r.on === 'turnStart' || r.on === 'turnEnd' || r.on === 'comesNear')) {
+    const fails = [r.type && `${dice ? `${dice} ` : ''}${r.type} damage`, r.gives?.join(' and '), r.stops && 'speed 0', r.move && `moved ${r.move} ft`].filter(Boolean);
+    return `${SHORT(r.ability)} save or ${fails.join(', ')}`;
+  }
   const typed = 'type' in r && ('amount' in r && r.amount === 'same' ? `the damage taken as ${r.type}` : `${much && `${much} `}${r.type} damage`);
   switch (r.do) {
     case 'ac': return dice || fixed !== null ? `+${dice ?? fixed} to Armor Class` : 'more Armor Class';
     case 'halve': return 'half the damage';
+    case 'none': return 'no damage';
     case 'reduce': return much && !r.die ? `${much} less damage` : 'less damage';
     case 'miss': return r.die ? `the attack misses on ${r.die.min} or more on a d${r.die.sides}` : 'the attack misses';
     case 'instead': return r.half ? 'take half of the damage in its place' : 'take the damage in its place';
-    case 'damage': return `${typed} back`;
-    case 'save': return `${SHORT(r.ability)} save against ${typed}`;
+    case 'normal': return 'a critical hit is a normal one';
+    case 'elsewhere': return 'the attack hits another creature in its place';
+    case 'divert': return r.to === 'cover' ? 'the attack is made on a creature that gives you cover' : `${SHORT(r.ability)} save or the attack is made on the creature nearest to the attacker`;
+    case 'plus': return `${much ? `+${much}` : 'more'} on a failed save`;
+    case 'reroll': return r.on === 'hit' ? null : 'the d20 of a failed save is rolled again';
+    case 'move': return 'move up to half your speed';
+    case 'damage': return r.on === 'savePassed' ? `${typed} to who asked for the save` : `${typed} back`;
+    case 'save': return r.on === 'damaged' || r.on === 'allyDamaged' ? `${SHORT(r.ability)} save against ${typed}` : null;
     default: return null;
   }
 }
 
+const savePassedLine = (r: Reaction): string => {
+  if ('abilities' in r) return `when you or another creature saves with ${r.abilities.map(SHORT).join(' or ')}`;
+  return 'atAsker' in r && r.atAsker ? `when you save against being ${r.gives.join(' or ')}` : 'when you or another creature saves against being charmed or frightened';
+};
+
 /** What a reaction answers, and what it asks for: the parts of its second line. */
 const reactionLine = (r: Reaction): Array<string | false | undefined> => [
-  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'when a foe attacked you', foeHit: 'when another creature hits a foe', savePassed: 'when you or another creature saves against being charmed or frightened' }[r.on as string],
+  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'afterMiss' in r && r.afterMiss ? `when ${r.afterMiss} makes an attack miss` : 'when a foe attacked you', foeHit: 'when another creature hits a foe', saveAsked: 'before a save a foe asks for, and a hit makes that save', attacked: 'do' in r && r.do === 'divert' && 'when attacked', savePassed: savePassedLine(r), turnStart: 'when a foe starts its turn near you', turnEnd: 'when a foe ends its turn near you', comesNear: 'when a foe comes near you', saveFailed: 'when you fail a save', allySaveFailed: 'when another creature fails a save' }[r.on as string],
   r.saves && 'or a save lets damage through',
   'types' in r && !!r.types && `${r.types.join(', ')} damage only`,
   r.attack && `${r.attack} attacks only`,
   'alone' in r && !!r.alone && 'when a spell targets you alone',
+  'spares' in r && !!r.spares && !r.alone && 'when a spell targets you',
+  'keptBy' in r && !!r.keptBy && `and kept at 1 hit point by ${r.keptBy}`,
+  'ends' in r && !!r.ends && `${r.ends.replace(/-/g, ' ')} ends with it`,
   'minSize' in r && !!r.minSize && `${r.minSize} or larger`,
+  'natural1' in r && !!r.natural1 && 'on a rolled 1',
+  'free' in r && !!r.free && 'without your reaction',
+  'maxSize' in r && !!r.maxSize && `${r.maxSize} or smaller`,
   r.feet !== undefined && `within ${r.feet} ft`,
   r.marked && 'from the creature the state names',
   'orHalve' in r && r.orHalve && 'half the damage if it still hits',

@@ -33,7 +33,7 @@ import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusA
 import { attackIgnores, attackOptions, attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE, type AttackOptionOffer } from '../utils/rules/effects/attacks';
 import { bonusCastFeature, hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatEvent, CombatRequest } from '../utils/rules/effects/combatEvent';
-import { readEffects, type Effect } from '../utils/rules/effects/model';
+import { readEffects, type Effect, type OnceRoll } from '../utils/rules/effects/model';
 import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { fifthEditionPreparedMax, isPrepared, sheetClassLevel, spellCostKind, spellIsToPrepare } from '../utils/rules/fifthEdition';
@@ -589,6 +589,39 @@ export async function endHelp(io: Server, campaignId: string, ally: Pick<Token, 
   await endRows(prisma, { campaignId, id: { in: over } }, ended);
   await sendEffectsState(io, campaignId);
   await clearEffectConditions(ended);
+}
+
+/** A roll just made, for the effects one roll uses up (model.ts OnceRoll). `says`: what a check's roll calls itself. */
+export type MadeRoll = { kind: 'attack'; melee: boolean } | { kind: 'check'; says: string };
+type Roller = { characterId?: string | null; tokenId?: string | null };
+const letters = (text: string) => text.toLowerCase().replace(/[^a-z]/g, '');
+
+/** The effects on a creature that `roll` uses up. */
+async function onceRows(campaignId: string, creature: Roller, roll: MadeRoll) {
+  const targets = [...(creature.characterId ? [{ targetCharacterId: creature.characterId }] : []), ...(creature.tokenId ? [{ targetTokenId: creature.tokenId }] : [])];
+  if (targets.length === 0) return [];
+  const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), OR: targets }, select: { id: true, effect: true } });
+  const uses = (once: OnceRoll) => once.kind === roll.kind && (roll.kind === 'attack' ? !once.melee || roll.melee : !once.skill || letters(roll.says).includes(letters(once.skill)));
+  return rows.flatMap((row) => (readEffects([row.effect]) ?? []).filter((e) => e.once?.some(uses)).map((e) => ({ id: row.id, name: e.name })));
+}
+
+/**
+ * Ends what a creature had for its next such roll alone. Never told of a DM's secret roll: the end would show the table that one was made.
+ * shortcut: an attack rolled with no target named ends nothing, until such a roll says whether it is a melee one.
+ */
+export async function endOnce(io: Server, campaignId: string, creature: Roller, roll: MadeRoll): Promise<void> {
+  const over = await onceRows(campaignId, creature, roll);
+  if (over.length === 0) return;
+  const ended: EndedRow[] = [];
+  await endRows(prisma, { campaignId, id: { in: over.map((r) => r.id) } }, ended);
+  await sendEffectsState(io, campaignId);
+  await clearEffectConditions(ended);
+}
+
+/** After a DM's secret attack: what `endOnce` would have ended, for the DM to end by hand, or null for nothing. */
+export async function onceStands(campaignId: string, creature: Roller, roll: MadeRoll): Promise<string | null> {
+  const over = await onceRows(campaignId, creature, roll);
+  return over.length > 0 ? `${over.map((r) => r.name).join(' and ')} still stands, as the attack is secret: end it by hand` : null;
 }
 
 /** The effect a character in a frenzy carries until its rage ends (services/frenzy.ts gives it its exhaustion then). */

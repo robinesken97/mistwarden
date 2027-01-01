@@ -278,13 +278,16 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Survivor', source: { kind: 'feature', name: 'Survivor' }, modifiers: [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', amount: { sum: [5, { ability: 'con' }] }, atMostHalf: true } }] }],
   },
   // Steel Will (Defensive Tactics, Hunter, 7th level): "advantage on saving throws against being frightened". Listed as "Defensive Tactics: Steel Will".
-  // Multiattack Defense has no entry: the model knows no attacker's earlier hit.
   'subclass:hunter:steel will': {
     effects: [{ name: 'Steel Will', source: { kind: 'feature', name: 'Steel Will' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsFrightened'] }] }],
   },
   // Escape the Horde (Defensive Tactics, Hunter, 7th level): "Opportunity attacks against you are made with disadvantage." Listed as Steel Will is.
   'subclass:hunter:escape the horde': {
     effects: [{ name: 'Escape the Horde', source: { kind: 'feature', name: 'Escape the Horde' }, modifiers: [{ kind: 'opportunity', rule: { do: 'hindered' } }] }],
+  },
+  // Multiattack Defense (Defensive Tactics, Hunter, 7th level): "When a creature hits you with an attack, you gain a +4 bonus to AC against all subsequent attacks made by that creature for the rest of the turn."
+  'subclass:hunter:multiattack defense': {
+    effects: [{ name: 'Multiattack Defense', source: { kind: 'feature', name: 'Multiattack Defense' }, modifiers: [{ kind: 'knack', does: 'guardAfterHit' }] }],
   },
   // Uncanny Dodge (Superior Hunter's Defense, Hunter, 15th level): the rogue's. Listed as Steel Will is. Evasion, another of the three, is had by its name (services/combatEvents.ts).
   'subclass:hunter:uncanny dodge': { effects: UNCANNY_DODGE },
