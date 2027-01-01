@@ -81,10 +81,11 @@ describe('the DM', () => {
     expect(screen.getByRole('button', { name: 'Secret Cult, 1 item' })).toBeTruthy();
   });
 
-  it('gets folder heads without a "..." button', async () => {
+  it('opens a folder menu by the "..." on its head, without folding it', async () => {
     await shown();
+    fireEvent.click(screen.getByRole('button', { name: 'More for Secret Cult' }));
+    expect(menuOpen()).toBeTruthy();
     expect(head().getAttribute('aria-expanded')).toBe('true');
-    expect(screen.queryByRole('button', { name: 'More for Secret Cult' })).toBeNull();
     expect(screen.getByRole('button', { name: 'More for Crypt' })).toBeTruthy();
   });
 

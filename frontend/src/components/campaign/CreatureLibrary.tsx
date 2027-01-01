@@ -169,6 +169,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // The creature whose Delete button was clicked, until it is confirmed or cancelled.
   const [creatureToDelete, setCreatureToDelete] = useState<CreatureTemplate | null>(null);
 
+  // What the last copy made; one is made at a time.
+  const [notice, setNotice] = useState<string | null>(null);
+  const duplicating = useRef(false);
+
   // ── Favorites state ──
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [favoriteCreatures, setFavoriteCreatures] = useState<CreatureTemplate[]>([]);
@@ -352,14 +356,24 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   }, [campaign, viewedMap]);
 
   // ── Duplicate creature ──
-  const handleDuplicate = useCallback(async (creatureId: string) => {
-    if (!campaign) return;
+  const handleDuplicate = useCallback(async (creatureId: string, edit = false) => {
+    if (!campaign || duplicating.current) return;
+    duplicating.current = true;
+    setNotice(null);
+    setError(null);
     try {
       const duplicate = await api.duplicateCreature(campaign.id, creatureId);
       setCreatures((prev) => [duplicate, ...prev]);
       setTotal((prev) => prev + 1);
+      setNotice(`Made ${duplicate.name}, a copy for this campaign.`);
+      if (edit) {
+        setEditingCreature(duplicate);
+        setShowCreateForm(true);
+      }
     } catch (err) {
       setError(apiErrorMessage(err) || 'Failed to duplicate creature.');
+    } finally {
+      duplicating.current = false;
     }
   }, [campaign]);
 
@@ -508,6 +522,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       <SlideOverHeader icon={Skull} title="Creature Library" />
 
       <LibraryStatus message={seedResult ? { ok: true, text: seedResult } : null} />
+      <LibraryStatus message={notice ? { ok: true, text: notice } : null} />
       {[error, seedError].map((message) => message && <LibraryStatus key={message} message={{ ok: false, text: message }} />)}
 
       {/* ── Search & Filters ── */}
@@ -619,7 +634,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         align={menu.align}
         onClose={() => setMenu(null)}
         items={[
-          ...(own(menuCreature) ? [{ kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => handleEdit(menuCreature) }] : []),
+          own(menuCreature)
+            ? { kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => handleEdit(menuCreature) }
+            // The shared ones are not the campaign's to change: a copy is, and it opens at once.
+            : { kind: 'command' as const, id: 'edit', label: 'Edit', note: 'Makes a copy for this campaign and opens it.', icon: Pencil, run: () => void handleDuplicate(menuCreature.id, true) },
           { kind: 'command' as const, id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(menuCreature.id) },
           favoriteIds.has(menuCreature.id)
             ? { kind: 'command' as const, id: 'favorite', label: 'Remove from favorites', icon: StarOff, run: () => void handleToggleFavorite(menuCreature.id) }
@@ -1061,7 +1079,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
         </FoldHead>
       )}
 
-      <FoldHead title="Advanced stats" className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''}>
+      <FoldHead title="Traits, actions and more" startOpen={!isEdit} className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''}>
         {/* Saves & skills: in 5E derived from the ability scores and CR
             above, elsewhere typed as printed. */}
         <Block className="min-w-0">

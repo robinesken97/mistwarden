@@ -41,7 +41,7 @@ export const TOOL_GROUPS: ToolDef[][] = [
     { key: 'maps', label: 'Scenes', icon: MapIcon },
     { key: 'tokens', label: 'Token Manager', icon: Swords },
     { key: 'creatures', label: 'Creature Library', icon: Skull },
-    { key: 'templates', label: 'Token Templates', icon: Stamp },
+    { key: 'templates', label: 'Saved tokens', icon: Stamp },
   ],
   [
     { key: 'spirit', label: 'Spirit layer', icon: Ghost },

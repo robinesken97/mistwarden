@@ -1025,8 +1025,8 @@ export async function importCampaign(
           let tokenTemplateCount = 0;
           const templatesEntry = directory.files.find((f) => f.path === 'token-templates/templates.json');
           if (templatesEntry) {
-            const templatesRaw = await readListEntry(archivePath, templatesEntry, total, 'tokenTemplate', 'Token templates', report,
-              { max: IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, one: 'token template', many: 'token templates' });
+            const templatesRaw = await readListEntry(archivePath, templatesEntry, total, 'tokenTemplate', 'Saved tokens', report,
+              { max: IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, one: 'saved token', many: 'saved tokens' });
             if (Array.isArray(templatesRaw)) {
               tokenTemplateCount = await inBatches(templatesRaw, (raw) => {
                 const row = prepareTokenTemplate(raw, { remapAsset, isTokenPicture, report });

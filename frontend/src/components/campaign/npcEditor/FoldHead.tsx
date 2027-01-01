@@ -7,8 +7,8 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { BlockHeader } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
 
-export default function FoldHead({ title, value, className, children }: { title: string; value: ReactNode; /** The head's spacing variables where the column around it has a gap of its own. */ className?: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export default function FoldHead({ title, value, className, startOpen = false, children }: { title: string; value: ReactNode; /** The head's spacing variables where the column around it has a gap of its own. */ className?: string; /** Open from the start. */ startOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen);
   const Chevron = open ? ChevronDown : ChevronRight;
   // The head stays on one line: a summary that does not fit beside the word stands under the head, as a fact line. jsdom measures nothing.
   const words = useRef<HTMLSpanElement>(null);

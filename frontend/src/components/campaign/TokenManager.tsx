@@ -446,11 +446,11 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
             <ChoiceSegments
               label="Display mode"
               value={displayMode}
-              options={[['pog', 'Pog'], ['top-down', 'Top-down'], ['full-art', 'Full art']]}
+              options={[['pog', 'Round'], ['top-down', 'Top-down'], ['full-art', 'Full art']]}
               onChange={setDisplayMode}
             />
             {/* The template editor's note: the other two modes say what they do. */}
-            {displayMode === 'pog' && <Hint>Pog is a round token.</Hint>}
+            {displayMode === 'pog' && <Hint>Round cuts the picture to a circle with a ring.</Hint>}
           </Block>
       </RowGroup>
 
@@ -539,7 +539,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           {/* Hidden on placement — NPCs and objects, the tokens that are secrets */}
           {gmTokenControls(tokenType).placeHidden && (
             <div className="mb-u24">
-              <SettingsRow bare label="Hidden from players on placement" hint="Reveal later by right-clicking it — useful for a monster waiting in a room, a secret door, a trapped chest." hintId="token-place-hidden-help">
+              <SettingsRow bare label="Hidden from players on placement" hint="Reveal it later in its menu. Useful for a monster waiting in a room, a secret door or a trapped chest." hintId="token-place-hidden-help">
                 <OnOff label="Hidden from players on placement" checked={placeHidden} onChange={setPlaceHidden} describedBy="token-place-hidden-help" />
               </SettingsRow>
             </div>

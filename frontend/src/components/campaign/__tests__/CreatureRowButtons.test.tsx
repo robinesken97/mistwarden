@@ -7,7 +7,7 @@
  * is named as its tooltip is.
  */
 
-import { it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CreatureTemplate } from '@/types';
@@ -23,6 +23,8 @@ const api = vi.hoisted(() => ({
   getSeedStatus: vi.fn(),
   listCreatureFavorites: vi.fn(),
   toggleCreatureFavorite: vi.fn(),
+  duplicateCreature: vi.fn(),
+  updateCreature: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
@@ -109,9 +111,61 @@ it("names the form's button that removes a trait", async () => {
   render(<CreatureLibrary isOpen onClose={() => {}} />);
   await screen.findByText('Boss Bat');
   await userEvent.click(screen.getByRole('button', { name: 'New creature' }));
-  await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
   const traits = screen.getByText('Traits').parentElement!.parentElement!;
   await userEvent.click(within(traits).getByRole('button', { name: /Add/ }));
 
   expect(screen.getByTitle('Remove')).toHaveAttribute('aria-label', 'Remove');
+});
+
+describe('Edit on a creature every campaign shares', () => {
+  const srd = { ...bat, id: 's1', source: 'srd', campaignId: null } as CreatureTemplate;
+  const copy = { ...bat, id: 'c2', name: 'Boss Bat (Custom)' } as CreatureTemplate;
+  const editIt = async () => {
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await screen.findByText('Boss Bat');
+    await userEvent.click(row(false));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Boss Bat' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Edit.*Makes a copy for this campaign/ }));
+  };
+  beforeEach(() => { api.listCreatures.mockResolvedValue({ creatures: [srd], total: 1 }); });
+
+  it('makes a copy for the campaign, says so and opens it; a save changes the copy', async () => {
+    api.duplicateCreature.mockResolvedValue(copy);
+    api.updateCreature.mockResolvedValue(copy);
+    await editIt();
+    const form = await screen.findByRole('dialog', { name: /Edit creature/ });
+    expect(api.duplicateCreature).toHaveBeenCalledExactlyOnceWith('campaign-1', 's1');
+    expect(within(form).getByDisplayValue('Boss Bat (Custom)')).toBeInTheDocument();
+    expect(screen.getByText('Made Boss Bat (Custom), a copy for this campaign.')).toBeInTheDocument();
+    await userEvent.type(within(form).getByDisplayValue('Boss Bat (Custom)'), '!');
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.updateCreature).toHaveBeenCalledWith('campaign-1', 'c2', expect.objectContaining({ name: 'Boss Bat (Custom)!' })));
+  });
+
+  it('opens nothing and says why when the copy is refused', async () => {
+    api.duplicateCreature.mockRejectedValue({ response: { status: 400, data: { message: 'No room for another' } } });
+    await editIt();
+    expect(await screen.findByText('No room for another')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /Edit creature/ })).toBeNull();
+  });
+});
+
+describe('the fold with the traits and actions', () => {
+  const fold = () => screen.getByRole('button', { name: /^Traits, actions and more/ });
+
+  it('is open on a new creature', async () => {
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await screen.findByText('Boss Bat');
+    await userEvent.click(screen.getByRole('button', { name: 'New creature' }));
+    expect(fold()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Add action' })).toBeInTheDocument();
+  });
+
+  it('is closed on one being edited', async () => {
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await screen.findByText('Boss Bat');
+    await userEvent.click(row(false));
+    await pick('Edit');
+    expect(fold()).toHaveAttribute('aria-expanded', 'false');
+  });
 });

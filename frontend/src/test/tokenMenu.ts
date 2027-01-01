@@ -15,7 +15,7 @@ const SUBMENU_OF: Record<string, string> = {
   'Push or pull': 'More',
   'Spirit layer': 'More',
   Duplicate: 'More',
-  'Save as Template': 'More',
+  'Save to Library': 'More',
 };
 
 /**

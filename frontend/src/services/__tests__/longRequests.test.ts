@@ -100,4 +100,13 @@ describe('the download of a left campaign\'s notes', () => {
     expect(get.mock.calls[0][0]).toBe('/api/campaigns/left/campaign-1/notes');
     expect(get.mock.calls[0][1]?.timeout).toBe(0);
   });
+
+  it('nor has the download of one a person is in', async () => {
+    const get = vi.spyOn(client, 'get').mockResolvedValue({ data: { notes: [] } });
+    await api.downloadMyNotes('campaign-1');
+    await api.downloadCampaignNotes('campaign-1');
+    expect(get.mock.calls.map(([url, options]) => [url, options?.timeout])).toEqual([
+      ['/api/campaigns/campaign-1/notes/download', 0], ['/api/campaigns/campaign-1/notes/download/campaign', 0],
+    ]);
+  });
 });

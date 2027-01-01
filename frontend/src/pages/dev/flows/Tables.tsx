@@ -1,11 +1,11 @@
-// Dev only. Flow 2: roll tables in Library, Options, Tables (components/campaign/RollTables.tsx) and the treasure they give (RollTableResult.tsx),
+// Dev only. Flow 2: roll tables in Library, Tables (components/campaign/RollTables.tsx) and the treasure they give (RollTableResult.tsx),
 // the API answered here. The page opens the category, the row and the roll itself, as a DM would.
 //   /dev/flows?f=tables&s=   open, closed, own, result, text, and beside the drawing: shared (a text the table heard), several (rolls on further tables),
 //                            empty, delete
 import { useEffect } from 'react';
 import { LibraryBig } from 'lucide-react';
 import LibraryTabs from '@/components/campaign/LibraryTabs';
-import OptionsLibrary from '@/components/campaign/OptionsLibrary';
+import TablesLibrary from '@/components/campaign/TablesLibrary';
 import { wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import { InPanelContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { CampaignContext } from '@/contexts/CampaignContext';
@@ -45,7 +45,6 @@ const roll = async (share: boolean) => ({ ...(STATE === 'text' || STATE === 'sha
 Object.assign(api, {
   getCampaignSources: async () => ({ edition: '2014', sources: [{ tag: SOURCE, name: 'The Ashen Road', edition: '2014', builtIn: false, allowed: true, isDefault: true, importedAt: '', counts: {} }] }),
   getCampaignCharacters: async () => ({ roster: [{ userName: 'Ida', characters: ['Maren', 'Tovi', 'Ilsa', 'Bram'].map((name) => ({ id: name.toLowerCase(), name, gameSystem: 'FIFTH_EDITION' })) }] }),
-  listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: [] }),
   listCampaignTables: async () => OWN,
   listLibraryTables: async () => (STATE === 'empty' ? [] : LIBRARY.slice(mine ? 1 : 0).map(({ rows: _rows, ...head }) => head)),
   getLibraryTable: async (_id: string, { key }: { key: string }) => LIBRARY.find((t) => t.key === key)!,
@@ -60,14 +59,13 @@ const button = (words: string, within: ParentNode = document) => [...within.quer
 const TITLE = STATE === 'text' || STATE === 'shared' ? 'Weather on the pass' : 'Roadside finds';
 /** What is pressed to come to the state, in order. */
 const PRESSES = [
-  'Category', 'Tables',
   ...(STATE === 'closed' || STATE === 'empty' ? [] : [TITLE]),
   ...(['result', 'text', 'several'].includes(STATE) ? ['Roll'] : STATE === 'shared' ? ['Roll and tell'] : STATE === 'delete' ? ['More for Roadside finds', 'Delete'] : []),
 ];
 
 export default function Tables() {
   useEffect(() => {
-    openLibrary('options');
+    openLibrary('tables');
     const left = [...PRESSES];
     const timer = setInterval(() => {
       const next = left.length ? button(left[0]) : undefined;
@@ -81,7 +79,7 @@ export default function Tables() {
       <InPanelContext.Provider value>
         <PanelTabsContext.Provider value={{ title: 'Library', subtitle: wideTabSubtitle('library', true), icon: LibraryBig, tabs: <LibraryTabs isGM /> }}>
           <div className="mx-auto flex h-dvh w-full max-w-md flex-col overflow-hidden bg-paper-white">
-            <OptionsLibrary isOpen onClose={nothing} />
+            <TablesLibrary isOpen onClose={nothing} />
           </div>
         </PanelTabsContext.Provider>
       </InPanelContext.Provider>

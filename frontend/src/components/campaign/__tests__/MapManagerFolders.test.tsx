@@ -101,8 +101,8 @@ it('moves a scene down in its folder and a folder up among its siblings', async 
   fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move down' }));
   await waitFor(() => expect(sent).toContainEqual({ method: 'put', url: '/api/campaigns/campaign-1/maps/r2', body: { position: 1 } }));
 
-  // A folder head has no "...": its menu opens by right click, a long press or the menu key.
-  fireEvent.contextMenu(screen.getByRole('button', { name: /^Act II, / }));
+  // A folder head has a "..." of its own, as a row has; a right click opens the same menu.
+  fireEvent.click(screen.getByRole('button', { name: 'More for Act II' }));
   fireEvent.click(within(screen.getByRole('menu', { name: 'More for folder Act II' })).getByRole('menuitem', { name: 'Move up' }));
   await waitFor(() => expect(sent).toContainEqual({ method: 'put', url: '/api/campaigns/campaign-1/maps/folders', body: { folders: ['Act II', 'Act I/Arc C', 'Act I'] } }));
 });

@@ -59,7 +59,7 @@ describe('the Delete Account confirmation', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
 
     expect(
-      screen.getByText(/Character templates you published stay in the shared library, and token templates and creatures you made stay in their campaigns/)
+      screen.getByText(/Character templates you published stay in the shared library, and saved tokens and creatures you made stay in their campaigns/)
     ).toBeInTheDocument();
   });
 });
