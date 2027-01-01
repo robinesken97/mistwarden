@@ -468,6 +468,8 @@ async function hitDieRules(socket: AuthenticatedSocket, character: Character): P
       const die = surgeDie(sheet, hitDiceTotal(sheet), getState(campaignId).round);
       if (die.problem && !gm) return { ok: false, error: die.problem };
       const claim = die.first ? slotClaim(socket.role, character.gameSystem, settings, 'action', undefined) : null;
+      // An action is taken on the creature's own turn; off it nothing would be counted.
+      if (claim?.strict && getState(campaignId).currentTokenId !== tokenId) return { ok: false, error: 'Not your turn' };
       const turn = claim ? takeClaim(campaignId, tokenId, `surge:${character.id}`, claim) : null;
       if (turn && !turn.ok) return turn;
       return { ok: true, sheet: { ...sheet, healingSurge: die.surge }, ...(turn?.ok && turn.undo && { undo: turn.undo }) };
