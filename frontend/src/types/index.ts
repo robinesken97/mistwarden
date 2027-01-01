@@ -2393,7 +2393,7 @@ export interface CombatantEntry {
   /** Surprised: no move or action on its first turn, no reaction until it ends (backend services/surprise.ts). */
   surprised?: true;
   /** Two turns in the first round (utils/rules/initiative.ts SecondTurnEntry): sent to the GM alone. */
-  secondTurn?: { first: number; now?: true };
+  secondTurn?: { first: number; now?: true; ahead?: string[]; behind?: string[] };
 }
 
 export interface CombatState {

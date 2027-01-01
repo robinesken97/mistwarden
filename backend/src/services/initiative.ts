@@ -28,6 +28,8 @@ import {
   initiativeGroups,
   initiativeSide,
   hasSecondTurn,
+  rolledInitiative,
+  setInitiativeValue,
   toFirstTurn,
   toSecondTurn,
   resolveStatBlockInitiative,
@@ -501,10 +503,9 @@ export async function setInitiative(
   const combatantIndex = state.combatants.findIndex((c) => c.tokenId === tokenId);
   if (combatantIndex !== -1) {
     const entry = state.combatants[combatantIndex];
-    entry.initiative = value;
     // The DM's own number: for a first turn it is the one the second counts from; for a second turn it stands.
-    if (entry.secondTurn && (entry.secondTurn.now || value === null)) delete entry.secondTurn;
-    else if (entry.secondTurn) entry.secondTurn.first = value!;
+    if (entry.secondTurn?.now) delete entry.secondTurn;
+    setInitiativeValue(entry, value);
     state.combatants = sortCombatants(state.combatants);
     setCombatState(actor.campaignId, state);
   }
@@ -536,7 +537,7 @@ interface ResolvedInitiative { resolution: ReturnType<typeof resolveCharacterIni
  * from a holder that not every player is sent, so the dice would tell of it.
  * shortcut: any other table effect's bonus is not counted, as before; read every row here once that is wanted.
  */
-async function initiativeAuras(campaignId: string, mapId: string, tokens: readonly MapToken[], onMap: readonly MapToken[]): Promise<Map<string, { bonus: number; hidden: boolean }>> {
+async function initiativeAuras(campaignId: string, mapId: string, tokens: readonly MapToken[], onMap: readonly MapToken[]): Promise<Map<string, { bonus: number; /** Of it, what holders every player is sent give. */ seen: number; hidden: boolean }>> {
   const rows = await prisma.activeEffect.findMany({
     where: { campaignId, pending: false, effect: { path: ['source', 'kind'], equals: 'area' } }, select: { effect: true, targetTokenId: true, targetCharacterId: true },
   });
@@ -551,7 +552,8 @@ async function initiativeAuras(campaignId: string, mapId: string, tokens: readon
   return new Map(tokens.flatMap((token) => {
     const own = giving.filter((g) => g.targetTokenId === token.id || (!!token.characterId && g.targetCharacterId === token.characterId));
     const bonus = own.reduce((sum, g) => sum + g.bonus, 0);
-    return bonus === 0 ? [] : [[token.id, { bonus, hidden: own.some((g) => !sent.has(g.holder)) }] as const];
+    const seen = own.reduce((sum, g) => (sent.has(g.holder) ? sum + g.bonus : sum), 0);
+    return own.length === 0 ? [] : [[token.id, { bonus, seen, hidden: own.some((g) => !sent.has(g.holder)) }] as const];
   }));
 }
 
@@ -607,14 +609,26 @@ async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: 
       // The others are sent no condition of an obscured token (utils/tokenMask.ts maskObscuredToken).
       hiddenCounts = resolution?.label !== resolve(token.obscured === true ? [] : shown)?.label;
     }
+    // A fixed score is the number itself, which the order shows: what the DM hides is left out of it.
+    const fixed = campaign?.gameSystem === 'FIFTH_EDITION' && tableRulesOf(campaign.rules).initiativeVariant === 'fixed';
+    if (fixed) {
+      const told = (data: unknown) => (token.obscured === true ? [] : data);
+      if (character) {
+        const sheet = sheetAsRead(character.gameSystem, character.data);
+        const open = sheetWithoutHiddenConditions(sheet);
+        resolution = resolveCharacterInitiative(character.gameSystem, token.obscured === true ? { ...(open as object), conditions: [] } : open, { ...table, tokenConditions: told(shown) as string[], trackEncumbrance: campaign.trackEncumbrance }, (await formViewOf(sheet))?.abilities.dex.score);
+      } else if (token.statBlock) {
+        resolution = resolveStatBlockInitiative(campaign.gameSystem, token.statBlock, { ...table, tokenConditions: told(shown) as string[] });
+      }
+      hiddenCounts = false;
+    }
     const aura = auras.get(token.id);
-    if (aura && resolution?.kind === 'roll' && tableRulesOf(campaign?.rules).initiativeVariant !== 'side') {
+    if (aura && aura.bonus !== 0 && resolution?.kind === 'roll' && tableRulesOf(campaign?.rules).initiativeVariant !== 'side') {
       resolution = { ...resolution, terms: aura.hidden && actor.role !== 'GM' ? undefined : [...(resolution.terms ?? []), { label: 'Aura', amount: aura.bonus, kind: 'effect' }], expression: `${resolution.expression}${formatModifier(aura.bonus)}`, label: `${resolution.label}${formatModifier(aura.bonus)}` };
       hiddenCounts ||= aura.hidden;
     }
-    if (aura && resolution?.kind === 'fixed' && campaign?.gameSystem === 'FIFTH_EDITION' && tableRulesOf(campaign.rules).initiativeVariant === 'fixed') {
-      resolution = { kind: 'fixed', value: resolution.value + aura.bonus, label: `Score ${resolution.value + aura.bonus}` };
-      hiddenCounts ||= aura.hidden;
+    if (aura && resolution?.kind === 'fixed' && fixed) {
+      resolution = { kind: 'fixed', value: resolution.value + aura.seen, label: `Score ${resolution.value + aura.seen}` };
     }
     // A player reads what a roll is made of for their own character alone, as effects.ts termsReadBy.
     if (resolution?.kind === 'roll' && actor.role !== 'GM' && !playsSheet(actor.userId, character)) resolution = { ...resolution, terms: undefined };
@@ -663,7 +677,7 @@ function placeRolled(actor: InitiativeActor, mapId: string, rolled: ReadonlyArra
     if (!entry && (actor.role !== 'GM' || inOrder.has(token.id))) continue;
     changed = true;
     if (entry) {
-      entry.initiative = value;
+      setInitiativeValue(entry, value);
       continue;
     }
     current.combatants.push({
@@ -766,9 +780,12 @@ async function initiativeVariantOf(campaignId: string): Promise<InitiativeVarian
 
 type Side = ReturnType<typeof initiativeSide>;
 
-/** What a side has rolled, from any of its combatants in the order but `not`. */
-const sideValue = (campaignId: string, side: Side, not: ReadonlySet<string> = new Set()): number | null =>
-  getCombatState(campaignId).combatants.find((c) => initiativeSide(c) === side && !not.has(c.tokenId) && c.initiative !== null)?.initiative ?? null;
+/** What a side has rolled, from `own` where it has a value, else from any of its combatants in the order but `not`. */
+function sideValue(campaignId: string, side: Side, not: ReadonlySet<string> = new Set(), own?: string): number | null {
+  const of = getCombatState(campaignId).combatants.filter((c) => initiativeSide(c) === side && !not.has(c.tokenId) && c.initiative !== null);
+  const from = of.find((c) => c.tokenId === own) ?? of[0];
+  return from ? rolledInitiative(from) : null;
+}
 
 /**
  * Side initiative: one die for a side. A side's other value is not taken, so that no die of the two leaves the sides mixed.
@@ -781,13 +798,15 @@ function throwForSide(campaignId: string, what: Pick<ResolvedInitiative, 'resolu
 
 /** Give every combatant of a side its side's value, in the order and on its map token. */
 async function shareWithSide(campaignId: string, side: Side, value: number): Promise<void> {
-  const mine = getCombatState(campaignId).combatants.filter((c) => initiativeSide(c) === side && c.initiative !== value);
+  const mine = getCombatState(campaignId).combatants.filter((c) => initiativeSide(c) === side && rolledInitiative(c) !== value);
+  // Nobody to change: the order stays as it is, sorted by hand too.
+  if (mine.length === 0) return;
   for (const mapId of new Set(mine.map((c) => c.mapId))) {
     await setTokenInitiatives(mapId, new Map(mine.filter((c) => c.mapId === mapId).map((c) => [c.tokenId, value])));
   }
   const state = getCombatState(campaignId);
   const ids = new Set(mine.map((c) => c.tokenId));
-  for (const c of state.combatants) if (ids.has(c.tokenId)) c.initiative = value;
+  for (const c of state.combatants) if (ids.has(c.tokenId)) setInitiativeValue(c, value);
   state.combatants = sortCombatants(state.combatants);
   setCombatState(campaignId, state);
 }
@@ -849,8 +868,9 @@ export async function rollInitiative(
   // stat block (a GM can assign one to them), and without this they could
   // send `1d20+9999` and hand themselves the top of the order.
   const side = await initiativeVariantOf(actor.campaignId) === 'side' ? initiativeSide(token) : null;
-  // One that joins without a value takes its side's; the DM's roll for one that has a value rolls the side anew.
-  const shared = side && (getCombatState(actor.campaignId).combatants.find((c) => c.tokenId === tokenId)?.initiative ?? null) === null ? sideValue(actor.campaignId, side, new Set([tokenId])) : null;
+  // A side is rolled once a fight. Only the DM's roll for one that has its value rolls the side anew.
+  const hasValue = (getCombatState(actor.campaignId).combatants.find((c) => c.tokenId === tokenId)?.initiative ?? null) !== null;
+  const shared = side && (actor.role !== 'GM' || !hasValue) ? sideValue(actor.campaignId, side, new Set(), tokenId) : null;
   const rolled: ThrownInitiative = shared !== null ? { value: shared, dice: null, expression: '' }
     : side ? throwForSide(actor.campaignId, what, sideValue(actor.campaignId, side === 'party' ? 'others' : 'party'), data.typed)
     : throwInitiative(actor.campaignId, what, actor.role === 'GM' && expression ? expression : DEFAULT_INITIATIVE_EXPRESSION, data.typed);
@@ -879,6 +899,13 @@ export async function rollInitiative(
     rolled: !!rolled.dice, result: rolled.value, name: token.name, campaignId,
   });
   return { ok: true, value: rolled.value, rolled: !!rolled.dice };
+}
+
+/** A token as the groups are made (initiativeGroups): no kind for one that rolls alone, and a mark on dice that would tell. */
+function groupMember(token: MapToken, { resolution, hiddenCounts, rerolls }: ResolvedInitiative) {
+  const expression = resolution?.kind === 'fixed' ? resolution.label : resolution?.expression ?? DEFAULT_INITIATIVE_EXPRESSION;
+  const kind = { creatureTemplateId: isUnnamed(token) ? null : token.creatureTemplateId, expression: hiddenCounts ? `${expression} hidden` : expression };
+  return { tokenId: token.id, characterId: token.characterId, ...kind, resolution, hiddenCounts, rerolls };
 }
 
 /**
@@ -910,13 +937,7 @@ export async function rollInitiativeGroup(
   const inOrder = new Set(getCombatState(campaignId).combatants.map((c) => c.tokenId));
 
   const what = await resolveInitiative(actor, data.mapId, tokens, [...onMap.values()]);
-  const members = tokens.map((token) => {
-    const { resolution, hiddenCounts, rerolls } = what.get(token.id)!;
-    const expression = resolution?.kind === 'fixed' ? resolution.label : resolution?.expression ?? DEFAULT_INITIATIVE_EXPRESSION;
-    // As the groups are made: no kind for one that rolls alone, and a mark on dice that would tell.
-    const kind = { creatureTemplateId: isUnnamed(token) ? null : token.creatureTemplateId, expression: hiddenCounts ? `${expression} hidden` : expression };
-    return { tokenId: token.id, characterId: token.characterId, ...kind, resolution, hiddenCounts, rerolls };
-  });
+  const members = tokens.map((token) => groupMember(token, what.get(token.id)!));
   const bySide = await initiativeVariantOf(campaignId) === 'side';
   const sides: Side[] = bySide ? [...new Set(tokens.map((t) => initiativeSide(t)))] : [];
   const inRoll = new Set(tokens.map((t) => t.id));
@@ -1034,11 +1055,7 @@ async function newRoundRolls(actor: InitiativeActor, state: CombatState): Promis
     const inOrder = new Set(state.combatants.filter((c) => c.mapId === mapId).map((c) => c.tokenId));
     const tokens = onMap.filter((t) => inOrder.has(t.id));
     const what = await resolveInitiative({ ...actor, role: 'GM' }, mapId, tokens, onMap);
-    const members = tokens.map((t) => {
-      const { resolution, rerolls } = what.get(t.id)!;
-      return { tokenId: t.id, characterId: t.characterId, creatureTemplateId: t.creatureTemplateId, expression: resolution?.kind === 'roll' ? resolution.expression : DEFAULT_INITIATIVE_EXPRESSION, resolution, rerolls };
-    });
-    for (const group of initiativeGroups(members)) {
+    for (const group of initiativeGroups(tokens.map((t) => groupMember(t, what.get(t.id)!)))) {
       const { value } = throwInitiative(actor.campaignId, group[0], DEFAULT_INITIATIVE_EXPRESSION);
       for (const m of group) out.set(m.tokenId, value);
     }
@@ -1142,7 +1159,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   const leaving = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
   const ending = state.combatants[leaving];
   // Its first turn of the first round ends: it goes on to its second one.
-  const moved = state.round === 1 && ending?.secondTurn && !ending.secondTurn.now
+  const moved = state.round === 1 && ending?.secondTurn && !ending.secondTurn.now && !ending.surprised
     ? toSecondTurn(state.combatants.map((c) => (c === ending ? { ...c, secondTurn: { ...c.secondTurn! } } : c)), ending.tokenId)
     : null;
   const due = leavesStop ? null : lairRoundDue(moved ? { ...state, combatants: moved, currentTokenId: moved[leaving - 1]?.tokenId ?? null } : state);
@@ -1158,6 +1175,8 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
     }
   }
   const surprised = ending?.surprised === true;
+  // Marked surprised since the start: no second turn.
+  if (surprised && state.round === 1) delete ending.secondTurn;
   if (moved) state.combatants = moved;
   // Whoever now stands where it stood is next.
   const nextIndex = moved ? leaving : leaving + 1;
@@ -1167,7 +1186,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
     state.round += 1;
     for (const c of [...state.combatants]) if (c.secondTurn?.now) state.combatants = toFirstTurn(state.combatants, c.tokenId);
     if (rolls) {
-      for (const c of state.combatants) c.initiative = rolls.get(c.tokenId) ?? c.initiative;
+      for (const c of state.combatants) if (rolls.has(c.tokenId)) setInitiativeValue(c, rolls.get(c.tokenId)!);
       state.combatants = sortCombatants(state.combatants);
     }
     state.currentTokenId = state.combatants[0].tokenId;
@@ -1187,7 +1206,8 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   clearSurpriseAfterTurn(actor.campaignId, prev);
   if (rolls && state.round !== roundBefore) {
     for (const mapId of new Set(state.combatants.map((c) => c.mapId))) {
-      await setTokenInitiatives(mapId, new Map(state.combatants.filter((c) => c.mapId === mapId).map((c) => [c.tokenId, c.initiative])));
+      const values = new Map(state.combatants.filter((c) => c.mapId === mapId).map((c) => [c.tokenId, c.initiative]));
+      await bestEffort('initiative.next token values', async () => { await setTokenInitiatives(mapId, values); });
     }
   }
   await broadcastInitiativeState(io, actor.campaignId);

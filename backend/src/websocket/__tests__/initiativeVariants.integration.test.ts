@@ -11,7 +11,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
+import { clearState, deathSaveRolledNow, getState, markDeathSaveRolled, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(30000);
 
@@ -71,7 +71,10 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({ data: {
     campaignId, name: 'Yard', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
-    tokens: toJson([tok('thief', { characterId: charId, type: 'player', statBlock: null }), tok('orc'), tok('ogre')]),
+    tokens: toJson([tok('thief', { characterId: charId, type: 'player', statBlock: null }), tok('orc'), tok('ogre'),
+      // Three of one library creature, the third with its name hidden.
+      ...['imp1', 'imp2', 'imp3'].map((id) => tok(id, { creatureTemplateId: 'imp', nameHidden: id === 'imp3' })),
+      tok('ally', { disposition: 'friendly' }), tok('sick', { conditions: ['poisoned'], hiddenConditions: ['poisoned'] })]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -136,6 +139,42 @@ describe('Thief\'s Reflexes', () => {
     expect(values().thief).toBe(18);
   });
 
+  it('asks a death save again on its second turn, and not where it goes back to its first', async () => {
+    order(['thief', 18], ['orc', 12]);
+    await start();
+    expect(markDeathSaveRolled(campaignId, charId)).toBe('marked');
+    await step('initiative.next');
+    await step('initiative.next');
+    expect(now()).toBe('1 thief');
+    expect(deathSaveRolledNow(campaignId)).toBe(false);
+    await step('initiative.previous');
+    await step('initiative.previous');
+    expect(now()).toBe('1 thief');
+    expect(deathSaveRolledNow(campaignId)).toBe(true);
+  });
+
+  it('gives none to one marked surprised after the start', async () => {
+    order(['thief', 18], ['orc', 12]);
+    await start();
+    expect(await ask('economy.set', { tokenId: 'thief', patch: { surprised: true } })).toMatchObject({ ok: true });
+    expect(await step('initiative.next')).toBe('1 orc');
+    expect(values().thief).toBe(18);
+    expect(await step('initiative.next')).toBe('2 thief');
+  });
+
+  it('goes back at its first turn where removing the last combatant ends the round', async () => {
+    order(['thief', 18], ['orc', 5], ['ogre', 2]);
+    await start();
+    await step('initiative.next');
+    await step('initiative.next');
+    await step('initiative.next');
+    expect(now()).toBe('1 ogre');
+    gm.emit('initiative.remove', { tokenId: 'ogre' });
+    await until(() => getState(campaignId).round === 2);
+    expect(now()).toBe('2 thief');
+    expect(values().thief).toBe(18);
+  });
+
   it('goes twice in a row where nobody stands between, and not while surprised', async () => {
     order(['orc', 20], ['thief', 15], ['ogre', 2]);
     await start();
@@ -162,6 +201,15 @@ describe('fixed score', () => {
   });
 });
 
+describe('a value the DM hides', () => {
+  it('is no part of a fixed score', async () => {
+    await variant('fixed');
+    order(['sick', null]);
+    await roll('sick');
+    expect(values().sick).toBe(11);
+  });
+});
+
 describe('side initiative', () => {
   it('rolls once for a side, and again only when the DM rolls one that has its value', async () => {
     await variant('side');
@@ -172,6 +220,15 @@ describe('side initiative', () => {
     await roll('thief');
     expect(values().thief).not.toBe(others);
     expect(values().ogre).toBe(others);
+  });
+
+  it('keeps one that stands at its second turn there when an ally joins its side', async () => {
+    await variant('side');
+    order(['thief', 18], ['orc', 12], ['ally', null]);
+    await start();
+    await step('initiative.next');
+    await roll('ally');
+    expect(values()).toEqual({ thief: 8, orc: 12, ally: 18 });
   });
 
   it('a group roll gives each side one value', async () => {
@@ -185,6 +242,20 @@ describe('side initiative', () => {
 });
 
 describe('speed factor', () => {
+  it('rolls an unnamed creature alone as a round begins, as a group roll does', async () => {
+    await variant('speedFactor');
+    order(['imp1', 30], ['imp2', 29], ['imp3', 28]);
+    await start();
+    let apart = false;
+    for (let round = 0; round < 6 && !apart; round += 1) {
+      for (let i = 0; i < 3; i += 1) await step('initiative.next');
+      const { imp1, imp2, imp3 } = values();
+      expect(imp1).toBe(imp2);
+      apart = imp3 !== imp1;
+    }
+    expect(apart).toBe(true);
+  });
+
   it('rolls anew for everyone as a round begins, and does not go back into the round before', async () => {
     await variant('speedFactor');
     order(['orc', 100], ['ogre', 99]);
