@@ -45,7 +45,7 @@ import { backgroundWork } from '../../utils/backgroundWork';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures';
-import { clearState, getState, setState as putState } from '../initiativeState';
+import { clearState, getState, setState as putState, toldEconomy } from '../initiativeState';
 import { forgetSentOrders, rollInitiative } from '../../services/initiative';
 import { spellEffectFor } from '../../utils/rules/effects/srdSpells';
 import { clearOffers, offerReaction, openFor, type ReactionOffer } from '../../services/reactions';
@@ -4781,6 +4781,18 @@ describe('a player\'s Help and contest against what they are not sent', () => {
  * through `applyEffect`: the orc's reaches the table as a map condition and an `effects.state` row (without its hooks, so
  * without the save's DC), the hidden creature's reaches no player in any form, live or after the reload.
  */
+describe('what the optional combat actions keep of a turn', () => {
+  it('sends neither the spaces an overrun opened nor the free opportunity attack made', () => {
+    const economy = { action: true, bonus: false, reaction: false, movementFt: 0, passes: ['hidden-creature'], markStruck: 'turn-1' };
+    const toController = toldEconomy(economy, { all: false, acting: true });
+    const toGm = toldEconomy(economy, { all: true, acting: true });
+    for (const sent of [toController, toGm]) {
+      expect(sent).not.toHaveProperty('passes');
+      expect(sent).not.toHaveProperty('markStruck');
+    }
+  });
+});
+
 describe('a spell\'s effect on a creature that failed its save, one of them hidden', () => {
   const FEAR_DC = 33;
   const FEAR_DC_FORMS: Forms = { 'json dc': new RegExp(`"dc":${FEAR_DC}\\b`) };

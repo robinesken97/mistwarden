@@ -732,6 +732,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       if (typed === null) return;
       const done = spend ? await move(change, 'The item could not be saved.') : true;
       if (!done || !row) return;
+      // Drinking takes the action of one's own turn (SRD 5.1, Use a magic item); the server marks it by the campaign's rule.
+      if (verb === 'drinks' && socket && combatant && ownTurn && campaign?.automation?.standardActions !== 'manual') {
+        const taken = await socket.takeStandardAction({ tokenId: combatant.tokenId, action: 'useObject' });
+        setSheetProblem(taken.ok ? taken.warning ?? null : taken.error);
+      }
       const total = askTotal ? typed ?? null : expression ? await rolled(expression, purpose) : null;
       // An item marked as healing is the player's own consent: its roll goes straight onto the hit points, capped at the maximum. A potion not marked
       // offers the roll as Heal n (or Dismiss) for the player to decide; a wand's or another item's roll is no healing and offers nothing.
