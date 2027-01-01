@@ -148,7 +148,7 @@ export default function InvitationModal({
             ) : loadError ? null : characters.length === 0 ? (
               <>
                 <Row flush title="No compatible characters available" line="Make a new one for this campaign, or unassign one from another campaign to bring it here." />
-                <Button type="button" variant="soft" icon={Plus} className="w-full" disabled={processing} onClick={() => void handleAccept(true)}>Accept and create character</Button>
+                <Button type="button" variant="soft" icon={Plus} className="mt-4 w-full" disabled={processing} onClick={() => void handleAccept(true)}>Accept and create character</Button>
               </>
             ) : (
               <CheckList label="Characters to bring">
