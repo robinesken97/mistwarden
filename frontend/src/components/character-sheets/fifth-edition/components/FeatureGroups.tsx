@@ -338,7 +338,7 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
 }
 
 /**
- * An origin's group head: its symbol, its name and a class's level (the muted count), then the chevron that opens
+ * An origin's group head: its symbol, its name and a class's level (the muted count), then the book that opens
  * the origin's description; what was typed by hand says so.
  */
 function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
@@ -347,7 +347,7 @@ function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: s
   const readable = useLibraryReadable(campaignId);
   const origin = useOriginSymbol(campaignId);
   const symbol = group.kind === 'Other' ? undefined : HEAD_SYMBOL[group.kind];
-  // The chevron only where there is a library entry this sheet can read.
+  // The book only where there is a library entry this sheet can read.
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   return (
     <>

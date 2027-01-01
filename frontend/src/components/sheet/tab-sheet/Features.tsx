@@ -196,7 +196,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   );
 }
 
-/** An origin's head: symbol, name, a class's level, and the chevron that opens its description where this sheet can read it. */
+/** An origin's head: symbol, name, a class's level, and the book that opens its description where this sheet can read it. */
 function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
   const [open, setOpen] = useState(false);
   const readable = useLibraryReadable(campaignId);

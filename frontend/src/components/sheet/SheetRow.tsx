@@ -128,7 +128,7 @@ export default function SheetRow({ symbol, bare, slim, tone, mark, title, titleL
       )}
     >
       <Row
-        className={cn(UNFOLD_SURFACE, slim && !shown && 'min-h-11!', slim && 'py-0! [&:has(>.row-trail_button)]:py-3! [&>.row-ring]:h-5! [&>.row-text]:min-h-5! [&_.row-title]:font-normal!', opens && 'relative', opens && !chevron && '[&>.row-trail]:relative [&>.row-trail]:z-10', /* 12 px to the ring and to a name over two lines; a 44 px button reaches 2 px past them. */ shown && (slim ? 'min-h-0! pt-2.5! pb-0!' : 'min-h-0! pt-3! pb-0.5! [&>.row-trail]:-my-0.5'), dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
+        className={cn(UNFOLD_SURFACE, slim && !shown && 'min-h-11!', slim && 'py-0! [&:has(>.row-trail_button)]:py-3! [&>.row-ring]:h-5! [&>.row-text]:min-h-5! [&_.row-title]:font-normal!', opens && 'relative', opens && !chevron && '[&>.row-trail]:relative [&>.row-trail]:z-10', /* 12 px to the ring, to a slim row's name and to a name over two lines; a 44 px button reaches 2 px past them. */ shown && (slim ? 'min-h-0! pt-2! pb-0!' : 'min-h-0! pt-3! pb-0.5! [&>.row-trail]:-my-0.5'), dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
         lead={
           <span className={cn('relative grid w-10', slim ? 'h-5 place-items-center text-ink-secondary' : 'h-10', slim && dim && 'opacity-[.42]')}>
             {bare || slim ? symbol : <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? RING_TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>}

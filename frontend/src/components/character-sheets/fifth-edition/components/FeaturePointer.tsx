@@ -2,15 +2,16 @@
  * What a sheet holds back as "See Wizard in the class library." (written by
  * the level-up and the builder for an imported book): the library's text,
  * read when shown (FeatureGroups). `PointerText` is a feature's own text,
- * `OriginLink` the chevron in an origin's header that opens the origin's description.
+ * `OriginLink` the book in an origin's header that opens the origin's description.
  * Where the reader has no right to the text it says so. A sheet in no
  * campaign keeps the plain sentence unless its page may read the instance's
  * library (InstanceLibraryContext).
  */
 
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
+import Tooltip from '@/components/ui/Tooltip';
 import '@/styles/note-markdown.css';
 import api from '@/services/api';
 import { featureText, parseFeaturePointer } from '@/utils/levelUp';
@@ -127,7 +128,14 @@ export function HeadToggle({ open, onToggle, panelId, label }: { open: boolean; 
   );
 }
 
-/** A group's chevron that opens its origin's own description under the head; none where the sheet cannot read the library. */
+/** A group's book (the sign of "Add from library") that opens its origin's own text under the head, no chevron: the rows below stay as they are. None where the sheet cannot read the library. */
 export function OriginLink({ open, onToggle, panelId, ...pointer }: Pointer & { open: boolean; onToggle: () => void; panelId: string }) {
-  return useLibraryReadable(pointer.campaignId) ? <HeadToggle open={open} onToggle={onToggle} panelId={panelId} label={`${pointer.owner}: description in the ${pointer.library}`} /> : null;
+  return useLibraryReadable(pointer.campaignId) ? (
+    <Tooltip content={`About ${pointer.owner}.`}>
+      <button type="button" className={cn(HEAD_GHOST, open ? 'text-brand-ink' : 'text-ink-muted')} aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={`${pointer.owner}: description in the ${pointer.library}`} onClick={onToggle}>
+        {/* Its drawing stands 6 px from the word and 12 from the line, as the chevron's. */}
+        <BookOpen className="-my-1 -ml-[.16667rem] -mr-[.04167rem] size-4" aria-hidden="true" />
+      </button>
+    </Tooltip>
+  ) : null;
 }
