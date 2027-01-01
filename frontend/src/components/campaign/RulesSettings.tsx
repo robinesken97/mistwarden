@@ -22,6 +22,7 @@ import OpenRow from '@/components/common/OpenRow';
 import { useCampaignSave } from './useCampaignSave';
 import { AutomationPresetControl, AutomationRuleRow, PlayerResultsRow, ReactionTimeoutRow } from '@/components/campaign/AutomationTiles';
 import EventPrompts from '@/components/campaign/EventPrompts';
+import { OPTIONAL_TABLE_RULE_ROWS } from './optionalTableRules';
 import { FolderHead, NONE, SearchBox } from './panelList';
 import { AUTOMATION_ALWAYS, AUTOMATION_DEFAULTS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, AUTOMATION_PRESET_OPTIONS, withAutomationDefaults } from '@/constants/automation';
 import type { AutomationKey, AutomationPreset, AutomationValues } from '@/constants/automation';
@@ -496,6 +497,8 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
     cost('equipCostShield', 'Shields', 'Put on or take off.');
     cost('equipCostWorn', 'Rings, cloaks and other worn items', 'Put on or take off.');
     onOff('armorInCombat', 'combat', 'Change armor in combat', 'On: costs an action. Off: a warning.', equip.armorInCombat, (v) => saveEquip({ armorInCombat: v }), equipment('armorInCombat'));
+
+    for (const { rule, label, hint, on, off } of OPTIONAL_TABLE_RULE_ROWS) tableSwitch(rule, 'combat', label, hint, on, off, { sub: 'Optional rules' });
   }
 
   // ---- spells ----

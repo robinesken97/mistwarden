@@ -134,10 +134,14 @@ const PAYLOADS: Record<string, () => unknown> = {
   'condition.source': () => ({ tokenId: tokenB, condition: 'frightened', sourceTokenId: null }),
   'effect.accept': () => ({ id: pendingEffectId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
+  'encounter.dismiss': () => ({ encounterId: randomUUID() }),
+  'encounter.reset': () => ({}),
+  'encounter.start': () => ({ mapId, tokenIds: [tokenD] }),
   'event.prompt.close': () => ({ id: randomUUID() }),
   'exploration:reset': () => ({ mapId }),
   'fog:operation': () => ({ mapId, operation: { op: 'reveal_all' } }),
   'initiative.add': () => ({ tokenId: tokenC, mapId }),
+  'initiative.ask.all': () => ({}),
   'initiative.end': () => undefined,
   'initiative.lair.set': () => ({ tokenId: tokenB, inLair: true }),
   'initiative.lair.use': () => ({ tokenId: tokenB, action: 'Soot falls' }),
@@ -200,6 +204,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'effect.hide': 'effects.state',
   'exploration:reset': 'exploration:state',
   'fog:operation': 'fog:cells',
+  'encounter.start': 'initiative.state',
   'initiative.add': 'initiative.state',
   'initiative.end': 'initiative.state',
   'initiative.next': 'initiative.state',
@@ -239,7 +244,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'event.prompt.close', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
+const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -405,6 +410,10 @@ describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
 });
 
 describe('the DM, sending the same payloads', () => {
+  /** These make a fight ready and are refused in one that runs. Nobody in it is a player's, so nobody is asked to roll. */
+  const beforeTheFight = (event: string) => {
+    if (event === 'encounter.start' || event === 'initiative.ask.all') setState(campaignId, { ...getState(campaignId), active: false });
+  };
   let gm: ClientSocket;
   let player: ClientSocket;
 
@@ -421,6 +430,7 @@ describe('the DM, sending the same payloads', () => {
   it.each(Object.entries(REACHES_TABLE_AS))('%s reaches the table as %s, with no error', async (event, broadcast) => {
     // The fight stands at its first turn, which has none before it.
     if (event === 'initiative.previous') setState(campaignId, { ...getState(campaignId), currentTokenId: tokenB });
+    beforeTheFight(event);
     // Whichever comes first: the table hearing it, or the GM being told no.
     const outcome = new Promise<string>((resolve) => {
       const timer = setTimeout(() => resolve('neither'), 3000);
@@ -432,6 +442,7 @@ describe('the DM, sending the same payloads', () => {
   });
 
   it.each(GM_ALONE)('%s is answered to the DM, and the table hears nothing of it', async (event) => {
+    beforeTheFight(event);
     const heard = record(player);
     const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, PAYLOADS[event](), resolve));
     expect(answer).toMatchObject({ ok: true });

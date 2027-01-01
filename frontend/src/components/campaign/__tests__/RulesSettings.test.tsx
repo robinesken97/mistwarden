@@ -22,6 +22,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 import RulesSettings from '../RulesSettings';
 import { AUTOMATION_DEFAULTS, AUTOMATION_PRESETS } from '@/constants/automation';
+import { OPTIONAL_TABLE_RULES } from '@/utils/rules/tableRules';
 
 const source = (tag: string, name: string | null, more: Partial<CampaignLibrarySource> = {}): CampaignLibrarySource => ({
   tag, name, edition: '2014', builtIn: false, importedAt: '2026-12-01T00:00:00.000Z', allowed: true, isDefault: true,
@@ -413,6 +414,16 @@ describe('changing equipment in combat', () => {
     await saved({ armorInCombat: true });
   });
 
+  it('is left alone by an edition switch', async () => {
+    show([SRD, source('custom:abc', 'Abc Book', { edition: '2024', allowed: false })], { rules: { equipCostWeapon: 'none', freeWeaponChanges: 0, armorInCombat: true } });
+    await waitFor(() => expect(edition()).not.toBeNull());
+    fireEvent.click(within(edition()!).getByRole('radio', { name: '2024 rules' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' })).getByRole('button', { name: 'Switch to 2024' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalled());
+    const rules = updateCampaign.mock.calls[0][1].rules as Record<string, unknown>;
+    for (const key of ['equipCostWeapon', 'equipCostShield', 'equipCostWorn', 'freeWeaponChanges', 'armorInCombat']) expect(rules).not.toHaveProperty(key);
+  });
+
   it('is not shown for another game system', () => {
     show([], { gameSystem: 'FANTASY_D20' } as Partial<Campaign>);
     expect(screen.queryByRole('group', { name: 'Changing equipment' })).toBeNull();
@@ -560,6 +571,15 @@ describe('long rest healing stored as none', () => {
 
 describe('the table rules of the server', () => {
   const rule = (name: string) => screen.getByRole('switch', { name });
+
+  it('have the optional ones in a group under Combat, each off and saved as its own key', async () => {
+    show([SRD]);
+    const group = screen.getByRole('group', { name: 'Optional rules' });
+    expect(within(group).getAllByRole('switch')).toHaveLength(OPTIONAL_TABLE_RULES.length);
+    for (const one of within(group).getAllByRole('switch')) expect(one).not.toBeChecked();
+    fireEvent.click(within(group).getByRole('switch', { name: 'Facing' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: { rearAdvantage: true } }));
+  });
 
   it('are off as the server has them, and each saves its own key', async () => {
     show([SRD], { trackEncumbrance: true });

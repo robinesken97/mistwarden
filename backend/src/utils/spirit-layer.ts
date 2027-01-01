@@ -2,8 +2,8 @@ import { createHash } from 'crypto';
 // Aliased: `Map` is also JavaScript's own, which this file uses.
 import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
-import { isSeenToken, carriedLightCounts, darknessBlinds, fogHides, sensesOf, tierAt, type Viewer, type Lit, type InsideFn, type RulePoint } from './visibilityRule';
+import { blocksSight, computeVisibility, isPointVisible, sightLineBlocked, type VisibilityPolygon } from './raycasting';
+import { isSeenToken, carriedLightCounts, darknessBlinds, fogHides, sensesOf, tierAt, type Viewer, type Lit, type InsideFn, type RulePoint, type RulePolygon } from './visibilityRule';
 import { sightTest, type AreaLight, type DarknessOutline, type FogArea } from './areaGeometry';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
@@ -472,15 +472,14 @@ function litOf(
   mapHeightPx: number,
   gridSize: number
 ): Lit {
-  const dimRadiusPx = (light.dimRadius ?? light.brightRadius ?? 3) * gridSize;
-  return {
-    cx: light.x,
-    cy: light.y,
-    reach: lightReach(light, dimRadiusPx, wallsKey, wallSegs, mapWidthPx, mapHeightPx),
-    brightPx: (light.brightRadius ?? 0) * gridSize,
-    dimPx: dimRadiusPx,
-  };
+  const lit = brightnessOf(light, gridSize);
+  return { ...lit, reach: lightReach(light, lit.dimPx, wallsKey, wallSegs, mapWidthPx, mapHeightPx) };
 }
+
+/** Where a light stands and how far it shines, in px. */
+const brightnessOf = (light: Pick<LightSource, 'x' | 'y' | 'brightRadius' | 'dimRadius'>, gridSize: number): Omit<Lit, 'reach'> => ({
+  cx: light.x, cy: light.y, brightPx: (light.brightRadius ?? 0) * gridSize, dimPx: (light.dimRadius ?? light.brightRadius ?? 3) * gridSize,
+});
 
 function lightReach(
   light: Pick<LightSource, 'x' | 'y'>,
@@ -568,7 +567,7 @@ export type SightAreas = { magicalDarkness?: readonly DarknessOutline[]; heavily
 export type SightFrame = GridFrame & SightAreas & { borneAt?: (tokenId: string, centre: RulePoint) => SightAreas | null; bearers?: ReadonlySet<string>; areaLights?: readonly AreaLight[]; sides?: ReadonlyMap<string, Side> };
 
 /** What these tokens look through on a map, and the lights that count for them: the geometry playerSightOnLitMap and tokenSightOnLitMap share. */
-function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: SightFrame, lights: unknown) {
+function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, lines = false) {
   const { width: mapWidth, height: mapHeight, gridSize } = map;
   const wallSegs = (Array.isArray(walls) ? walls : []) as unknown as WallSegment[];
   const lightSources = (Array.isArray(lights) ? lights : []) as unknown as LightSource[];
@@ -586,6 +585,14 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
    * than baked into the polygon, and the polygon answers only "is there a wall
    * in the way".
    */
+  const lookAlong = new Map<RulePolygon, { eye: RulePoint; asked: Map<RulePoint, boolean> }>();
+  const blocking = lines ? wallSegs.filter(blocksSight) : [];
+  /** With `lines` nobody draws a polygon and few places are asked, so this stands in its place: `inside` below answers by the straight line from `eye`. */
+  const alongLines = (eye: RulePoint): RulePolygon => {
+    const reach = { points: [] };
+    lookAlong.set(reach, { eye, asked: new Map() });
+    return reach;
+  };
   const viewers: Viewer[] = looking.map((t) => {
     // Token grid coords use Y=0 at bottom (VTT standard); wall pixel coords use
     // Y=0 at top. tokenCentre puts both in the same pixel space, at the point
@@ -593,10 +600,11 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
     const w = t.size?.width ?? 1;
     const h = t.size?.height ?? 1;
     const { x: cx, y: cy } = tokenCentre(t, map);
+    const sight = lines ? alongLines({ x: cx, y: cy }) : computeVisibility({ x: cx, y: cy }, wallSegs, mapWidthPx, mapHeightPx, 0);
     return {
       cx,
       cy,
-      sight: computeVisibility({ x: cx, y: cy }, wallSegs, mapWidthPx, mapHeightPx, 0),
+      sight,
       // Its senses (visibilityRule.ts sensesOf). 0 means none: a token with no
       // sight radius makes nothing out in the dark and relies on light (or
       // global illumination). Darkvision is the farther of its own and what
@@ -608,7 +616,14 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
 
   // What each light reaches, bounded by its own walls: the same for every
   // player, so worked out once per map read (litsFor).
-  const inside: InsideFn = (p, poly) => isPointVisible(p, poly);
+  const inside: InsideFn = (p, poly) => {
+    const along = lookAlong.get(poly);
+    if (!along) return isPointVisible(p, poly);
+    // One place is asked about several times in a row, for the walls and for each light.
+    let clear = along.asked.get(p);
+    if (clear === undefined) along.asked.set(p, clear = !sightLineBlocked(along.eye, p, blocking));
+    return clear;
+  };
   // Darkness and fog on a token these viewers may not have at all (hidden, or on the other plane) are never sent to them,
   // so they hide nothing from them either. On one they only do not see, the bearer inside its own cloud, they still count.
   const counts = (a: { follows?: string }) => !a.follows || (map.bearers ? map.bearers.has(a.follows) : tokens.some((t) => t.id === a.follows));
@@ -619,7 +634,9 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
     const borne = map.borneAt?.(tokenId, centre);
     return borne ? darkOf(borne) : dark;
   };
-  const mapLits = litsFor(walls, lights, wallSegs, enabledLights, mapWidthPx, mapHeightPx, gridSize);
+  const lit = (light: Parameters<typeof litOf>[0]): Lit =>
+    lines ? { ...brightnessOf(light, gridSize), reach: alongLines(light) } : litOf(light, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize);
+  const mapLits = lines ? enabledLights.map(lit) : litsFor(walls, lights, wallSegs, enabledLights, mapWidthPx, mapHeightPx, gridSize);
 
   // Lights the tokens carry, at their centres. Which count differs from one
   // player to the next (carriedLightCounts: their own, and those whose bearer
@@ -633,10 +650,10 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
     const at = tokenCentre(t, map);
     // "Own" as the client counts it: a bearer that looks through something.
     if (!carriedLightCounts(looking.includes(t), at, viewers, inside, hiddenByInvisibility(t, map.sides), dark)) continue;
-    carriedLits.push(litOf({ ...t.light, ...at }, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
+    carriedLits.push(lit({ ...t.light, ...at }));
   }
   // Lights spell areas shed: at a place of their own, so every viewer counts them as a map light.
-  for (const l of map.areaLights ?? []) carriedLits.push(litOf(l, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
+  for (const l of map.areaLights ?? []) carriedLits.push(lit(l));
   const lits = carriedLits.length > 0 ? [...mapLits, ...carriedLits] : mapLits;
   return { viewers, lits, inside, dark, darkFor };
 }
@@ -721,10 +738,12 @@ export type PlaceSeen = 'clear' | 'dim' | 'dark' | 'blocked';
  *
  * `tokens` holds the viewer itself, the same object: what it carries is its own. `normalInDark` is how far, in squares, it sees
  * normally in darkness, magical too (Devil's Sight); dim light stays dim to it. `ownDarkness`: the magical darkness it
- * stands in keeps it from seeing out (visibilityRule.ts darknessBlinds).
+ * stands in keeps it from seeing out (visibilityRule.ts darknessBlinds). `lines`: for many viewers with few places each, the straight
+ * line to every place in place of the whole line of sight, which on a map of thousands of walls costs far more. The answers are the same but
+ * for slivers at the edge of a shadow, where the polygon is drawn from rays past the walls' ends.
  */
-export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean, normalInDark = 0, ownDarkness = true): (place: RulePoint) => PlaceSeen {
-  const { viewers: [own], lits, inside, dark } = sightScene([viewer], tokens, walls, map, lights);
+export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean, normalInDark = 0, ownDarkness = true, lines = false): (place: RulePoint) => PlaceSeen {
+  const { viewers: [own], lits, inside, dark } = sightScene([viewer], tokens, walls, map, lights, lines);
   const looking: Viewer = { ...own, selfPx: -1 };
   return (place) => {
     const away = Math.hypot(place.x - looking.cx, place.y - looking.cy);

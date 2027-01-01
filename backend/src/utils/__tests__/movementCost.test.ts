@@ -61,6 +61,7 @@ describe('the movement rule', () => {
     expect([movementRule(undefined), movementRule(null), movementRule({}), movementRule({ dice: 'table' })]).toEqual(['auto', 'auto', 'auto', 'auto']);
     expect(movementRule({ deathSaves: 'manual', effects: 'manual', dice: 'table', reactionTimeout: '30s', playerResults: 'wait' })).toBe('manual');
     expect(movementRule({ deathSaves: 'manual', effects: 'suggest', dice: 'table' })).toBe('auto');
+    expect([movementRule({ deathSaves: 'manual', encounters: 'suggest' }), movementRule({ deathSaves: 'manual', encounters: 'off' })]).toEqual(['manual', 'manual']);
   });
 });
 

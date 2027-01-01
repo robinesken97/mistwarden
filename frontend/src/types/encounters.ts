@@ -1,0 +1,59 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * An encounter in sight and the players asked for initiative, as the server sends and answers them (backend services/encounters.ts and
+ * services/initiativeAsks.ts; the rules in backend/docs/WEBSOCKET_DOCUMENTATION.md, "Encounters"). All but `initiative.ask` is the DM's alone.
+ */
+
+type Refused = { ok: false; error: string };
+
+/** A hostile creature and a character that met. */
+export interface SpottedPair {
+  /** `hidden`: the DM keeps its token from the players. `underFog`: the painted fog does, though the token is not hidden. */
+  creature: { tokenId: string; name: string; hidden: boolean; underFog?: true };
+  character: { tokenId: string; name: string };
+  creatureSees: boolean;
+  characterSees: boolean;
+  distanceFt: number;
+  /** Told for the first time in this event. */
+  isNew: boolean;
+}
+
+/** `encounter.spotted`: the whole open encounter each time; one with the same `encounterId` takes the place of the one before. */
+export interface EncounterSpottedEvent {
+  encounterId: string;
+  mapId: string;
+  pairs: SpottedPair[];
+  /** As `surprise.suggest` answers (types/initiativeTools.ts), for the tokens in `pairs`. */
+  surprise: { surprised: string[]; unknown: string[]; byHearingOnly?: string[]; reasons?: string[] };
+}
+
+/** `encounter.closed`. */
+export interface EncounterClosedEvent { encounterId: string; reason: 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off' }
+
+/** `encounter.dismiss`; `dismissed` false: it was not open any more. */
+export interface EncounterDismissEvent { encounterId: string }
+export type EncounterDismissAck = { ok: true; dismissed: boolean } | Refused;
+/** `encounter.reset`, sent with `{}`. */
+export type EncounterResetAck = { ok: true } | Refused;
+
+/** `encounter.start`: `show` and `surprised` name tokens of `tokenIds`. */
+export interface EncounterStartEvent { mapId: string; tokenIds: string[]; show?: string[]; surprised?: string[] }
+/** What was done, and in `failed` each part that was not, for the tokens it names. */
+export type EncounterStartAck = {
+  ok: true;
+  mapId: string;
+  shown: string[];
+  /** Without those in the order before. */
+  added: string[];
+  surprised: string[];
+  rolls: Array<{ tokenIds: string[]; value: number }>;
+  asked: string[];
+  failed: Array<{ step: 'show' | 'add' | 'surprise' | 'ask' | 'roll'; tokenIds: string[]; error: string }>;
+} | Refused;
+
+/** `initiative.ask`, to each player: their own creatures that still have to roll, the whole list each time; empty closes the card. Answered with `initiative.roll`. */
+export interface InitiativeAskEvent { tokens: Array<{ tokenId: string; mapId: string }> }
+/** `initiative.missing`, to the DM: everyone asked who has not rolled. `userIds`: who may roll for it; empty where nobody can now. */
+export interface InitiativeMissingEvent { tokens: Array<{ tokenId: string; mapId: string; name: string; userIds: string[] }> }
+/** `initiative.ask.all`, sent with `{}`. `unasked`: without a value and nobody to ask, the DM's to roll. */
+export type InitiativeAskAllAck = { ok: true; asked: string[]; unasked: string[] } | Refused;
