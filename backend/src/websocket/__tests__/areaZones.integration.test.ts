@@ -159,7 +159,11 @@ describe('an area that follows a token', () => {
   });
 
   it('is refused for a player on a token they do not control, as is a wall', async () => {
+    // The goblin stands under the map's fog: to the player it is not there.
+    expect(await place(player, { followTokenId: goblin })).toMatchObject({ ok: false, error: 'The token to follow is not on this map' });
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
     expect(await place(player, { followTokenId: goblin })).toMatchObject({ ok: false, error: 'You can only have an area follow a token you control' });
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
     expect(await place(player, { shape: 'line', widthFt: 5, blocksSight: true })).toMatchObject({ ok: false, error: 'Only the DM can place a wall that blocks sight or movement' });
     expect(await place(gm, { followTokenId: 'nobody' })).toMatchObject({ ok: false, error: 'The token to follow is not on this map' });
   });
