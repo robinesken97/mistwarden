@@ -2823,6 +2823,59 @@ describe('a hunting trap a player sets from their inventory', () => {
 });
 
 /**
+ * The same pair on a lit map, where walls stop the tokens players move (the table rule wallsStopPlayers, services/wayRound.ts):
+ * Alice drags her wizard at each, by socket and REST. Both refuse her with the same words and send the same back.
+ */
+describe('a move refused at a secret door, and at a plain wall', () => {
+  const WALL = randomUUID();
+  const DOOR = randomUUID();
+  const ROW = { [WALL]: 1, [DOOR]: 3 };
+  const got = {} as Record<string, unknown>;
+  const others = {} as Record<string, unknown>;
+  const put = (id: string) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'pc' ? { ...t, position: { x: 5, y: ROW[id] } } : t))) } });
+
+  beforeAll(async () => {
+    const before = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { status: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { status: 'ACTIVE' } });
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false, lightingEnabled: true, wallSegments: toJson([
+      { id: WALL, x1: 300, y1: 500, x2: 300, y2: 600, type: 'wall' },
+      { id: DOOR, x1: 300, y1: 400, x2: 300, y2: 500, type: 'door-locked', secret: true, findDc: 17, lockDc: 15 },
+      { id: randomUUID(), x1: 300, y1: 0, x2: 300, y2: 400, type: 'wall' },
+    ]) } });
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email('alice'), password: TEST_PASSWORD })).status).toBe(200);
+    for (const id of [WALL, DOOR]) {
+      await put(id);
+      for (const who of WHO) heard[who] = [];
+      sockets.alice.emit('token.move.start', { tokenId: 'pc', mapId });
+      sockets.alice.emit('token.move.end', { tokenId: 'pc', mapId, x: 6, y: ROW[id] });
+      await until(() => of('alice', 'token.moved').length > 0 && of('alice', 'error').length > 0, 'Alice\'s token put back, and why');
+      const { status: code, body } = await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/pc`).send({ position: { x: 6, y: ROW[id] } });
+      await barrier();
+      const sent = (who: Who) => heard[who].filter(([e]) => !e.includes('dice')).map(([e, p]) => [e, JSON.parse(JSON.stringify(p), (key, v: unknown) => (['y', 'timestamp'].includes(key) ? 0 : v))]);
+      got[id] = { socket: sent('alice'), code, body: body as unknown };
+      others[id] = Object.fromEntries(WHO.filter((who) => who !== 'alice').map((who) => [who, sent(who)]));
+    }
+    await prisma.campaign.update({ where: { id: campaignId }, data: { status: before.status } });
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), fogEnabled: true, lightingEnabled: false, wallSegments: toJson([]) } });
+  });
+
+  it('tells Alice the same of both', () => {
+    expect(got[DOOR]).toEqual(got[WALL]);
+    expect(got[DOOR]).toEqual({
+      socket: [['token.moved', { tokenId: 'pc', mapId, x: 5, y: 0, movedBy: null }], ['error', { message: 'A wall or a shut door is in the way.' }]],
+      code: 403, body: { error: 'Forbidden', message: 'A wall or a shut door is in the way.' },
+    });
+  });
+
+  it('tells the others the same of both', () => {
+    expect(others[DOOR]).toEqual(others[WALL]);
+  });
+});
+
+/**
  * What an NPC sheet's items do, used by the GM (services/itemUse.ts, 2026-12-22): a scroll's ability check is rolled and logged,
  * with the sheet's name, the spell and the DC. It is the GM's alone, whether the page says how it files its rolls or, an old one, does not.
  */

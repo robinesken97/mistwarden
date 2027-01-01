@@ -462,6 +462,8 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
     onOff('trackEncumbrance', 'common', 'Track encumbrance', 'Item weights and the carry line, hidden everywhere when off.', trackEncumbrance,
       (v) => void save({ trackEncumbrance: v }, 'Could not change encumbrance.', v ? 'Sheets show what characters carry now.' : 'Sheets hide what characters carry now.'));
   }
+  tableSwitch('wallsStopPlayers', 'common', "Walls stop players' tokens", "On scenes with dynamic lighting, a player's move through a wall, a window or a shut door is undone. You move any token anywhere.",
+    "Walls stop players' tokens now.", 'Players move tokens through walls now.');
   onOff('playersMayDraw', 'common', 'Players may draw', 'On the map, with the Draw tool.', playersMayDraw,
     (v) => void save({ playersMayDraw: v }, 'Could not change who may draw on the map.', v ? 'Players may draw on the map now.' : 'Only you can draw on the map now.'));
 

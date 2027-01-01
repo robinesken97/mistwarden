@@ -507,6 +507,11 @@ describe('the table rules', () => {
     expect(screen.getByRole('switch', { name: 'Walls stop spell areas' })).toBeChecked();
     fireEvent.click(screen.getByRole('switch', { name: 'Walls stop spell areas' }));
     await saved({ rules: { wallsStopAreas: false } });
+    // On by default, with a line that says where it counts.
+    expect(screen.getByRole('switch', { name: "Walls stop players' tokens" })).toBeChecked();
+    expect(screen.getByText(/On scenes with dynamic lighting, a player's move through a wall/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: "Walls stop players' tokens" }));
+    await saved({ rules: { wallsStopPlayers: false } });
     // Who is in an area: touched squares unless the campaign chose the centre.
     expect(within(group('Who is in an area')).getByRole('radio', { name: 'Touched squares' })).toBeChecked();
     expect(within(group('Who is in a line')).getByRole('radio', { name: 'Middle' })).toBeChecked();
