@@ -345,12 +345,12 @@ async function rollAll(io: Server, turning: Turning, targets: readonly UndeadTar
 }
 
 /** One creature's save, and its end where it is destroyed; null for one no longer there. */
-async function rollOne(io: Server, { campaignId, mapId, dc, feature }: Turning, target: UndeadTarget, changed: ChangedOnly): Promise<UndeadResult | null> {
+async function rollOne(io: Server, { campaignId, mapId, dc, feature, clericTokenId, clericCharacterId }: Turning, target: UndeadTarget, changed: ChangedOnly): Promise<UndeadResult | null> {
   const token = (await mapTokens(campaignId, mapId))?.tokens.find((t) => t.id === target.tokenId);
   if (!token || !isUp(token)) return null;
   // "Using that energy to fuel magical effects" (SRD 5.1, Channel Divinity): Magic Resistance counts.
   const saved = await rollRowSave(io, campaignId, { targetCharacterId: null, targetTokenId: token.id, hidden: token.visible === false }, 'wis', feature ?? TURN_UNDEAD, dc, undefined, {
-    tags: saveTags({ magic: true }), ...(target.advantage && { advantage: target.advantage }),
+    tags: saveTags({ magic: true }), askers: [clericTokenId, clericCharacterId], ...(target.advantage && { advantage: target.advantage }),
   });
   if (saved?.passed == null) return { ...target, outcome: 'byHand', total: null, note: `Make its Wisdom saving throw by hand, DC ${dc}` };
   const total = saved.total;
