@@ -811,6 +811,8 @@ describe('variants, granted languages and a background\'s feat', () => {
       '**Ember.** This trait replaces one spell of the Infernal Legacy trait.',
       '**Glider.** You glide. This', 'trait replaces the Infernal Legacy trait.',
       'and so the lore around the box goes on.',
+      'More lore, which no trait takes.',
+      '**Tail.** You have a tail. This trait replaces the Infernal Legacy trait.',
     );
     expect(tiefling.name).toBe('Tiefling');
     expect(tiefling.data.subspecies.map((s) => [s.name, s.traits, s.replacesTraits, s.replacesAbilityBonuses])).toEqual([
@@ -818,6 +820,7 @@ describe('variants, granted languages and a background\'s feat', () => {
       ['Lantern Tongue Tiefling', ['Lantern Tongue'], ['Infernal Legacy'], undefined],
       ['Ember Tiefling', ['Ember'], [], undefined],
       ['Glider Tiefling', ['Glider'], ['Infernal Legacy'], undefined],
+      ['Tail Tiefling', ['Tail'], ['Infernal Legacy'], undefined],
     ]);
     expect(tiefling.data.subspecies[0].abilityBonuses).toEqual([{ ability: 'intelligence', value: 1 }, { ability: 'dexterity', value: 2 }]);
     expect(tiefling.featureTexts.Glider).toBe('You glide. This trait replaces the Infernal Legacy trait.');
@@ -838,14 +841,29 @@ describe('variants, granted languages and a background\'s feat', () => {
     expect(halfElf.featureTexts['Half-Elf Variant']).toContain('- A swimming speed of 30 feet.');
   });
 
+  it.each([
+    "You may take this in place of Infernal Legacy's rebuke.",
+    "This trait replaces the Infernal Legacy trait's rebuke.",
+    'You forgo the Hellish Rebuke spell of the Infernal Legacy trait.',
+    "You can forgo Infernal Legacy's rebuke.",
+  ])('takes no trait for a part of one: %s', (said) => {
+    const [bold] = species('### Tiefling Variants', `**Spark.** ${said}`);
+    const [prose] = species('### Tiefling Variants', said);
+    for (const [row, name] of [[bold, 'Spark Tiefling'], [prose, 'Variant Tiefling']] as const) {
+      expect(row.data.subspecies.map((s) => [s.name, s.replacesTraits])).toEqual([[name, []]]);
+      expect(row.warnings).toContain(`${name}: replaces only part of a trait: both are on the sheet`);
+    }
+  });
+
   it('leaves a variants heading that trades nothing', () => {
     expect(species('## Weather Variants', 'It rains more in autumn.')).toEqual([]);
+    expect(species('## Resting Variants', 'A nap in place of a long rest.')).toEqual([]);
   });
 
   it('adds a language an Extra Language trait names, and not one it lets the player choose', () => {
     const traits = ['**Size.** Your size is Medium.', '**Speed.** 30 feet.'];
     const [named, chosen] = species(
-      '### Reedfolk', '#### Reedfolk Traits', ...traits, '**Languages.** You can speak Common.', '**Extra Language.** You can speak, read, and write Aquan.',
+      '### Reedfolk', '#### Reedfolk Traits', ...traits, '**Languages.** You can speak Common.', '**Extra Language.** You can speak, read, and write Aquan. Traders there know Elvish or Dwarvish by choice.',
       '### Mossfolk', '#### Mossfolk Traits', ...traits, '**Languages.** You can speak Common.', '**Extra Language.** You can speak one extra language of your choice, such as Dwarvish or Elvish.',
     );
     expect(named.data.languages).toEqual(['Common', 'Aquan']);
@@ -868,5 +886,7 @@ describe('variants, granted languages and a background\'s feat', () => {
   it("reads the feat a background's feature gives", () => {
     const file = ['## Reed Student', '**Skill Proficiencies:** Nature, Survival', '### Feature: Reed Initiate', 'You gain the Reed Initiate feat and must pick a', 'pond within it.'].join('\n\n');
     expect(entries(readOptionMarkdown('background', file)).map((r) => CreateBackgroundSchema.parse(r.entry).data.feat)).toEqual(['Reed Initiate']);
+    const long = file.replace('the Reed Initiate feat', 'the Keeper of the Reeds feat');
+    expect(entries(readOptionMarkdown('background', long)).map((r) => CreateBackgroundSchema.parse(r.entry).data.feat)).toEqual(['Keeper of the Reeds']);
   });
 });

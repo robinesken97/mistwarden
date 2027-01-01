@@ -172,6 +172,7 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
   const join = <T>(a: T[] | undefined, b: T[] | undefined) => [...(a ?? []), ...(b ?? [])];
   const traded = new Set(sub?.replacesTraits?.map((t) => t.toLowerCase()));
   // The one species trait whose skill picks are counted beside the trait list (the half-elf's).
+  // shortcut: a traded Darkvision, Keen Senses or Menacing keeps its sight or skill; drop those here when a variant trades one.
   const picking = traded.has('skill versatility') ? undefined : own;
   // Limited only where every choice is: one free choice among them opens all skills.
   const choosing = [picking, sub].filter((n) => n?.skillChoices);

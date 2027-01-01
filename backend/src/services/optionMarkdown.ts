@@ -316,7 +316,7 @@ function background(lines: string[], h: Heading, headings: Heading[], end: (h: H
       if (/^\W*(?:choose|your choice)\b|\bfrom among\b|,\s*or\b/i.test(bare)) entry.data.tools = [tools];
     }
     // "You gain the Testing Initiate feat …" in the feature: the background gives that feat.
-    const given = /\bYou gain the ((?:[A-Z][\w'’-]*)(?: [A-Z][\w'’-]*)*) feat\b/.exec(featureText.join(' ').replace(/[*_]/g, '').replace(/\s+/g, ' '))?.[1];
+    const given = /\bYou gain the ([A-Z][\w'’-]*(?: (?:(?:of|the) )*[A-Z][\w'’-]*)*) feat\b/.exec(featureText.join(' ').replace(/[*_]/g, '').replace(/\s+/g, ' '))?.[1];
     if (given) entry.data.feat = given;
     const offered = languageOffer(fields.languages ?? '');
     if (offered === null) warnings.push(`Languages: not read as a choice: "${fields.languages}"`);
@@ -462,8 +462,15 @@ const NO_SPECIES = /^(?:following|same|these|those|above|usual|other|subrace|rac
 
 /** "### Sidebar: Testkin Variants": trades for a species' traits. */
 const VARIANTS_OF = /^(?:Sidebar:\s*)?(.+?)\s+Variants$/i;
-/** The one whole trait a variant's words take the place of. */
-const REPLACES_TRAIT = /\b(?:[Rr]eplaces (?:the |your )?(?=[^.]*? trait\b)|[Ff]orgo (?:the |your )?|[Ii]n place of (?:the |your )?)([A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*)/;
+/**
+ * The one whole trait a variant's words take the place of. "Replaces" needs "… trait"; "forgo" and "in place of" may
+ * end at the name. A part of one ("Testing's rebuke", "the Testing trait's spell", "X of the Testing trait") is none.
+ */
+const REPLACES_TRAIT = /\b(?:[Rr]eplaces (?:the |your )?(?=[^.]*? trait(?![\w'’]))|[Ff]orgo (?:the |your )?|[Ii]n place of (?:the |your )?)([A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*)(?= trait(?![\w'’])|\s*(?:[.,;:)]|$)|\s+(?:and|to|for|instead|in favou?r)\b)/;
+/** Words of a trade, whole or not. */
+const TRADES = /\b(?:replaces|forgo|in place of)\b/i;
+/** Said of a trade that takes no whole trait. */
+const PARTIAL = 'replaces only part of a trait: both are on the sheet';
 
 /**
  * A variants box, each trade a subrace: "**Winged.** … replaces the Testing trait." is "Winged Testkin", and a box
@@ -475,14 +482,18 @@ function variantsOf(lines: string[], h: Heading, ownEnd: (h: Heading) => number,
   const of = VARIANTS_OF.exec(h.text)?.[1];
   if (!of) return undefined;
   const paragraphsOf: string[] = [];
+  /** Inside text carried over a page, which ends at the box's next trade or list item. */
+  let aside = false;
   for (const part of lines.slice(h.at + 1, ownEnd(h)).join('\n').split(/\n\s*\n/)) {
     const p = part.trim().replace(/\s*\n\s*/g, ' ');
     const last = paragraphsOf[paragraphsOf.length - 1];
     const ended = !!last && /[.!?:]\**$/.test(last);
     if (!p) continue;
     // In lower case after a finished sentence: the text around the box, carried over a page.
-    if (ended && /^[a-z]/.test(p)) break;
-    if (last && !ended && !/^(?:\*\*|[-*+] )/.test(p)) paragraphsOf[paragraphsOf.length - 1] = `${last} ${p}`;
+    const lead = /^(?:\*\*|[-*+] )/.test(p);
+    aside = !lead && (aside || (ended && /^[a-z]/.test(p)));
+    if (aside) continue;
+    if (last && !ended && !lead) paragraphsOf[paragraphsOf.length - 1] = `${last} ${p}`;
     else paragraphsOf.push(p);
   }
   const notes: string[] = [];
@@ -491,17 +502,19 @@ function variantsOf(lines: string[], h: Heading, ownEnd: (h: Heading) => number,
   if (!read.traits.length) {
     const text = textOf(read.before, doc, notes);
     const traded = REPLACES_TRAIT.exec(text)?.[1];
-    if (traded) subs.push({ name: `Variant ${of}`, intro: '', traits: [[`${of} Variant`, text]], replaces: [traded] });
+    // Without a whole trade, only a species' box: "Resting Variants" may say "in place of" too.
+    if (traded || (TRADES.test(text) && SRD_SPECIES.has(core(of)))) subs.push({ name: `Variant ${of}`, intro: '', traits: [[`${of} Variant`, text]], replaces: traded ? [traded] : [] });
+    if (!traded && subs.length) notes.push(`Variant ${of}: ${PARTIAL}`);
   }
   for (const [name, text] of read.traits) {
     const sub = { name: `${name} ${of}`, intro: '' };
     const traded = REPLACES_TRAIT.exec(text)?.[1];
     if (REPLACES_INCREASE.test(text) && abilityBonuses(text).length) subs.push({ ...sub, intro: text, traits: [['Ability Score Increase', text]] });
     else if (traded) subs.push({ ...sub, traits: [[name, text]], replaces: [traded] });
-    else if (/\breplaces\b/i.test(text)) {
+    else if (TRADES.test(text)) {
       // None whole, but still a trade: the builder never preselects a subrace that carries the field.
       subs.push({ ...sub, traits: [[name, text]], replaces: [] });
-      notes.push(`${sub.name}: replaces only part of a trait: both are on the sheet`);
+      notes.push(`${sub.name}: ${PARTIAL}`);
     } else notes.push(`"${name}" of the ${of} variants replaces no trait: not stored`);
   }
   return subs.length ? { of: [of], subs, notes, from: h.at, stop: ownEnd(h) } : undefined;
@@ -888,7 +901,8 @@ function speciesRow(species: Species, at: number, ruled: boolean, spoken: boolea
     if (offered === null) warnings.push(`Languages: not read as a choice: "${languageText}"`);
     if (offered?.list) warnings.push(`Languages: the list to choose from is not stored: "${languageText}"`);
     // "**Extra Language.** You can speak, read, and write Undercommon.": named outright, so the character has it.
-    const extra = get(list, 'extra language') ?? '';
+    // The first sentence names them; the rest is about them.
+    const extra = (get(list, 'extra language') ?? '').replace(/\.[^]*$/, '');
     const granted = /\b(?:choice|choose|or)\b/i.test(extra) ? [] : languagesIn(extra);
     return {
       ...read,
