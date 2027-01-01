@@ -6,6 +6,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import {
   clearTour, FIGHT_TOUR, GM_TOUR, loadDone, loadTour, NO_TOKEN_HINT, NOT_LIVE_HINT, PLAYER_TOUR, revealStep, saveDone, saveTour, stepNote,
   TOUR_KEY, TOURS, type TourDom, type TourStep,
@@ -124,6 +125,22 @@ describe('finding a step’s target', () => {
     const open = fakePage({ 'fit-map': { shown: true }, map: { shown: true } });
     await revealStep({ ...step(['map']), folds: true }, open.dom);
     expect(open.pressed).toEqual(['fit-map']);
+  });
+
+  it('waits for the phone’s map tools, which come back only after the panel is gone', async () => {
+    const page = fakePage({ 'fold-panel': { shown: true }, 'fit-map': { shown: true }, map: { shown: true } });
+    const { find } = page.dom;
+    let back = false;
+    page.dom.find = (anchor) => (anchor === 'fit-map' && !back ? [] : find(anchor));
+    page.dom.wait = async (ready) => {
+      if (back) return;
+      useTableChrome.setState({ mapCover: { ...useTableChrome.getState().mapCover } });
+      expect(ready()).toBe(false);
+      back = true;
+      expect(ready()).toBe(true);
+    };
+    await revealStep({ ...step(['map']), folds: true }, page.dom);
+    expect(page.pressed).toEqual(['fold-panel', 'fit-map']);
   });
 
   it('closes the tools beside the map before a step about the map itself, not before one of the tools’ own', async () => {

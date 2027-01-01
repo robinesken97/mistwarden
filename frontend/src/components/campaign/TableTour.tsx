@@ -23,6 +23,7 @@ import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { useTargets } from '@/stores/targetStore';
 import { controlsToken } from '@/utils/tokenOwnership';
 import { openRect } from './map/mapCover';
 import { useStatBlockCards } from './map/statCardSlots';
@@ -68,7 +69,7 @@ interface Box {
 /** Where a target is. The map runs under the table's bars and panels: of it, the part between them. */
 function boxOf(el: Element, compact: boolean): Box {
   const { top, left, width, height } = el.getBoundingClientRect();
-  if (!compact && el.matches('[data-tour~="map"]')) {
+  if (el.matches('[data-tour~="map"]')) {
     const open = openRect({ width, height }, useTableChrome.getState().mapCover);
     return { top: top + open.y, left: left + open.x, width: open.width, height: open.height, from: left + open.x, to: left + open.x + open.width, map: true };
   }
@@ -102,8 +103,9 @@ function cardPlace(target: Box | null, hasTargets: boolean, cardHeight: number, 
   const width = window.innerWidth;
   const height = roomFoot();
   if (!target) return hasTargets ? { top: Math.max(GAP, height - cardHeight - GAP), left: GAP } : null;
-  if (target.map && target.width >= cardWidth + 2 * GAP) return { top: target.top + GAP, left: target.left + GAP };
-  const level = Math.min(Math.max(target.top, GAP), Math.max(GAP, height - cardHeight - GAP));
+  const foot = Math.max(GAP, height - cardHeight - GAP);
+  if (target.map && target.width >= cardWidth + 2 * GAP) return { top: Math.min(target.top + GAP, foot), left: target.left + GAP };
+  const level = Math.min(Math.max(target.top, GAP), foot);
   if (target.from - GAP - cardWidth >= GAP) return { top: level, left: target.from - GAP - cardWidth };
   if (target.to + GAP + cardWidth <= width - GAP) return { top: level, left: target.to + GAP };
   const left = Math.min(Math.max(target.left + target.width / 2 - cardWidth / 2, GAP), Math.max(GAP, width - cardWidth - GAP));
@@ -239,11 +241,11 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     // Measured again whenever what it holds or where it goes may have changed.
   }, [step, revealed, box, ownsToken, live, practice, folded, extra]);
 
-  // Escape ends the tour before a sheet or a dialog under it takes the key.
+  // Escape ends the tour before a sheet or a dialog under it takes the key, but not while a target is chosen: it lets go of that.
   useEffect(() => {
     if (index === null) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || useTargets.getState().choice) return;
       e.stopPropagation();
       e.preventDefault();
       clearTour();
@@ -265,9 +267,11 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     end();
   };
   // Folded, it is its two buttons at the screen's left edge, half way down: the
-  // least in the way of a bar, a header or a sheet's own buttons.
+  // least in the way of a bar, a header or a sheet's own buttons. On the map and
+  // on a small screen it is in the map's corner: half way down stand the heads of
+  // what comes up from the foot, and the words of a dialog.
   const place = folded
-    ? { top: Math.max(GAP, window.innerHeight / 2 - cardSize.height / 2), left: GAP }
+    ? { top: compact || box?.map ? useTableChrome.getState().mapCover.top + GAP : Math.max(GAP, window.innerHeight / 2 - cardSize.height / 2), left: box?.map ? box.left + GAP : GAP }
     : cardPlace(box, step.targets.length > 0, cardSize.height, cardSize.width);
 
   // On the body, over the sheets and dialogs drawn there (FloatingLayer.tsx).

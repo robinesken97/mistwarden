@@ -147,7 +147,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'tokens',
     title: 'Tokens',
-    body: 'Tokens puts tokens on the map: a picture, a size, a player character or an NPC, shown or hidden. Creatures, and Templates under Tokens, add ready-made ones. Items holds the campaign’s items. All are in the Library tab, or on a phone in the More menu at the top right.',
+    body: 'A token is a creature or a character on the map. Tokens puts one there, shown or hidden. Creatures has ready-made ones. Both are in the Library tab, or on a phone in the More menu at the top right.',
     task: 'Open Tokens and look through its choices.',
     targets: ['tool-tokens'],
     openers: LIBRARY,
@@ -336,8 +336,8 @@ export const PLAYER_TOUR: readonly TourStep[] = [
 ];
 
 const PANEL_SHEET = { targets: ['panel-sheet'], openers: RAIL('sheet') };
-/** On a phone the card would cover them, at the top of the panel: it stands under them while its texts take one line each. */
-const SHEET_HP = { ...PANEL_SHEET, targets: ['sheet-hp', 'panel-sheet'] };
+/** On a phone the card would cover them, at the top of the panel: it stands under them, and under the field a press on them opens. */
+const SHEET_HP = { ...PANEL_SHEET, targets: ['sheet-hp-panel', 'sheet-hp', 'panel-sheet'] };
 
 /** The practice campaign's fight, the same steps in each way to play. Its last step keeps the way for a campaign of the DM's own (PracticeTour.tsx). */
 export const FIGHT_TOUR: readonly TourStep[] = [
@@ -359,7 +359,7 @@ export const FIGHT_TOUR: readonly TourStep[] = [
     body: 'A hit costs hit points. On a miss, attack again.',
     ways: {
       digital: { task: 'Close each roll the app shows, then look: it has taken the damage off.', ...SHEET_HP },
-      hybrid: { task: 'Press Apply on the card of the attack. Until then nothing is taken off.' },
+      hybrid: { task: 'Press Apply on the card of the attack. Until then nothing is taken off. Then close the roll the app shows.' },
       table: { task: 'Roll 2d4 + 2. Press the hit points, type it in and press Damage.', ...SHEET_HP },
     },
     targets: ['map'],
@@ -369,9 +369,9 @@ export const FIGHT_TOUR: readonly TourStep[] = [
     title: 'A saving throw',
     body: 'The Scout concentrates on a spell. Damage asks for a Constitution save, DC 10.',
     ways: {
-      digital: { task: 'Look at the foot of the Scout’s sheet: the app has rolled. Under 10 the spell ends.' },
-      hybrid: { task: 'Press Roll on the Scout’s sheet, roll your d20 and type it in.' },
-      table: { task: 'Roll d20 + 2. Under 10 the spell ends: press End under Effects.' },
+      digital: { task: 'Look at the foot of the Scout’s sheet: the app has rolled. Under 10 the spell ends. Then close the note.' },
+      hybrid: { task: 'Press Roll on the Scout’s sheet, roll your d20 and type it in. Then close the note.' },
+      table: { task: 'Roll d20 + 2. Under 10 press Let it end at the foot of the sheet. Else close the note.' },
     },
     ...PANEL_SHEET,
   },
@@ -535,8 +535,8 @@ export async function revealStep(step: Pick<TourStep, 'targets' | 'openers' | 'f
     const cover = useTableChrome.getState().mapCover;
     if (over.length > 0) {
       over.forEach((el) => dom.press(el));
-      // Until it has slid away and the map counts its room as free.
-      await dom.wait(() => useTableChrome.getState().mapCover !== cover);
+      // Until it has slid away and the map counts its room as free; a phone's map tools come back only then.
+      await dom.wait(() => useTableChrome.getState().mapCover !== cover && dom.find(FIT_MAP).length > 0);
     }
     // Then the whole map in the room that is free now: the creatures stood under the panel, or off screen after a drag.
     if (!cancelled()) dom.find(FIT_MAP).forEach((el) => dom.press(el));

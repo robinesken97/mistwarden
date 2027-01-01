@@ -7,10 +7,11 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useStatBlockCards } from '../map/statCardSlots';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { useTargets, type TargetChoice } from '@/stores/targetStore';
 import TableTour from '../TableTour';
 
 const toast = vi.hoisted(() => ({ showToast: vi.fn(), dismissToast: vi.fn() }));
@@ -145,6 +146,19 @@ describe('TableTour', () => {
     await waitFor(() => expect(card.style.left).toBe('316px'));
     expect(card.style.top).toBe('76px');
     Reflect.deleteProperty(document, 'elementFromPoint');
+    // A phone's too, and folded it stays in that corner.
+    cleanup();
+    useTableChrome.setState({ mapCover: { top: 60, right: 0, bottom: 80, left: 0 } });
+    render(<LayoutProvider compact><div data-tour="map" />{tour()}</LayoutProvider>);
+    const small = document.querySelector('[data-tour="map"]')!;
+    at(small, 0, 0, 390, 844);
+    document.elementFromPoint = () => small;
+    const onPhone = await screen.findByRole('dialog', { name: 'The map' });
+    await waitFor(() => expect(onPhone.style.top).toBe('76px'));
+    fireEvent.click(screen.getByRole('button', { name: 'Fold the step away' }));
+    await waitFor(() => expect(onPhone.style.top).toBe('76px'));
+    expect(onPhone.style.left).toBe('16px');
+    Reflect.deleteProperty(document, 'elementFromPoint');
     useTableChrome.setState({ mapCover: { top: 0, right: 0, bottom: 0, left: 0 } });
   });
 
@@ -221,6 +235,11 @@ describe('TableTour', () => {
     render(tour());
     act(() => startTour());
     await screen.findByRole('dialog');
+    // A target that is being chosen takes the key first.
+    useTargets.setState({ choice: {} as TargetChoice });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    useTargets.setState({ choice: null });
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(window.localStorage.getItem(TOUR_KEY)).toBeNull();

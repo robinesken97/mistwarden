@@ -4898,6 +4898,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     return pan;
   };
 
+  // On a phone the bar for choosing a target comes up over the map's foot, in place of a sheet or on free map: the creature that
+  // acts, and who stands near it, stay in sight over it and its stat block's head. A view moved away by hand before stays.
+  const aimedFrom = useTargets((s) => (s.choice?.mapId === currentMap?.id ? s.choice?.actorTokenId : undefined));
+  const aimFoot = openArea.y + openArea.height - (tableLayout === 'phone' ? Math.max(0, notices - mapCover.bottom) : 0);
+  const followAim = useEffectEvent(() => {
+    // Once it is sent, the attack's own card may cover the place.
+    const actor = aimedFrom && !useTargets.getState().sending ? tokens.find((t) => t.id === aimedFrom) : undefined;
+    if (!actor || !currentMap) return;
+    const view = mapControls.viewRef.current;
+    const at = tokenCentre(actor, gridFrame(currentMap)).y * view.zoom + view.pan.y;
+    // Two more squares under it: whoever it fights may stand there.
+    const free = aimFoot - openArea.y;
+    if (at >= openArea.y && at <= canvasSize.height) keepInView(actor, { ...openArea, height: Math.max(free / 2, free - 2 * currentMap.gridSize * view.zoom) });
+  });
+  useEffect(() => followAim(), [aimFoot]);
+
   /**
    * Select the next token along (`.`) or the one before (`,`): for the GM
    * any token the map draws, and while following the selection in a preview
