@@ -6272,7 +6272,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       case 'gm':
         if (gmTool?.kind === 'shelter') return (
           <RailCard title="Sheltered areas" line="No weather falls inside them." icon={House} onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }} strip={strip}>
-            <ShelterControls count={shelterTool.areas.length} onClearAll={shelterTool.clearAll} fromWalls={sheltersFromWalls} />
+            <ShelterControls count={shelterTool.areas.length} onClearAll={shelterTool.clearAll} fromWalls={sheltersFromWalls} allInSight={!currentMap?.fogEnabled && !currentMap?.lightingEnabled} />
           </RailCard>
         );
         return (

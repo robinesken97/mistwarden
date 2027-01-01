@@ -296,7 +296,8 @@ Difficult terrain: `get_difficult_terrain`, `paint_difficult_terrain`,
 from the bottom; square maps only, as a hex map counts none). The grid tools
 refuse to move the grid under painted terrain unless `keepTerrain: true`.
 Sheltered areas: `shelter_rooms` marks every room that walls close in, so that
-no weather falls into buildings, and answers how many areas it added;
+no weather falls into buildings, and answers how many areas it added and what
+it left out (yards with buildings, rooms behind secret doors);
 `dryRun: true` only says what it would add.
 Traps and triggers: `list_triggers`, `add_trigger` (one square, hidden and once
 only unless said otherwise, with everything the app's editor offers),

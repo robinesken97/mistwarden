@@ -11,16 +11,18 @@ import type { Box } from '@/utils/weather';
 import { ButtonRow, CardButton } from './map/cardParts';
 import type { SheltersFromWalls } from './map/tools/useSheltersFromWalls';
 
-export function ShelterControls({ count, onClearAll, fromWalls }: { count: number; onClearAll: () => void; fromWalls: SheltersFromWalls }) {
+/** `allInSight`: the scene has neither fog nor dynamic lighting, so players see all of its dry ground. */
+export function ShelterControls({ count, onClearAll, fromWalls, allInSight }: { count: number; onClearAll: () => void; fromWalls: SheltersFromWalls; allInSight: boolean }) {
   const clear = useAskTwice(onClearAll);
+  const { offBecause, working, press, leftOut, said, undo } = fromWalls;
   return (
     <>
       <BlockHeader tone="sub" as="div" count={count}>On this scene</BlockHeader>
       <BlockRows>
-        <BlockRow label="Drag a sheltered area on the map" hint="A sheltered area snaps to whole squares. Tap one to remove it. Players see no outlines." />
+        <BlockRow label="Drag a sheltered area on the map" hint={`A sheltered area snaps to whole squares. Tap one to remove it. Players see no outlines${allInSight ? ', but without fog and lighting they see where it stays dry' : ''}.`} />
       </BlockRows>
       <ButtonRow>
-        <CardButton onClick={fromWalls.press} disabled={fromWalls.offBecause !== null || fromWalls.working} title={fromWalls.offBecause ?? 'From walls: a sheltered area for every room that walls close in.'}>From walls</CardButton>
+        <CardButton onClick={() => press()} disabled={offBecause !== null || working}>{working ? 'Finding rooms' : 'From walls'}</CardButton>
         {count > 0 && (
           <CardButton
             onClick={clear.press}
@@ -31,8 +33,14 @@ export function ShelterControls({ count, onClearAll, fromWalls }: { count: numbe
           </CardButton>
         )}
       </ButtonRow>
-      {(fromWalls.offBecause ?? fromWalls.said) && <Hint role="status">{fromWalls.offBecause ?? fromWalls.said}</Hint>}
-      {fromWalls.undo && <ButtonRow><CardButton onClick={fromWalls.undo} title="Undo: remove the areas From walls just added.">Undo</CardButton></ButtonRow>}
+      <Hint role="status">{offBecause ?? said ?? 'From walls adds an area for every room that walls, windows and doors close in.'}</Hint>
+      {leftOut && leftOut.yards + leftOut.secret > 0 && (
+        <ButtonRow>
+          {leftOut.yards > 0 && <CardButton onClick={() => press({ yards: true })} disabled={working} title="Add what lies inside the yard's wall as sheltered too.">{leftOut.yards === 1 ? 'Add the yard' : 'Add the yards'}</CardButton>}
+          {leftOut.secret > 0 && <CardButton onClick={() => press({ secret: true })} disabled={working} title="Add what lies behind secret doors too. Players who see it stay dry learn of it.">{leftOut.secret === 1 ? 'Add the room' : 'Add the rooms'}</CardButton>}
+        </ButtonRow>
+      )}
+      {undo && <ButtonRow><CardButton onClick={undo} disabled={working} title="Undo: remove the areas From walls just added.">Undo</CardButton></ButtonRow>}
     </>
   );
 }

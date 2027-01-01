@@ -18,6 +18,7 @@ import GmTerrainControls from '@/components/campaign/GmTerrainControls';
 import DrawControls, { type DrawControlsProps } from '@/components/campaign/DrawControls';
 import PaintControls from '@/components/campaign/PaintControls';
 import { ShelterControls } from '@/components/campaign/ShelterControls';
+import type { SheltersFromWalls } from '@/components/campaign/map/tools/useSheltersFromWalls';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
 import GridAlign from '@/components/campaign/GridAlign';
 import { Modal } from '@/components/ui';
@@ -79,10 +80,10 @@ function Draw(extra: Partial<DrawControlsProps>) {
   );
 }
 
-/** Before a press, after one that had to leave rooms out, and on a map without walls. */
-const Shelter = ({ count, said = null, offBecause = null }: { count: number; said?: string | null; offBecause?: string | null }) => (
+/** Before a press, while it works, after one that left rooms out, and on a map without walls. */
+const Shelter = ({ count, said = null, ...fromWalls }: { count: number } & Partial<SheltersFromWalls>) => (
   <RailCard title="Sheltered areas" line="No weather falls inside them." icon={House} onClose={noop}>
-    <ShelterControls count={count} onClearAll={noop} fromWalls={{ offBecause, working: false, press: noop, said, undo: said ? noop : null }} />
+    <ShelterControls count={count} onClearAll={noop} allInSight={count > 9} fromWalls={{ offBecause: null, working: false, press: noop, leftOut: null, said, undo: said ? noop : null, ...fromWalls }} />
   </RailCard>
 );
 
@@ -124,8 +125,10 @@ const CARDS: Record<string, () => ReactNode> = {
   lights: () => <GmCard tab="lights">{lights}</GmCard>,
   terrain: () => <GmCard tab="terrain">{terrain}</GmCard>,
   shelter: () => <Shelter count={4} />,
+  'shelter-working': () => <Shelter count={4} working />,
   'shelter-added': () => <Shelter count={4} said="4 areas added." />,
-  'shelter-full': () => <Shelter count={100} said="98 areas added. The ground inside the outer wall stays open. 12 rooms left out: a scene holds at most 100 sheltered areas." />,
+  'shelter-left': () => <Shelter count={9} said="9 areas added. 1 yard with buildings left out, open to the sky. 1 room behind secret doors left out." leftOut={{ yards: 1, secret: 1 }} />,
+  'shelter-full': () => <Shelter count={100} said="98 areas added. 2 rooms behind secret doors left out. 12 rooms left out: a scene holds at most 100 sheltered areas." leftOut={{ yards: 0, secret: 2 }} />,
   'shelter-off': () => <Shelter count={0} offBecause="This map has no walls to find rooms by." />,
   draw: () => <Draw />,
   'draw-off': () => <Draw isGM={false} onlyErase kind="eraser" members={[]} clearable={3} />,

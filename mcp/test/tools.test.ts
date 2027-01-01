@@ -863,11 +863,30 @@ describe('sheltered areas from walls', () => {
   const mine = async () => (await Manifest.load(dir, C)).add('map', [MAP]);
 
   it('adds the closed rooms to the areas there are, and says how many', async () => {
-    const h = harness({ playerVisible: true }, routes([...hut(50), ...hut(250, true)]));
+    const h = harness({ playerVisible: true }, routes([...hut(50), ...hut(250)]));
     await mine();
     const r = JSON.parse((await h.call('shelter_rooms', base)).text);
     expect(r).toMatchObject({ dryRun: false, added: 1, areasBefore: 1, rooms: 2, message: '1 area added.', areas: [{ x: 250, y: 50, width: 100, height: 100 }] });
     expect(h.sent(PUT).map((c) => c.body)).toEqual([{ shelteredAreas: [there, { id: expect.any(String), x: 250, y: 50, width: 100, height: 100 }] }]);
+  });
+
+  it('leaves out a room behind a secret door, and says so', async () => {
+    const h = harness({ playerVisible: true }, routes(hut(250, true)));
+    await mine();
+    const r = JSON.parse((await h.call('shelter_rooms', base)).text);
+    expect(r).toMatchObject({ added: 0, secretRoomsLeftOut: 1, message: 'No areas added. 1 room behind secret doors left out.' });
+    expect(h.sent(PUT)).toEqual([]);
+  });
+
+  it('loses no area drawn while it worked', async () => {
+    const drawn = { id: 'drawn', x: 250, y: 50, width: 100, height: 100 };
+    const all = routes([...hut(50), ...hut(150 + 100), ...hut(375)], []);
+    let reads = 0;
+    const read = `GET /api/campaigns/${C}/maps/${MAP}`;
+    const h = harness({ playerVisible: true }, { ...all, [read]: () => { const { map } = all[read]() as { map: object }; return { map: { ...map, shelteredAreas: reads++ === 0 ? [] : [drawn] } }; } });
+    await mine();
+    expect(JSON.parse((await h.call('shelter_rooms', base)).text)).toMatchObject({ added: 2, areasBefore: 1 });
+    expect(h.sent(PUT).map((c) => (c.body?.shelteredAreas as Array<{ x: number }>).map((a) => a.x))).toEqual([[250, 50, 375]]);
   });
 
   it('changes nothing in a dry run, which needs no switch, nor where there is nothing to add', async () => {

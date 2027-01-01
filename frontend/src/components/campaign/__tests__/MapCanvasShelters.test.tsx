@@ -248,6 +248,38 @@ describe('From walls', () => {
     expect(updateMap).not.toHaveBeenCalled();
   });
 
+  it('keeps the Undo of a press when the next one adds nothing', async () => {
+    open([...house(50), ...house(250)]);
+    fireEvent.click(button());
+    await screen.findByText('2 areas added.');
+    fireEvent.click(button());
+    expect(await screen.findByText('Every closed room is sheltered already.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(saved().slice(-1)[0]).toEqual([HUT]));
+  });
+
+  it('names a room behind a secret door and adds it with a press of its own', async () => {
+    open([...house(50), ...house(250).map((w, i) => (i === 0 ? { ...w, type: 'door-closed' as const, secret: true as const } : w))]);
+    expect(screen.getByText(/^From walls adds an area for every room/)).toBeInTheDocument();
+    fireEvent.click(button());
+    expect(screen.getByRole('button', { name: 'Finding rooms' })).toBeDisabled();
+    expect(await screen.findByText('1 area added. 1 room behind secret doors left out.')).toBeInTheDocument();
+    await waitFor(() => expect(saved()).toEqual([[HUT, [50, 50, 100, 100]]]));
+    fireEvent.click(screen.getByRole('button', { name: 'Add the room' }));
+    await waitFor(() => expect(saved().slice(-1)[0]).toEqual([HUT, [50, 50, 100, 100], [250, 50, 100, 100]]));
+    expect(screen.queryByRole('button', { name: 'Add the room' })).toBeNull();
+  });
+
+  it('says what players see of the dry ground where there is neither fog nor light', () => {
+    open([]);
+    expect(screen.queryByText(/they see where it stays dry/)).toBeNull();
+    cleanup();
+    h.set({ currentMap: smallMap({ fogEnabled: false }) });
+    render(<MapCanvas />);
+    edit();
+    expect(screen.getByText(/they see where it stays dry/)).toBeInTheDocument();
+  });
+
   it('is off without walls, and says why', () => {
     open([]);
     expect(button()).toBeDisabled();
