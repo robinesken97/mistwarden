@@ -4,6 +4,7 @@
 // form|forms|pick|formDm: Ilse's Polymorph took hold on the Bandit and its beast is to be chosen; a druid's Animal Shapes on two;
 // the list open; the DM has not applied it. &gm=1: the DM looks, and is sent the list's limit.
 // save|bless|blessed|scorch: the Spells tab's own Cast pressed on Disintegrate, Bless with two marks and with none, Scorching Ray.
+// d20|d20s|hand: real dice, the target chosen: the d20 is asked for, both with advantage, and after a critical hit the damage of two types.
 // offer: a lasting area just cast, not on the map yet (&offer adds the Place area button to another state).
 
 import { useEffect, useState } from 'react';
@@ -34,8 +35,11 @@ const WIDTH = Number(Q.get('w')) || 382; // the sketch's side panel inside its 1
 const HEIGHT = Number(Q.get('h')) || 724;
 
 const SAMPLE = paladin(38);
+/** Dice thrown at the table: the sheet's own switch, which this browser keeps. */
+const BY_HAND = ['d20', 'd20s', 'hand'].includes(STATE);
+localStorage[BY_HAND ? 'setItem' : 'removeItem'](`sheet-view:${SAMPLE.id}`, JSON.stringify({ realDice: true }));
 // The sketch's Aldric: first-level slots only; none left where the hit has nothing to ask (?state=damage).
-const PALADIN = { ...SAMPLE, data: { ...(SAMPLE.data as object), spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: STATE === 'damage' ? 4 : 0 } }, spells: [{ name: 'Bless', level: 1, prepared: true }] } } } as unknown as typeof SAMPLE;
+const PALADIN = { ...SAMPLE, data: { ...(SAMPLE.data as object), spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: STATE === 'damage' || STATE === 'hand' ? 4 : 0 } }, spells: [{ name: 'Bless', level: 1, prepared: true }] } } } as unknown as typeof SAMPLE;
 // The spells the sheet itself casts: whose sheet, the row, whom it is pressed for.
 const CAST: Record<string, [who: string, spell: string, marks: string[]]> = {
   save: ['sp-wizard', 'Disintegrate', []],
@@ -68,6 +72,7 @@ const SOCKET = {
   status: 'connected',
   socket: {
     on: () => {}, off: () => {}, setEconomy: async () => ({ ok: true }), answerDamage: async () => ({ ok: true }),
+    askDamage: async () => ({ ok: true, critical: true, parts: [{ dice: '2d8', low: 2, high: 16, flat: 5, type: 'slashing' }, { dice: '2d4', low: 2, high: 8, flat: 0, type: 'radiant' }] }),
     // Beasts up to the Bandit's CR 1/8, whose limit a player is not told.
     castFormOptions: async () => ({ ok: true, limit: { types: ['beast'], noSpeeds: [], ...(GM && { maxCr: 0.125 }) }, options: [
       beast('Blood Hawk', '1/8', 'Small', '10 ft., fly 60 ft.'), beast('Cat', '0', 'Tiny', '40 ft., climb 30 ft.'), beast('Frog', '0', 'Tiny', '20 ft., swim 20 ft.'),
@@ -111,8 +116,8 @@ const taken = { amount: 18, applied: STATE === 'result', defenses: [] };
 const EVENT = {
   id: 'e1', kind: 'attack', stage: done ? (STATE === 'dm' ? 'resolved' : 'applied') : 'rolled', groupId: null, actor: { tokenId: 'pc', mapId: 'm', name: 'Aldric' },
   against: { kind: 'ac' }, round: 1, turn: null, secret: false, createdAt: '2026-12-25T20:00:00.000Z', weapon: { name: 'Longsword' },
-  roll: { rollId: 'hit', total: miss ? 9 : 24, face: miss ? 2 : 14 },
-  targets: [{ creature: { tokenId: 'bandit', mapId: 'm', name: 'Bandit' }, outcome: miss ? 'miss' : 'hit', ...(done && !miss && { damage: taken }) }],
+  roll: { rollId: 'hit', total: miss ? 9 : BY_HAND ? 27 : 24, face: miss ? 2 : BY_HAND ? 20 : 14 },
+  targets: [{ creature: { tokenId: 'bandit', mapId: 'm', name: 'Bandit' }, outcome: miss ? 'miss' : 'hit', ...(BY_HAND && { critical: true }), ...(done && !miss && { damage: taken }) }],
   ...(done && !miss && { damage: { rollId: 'dmg', total: 18, parts: [{ amount: 10, type: 'slashing' }, { amount: 8, type: 'radiant' }] } }),
   ...(!done && { awaitsDamage: true, damageQuestion: STATE === 'smite' ? { targetType: 'humanoid' } : {} }),
 } as unknown as CombatEventSent;
@@ -164,10 +169,12 @@ export default function TargetBarDev() {
       later(() => {
         press('[aria-label^="Roll Longsword: to hit"]');
         later(() => {
+          if (STATE === 'd20s') [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((b) => b.textContent === 'Advantage')?.click();
           if (STATE === 'again') useTargets.setState({ last: { mapId: 'm', actorTokenId: 'pc', key: useTargets.getState().choice!.source.key, target: 'bandit' } });
           else if (STATE !== 'choice') pressTarget('bandit');
           later(() => {
-            if (done || ['smite', 'kind', 'damage'].includes(STATE)) useCombatEvents.setState({ events: { e1: EVENT } });
+            if (STATE === 'hand') useTargets.getState().throwing?.answer([20]);
+            if (done || ['smite', 'kind', 'damage', 'hand'].includes(STATE)) useCombatEvents.setState({ events: { e1: EVENT } });
           }, 100);
         }, 100);
       }, 100);

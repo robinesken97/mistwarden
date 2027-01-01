@@ -9,7 +9,7 @@ import { useRollSurroundings } from '@/components/character-sheets/SheetRollPopu
 import { useRollTable, type RollTable } from '@/components/character-sheets/RollTarget';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
-import { WITHOUT_TARGET, chooseTargets, useTargets } from '@/stores/targetStore';
+import { WITHOUT_TARGET, askThrow, chooseTargets, useTargets } from '@/stores/targetStore';
 import type { CombatTurnFields } from '@/types/economy';
 import { usesCombatEvents } from '@/utils/combatCast';
 import type { RiderSpend } from '@/utils/sheetMechanics';
@@ -24,6 +24,7 @@ import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
 import { judgeTarget, reachFtOf, reachOfAll, spellStandsAt } from './reach';
 import { whenHit } from './hits';
+import { withFaces } from './TypedDice';
 import { decidePress, sendPress, weaponPress, type HitAsk, type NoPress, type Pressed, type PressBuilt, type PressSend } from './request';
 
 /** The row as it would roll at this target (null: a stand-in, to see whether it can be sent at all). */
@@ -48,7 +49,8 @@ export type Aim = (
   source: { key: string; name: string; symbol: ReactNode },
   reach: AttackReach,
   rowOf: (targetId: string | null) => AimedRow,
-  today: () => void,
+  /** What the press does without a target; null where that is nothing. */
+  today: (() => void) | null,
 ) => void;
 
 /** The table as the map shows it (targetStore `drawn`); the attacker is on it whatever the map shows. */
@@ -57,8 +59,15 @@ export const drawnTable = (table: RollTable): RollTable => {
   return drawn ? { ...table, map: { ...table.map, tokens: table.map.tokens.filter((t) => t.id === table.attacker.id || drawn.has(t.id)) } } : table;
 };
 
-/** Where the sheet's character stands at the table, for a press that chooses targets; `available` false where a row does as before. */
-export function useAimPlace(props: { character: { id: string }; rollRules?: SheetProps['rollRules']; rollTerms?: SheetProps['rollTerms']; realDice?: boolean }, core: SheetCore | null) {
+/** Asks in the bar for the d20s of a press's attacks. */
+const throwD20s: NonNullable<PressSend['thrown']> = async (requests) => {
+  const attacks = requests.flatMap((r) => (r.kind === 'attack' ? [r] : []));
+  const faces = attacks.length ? await askThrow(attacks) : [];
+  return faces && withFaces(requests, faces);
+};
+
+/** Where the sheet's character stands at the table, for a press that chooses targets; `available` false where a row does as before. `attacks`: the press is an attack, whose dice may be typed. */
+export function useAimPlace(props: { character: { id: string }; rollRules?: SheetProps['rollRules']; rollTerms?: SheetProps['rollTerms']; realDice?: boolean }, core: SheetCore | null, attacks = false) {
   const { data, mods, heavy } = core ?? {};
   const table = useRollTable(props.character.id);
   const campaign = useOptionalCampaign();
@@ -69,8 +78,9 @@ export function useAimPlace(props: { character: { id: string }; rollRules?: Shee
   const automation = campaign?.campaign?.automation;
   const { rollTerms } = props;
   const { rules, secret } = props.rollRules ?? {};
-  // With real dice nothing is sent for the server to roll.
-  const available = !props.realDice && !!core && !!table && !!mapId && !!socket && (role === 'GM' || role === 'PLAYER') && usesCombatEvents(automation, true);
+  // With real dice only an attack is sent: its dice are typed, what else the server would roll stays on the table.
+  const realDice = !!props.realDice;
+  const available = (!realDice || attacks) && !!core && !!table && !!mapId && !!socket && (role === 'GM' || role === 'PLAYER') && usesCombatEvents(automation, true);
 
   return useMemo(() => {
     if (!available || !data || !mods || !table || !mapId || !socket) return null;
@@ -87,21 +97,23 @@ export function useAimPlace(props: { character: { id: string }; rollRules?: Shee
     return {
       ctx: { mapId, actorTokenId: table.attacker.id, secret: !!secret, gm: role === 'GM' },
       situationOf,
+      /** Real dice: what sendPress asks before an attack goes. */
+      ...(realDice && { thrown: throwD20s }),
       standsAt: (spell: string) => spellStandsAt(drawnTable(table), surroundings?.areas ?? [], spell),
       /** Past the far end of `reach`, as the map says it. */
       outOf: (targetId: string, reach: AttackReach) => reachOfAll(drawnTable(table), reach).get(targetId) === 'out',
       decide: (press: Pressed | NoPress) => decidePress({ gameSystem: 'FIFTH_EDITION', role, automation, onMap: true }, press),
       ask: (request: CombatRequest & CombatTurnFields) => socket.requestCombat(rollTerms ? requestWithTerms(request, rollTerms) : request, true),
     };
-  }, [available, table, mapId, socket, role, automation, data, mods, heavy, surroundings, secret, rules, rollTerms]);
+  }, [available, realDice, table, mapId, socket, role, automation, data, mods, heavy, surroundings, secret, rules, rollTerms]);
 }
 
 export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: ((uses: readonly RiderSpend[]) => Promise<boolean>) | undefined): Aim | null {
-  const place = useAimPlace(props, core);
+  const place = useAimPlace(props, core, true);
   const { data } = core;
 
   const aim = useCallback<Aim>((source, reach, rowOf, today) => {
-    if (!place) return today();
+    if (!place) return today?.();
     // What the press sends is read when it is sent: the switches may change while the target is chosen.
     let sent: AimedRow | undefined;
     const from: Parameters<typeof chooseTargets>[0]['source'] = { ...source, sheet: props.character.id };
@@ -122,12 +134,12 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
     const decision = place.decide(press);
     if (decision.way === 'plain') {
       if (decision.hint) useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } });
-      return today();
+      return today?.();
     }
     const send = sendPress({
       pressed: decision.pressed,
       turn: rowOf(null).turn,
-      ask: place.ask,
+      ask: place.ask, thrown: place.thrown,
       after: (built, [eventId], ki) => {
         const row = sent;
         row?.accepted?.(ki);
