@@ -164,6 +164,33 @@ describe('a check to find something', () => {
     expect(await outcomeOf(aliceId)).toEqual({ kind: 'hidden', found: true, creatures: [{ tokenId: 'goblin', name: 'goblin', stealth: 14, found: true }] });
   });
 
+  it('is compared with what hid, and where, as the DM asked', async () => {
+    await showing(8, () => call('gm', 'stealth.roll', { tokenId: 'goblin' })); // 14
+    const requests = [await ask([{ tokenId: 'aldra' }], PERCEPTION, { purpose: { kind: 'hidden', tokenId: 'goblin' } }), await ask([{ tokenId: 'aldra' }], PERCEPTION, { purpose: { kind: 'hidden' } })];
+    // Since then it hides better, and the table looks at another map.
+    await showing(20, () => call('gm', 'stealth.roll', { tokenId: 'goblin' }));
+    const road = await prisma.map.create({ data: { campaignId, name: 'Road', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: road.id } });
+    try {
+      for (const request of requests) {
+        await showing(10, () => answer('alice', request, aliceId));
+        expect(await outcomeOf(aliceId)).toEqual({ kind: 'hidden', found: true, creatures: [{ tokenId: 'goblin', name: 'goblin', stealth: 14, found: true }] });
+      }
+    } finally { await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } }); }
+  });
+
+  it('lists a neutral creature that hides, and none of the searcher\'s own side', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), tok('deer', 9, { disposition: 'neutral', statBlock: { abilities: { dex: 14 } } })]) } });
+    await showing(3, () => call('gm', 'stealth.roll', { tokenId: 'deer' })); // 5
+    await showing(3, () => call('bob', 'stealth.roll', { tokenId: 'brannoc' }));
+    const request = await ask([{ tokenId: 'aldra' }], PERCEPTION, { purpose: { kind: 'hidden' } });
+    await showing(10, () => answer('alice', request, aliceId));
+    expect(await outcomeOf(aliceId)).toEqual({ kind: 'hidden', found: true, creatures: [{ tokenId: 'deer', name: 'deer', stealth: 5, found: true }] });
+    fight();
+    await showing(10, () => call('alice', 'economy.use', { tokenId: 'aldra', action: 'search' }));
+    expect((await hooks()).at(-1)!.text).toBe('aldra searches: 15. Finds deer (Stealth 5).');
+  });
+
   it('is refused for what is not there, has no DC, or would tell the DC', async () => {
     const { id: bare } = await trap({ detectDc: null });
     const { id: areaId } = await trap();
@@ -335,6 +362,40 @@ describe('disarming a trap with an asked check', () => {
     expect(await call('gm', 'trap.disarm', outcome.disarm)).toMatchObject({ ok: true, disabled: true });
   });
 
+  it('stays with the DMs after a reload until it is sent or put away, and sent twice sets the trap off once', async () => {
+    await automation({ standardActions: 'suggest' });
+    await sheet(aliceId, THIEF);
+    const { id } = await trap({ onceOnly: false });
+    const waiting = async () => {
+      await settle();
+      heard.gm = [];
+      sockets.gm.emit('reactions.request_state');
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return of('gm', 'check.state') as unknown as CheckState[];
+    };
+    const failed = async () => {
+      const request = await ask([{ tokenId: 'aldra' }], TOOLS, disarm(id, { setsOff: true }));
+      await showing(2, () => answer('alice', request, aliceId));
+      await settle();
+      return request.requestId;
+    };
+    const requestId = await failed();
+    const [again] = await waiting();
+    expect(again).toMatchObject({ requestId, status: 'done' });
+    const body = (again.creatures[0].outcome as Extract<CheckOutcome, { kind: 'disarm' }>).disarm!;
+    expect(body).toMatchObject({ requestId, setsOff: true });
+    heard.gm = [];
+    const answers = await Promise.all([call('gm', 'trap.disarm', body), call('gm', 'trap.disarm', body)]);
+    expect(answers.map((a) => a.ok)).toEqual([true, true]);
+    expect(await outcomeOf(aliceId)).toEqual({ kind: 'disarm', success: false, applied: true, areaId: id, setOff: true });
+    expect(of('gm', 'trigger.fired')).toHaveLength(1);
+    expect(await waiting()).toEqual([]);
+    // Another one the DM only puts away.
+    const second = await failed();
+    expect(await call('gm', 'check.close', { requestId: second })).toMatchObject({ ok: true });
+    expect(await waiting()).toEqual([]);
+  });
+
   it('warns the DM of missing tools, rolls plain Dexterity without proficiency, and asks for other tools in general', async () => {
     const { id } = await trap();
     const bare = await call('gm', 'check.request', { targets: [{ tokenId: 'aldra' }], check: TOOLS, ...disarm(id) });
@@ -410,6 +471,26 @@ describe('Help with an asked check', () => {
     }
     expect((await call('bob', 'economy.use', { tokenId: 'aldra', action: 'help', help: 'check', targetTokenId: 'brannoc' })).ok).toBe(false);
     expect((await call('bob', 'economy.use', { tokenId: 'brannoc', action: 'help', help: 'check', targetTokenId: 'goblin' })).error).toBe('Token not found');
+  });
+
+  it('is over with that check also where the table keeps standard actions by hand, and where the DM rolls for the player', async () => {
+    const help = () => call('bob', 'economy.use', { tokenId: 'brannoc', action: 'help', help: 'check', targetTokenId: 'aldra' });
+    const held = () => prisma.activeEffect.count({ where: { campaignId } });
+    await automation({ standardActions: 'manual' });
+    await help();
+    await answer('alice', await ask([{ tokenId: 'aldra' }], PERCEPTION), aliceId);
+    expect(await held()).toBe(0);
+    await automation({ standardActions: 'auto' });
+    for (const npc of [false, true]) {
+      // A sheet not every member reads is rolled in secret, for its player to see.
+      await prisma.character.update({ where: { id: aliceId }, data: { npc } });
+      try {
+        await help();
+        expect(await held()).toBe(1);
+        await answer('gm', await ask([{ tokenId: 'aldra' }], PERCEPTION), aliceId);
+        expect({ npc, held: await held() }).toEqual({ npc, held: 0 });
+      } finally { await prisma.character.update({ where: { id: aliceId }, data: { npc: false } }); }
+    }
   });
 
   it('is set by the DM for each creature, whatever the table does with conditions, and told to that player alone', async () => {

@@ -37,6 +37,7 @@ import { DOOR_NOT_SECRET, TRAP_NOT_FOUND, type DoorNotice, type TrapDisarm, type
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
 import { campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import { answeredOnce, type Repeated } from './answeredOnce';
 import { frameOf, isBurningSide, withAreaWalls } from './areaZones';
 import { onTheGlyphsPlane, setOff } from './areaTriggers';
 import { isDoor, storedWalls } from './doorLocks';
@@ -322,9 +323,16 @@ export async function setTrapState(actor: EconomyActor, data: TrapState): Promis
 
 const NO_DC = { disable: 'This trap has no DC to disarm it: mark it disabled instead', dispel: 'This trap has no DC to dispel it: mark it disabled instead' } as const;
 
-/** `trap.disarm`: the outcome of a check against the trap. */
-export async function disarmTrap(io: Server, actor: EconomyActor, data: TrapDisarm): Promise<Outcome<{ areaId: string; disabled: boolean; setOff: boolean; checks: string[] }>> {
+type Disarmed = Outcome<{ areaId: string; disabled: boolean; setOff: boolean; checks: string[] }>;
+const once = answeredOnce<Disarmed>();
+
+/** `trap.disarm`: the outcome of a check against the trap. With a `requestId` it is done once in the campaign, whichever DM sends it again. */
+export async function disarmTrap(io: Server, actor: EconomyActor, data: TrapDisarm): Promise<Disarmed & Repeated> {
   if (actor.role !== 'GM') return refuse(TRAP_DM_ONLY);
+  return once({ campaignId: actor.campaignId, userId: '' }, data.requestId, () => disarmNow(io, actor, data));
+}
+
+async function disarmNow(io: Server, actor: EconomyActor, data: TrapDisarm): Promise<Disarmed> {
   const mapId = (await trapOf(prisma, actor.campaignId, data.areaId))?.mapId;
   if (!mapId) return refuse(TRAP_NOT_FOUND);
   let refused: string | null = TRAP_NOT_FOUND;

@@ -25,7 +25,7 @@ import type { Token } from '../websocket/shared';
 import { inBackground } from '../utils/backgroundWork';
 import { isDoor, storedWalls } from './doorLocks';
 import { toGms } from './falls';
-import { rollCheck, soughtBy, type HiddenSought } from './stealth';
+import { rollCheck, soughtBy, stealthKept, type HiddenSought, type StealthKept } from './stealth';
 import { disarmTrap, trapOf } from './trapDetection';
 import { campaignSettings, modeOf, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 
@@ -44,7 +44,7 @@ export type CheckOutcome =
   | { kind: 'disarm'; success: boolean; applied: boolean; areaId: string; setOff?: boolean; disarm?: TrapDisarm; problem?: string };
 
 /** A purpose as it is kept with the request: what it reads of the trap is settled as the DM asks. */
-export interface HeldPurpose { asked: CheckPurpose; dc: number | null; name?: string | null; mapId?: string; /** The creature at the trap. */ tokenId?: string; how?: TrapDisarm['how'] }
+export interface HeldPurpose { asked: CheckPurpose; dc: number | null; name?: string | null; mapId?: string; /** The creature at the trap. */ tokenId?: string; how?: TrapDisarm['how']; /** Who hid as the DM asked. */ hiding?: StealthKept | null }
 
 interface Asked { characterId: string | null; tokenId: string | null; name: string }
 
@@ -77,26 +77,27 @@ export async function settlePurpose(campaignId: string, { purpose, check }: Pick
       if (!door) return refuse(DOOR_NOT_SECRET);
       return door.findDc === undefined ? refuse('That door has no DC to find it: give it one first') : held({ dc: door.findDc });
     }
-    case 'hidden':
-      return purpose.tokenId && (await soughtBy(campaignId, { tokenId: null, characterId: null }, null, purpose.tokenId)).length === 0
-        ? refuse('That creature keeps no Stealth total on this map: roll its Stealth first') : held({ dc: null });
+    case 'hidden': {
+      const hiding = await stealthKept(campaignId);
+      return purpose.tokenId && !hiding?.totals.has(purpose.tokenId) ? refuse('That creature keeps no Stealth total on this map: roll its Stealth first') : held({ dc: null, hiding });
+    }
   }
 }
 
 /** What one creature's check came to, a contest's aside (contestOutcome). `success` is the check's own against the DC. */
-export async function outcomeFor(io: Server, actor: EconomyActor, { asked, dc, name, mapId, tokenId, how }: HeldPurpose, creature: Asked, { total, success }: { total: number | null; success: boolean | null }): Promise<CheckOutcome | undefined> {
+export async function outcomeFor(io: Server, actor: EconomyActor, { asked, dc, name, mapId, tokenId, how, hiding }: HeldPurpose, creature: Asked, requestId: string, { total, success }: { total: number | null; success: boolean | null }): Promise<CheckOutcome | undefined> {
   const { campaignId } = actor;
   switch (asked.kind) {
     case 'trap': return success ? { kind: 'trap', found: true, areaId: asked.areaId, mapId: mapId!, name: name ?? null } : { kind: 'trap', found: false };
     case 'secretDoor': return success ? { kind: 'secretDoor', found: true, mapId: asked.mapId, wallId: asked.wallId } : { kind: 'secretDoor', found: false };
     case 'hidden': {
-      const creatures = await soughtBy(campaignId, creature, total, asked.tokenId);
+      const creatures = await soughtBy(campaignId, creature, total, hiding ?? null, asked.tokenId);
       return { kind: 'hidden', found: creatures.some((c) => c.found), creatures };
     }
     case 'disarm': {
       // A check decided without its dice, or by a rule, stands for a total that says the same.
       const counted = success ? Math.max(total ?? dc!, dc!) : Math.min(total ?? dc! - 1, dc! - 1);
-      const body: TrapDisarm = { areaId: asked.areaId, tokenId: tokenId!, total: counted, how: how!, setsOff: asked.setsOff === true };
+      const body: TrapDisarm = { areaId: asked.areaId, tokenId: tokenId!, total: counted, how: how!, setsOff: asked.setsOff === true, requestId };
       const waiting = { kind: 'disarm' as const, success: success === true, applied: false, areaId: asked.areaId, disarm: body };
       if ((await standardMode(campaignId)) !== 'auto') return waiting;
       // By the rules' own hand: the DM asked for it, whoever rolled.
@@ -162,11 +163,12 @@ export async function searchAction(io: Server, actor: EconomyActor, token: Token
   // Real dice with no total yet: the DM's request asks for it.
   if (mode === 'suggest' || (dice === 'hand' && !typed)) { toAsk(''); return null; }
   // A creature of the DM's own searches in secret.
+  const hiding = await stealthKept(campaignId);
   const rolled = await rollCheck(io, actor, { tokenId: token.id, skill: 'perception', ...(actor.role === 'GM' && !token.controlledBy && { secret: true }) }, typed);
   if (!rolled.ok) { toAsk(', and the server cannot roll it'); return null; }
   const { total, rollId } = rolled;
   inBackground('what a search found', async () => {
-    const creatures = await soughtBy(campaignId, { tokenId: token.id, characterId: token.characterId ?? null }, total);
+    const creatures = await soughtBy(campaignId, { tokenId: token.id, characterId: token.characterId ?? null }, total, hiding);
     const outcome: CheckOutcome = { kind: 'hidden', found: creatures.some((c) => c.found), creatures };
     const missed = creatures.filter((c) => !c.found);
     const said = [inWords('', total, outcome)?.trim(), creatures.length === 0 ? 'Nobody hides from it here.' : missed.length > 0 ? `Does not find ${listed(missed)}.` : null].filter((t): t is string => !!t).map(sentence);

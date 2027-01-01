@@ -28,7 +28,7 @@
 
 import type { Server } from 'socket.io';
 import type { Prisma } from '@prisma/client';
-import { opposed, type Side } from '../utils/rules/effects/aura';
+import { allied, opposed, type Side } from '../utils/rules/effects/aura';
 import { sidesOf } from './sides';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
@@ -882,15 +882,23 @@ export async function surpriseAmong(campaignId: string, creatures: ReadonlyArray
 /** One that hides, against the total of a check to find it. `light`: how its place is to the searcher, left out in good light; in the dark it is found by hearing alone. */
 export interface HiddenSought { tokenId: string; name: string; stealth: number; found: boolean; light?: Exclude<PlaceSeen, 'clear'> }
 
-/** A check's total against the Stealth kept by who hides from this creature on the map shown, or by the one named: a contest, so a tie finds nothing. For the DM alone. */
-export async function soughtBy(campaignId: string, searcher: { tokenId: string | null; characterId: string | null }, total: number | null, only?: string): Promise<HiddenSought[]> {
+/** The Stealth totals kept now, and their map: what a search asked for now is compared with, whatever changes until it is rolled. */
+export interface StealthKept { mapId: string; totals: ReadonlyMap<string, number> }
+export async function stealthKept(campaignId: string): Promise<StealthKept | null> {
   const map = await shownMap(campaignId);
-  const stands = standing(campaignId, map);
-  const tokens = (map?.tokens ?? []).filter((t) => t.type !== 'object');
+  return map && { mapId: map.mapId, totals: standing(campaignId, map) };
+}
+
+/** A check's total against these totals of who hides and is not of this creature's own side, a neutral creature too, or of the one named: a contest, so a tie finds nothing. For the DM alone. */
+export async function soughtBy(campaignId: string, searcher: { tokenId: string | null; characterId: string | null }, total: number | null, kept: StealthKept | null, only?: string): Promise<HiddenSought[]> {
+  const map = kept && await prisma.map.findFirst({ where: { id: kept.mapId, campaignId }, select: { tokens: true } });
+  if (!kept || !map) return [];
+  const { mapId, totals: stands } = kept;
+  const tokens = readTokens(map.tokens).filter((t) => t.type !== 'object');
   const viewer = tokens.find((t) => t.id === searcher.tokenId) ?? tokens.find((t) => !!searcher.characterId && t.characterId === searcher.characterId);
   const sides = await sidesOf(campaignId, tokens);
-  const hiding = tokens.filter((t) => stands.has(t.id) && t.id !== viewer?.id && (only ? t.id === only : !viewer || opposed(sides.get(viewer.id)!, sides.get(t.id)!)));
-  const lit = map && viewer && hiding.length > 0 ? await litMap(campaignId, map.mapId) : null;
+  const hiding = tokens.filter((t) => stands.has(t.id) && t.id !== viewer?.id && (only ? t.id === only : !viewer || !allied(sides.get(viewer.id), sides.get(t.id))));
+  const lit = viewer && hiding.length > 0 ? await litMap(campaignId, mapId) : null;
   const sees = lit && sightForDm(lit, (await creaturesOf(campaignId, [viewer!], true))[0], new Set(hiding.map((t) => t.id)));
   return hiding.map((t) => {
     const stealth = stands.get(t.id)!;

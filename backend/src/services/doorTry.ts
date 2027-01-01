@@ -15,7 +15,8 @@
  * Where the DM set no DC, they are told and decide.
  *
  * Real dice: `ask` answers what would be rolled and spends nothing, `typed` is the total thrown. A creature without a 5E sheet is
- * taken with one too, as its player alone knows its bonus; without one its stat block's Strength forces a door.
+ * taken with one too, as its player alone knows its bonus; without one its stat block's Strength forces a door. It picks a lock only
+ * where no token of that player's at the door has a 5E sheet.
  */
 
 import type { Server } from 'socket.io';
@@ -76,19 +77,22 @@ export function reachOfDoor(token: Token, door: WallSegment, frame: GridFrame, w
   return sightLineBlocked(centre, short, between) ? null : gap;
 }
 
-interface Candidate { token: Token; check: BestCheck; more: RollModeReason[] }
+interface Candidate { token: Token; check: BestCheck; more: RollModeReason[]; /** No 5E sheet says that it can. */ unknown?: true }
+/** Why a creature cannot, and whether its 5E sheet says so. */
+interface Unable { refused: string; bySheet?: boolean }
 
 /** What this creature rolls at the door, or why it cannot. `typed`: the total is thrown already, so a creature without a 5E sheet needs no bonus; what its sheet says it lacks still counts. */
-async function checkFor(campaignId: string, token: Token, how: DoorTry['how'], typed: boolean): Promise<Candidate | { refused: string }> {
+async function checkFor(campaignId: string, token: Token, how: DoorTry['how'], typed: boolean): Promise<Candidate | Unable> {
   const stored = await tokenSheet(campaignId, token);
   // A creature in a form has none of its gear or tools in hand.
   const sheet = stored && !formOf(stored) ? stored : null;
-  const thrown = (ability: 'str' | 'dex'): Candidate => ({ token, check: { check: { ability }, bonus: 0, terms: [] }, more: [] });
-  if (how === 'pick' && typed && !stored) return thrown('dex');
+  const thrown = (ability: 'str' | 'dex'): Candidate => ({ token, check: { check: { ability }, bonus: 0, terms: [] }, more: [], unknown: true });
+  // Nothing says whether a creature without a 5E sheet can pick a lock: only its player does, with the total.
+  if (how === 'pick' && !stored) return typed ? thrown('dex') : { refused: CANNOT_ROLL };
   if (how === 'pick') {
     const skill = sheet ? toolSkill(sheet, THIEVES_TOOLS, 'dexterity') : null;
-    if (!skill) return { refused: NOT_PROFICIENT };
-    if (!carries(sheet, "thieves' tools")) return { refused: NO_TOOLS };
+    if (!skill) return { refused: NOT_PROFICIENT, bySheet: true };
+    if (!carries(sheet, "thieves' tools")) return { refused: NO_TOOLS, bySheet: true };
     const worked: Breakdown = fifthEditionCustomSkillBreakdown(sheet, skill);
     return { token, check: { check: { ability: 'dex' }, bonus: worked.total, terms: worked.terms }, more: [] };
   }
@@ -143,9 +147,11 @@ async function tryDoorNow(io: Server, actor: EconomyActor, data: DoorTry, contex
   if (data.how === 'pick' && door.stuck) return refuse(NOT_THIS_WAY);
 
   const checked = await Promise.all(near.map((token) => checkFor(campaignId, token, data.how, !!data.typed)));
-  const able = checked.filter((c): c is Candidate => !('refused' in c)).sort((a, b) => b.check.bonus - a.check.bonus);
+  // A player whose own sheet cannot pick the lock does not do it through a creature nothing is known of.
+  const barred = checked.find((c): c is Unable => 'refused' in c && !!c.bySheet);
+  const able = checked.filter((c): c is Candidate => !('refused' in c) && !(barred && c.unknown)).sort((a, b) => b.check.bonus - a.check.bonus);
   const chosen = able[0];
-  if (!chosen) return refuse((checked[0] as { refused: string }).refused);
+  if (!chosen) return refuse((barred ?? checked[0] as Unable).refused);
   const { token } = chosen;
 
   const { automation, rules } = await campaignSettings(campaignId);

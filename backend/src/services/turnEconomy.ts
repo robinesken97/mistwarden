@@ -387,7 +387,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
 }
 
 /** How long Help with a task waits for its check outside a fight, where no turn ends it: a minute, counted as the table lets time pass or a fight begins. A value of ours. */
-const HELP_WAITS_ROUNDS = 10;
+export const HELP_WAITS_ROUNDS = 10;
 
 /** Help with a task where nobody has a turn to spend (SRD 5.1, Working Together): "Helped" on the ally until its next ability check. */
 async function helpOutsideFight(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ helped: string; warning?: string }>> {

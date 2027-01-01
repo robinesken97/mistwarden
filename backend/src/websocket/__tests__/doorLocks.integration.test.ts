@@ -518,6 +518,21 @@ describe('door.try: a player forces or picks a locked door', () => {
     expect(await attempt('force')).toMatchObject({ ok: true, opened: true });
   });
 
+  it('says of a creature without a 5E sheet that it cannot roll its picking, and lets none open what its player\'s own sheet cannot', async () => {
+    await setDoor({ lockDc: 12 });
+    const familiar = tok('familiar', 4, 6, { type: 'npc', controlledBy: rogueUserId });
+    const put = (list: object[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(list) } });
+    const CANNOT = { ok: false, error: 'The server cannot roll this one: type the total, or ask the DM' };
+    await put([familiar]);
+    expect(await call(rogue, 'door.try', { doorId: DOOR, how: 'pick', ask: true })).toEqual(CANNOT);
+    expect(await attempt('pick')).toEqual(CANNOT);
+    await put([familiar, tok(rogueToken, 4, 5, { controlledBy: rogueUserId, characterId: picker })]);
+    expect(await call(rogue, 'door.try', { doorId: DOOR, how: 'pick', typed: { total: 30 } })).toEqual({ ok: false, error: "You need thieves' tools to pick a lock" });
+    expect((await storedDoor()).type).toBe('door-locked');
+    await put([familiar]);
+    expect(await call(rogue, 'door.try', { doorId: DOOR, how: 'pick', typed: { total: 30 } })).toMatchObject({ ok: true, opened: true });
+  });
+
   it('asks the DM where the door has no DC, once a minute for a token and door', async () => {
     await setDoor({});
     const told: unknown[] = [];

@@ -61,7 +61,7 @@ export type CheckOutcome =
   | { kind: 'hidden'; found: boolean; creatures: HiddenSought[] }
   | { kind: 'contest'; result: 'won' | 'lost' | 'tie'; against: { creatureId: string; name: string; total: number | null } }
   /** Not `applied`: `disarm` is the body `trap.disarm` takes, for the DM to send. */
-  | { kind: 'disarm'; success: boolean; applied: boolean; areaId: string; setOff?: boolean; disarm?: { areaId: string; tokenId: string; total: number; how: 'tools' | 'arcana' | 'dispel'; setsOff: boolean }; problem?: string };
+  | { kind: 'disarm'; success: boolean; applied: boolean; areaId: string; setOff?: boolean; disarm?: { areaId: string; tokenId: string; total: number; how: 'tools' | 'arcana' | 'dispel'; setsOff: boolean; /** Sent as it is: two presses are one disarm. */ requestId: string }; problem?: string };
 
 /** `check.state`: a whole request, to the DMs. */
 export interface CheckState {

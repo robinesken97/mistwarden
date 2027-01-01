@@ -119,23 +119,25 @@ export type Verdict = 'success' | 'failure';
 export const groupVerdict = (asked: number, successes: number): Verdict => (successes * 2 >= asked ? 'success' : 'failure');
 
 const requests = new Map<string, HeldRequest>();
+/** Rolled out, with a disarm that waits for a DM to send it: kept for their pages to have again, until it is sent, put away or past REQUEST_TTL_MS. */
+const waitingDisarms = new Map<string, HeldRequest>();
 /** The creatures a roll is being made for now, so that two answers at once are one roll. */
 const rolling = new WeakSet<AskedCreature>();
 
-/** The open requests of a campaign; those past REQUEST_TTL_MS are dropped here. */
-function campaignRequests(campaignId: string): HeldRequest[] {
+/** The open requests of a campaign, or its `waitingDisarms`; those past REQUEST_TTL_MS are dropped here. */
+function campaignRequests(campaignId: string, kept = requests): HeldRequest[] {
   const now = Date.now();
-  return [...requests.values()].filter((r) => {
+  return [...kept.values()].filter((r) => {
     if (r.campaignId !== campaignId) return false;
     if (now - r.startedAt <= REQUEST_TTL_MS) return true;
-    requests.delete(r.id);
+    kept.delete(r.id);
     return false;
   });
 }
 
 /** Forget a campaign's open requests (it is deleted), or every campaign's (a restore replaces them all). */
 export function clearRollRequests(campaignId?: string): void {
-  for (const r of requests.values()) if (campaignId === undefined || r.campaignId === campaignId) requests.delete(r.id);
+  for (const kept of [requests, waitingDisarms]) for (const r of kept.values()) if (campaignId === undefined || r.campaignId === campaignId) kept.delete(r.id);
 }
 
 /** What the roll is called: "Strength (Intimidation) Check", "Wisdom Check", "Dexterity Save". */
@@ -415,6 +417,7 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
   if (held.purpose) {
     held.settling = held.settling.then(async () => {
       const outcomes = await settleOutcomes(io, actor, held, creature);
+      if (outcomes.some((c) => c.outcome?.kind === 'disarm' && c.outcome.disarm)) waitingDisarms.set(held.id, held);
       await send(io, held, done ? 'done' : 'open', () => ({}), 'GM');
       for (const c of outcomes) await tellOutcome(held.campaignId, held.label, c, c.result!.total, c.outcome!);
     });
@@ -428,7 +431,7 @@ async function settleOutcomes(io: Server, actor: EconomyActor, held: HeldRequest
   if (!held.purpose) return [];
   if (held.purpose.asked.kind !== 'contest') {
     // The roll stands whatever comes of this.
-    await bestEffort('check.outcome', async () => { creature.outcome = await outcomeFor(io, actor, held.purpose!, creature, creature.result!); });
+    await bestEffort('check.outcome', async () => { creature.outcome = await outcomeFor(io, actor, held.purpose!, creature, held.id, creature.result!); });
     return creature.outcome ? [creature] : [];
   }
   const other = held.creatures.find((c) => c.against);
@@ -560,6 +563,12 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
 export async function closeCheck(io: Server, actor: EconomyActor, data: CheckClose): Promise<Outcome<{ request: CheckState }>> {
   if (actor.role !== 'GM') return refuse('Only the DM can close a request');
   const held = campaignRequests(actor.campaignId).find((r) => r.id === data.requestId);
+  // Rolled out already, its disarm put away: nobody is told, as nothing changes.
+  const waits = held ? undefined : campaignRequests(actor.campaignId, waitingDisarms).find((r) => r.id === data.requestId);
+  if (waits) {
+    waitingDisarms.delete(waits.id);
+    return { ok: true, request: stateOf(waits, 'done') };
+  }
   if (!held) return refuse('That request is over');
   requests.delete(held.id);
   const status = data.withdraw ? 'withdrawn' : 'closed';
@@ -573,9 +582,18 @@ export async function closeCheck(io: Server, actor: EconomyActor, data: CheckClo
   return { ok: true, request: stateOf(held, status) };
 }
 
+/** A DM sent the disarm an asked check came to (`trap.disarm` with its `requestId`): the DMs' cards say what it did, and it waits no longer. */
+export async function disarmSent(io: Server, campaignId: string, requestId: string | undefined, { disabled, setOff }: { disabled: boolean; setOff: boolean }): Promise<void> {
+  const held = requestId ? campaignRequests(campaignId, waitingDisarms).find((r) => r.id === requestId) : undefined;
+  if (!held) return;
+  waitingDisarms.delete(held.id);
+  for (const c of held.creatures) if (c.outcome?.kind === 'disarm') c.outcome = { kind: 'disarm', success: disabled, applied: true, areaId: c.outcome.areaId, setOff };
+  await send(io, held, 'done', () => ({}), 'GM');
+}
+
 /** What is open for a member after a reconnect: every request for the GM, the prompts still to answer for a player. */
 export async function openRollRequests(campaignId: string, role: string | undefined, userId: string | undefined): Promise<{ states: CheckState[]; prompts: CheckPrompt[] }> {
-  if (role === 'GM') return { states: campaignRequests(campaignId).map((r) => stateOf(r, 'open')), prompts: [] };
+  if (role === 'GM') return { states: [...campaignRequests(campaignId, waitingDisarms).map((r) => stateOf(r, 'done')), ...campaignRequests(campaignId).map((r) => stateOf(r, 'open'))], prompts: [] };
   if (role !== 'PLAYER' || !userId) return { states: [], prompts: [] };
   const mine = await Promise.all(campaignRequests(campaignId).map(async (r) => ({ r, players: await playersOf(campaignId, r.creatures), d20: await rulingsOf(r) })));
   // Read after the wait: what was answered or closed meanwhile asks nothing any more.
