@@ -265,6 +265,24 @@ describe('a creature near dies', () => {
     expect([await hp(), await tokenHp('far'), await tokenHp('pal')]).toEqual([20, 0, 0]);
   });
 
+  it('a character with two tokens near it counts once, in a fight once a turn whichever token stands nearer', async () => {
+    const twin = (x: number) => tok('hero-two', x, { characterId: heroId, controlledBy: playerId, type: 'player' });
+    await place(twin(3), foe('orc', 2), foe('ogre', 4));
+    await store([reap()]);
+    await struck('orc');
+    await eventually(hp, (n) => n >= 23);
+    await settled();
+    expect(await hp()).toBe(23);
+    await place(twin(6), foe('orc', 2), foe('ogre', 7));
+    await store([reap({ oncePerTurn: true, feet: 5 })]);
+    fight('hero', 'orc', 'ogre');
+    await struck('orc');
+    await eventually(hp, (n) => n === 23);
+    await struck('ogre');
+    await settled();
+    expect(await hp()).toBe(23);
+  });
+
   it('a holder that falls in the same blow gets nothing, whichever of the two is struck first', async () => {
     for (const order of [['hero', 'orc'], ['orc', 'hero']]) {
       await place(foe('orc', 2));
@@ -323,6 +341,25 @@ describe('a hit that reaches a second creature', () => {
     await strike();
     await eventually(rows, (r) => r.length === 1);
     await settled();
+    expect((await rows()).map((r) => r.targetTokenId)).toEqual(['ogre']);
+  });
+
+  it('a hit that kills reaches the second creature too, with what a save is for as with plain damage', async () => {
+    const weak = { hp: { current: 1, max: 30, temp: 0 } };
+    await store([arc()]);
+    await place(foe('orc', 2, weak), foe('ogre', 3, full), foe('far', 4, full));
+    fight('hero', 'orc');
+    await strike();
+    await eventually(() => hps('orc', 'ogre'), (n) => n.join() === '0,26');
+    await settled();
+    expect(await hps('ogre', 'far')).toEqual([26, 30]);
+    await store([arc({ save: { ability: 'con', dc: 15 }, action: { modifiers: [{ kind: 'condition', condition: 'poisoned' }] }, duration: { rounds: 2 } })]);
+    const con = { statBlock: { ac: 1, creatureType: 'Medium humanoid', savingThrows: { con: -50 } } };
+    await place(foe('orc', 2, { ...weak, ...con }), foe('ogre', 3, { ...full, ...con }));
+    await strike();
+    await eventually(rows, (r) => r.length === 1);
+    await settled();
+    // Nothing goes on the one that fell.
     expect((await rows()).map((r) => r.targetTokenId)).toEqual(['ogre']);
   });
 
@@ -414,6 +451,44 @@ describe('moving', () => {
     await eventually(() => said.gm, (s) => s.some((t) => t.startsWith('Test Wake')));
     await settled();
     expect([await tokenHp('orc'), said.player]).toEqual([5, []]);
+  });
+});
+
+describe('moving among many', () => {
+  const at = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'hero')!.position;
+  const walk = async (x: number) => {
+    player.emit('token.move.start', { tokenId: 'hero', mapId });
+    player.emit('token.move.end', { tokenId: 'hero', mapId, x, y: 1 });
+    await eventually(at, (p) => p.x === x);
+    await settled();
+  };
+  const full = { hp: { current: 30, max: 30, temp: 0 } };
+  const wake = (more: Partial<Trigger> = {}) => onMoment('Test Wake', { on: 'passes', action: { damage: 2, type: 'slashing' }, ...more });
+  const beside = (id: string, x: number, y: number, more: Extra = {}) => ({ ...foe(id, x, { ...full, ...more }), position: { x, y } });
+  beforeEach(() => automation({ movement: 'manual' }));
+
+  it('one its player is not shown does not take the turn\'s use from one they see', async () => {
+    await store([wake({ oncePerTurn: true })]);
+    await place(beside('lurker', 3, 2, { visible: false }), beside('ogre', 5, 2));
+    fight('hero', 'lurker', 'ogre');
+    await walk(8);
+    await eventually(() => said.gm, (s) => s.some((t) => t.includes('Test Wake')));
+    await settled();
+    expect([await tokenHp('lurker'), await tokenHp('ogre')]).toEqual([30, 28]);
+  });
+
+  it('reads its features once for a move, however many stand near', async () => {
+    const readsOf = async (features: unknown[], foes: number) => {
+      await store(features);
+      await place(...Array.from({ length: foes }, (_, i) => beside(`orc-${i}`, 3 + i, 6)));
+      fight('hero', 'orc-0');
+      const spies = [jest.spyOn(prisma.character, 'findFirst'), jest.spyOn(prisma.activeEffect, 'findMany')];
+      try {
+        await walk(4);
+        return spies.reduce((n, s) => n + s.mock.calls.length, 0);
+      } finally { spies.forEach((s) => s.mockRestore()); }
+    };
+    for (const features of [[], [wake()]]) expect(await readsOf(features, 12)).toBe(await readsOf(features, 1));
   });
 });
 

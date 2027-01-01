@@ -66,13 +66,14 @@ import {
   type Formula,
   type Modifier,
   type StatTarget,
+  type Trigger,
 } from '../utils/rules/effects/model';
 import { LASTING_DICE, LASTING_ENDS, LASTING_SPELLS } from '../utils/rules/effects/lasting';
 import { BONUS_ACTION_MOVES, BONUS_ATTACKS, BONUS_EVENTS, WEAPON_PROPERTIES } from '../utils/rules/effects/bonusAttacks';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { CREATURE_TYPES, PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { LIST_SPELLS_MAX } from '../utils/featureEntries';
-import { MOMENT_FEET_MAX } from '../utils/rules/effects/moments';
+import { MOMENT_FEET_MAX, poisonClash } from '../utils/rules/effects/moments';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 import { byHandFields } from './typedRoll';
 
@@ -572,7 +573,7 @@ export const EFFECT_ROUNDS_MAX = 30 * 14400;
 const duration = z.union([z.object({ rounds: whole(1, EFFECT_ROUNDS_MAX) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]);
 const isMoment = (on: string): boolean => (MOMENTS as readonly string[]).includes(on);
 /** What asks something of an attack, which a moment has none of. */
-const HIT_ONLY = ['critical', 'dealing', 'firstRound', 'melee', 'weapon', 'weaponAttack', 'opportunity', 'bonus', 'option', 'mark', 'maxSize', 'needsForm', 'reaction', 'also', 'failedBy5', 'coats', 'uses'] as const;
+const HIT_ONLY = ['critical', 'dealing', 'firstRound', 'melee', 'weapon', 'weaponAttack', 'opportunity', 'bonus', 'option', 'mark', 'maxSize', 'needsForm', 'reaction', 'also'] as const;
 const trigger = z.object({
   on: z.enum(['hit', 'natural1', 'damaged', 'enterArea', 'startTurnInArea', ...MOMENTS]),
   reaction: z.boolean().optional(),
@@ -619,7 +620,8 @@ const trigger = z.object({
   .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' })
   .refine((t) => !t.spell || t.on === 'castSpell' || t.on === 'zeroHp', { path: ['spell'], error: 'Only a cast or a creature brought to 0 hit points asks for a spell' })
   .refine((t) => t.on === 'diesNear' || (!t.foe && (t.feet === undefined || t.on === 'passes')), { path: ['feet'], error: 'Only a creature that dies near or is passed is so far off' })
-  .refine((t) => !t.second || (t.on === 'hit' && ('damage' in t.action || 'modifiers' in t.action) && !t.mark && !t.maxSize && !t.needsForm && !t.escape && !t.also && !t.failedBy5 && !t.coats && !t.uses), { path: ['second'], error: 'Only damage or an effect of a hit reaches a second creature' })
+  .refine((t) => !t.second || (t.on === 'hit' && ('damage' in t.action || 'modifiers' in t.action) && !t.mark && !t.maxSize && !t.needsForm && !t.escape), { path: ['second'], error: 'Only damage or an effect of a hit reaches a second creature' })
+  .superRefine((t, ctx) => { const message = poisonClash(t as Trigger); if (message) ctx.addIssue({ code: 'custom', path: [t.second ? 'second' : 'on'], message }); })
   .refine((t) => !t.runUp || t.on === 'hit', { path: ['runUp'], error: 'A run-up comes before a hit' })
   .refine((t) => t.on !== 'passes' || !t.foesWithin, { path: ['foesWithin'], error: 'It falls on the foe passed' })
   .refine((t) => !isMoment(t.on) || HIT_ONLY.every((key) => t[key] === undefined), { path: ['on'], error: `At a moment there is no hit: ${HIT_ONLY.join(', ')} go with one` })

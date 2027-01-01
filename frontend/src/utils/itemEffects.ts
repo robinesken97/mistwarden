@@ -8,6 +8,7 @@
 
 import type { DiceGroup } from '@/components/ui/DiceTerm';
 import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, MOMENTS, USED_ACTIONS, type DiceFormula, type Effect, type EffectCondition, type Formula, type Knack, type Modifier, type RollSelector, type SENSES, type SpellMatch, type StatTarget, type Trigger, type When } from './rules/effects/model';
+import { poisonClash } from './rules/effects/moments';
 import { poisonEffect } from './rules/effects/poisons';
 import type { BonusActionMove } from './rules/effects/bonusAttacks';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
@@ -294,7 +295,7 @@ function poisonWords({ trigger }: Effect): { title: string; line: string } {
   const conditions = ('modifiers' in action ? action.modifiers : also ?? []).flatMap((m) => (m.kind === 'condition' ? [m.condition] : []));
   const dice = 'damage' in action && typeof action.damage === 'object' && 'sides' in action.damage ? `${String(action.damage.count)}d${action.damage.sides} poison damage` : '';
   const stays = coats!.minutes === undefined ? 'On a weapon until it hits' : `On a weapon for ${coats!.minutes} minute${coats!.minutes === 1 ? '' : 's'}`;
-  return { title: capital([dice, conditions.join(', ')].filter(Boolean).join(', ') || 'Poison'), line: `${stays}, DC ${String(save?.dc)} Constitution save` };
+  return { title: capital([dice, conditions.join(', ')].filter(Boolean).join(', ') || 'Poison'), line: poisonClash(trigger!) ?? `${stays}, DC ${String(save?.dc)} Constitution save` };
 }
 
 /** The fields a stored healing by the damage dealt fills, or null for another effect or one with more to it. */
@@ -523,6 +524,8 @@ export function triggerLine(t: Trigger): string {
     zeroHp: `When you bring a creature to 0 hit points${t.spell ? ` with ${spellWords(t.spell)}` : ''}`,
   };
   if (!when[t.on]) return '';
+  const clash = poisonClash(t);
+  if (clash) return clash;
   return [when[t.on], t.second && `also on another foe within ${t.second} ft of it`, t.foesWithin && `for each foe within ${t.foesWithin} ft`, t.save?.half && 'half on a success', t.cost && `for ${[t.cost.from].flat()[0]}`, t.oncePerTurn && 'once per turn', ...(t.when ?? []).map((tag) => low(tagWords(tag)))].filter(Boolean).join(', ');
 }
 

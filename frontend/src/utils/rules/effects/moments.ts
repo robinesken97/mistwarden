@@ -7,7 +7,7 @@
 
 import type { SourcedTrigger } from './evaluate';
 import { baseFeatureName } from './srdFeatures';
-import type { SpellMatch, TriggerMoment } from './model';
+import { MOMENTS, type SpellMatch, type Trigger, type TriggerMoment } from './model';
 
 /** A spell as a trigger asks for it: the level it was cast at, its school, and the classes whose list it is on. */
 export interface SpellFacts { level: number; school: string | null; lists: readonly string[] }
@@ -32,3 +32,11 @@ export const momentTriggers = (triggers: readonly SourcedTrigger[], facts: Momen
     && (t.on !== 'used' || (!!t.used && !!facts.used?.some((name) => baseFeatureName(name) === baseFeatureName(t.used!))))
     && (t.on !== 'diesNear' || ((facts.away ?? Infinity) <= (t.feet ?? 5) && (!t.foe || facts.foe === true)))
     && (t.on !== 'passes' || (facts.away ?? Infinity) <= (t.feet ?? 5)));
+
+/** Why a trigger cannot hold a poison, or what a save failed by 5 adds, beside what else it asks for (model.ts `coats`, `uses`, `failedBy5`); null where it can. */
+export function poisonClash({ on, second, coats, uses, failedBy5 }: Trigger): string | null {
+  if (!coats && !uses && !failedBy5) return null;
+  if ((MOMENTS as readonly string[]).includes(on)) return 'A poison, and what a save failed by 5 adds, follow a hit and no other moment';
+  if (!second) return null;
+  return coats || uses ? 'A poison is gone from the weapon with the hit that delivers it, so it reaches no second creature' : 'What a save failed by 5 adds is for the creature hit alone, so it does not go with a second one';
+}

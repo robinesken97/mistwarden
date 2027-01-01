@@ -293,6 +293,11 @@ async function lastingFor(io: Server, campaignId: string, event: CombatEvent, ac
   return rolled ? { ...change, reduceBy: rolled.parts.reduce((sum, p) => sum + p.amount, 0) } : { byHand: `Roll the ${ABILITY_LABELS[planned.ability]} it loses by hand.` };
 }
 
+/** What reaches a second creature, of a hit that killed the first: no save and no effect for that one, the other still has its own (reachSeconds). */
+const fellTo = (plan: PlannedFollowUp): CombatFollowUp => ({
+  name: plan.name, from: plan.from, result: 'takes', does: plan.does, notes: ['The hit killed the first: it goes on to the second alone', ...plan.notes].slice(0, 12), ...(plan.hidden && { hidden: true }), second: plan.second,
+});
+
 /** One follow-up on one target: what came of it, what it proposes and the damage it adds. */
 async function run(io: Server, campaignId: string, event: CombatEvent, actor: Token, token: Token, plan: PlannedFollowUp, mode: Mode, rollsDamage: boolean, critical: boolean): Promise<{ said: CombatFollowUp; proposed: CombatConsequence[]; dealt: HitPart[] }> {
   const said: CombatFollowUp = {
@@ -458,9 +463,9 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
   if (!event.actor || !event.against) return;
   const hit = event.against.kind === 'ac';
   const caught = event.targets.filter((t) => t.outcome === (hit ? 'hit' : 'fail'));
-  // Of a target the hit killed, only what the attacker gets goes on.
+  // Of a target the hit killed, only what the attacker gets and what reaches a second creature goes on.
   const alive = (t: CombatTarget) => !t.consequences?.some(killed);
-  const stays = (p: PlannedFollowUp) => !!p.gains && !p.save;
+  const stays = (p: PlannedFollowUp) => (!!p.gains && !p.save) || !!p.second;
   noteHit(campaignId, event);
   // A coated piece of ammunition that missed is shot all the same. A secret attack's coat stands: its end would show the table one was made.
   if (hit && caught.length === 0 && mode !== 'manual' && !event.secret && !event.spell) await takeCoats(io, campaignId, { id: event.actor.tokenId, characterId: event.actor.characterId }, event.weapon?.name, false);
@@ -497,7 +502,7 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
     const ours = [...next, ...(alive(target) ? plans : plans.filter(stays))].slice(0, FOLLOW_UPS_MAX);
     if (ours.length === 0) continue;
     const done = [];
-    for (const plan of ours) done.push(await run(io, campaignId, event, actor, token, plan, plan.name === unasked?.name ? 'manual' : mode, rollsDamage, target.critical === true));
+    for (const plan of ours) done.push(plan.second && !alive(target) && mode !== 'manual' ? { said: fellTo(plan), proposed: [], dealt: [] } : await run(io, campaignId, event, actor, token, plan, plan.name === unasked?.name ? 'manual' : mode, rollsDamage, target.critical === true));
     target.followUps = done.map((d) => d.said);
     // One that was not for this creature (its size, its type) has not been used this turn.
     if (caught.length === 1) done.forEach((d, i) => { if ((ours[i].oncePerTurn || ours[i].firstRound) && d.said.result === 'notFor') usedInTurn.delete(turnKey(campaignId, actor, ours[i])); });

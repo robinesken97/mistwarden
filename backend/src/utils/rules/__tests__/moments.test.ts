@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
 /** Which triggers a moment sets off (effects/moments.ts), and what a sheet may store of them (validators/effects.ts). */
-import { momentTriggers, type MomentFacts, type SpellFacts } from '../effects/moments';
+import { momentTriggers, poisonClash, type MomentFacts, type SpellFacts } from '../effects/moments';
 import type { Effect, Trigger } from '../effects/model';
 import { effectSchema } from '../../../validators/effects';
 
@@ -34,6 +34,20 @@ it('a death counts within its feet, 5 where none are named, and a foe\'s alone w
   const on = (trigger: Partial<Trigger>, away: number, foe = true) => sets({ on: 'diesNear', action: { heal: 1 }, ...trigger }, { on: 'diesNear', away, foe });
   expect([on({}, 5), on({ feet: 30 }, 30), on({ feet: 30, foe: true }, 10), on({ feet: 30 }, 10, false)]).toEqual([true, true, true, true]);
   expect([on({}, 10), on({ feet: 30 }, 35), on({ feet: 30, foe: true }, 10, false)]).toEqual([false, false, false]);
+});
+
+it('a poison goes with the one creature a hit delivers it to, and says so where it is asked for another', () => {
+  const save = { ability: 'con' as const, dc: 11 };
+  const poisoned: Trigger['action'] = { modifiers: [{ kind: 'condition', condition: 'poisoned' }] };
+  const said = (trigger: Trigger) => {
+    const { error } = effectSchema.safeParse({ name: 'Test Feature', source, modifiers: [], trigger });
+    expect(error?.issues.map((i) => i.message) ?? []).toEqual(poisonClash(trigger) ? expect.arrayContaining([poisonClash(trigger)]) : []);
+    return poisonClash(trigger);
+  };
+  for (const more of [{ coats: { pieces: 1 } }, { uses: 1 }]) expect(said({ on: 'hit', save, second: 5, action: poisoned, ...more })).toBe('A poison is gone from the weapon with the hit that delivers it, so it reaches no second creature');
+  expect(said({ on: 'hit', save, second: 5, failedBy5: 'unconscious', action: poisoned })).toBe('What a save failed by 5 adds is for the creature hit alone, so it does not go with a second one');
+  expect(said({ on: 'castSpell', save, foesWithin: 10, failedBy5: 'unconscious', action: poisoned })).toBe('A poison, and what a save failed by 5 adds, follow a hit and no other moment');
+  expect([said({ on: 'hit', save, failedBy5: 'unconscious', coats: { pieces: 1 }, action: poisoned }), said({ on: 'hit', save, second: 5, action: poisoned })]).toEqual([null, null]);
 });
 
 describe('what may be stored', () => {

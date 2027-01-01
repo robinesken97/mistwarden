@@ -143,6 +143,16 @@ export function afterUse(io: Server, campaignId: string, who: MomentHolder | { c
   }));
 }
 
+/** A character with several tokens on the map is one creature: the nearest of them stands for it. */
+function onePerCreature<T extends { token: Token; away: number }>(near: readonly T[]): T[] {
+  const kept = new Map<string, T>();
+  for (const n of near) {
+    const key = n.token.characterId ?? n.token.id;
+    if (n.away < (kept.get(key)?.away ?? Infinity)) kept.set(key, n);
+  }
+  return [...kept.values()];
+}
+
 /** A creature of this map has died (not fallen unconscious): what that does for each creature near it. */
 export async function afterDeath(io: Server, campaignId: string, { token: fallen, mapId }: { token: Token; mapId: string }): Promise<void> {
   await bestEffort('moments.diesNear', async () => {
@@ -150,8 +160,8 @@ export async function afterDeath(io: Server, campaignId: string, { token: fallen
     if (!map) return;
     // A creature without a sheet has a trigger by an effect on it alone.
     const affected = new Set((await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: { not: null } }, select: { targetTokenId: true } })).map((r) => r.targetTokenId));
-    const near = map.tokens.filter((t) => t.id !== fallen.id && (!t.characterId || t.characterId !== fallen.characterId) && t.type !== 'object' && (t.characterId || affected.has(t.id)))
-      .map((token) => ({ token, away: tokenDistanceFt(fallen, token, map) })).filter(({ away }) => away <= MOMENT_FEET_MAX);
+    const near = onePerCreature(map.tokens.filter((t) => t.id !== fallen.id && (!t.characterId || t.characterId !== fallen.characterId) && t.type !== 'object' && (t.characterId || affected.has(t.id)))
+      .map((token) => ({ token, away: tokenDistanceFt(fallen, token, map) })).filter(({ away }) => away <= MOMENT_FEET_MAX));
     if (near.length === 0) return;
     const sides = await sidesOf(campaignId, [fallen, ...near.map((n) => n.token)]);
     for (const { token, away } of near) {
@@ -210,9 +220,12 @@ export async function afterWalk(io: Server, { campaignId, mapId, tokenId, from, 
     const others = map.tokens.filter((t) => t.id !== tokenId && t.type !== 'object' && !walk.passed.has(t.id))
       .map((t) => ({ t, away: Math.min(Infinity, ...left.map((cell) => tokenDistanceFt({ ...token, position: cell }, t, map))) })).filter(({ away }) => away <= MOMENT_FEET_MAX);
     if (others.length === 0) return;
+    // Read once for the move: most creatures have nothing of the kind, and then nobody near is looked at.
+    const triggers = (await triggersOf(campaignId, token, 'passes')).all;
+    if (triggers.length === 0) return;
     const sides = await sidesOf(campaignId, [token, ...others.map((o) => o.t)]);
     for (const { t, away } of others) {
-      if (!opposed(sides.get(tokenId), sides.get(t.id)) || (await readyAt(campaignId, { token, mapId }, { on: 'passes', away }, {})).length === 0 || (await isDown(campaignId, t))) continue;
+      if (!opposed(sides.get(tokenId), sides.get(t.id)) || momentTriggers(triggers, { on: 'passes', away }).length === 0 || (await isDown(campaignId, t))) continue;
       walk.passed.add(t.id);
       await atMoment(io, campaignId, { token, mapId }, { on: 'passes', away }, { creature: { tokenId: t.id } });
     }
@@ -242,13 +255,19 @@ export function afterGrant(io: Server, campaignId: string, giverId: string, reci
 /** What an effect that came with the row `id` carries as its source's id. */
 export const cameWith = (id: string): string => `with:${id}`;
 
+/** What a creature has for this kind of moment: `all` of it, and what is `open`, not of an effect hidden from the players. */
+async function triggersOf(campaignId: string, token: Token, on: MomentFacts['on']): Promise<{ sheet: unknown; all: SourcedTrigger[]; open: () => SourcedTrigger[] }> {
+  const [character, held] = await Promise.all([sheetOf(campaignId, token), heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id })]);
+  const sheet = character?.data;
+  const of = (effects: typeof held) => collectTriggers({ sheet, applied: effects.map((h) => h.effect), mind: formOf(sheet)?.mind }, on);
+  return { sheet, all: of(held), open: () => of(held.filter((h) => !h.hidden)) };
+}
+
 async function readyAt(campaignId: string, { token }: MomentHolder, facts: MomentFacts, about: MomentAbout): Promise<Ready[]> {
-  const sheet = (await sheetOf(campaignId, token))?.data;
-  const held = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
-  const of = (effects: typeof held) => momentTriggers(collectTriggers({ sheet, applied: effects.map((h) => h.effect), mind: formOf(sheet)?.mind }, facts.on), facts);
-  const all = of(held);
+  const { sheet, all: has, open: shown } = await triggersOf(campaignId, token, facts.on);
+  const all = momentTriggers(has, facts);
   if (all.length === 0) return [];
-  const open = of(held.filter((h) => !h.hidden)).map((t) => JSON.stringify(t));
+  const open = momentTriggers(shown(), facts).map((t) => JSON.stringify(t));
   const fight = getState(campaignId);
   return all.flatMap((sourced) => {
     const plan = planOf(sourced, sheet, !fight.active || fight.currentTokenId === token.id);
@@ -270,15 +289,16 @@ async function moment(io: Server, campaignId: string, holder: MomentHolder, fact
     const plan = about.with && planned.effect ? { ...planned, effect: { ...planned.effect, source: { ...planned.effect.source, id: cameWith(about.with) } } } : planned;
     // One asked about has had its turn too, whatever the answer: as a hit's is.
     const { active, turnId } = getState(campaignId);
-    const key = JSON.stringify([campaignId, holder.token.id, holder.token.characterId ?? null, plan.name]);
-    if (plan.oncePerTurn && active && turnId) {
-      if (usedInTurn.get(key) === turnId) continue;
-      usedInTurn.set(key, turnId);
-    }
+    // A character's whichever of its tokens stands near.
+    const key = JSON.stringify([campaignId, holder.token.characterId ?? holder.token.id, plan.name]);
+    const once = plan.oncePerTurn && active && turnId;
+    if (once && usedInTurn.get(key) === turnId) continue;
     if (unseen || hidden) {
       await tellGms(campaignId, plan.name, `${plan.name}: ${tokenDisplayName(holder.token)}: ${plan.does}. ${hidden ? 'The effect' : 'What set it off'} is hidden from the players, so nothing was done: apply it by hand.`, holder.token.id || undefined);
       continue;
     }
+    // Only now: a turn used up by what its player is not shown would tell of it, as the next one in sight would set off nothing.
+    if (once) usedInTurn.set(key, turnId);
     const asks = mode !== 'manual' && (mode === 'suggest' || !!plan.cost);
     if (asks && getState(campaignId).active && holder.mapId) await ask(io, campaignId, holder, plan, onto, about);
     // By hand nothing happens by itself, and outside a fight nobody is asked; a line to read out is said in every mode.
