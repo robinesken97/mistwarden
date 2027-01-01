@@ -573,7 +573,9 @@ school, own? }`, `{ kind: "magicItem", name, costCp, daysNeeded }` or `{ kind:
 "levelTraining", costCp, daysNeeded }`. Finished level training is kept as the
 character's `trainedForLevel`; with the table rule `levelUpTraining` a player's
 `PUT /api/characters/:id` that levels above it is `403`
-`LEVEL_UP_TRAINING_REQUIRED`. Optional are `hirelings`
+`LEVEL_UP_TRAINING_REQUIRED`, and only the DM moves a character out of such a
+campaign (`403` `LEVEL_UP_TRAINING_LOCKED`). Leaving the campaign or moving to
+another clears `trainedForLevel`. Optional are `hirelings`
 (`skilled`, `untrained`: how many, for all the days) and `spellService` (`level`,
 `costCp`: the DM's price). Money is in copper pieces.
 

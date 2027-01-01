@@ -221,4 +221,37 @@ describe('the table rule that a level-up needs training with a price', () => {
     // One level was trained for, not the next.
     expect((await levelUp({ level: 5 })).status).toBe(403);
   });
+
+  it('charges finished training once', async () => {
+    await train(randomUUID());
+    const paid = (await stored()).currency;
+    expect((await train(randomUUID())).status).toBe(200);
+    // The lifestyle alone, ten days of modest.
+    expect((await stored()).currency.gp).toBe(paid.gp - 10);
+    expect((await row()).trainedForLevel).toBe(4);
+  });
+
+  it('lets no player move the character out, and forgets the training on a move or a removal', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { levelUpTraining: true } } });
+    const assign = (who: Who, to: string | null) => agents[who].post(`/api/characters/${aldra}/assign`).send({ campaignId: to });
+    const refused = await assign('alice', null);
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'LEVEL_UP_TRAINING_LOCKED', message: 'Only the DM can take this character out of a campaign where level-ups need training' });
+    const back = async () => {
+      expect((await assign('alice', campaignId)).status).toBe(200);
+      expect((await row()).trainedForLevel).toBeNull();
+      await prisma.character.update({ where: { id: aldra }, data: { trainedForLevel: 4 } });
+    };
+    await prisma.character.update({ where: { id: aldra }, data: { trainedForLevel: 4 } });
+    expect((await assign('gm', null)).status).toBe(200);
+    expect((await row()).trainedForLevel).toBeNull();
+    // Coming from none, as from another campaign, it brings no training along.
+    await prisma.character.update({ where: { id: aldra }, data: { trainedForLevel: 4 } });
+    await back();
+    expect((await agents.gm.delete(`/api/campaigns/${campaignId}/members/${ids.alice}`)).status).toBe(200);
+    expect((await row()).trainedForLevel).toBeNull();
+    await prisma.campaignMembership.create({ data: { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [aldra] } });
+    await prisma.character.update({ where: { id: aldra }, data: { campaignId } });
+  });
+
 });

@@ -39,7 +39,7 @@ export interface DowntimeResult extends Partial<DowntimeOutcome> { characterId: 
 const NOT_HERE = 'Not a character of this campaign';
 const DAY = 24 * 60;
 
-type Row = Pick<Character, 'id' | 'name' | 'userId' | 'gameSystem' | 'data'>;
+type Row = Pick<Character, 'id' | 'name' | 'userId' | 'gameSystem' | 'data' | 'trainedForLevel'>;
 
 /** Why nothing can be worked out for this character, or null. */
 function barred(row: Row): Pick<DowntimeResult, 'status' | 'reason'> | null {
@@ -48,7 +48,7 @@ function barred(row: Row): Pick<DowntimeResult, 'status' | 'reason'> | null {
 }
 
 const charactersOf = async (campaignId: string, ids: readonly string[]): Promise<Map<string, Row>> => {
-  const rows = await prisma.character.findMany({ where: { id: { in: [...ids] }, campaignId }, select: { id: true, name: true, userId: true, gameSystem: true, data: true } });
+  const rows = await prisma.character.findMany({ where: { id: { in: [...ids] }, campaignId }, select: { id: true, name: true, userId: true, gameSystem: true, data: true, trainedForLevel: true } });
   // One whose player left is this table's no more (services/travelDay.ts).
   const here = await Promise.all(rows.map(async (row) => ((await ownerStillIn(row.userId, campaignId)) ? [row] : [])));
   return new Map(here.flat().map((row) => [row.id, row]));
@@ -61,7 +61,7 @@ export async function previewDowntime(campaignId: string, request: DowntimePrevi
     if (!row) return { characterId, status: 'not-found', reason: NOT_HERE };
     const why = barred(row);
     if (why) return { characterId, name: row.name, ...why };
-    const outcome = downtimeOf(sheetAsRead(row.gameSystem, row.data), request.days, plan);
+    const outcome = downtimeOf(sheetAsRead(row.gameSystem, row.data), request.days, plan, row.trainedForLevel);
     return { characterId, name: row.name, status: outcome.shortCp ? 'short' : 'ready', ...outcome };
   }) };
 }
@@ -107,7 +107,7 @@ export async function applyDowntime(campaignId: string, userId: string, request:
       const sheet = (sheetAsRead(row.gameSystem, row.data) ?? {}) as Record<string, unknown>;
       const kept = keptDowntime(sheet);
       if (kept.applied?.includes(downtimeId)) { results.set(characterId, { ...told, status: 'already-applied', reason: 'These days are already applied to the character' }); continue; }
-      const outcome = downtimeOf(sheet, days, plan);
+      const outcome = downtimeOf(sheet, days, plan, row.trainedForLevel);
       if (outcome.shortCp) { results.set(characterId, { ...told, ...outcome, status: 'short' }); continue; }
       const projects = projectsAfter(kept, outcome.project);
       const data = { ...sheet, currency: outcome.purse, downtime: { applied: [downtimeId, ...(kept.applied ?? [])].slice(0, APPLIED_MAX), ...(projects.length > 0 && { projects }) } };

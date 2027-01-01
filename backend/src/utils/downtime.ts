@@ -10,7 +10,7 @@ import {
   RESEARCH_CP_PER_DAY, spellcastingServiceCost, spellCopying, TRAINING_CP_PER_DAY, TRAINING_DAYS, type Cost, type Lifestyle, type Purse,
 } from './rules/dayRules';
 import { hasFeature } from './rules/effects/castingOptions';
-import { totalLevel } from './rules/fifthEdition';
+import { sheetLevel } from './levelUpRules';
 
 /** Something learned or made over more than one stretch of days: `days` done `of` those it takes. */
 export interface DowntimeProject { kind: 'training' | 'crafting' | 'magicItem' | 'level'; name: string; days: number; of: number }
@@ -41,11 +41,11 @@ export const PROJECTS_MAX = 20;
 
 const LEVEL_MAX = 20;
 
-/** Whether a feature of the sheet halves copying spells of this school: a "<School> Savant", or the wizard's School of Evocation from its 2nd level (SRD 5.1). */
-function savantOf(sheet: unknown, school: string): boolean {
-  if (hasFeature(sheet, `${school} savant`)) return true;
+/** Whether the sheet halves copying evocation spells: the feature Evocation Savant, or the wizard's School of Evocation from its 2nd level (SRD 5.1). */
+function evocationSavant(sheet: unknown): boolean {
+  if (hasFeature(sheet, 'Evocation Savant')) return true;
   const classes = (sheet as { classes?: unknown } | null | undefined)?.classes;
-  return school === 'evocation' && Array.isArray(classes) && classes.some((c: { name?: unknown; subclass?: unknown; level?: unknown } | null) =>
+  return Array.isArray(classes) && classes.some((c: { name?: unknown; subclass?: unknown; level?: unknown } | null) =>
     String(c?.name).toLowerCase() === 'wizard' && String(c?.subclass).toLowerCase() === 'school of evocation' && Number(c?.level) >= 2);
 }
 
@@ -75,7 +75,8 @@ function living(lifestyle: Lifestyle, activity: DowntimePlan['activity'], days: 
   return lifestyleCost(lifestyle).costCp <= lifestyleCost(earned.lifestyle).costCp ? { costCp: 0, isMinimum: false } : lifestyleCost(lifestyle, days);
 }
 
-export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan, 'characterId'>): DowntimeOutcome {
+/** `trainedForLevel`: the level the character has already trained for (its row's). */
+export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan, 'characterId'>, trainedForLevel?: number | null): DowntimeOutcome {
   const { activity, lifestyle, hirelings, spellService } = plan;
   const notes: string[] = [];
   const costs: DowntimeOutcome['costs'] = [];
@@ -105,8 +106,9 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
     if (!begun) add('Materials', exact(activity.costCp));
     work(begun ?? { kind: 'magicItem', name: activity.name, days: 0, of: activity.daysNeeded });
   } else if (activity.kind === 'levelTraining') {
-    const level = totalLevel(sheet) + 1;
+    const level = sheetLevel(sheet) + 1;
     if (level > LEVEL_MAX) notes.push(`Level ${LEVEL_MAX}: nothing left to train for`);
+    else if ((trainedForLevel ?? 0) >= level) notes.push(`Already trained for level ${level}`);
     else {
       const name = `Level ${level} training`;
       const begun = projects.find((p) => same(p, { kind: 'level', name }));
@@ -115,10 +117,10 @@ export function downtimeOf(sheet: unknown, days: number, plan: Omit<DowntimePlan
       if (project?.done) trainedFor = level;
     }
   } else if (activity.kind === 'copying') {
-    const savant = savantOf(sheet, activity.school);
+    const savant = activity.school === 'evocation' && evocationSavant(sheet);
     const copied = spellCopying(activity.level, { own: activity.own, savant });
     add(`Copying ${activity.name}`, exact(copied.costCp));
-    notes.push(`${copied.hours} ${copied.hours === 1 ? 'hour' : 'hours'} of the days${savant ? `, halved by ${capital(activity.school)} Savant` : ''}`);
+    notes.push(`${copied.hours} ${copied.hours === 1 ? 'hour' : 'hours'} of the days${savant ? `, halved by Evocation Savant` : ''}`);
   } else if (activity.kind === 'training') {
     const spent = work(projects.find((p) => same(p, { kind: 'training', name: activity.name })) ?? { kind: 'training', name: activity.name, days: 0, of: TRAINING_DAYS });
     add('Instructor', exact(spent * TRAINING_CP_PER_DAY));

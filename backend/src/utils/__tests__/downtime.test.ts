@@ -81,6 +81,20 @@ describe('copying spells, magic items and level training', () => {
     }
   });
 
+  it('halves no other school, whatever feature the sheet lists', () => {
+    const outcome = downtimeOf(sheet({ currency: { gp: 200 }, features: [{ name: 'Illusion Savant' }] }), 2, plan({ ...copy, school: 'illusion' }, { lifestyle: 'wretched' }));
+    expect(costs(outcome)).toEqual([['Copying Fireball', 15000]]);
+  });
+
+  it('charges no training that is already done, and counts levels as the level-up rule does', () => {
+    const train = plan({ kind: 'levelTraining', costCp: 2000, daysNeeded: 5 }, { lifestyle: 'wretched' });
+    const done = downtimeOf(sheet({ level: 3 }), 5, train, 4);
+    expect(done.costs).toEqual([]);
+    expect(done.project).toBeUndefined();
+    expect(done.notes).toContain('Already trained for level 4');
+    expect(downtimeOf(sheet({ level: 4, classes: [{ name: 'Fighter', level: 3 }] }), 5, train, 4).trainedFor).toBe(5);
+  });
+
   it('copies an own spell into another book for 10 gp a level', () => {
     expect(costs(downtimeOf(sheet(), 1, plan({ ...copy, own: true }, { lifestyle: 'wretched' })))).toEqual([['Copying Fireball', 3000]]);
   });

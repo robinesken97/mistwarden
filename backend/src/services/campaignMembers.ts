@@ -81,7 +81,7 @@ export async function takeMemberOut(
     // still sent to the table they had left.
     behind.forms = await endFormsLeaving(tx, { userId, campaignId });
     behind.effects = await endEffectsLeaving(tx, { userId, campaignId });
-    await tx.character.updateMany({ where: { userId, campaignId }, data: { campaignId: null } });
+    await tx.character.updateMany({ where: { userId, campaignId }, data: { campaignId: null, trainedForLevel: null } });
     await takeOffDocumentLists(tx, userId, [campaignId]);
     // Before the delete commits. Read only while the membership is absent,
     // so a transaction that is refused or run again leaves nothing wrong.

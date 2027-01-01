@@ -275,7 +275,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const levelUpWaitingForXp = advancement === 'xp' && !isGm && !xpReachesNextLevel(sheetNow);
   const nextXp = nextLevelXp(sheetNow.level);
   // The table rule: the owner levels up once the level is trained (Days of downtime); the server checks it.
-  const levelUpWaitingForTraining = !isGm && !!character.campaignId && table.levelUpTraining && (character.trainedForLevel ?? 0) <= sheetNow.level;
+  const levelUpWaitingForTraining = !isGm && !!character.campaignId && table.levelUpTraining && (character.trainedForLevel ?? 0) <= Math.max(sheetNow.level, (sheetNow.classes ?? []).reduce((sum, c) => sum + c.level, 0));
   // Death saves at the table: the turn's prompt worked out from the order, and the outcomes the server says back.
   const deathSaves = useDeathSaves({ socket, characterId: character.id, data: sheetNow, mayRoll: canEdit });
   useSheetShowsDeathSaves(character.id, visible && !!socket && canEdit);

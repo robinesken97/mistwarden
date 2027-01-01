@@ -192,6 +192,8 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
               campaignId: invitation.campaignId,
               // Brought by a player: player's characters (Character.npc), whatever they were elsewhere.
               npc: false,
+              // Training was the campaign's it was paid in (services/downtime.ts).
+              trainedForLevel: null,
             },
           });
           if (assigned.count !== characterIds.length) {
