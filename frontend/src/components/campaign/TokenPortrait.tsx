@@ -109,8 +109,8 @@ export default function PortraitHead({ src, name, token, buttons, children }: Po
         {/* They begin at one height, so a long name grows down, never up over a face. Not part of the button: the block is dragged by them. */}
         <div className="relative">{children}</div>
       </div>
-      {/* Friend or foe, all round the card: outside the head's own box, so it takes the card's. */}
-      <span aria-hidden="true" data-side-edge="" className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2" style={{ borderColor: tokenRing(tokenKind(token.type, token.disposition)) }} />
+      {/* Friend or foe, all round the card: outside the head's own box, so it takes the card's. A phone's sheet draws it itself. */}
+      <span aria-hidden="true" data-side-edge="" className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2 in-data-sheet:hidden" style={{ borderColor: tokenRing(tokenKind(token.type, token.disposition)) }} />
       <PictureViewer src={shown ? src : null} name={name} onClose={() => setShown(false)} />
     </>
   );

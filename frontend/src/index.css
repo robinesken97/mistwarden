@@ -899,7 +899,7 @@ select:not([multiple], [size]) {
 /* A token's picture in the head of its card (campaign/TokenPortrait.tsx). The banner's foot fades into the card, whatever its theme: the
    mask lets the surface through, so that the name keeps 4.5:1 over white art and black. With reduced motion it is there at once. */
 .portrait-banner {
-  mask-image: linear-gradient(to bottom, #000 46%, rgb(0 0 0 / 0.74) 58%, rgb(0 0 0 / 0.26) 70%, rgb(0 0 0 / 0.08) 84%, transparent);
+  mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.08) 1.75rem, rgb(0 0 0 / 0.26) 3.3rem, rgb(0 0 0 / 0.74) 4.625rem, #000 5.9375rem);
   animation: portrait-fade 0.3s ease-out;
 }
 /* A figure on nothing stands on the card's own fill, with a breath of its colours. */

@@ -202,10 +202,10 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
   return (
     <div
       data-creature-sheet=""
-      className={cn('flex min-h-0 flex-col select-text', !!grip && 'overflow-y-auto overscroll-contain')}
+      className={cn('flex min-h-0 flex-col rounded-[inherit] select-text', !!grip && 'overflow-y-auto overscroll-contain')}
       {...tipProps}
     >
-      <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4', picture ? 'pt-4' : 'pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
+      <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4', picture ? 'rounded-[inherit] pt-4' : 'pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
         {picture ? (
           <PortraitHead src={picture} name={name} token={token} buttons={buttons}>
             <HeadName creature name={name} type={type} />

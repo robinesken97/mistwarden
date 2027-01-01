@@ -238,7 +238,7 @@ export function CardPictureDialog({ open, onClose, assetId, src, name }: Framing
       }}
       failed="Could not save the picture in the card."
       // Its slot stays, so the slider keeps its width under the finger.
-      reset={<span className="size-11 shrink-0">{(edited ?? (edited === undefined && framing?.card)) && <IconButton ghost size="hit" icon={RotateCcw} label="Back to automatic" title="Back to the automatic cut." onClick={() => setEdited(null)} />}</span>}
+      reset={<span className="-mr-2 flex size-8 shrink-0">{(edited ?? (edited === undefined && framing?.card)) && <IconButton ghost size="hit" icon={RotateCcw} label="Back to automatic" title="Back to the automatic cut." onClick={() => setEdited(null)} />}</span>}
       hint="Drag the picture until the face stands over the name."
       // The card's head at its own size: the picture fades to its foot, the name stands where it does there.
       frame="relative h-44 max-sm:h-36 w-full max-w-96 overflow-hidden rounded-2xl border border-hairline"

@@ -63,7 +63,7 @@ export const SAMPLES: Sample[] = [
   { id: 'captain-margin', name: 'Wide clear margins', disposition: NEUTRAL, from: tokenArt('captain'), size: [1000, 1000], paint: on(null, 0.3, 0.3, 0.4) },
   { id: 'captain-side', name: 'Figure at the left edge', disposition: NEUTRAL, from: tokenArt('captain'), size: [1200, 600], paint: on('#39424c', -0.02, 0.05, 0.95) },
   { id: 'guard-painted', name: 'Tall painting', disposition: FRIENDLY, from: tokenArt('guard'), size: [600, 1000], paint: (ctx, img, w, h) => { const sky = ctx.createLinearGradient(0, 0, w, h); sky.addColorStop(0, '#d9c9a0'); sky.addColorStop(0.5, '#6b8296'); sky.addColorStop(1, '#22303a'); ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h); on(null, 0.15, 0.06, 0.95)(ctx, img, w, h); } },
-  { id: 'owl-wide', name: 'Wide light painting', disposition: FRIENDLY, from: tokenArt('owl'), size: [1280, 720], paint: (ctx, img, w, h) => { on(null, -0.2, -0.3, 2.4)(ctx, img, w, h); on(null, 0.3, 0, 1)(ctx, img, w, h); } },
+  { id: 'owl-wide', name: 'Wide close-up', disposition: FRIENDLY, from: tokenArt('owl'), size: [1280, 720], paint: on(null, -0.03, -0.1, 1.9) },
   { id: 'shade-frame', name: 'Square with a frame', disposition: HOSTILE, from: tokenArt('shade'), size: [512, 512], paint: (ctx, img, w, h) => { ctx.drawImage(img, 0, 0, w, h); ctx.lineWidth = 26; ctx.strokeStyle = '#b08a4a'; ctx.strokeRect(13, 13, w - 26, h - 26); } },
   { id: 'symbol', name: 'Symbol on nothing', disposition: NEUTRAL, from: SYMBOL_ART['choice-wolf-head'], size: [256, 256], paint: symbol('#e8e2d2', null) },
   { id: 'symbol-dark', name: 'Dark symbol on parchment', disposition: NEUTRAL, from: SYMBOL_ART['choice-spiked-dragon-head'], size: [512, 512], paint: symbol('#2b2018', '#d8c49a') },

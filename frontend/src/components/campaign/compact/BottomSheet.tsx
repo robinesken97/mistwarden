@@ -236,6 +236,8 @@ export interface BottomSheetProps {
   subtitle?: string;
   /** The content draws its own head, with its own X: the title only names the sheet. */
   ownHead?: boolean;
+  /** The colour round the whole sheet while its content has the picture of a token (campaign/TokenPortrait): in there it would scroll away. */
+  edge?: string;
   height: SheetHeight;
   /** Called by the X, Escape, the backdrop, a drag down and the browser's Back. */
   onClose: () => void;
@@ -248,7 +250,7 @@ export interface BottomSheetProps {
   children: ReactNode;
 }
 
-export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
+export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, edge, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const phone = useTableLayout() === 'phone';
   const modal = height === 'full';
@@ -360,7 +362,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
         data-state={open ? 'open' : 'closed'}
         inert={!open}
         className={cn(
-          'fixed z-50 flex flex-col',
+          'group/sheet fixed z-50 flex flex-col',
           sideways ? 'right-0 w-88 max-w-full' : `inset-x-0 ${SHEET_WIDTH}`,
           !open && 'pointer-events-none',
           dragOffset === null && 'transition-transform duration-150'
@@ -370,10 +372,10 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
         <motion.div
           {...motionProps}
           className={cn(
-            'flex h-full min-h-0 flex-col overflow-hidden border border-float-edge shadow-2xl',
+            'relative flex h-full min-h-0 flex-col overflow-hidden border border-float-edge shadow-2xl',
             'bg-surface',
             // On its side, a phone's notch or rounded corner may be at the right.
-            sideways ? 'rounded-l-cozy-lg border-r-0 pr-[env(safe-area-inset-right)]' : 'rounded-t-cozy-lg border-b-0',
+            sideways ? 'rounded-l-2xl border-r-0 pr-[env(safe-area-inset-right)]' : 'rounded-t-2xl border-b-0',
             !edges && 'pb-[env(safe-area-inset-bottom)]'
           )}
         >
@@ -427,6 +429,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
           <div data-sheet-body="" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {children}
           </div>
+          {edge && <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 hidden rounded-[inherit] border-2 group-has-data-side-edge/sheet:block" style={{ borderColor: edge }} />}
         </motion.div>
       </div>
     </FloatingLayer>
