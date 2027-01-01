@@ -49,7 +49,6 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/campaign/map/cardParts.tsx': [2, 'Seg (the rail cards\' adapter of the house segment: shared sizes and label) and the ColourGrid swatches'],
   '/src/components/ui/SettingsBlocks.tsx': [1, 'OnOff: the one switch'],
   '/src/components/admin/ClassIconDialog.tsx': [1, 'an icon grid picker (a radiogroup of tiles), not segments'],
-  '/src/components/campaign/RulesetControls.tsx': [1, 'the ruleset cards (a radiogroup of cards)'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'level-up choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/NewCharacterChooser.tsx': [1, 'start choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/gearSteps.tsx': [1, 'gear package cards: Wave 3 (builder Segmented)'],

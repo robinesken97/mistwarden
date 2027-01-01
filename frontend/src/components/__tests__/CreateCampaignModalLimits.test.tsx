@@ -7,8 +7,8 @@
  * box at the server's limits, from one file both sides share.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { chooseOption } from '@/test/select';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 
@@ -47,54 +47,14 @@ it('tells its creator they will be the DM', () => {
   );
 });
 
-describe('the ruleset picker', () => {
-  const create = async () => {
-    fireEvent.change(screen.getByPlaceholderText('The Lantern Road'), { target: { value: 'The Keep' } });
-    fireEvent.click(screen.getByRole('button', { name: /Create campaign/ }));
-    await waitFor(() => expect(createCampaign).toHaveBeenCalledTimes(1));
-    return createCampaign.mock.calls[0][0];
-  };
-  const picker = () => screen.getByRole('radiogroup', { name: 'Ruleset' });
-  const gameSystem = (value: string) => chooseOption(screen.getByLabelText('Game system'), value);
-  const openFifth = () => { open(); gameSystem('FIFTH_EDITION'); };
-
-  it('starts at 2014 and sends its edition, parameters and content policy', async () => {
-    openFifth();
-    expect(within(picker()).getByRole('radio', { name: '2014 rules' })).toBeChecked();
-    expect(await create()).toMatchObject({ edition: '2014', contentPolicy: '2014-only', rules: { exhaustion: '2014-levels', bloodied: false } });
-  });
-
-  it('sends the 2024 values when 2024 is picked', async () => {
-    openFifth();
-    fireEvent.click(within(picker()).getByRole('radio', { name: '2024 rules' }));
-    expect(await create()).toMatchObject({ edition: '2024', contentPolicy: '2024-legacy-fallback', rules: { exhaustion: '2024-stacking', grapple: '2024-save', bloodied: true } });
-  });
-
-  it('opens the rows under Custom, and changing one keeps it Custom', async () => {
-    openFifth();
-    expect(screen.queryByRole('radiogroup', { name: 'Grapple' })).toBeNull();
-    fireEvent.click(within(picker()).getByRole('radio', { name: 'Custom' }));
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Grapple' })).getByRole('radio', { name: 'Save' }));
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Content policy' })).getByRole('radio', { name: '2024 only' }));
-    expect(within(picker()).getByRole('radio', { name: 'Custom' })).toBeChecked();
-    expect(await create()).toMatchObject({ edition: '2014', contentPolicy: '2024-strict', rules: { grapple: '2024-save', exhaustion: '2014-levels' } });
-  });
-
-  it('shows nothing of it for a campaign without a system or for another system, and still sends the stored defaults', async () => {
-    open();
-    expect(screen.queryByRole('radiogroup', { name: 'Ruleset' })).toBeNull();
-    expect(screen.queryByRole('radiogroup', { name: 'Content policy' })).toBeNull();
-    gameSystem('FANTASY_D20');
-    expect(screen.queryByRole('radiogroup', { name: 'Ruleset' })).toBeNull();
-    expect(await create()).toMatchObject({ gameSystem: 'FANTASY_D20', edition: '2014', contentPolicy: '2014-only' });
-  });
-
-  it('brings the picker back, with its choice, when 5E is picked again', () => {
-    openFifth();
-    fireEvent.click(within(picker()).getByRole('radio', { name: '2024 rules' }));
-    gameSystem('');
-    expect(screen.queryByRole('radiogroup', { name: 'Ruleset' })).toBeNull();
-    gameSystem('FIFTH_EDITION');
-    expect(within(picker()).getByRole('radio', { name: '2024 rules' })).toBeChecked();
-  });
+// The edition and the rule parameters change nothing yet, so the dialog does not ask for them (Campaign settings, Rules).
+it.each(['FIFTH_EDITION', 'FANTASY_D20'])('asks nothing about rulesets for %s, and still sends the 2014 values', async (system) => {
+  open();
+  chooseOption(screen.getByLabelText('Game system'), system);
+  for (const name of ['Ruleset', 'Content policy', 'Grapple']) expect(screen.queryByRole('radiogroup', { name })).toBeNull();
+  fireEvent.change(screen.getByPlaceholderText('The Lantern Road'), { target: { value: 'The Keep' } });
+  fireEvent.click(screen.getByRole('button', { name: /Create campaign/ }));
+  await waitFor(() => expect(createCampaign).toHaveBeenCalledWith(expect.objectContaining({
+    gameSystem: system, edition: '2014', contentPolicy: '2014-only', rules: expect.objectContaining({ exhaustion: '2014-levels', bloodied: false }),
+  })));
 });

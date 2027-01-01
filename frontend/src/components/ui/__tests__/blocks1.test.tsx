@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { DieButton, DieIcon } from '../DieButton';
 import DamageTypeIcon from '../DamageTypeIcon';
 import DamageTypeSelect from '../DamageTypeSelect';
@@ -199,11 +199,13 @@ describe('Automation hint', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('opens the Rules tab for the DM', () => {
+  it('opens the Rules tab for the DM, at the rule it names', () => {
     campaign.value = { campaign: { id: 'c1' }, userRole: 'GM' };
-    render(<MemoryRouter><AutomationHint ruleKey="effects" /></MemoryRouter>);
-    expect(screen.getByRole('button', { name: 'Automation, Effects on others' })).toBeInTheDocument();
+    const At = () => <output>{JSON.stringify(useLocation())}</output>;
+    render(<MemoryRouter><AutomationHint ruleKey="effects" /><At /></MemoryRouter>);
     expect(screen.getByText(/Set by the app\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Automation, Effects on others' }));
+    expect(JSON.parse(screen.getByRole('status').textContent!)).toMatchObject({ pathname: '/campaigns/c1/settings', state: { tab: 'rules', rule: 'effects' } });
   });
 });
 

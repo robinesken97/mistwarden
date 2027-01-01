@@ -22,13 +22,14 @@ import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { PersonalNote, PersonalNoteSummary } from '@/types';
 
 const campaign = { id: 'camp-1' };
-const me = vi.hoisted(() => ({ role: null as string | null, joined: 1 }));
+const me = vi.hoisted(() => ({ role: null as string | null, joined: 1, changed: null as ((d: { campaignId: string }) => void) | null }));
+const socket = vi.hoisted(() => ({ onDocumentsChanged: (cb: (d: { campaignId: string }) => void) => { me.changed = cb; }, off: () => undefined }));
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign, userRole: me.role }),
 }));
 
-vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ joinedEpoch: me.joined }) }));
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, joinedEpoch: me.joined }) }));
 
 vi.mock('@/services/api', () => {
   const client = {
@@ -97,6 +98,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   me.role = null;
   me.joined = 1;
+  useGameStore.setState({ notesTab: 'mine' });
   window.localStorage.clear();
   // `shouldAdvanceTime` lets testing-library's waitFor keep polling; without it
   // the fake clock never moves and every wait deadlocks.
@@ -111,6 +113,26 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('the DM\'s lore', () => {
+  it('joins an open list when the server says it was shared, without a reload', async () => {
+    me.role = 'PLAYER';
+    render(<PersonalNotes />);
+    await screen.findByRole('button', { name: 'Open First' });
+    listNotes.mockResolvedValue({ notes: [summary('n1', 'First'), { ...summary('l1', 'The Mist'), kind: 'lore', fromGm: true }] });
+    act(() => me.changed?.({ campaignId: 'camp-1' }));
+    expect(await screen.findByRole('button', { name: 'Open The Mist' })).toBeInTheDocument();
+  });
+});
+
+describe('who reads it', () => {
+  it('says under the field of a note of your own that nobody else does', async () => {
+    render(<PersonalNotes />);
+    await waitFor(() => expect(listNotes).toHaveBeenCalled());
+    await openForEdit('n1');
+    expect(screen.getByText('Only you can read this note.')).toBeInTheDocument();
+  });
 });
 
 describe('PersonalNotes autosave', () => {
@@ -516,7 +538,7 @@ describe('PersonalNotes folders', () => {
     orderNoteFolders.mockResolvedValue({ folders: ['Act II', 'Act I'] });
     listNotes.mockResolvedValue({ notes: [filed('n2', 'Second', 'Act I'), filed('n3', 'Third', 'Act II')], folders: ['Act I', 'Act II'] });
     render(<PersonalNotes />);
-    fireEvent.contextMenu(await screen.findByRole('button', { name: 'Act I, 1 note' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More for Act I' }));
     const menu = screen.getByRole('menu', { name: 'More for Act I' });
     expect(within(menu).getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move down' }));

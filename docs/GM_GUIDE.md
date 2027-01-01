@@ -38,7 +38,7 @@ This guide focuses on DM-specific features. For general platform features (chara
 From the **Dashboard**, click **Create campaign** under **Your campaigns**. Fill in:
 
 - **Campaign name** — The title your players will see
-- **Game system** — The rules you're playing under. A 5E campaign also asks for its **Ruleset**
+- **Game system** — The rules you're playing under.
 - **Description** — A brief blurb about the campaign (optional but recommended)
 
 Click **Create campaign** and you're taken directly to the campaign page.
@@ -56,19 +56,26 @@ Once inside the campaign, choose **Campaign settings** in the top bar (a gear, o
 - **Export** — **Export campaign**, with or without the audio (see [Exporting a Campaign](#exporting-a-campaign))
 - **Delete campaign** — shown only to the campaign's owner (whether or not they are still its DM) and to administrators. The button works once the campaign's name is typed to confirm. It deletes the maps, tokens, chat history and session records. Characters stay with their owners, and each uploaded file moves to the personal library of whoever uploaded it
 
-The **Rules** tab holds the rules of the table. Among them:
+The **Rules** tab holds the rules of the table, in one column. **Search rules** at its top finds a rule by any word of its name or its description, in the folded groups too.
 
-- **Players may draw**, under **At the table**, on in every campaign until you turn it off (see [Drawing on the map](#drawing-on-the-map)).
+1. **Before the first session** is what to look at first. **How you play** sets the whole automation with one press: **Digital** (the app rolls and applies every rule), **Hybrid** (dice at the table, the app keeps slots, uses, durations and saves in step) or **Table** (the app is only sheet and map). The message that follows has **Undo**, which brings back the settings you had. Below it stand **Player results**, **Books in this campaign** (press the row for its books and **Book editions**), **Leveling**, **Ability scores** and the three switches for what players see.
+2. **Common choices** are the rules many tables settle sooner or later. A rule that needs another stands under it, such as **Free feat at level 1** under **Feats**. **Cover** and **Instant death** are basic rules of the SRD, yet off until you switch them on.
+3. **For experts** holds folded groups: **Combat**, **Spells**, **Rests and checks**, **Characters**, **Map** and **Automation in detail**. A group's head says how many of its rules you have changed, such as "2 changed".
+4. **House rules** come last.
+
+A link such as **Automation, Opportunity attacks** in a note at the table opens the tab at that rule. Among the rules:
+
+- **Players may draw**, under **Common choices**, on in every campaign until you turn it off (see [Drawing on the map](#drawing-on-the-map)).
 - **Player results**: when a player's attack, spell or feature takes effect. With **Wait for the DM**, set in every campaign until you change it, you press **Apply** on the card. With **Apply at once** the damage, the healing and the effects go on by themselves, after every reaction has been asked and answered. A spell that needs concentration goes on once the caster's sheet holds it. What the app cannot decide still waits for you: a creature without an Armor Class or a saving throw, defenses it cannot read, the player's own word on what the creature is (Divine Smite), a spell you judge (Heat Metal), one that harms without a save or an attack (Sleep), one that names whom it works on where the target is not known to be such a creature (Hold Person on a beast or on a creature without a type in its stat block; a spell that is not the SRD's always waits where its text names a creature type), one the library has no entry for, a new form, and any target the player does not see. **Apply at once** trusts your players' dice: the app compares a roll with the Armor Class or the DC, but never the dice and bonuses with the character sheet, in the app as at the table. Nor does it check a spell's range, the size of its area or how many targets it allows at its slot. Nothing goes on by itself while **Effects on others** or the attack damage is on **By hand**. The presets leave the switch as you set it.
 - **Creature size from stat block**, off at first (see [Creature size](#creature-size)).
 - **Players read book texts**, off at first: whether players may read the texts of imported spells, classes, species and feats.
 - **Instant death**: damage that takes a character to 0 hit points with their hit point maximum or more left over kills them. Off at first, and you decide.
 - **Material components**: whether a spell needs its materials from the inventory. **Off** asks for none, **Costly** for those with a price or that are used up, **All** for every material, with a component pouch or focus for those without a price.
 - **A caster that cannot speak**: a creature that stands in a **Silence** area, or has **Gagged**, **Silenced**, **Mute** or **Unable to speak** typed as a condition or as an effect's name, cannot cast a spell with a verbal component. With **Effects** on **Auto** a player's cast is refused and nothing is spent; on **Suggest**, and for you always, it is a warning. If the area or the mark is hidden from the player, or the area follows a creature they do not see, their cast goes through and only you are told.
-- **Initiative**, under **Combat order**: **Standard** rolls a d20 for each creature, as the SRD does. **Fixed score** rolls nothing: 10 plus the modifier, 5 more with advantage and 5 less with disadvantage; a condition or an aura your players are not shown is left out of it, so set such a number yourself. **Sides** rolls one d20 for the players' characters with their friends and one for everyone else; a side is rolled once a fight, and only your rolling again for one that has its number rolls its side anew. **Weapon speed** rolls everyone anew as each round begins, adding for a small creature or a light or finesse melee weapon and taking off for a large one, a heavy or two-handed melee weapon or a loading ranged one; add a spell's level yourself. Under it **Previous turn** does not go back into the round before.
+- **Initiative**, under **Combat**: **Standard** rolls a d20 for each creature, as the SRD does. **Fixed score** rolls nothing: 10 plus the modifier, 5 more with advantage and 5 less with disadvantage; a condition or an aura your players are not shown is left out of it, so set such a number yourself. **Sides** rolls one d20 for the players' characters with their friends and one for everyone else; a side is rolled once a fight, and only your rolling again for one that has its number rolls its side anew. **Weapon speed** rolls everyone anew as each round begins, adding for a small creature or a light or finesse melee weapon and taking off for a large one, a heavy or two-handed melee weapon or a loading ranged one; add a spell's level yourself. Under it **Previous turn** does not go back into the round before.
 - **Morale check prompts**: a card reminds you of a morale check when one of your creatures falls to half its hit points or fewer. Nothing is rolled. Off at first, as a house rule.
 - **Coins have weight**, under **Encumbrance**: fifty coins weigh a pound. It needs Encumbrance on.
-- **Optional class features**, among the optional rules: features a book offers a class beside its own or in their place, taken at level-up.
+- **Optional class features**, under **Characters**: features a book offers a class beside its own or in their place, taken at level-up.
 - **House rules**: up to ten moments of your own rules, such as a creature falling to half its hit points, a critical hit, a large hit or the end of a turn. **Add house rule** asks for a name, when it fires, for whom, and if you like a saving throw, a random table and a note. The switch beside a rule turns it off without losing it. Players see none of them.
 
 *Screenshot pending — Campaign settings panel.*
@@ -1231,9 +1238,9 @@ Players assign their own characters to your campaign when they accept an invitat
 
 ### Sharing Handouts
 
-The **Handouts** tab holds what you show your players, in one list: pictures, the campaign's documents and your lore notes. **Notes** is what you write for yourself; **Handouts** is what you show. The list stands in your folders, with what is in none under **No folder** first; a lore note or document whose folder is just **Lore** or **Handouts** counts as that. **One list without folders**, the button in the panel's head, sorts everything by date instead. **All**, **Pictures** and **Documents** narrow the list, and the search field finds an entry by name. Tap a folder's head to fold it; right-click it, press and hold it, or use the context menu key for **Add pictures here**, **Rename** and, for a folder of pictures, **Move up** and **Move down**.
+The **Handouts** tab holds what you show your players, in one list: pictures, the campaign's documents and your lore notes. **Notes** is what you write for yourself; **Handouts** is what you show. The list stands in your folders, with what is in none under **No folder** first; a lore note or document whose folder is just **Lore** or **Handouts** counts as that. **One list without folders**, the button in the panel's head, sorts everything by date instead. **All**, **Pictures**, **Documents** and **Lore** narrow the list, and the search field finds an entry by name. Tap a folder's head to fold it; the **⋯** beside its name (or a right-click, or press and hold) has **Add pictures here**, **Rename** and, for a folder of pictures, **Move up** and **Move down**.
 
-Each row says who sees it: **Everyone**, **Players** (a picture or a document, for the players you choose) or **Hidden**. A lore note is for everyone or hidden. What is hidden stays in your list only: a player's list, the document's file and the pictures it names never reach them. A player's list goes by the day they were shown each entry and names no folder.
+Each row says who sees it: **Everyone**, **Players** (a picture or a document, for the players you choose) or **Hidden**. A lore note is for everyone or hidden, and its editor says which; sharing or hiding one changes the players' open lists at once. What is hidden stays in your list only: a player's list, the document's file and the pictures it names never reach them. A player's list goes by the day they were shown each entry and names no folder.
 
 **+** has four entries: **Upload pictures** (hidden until you show them), **Upload document** (a PDF, text or Markdown file that belongs to the campaign; the window asks who sees it, **Everyone** at once, the **Players** you choose right after the upload, or nobody yet with **Hidden**), **Add from library** (one of your own documents, or a global one such as a rulebook an admin uploaded to the Library, shared at once; it stays where it is and is not copied, so if you edit it later the table reads the new version) and **New lore note** (hidden until you share it). A picture shown to a player opens on their screen.
 
@@ -1278,7 +1285,7 @@ Otherwise templates snap to your map's grid, so a shape covers whole squares rat
 
 **Campaign scores.** For renown, sanity or any other count of your own, the **Party** tab lists each player under **Scores**. Press the pencil to add, change or remove their counters. A player sees their own under **Your scores**, and nobody else's.
 
-**Container capacity.** With **Container capacity** on (under **Carrying**), an item's opened row on the Inventory tab has **Kept in**. A backpack or a sack holds 30 pounds of gear, a basket 40, a chest 300, a pouch 6 and a Bag of Holding 500. A fuller one says so; nothing is stopped. A container kept in another weighs there with what it holds, but for a Bag of Holding. Containers are known by these names, and what is kept in one still counts in the carried weight, in a Bag of Holding too.
+**Container capacity.** With **Container capacity** on (under **Encumbrance**), an item's opened row on the Inventory tab has **Kept in**. A backpack or a sack holds 30 pounds of gear, a basket 40, a chest 300, a pouch 6 and a Bag of Holding 500. A fuller one says so; nothing is stopped. A container kept in another weighs there with what it holds, but for a Bag of Holding. Containers are known by these names, and what is kept in one still counts in the carried weight, in a Bag of Holding too.
 
 **Walls and spell areas.** On a map with walls, a spell's area does not reach a square that lies wholly behind a wall or a closed door, seen from where the area starts. A wall a spell raised stops it too if nothing can pass that wall: a Wall of Force does, a Wall of Fire does not. An open door and a window stop nothing. A cube is traced from the creature that casts it; one placed on the map by hand is not stopped. Spells whose text says that they spread around corners, such as Fireball or Fog Cloud, reach round it. An area you draw by hand, without a spell, reaches through walls. A player who names a creature behind a wall is told that the wall keeps the area from it. You can still name one as a target yourself. The squares that count as difficult terrain are not cut at walls. To play without it, switch off **Walls stop spell areas** in the Rules tab.
 
@@ -1346,11 +1353,11 @@ Click **Resume** when you're ready to continue. The same session carries on, and
 
 Click **End session** when the adventure is done for the night. The campaign becomes **Inactive**, so players cannot move tokens or draw until you start the next session. Nothing needs saving: token positions, fog, walls, lights, drawings, chat and the dice history are stored as you play, and a snapshot of the current map's tokens, the time of day and the spirit layer is kept with the session record as a note of where the night ended; nothing is ever restored from it. An initiative order is stored too and is still there next time, so end combat before you finish if you want a clean slate.
 
-Switch off **Save game state** in the dialog to take no new snapshot. If you paused during the session, the snapshot taken then stays with the record. An ended session cannot be resumed with **Resume**; the next game is a new session, unless you reopen the last one (below).
+Switch off **Keep a copy of the map's state** in the dialog to take no new snapshot. If you paused during the session, the snapshot taken then stays with the record. An ended session cannot be resumed with **Resume**; the next game is a new session, unless you reopen the last one (below).
 
-The dialog also offers a **Session notes** box. Whatever you write there is kept with that session and shown to **everyone in the campaign** in **Notes**, on the **Sessions** tab, newest first under its month, with the date and how long you played. It is the recap your players read before the next game, so write it for them rather than as a private reminder — there is nowhere here that hides notes from the table.
+The dialog also offers a **Recap for everyone** box. Whatever you write there is kept with that session and shown to **everyone in the campaign** in **Notes**, on the **Sessions** tab, newest first under its month, with the date and how long you played. It is the recap your players read before the next game, so write it for them. Your own plans belong in **Notes**, under **My notes**, which only you can read. **Past sessions** in the **Session** tab leads to the recaps.
 
-Leaving it blank is fine; the session still appears in the list, marked as having no notes.
+Leaving it blank is fine; the session still appears in the list, marked as having no recap.
 
 *Screenshot pending — End session confirmation dialog.*
 
@@ -1374,7 +1381,7 @@ On the **Sessions** tab of **Notes**, open a session's row. Only you have
 
 **To delete a recap entirely, clear the box and save.** The entry stays in the
 list — it is a record that the session happened — but it goes back to reading
-"No notes were written."
+"No recap was written."
 
 This exists for a specific reason. Mistwarden saved session notes long before
 anything displayed them, so the first time you open the **Sessions** tab you may find

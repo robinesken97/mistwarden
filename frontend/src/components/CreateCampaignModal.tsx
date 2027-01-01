@@ -6,14 +6,11 @@
 import { useState, useCallback, FormEvent } from 'react';
 import { Map as MapIcon } from 'lucide-react';
 import campaignService from '@/services/campaign.service';
-import { GameSystem, type Campaign } from '@/types';
-import type { ContentPolicy, LibraryEdition, RuleParams } from '@/types/librarySources';
-import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, type Ruleset } from '@/constants/ruleset';
-import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import type { Campaign, GameSystem } from '@/types';
+import { RULESET_PRESETS } from '@/constants/ruleset';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
-import { Block, BlockStack, Hint } from '@/components/ui/Block';
-import { FIELD, FieldLabel } from '@/components/ui/SettingsBlocks';
+import { BlockStack } from '@/components/ui/Block';
+import { FIELD } from '@/components/ui/SettingsBlocks';
 import { Button, Modal, SCROLL_TO_EDGE, Field, Input, Textarea, Select } from '@/components/ui';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
@@ -35,21 +32,14 @@ export default function CreateCampaignModal({
   const [name, setName] = useState('');
   const [gameSystem, setGameSystem] = useState<GameSystem | null>(null);
   const [description, setDescription] = useState('');
-  // The ruleset picker's values: a preset fills them, Custom lets the rows change them.
-  const [ruleValues, setRuleValues] = useState<{ edition: LibraryEdition; rules: RuleParams; contentPolicy: ContentPolicy }>(RULESET_PRESETS['2014']);
-  const [customOpen, setCustomOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
-  const ruleset: Ruleset = customOpen ? 'custom' : derivePreset(ruleValues.edition, ruleValues.rules);
 
   const handleClose = useCallback(() => {
     if (!loading) {
       setName('');
       setGameSystem(null);
       setDescription('');
-      setRuleValues(RULESET_PRESETS['2014']);
-      setCustomOpen(false);
       setError('');
       onClose();
     }
@@ -72,15 +62,14 @@ export default function CreateCampaignModal({
         name: name.trim(),
         gameSystem: gameSystem || undefined,
         description: description.trim() || undefined,
-        ...ruleValues,
+        // The edition is no question here: it changes nothing until the server has a 2024 book (Campaign settings, Rules, Books in this campaign).
+        ...RULESET_PRESETS['2014'],
       });
 
       // Reset form
       setName('');
       setGameSystem(null);
       setDescription('');
-      setRuleValues(RULESET_PRESETS['2014']);
-      setCustomOpen(false);
 
       // Notify parent
       onSuccess(campaign);
@@ -163,37 +152,6 @@ export default function CreateCampaignModal({
                 </Select>
               )}
             </Field>
-
-            {gameSystem === GameSystem.FIFTH_EDITION && (
-              <Block role="group" aria-labelledby="create-ruleset">
-                <FieldLabel as="div" id="create-ruleset">Ruleset</FieldLabel>
-                <RulesetSegments
-                  value={ruleset}
-                  onPick={(v) => {
-                    if (v === 'custom') setCustomOpen(true);
-                    else { setRuleValues(RULESET_PRESETS[v]); setCustomOpen(false); }
-                  }}
-                />
-                <Hint>Sets the rule parameters and the books the Library lists. Custom lets you change each one.</Hint>
-                {ruleset === 'custom' && (
-                  <div>
-                    <RuleParameterRows stacked rules={ruleValues.rules} disabled={loading} onChange={(patch) => setRuleValues((v) => ({ ...v, rules: { ...v.rules, ...patch } }))} />
-                    <div className="flex min-h-[52px] flex-col gap-2.5 border-t border-hairline py-3 text-[1rem] text-ink">
-                      <span className="flex flex-col gap-1">Content policy<span className="text-[13px] text-ink-muted">{CONTENT_POLICY_NOTES[ruleValues.contentPolicy]}</span></span>
-                      <ChoiceSegments
-                        label="Content policy"
-                        hideLabel
-                        value={ruleValues.contentPolicy}
-                        onChange={(contentPolicy) => setRuleValues((v) => ({ ...v, contentPolicy }))}
-                        options={CONTENT_POLICY_OPTIONS}
-                        disabled={loading}
-                        className="w-full [&_[role=radiogroup]]:bg-canvas [&_[role=radiogroup]]:ring-1 [&_[role=radiogroup]]:ring-inset [&_[role=radiogroup]]:ring-ink/10"
-                      />
-                    </div>
-                  </div>
-                )}
-              </Block>
-            )}
 
             <Field label="Description" hint="Brief overview of your campaign's story and setting.">
               {(field) => (

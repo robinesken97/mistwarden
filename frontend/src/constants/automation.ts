@@ -54,7 +54,7 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
     { key: 'concentration', label: 'Concentration saves', note: 'Asks for the save when a concentrating caster takes damage.' },
   ] },
   { title: 'Combat', rules: [
-    { key: 'attackDamage', label: 'Attack and damage', note: 'Rolls or offers the damage after a hit, riders included.' },
+    { key: 'attackDamage', label: 'Attack and damage', note: 'Rolls or offers the damage after a hit, extra damage from features and spells included.' },
     { key: 'damageDefenses', label: 'Damage resistances', note: 'Always applied to a hit that names its damage type.' },
     { key: 'conditionsOnRolls', label: 'Conditions on rolls', note: 'Advantage and disadvantage from conditions.' },
     { key: 'deathSaves', label: 'Death saves', note: 'Prompts the roll at the start of the turn.' },
@@ -91,7 +91,7 @@ export const AUTOMATION_PRESET_NOTES: Record<AutomationPreset, string> = {
   digital: 'Digital: the app rolls the dice and applies every rule itself.',
   hybrid: 'Hybrid: dice at the table, the app keeps slots, uses, durations and saves in step.',
   table: 'Table: dice and every rule stay at the table, the app is only sheet and map.',
-  custom: 'Custom: your own mix of the rules below.',
+  custom: 'Custom: your own mix of the rows under Automation in detail.',
 };
 
 /** A campaign's settings as stored: one left out has its default, the movement rule the one its other rules give it, so a campaign from before it keeps its preset. */

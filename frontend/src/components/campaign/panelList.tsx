@@ -119,15 +119,18 @@ export function RowMore({ name, menuKey, open, onPress }: { name: string; menuKe
   );
 }
 
-/** A folder's group head: it folds; with a `menuKey` its menu opens by right click or long press. */
-export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, onToggle }: { title: string; icon?: LucideIcon; count: number; unit: string; open: boolean; menuKey?: string; menuOpen?: boolean; onToggle: () => void }) {
+/**
+ * A folder's group head: it folds; with a `menuKey` its menu opens by right click or long press, and with `onMenu` (useRowMenu's
+ * toggleMenu) by a "..." beside the name as well. A `count` in words of its own takes no `unit`.
+ */
+export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, onMenu, onToggle }: { title: string; icon?: LucideIcon; count?: number | string; unit?: string; open: boolean; menuKey?: string; menuOpen?: boolean; onMenu?: (from: HTMLElement) => void; onToggle: () => void }) {
   const Chevron = open ? ChevronDown : ChevronRight;
   const head = (
     <button
       type="button"
       data-menu={menuKey}
       // The count is set without a space, so the name read from the content would be "Act 12" for "Act 1" with 2.
-      aria-label={`${title}, ${count} ${unit}${count === 1 ? '' : 's'}`}
+      aria-label={[title, count !== undefined && (unit ? `${count} ${unit}${count === 1 ? '' : 's'}` : count)].filter(Boolean).join(', ')}
       aria-expanded={open}
       onClick={onToggle}
       // A long name wraps: the button is as tall as its lines, not the 44 px the finger rules give a head's button (hit-44 keeps
@@ -138,16 +141,18 @@ export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, 
       <span className={cn('block', CAP)}>
         {title}
         <span className="whitespace-nowrap">
-          <span className="ml-2 font-normal text-ink-muted">{count}</span>
+          {count !== undefined && <span className="ml-2 font-normal text-ink-muted">{count}</span>}
           {/* Centred on the capitals; one margin for both, as the sketch's closed head. */}
           <Chevron strokeWidth={2.75} className="ml-1.5 -mr-0.5 inline-block size-3.5 align-[calc(.5cap_-_.4375rem)]" aria-hidden="true" />
         </span>
       </span>
     </button>
   );
+  // Its 44 px take no height in the head.
+  const more = menuKey && onMenu ? <span className="-my-4 flex"><RowMore name={title} menuKey={menuKey} open={menuOpen ?? false} onPress={onMenu} /></span> : undefined;
   return (
-    <BlockHeader as="h3" tone="sub" size={16} icon={icon} className={cn(!open && 'mb-0!', menuOpen && 'relative isolate before:absolute before:-inset-x-2 before:top-1/2 before:-z-10 before:-mt-3 before:h-7 before:rounded-lg before:bg-fill')}>
-      {menuKey ? <Tooltip className="flex!" side="bottom" content="Right-click for more.">{head}</Tooltip> : head}
+    <BlockHeader as="h3" tone="sub" size={16} icon={icon} end={more} className={cn(!open && 'mb-0!', menuOpen && 'relative isolate before:absolute before:-inset-x-2 before:top-1/2 before:-z-10 before:-mt-3 before:h-7 before:rounded-lg before:bg-fill')}>
+      {menuKey && !onMenu ? <Tooltip className="flex!" side="bottom" content="Right-click for more.">{head}</Tooltip> : head}
     </BlockHeader>
   );
 }

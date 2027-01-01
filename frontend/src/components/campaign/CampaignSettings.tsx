@@ -80,6 +80,8 @@ interface CampaignSettingsProps {
   onClose: () => void;
   /** The tab it opens on (an Automation hint opens Rules); Campaign by default. */
   initialTab?: SettingsTabId;
+  /** The rule the Rules tab opens at, by its key. */
+  initialRule?: string;
   /**
    * Told once the campaign is deleted, with the notice every tab of the
    * campaign is sent too (useAccessRevoked says it once, whichever comes
@@ -133,7 +135,7 @@ const RESET_STARTS_OVER = [
 ];
 const RESET_STAYS = [resetRow(Users, 'Members and their other characters'), resetRow(Radio, 'A session still open')];
 
-export default function CampaignSettings({ onClose, onDeleted, initialTab = 'campaign' }: CampaignSettingsProps) {
+export default function CampaignSettings({ onClose, onDeleted, initialTab = 'campaign', initialRule }: CampaignSettingsProps) {
   const { campaign, refreshCampaign, userRole } = useCampaign();
 
   /**
@@ -543,7 +545,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       <div {...(tabs.length > 1 ? sheetTabPanel('settings', tab) : {})} className="pb-4">
         {tab === 'rules' && (
           <>
-            <RulesSettings />
+            <RulesSettings rule={initialRule} />
             <p className="mt-4 text-sm text-ink-muted">Changes apply at once for everyone in the campaign. Saved automatically.</p>
           </>
         )}
@@ -568,7 +570,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       placeholder="My Campaign"
                     />
                   </SettingsField>
-                  <SettingsField label="Description" htmlFor="cs-description" grow className="fields-mid" hint={<span className="block text-right">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span>}>
+                  <SettingsField label="Description" htmlFor="cs-description" grow className="fields-mid" hint={<span className="flex justify-between gap-4"><span>Everyone in the campaign can read this.</span><span className="shrink-0">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span></span>}>
                     <Textarea
                       id="cs-description"
                       value={description}

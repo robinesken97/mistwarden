@@ -79,6 +79,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The **Rules** tab of **Campaign settings** is ordered by when a rule matters: **Before the first session** with **How you play** (the automation preset), then **Common choices**, then folded groups for experts that say how many of their rules you have changed, then the house rules. It has a search field, a preset can be undone from its message, and a link such as **Automation, Reactions** opens it at that rule. Every rule keeps its value. The six rule parameters, which did nothing, are no longer shown, here or when a campaign is created, and the edition only once the server has a 2024 book.
+- Notes, handouts and sessions are easier on a touch screen: a folder in **Notes** and **Handouts** has a **⋯**, **Handouts** has a **Lore** filter, a lore note the DM shares or hides changes the players' open lists at once, and the **Session** tab leads to **Past sessions**. The notes of an ended session are called **Recap for everyone**, and fields everyone or only you can read say so.
 - The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.

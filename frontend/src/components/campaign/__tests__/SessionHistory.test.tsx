@@ -54,7 +54,7 @@ beforeEach(() => {
   );
 });
 
-const editButton = () => screen.queryByLabelText('Edit notes for session 1');
+const editButton = () => screen.queryByLabelText('Edit recap for session 1');
 /** A row opens in place; its notes and buttons are inside. */
 const open = async () => fireEvent.click(await screen.findByRole('button', { name: 'Session 1' }));
 
@@ -86,10 +86,10 @@ describe('SessionHistory', () => {
     await open();
     fireEvent.click(editButton()!);
 
-    fireEvent.change(screen.getByLabelText('Notes for session 1'), {
+    fireEvent.change(screen.getByLabelText('Recap for session 1'), {
       target: { value: 'A tidier account.' },
     });
-    fireEvent.click(screen.getByLabelText('Save notes'));
+    fireEvent.click(screen.getByLabelText('Save recap'));
 
     await waitFor(() =>
       expect(updateSessionNotes).toHaveBeenCalledWith('camp-1', 's1', 'A tidier account.')
@@ -102,14 +102,14 @@ describe('SessionHistory', () => {
     await open();
     fireEvent.click(editButton()!);
 
-    fireEvent.change(screen.getByLabelText('Notes for session 1'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Recap for session 1'), { target: { value: '' } });
     // The panel says what saving empty will do, rather than leaving it to be
     // discovered.
-    expect(screen.getByText('Saving empty will clear these notes.')).toBeInTheDocument();
+    expect(screen.getByText('Saving empty will clear the recap.')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText('Save notes'));
+    fireEvent.click(screen.getByLabelText('Save recap'));
     await waitFor(() => expect(updateSessionNotes).toHaveBeenCalledWith('camp-1', 's1', ''));
-    expect(await screen.findByText('No notes were written.')).toBeInTheDocument();
+    expect(await screen.findByText('No recap was written.')).toBeInTheDocument();
   });
 
   it('cancels without sending anything', async () => {
@@ -117,7 +117,7 @@ describe('SessionHistory', () => {
     await open();
     fireEvent.click(editButton()!);
 
-    fireEvent.change(screen.getByLabelText('Notes for session 1'), {
+    fireEvent.change(screen.getByLabelText('Recap for session 1'), {
       target: { value: 'discard me' },
     });
     fireEvent.click(screen.getByLabelText('Cancel editing'));
@@ -132,14 +132,14 @@ describe('SessionHistory', () => {
     await open();
     fireEvent.click(editButton()!);
 
-    fireEvent.change(screen.getByLabelText('Notes for session 1'), {
+    fireEvent.change(screen.getByLabelText('Recap for session 1'), {
       target: { value: 'worth keeping' },
     });
-    fireEvent.click(screen.getByLabelText('Save notes'));
+    fireEvent.click(screen.getByLabelText('Save recap'));
 
     // Still in the editor, with what was typed, rather than silently reverted.
     await waitFor(() =>
-      expect(screen.getByLabelText('Notes for session 1')).toHaveValue('worth keeping')
+      expect(screen.getByLabelText('Recap for session 1')).toHaveValue('worth keeping')
     );
   });
 
@@ -147,11 +147,11 @@ describe('SessionHistory', () => {
     render(<SessionHistory />);
     await open();
     fireEvent.click(editButton()!);
-    fireEvent.change(screen.getByLabelText('Notes for session 1'), { target: { value: 'half a recap' } });
+    fireEvent.change(screen.getByLabelText('Recap for session 1'), { target: { value: 'half a recap' } });
     await open();
-    expect(screen.queryByLabelText('Notes for session 1')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Recap for session 1')).not.toBeInTheDocument();
     await open();
-    expect(screen.getByLabelText('Notes for session 1')).toHaveValue('half a recap');
+    expect(screen.getByLabelText('Recap for session 1')).toHaveValue('half a recap');
   });
 
   it('counts the played time, not the gap before a reopening', async () => {

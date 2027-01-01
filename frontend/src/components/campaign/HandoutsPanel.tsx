@@ -2,7 +2,7 @@
 // HandoutsPanel: pictures, campaign documents and lore notes as one list.
 //
 // The GM's list stands in folders (a folder head opens and closes; its menu by
-// right click, long press or the context menu key), or as one list by time
+// its "...", right click, long press or the context menu key), or as one list by time
 // (the head's toggle, and while searching). A player's and a spectator's list
 // is always by time: no folder name is drawn anywhere for them, whatever the
 // server answers. The data and the requests are hooks/useHandouts.ts, the
@@ -36,8 +36,8 @@ import { CAP, CHOSEN, FolderHead, LIST_SCROLL, ListSearch, NONE, PLUS_BUTTON, Ro
 import PersonalNotes from './PersonalNotes';
 import ScenesMenu from './ScenesMenu';
 
-type Kind = 'all' | 'picture' | 'document';
-const KINDS = [['all', 'All'], ['picture', 'Pictures'], ['document', 'Documents']] as const;
+type Kind = 'all' | HandoutRow['kind'];
+const KINDS = [['all', 'All'], ['picture', 'Pictures'], ['document', 'Documents'], ['lore', 'Lore']] as const;
 
 const SEEN_ICON = { everyone: Eye, players: Users, hidden: EyeOff } as const;
 /** The sketch's ghost select: a 20 px symbol and a 14 px chevron, filled while open. */
@@ -58,7 +58,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
   const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu(h.isGM);
 
   const q = query.trim();
-  const shown = h.rows.filter((r) => (kind === 'all' || (kind === 'picture') === (r.kind === 'picture')) && matchesSearch(r.name, q));
+  const shown = h.rows.filter((r) => (kind === 'all' || kind === r.kind) && matchesSearch(r.name, q));
   const inFolders = h.isGM && !h.flat && !q;
   const names = new Map(h.players.map((m) => [m.userId, m.user?.displayName ?? 'Player']));
   const nameOf = (id: string) => names.get(id) ?? 'Player';
@@ -205,7 +205,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
     const isOpen = !h.folded.has(folder.name);
     return (
       <RowGroup as="div" key={folder.name}>
-        <FolderHead title={folder.title} count={rows.length} unit="item" open={isOpen} menuKey={folder.name ? `f:${folder.name}` : undefined} menuOpen={!!folder.name && menu?.key === `f:${folder.name}`} onToggle={() => h.toggleFolder(folder.name)} />
+        <FolderHead title={folder.title} count={rows.length} unit="item" open={isOpen} menuKey={folder.name ? `f:${folder.name}` : undefined} menuOpen={!!folder.name && menu?.key === `f:${folder.name}`} onMenu={toggleMenu} onToggle={() => h.toggleFolder(folder.name)} />
         <Unfold open={isOpen}>{isOpen && list(rows)}</Unfold>
       </RowGroup>
     );
@@ -225,13 +225,13 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
   const empty = h.rows.length === 0
     ? (h.isGM ? 'No handouts yet. Add pictures and documents, file them in folders and show them to your players.' : 'Nothing has been shown to you yet.')
     : shown.length > 0 ? null
-      : q ? 'Nothing is named like that.' : kind === 'picture' ? 'No pictures here.' : 'No documents here.';
+      : q ? 'Nothing is named like that.' : kind === 'picture' ? 'No pictures here.' : kind === 'lore' ? 'No lore notes here.' : 'No documents here.';
 
   // A lore note is read and edited in the panel's place, in the Notes panel's own view.
   if (h.opened?.kind === 'lore') {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <PersonalNotes only={{ noteId: h.opened.id, edit: editNote && h.opened.mine, stamp: h.opened, back: 'Back to handouts', onClose: () => { h.open(null); setEditNote(false); void h.reload(); } }} />
+        <PersonalNotes only={{ noteId: h.opened.id, edit: editNote && h.opened.mine, stamp: h.opened, back: 'Back to handouts', readers: h.opened.mine ? (h.opened.seen === 'everyone' ? 'Everyone in the campaign can read this.' : 'Only you can read this until you show it in Handouts.') : undefined, onClose: () => { h.open(null); setEditNote(false); void h.reload(); } }} />
       </div>
     );
   }
@@ -262,7 +262,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
           </>
         )}
       >
-        <ChoiceSegments label="Show" hideLabel value={kind} options={KINDS} onChange={setKind} chosenClass={{ all: CHOSEN, picture: CHOSEN, document: CHOSEN }} className={SEGMENTS} />
+        <ChoiceSegments label="Show" hideLabel value={kind} options={KINDS} onChange={setKind} chosenClass={{ all: CHOSEN, picture: CHOSEN, document: CHOSEN, lore: CHOSEN }} className={SEGMENTS} />
       </ListSearch>
       {h.error && <p role="alert" className={cn('mx-4 mt-6 text-center text-sm leading-5 text-danger-ink text-balance', CAP)}>{h.error}</p>}
       <LibraryScroll className={LIST_SCROLL}>

@@ -247,7 +247,10 @@ describe('the Campaign settings page', () => {
 });
 
 /** The Rules tab, where the table's switches are now: each an On/Off pill named for its setting. */
-const openRules = () => fireEvent.click(screen.getByRole('tab', { name: 'Rules' }));
+const openRules = () => {
+  fireEvent.click(screen.getByRole('tab', { name: 'Rules' }));
+  for (const group of ['Combat', 'Map']) fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${group}(,|$)`) }));
+};
 const pill = (name: string) => screen.getByRole('switch', { name });
 
 // Players may draw on the map unless the GM turns it off here; it takes
@@ -853,6 +856,17 @@ describe('the member rows', () => {
   it('opens on the tab it is asked for, as a hint that leads to the rules does', () => {
     render(<CampaignSettings initialTab="rules" onClose={onClose} onDeleted={() => undefined} />);
     expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('radiogroup', { name: 'Reactions' })).toBeNull();
+  });
+
+  it('opens at the rule it is asked for', () => {
+    render(<CampaignSettings initialTab="rules" initialRule="reactions" onClose={onClose} onDeleted={() => undefined} />);
+    expect(screen.getByRole('radiogroup', { name: 'Reactions' })).toBeInTheDocument();
+  });
+
+  it('says at the description that everyone reads it', () => {
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    expect(screen.getByText('Everyone in the campaign can read this.')).toBeInTheDocument();
   });
 });
 

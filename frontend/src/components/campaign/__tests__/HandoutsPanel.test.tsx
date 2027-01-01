@@ -81,11 +81,33 @@ describe('the DM', () => {
     expect(screen.getByRole('button', { name: 'Secret Cult, 1 item' })).toBeTruthy();
   });
 
-  it('gets folder heads without a "..." button', async () => {
+  it('opens a folder menu by the "..." on its head, for a finger that knows no right click, and a second press closes it', async () => {
     await shown();
+    const more = screen.getByRole('button', { name: 'More for Secret Cult' });
+    fireEvent.click(more);
+    expect(menuOpen()).toBeTruthy();
     expect(head().getAttribute('aria-expanded')).toBe('true');
-    expect(screen.queryByRole('button', { name: 'More for Secret Cult' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'More for Crypt' })).toBeTruthy();
+    fireEvent.click(more);
+    expect(menuOpen()).toBeNull();
+  });
+
+  it('has lore under a filter of its own, apart from the documents', async () => {
+    await shown();
+    const rows = () => screen.getAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Lore' }));
+    expect(rows()).toEqual(['Open Tale']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Documents' }));
+    expect(rows()).toEqual(['Open Letter']);
+  });
+
+  it('says in the editor who reads a lore note', async () => {
+    const mine = { ...LORE, fromGm: false, shared: true };
+    m(api.listNotes).mockResolvedValue({ notes: [mine], folders: [] });
+    m(api.getNote).mockResolvedValue({ note: { ...mine, content: 'Once.' } });
+    await shown();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Tale' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(screen.getByText('Everyone in the campaign can read this.')).toBeTruthy();
   });
 
   it.each([

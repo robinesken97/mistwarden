@@ -3,7 +3,7 @@
  * Session State Management
  *
  * Confirmation modal for ending a session.
- * Allows GM to choose whether to save game state and add session notes.
+ * Allows GM to choose whether to keep a copy of the map's state and write a recap.
  * The session and how long it ran stand under the title
  * (nacht/skizzen/leiste-neu/3a, 2026-12-23).
  */
@@ -86,14 +86,14 @@ export default function EndSessionModal({
           <ModalLead className="mb-0!">The campaign stays inactive until the next session.</ModalLead>
 
           {/* Save State Toggle */}
-          <SettingsRow bare label="Save game state" hint={<span className="block text-balance">Keeps the tokens of the current map, the time of day and the spirit layer with this session’s record. Play always continues from the live table.</span>} hintId="end-session-save-hint">
-            <OnOff label="Save game state" checked={saveState} onChange={setSaveState} disabled={isSubmitting} describedBy="end-session-save-hint" />
+          <SettingsRow bare label="Keep a copy of the map's state" hint={<span className="block text-balance">The tokens of the current map, the time of day and the spirit layer, kept with this session’s record. Nothing is lost without it: play always continues from the live table.</span>} hintId="end-session-save-hint">
+            <OnOff label="Keep a copy of the map's state" checked={saveState} onChange={setSaveState} disabled={isSubmitting} describedBy="end-session-save-hint" />
           </SettingsRow>
 
-          {/* Session Notes */}
+          {/* The recap */}
           <Block>
             <FieldLabel htmlFor={NOTES_ID}>
-              Session notes <span className="font-normal text-ink-muted">(optional)</span>
+              Recap for everyone <span className="font-normal text-ink-muted">(optional)</span>
             </FieldLabel>
             <Textarea
               id={NOTES_ID}
@@ -102,11 +102,11 @@ export default function EndSessionModal({
               disabled={isSubmitting}
               rows={3}
               maxLength={2000}
-              placeholder="What happened this session? Any notes for next time."
+              placeholder="What happened this session?"
               className="h-24 rounded-[10px]! border-ink/20! bg-surface-dark! p-3! text-base leading-6"
             />
             <Hint className="text-right">{notes.length} / 2000</Hint>
-            <Hint className="text-wrap!">Saved with this session. Everyone in the campaign can read it in Notes → Sessions.</Hint>
+            <Hint className="text-wrap!">Everyone in the campaign can read this, in Notes → Sessions. Keep your plans in My notes.</Hint>
           </Block>
 
           {error && <Hint role="alert" className="text-danger-ink!">{error}</Hint>}

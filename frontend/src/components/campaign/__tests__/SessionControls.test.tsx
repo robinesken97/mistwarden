@@ -40,6 +40,7 @@ vi.mock('@/services/api', () => {
 });
 
 import SessionControls from '../SessionControls';
+import { useGameStore } from '@/stores/gameStore';
 
 const open = { id: 'session-3', sessionNumber: 3, startedAt: '2026-10-18T18:00:00.000Z' };
 const button = (name: string) => screen.queryByRole('button', { name });
@@ -120,11 +121,11 @@ describe('SessionControls', () => {
     fireEvent.click(button('End session')!);
     const dialog = screen.getByRole('dialog');
     const end = () => within(dialog).getByRole('button', { name: 'End session' });
-    fireEvent.change(within(dialog).getByLabelText(/Session notes/), { target: { value: 'The ford held.' } });
+    fireEvent.change(within(dialog).getByLabelText(/Recap for everyone/), { target: { value: 'The ford held.' } });
     fireEvent.click(end());
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(said);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(within(dialog).getByLabelText(/Session notes/)).toHaveValue('The ford held.');
+    expect(within(dialog).getByLabelText(/Recap for everyone/)).toHaveValue('The ford held.');
     expect(end()).toBeEnabled();
     fireEvent.click(end());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -166,6 +167,14 @@ describe('reopening and the forgotten session', () => {
     expect(listSessions).not.toHaveBeenCalled();
   });
 
+  it('leads to the past sessions, which are read in Notes', async () => {
+    context = { status: CampaignStatus.INACTIVE, activeSession: null };
+    render(<SessionControls />);
+    fireEvent.click(screen.getByRole('button', { name: 'Past sessions' }));
+    expect(useGameStore.getState()).toMatchObject({ sessionTab: 'notes', notesTab: 'sessions' });
+    await waitFor(() => expect(listSessions).toHaveBeenCalled());
+  });
+
   it('saves the hours after which a forgotten session ends', async () => {
     context = { status: CampaignStatus.INACTIVE, activeSession: null };
     render(<SessionControls />);
@@ -189,7 +198,7 @@ describe('reopening and the forgotten session', () => {
     render(<SessionControls />);
     fireEvent.click(button('End session')!);
     const dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText(/Session notes/), { target: { value: '' } });
+    fireEvent.change(within(dialog).getByLabelText(/Recap for everyone/), { target: { value: '' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'End session' }));
     await waitFor(() => expect(endSession).toHaveBeenCalledWith('campaign-1', 'session-3', true, ''));
   });

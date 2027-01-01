@@ -810,7 +810,7 @@ class SocketClient {
     this.addListener('gallery.changed', callback);
   }
 
-  /** The GM, and each member whose own list changed: read the campaign's documents again. */
+  /** The GM, and each member whose own list changed: read the campaign's documents again. Also sent to everyone when the GM shares, hides or deletes lore. */
   onDocumentsChanged(callback: EventCallback<{ campaignId: string }>) {
     this.addListener('documents.changed', callback);
   }

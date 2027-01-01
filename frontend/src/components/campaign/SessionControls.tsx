@@ -9,18 +9,20 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { Clock, Pause, Play } from 'lucide-react';
+import { CalendarDays, Clock, Pause, Play } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import Toast, { useToast } from '@/components/Toast';
 import api from '@/services/api';
 import { CampaignStatus, type SessionSummary } from '@/types';
 import EndSessionModal from '@/components/campaign/EndSessionModal';
 import { HandoutRing } from '@/components/campaign/HandoutsDialogs';
+import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import Button from '@/components/ui/Button';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
 import { SettingsRow } from '@/components/ui/SettingsBlocks';
 import { GHOST_IN_ROW } from './map/cardParts';
+import { useGameStore } from '@/stores/gameStore';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 
@@ -264,6 +266,14 @@ export default function SessionControls() {
             <option value="48">48 hours</option>
           </Select>
         </SettingsRow>
+        <OpenRow
+          lead={<HandoutRing icon={CalendarDays} />}
+          title="Past sessions"
+          line="The recaps, in Notes under Sessions."
+          label="Past sessions"
+          onOpen={() => { const store = useGameStore.getState(); store.setNotesTab('sessions'); store.setSessionTab('notes'); }}
+          trailing={ROW_CHEVRON}
+        />
       </RowGroup>
 
       {/* End Session Modal */}

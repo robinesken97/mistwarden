@@ -29,11 +29,17 @@ describe('EndSessionModal', () => {
 
   it('ends the session with the choices made, once, only from End session', async () => {
     const { onConfirm } = open();
-    await userEvent.click(screen.getByRole('switch', { name: 'Save game state' }));
-    fireEvent.change(screen.getByLabelText(/Session notes/), { target: { value: 'The ford held.' } });
+    await userEvent.click(screen.getByRole('switch', { name: "Keep a copy of the map's state" }));
+    fireEvent.change(screen.getByLabelText(/Recap for everyone/), { target: { value: 'The ford held.' } });
     await userEvent.click(screen.getByRole('button', { name: 'End session' }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
     expect(onConfirm).toHaveBeenCalledWith(false, 'The ford held.');
+  });
+
+  it('says at the recap that everyone reads it, and asks for no plans', () => {
+    open();
+    expect(screen.getByText(/^Everyone in the campaign can read this/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Recap for everyone/)).toHaveAttribute('placeholder', 'What happened this session?');
   });
 
   it('keeps the session when Cancel is pressed', async () => {
@@ -47,7 +53,7 @@ describe('EndSessionModal', () => {
     open();
     expect(screen.getByText('Session 4')).toBeTruthy();
     expect(screen.getByText('1 h 35 min')).toBeTruthy();
-    const save = screen.getByRole('switch', { name: 'Save game state' });
+    const save = screen.getByRole('switch', { name: "Keep a copy of the map's state" });
     expect(save.getAttribute('aria-describedby')).toBe('end-session-save-hint');
     expect(document.getElementById('end-session-save-hint')?.textContent).toMatch(/tokens of the current map/);
   });
@@ -55,7 +61,7 @@ describe('EndSessionModal', () => {
   it('starts a reopened session with its notes, and leaves the gap out of how long it ran', () => {
     const reopened = { ...session, startedAt: new Date(Date.now() - 7 * 24 * 3_600_000).toISOString(), closedMs: 7 * 24 * 3_600_000 - 95 * 60_000, notes: 'The bridge fell.' };
     render(<EndSessionModal session={reopened} onConfirm={vi.fn()} onClose={vi.fn()} isSubmitting={false} />);
-    expect(screen.getByLabelText(/Session notes/)).toHaveValue('The bridge fell.');
+    expect(screen.getByLabelText(/Recap for everyone/)).toHaveValue('The bridge fell.');
     expect(screen.getByText('1 h 35 min')).toBeTruthy();
   });
 });

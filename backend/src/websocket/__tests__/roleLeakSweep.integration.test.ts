@@ -958,6 +958,50 @@ describe('a document shown to one player by name', () => {
 });
 
 /**
+ * A lore note the GM shares, edits, hides, shares again and deletes. `documents.changed` tells the campaign when what it reads
+ * changed, with the campaign's id alone; a note kept to the GM, and an edit of a shared one, are told to nobody.
+ */
+describe('a lore note shared and hidden', () => {
+  const TITLE = `Sunken Oath ${runId}`;
+  let gm: ReturnType<typeof request.agent>;
+  const notes = () => `/api/campaigns/${campaignId}/notes`;
+  /** What each heard of one request, the barrier's roll apart. */
+  const heardOf = async (send: () => Promise<{ status: number }>) => {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect((await send()).status).toBeLessThan(300);
+    await barrier();
+    return WHO.map((who) => heard[who].filter(([event]) => !/dice\.roll/.test(event)));
+  };
+  const nobody = WHO.map(() => []);
+  const everyone = () => WHO.map(() => [['documents.changed', { campaignId }]]);
+
+  beforeAll(async () => {
+    gm = request.agent(app);
+    expect((await gm.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+  });
+  afterAll(async () => { await prisma.personalNote.deleteMany({ where: { campaignId } }); });
+
+  it('tells everyone that it was shared, hidden or deleted, never which note, and nobody of anything else', async () => {
+    let id = '';
+    expect(await heardOf(async () => {
+      const made = await gm.post(notes()).send({ title: TITLE, kind: 'lore', content: 'The bell.' });
+      id = made.body.note.id;
+      return made;
+    })).toEqual(nobody);
+    const put = (body: object) => heardOf(() => gm.put(`${notes()}/${id}`).send(body));
+    expect(await put({ content: 'The bell tolls.' })).toEqual(nobody);
+    expect(await put({ shared: true })).toEqual(everyone());
+    expect(await put({ shared: true })).toEqual(nobody);
+    expect(await put({ title: `${TITLE} II`, content: 'Twice.' })).toEqual(nobody);
+    expect(await put({ kind: 'note' })).toEqual(everyone());
+    expect(await put({ kind: 'lore', shared: true })).toEqual(everyone());
+    expect(await heardOf(() => gm.delete(`${notes()}/${id}`))).toEqual(everyone());
+    expect(await heardOf(() => gm.post(notes()).send({ title: TITLE, kind: 'lore', shared: true }))).toEqual(everyone());
+  });
+});
+
+/**
  * A gallery picture shown to Alice, then to Bob beside her, then to all. Each is told since when they see it, in the list
  * and in `gallery.shown`, and nothing of the others: no list, no map of dates, no other member's id.
  */
@@ -1117,7 +1161,8 @@ describe('the names of the DM\'s folders', () => {
       const got = await reads(who);
       expect([got.note, got.document, got.pictureFacts].map(({ status }) => status)).toEqual([404, 404, 404]);
       expect([got.documents.body.documents, got.gallery.body.pictures, got.notes.body.notes]).toEqual([[], [], []]);
-      expect(hidden[who]).toEqual([['documents.changed', { campaignId }], ['gallery.changed', { campaignId }]]);
+      // The last is the lore note's.
+      expect(hidden[who]).toEqual([['documents.changed', { campaignId }], ['gallery.changed', { campaignId }], ['documents.changed', { campaignId }]]);
       expect(JSON.stringify(got)).not.toMatch(NAMES);
     }
     const shown = await heardOf(show(true));
@@ -1125,6 +1170,7 @@ describe('the names of the DM\'s folders', () => {
       const got = await reads(who);
       expect(shown[who]).toEqual([
         ['documents.changed', { campaignId }], ['gallery.changed', { campaignId }], ['gallery.shown', { campaignId, picture: got.gallery.body.pictures[0] }],
+        ['documents.changed', { campaignId }],
       ]);
       expect(got.note.body.note).toMatchObject({ title: 'The harbour', fromGm: true });
       expect(JSON.stringify([got, shown[who]])).not.toMatch(NAMES);
