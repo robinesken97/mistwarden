@@ -22,7 +22,7 @@
 import type { BreakdownTerm } from '../fifthEdition';
 import { distantRange } from './castingOptions';
 import { formulaValue } from './formula';
-import type { DamageType, SpellMod } from './model';
+import type { DamageType, Effect, SpellMod } from './model';
 import { sourceTerm, type SourcedModifier } from './evaluate';
 import { ancestryDamageType } from './res';
 import { baseFeatureName } from './srdFeatures';
@@ -140,6 +140,15 @@ export const cantripSaveHalf = (mods: readonly SourcedModifier[], level: number)
 
 /** The name of the feature that gives others disadvantage on saves against its holder's spells, or undefined. */
 export const spellSaveHinder = (mods: readonly SourcedModifier[]): string | undefined => spellModsOf(mods).find(({ mod }) => mod.do === 'saveHinder')?.source.name;
+
+/** Whether the holder casts the spell of this name without concentration. */
+export const castsFreely = (mods: readonly SourcedModifier[], name: string): boolean => spellModsOf(mods).some(({ mod }) => mod.do === 'noConcentration' && same(mod.spell, name));
+
+/** A spell's effect as such a cast puts it on: nothing holds it, and one that would last as long as the concentration lasts until it is ended. */
+export function withoutConcentration(effect: Effect): Effect {
+  const { concentration: _held, ...rest } = effect;
+  return rest.duration && 'until' in rest.duration && rest.duration.until === 'concentration' ? { ...rest, duration: { until: 'manual' } } : rest;
+}
 
 /** A dice expression with every die at its highest: "2d8+3" → "16+3". */
 export const maximizeDice = (expression: string): string => expression.replace(/(\d+)d(\d+)/gi, (_, count, sides) => String(Number(count) * Number(sides)));

@@ -512,6 +512,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
       ]),
       z.object({ do: z.literal('saveHalf'), cantrip: z.literal(true) }).strict(),
       z.object({ do: z.literal('saveHinder') }).strict(),
+      z.object({ do: z.literal('noConcentration'), spell: shortText.min(1).max(100) }).strict(),
       z.object({ do: z.literal('doubleRange') }).strict(),
     ]),
     when: stateWhen,

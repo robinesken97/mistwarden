@@ -126,7 +126,7 @@ import { checkTerms, collectModifiers, defendedNpcHit, hasKnack, replacedFeature
 import { allied, opposed } from '../utils/rules/effects/aura';
 import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
-import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
+import { cantripSaveHalf, castsFreely, withoutConcentration } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
 import { attackIgnores, spellIgnores, critDiceOf, critExpression, critRangeOf, isHeavy, longerReach, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { formulaValue } from '../utils/rules/effects/formula';
@@ -2655,7 +2655,8 @@ async function spellEffectOf(campaignId: string, event: CombatEvent): Promise<Ef
   }
   // `applyEffect` refuses a concentration effect for want of a source: a trap has none.
   if (!event.actor) delete effect.concentration;
-  return effect;
+  // A feature that casts this spell without concentration (rules/effects/spellMods.ts castsFreely).
+  return effect.concentration && castsFreely(await attackerOf(campaignId, event), event.spell.name) ? withoutConcentration(effect) : effect;
 }
 
 /**

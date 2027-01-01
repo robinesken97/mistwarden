@@ -957,6 +957,22 @@ describe('saves against the spells of a creature that hinders them', () => {
   });
 });
 
+describe('a spell its caster casts without concentration', () => {
+  const held = async (spell: string, data: Extra) => {
+    await begin(data);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const { eventId } = await call(gm, 'combat.request', { kind: 'effect', mapId, actorTokenId: 'hero', targetTokenIds: ['pal'], spell: { name: spell } });
+    await call(gm, 'combat.apply', { eventId });
+    return (await eventually(() => rowsOn({ targetTokenId: 'pal' }), (r) => r.length === 1))[0].concentrationOf;
+  };
+  it('is held by nothing, and any other of its spells is', async () => {
+    const data = sheet('Cleric', 7, { featuresAndTraits: [{ name: 'Test Focus', description: '', effects: [{ name: 'Test Focus', source: { kind: 'feature', name: 'Test Focus' }, modifiers: [{ kind: 'spellMod', mod: { do: 'noConcentration', spell: 'bless' } }] }] }] });
+    expect(await held('Bless', data)).toBeNull();
+    expect(await held('Shield of Faith', data)).toBe(heroId);
+    expect(await held('Bless', sheet('Cleric', 7))).toBe(heroId);
+  });
+});
+
 describe('a save another player reads too, against a creature that one is not sent', () => {
   const BITE = { ac: 10, creatureType: 'Medium beast', actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.' }] };
   const told: string[] = [];
