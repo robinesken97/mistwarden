@@ -153,6 +153,28 @@ describe('the order is sent again when a member\'s view of it changes', () => {
     player.disconnect();
   });
 
+  it('without the hit points a token kept from before it was bound to a sheet, and with a creature\'s own', async () => {
+    const creature = { current: 6, max: 7, temp: 0 };
+    // The bound Hero still carries 4 of 10 of its own; what counts is its sheet.
+    await prisma.map.update({ where: { id: mapA }, data: { tokens: tokensA().map((t) => (t.id === SCOUT ? { ...t, hp: creature } : t)) } });
+    const gm = await server.connectAndAuth(gmCookie, campaignId);
+    const player = await server.connectAndAuth(playerCookie, campaignId);
+    await addAll(gm, [HERO, SCOUT]);
+    for (const member of [gm, player]) {
+      const asked = waitForEvent<State>(member, 'initiative.state');
+      member.emit('initiative.request_state');
+      const hp = Object.fromEntries((await asked).combatants.map((c) => [c.tokenId, c.hp]));
+      expect(hp).toEqual({ [HERO]: null, [SCOUT]: creature });
+    }
+    // Nor in the copy the DM is sent once the token is gone.
+    await prisma.map.update({ where: { id: mapA }, data: { tokens: [] } });
+    const asked = waitForEvent<State>(gm, 'initiative.state');
+    gm.emit('initiative.request_state');
+    expect((await asked).combatants.find((c) => c.tokenId === HERO)).toMatchObject({ hp: null });
+    gm.disconnect();
+    player.disconnect();
+  });
+
   it('but not through a change that leaves it the same: only the DM is sent it again, and a player who asks', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
@@ -225,12 +247,13 @@ describe('the order is sent again when a member\'s view of it changes', () => {
   it('through a role change, so a demoted spectator no longer sees their old token\'s hit points', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
-    await addAll(gm, [HERO]);
+    await prisma.map.update({ where: { id: mapA }, data: { tokens: tokensA().map((t) => (t.id === SCOUT ? { ...t, hp: { current: 6, max: 7, temp: 0 }, showHpBar: false } : t)) } });
+    await addAll(gm, [SCOUT]);
 
     const demoted = waitForEvent<State>(player, 'initiative.state');
     expect((await gmRest.put(`/api/campaigns/${campaignId}/members/${playerId}/role`).send({ role: 'SPECTATOR' })).status).toBe(200);
     const seen = await demoted;
-    expect(ids(seen)).toEqual([HERO]);
+    expect(ids(seen)).toEqual([SCOUT]);
     expect(seen.combatants[0].hp).toBeNull();
     gm.disconnect();
     player.disconnect();

@@ -279,7 +279,9 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const budgets = await budgetsOf(campaignId, state, tokens, campaign);
   const withForms = await formsIn(campaignId, state, recipients);
   if (overtaken()) return;
-  const byId = (list: CombatantSource[]) => new Map(list.map((t) => [t.id, t]));
+  // A bound token's hit points are its sheet's: what it may still carry from before it was bound is out of date. By the map, as a recipient may not be told that it is bound.
+  const bound = new Set(tokens.flatMap((t) => (t.characterId ? [t.id] : [])));
+  const byId = (list: CombatantSource[]) => new Map(list.map((t) => [t.id, bound.has(t.id) ? { ...t, hp: null } : t]));
 
   // That the acting creature's death save is made this turn is one of its sheet's death saves: a player hears it only where
   // they may read those (services/sheetHp.ts).
@@ -476,7 +478,7 @@ export async function addCombatants(io: Server, actor: InitiativeActor, data: { 
     // Joining the order and having a place in it are separate steps: a
     // combatant sorts to the bottom as "—" until something rolls for it.
     initiative: null,
-    hp: token.hp ?? null,
+    hp: token.characterId ? null : token.hp ?? null,
     type: token.type ?? 'npc',
     disposition: token.disposition ?? null,
     characterId: token.characterId ?? null,
@@ -745,7 +747,7 @@ function placeRolled(actor: InitiativeActor, mapId: string, rolled: ReadonlyArra
       name: token.name,
       imageUrl: token.imageUrl || '',
       initiative: value,
-      hp: token.hp ?? null,
+      hp: token.characterId ? null : token.hp ?? null,
       type: token.type ?? 'npc',
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
