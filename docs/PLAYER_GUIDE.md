@@ -718,6 +718,14 @@ An item that raises an ability score, such as Gauntlets of Ogre Power, counts wh
 
 A character from an earlier version may have totals that already include something like this. The first time you open such a character in the editor, the difference is put in the box for you, so every total stays exactly as it was. If one of those boxes holds a number you don't recognise, the total was out of step with your ability scores; change the box to `0` to use the worked-out total.
 
+### What an ability score is made of (5E)
+
+A character made in the character builder, and every level-up, keeps what each ability score is made of: the base you chose, your race's increase, the improvements and feats of your levels, and anything added by hand. In **Edit**, under **Stats**, press an ability's name to see it.
+
+In a campaign you change the **Base**, and the total stands under it. The bonuses are your DM's to change; a level-up adds its own, and **Undo level-up** takes them back. Outside a campaign you change all of it, and **Bonus with a custom source** adds one of your own.
+
+A character from an earlier version has its whole score as the base. Nothing about it changes, and its next improvement is listed.
+
 ### Skills the sheet doesn't have (5E)
 
 Thieves' tools, a musical instrument, a vehicle, or whatever your table invented — none of these are among the eighteen printed skills, but they roll the same way. In **Edit**, under **Skills**, in **Your own skills**, press **Add a skill**, type the name, choose the ability it uses, and tick **Proficient** (and **Expertise** where it applies).

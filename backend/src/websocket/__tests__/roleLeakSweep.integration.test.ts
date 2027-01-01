@@ -885,6 +885,49 @@ describe('the REST reads a page makes on load', () => {
 });
 
 /**
+ * What an ability score is made of (utils/scoreParts.ts), saved by the GM on a sheet the players are not sent and on Alice's: part of the
+ * sheet, it goes where the sheet goes. What the save put back is told to who saved alone.
+ */
+describe('the bonuses on an ability score, of a hidden creature\'s sheet and of a player\'s', () => {
+  const [SECRET, OPEN] = ['Sentinel Hidden Boon', 'Sentinel Open Boon'];
+  const sent = {} as Record<Who, string>;
+  let sheets: Array<{ id: string; data: Prisma.JsonValue }>;
+  let putBack: unknown;
+
+  beforeAll(async () => {
+    sheets = await prisma.character.findMany({ where: { id: { in: [hiddenSheetId, wizardId] } }, select: { id: true, data: true } });
+    const agents = { gm: request.agent(app), alice: request.agent(app) };
+    for (const who of ['gm', 'alice'] as const) expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const withBoon = (id: string, source: string, amount = 1) => {
+      const data = sheets.find((s) => s.id === id)!.data as { stats: Record<string, { score: number }> };
+      const { score } = data.stats.wisdom;
+      return { ...data, stats: { ...data.stats, wisdom: { score: score + amount, modifier: Math.floor((score + amount - 10) / 2) } }, scoreParts: { wisdom: { base: score, bonuses: [{ kind: 'own', source, amount }] } } };
+    };
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect((await agents.gm.put(`/api/characters/${hiddenSheetId}`).send({ data: withBoon(hiddenSheetId, SECRET) })).status).toBe(200);
+    expect((await agents.gm.put(`/api/characters/${wizardId}`).send({ data: withBoon(wizardId, OPEN) })).status).toBe(200);
+    putBack = (await agents.alice.put(`/api/characters/${wizardId}`).send({ data: withBoon(wizardId, OPEN, 2) })).body.scoreBonusesKept;
+    await barrier();
+    for (const who of WHO) sent[who] = JSON.stringify(heard[who]);
+  });
+  afterAll(async () => {
+    for (const { id, data } of sheets) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+  });
+
+  it('reach the GM, both of them, so the checks below are meaningful', () => {
+    expect(sent.gm).toContain(SECRET);
+    expect(sent.gm).toContain(OPEN);
+    expect(putBack).toEqual(['wisdom']);
+  });
+
+  it.each(MEMBERS)('%s is sent none of the hidden one\'s, nor what a save put back', (who) => {
+    expect(sent[who]).not.toContain(SECRET);
+    expect(sent[who]).not.toContain('scoreBonusesKept');
+  });
+});
+
+/**
  * The campaign's invitation link: made by the GM, used by somebody new, turned off. The table hears that somebody joined,
  * with the fields every join has, and nobody but the GM can read that there is a link, until when or for how many.
  */

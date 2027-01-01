@@ -84,11 +84,11 @@ export default function AbilityScores({ form, bonusesToo }: { form: EditorForm; 
             onParts={bonusesToo ? (rows) => set(shown, baseOf(shown), bonusesOf(bonuses(shown), rows)) : undefined}
             onAdd={bonusesToo && !adding && bonuses(shown).length < SCORE_BONUSES_MAX ? () => setAdding({ source: '', amount: 1 }) : undefined} />
           {adding && (
-            <div className="mt-3">
+            <div className="mt-4 flex flex-col gap-4">
               <TextEntry label="Where the bonus is from" id="score-bonus-source" maxLength={SHEET_SHORT_TEXT_MAX} value={adding.source} onChange={(source) => setAdding({ ...adding, source })} />
               <NumberEntry label="Bonus" id="score-bonus-amount" fallback={1} value={adding.amount}
                 min={Math.max(-HIGHEST, LOWEST - totalOf(shown))} max={HIGHEST - totalOf(shown)} onChange={(amount) => setAdding({ ...adding, amount })} />
-              <div className="mt-3 grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 <Button type="button" variant="soft" onClick={() => setAdding(null)}>Cancel</Button>
                 <Button type="button" variant="soft-accent" disabled={!adding.source.trim() || !adding.amount}
                   onClick={() => { set(shown, baseOf(shown), [...bonuses(shown), { kind: 'own', source: adding.source.trim(), amount: adding.amount }]); setAdding(null); }}>Add bonus</Button>
