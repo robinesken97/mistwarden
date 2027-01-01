@@ -966,6 +966,7 @@
       "die": 8,
       "from": "from 3304",
       "featureName": "featureName 3305",
+      "plus": 2,
       "on": [
         "check"
       ]

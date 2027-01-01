@@ -11,7 +11,7 @@
 import { withAdvantage, withDisadvantage } from './characterRolls';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey } from './rules/fifthEdition';
 import { HEAVY_FOR_SMALL, heavyReason } from './rules/attackAutomation';
-import { sheetRollReasons, type SourcedModifier } from './rules/effects/evaluate';
+import { sheetRollReasons, situationOffers, type SituationOffer, type SourcedModifier } from './rules/effects/evaluate';
 import { againstFoe } from './rules/effects/states';
 import type { RollSelector } from './rules/effects/model';
 import { targetReasons, type AttackTarget, type TargetContext } from './rules/targetContext';
@@ -94,6 +94,18 @@ export interface RolledInMode {
   mode?: RollMode;
 }
 
+/** The roll as an effect's selector names it. */
+export function selectorOf({ kind, ability, skill }: Pick<RollConditions, 'kind' | 'ability' | 'skill'>): RollSelector {
+  const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.findIndex((name) => name === ability)] as AbilityKey | undefined;
+  return { kind, ...(key && { ability: key }), ...(skill && { skill }) };
+}
+
+/** The roll with what the switches that are on add to its bonus; of two that double the proficiency bonus one counts. Their names go into its purpose. */
+export function withTold(expression: string, purpose: string, told: readonly SituationOffer[]): { expression: string; purpose: string } {
+  const best = told.reduce<SituationOffer | null>((top, o) => (o.plus > (top?.plus ?? 0) ? o : top), null);
+  return best ? { expression: `${expression}+${best.plus}`, purpose: `${purpose} (${best.name}: double proficiency)` } : { expression, purpose };
+}
+
 /**
  * A d20 test (an ability check, a save, a skill, an attack) as it is rolled
  * in `mode`. 5E's advantage and disadvantage, and Fantasy d20's fortune
@@ -126,13 +138,15 @@ export function applyRollMode(
     if (!conditions.target || conditions.kind !== 'attack') return inMode(expression, purpose, mode, gameSystem);
     return { ...inMode(expression, purpose, mode, gameSystem), reasons: targetReasons(conditions.target) };
   }
+  const told = conditions.situation?.told?.length ? situationOffers(conditions.sheet, selectorOf(conditions), conditions.effects ?? []).filter((o) => conditions.situation!.told!.includes(o.key)) : [];
+  ({ expression, purpose } = withTold(expression, purpose, told));
   // What features give this roll; a context tag the sheet cannot know makes a reason conditional, told only by the table.
-  const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.findIndex((name) => name === conditions.ability)] as AbilityKey | undefined;
-  const selector: RollSelector = { kind: conditions.kind, ...(key && { ability: key }), ...(conditions.skill && { skill: conditions.skill }) };
+  const selector = selectorOf(conditions);
   // A mark that hinders the attacker against others is among the target's reasons (targetContext.ts markReasons).
-  const told = { ...(conditions.target && { notVsMarker: false }), ...Object.fromEntries((conditions.situation?.context ?? []).map((tag) => [tag, true])) };
+  const tags = { ...(conditions.target && { notVsMarker: false }), ...Object.fromEntries((conditions.situation?.context ?? []).map((tag) => [tag, true])) };
   const effects = conditions.target?.ids && conditions.effects ? againstFoe(conditions.effects, conditions.target.ids) : conditions.effects;
-  const fromEffects = effects?.length ? sheetRollReasons(conditions.sheet, selector, effects, told) : [];
+  const fromEffects = effects?.length ? sheetRollReasons(conditions.sheet, selector, effects, tags) : [];
+  fromEffects.push(...told.filter((o) => o.does === 'adv').map((o): RollModeReason => ({ label: o.name, effect: 'adv' })));
   const fromTarget = conditions.target && conditions.kind === 'attack' ? targetReasons(conditions.target) : [];
   // SRD 5.1, Heavy: counted whatever the target, named in the menu alone (ruleNote).
   const attackName = conditions.kind === 'attack' && !conditions.spellAttack ? attackNameIn(purpose) : undefined;
@@ -159,7 +173,7 @@ export function applyRollMode(
     const taken = conditions.situation ? rollModeInSituation({
       kind: conditions.kind, ability: conditions.ability, chosenMode: mode,
       conditions: (conditions.conditions ?? []).filter((c) => typeof c === 'string' && c.toLowerCase() === 'frightened'),
-      extra: conditions.situation.context?.length ? fromEffects : [],
+      extra: conditions.situation.context?.length ? fromEffects : fromEffects.filter((r) => told.some((o) => o.does === 'adv' && o.name === r.label)),
     }, conditions.situation).mode : mode;
     const differs = ruled.mode !== taken || ruled.autoFail || ruled.modifier !== 0;
     const note = differs && why.length ? `${labels[taken]}, the rules say ${ruleNote(ruled, why, labels) || labels[ruled.mode]}` : '';

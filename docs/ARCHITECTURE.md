@@ -1731,6 +1731,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `trigger: { on: 'passes', feet: 5, save: { ability: 'dex', dc: 13 }, action: { damage: { count: 1, sides: 6 }, type: 'slashing' } }`: when the holder, on its turn of a fight, comes that near a foe and moves on. It falls on that foe, once a turn for each.
 - `second: 5` on a hit's `trigger` with damage or an effect: it falls also on one other foe within that many feet of the creature hit, with a save of its own. Where several stand there, a card asks the attacker which.
 - `{ kind: 'grantMore', of: 'Bardic Inspiration', plus: 2, tempHp: 5, gives: { modifiers: [...], duration: { rounds: 1 } } }`: who gets that die from the holder has the number with it as it is rolled, and the temporary hit points and the effect as it is granted. Each of the three may stand alone.
+- `{ kind: 'situation', on: { kind: 'check', ability: 'int', skill: 'history' }, does: 'expertise', text: 'about the origin of stonework' }`: a switch under **Situation** in the roll menu of that check, for what the app cannot know. `adv` gives advantage, `double` doubles the proficiency bonus where the check has it, `expertise` whether or not it has it. Stonecunning, Favored Enemy and Natural Explorer have it.
 
 <!-- end of effect blocks -->
 

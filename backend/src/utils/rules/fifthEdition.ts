@@ -899,6 +899,8 @@ export interface RollSituation {
   fearSourceInSight?: boolean;
   /** For an attack: the target is prone, and the attacker within 5 feet of it or farther away. */
   targetProne?: 'within5ft' | 'farther';
+  /** The features' switches that are on, by their keys (effects/evaluate.ts situationOffers). */
+  told?: readonly string[];
 }
 
 /**

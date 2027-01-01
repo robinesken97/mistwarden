@@ -376,6 +376,11 @@ export type Modifier =
   /** A character's creature type, in place of humanoid, wherever a rule asks for it (evaluate.ts sheetCreatureType); always on. The last one counts. */
   | { kind: 'creatureType'; type: string }
   /**
+   * A switch on a check `on` names, for what the app cannot know ("about the origin of stonework": `text`), off by default: `adv`antage, the proficiency bonus
+   * `double`d where the check has it, or `expertise`, doubled whether or not it has it (evaluate.ts situationOffers; the roll menu's Situation).
+   */
+  | { kind: 'situation'; on: RollSelector & { kind: 'check' }; does: (typeof SITUATION_DOES)[number]; text: string; when?: StateTag[] }
+  /**
    * More with a die its holder grants by the feature of the name `of` ("Bardic Inspiration"), for who gets it: `plus` is added with the die as it is rolled;
    * `tempHp` and `gives` come as it is granted, as `automation.effects` says (dice.ts grantExtras, services/moments.ts afterGrant).
    */
@@ -422,6 +427,8 @@ export type AttackIgnore = (typeof ATTACK_IGNORES)[number];
  */
 export const ATTACK_ONS = ['heavyMelee', 'ranged', 'strengthMelee', 'melee', 'any'] as const;
 export type AttackOn = (typeof ATTACK_ONS)[number];
+/** What a `situation` switch does to the check. */
+export const SITUATION_DOES = ['adv', 'double', 'expertise'] as const;
 export const SPEED_FACTORS = [0, 0.5, 2] as const;
 /** The area effects an `aura` modifier gives (validators/areaLimits.ts AREA_EFFECTS). */
 export const AURA_EFFECTS = ['protection', 'courage'] as const;
@@ -485,7 +492,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning'];
 
 /**
  * A spell modifier, by what it does:

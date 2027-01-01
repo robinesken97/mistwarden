@@ -700,11 +700,11 @@ export function sheetRollReasons(data: unknown, sel: RollSelector, mods: readonl
  * are shown with the roll's breakdown, before it is made, and never counted.
  */
 export function rollNotes(data: unknown, sel: RollSelector, mods: readonly SourcedModifier[]): string[] {
-  return sheetRollReasons(data, sel, mods).flatMap((r) => {
+  return [...sheetRollReasons(data, sel, mods).flatMap((r) => {
     const outcome = { adv: 'Advantage', dis: 'Disadvantage', fail: 'Automatic failure', success: 'Automatic success', noAdv: 'No advantage', min: `A d20 counts as at least ${r.amount}`, minTotal: `The total counts as at least ${r.amount}`, modifier: '' }[r.effect];
     if (r.conditional) return [`${outcome} ${r.conditional}: ${r.label}`];
     return r.effect === 'min' || r.effect === 'minTotal' || r.effect === 'noAdv' ? [`${outcome}: ${r.label}`] : [];
-  });
+  }), ...situationOffers(data, sel, mods).map((o) => `${situationWords(o)} ${o.text}: ${o.name}`)];
 }
 
 /**
@@ -714,13 +714,14 @@ export function rollNotes(data: unknown, sel: RollSelector, mods: readonly Sourc
 export interface RollNote { term: BreakdownTerm; text: string; /** The die the text is about (a floor on the d20). */ die?: 20 }
 export function rollNoteParts(data: unknown, sel: RollSelector, mods: readonly SourcedModifier[]): RollNote[] {
   const reasons = sourcedReasons(sel, mods, sheetRollContext(data, sel), data);
-  return reasons.flatMap(({ reason: r, source }): RollNote[] => {
+  const told = situationOffers(data, sel, mods).map((o): RollNote => ({ term: sourceTerm({ kind: 'feature', name: o.name }, 0), text: `${situationWords(o)} ${o.text}` }));
+  return [...reasons.flatMap(({ reason: r, source }): RollNote[] => {
     const term = sourceTerm(source, 0);
     if (r.conditional) return [{ term, text: `${{ adv: 'Advantage', dis: 'Disadvantage', fail: 'Automatic failure', success: 'Automatic success', noAdv: 'No advantage', min: `At least ${r.amount} on the d20`, minTotal: `Total at least ${r.amount}`, modifier: '' }[r.effect]} ${r.conditional}` }];
     if (r.effect === 'min') return [{ term, text: `at least ${r.amount}`, die: 20 }];
     if (r.effect === 'minTotal') return [{ term, text: `total at least ${r.amount}` }];
     return r.effect === 'noAdv' ? [{ term, text: 'no advantage' }] : [];
-  });
+  }), ...told];
 }
 
 // ---------------------------------------------------------------------------
@@ -754,6 +755,28 @@ export function grantedProficiencyTerms(subject: ProficiencySubject, have: 'none
     if (gain > 0 && (!best || gain > best.amount)) best = { ...sourceTerm(source, gain), ...(gain >= bonus && { granted: true as const }) };
   }
   return best ? [best] : [];
+}
+
+/** A switch a check's menu offers for what the app cannot know (model.ts `situation`): `key` tells it from the others, `plus` is what it adds to the bonus, 0 for advantage. */
+export interface SituationOffer { key: string; name: string; text: string; does: Extract<Modifier, { kind: 'situation' }>['does']; plus: number }
+/** What a switch does, in words: "Advantage", "Double proficiency +3". */
+export const situationWords = ({ does, plus }: Pick<SituationOffer, 'does' | 'plus'>): string => (does === 'adv' ? 'Advantage' : `Double proficiency +${plus}`);
+
+/** The switches the holder's features offer on this check, one that would change nothing left out. What the check has of the proficiency bonus already, by the sheet or a feature, counts toward the double. */
+export function situationOffers(data: unknown, sel: RollSelector, mods: readonly SourcedModifier[]): SituationOffer[] {
+  const custom = list(rec(data).customSkills).map(rec).find((c) => typeof c.name === 'string' && c.name.toLowerCase() === sel.skill?.toLowerCase());
+  const entry = sel.skill ? custom ?? rec(rec(rec(data).skills)[sel.skill]) : {};
+  const have = entry.expertise === true ? 'expertise' : entry.proficient === true ? 'proficient' : 'none';
+  const bonus = sheetProficiencyBonus(data);
+  const held = proficiencyWorth(have, bonus) + grantedProficiencyTerms({ what: 'skill', skill: sel.skill ?? null, ability: sel.ability ?? null }, have, mods, data).reduce((sum, t) => sum + t.amount, 0);
+  const out = new Map<string, SituationOffer>();
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'situation' || !matches(sel, m.on)) continue;
+    const plus = m.does === 'adv' || (m.does === 'double' && held < bonus) ? 0 : Math.max(0, 2 * bonus - held);
+    const key = `${source.name}: ${m.text}`;
+    if ((m.does === 'adv' || plus > 0) && !out.has(key)) out.set(key, { key, name: source.name, text: m.text, does: m.does, plus });
+  }
+  return [...out.values()];
 }
 
 /**
