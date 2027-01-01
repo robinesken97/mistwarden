@@ -45,6 +45,7 @@ describe('what may be stored', () => {
     { on: 'hit', spell: {}, action: { heal: 1 } }, { on: 'hit', foesWithin: 10, action: { push: 5 } }, { on: 'castSpell', foesWithin: 10, action: { heal: 1 } }, { on: 'castSpell', action: { push: 10 } },
     { on: 'used', action: { heal: 1 } }, { on: 'castSpell', used: 'Rage', action: { heal: 1 } },
     { on: 'zeroHp', feet: 10, action: { heal: 1 } }, { on: 'castSpell', foe: true, action: { heal: 1 } },
+    { on: 'castSpell', runUp: 20, action: { heal: 1 } }, { on: 'passes', action: { push: 5 } }, { on: 'passes', foesWithin: 10, action: { damage: 1, type: 'fire' } },
     { on: 'castSpell', spell: { least: 12 }, action: { heal: 1 } }, { on: 'castSpell', spell: { schools: ['cookery'] }, action: { heal: 1 } },
   ])('refused: %j', (trigger) => { expect(stores(trigger)).toBe(false); });
 });

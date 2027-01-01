@@ -565,6 +565,7 @@ const trigger = z.object({
   used: shortText.trim().min(1).max(100).optional(),
   feet: whole(5, MOMENT_FEET_MAX).optional(),
   foe: z.literal(true).optional(),
+  runUp: whole(5, 120).optional(),
   action: z.union([hookAction, z.object({ damage: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict()]),
   when: stateWhen,
   save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
@@ -591,10 +592,12 @@ const trigger = z.object({
   .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
   .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' })
   .refine((t) => !t.spell || t.on === 'castSpell' || t.on === 'zeroHp', { path: ['spell'], error: 'Only a cast or a creature brought to 0 hit points asks for a spell' })
-  .refine((t) => t.on === 'diesNear' || (t.feet === undefined && !t.foe), { path: ['feet'], error: 'Only a creature that dies near is so far off' })
+  .refine((t) => t.on === 'diesNear' || (!t.foe && (t.feet === undefined || t.on === 'passes')), { path: ['feet'], error: 'Only a creature that dies near or is passed is so far off' })
+  .refine((t) => !t.runUp || t.on === 'hit', { path: ['runUp'], error: 'A run-up comes before a hit' })
+  .refine((t) => t.on !== 'passes' || !t.foesWithin, { path: ['foesWithin'], error: 'It falls on the foe passed' })
   .refine((t) => (t.on === 'used') === (t.used !== undefined), { path: ['used'], error: 'What is used is named, and nothing else is' })
   .refine((t) => !t.foesWithin || (isMoment(t.on) && !('heal' in t.action) && !('tempHp' in t.action)), { path: ['foesWithin'], error: 'Only what harms falls on the foes near, and only at a moment' })
-  .refine((t) => !isMoment(t.on) || !('push' in t.action) || !!t.foesWithin, { path: ['action'], error: 'Nobody is there to be pushed' });
+  .refine((t) => !isMoment(t.on) || !('push' in t.action) || (!!t.save && (!!t.foesWithin || t.on === 'passes')), { path: ['action'], error: 'At a moment a push is of a foe that fails a save' });
 
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */
 export const EFFECT_JSON_MAX = 8000;

@@ -220,7 +220,7 @@ const unnamedEffect = (modifiers: readonly Modifier[]): string | null => (modifi
         : modifiers.some((m) => m.kind === 'nextHitTaken') ? 'Next hit deals more' : null);
 
 /** What of the hit itself a trigger may ask for: whether it was critical, the types it dealt, and whether it came on its attacker's turn and in a fight's first round. */
-export interface HitFacts { critical?: boolean; dealt?: readonly HitPart['type'][]; ownTurn?: boolean; firstRound?: boolean }
+export interface HitFacts { critical?: boolean; dealt?: readonly HitPart['type'][]; ownTurn?: boolean; firstRound?: boolean; /** The feet of a straight run-up before the attack. */ ranFt?: number }
 
 /** What an effect on the creature hit adds to this hit (model.ts `nextHitTaken`), named after the effect; null for any other effect. */
 export function nextHitPlan({ name, modifiers }: Effect): PlannedFollowUp | null {
@@ -233,6 +233,7 @@ export function nextHitPlan({ name, modifiers }: Effect): PlannedFollowUp | null
 export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false, bonus?: BonusAttackBy, facts: HitFacts = {}): PlannedFollowUp[] {
   return triggers.filter((t) => readsAction(t.trigger) && (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.weaponAttack || attack !== undefined) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)
     && (!t.trigger.critical || facts.critical === true) && (!t.trigger.dealing || facts.dealt?.includes(t.trigger.dealing) === true)
+    && (!t.trigger.runUp || (facts.ranFt ?? 0) >= t.trigger.runUp)
     && (!t.trigger.ownTurn || facts.ownTurn === true) && (!t.trigger.firstRound || facts.firstRound === true)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
     const base = {
       name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }), ...(t.option && { option: t.option }),

@@ -190,7 +190,7 @@ import { canControlToken, canReadMap } from './permissions';
 import { transformable, transformLeftOut } from './castForms';
 import { hinderedBy } from './spellHinder';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
-import { giveBack, type ExtraAttack } from './turnCosts';
+import { giveBack, ranStraight, type ExtraAttack } from './turnCosts';
 import { attackMade } from './idleTurn';
 import { fireShot, giveThrownBack, offerShot, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear } from './bindingSources';
@@ -1138,6 +1138,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ...(thrown && { flask: thrown.flask }),
     ...(request.kind === 'attack' && isMeleeAttack(request) && { melee: true as const }),
     ...(attackKind && { attackKind }),
+    ...(request.kind === 'attack' && actor && now.active && now.currentTokenId === actor.id && ranUp(campaignId, actor, targets[0].token)),
     ...(request.kind === 'attack' && request.bonus && { bonusAttack: request.bonus }),
     ...turnOf(campaignId, table.tokens, mapId),
     ...(actor && now.active && { actorTurnsBegun: now.turnsBegun?.[actor.id] ?? 0 }),
@@ -1720,7 +1721,7 @@ async function resolveAttack(
   const mayHit = target.outcome === 'miss' && !!actorSheet;
   if (request.damage && mode !== 'manual' && (target.outcome !== 'miss' || mayHit)) {
     // What the hit deals besides, where the request left it out (services/hitFollowUps.ts).
-    const damage = await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true);
+    const damage = await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true, event.ranFt);
     const traits: HitTraits = {
       ...spellTraits(!!request.spell), ...(!request.spell && { attack: true }), ...(request.traits?.magical && { magical: true }),
       ...(request.traits?.silvered && { silvered: true }), ...(request.traits?.adamantine && { adamantine: true }),
@@ -2410,6 +2411,13 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent, le
     // After the event's own effects: damage back may end the concentration they hang on.
     for (const s of struck) await bestEffort('combat.reflect', () => strikeBack(io, campaignId, s.back, s.blow, { secret: event.secret, quiet: s.quiet }));
   }
+}
+
+/** The straight run-up behind an attack asked for now, before the attack is counted (turnCosts.ts). */
+function ranUp(campaignId: string, actor: Token, target: Token): { ranFt: number } | null {
+  const middle = (t: Token) => ({ x: t.position.x + t.size.width / 2, y: t.position.y + t.size.height / 2 });
+  const ranFt = ranStraight(getCombatState(campaignId).combatants.find((c) => c.tokenId === actor.id)?.economy, { corner: actor.position, at: middle(actor), target: middle(target) });
+  return ranFt > 0 ? { ranFt: Math.min(10_000, Math.round(ranFt)) } : null;
 }
 
 /** A cast as a feature's trigger asks for it (rules/effects/moments.ts); null for a spell the library does not know and no slot tells the level of. */

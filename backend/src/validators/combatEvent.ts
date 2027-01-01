@@ -399,6 +399,7 @@ export const CombatEventSchema = z.object({
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
   opportunity: z.literal(true).optional(),
+  ranFt: whole(0, 10_000).optional(),
   bonusAttack: z.enum(BONUS_ATTACKS).optional(),
   area: placedArea.extend({ mapId: id, damageType: damageType.optional() }).optional(),
   announced: announced.optional(),

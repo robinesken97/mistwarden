@@ -1727,6 +1727,8 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', dice: { count: 1, sides: 6 }, amount: 2 }, when: ['state:<key>'] }`: hit points back as the holder's turn starts, with dice, a number or both, only while it has some left. `atMostHalf` asks for half of them or fewer. By the campaign's `effectClock` setting.
 - `hinders: ['undead']` and `passed: { modifiers: [...], rounds: 1 }` on a `saveAttack`: creatures of that type make the feature's save with disadvantage, and one that makes it has that effect all the same. A creature's type stays out of a roll players read, and the DM is told.
 - `{ kind: 'actSurprised', state: 'rage' }`: surprised on its first turn, the holder can switch that state on, and then acts as usual. Feral Instinct has it. Taken back, it is surprised again.
+- `trigger: { on: 'hit', runUp: 20, ... }`: the hit comes right after at least that many feet in a straight line toward the target. The app reads a line along a row, a column, a diagonal or a hex axis, with no change of height.
+- `trigger: { on: 'passes', feet: 5, save: { ability: 'dex', dc: 13 }, action: { damage: { count: 1, sides: 6 }, type: 'slashing' } }`: when the holder, on its turn of a fight, comes that near a foe and moves on. It falls on that foe, once a turn for each.
 
 <!-- end of effect blocks -->
 

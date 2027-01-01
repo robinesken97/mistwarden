@@ -270,6 +270,76 @@ describe('a creature near dies', () => {
   });
 });
 
+describe('moving', () => {
+  const at = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'hero')!.position;
+  const walk = async (x: number, y = 1) => {
+    player.emit('token.move.start', { tokenId: 'hero', mapId });
+    player.emit('token.move.end', { tokenId: 'hero', mapId, x, y });
+    await eventually(at, (p) => p.x === x && p.y === y);
+    await settled();
+  };
+  beforeEach(() => automation({ movement: 'manual' }));
+  const strike = async () => expect(await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'orc', weapon: { name: 'Mace' }, weaponAttack: { range: 5, properties: [] }, roll: { expression: '1d1+50', settled: true }, damage: { expression: '1', parts: [{ expression: '1', type: 'bludgeoning' }] } })).toMatchObject({ ok: true });
+  const charge = onMoment('Test Charge', { on: 'hit', runUp: 20, action: { damage: 4, type: 'piercing' } });
+  const stand = async (orcX: number) => { await place(foe('orc', orcX, { hp: { current: 30, max: 30, temp: 0 } })); fight('hero', 'orc'); };
+
+  it('a hit after 20 feet straight toward the target deals more, after less or a bent walk it does not', async () => {
+    await store([charge]);
+    await stand(6);
+    await walk(5);
+    await strike();
+    await eventually(() => tokenHp('orc'), (n) => n === 25);
+    // A second attack comes after no walk of its own.
+    await strike();
+    await eventually(() => tokenHp('orc'), (n) => n === 24);
+    await stand(5);
+    await walk(4);
+    await strike();
+    await eventually(() => tokenHp('orc'), (n) => n === 29);
+    await stand(6);
+    await walk(3);
+    await walk(4, 2);
+    await walk(5, 1);
+    await strike();
+    await eventually(() => tokenHp('orc'), (n) => n === 29);
+  });
+
+  it('a run past the target is none toward it', async () => {
+    await store([charge]);
+    await stand(5);
+    await walk(6, 1);
+    await place(foe('orc', 5, { hp: { current: 30, max: 30, temp: 0 } }));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('hero', 6, { characterId: heroId, controlledBy: playerId, type: 'player' }), foe('orc', 5, { hp: { current: 30, max: 30, temp: 0 } })]) } });
+    await strike();
+    await eventually(() => tokenHp('orc'), (n) => n === 29);
+  });
+
+  it('a foe it moves by takes its damage once a turn; one it stops beside, a friend and one too far off take none', async () => {
+    await store([onMoment('Test Wake', { on: 'passes', action: { damage: 2, type: 'slashing' } })]);
+    const beside = (id: string, x: number, y: number, more: Extra = {}) => ({ ...foe(id, x, { hp: { current: 30, max: 30, temp: 0 }, ...more }), position: { x, y } });
+    await place(beside('orc', 3, 2), beside('ogre', 6, 2), beside('far', 3, 5), beside('pal', 2, 2, { disposition: 'friendly' }));
+    fight('hero', 'orc');
+    await walk(5);
+    await eventually(() => tokenHp('orc'), (n) => n === 28);
+    await walk(2);
+    await walk(3);
+    await settled();
+    expect([await tokenHp('orc'), await tokenHp('far'), await tokenHp('pal')]).toEqual([28, 30, 30]);
+    // It left the ogre's side on the way back.
+    expect(await tokenHp('ogre')).toBe(28);
+  });
+
+  it('a foe its player is not shown takes nothing, and the DM is told', async () => {
+    await store([onMoment('Test Wake', { on: 'passes', action: { damage: 2, type: 'slashing' } })]);
+    await place({ ...foe('orc', 3, { visible: false }), position: { x: 3, y: 2 } });
+    fight('hero', 'orc');
+    await walk(5);
+    await eventually(() => said.gm, (s) => s.some((t) => t.startsWith('Test Wake')));
+    await settled();
+    expect([await tokenHp('orc'), said.player]).toEqual([5, []]);
+  });
+});
+
 describe('a feature or an action used', () => {
   const shell = (used: string) => onMoment('Test Shell', { on: 'used', used, action: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }, duration: { rounds: 1 } });
   const SECOND_WIND = { name: 'Second Wind', description: '', uses: { max: 2, used: 0, recharge: 'short' } };

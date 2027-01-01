@@ -496,6 +496,8 @@ export interface CombatEvent {
   melee?: true;
   /** Server only: a melee or a ranged attack, a weapon's or a spell's, for the reactions that ask; absent where nothing says. */
   attackKind?: 'melee' | 'ranged';
+  /** Server only: how many feet the attacker had moved in a straight line toward the target right before the attack, for what follows the hit of a run-up. */
+  ranFt?: number;
   /** Server only: the attack is an opportunity attack, for what follows the hit of one. */
   opportunity?: true;
   /** Server only: the bonus attack it was asked for as, for what follows a hit of that one (Flurry of Blows). */
@@ -561,7 +563,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'damageFor' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'damageFor' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'ranFt' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** What a creature's save is asked with: the GMs, and a player who is told who acts. */

@@ -395,6 +395,8 @@ export function triggerLine(t: Trigger): string {
   const when: Partial<Record<Trigger['on'], string>> = {
     castSpell: `After you cast ${spellWords(t.spell ?? {})}`,
     used: `When you use ${(USED_ACTIONS as readonly string[]).includes(t.used ?? '') ? capital(t.used!) : t.used}`,
+    passes: `When you move by a foe within ${t.feet ?? 5} ft on your turn`,
+    ...(t.runUp && { hit: `When you hit after moving ${t.runUp} ft straight toward the target` }),
     diesNear: `When ${t.foe ? 'a foe' : 'a creature'} within ${t.feet ?? 5} ft dies`,
     zeroHp: `When you bring a creature to 0 hit points${t.spell ? ` with ${spellWords(t.spell)}` : ''}`,
   };
@@ -415,7 +417,7 @@ export function effectRing(m: Modifier | null, of: Pick<Effect, 'tone' | 'trigge
     const { trigger, hooks = [] } = of;
     const natural1 = trigger?.on === 'natural1' && (!!trigger.save || 'damage' in trigger.action || 'modifiers' in trigger.action);
     if (natural1 || hooks.some((h) => 'damage' in h.action)) return 'harms';
-    if (trigger && 'foesWithin' in trigger) return 'helps';
+    if (trigger && ('foesWithin' in trigger || trigger.on === 'passes' || 'runUp' in trigger)) return 'helps';
     if (trigger && (MOMENTS as readonly string[]).includes(trigger.on)) return 'damage' in trigger.action ? 'harms' : 'helps';
     return [...hooks.map((h) => h.action), ...(trigger ? [trigger.action] : [])].some((a) => 'heal' in a || 'tempHp' in a) ? 'helps' : 'plain';
   }

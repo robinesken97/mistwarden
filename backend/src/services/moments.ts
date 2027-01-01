@@ -2,13 +2,13 @@
 /**
  * What a feature, an item or an effect of the table does at a moment of its holder's that is no attack (utils/rules/effects/moments.ts;
  * model.ts Trigger): it has cast a spell, it has brought a creature to 0 hit points, it has used another
- * feature or taken an action, a creature near it has died.
+ * feature or taken an action, a creature near it has died, it has moved by a foe.
  *
  * - By the campaign's `automation.effects`, as what follows a hit is (services/hitFollowUps.ts): `auto` applies it; `suggest` asks the
  *   holder's player and the DM by a card (services/reactions.ts), which costs no reaction and goes with the turn; `manual` only says
  *   what the text gives. Outside a fight there are no cards, so `suggest` says it there too. One that costs something is always asked.
  * - It falls on the holder: hit points, temporary ones, damage, an effect named after its source, which takes the place of the one
- *   before it. With `foesWithin` it falls on each foe that near: a save is a combat event of its own, plain damage lands at once.
+ *   before it. What harms falls on the foe passed, or with `foesWithin` on each foe that near: a save is a combat event of its own, plain damage lands at once.
  * - Nothing for a holder at 0 hit points. So that the order in which one blow's targets fall changes nothing, what a combat event
  *   sets off waits until all of the event has landed (`afterTheBlow`).
  * - What a player is not shown stays out of what they read, and the DM is told instead: a trigger from an effect hidden from the
@@ -35,7 +35,8 @@ import { costAmount, costPayerNames } from '../utils/rules/fifthEdition';
 import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { heldEffectsOn } from '../utils/sheetConditions';
-import { tokenDisplayName } from '../utils/tokenDisplayName';
+import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
+import { straightPath } from '../utils/movementCost';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { damageToken, healToken } from '../websocket/handlers/damage';
 import { getState } from '../websocket/initiativeState';
@@ -53,6 +54,7 @@ import { say } from './featureTurn';
 import { placedTokens } from './fogCover';
 import { endOffer, isDown, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose } from './reactions';
 import { sidesOf } from './sides';
+import type { TokenMovedEvent } from './tokenMoved';
 import { formOf } from './transform';
 import { campaignSettings, mapTokens } from './turnEconomy';
 
@@ -96,23 +98,26 @@ export async function holderOfCharacter(campaignId: string, characterId: string)
 
 // ── A moment ──
 
-interface Ready { plan: PlannedFollowUp; foesWithin?: number; /** Of an effect hidden from the players. */ hidden: boolean }
+/** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), else the holder. */
+type Onto = { feet: number } | { tokenId: string } | undefined;
+interface Ready { plan: PlannedFollowUp; onto: Onto; /** Of an effect hidden from the players. */ hidden: boolean }
 
 /** What a trigger does, as what follows a hit is planned; an effect for its holder goes by the trigger's own source. */
 function planOf(sourced: SourcedTrigger, sheet: unknown): PlannedFollowUp | null {
   const [plan] = triggerFollowUps([sourced], sheet, undefined);
   if (!plan) return null;
-  const { foesWithin } = sourced.trigger;
+  const { trigger } = sourced;
+  const outward = !!trigger.foesWithin || (trigger.on === 'passes' && !plan.gains);
   // With no attack there is no hit for plain damage to come with.
   const damage = [...plan.plain, ...plan.damage];
-  const own: Effect | null = plan.effect && !foesWithin ? { ...plan.effect, name: plan.name.slice(0, 100), source: { ...sourced.source }, tone: undefined } : plan.effect;
+  const own: Effect | null = plan.effect && !outward ? { ...plan.effect, name: plan.name.slice(0, 100), source: { ...sourced.source }, tone: undefined } : plan.effect;
   if (own && !own.tone) delete own.tone;
   return { ...plan, damage, plain: [], effect: own, does: wordsOf(plan, sourced) };
 }
 
 function wordsOf(plan: PlannedFollowUp, { trigger }: SourcedTrigger): string {
   const does = plan.gains ? gainsText(plan.gains.expression, plan.gains.temp)
-    : plan.effect && !trigger.foesWithin ? `gains ${plan.name}`
+    : plan.effect && !trigger.foesWithin && trigger.on !== 'passes' ? `gains ${plan.name}`
       : plan.does.replace(/ with the hit$/, '') || plan.notes.join('. ');
   return trigger.foesWithin ? `each foe within ${trigger.foesWithin} feet: ${does}` : does;
 }
@@ -150,10 +155,40 @@ export async function afterDeath(io: Server, campaignId: string, { token: fallen
   });
 }
 
+/** The squares a creature has walked in its turn now, and the foes it has passed. In memory, as the turn is. */
+const walks = new Map<string, { turnId?: string; cells: Array<{ x: number; y: number }>; passed: Set<string> }>();
+
+/** The acting creature of a fight has walked: what its features do to each foe it came near and went on from, once a turn for each. None for what moved it, nor for the GM's "Place anyway". */
+export async function afterWalk(io: Server, { campaignId, mapId, tokenId, from, to, path, kind }: TokenMovedEvent): Promise<void> {
+  const fight = getState(campaignId);
+  if (kind !== 'move' || !fight.active || fight.currentTokenId !== tokenId || (from.x === to.x && from.y === to.y)) return;
+  await bestEffort('moments.passes', async () => {
+    const map = await mapTokens(campaignId, mapId);
+    const token = map?.tokens.find((t) => t.id === tokenId);
+    if (!map || !token) return;
+    const key = JSON.stringify([campaignId, tokenId]);
+    const before = walks.get(key);
+    const walk = before?.turnId === fight.turnId && before ? before : { turnId: fight.turnId, cells: [], passed: new Set<string>() };
+    walks.set(key, walk);
+    // The square it stood in as its turn began, and the one it stands in now, are none it has passed through.
+    const left = [...(walk.cells.length > 0 ? [{ x: from.x, y: from.y }] : []), ...(path?.length ? path : straightPath(from, to)).slice(0, -1)];
+    walk.cells.push(to);
+    const others = map.tokens.filter((t) => t.id !== tokenId && t.type !== 'object' && !walk.passed.has(t.id))
+      .map((t) => ({ t, away: Math.min(Infinity, ...left.map((cell) => tokenDistanceFt({ ...token, position: cell }, t, map))) })).filter(({ away }) => away <= MOMENT_FEET_MAX);
+    if (others.length === 0) return;
+    const sides = await sidesOf(campaignId, [token, ...others.map((o) => o.t)]);
+    for (const { t, away } of others) {
+      if (!opposed(sides.get(tokenId), sides.get(t.id)) || (await readyAt(campaignId, { token, mapId }, { on: 'passes', away }, {})).length === 0 || (await isDown(campaignId, t))) continue;
+      walk.passed.add(t.id);
+      await atMoment(io, campaignId, { token, mapId }, { on: 'passes', away }, { creature: { tokenId: t.id } });
+    }
+  });
+}
+
 /** What an effect that came with the row `id` carries as its source's id. */
 export const cameWith = (id: string): string => `with:${id}`;
 
-async function readyAt(campaignId: string, { token }: MomentHolder, facts: MomentFacts): Promise<Ready[]> {
+async function readyAt(campaignId: string, { token }: MomentHolder, facts: MomentFacts, about: MomentAbout): Promise<Ready[]> {
   const sheet = (await sheetOf(campaignId, token))?.data;
   const held = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
   const of = (effects: typeof held) => momentTriggers(collectTriggers({ sheet, applied: effects.map((h) => h.effect), mind: formOf(sheet)?.mind }, facts.on), facts);
@@ -162,26 +197,28 @@ async function readyAt(campaignId: string, { token }: MomentHolder, facts: Momen
   const open = of(held.filter((h) => !h.hidden)).map((t) => JSON.stringify(t));
   return all.flatMap((sourced) => {
     const plan = planOf(sourced, sheet);
-    return plan ? [{ plan, ...(sourced.trigger.foesWithin && { foesWithin: sourced.trigger.foesWithin }), hidden: !open.includes(JSON.stringify(sourced)) }] : [];
+    const { foesWithin, on } = sourced.trigger;
+    const onto: Onto = foesWithin ? { feet: foesWithin } : on === 'passes' && !plan?.gains && about.creature ? { tokenId: about.creature.tokenId } : undefined;
+    return plan ? [{ plan, onto, hidden: !open.includes(JSON.stringify(sourced)) }] : [];
   });
 }
 
 async function moment(io: Server, campaignId: string, holder: MomentHolder, facts: MomentFacts, about: MomentAbout): Promise<void> {
-  const ready = await readyAt(campaignId, holder, facts);
+  const ready = await readyAt(campaignId, holder, facts, about);
   if (ready.length === 0 || (await isDown(campaignId, holder.token))) return;
   const mode = await campaignEffectsMode(campaignId);
   const unseen = about.secret === true || (!!about.creature && !(await sentToItsPlayers(campaignId, holder.token, about.creature.tokenId)));
-  for (const { plan: planned, foesWithin, hidden } of ready) {
+  for (const { plan: planned, onto, hidden } of ready) {
     const plan = about.with && planned.effect ? { ...planned, effect: { ...planned.effect, source: { ...planned.effect.source, id: cameWith(about.with) } } } : planned;
     if (unseen || hidden) {
       await tellGms(campaignId, plan.name, `${plan.name}: ${tokenDisplayName(holder.token)}: ${plan.does}. ${hidden ? 'The effect' : 'What set it off'} is hidden from the players, so nothing was done: apply it by hand.`, holder.token.id || undefined);
       continue;
     }
     const asks = mode !== 'manual' && (mode === 'suggest' || !!plan.cost);
-    if (asks && getState(campaignId).active && holder.mapId) await ask(io, campaignId, holder, plan, foesWithin, about);
+    if (asks && getState(campaignId).active && holder.mapId) await ask(io, campaignId, holder, plan, onto, about);
     // By hand nothing happens by itself, and outside a fight nobody is asked; a line to read out is said in every mode.
     else if (mode === 'manual' || asks) await tell(io, campaignId, holder, plan, `${plan.does}${plan.cost ? `, for ${await priceOf(campaignId, holder, plan)}` : ''} (apply it by hand)`);
-    else await act(io, campaignId, holder, plan, foesWithin);
+    else await act(io, campaignId, holder, plan, onto);
   }
 }
 
@@ -195,7 +232,7 @@ async function tell(io: Server, campaignId: string, { token }: MomentHolder, pla
 const priceOf = async (campaignId: string, { token }: MomentHolder, plan: PlannedFollowUp): Promise<string> => costText(plan.cost!, (await sheetOf(campaignId, token))?.data, plan.name);
 
 /** The holder's player and the DM are asked. Each time is a card of its own, and a price that cannot be paid asks nobody. */
-async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: PlannedFollowUp, foesWithin: number | undefined, about: MomentAbout): Promise<void> {
+async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: PlannedFollowUp, onto: Onto, about: MomentAbout): Promise<void> {
   const { token, mapId } = holder;
   if (plan.cost) {
     const sheet = (await sheetOf(campaignId, token))?.data;
@@ -204,13 +241,15 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
   const { automation } = await campaignSettings(campaignId);
   const price = plan.cost ? ` (${await priceOf(campaignId, holder, plan)})` : '';
   const fight = getState(campaignId);
+  const other = onto && 'tokenId' in onto ? (await mapTokens(campaignId, mapId!))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
+  const named = other ? ` on ${tokenPublicName(other)}` : '';
   await offerReaction(io, campaignId, token, {
     kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null,
-    text: `${plan.name}: ${plan.does}?`, mode: 'suggest', options: [{ key: plan.name, name: `${plan.name}${price}` }],
-  }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, foesWithin), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
+    text: `${plan.name}${named}: ${plan.does}?`, mode: 'suggest', options: [{ key: plan.name, name: `${plan.name}${price}` }],
+  }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
 }
 
-const closeAsk = (campaignId: string, plan: PlannedFollowUp, foesWithin: number | undefined): EventCardClose => (io, card, choice, by) => oneAtATime(card.id, async () => {
+const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto): EventCardClose => (io, card, choice, by) => oneAtATime(card.id, async () => {
   if (!offerOpen(card.id)) return { ok: false, error: 'That is over' };
   if (choice === 'use') {
     const token = (await mapTokens(campaignId, card.mapId))?.tokens.find((t) => t.id === card.reactorTokenId);
@@ -220,7 +259,7 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, foesWithin: number 
       if (!paid?.ok) return { ok: false, error: paid?.error ?? `${plan.name} cannot be paid for` };
       await emitCharacterUpdated(campaignId, paid.character, { characterId: paid.character.id, tokensChanged: false });
     }
-    await bestEffort('moments.use', () => act(io, campaignId, { token, mapId: card.mapId }, plan, foesWithin));
+    await bestEffort('moments.use', () => act(io, campaignId, { token, mapId: card.mapId }, plan, onto));
   }
   await endOffer(io, card.id, choice, by);
   return { ok: true };
@@ -278,10 +317,15 @@ async function put(io: Server, campaignId: string, { token }: MomentHolder, effe
   return all;
 }
 
-async function act(io: Server, campaignId: string, holder: MomentHolder, plan: PlannedFollowUp, foesWithin: number | undefined): Promise<void> {
+async function act(io: Server, campaignId: string, holder: MomentHolder, plan: PlannedFollowUp, onto: Onto): Promise<void> {
   const byHand = () => tell(io, campaignId, holder, plan, `${plan.does} (apply it by hand)`);
   const { token } = holder;
-  if (foesWithin) return onFoes(io, campaignId, holder, plan, foesWithin);
+  if (onto && 'feet' in onto) return onFoes(io, campaignId, holder, plan, onto.feet);
+  if (onto) {
+    const other = holder.mapId ? (await mapTokens(campaignId, holder.mapId))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
+    if (!other || !(await isDown(campaignId, other))) await onCreatures(io, campaignId, holder, plan, other ? [other] : []);
+    return;
+  }
   if (plan.save) return byHand();
   if (plan.gains) {
     const parts = await rolled(io, campaignId, holder, [{ expression: plan.gains.expression, type: null }], plan.gains.temp ? 'custom' : 'heal', plan.name);

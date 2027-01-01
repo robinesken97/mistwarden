@@ -151,7 +151,7 @@ export const hitBefore = (campaignId: string, attackerId: string, targetId: stri
 };
 
 /** What an attack event tells of its hit. */
-const factsOf = (event: CombatEvent): HitFacts => ({ critical: event.targets[0]?.critical === true, dealt: event.damage?.parts.filter((p) => p.amount > 0).map((p) => p.type) ?? [] });
+const factsOf = (event: CombatEvent): HitFacts => ({ critical: event.targets[0]?.critical === true, dealt: event.damage?.parts.filter((p) => p.amount > 0).map((p) => p.type) ?? [], ...(event.ranFt && { ranFt: event.ranFt }) });
 
 /** What may follow this event: a hit's from the actor's entry and its triggers, a save's from the entry that asked for it. A spell has its own effect: no entry then. */
 async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; melee?: boolean; opportunity?: boolean; bonus?: BonusAttackBy; entry?: string; spell: boolean; facts?: HitFacts; save?: Parameters<typeof actionFollowUps>[2] }): Promise<PlannedFollowUp[]> {
@@ -172,10 +172,10 @@ async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; mel
 export const isMeleeAttack = (request: CombatAttackRequest): boolean => !request.spell && typeof request.weaponAttack?.range === 'number' && request.weaponAttack.range <= 10 && !request.weaponAttack.thrown;
 
 /** The attack's damage with what its text or a feature adds to the hit itself and the request leaves out; the same damage where nothing is missing or no more fits. */
-export async function withPlainDamage(campaignId: string, actor: Token | null, request: CombatAttackRequest, mode: Mode, opportunity = false): Promise<NonNullable<CombatAttackRequest['damage']>> {
+export async function withPlainDamage(campaignId: string, actor: Token | null, request: CombatAttackRequest, mode: Mode, opportunity = false, ranFt?: number): Promise<NonNullable<CombatAttackRequest['damage']>> {
   const damage = request.damage!;
   if (!actor || mode === 'manual') return damage;
-  const missing = missingPlainDamage(await plansOf(campaignId, actor, { hit: true, melee: isMeleeAttack(request), opportunity, entry: request.weapon?.name, spell: !!request.spell }), damage.parts);
+  const missing = missingPlainDamage(await plansOf(campaignId, actor, { hit: true, melee: isMeleeAttack(request), opportunity, entry: request.weapon?.name, spell: !!request.spell, facts: { ranFt } }), damage.parts);
   if (missing.length === 0) return damage;
   const parts = [...(damage.parts ?? [{ expression: damage.expression, type: null }]), ...missing];
   const expression = [damage.expression, ...missing.map((p) => p.expression)].join('+');
