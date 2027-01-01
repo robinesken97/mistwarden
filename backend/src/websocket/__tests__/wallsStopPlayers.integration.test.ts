@@ -188,6 +188,36 @@ describe('walls and the tokens players move', () => {
     expect((await put('gm')).status).toBe(200);
   });
 
+  it('stops a player getting on a mount behind a wall or a locked door, with no position sent; not the GM, nor one beside it', async () => {
+    const app = createTestApp();
+    const agents = Object.fromEntries(await Promise.all(['gm', 'player'].map(async (name) => {
+      const agent = request.agent(app);
+      await agent.post('/api/auth/login').send({ email: `walls-${name}-${runId}@test.mistwarden.local`, password: TEST_PASSWORD }).expect(200);
+      return [name, agent] as const;
+    })));
+    const mount = (who: 'gm' | 'player', body: Record<string, unknown> = {}) => agents[who].put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/hero`).send({ mountedOn: 'horse', ...body });
+    const pair = (x: number, more: Record<string, unknown> = {}) => [tok('hero', 4, 5, more), tok('horse', x, 5, { size: { width: 2, height: 2 } }), tok('mule', 3, 5)];
+    for (const type of ['wall', 'door-locked'] as const) {
+      await setMap(split(inRow5(type)), pair(7));
+      // A position beside itself does not take the mount's place.
+      for (const body of [{}, { position: { x: 4, y: 5 } }]) expect([(await mount('player', body)).status, (await mount('player', body)).body.message]).toEqual([403, WALL]);
+      expect(await positionOf('hero')).toEqual({ x: 4, y: 5 });
+      // One that rides another is judged by its own way too.
+      await setMap(split(inRow5(type)), pair(7, { mountedOn: 'mule', position: { x: 3, y: 5 } }));
+      expect((await mount('player')).body.message).toBe(WALL);
+      expect((await mount('gm')).status).toBe(200);
+      await setMap(split(inRow5(type)), pair(2));
+      expect((await mount('player')).status).toBe(200);
+      expect(await positionOf('hero')).toEqual({ x: 2, y: 5 });
+    }
+    // With the rule off a wall stops nobody, a locked door still does.
+    await rules({ wallsStopPlayers: false });
+    await setMap(split(inRow5('door-locked')), pair(7));
+    expect((await mount('player')).body.message).toBe(WALL);
+    await setMap(split(inRow5('wall')), pair(7));
+    expect((await mount('player')).status).toBe(200);
+  });
+
   it('does not count with the rule off, nor without dynamic lighting', async () => {
     await setMap(split(inRow5('wall')));
     await rules({ wallsStopPlayers: false });

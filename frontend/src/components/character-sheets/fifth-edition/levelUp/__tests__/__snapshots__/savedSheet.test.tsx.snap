@@ -43,6 +43,7 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
         "origin": {
           "kind": "feat",
           "owner": "Test Nerves",
+          "source": "custom:test",
         },
         "uses": {
           "max": 2,
@@ -123,6 +124,7 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
                 "origin": {
                   "kind": "feat",
                   "owner": "Test Nerves",
+                  "source": "custom:test",
                 },
                 "uses": {
                   "max": 2,
@@ -2844,6 +2846,7 @@ exports[`what the level-up saves > two levels in a row, the second with its subc
           "kind": "subclass",
           "level": 3,
           "owner": "Champion",
+          "source": "srd",
         },
       },
     ],
@@ -2975,6 +2978,7 @@ exports[`what the level-up saves > two levels in a row, the second with its subc
                   "kind": "subclass",
                   "level": 3,
                   "owner": "Champion",
+                  "source": "srd",
                 },
               },
             ],

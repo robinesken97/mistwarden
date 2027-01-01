@@ -99,5 +99,5 @@ export function useShelterTool({ on, campaignId, map, onRefused, onPutAway }: Us
     },
   };
 
-  return { tool, areas, drawn, clearAll: () => save([]) };
+  return { tool, areas, drawn, save, clearAll: () => save([]) };
 }

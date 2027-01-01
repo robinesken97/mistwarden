@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-11.
 /**
  * What Administration › Library shows of the server's books: their order,
- * names and tags, the names two books share, and the counts after those.
+ * names and tags, the names several books share, and the counts after those.
  */
 
 import { originWords } from '@/utils/originWords';
@@ -64,7 +64,7 @@ export function totalCounts(sources: LibrarySource[]): LibrarySourceCounts {
   return total;
 }
 
-/** The totals as the lists show them: each name shared by two books counted once. */
+/** The totals as the lists show them: each name shared by several books counted once. */
 export function afterDuplicates(total: LibrarySourceCounts, duplicates: LibraryDuplicate[]): LibrarySourceCounts {
   const hidden = (kind: string) => duplicates.filter((d) => d.kind === kind).reduce((n, d) => n + d.sources.length - d.shown.length, 0);
   return Object.fromEntries(Object.entries(total).map(([kind, n]) => [kind, n - hidden(kind)])) as unknown as LibrarySourceCounts;

@@ -14,6 +14,7 @@
 //   ?reaction=0      without the reaction card
 //   ?encounter=one|three|six|hidden|new|waiting|failed|ready, with ?player ask|several|rolled|failed   the encounter cards (encounterSample.tsx), no fight yet; &strip: first the banner at the top of the map
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
+//   ?art=figure|round|owl|shade|dragon|none   the ogre is a Bandit Captain with that picture (tokenArt/draw.mjs)
 //   ?block=1         the ogre has its stat block, none is open: a press on it opens it
 //   ?video=1         the YouTube player as a member sees it, without YouTube: no script and no video is loaded
 //   ?layout=wide|tablet|phone|phone-landscape   the arrangement (default: by the window's size, as the page picks it)
@@ -82,6 +83,7 @@ import { pressThrough, sketchNote, sketchNotes, sketchSession, SKETCH_SESSIONS, 
 import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
+import { CAPTAIN_BLOCK, tokenArt } from './tokenArt/captain';
 import { castSheet, INN_DOOR, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 
 const Q = new URLSearchParams(window.location.search);
@@ -271,6 +273,8 @@ function SampleLibrary() {
 
 const tk = (id: string, name: string, x: number, y: number, type: TokenType, disposition: TokenDisposition, extra: Partial<Token> = {}) =>
   token(id, name, type, disposition, { position: { x, y }, showHpBar: true, ...extra } as Partial<Token>);
+/** ?art: the picture of the one big figure. */
+const ART = Q.get('art');
 const TABLE_TOKENS: Token[] = [
   tk('aria', 'Aria', 5, 6, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-aria', hp: { current: 27, max: 31, temp: 0 } } as Partial<Token>),
   tk('borin', 'Borin', 6, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-borin', hp: { current: 38, max: 44, temp: 5 } } as Partial<Token>),
@@ -287,7 +291,7 @@ const TOKENS = SCENE ? SCENE.tokens : ENCOUNTER ? [
   ...TABLE_TOKENS.filter((t) => t.type === TokenType.PLAYER).map((t) => ({ ...t, conditions: [] })),
   ...encounterTokens(ENCOUNTER).filter(([id]) => !PLAYER || !keptFromPlayers(ENCOUNTER, id)).map(([id, name, x, y]) => tk(id, name, x, y, TokenType.NPC, TokenDisposition.HOSTILE, { showHpBar: false, visible: !keptFromPlayers(ENCOUNTER, id) })),
   ...(PLAYER && ENCOUNTER === 'several' ? [tk('owl', 'Owl', 5, 8, TokenType.NPC, TokenDisposition.FRIENDLY), tk('bear', 'Brown Bear', 4, 5, TokenType.NPC, TokenDisposition.FRIENDLY)] : []),
-] : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
+] : ART ? TABLE_TOKENS.map((t) => (t.id === 'ogre' ? { ...t, name: Q.get('name') ?? 'Bandit Captain', imageUrl: tokenArt(ART), position: { x: 8, y: 6 }, size: { width: 1, height: 1 }, conditions: [], hp: { current: 52, max: 65, temp: 0 }, showHpBar: true } as Token : t)) : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
   const its = SHEETS[i];
   if (!its) return t;
   const { hp } = its.data as unknown as { hp: { current: number; maximum: number; temporary: number } };
@@ -302,7 +306,7 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
   kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z', ...over,
 });
-const AREAS: MapArea[] = SCENE ? SCENE.areas : SHEET || ENCOUNTER || Q.has('target') ? [] : [
+const AREAS: MapArea[] = SCENE ? SCENE.areas : SHEET || ENCOUNTER || Q.has('target') || ART ? [] : [
   area('fb', { spellId: 'fb', label: 'Fireball', element: 'fire', anchorX: 11 * CELL, anchorY: 6 * CELL, sizeFt: 20, damage: '8d6', damageType: 'fire', saveAbility: 'dex', saveDc: 15 }),
   area('cone', { label: 'Cone of Cold', element: 'cold', shape: 'cone', anchorX: 6.5 * CELL, anchorY: 5.5 * CELL, angle: 0.2, sizeFt: 30, damage: '8d8', damageType: 'cold', saveAbility: 'con' }),
 ];
@@ -343,7 +347,7 @@ const seed = () => {
   if (Q.has('video')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, videoId: 'sample', title: 'Tavern night', source: 'youtube', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   // ?track=name plays a track, for the top bar's widest look.
   if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());
-  useGameStore.getState().setTokens(CROWD || Q.has('block') ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
+  useGameStore.getState().setTokens(CROWD || Q.has('block') ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: ART ? CAPTAIN_BLOCK : OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
   useGameStore.setState({
     selectedTokenId: ENCOUNTER ? null : TURN, selectedTokenIds: ENCOUNTER ? [] : [TURN],
     combat: {

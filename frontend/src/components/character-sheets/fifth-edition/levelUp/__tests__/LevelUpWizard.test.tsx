@@ -6,7 +6,7 @@
  * SRD 5.1's (Fighter); the imported class is made up.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -88,6 +88,19 @@ describe('the level-up wizard', () => {
     expect(await screen.findByRole('heading', { name: 'Class' })).toBeInTheDocument();
   });
 
+  it('opens what the level brings inside the chosen row on a phone, and beside the list elsewhere', async () => {
+    const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 639px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      open(c);
+      expect(await screen.findByText(/^Action Surge/)).toBeInTheDocument();
+      expect(screen.queryByRole('complementary', { name: 'Selected class' })).not.toBeInTheDocument();
+      cleanup();
+    } finally { vi.unstubAllGlobals(); }
+    open(c);
+    expect(within(await screen.findByRole('complementary', { name: 'Selected class' })).getByText(/^Action Surge/)).toBeInTheDocument();
+  });
+
   it('applies to the character as stored now, with the version it read', async () => {
     const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
     api.getCharacter.mockResolvedValue({ character: { ...c, updatedAt: '2026-01-03T00:00:00.000Z' } });
@@ -106,6 +119,73 @@ describe('the level-up wizard', () => {
     expect(body.data.level).toBe(2);
     expect(body.data.classes).toEqual([{ name: 'Fighter', level: 2 }]);
     expect(body.data.levelUps).toHaveLength(1);
+  });
+
+  // A subclass two books tell differently (invented): the list shows the fuller one, the character keeps the one it was built with.
+  const path = (source: string, features: Array<[number, string]>, over: object = {}) => ({
+    ...row(`s-${source}`, 'Path of Moss', source, {}), className: 'Fighter', description: null, featureTexts: null,
+    progression: { features: features.map(([level, name]) => ({ level, name })) }, ...over,
+  });
+  const THIN = path('custom:thin', [[3, 'Moss Blade'], [7, 'Moss Wall']]);
+  const FULLEST = path('custom:full', [[3, 'Moss Blade'], [3, 'Bark Skin'], [7, 'Bark Wall'], [10, 'Bark Crown']]);
+  const TWIN = path('custom:atwin', [[3, 'Moss Blade'], [7, 'Twin Wall']]);
+  it.each([
+    ['whose features the sheet has', [{ ...FULLEST, versions: [THIN] }], [FULLEST, THIN], [{ name: 'Moss Blade' }], 'Moss Wall', 'custom:thin'],
+    ['the fuller one where the sheet has its features', [{ ...FULLEST, versions: [THIN] }], [FULLEST, THIN], [{ name: 'Moss Blade' }, { name: 'Bark Skin' }], 'Bark Wall', 'custom:full'],
+    ['the first by source where two fit alike', [{ ...FULLEST, versions: [THIN, TWIN] }], [TWIN, FULLEST, THIN], [{ name: 'Moss Blade' }], 'Twin Wall', 'custom:atwin'],
+    ['the feature names, its book switched off since', [FULLEST], [FULLEST, { ...THIN, unlisted: true }], [{ name: 'Moss Blade', origin: { kind: 'subclass', owner: 'Path of Moss', level: 3, source: 'custom:thin' } }], 'Moss Wall', 'custom:thin'],
+    ['of a listed book before one switched off, where two fit alike', [THIN], [THIN, { ...TWIN, unlisted: true }], [{ name: 'Moss Blade' }], 'Moss Wall', 'custom:thin'],
+  ])('levels a held subclass by the book %s', async (_title, subclasses, sameNamed, featuresAndTraits, gained, source) => {
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses });
+    api.getCampaignClass.mockResolvedValue({ ...detail(FIGHTER, {}), subclasses, sameNamed });
+    const c = character({ level: 6, classes: [{ name: 'Fighter', level: 6, subclass: 'Path of Moss' }], featuresAndTraits } as Partial<FifthEditionCharacterData>);
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 7' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    const saved = (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data.featuresAndTraits as Array<{ name: string; origin?: { source?: string } }>;
+    expect(saved.slice(featuresAndTraits.length).map((f) => [f.name, f.origin?.source])).toEqual([[gained, source]]);
+  });
+
+  it("writes the features of the version the player chose with the subclass", async () => {
+    const book = (r: typeof THIN) => ({ ...r, playersChoose: true });
+    const subclasses = [{ ...book(FULLEST), versions: [book(THIN)] }];
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses });
+    api.getCampaignClass.mockResolvedValue({ ...detail(FIGHTER, {}), subclasses, sameNamed: [book(FULLEST), book(THIN)] });
+    const c = character({ level: 2, classes: [{ name: 'Fighter', level: 2 }] });
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    open(c);
+    chooseOption(await screen.findByLabelText('Subclass'), 'Path of Moss');
+    expect(screen.getByLabelText('Version')).toHaveValue(FULLEST.id);
+    chooseOption(screen.getByLabelText('Version'), THIN.id);
+    expect(screen.getByLabelText('Version')).toHaveValue(THIN.id);
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 3' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    const { classes, featuresAndTraits } = (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data;
+    expect(classes?.[0].subclass).toBe('Path of Moss');
+    expect((featuresAndTraits as Array<{ name: string; origin?: { kind: string; source?: string } }>).filter((f) => f.origin?.kind === 'subclass').map((f) => [f.name, f.origin?.source])).toEqual([['Moss Blade', 'custom:thin']]);
+  });
+
+  it.each(['Path-of-Moss', 'PATH OF MOSS'])('finds the subclass of a sheet that spells it %s, and keeps that spelling', async (subclass) => {
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses: [FULLEST] });
+    api.getCampaignClass.mockResolvedValue({ ...detail(FIGHTER, {}), subclasses: [FULLEST], sameNamed: [] });
+    const c = character({ level: 6, classes: [{ name: 'Fighter', level: 6, subclass }], featuresAndTraits: [{ name: 'Moss Blade' }, { name: 'Bark Skin' }] } as Partial<FifthEditionCharacterData>);
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 7' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    const { classes, featuresAndTraits } = (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data;
+    expect(classes?.[0].subclass).toBe(subclass);
+    // The effects count a subclass feature's level by this name.
+    expect(featuresAndTraits?.slice(-1)[0]).toMatchObject({ name: 'Bark Wall', origin: { kind: 'subclass', owner: subclass, source: 'custom:full' } });
   });
 
   it('gives a feature the instance\'s mapping, read through the route, before the SRD table', async () => {
@@ -453,10 +533,28 @@ describe('the level-up under the table rules', () => {
     };
     const ability = (intelligence: number, strength = 13) => ({ stats: { ...minimal.stats, intelligence: { score: intelligence, modifier: 0 }, strength: { score: strength, modifier: 0 } } }) as Partial<FifthEditionCharacterData>;
 
-    it('asks for 13 in its ability score and the held class\'s, under the SRD rule', async () => {
-      const next = await pickWizard(inCampaign({}, ability(12)));
-      await waitFor(() => expect(next).toBeDisabled());
-      expect(screen.getByText('This campaign asks for these.')).toBeInTheDocument();
+    /** The new class's row where the scores rule it out: nothing to press. */
+    const wizardRow = async (c: Character, wizard = WIZARD) => {
+      api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, wizard], subclasses: [] });
+      api.getCampaignClass.mockImplementation(async () => detail(FIGHTER, {}));
+      open(c);
+      return screen.findByRole('button', { name: /^Wizard/ });
+    };
+
+    it('cannot be chosen under 13 in its ability score, and its row says why', async () => {
+      const wizard = await wizardRow(inCampaign({}, ability(12)));
+      expect(wizard).toBeDisabled();
+      expect(wizard).toHaveTextContent(/^WizardNeeds INT\s13, you have 12\.$/);
+      expect(screen.getByRole('button', { name: /^Fighter/ })).toBeEnabled();
+    });
+
+    it('asks for the scores the library\'s class states, higher or lower than the SRD\'s', async () => {
+      const asking = (score: number): ClassListRow => ({ ...WIZARD, progression: { ...WIZARD.progression, multiclass: { minimums: { all: ['intelligence'], score } } } } as ClassListRow);
+      const strict = await wizardRow(inCampaign({}, ability(13)), asking(15));
+      expect(strict).toBeDisabled();
+      expect(strict).toHaveTextContent(/^WizardNeeds INT\s15, you have 13\.$/);
+      cleanup();
+      expect(await wizardRow(inCampaign({}, ability(11)), asking(11))).toBeEnabled();
     });
 
     it('is open with the scores met', async () => {
@@ -464,9 +562,23 @@ describe('the level-up under the table rules', () => {
       await waitFor(() => expect(next).toBeEnabled());
     });
 
+    it('says in a held class\'s row the level it reaches', async () => {
+      await pickWizard(inCampaign({}, ability(13)));
+      expect(screen.getByRole('button', { name: /^Fighter/ })).toHaveTextContent(/Level (\d+) → (?!\1)\d+/);
+    });
+
+    it('names no requirement with the scores met, nor where the table ignores the minimums', async () => {
+      await pickWizard(inCampaign({}, ability(13)));
+      expect(screen.queryByText(/^Needs/)).toBeNull();
+      cleanup();
+      await pickWizard(inCampaign({ multiclassMinimums: false }, ability(8, 8)));
+      expect(screen.queryByText(/^Needs/)).toBeNull();
+    });
+
     it('asks for the held class\'s score too', async () => {
-      const next = await pickWizard(inCampaign({}, ability(15, 8)));
-      await waitFor(() => expect(next).toBeDisabled());
+      const wizard = await wizardRow(inCampaign({}, ability(15, 8)));
+      expect(wizard).toBeDisabled();
+      expect(wizard).toHaveTextContent(/Needs STR\s13 or DEX\s13 for Fighter, you have 8\sand\s\d+\./);
     });
 
     it('does not bind the DM, who the server lets through', async () => {

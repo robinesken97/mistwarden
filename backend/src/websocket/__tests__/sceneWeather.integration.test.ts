@@ -209,6 +209,18 @@ describe('what a player is sent', () => {
     }
   });
 
+  // The boxes are what From walls makes of such a house (frontend utils/shelterFromWalls.ts and its test): they end within the walls.
+  it.each([[5.4, 5.5], [5.2, 5.5], [5.04, 5.5], [5.008, 5]])('is no strip in front of the wall of a house at %f squares', async (wall, from) => {
+    const [l, r] = [wall * 50, 450];
+    const walls = [[l, 200, r, 200], [r, 200, r, 350], [r, 350, l, 350], [l, 350, l, 200]].map(([x1, y1, x2, y2], i) => ({ id: `h${i}`, x1, y1, x2, y2, type: 'wall' }));
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, wallSegments: toJson(walls) } });
+    await set({ weather: SKY, shelteredAreas: [{ id: 'house', x: from * 50, y: 200, width: r - from * 50, height: 150 }] });
+    expect((await ask(playerSocket)).sheltered).toEqual([]);
+    // On the squares' own lines, as it was before, there is one.
+    await set({ shelteredAreas: [{ id: 'house', x: 250, y: 200, width: 200, height: 150 }] });
+    expect((await ask(playerSocket)).sheltered).toHaveLength(wall === 5.008 ? 0 : 1);
+  });
+
   it('is nothing of a map the table is not on', async () => {
     await set({ weather: SKY, shelteredAreas: [LEFT] }, otherMapId);
     await settled();

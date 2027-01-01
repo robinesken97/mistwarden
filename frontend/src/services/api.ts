@@ -14,7 +14,7 @@ import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { CharacterOptions } from '@/types/characterOptions';
-import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
+import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts, ShownVersionBody } from '@/types/librarySources';
 import type { AdminFeatureMapping, FeatureMappingInput, LibraryTablesReport, StoredEncounterTable } from '@/types/libraryData';
 import type { EventPrompt, EventPromptInput } from '@/types/eventPrompts';
 import type { EncounterRating, XpAwardRequest, XpAwarded, XpPreview } from '@/types/initiativeTools';
@@ -1457,13 +1457,13 @@ class ApiClient {
   }
 
   /** The framing of up to 100 token pictures, by id; one the caller may not read is left out. */
-  async getAssetFramings(ids: string[]): Promise<{ framings: Record<string, import('@/utils/framing').Framing> }> {
+  async getAssetFramings(ids: string[]): Promise<{ framings: Record<string, import('@/hooks/useAssetFraming').AssetFraming> }> {
     const response = await this.client.get('/api/assets/framing', { params: { ids: ids.join(',') } });
     return response.data;
   }
 
-  /** Set how a token picture sits in its circle (its owner, its campaign's GM or an admin). */
-  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing): Promise<{ message: string; asset: Asset }> {
+  /** Set how a token picture sits in its circle, or how its card cuts it, null for the automatic cut (its owner, its campaign's GM or an admin). */
+  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing | { card: import('@/utils/framing').Framing | null }): Promise<{ message: string; asset: Asset }> {
     const response = await this.client.patch(`/api/assets/${id}/framing`, framing);
     return response.data;
   }
@@ -2030,6 +2030,11 @@ class ApiClient {
     return response.data;
   }
 
+  /** The book every list shows for a name. Administrators only. */
+  async setAdminShownVersion(data: ShownVersionBody): Promise<void> {
+    await this.client.put('/api/admin/library/versions', data);
+  }
+
   /** A source's display title (null clears it) and edition. Administrators only. */
   async updateAdminLibrarySource(tag: string, data: { name?: string | null; edition?: LibraryEdition }): Promise<Omit<LibrarySource, 'counts'>> {
     const response = await this.client.patch(`/api/admin/library/${encodeURIComponent(tag)}`, data);
@@ -2153,10 +2158,13 @@ class ApiClient {
     return response.data;
   }
 
-  /** A campaign's species, backgrounds and feats, with the texts this reader may read (Mistwarden, character builder). */
-  /** With `all`, a name that is both an SRD row and a book's keeps both (the Options tab's Source filter). */
-  async listCampaignCharacterOptions(campaignId: string | null, all = false): Promise<CharacterOptions> {
-    const params = all ? { params: { all: 1 } } : undefined;
+  /**
+   * A campaign's species, backgrounds and feats, with the texts this reader may read (Mistwarden, character builder).
+   * With `all`, a name that is both an SRD row and a book's keeps both (the Options tab's Source filter); with 'numbers' every
+   * book's species and backgrounds without texts, a switched-off one's marked `unlisted` (utils/sheetDefaults.ts).
+   */
+  async listCampaignCharacterOptions(campaignId: string | null, all: boolean | 'numbers' = false): Promise<CharacterOptions> {
+    const params = all ? { params: { [all === 'numbers' ? 'numbers' : 'all']: 1 } } : undefined;
     const response = await (campaignId ? this.client.get(`/api/campaigns/${campaignId}/character-options`, params) : this.client.get(`/api/character-options`, params));
     return response.data;
   }

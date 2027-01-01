@@ -646,6 +646,12 @@ erDiagram
         string sessionId
     }
 
+    RestCardTaken {
+        string offerId PK
+        string characterId FK
+        datetime takenAt
+    }
+
     MapExploration {
         string id PK
         string mapId FK
@@ -946,6 +952,11 @@ erDiagram
         boolean builtIn
     }
 
+    ShownVersion {
+        string key PK
+        string source
+    }
+
     CampaignSource {
         string campaignId FK
         string tag FK
@@ -1047,6 +1058,7 @@ erDiagram
     Map ||--o{ Campaign : "is shown by"
     Character ||--o| CharacterStandIn : "played by"
     Campaign ||--o{ CharacterStandIn : "names"
+    Character ||--o{ RestCardTaken : "rested with"
     User ||--o{ CharacterStandIn : "stands in"
     Map ||--o{ MapExploration : "remembered in"
     User ||--o{ MapExploration : "explores"

@@ -179,6 +179,10 @@ const walls = await gm.ok('add_walls', {
 assert.equal(walls.added.length, 6);
 const doorId = walls.added.find((w: { type: string }) => w.type === 'door-closed').id;
 await gm.ok('update_wall', { campaignId, mapId, wallId: doorId, type: 'door-locked' });
+// The closed room as one sheltered area: counted in a dry run, added once, and not a second time.
+const shelter = async (dryRun: boolean) => { const r = await gm.ok('shelter_rooms', { campaignId, mapId, dryRun }); return [r.added, r.areasBefore, r.areas]; };
+const roomArea = { x: 0, y: 0, width: 400, height: 300 };
+assert.deepEqual([await shelter(true), await shelter(false), await shelter(false)], [[1, 0, [roomArea]], [1, 0, [roomArea]], [0, 1, []]]);
 const light = await gm.ok('add_light', { campaignId, mapId, x: 200, y: 150, brightRadius: 2, dimRadius: 4 });
 // Top-left square (1, 1) counted from the top: bottom-left cell y = 14 - 1 - 1 = 12.
 const token = await gm.ok('add_token', { campaignId, mapId, name: 'Oswin', x: 1, y: 1, origin: 'top-left', imagePath: 'oswin.png', darkvision: 12 });

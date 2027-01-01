@@ -224,13 +224,13 @@ export default function TermParts({ terms, before, after, className, center, tip
 }
 
 /** Parts of the caller's own as one line, a short hairline between two (a note: "[symbol] Reliable Talent | [d20] at least 10"). */
-export function PartsLine({ parts, className, spoken, center }: { parts: readonly ReactNode[]; className?: string; /** The parts are the only words there are: screen readers read them. */ spoken?: boolean; center?: boolean }) {
+export function PartsLine({ parts, className, spoken, center, plain }: { parts: readonly ReactNode[]; className?: string; /** The parts are the only words there are: screen readers read them. */ spoken?: boolean; center?: boolean; /** Names of states or phrases, no values: the words keep the line's look beside a symbol. */ plain?: boolean }) {
   const line = useLineStarts(center);
   // Centred it stands in a menu row's button, where no <p> may.
   const Box = center ? 'span' : 'p';
   return (
     <Box className={cn('parts-line block text-sm', center && 'parts-center', className)}>
-      <span ref={line} className="library-row-parts" aria-hidden={spoken ? undefined : true}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
+      <span ref={line} data-plain={plain ? '' : undefined} className="library-row-parts" aria-hidden={spoken ? undefined : true}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
     </Box>
   );
 }

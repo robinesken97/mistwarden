@@ -39,8 +39,8 @@ const FootStrips: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll }> = 
       {check && (
         <Ask ring="border-spirit-ink text-spirit-ink" symbol={<AbilityIcon ability="constitution" size={20} />} title="CON save"
           parts={check.result
-            ? [check.result.passed ? 'Held' : 'Broken', ...(check.dc && check.result.total !== null ? [<span key="vs">{check.result.total} against <DcPart save dc={check.dc} /></span>] : []), ...(ended ? ['concentration ended'] : [])]
-            : [check.dc ? <span key="dc"><ShieldCheck aria-hidden="true" className={cn('-ml-[2.5px] mr-[3px] inline-block size-4.5 [&>*]:[vector-effect:non-scaling-stroke]', ICON_ON_CAPS_18)} strokeWidth={1.6} />{`DC ${check.dc} to keep ${check.spell}`}</span> : `Concentrating on ${check.spell}`, ...(check.damage ? [`${check.damage} damage taken`] : [])]}
+            ? [check.result.passed ? 'Held' : 'Broken', ...(check.dc && check.result.total !== null ? [<span key="vs" data-plain="">{check.result.total} against <DcPart save dc={check.dc} /></span>] : []), ...(ended ? ['concentration ended'] : [])]
+            : [check.dc ? <span key="dc" data-plain=""><ShieldCheck aria-hidden="true" className={cn('-ml-[2.5px] mr-[3px] inline-block size-4.5 [&>*]:[vector-effect:non-scaling-stroke]', ICON_ON_CAPS_18)} strokeWidth={1.6} />{`DC ${check.dc} to keep ${check.spell}`}</span> : `Concentrating on ${check.spell}`, ...(check.damage ? [`${check.damage} damage taken`] : [])]}
           // Real dice against a hidden DC: the page cannot judge the total.
           line={props.realDice && !check.result && check.dc === undefined ? 'Tell the DM your total.' : undefined}
           // In every mode: a save rolled with real dice is closed here, also where the page cannot roll.
