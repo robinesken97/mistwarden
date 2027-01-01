@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
-import { fromLesson, outsideSchools, pickedLesson, type LearnOffer, type LibraryClass } from '../levelUp';
+import { fromLesson, outsideSchools, pickedLesson, prepareLevelUpWithOffers, type LearnOffer, type LibraryClass } from '../levelUp';
 import { buildCharacter, emptyBuilderState, grantOffersForBuild, rollWealth, startingGold, startingItems, type BuilderState } from '../characterBuilder';
 import { applyGrants, grantOffers, type GrantSource } from '../profGrants';
 
@@ -59,17 +59,31 @@ describe('a proficiency gained twice', () => {
   });
 });
 
+describe('a new multiclass', () => {
+  it('whose first feature gives what its multiclass proficiencies gave offers no replacement', () => {
+    const rogue: LibraryClass = { name: 'Rogue', source: 'srd', progression: { ...FIGHTER.progression, hitDie: 8, levels: FIGHTER.progression.levels.map((l, i) => (i === 0 ? { features: ['Cant'] } : l)) } };
+    const mappings = [{ kind: 'class', owner: 'rogue', name: 'cant', mapping: { grants: [{ what: 'tool' as const, give: ["Thieves' tools"] }] } }];
+    const held = { ...STARTER, level: 1, class: 'Fighter', classes: [{ name: 'Fighter', level: 1 }] } as FifthEditionCharacterData;
+    const { offers } = prepareLevelUpWithOffers(held, { cls: rogue, hp: 'average', mappings, library: [FIGHTER, rogue] });
+    expect(offers.filter((o) => o.instead)).toEqual([]);
+  });
+});
+
 describe('starting wealth and equipment by class and level', () => {
   it('rolls the class\'s dice', () => {
     expect(rollWealth({ dice: '5d4', times: 10 }, () => 0)).toBe(50);
     expect(rollWealth({ dice: '2d4' }, () => 0.99)).toBe(8);
   });
 
-  it('wealth taken is in place of the class\'s equipment, not of the level\'s', () => {
+  it('wealth taken is in place of the equipment and gold of class and background, not of the level\'s', () => {
+    const outfitted = { ...SOLDIER, data: { ...SOLDIER.data, equipment: ['Common clothes'] } };
+    expect(startingItems(state(), FIGHTER, outfitted).map((i) => i.name)).toEqual(['Chain mail', 'Common clothes']);
+    expect(startingItems(state({ wealth: 120 }), FIGHTER, outfitted)).toEqual([]);
+    expect(startingGold(state({ wealth: 120 }), FIGHTER.progression, outfitted)).toBe(120);
     expect(startingItems(state(), FIGHTER, undefined).map((i) => i.name)).toEqual(['Chain mail']);
     const level5 = { name: 'Fighter', level: 6, hitDie: 10 };
     expect(startingItems(state({ cls: level5, wealth: 120 }), FIGHTER, undefined).map((i) => i.name)).toEqual(['Rope']);
-    expect(startingGold(state({ cls: level5, wealth: 120 }), FIGHTER.progression, SOLDIER)).toBe(630);
+    expect(startingGold(state({ cls: level5, wealth: 120 }), FIGHTER.progression, SOLDIER)).toBe(620);
   });
 
   it('gold typed by hand stays as typed', () => {

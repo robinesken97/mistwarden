@@ -854,10 +854,13 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   }
 
   // Proficiencies and expertise the new features give, and a new class's first-level subset (SRD "Multiclassing"): added to what the sheet has.
+  const multiclass = !existing && before.length > 0 ? multiclassSource(cls.name, choices.mappings ?? [], prog.skillChoices?.from, prog.multiclass?.proficiencies) : undefined;
+  // A new class's own first features that give what its multiclass proficiencies gave give it once.
+  const byMulticlass = multiclass?.grants.flatMap((g) => g.give ?? []) ?? [];
   const sources = [
-    ...(!existing && before.length > 0 ? [multiclassSource(cls.name, choices.mappings ?? [], prog.skillChoices?.from, prog.multiclass?.proficiencies)] : []),
-    ...grantSources(features, choices.mappings ?? [], kept),
-  ].filter((s): s is NonNullable<typeof s> => !!s);
+    ...(multiclass ? [multiclass] : []),
+    ...grantSources(features, choices.mappings ?? [], kept).map((s) => (byMulticlass.length ? { ...s, carried: byMulticlass } : s)),
+  ];
   const derived = withStoredTotals(sheet, out);
   // A class held already wrote its row's tools when it was taken: its own feature that gives one again gives no second.
   const carried = { class: existing && prog.proficiencies?.tools ? [prog.proficiencies.tools] : [] };

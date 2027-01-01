@@ -24,7 +24,7 @@ import { cn } from '@/utils/cn';
 import { classPickerIds, levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { offerLine, outsideSchools, schoolRefusal, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
-import { lessonSpells, rollWealth, spellsByLevel, startingExtra, startingGold, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
+import { lessonSpells, rollWealth, spellsByLevel, startingExtra, startingGold, takesWealth, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
 import { picksFor } from '@/utils/startingGear';
 import { armorOf } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
@@ -96,8 +96,8 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
   /** The items as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['items'] | null>(null);
   const wealth = prog?.startingWealth;
-  const takesWealth = !!wealth && state.wealth !== undefined;
-  const lines = takesWealth ? [] : prog?.startingEquipment ?? [];
+  const rolledInstead = takesWealth(state, prog);
+  const lines = rolledInstead ? [] : prog?.startingEquipment ?? [];
   const extra = startingExtra(prog, state.cls?.level ?? 1);
   const fixed = lines.flatMap((options) => (options.length === 1 ? options : []));
   const gold = startingGold(state, prog, background) ?? 0;
@@ -129,10 +129,10 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           {wealth && (
             <RowGroup title="Choose one" as="div">
               <OneOf label="Starting equipment or wealth">
-                <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title="Class equipment" selected={!takesWealth} onClick={() => set({ wealth: undefined })} />
+                <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title={background?.data.equipment.length ? 'Class and background equipment' : 'Class equipment'} selected={!rolledInstead} onClick={() => set({ wealth: undefined })} />
                 <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title="Starting wealth instead"
-                  line={`${wealth.dice}${wealth.times ? ` × ${wealth.times}` : ''} gp${takesWealth ? `, rolled ${state.wealth}` : ''}`}
-                  selected={takesWealth} onClick={() => { if (!takesWealth) set({ wealth: rollWealth(wealth) }); }} />
+                  line={`${wealth.dice}${wealth.times ? ` × ${wealth.times}` : ''} gp${rolledInstead ? `, rolled ${state.wealth}` : ''}`}
+                  selected={rolledInstead} onClick={() => { if (!rolledInstead) set({ wealth: rollWealth(wealth) }); }} />
               </OneOf>
             </RowGroup>
           )}
@@ -141,7 +141,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
               <BlockRows>{extra.items.map((item, i) => <ItemEntry key={i} campaignId={campaignId} name={item} showWeight={showWeight} />)}</BlockRows>
             </RowGroup>
           )}
-          {lines.length === 0 && !takesWealth && <p className={PROSE}>{className ? `${className} lists no starting equipment here. Add what you carry under More equipment.` : 'Choose a class for its starting equipment, or add items under More equipment.'}</p>}
+          {lines.length === 0 && !rolledInstead && <p className={PROSE}>{className ? `${className} lists no starting equipment here. Add what you carry under More equipment.` : 'Choose a class for its starting equipment, or add items under More equipment.'}</p>}
           {lines.map((options, i) => {
             if (options.length === 1) return null;
             const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
@@ -164,7 +164,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
             </RowGroup>
           )}
         </div>
-        {background && background.data.equipment.length > 0 && (
+        {!rolledInstead && background && background.data.equipment.length > 0 && (
           <RowGroup title="From the background" count={background.name} as="div">
             <BlockRows>{background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} showWeight={showWeight} />)}</BlockRows>
           </RowGroup>

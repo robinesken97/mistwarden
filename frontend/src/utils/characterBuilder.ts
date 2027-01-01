@@ -110,7 +110,7 @@ export interface BuilderState {
   weaponPicks?: Record<string, Array<BuilderItem | null>>;
   items: BuilderItem[];
   gold: number | null;
-  /** The starting wealth rolled and taken in place of the class's starting equipment (`startingWealth`); absent: the equipment. */
+  /** The starting wealth rolled and taken in place of the equipment of class and background, their gold with it (`startingWealth`); absent: the equipment. */
   wealth?: number;
   spells: BuilderSpell[];
   name: string;
@@ -439,10 +439,13 @@ export function startingExtra(prog: LibraryClass['progression'] | undefined, lev
   return [...(prog?.startingAtLevel ?? [])].filter((e) => e.level <= level).sort((a, b) => b.level - a.level)[0];
 }
 
+/** Whether the starting wealth stands in place of what class and background give. */
+export const takesWealth = (state: BuilderState, prog: LibraryClass['progression'] | undefined): boolean => state.wealth !== undefined && !!prog?.startingWealth;
+
 /** The gold the choices give; what the player typed in its place. */
 export function startingGold(state: BuilderState, prog: LibraryClass['progression'] | undefined, background: BackgroundRow | undefined): number | undefined {
   if (state.gold !== null) return state.gold;
-  const parts = [background?.data.gold, state.wealth, startingExtra(prog, state.cls?.level ?? 1)?.gold].filter((g): g is number => typeof g === 'number');
+  const parts = [takesWealth(state, prog) ? state.wealth : background?.data.gold, startingExtra(prog, state.cls?.level ?? 1)?.gold].filter((g): g is number => typeof g === 'number');
   return parts.length ? parts.reduce((sum, g) => sum + g, 0) : undefined;
 }
 
@@ -454,8 +457,9 @@ export function rollWealth(wealth: { dice: string; times?: number }, random: () 
 
 /** The chosen starting equipment, a row for each thing. */
 export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined, library?: readonly string[]): BuilderItem[] {
-  // Wealth taken is in place of the class's lines; the background's and the level's own stay.
-  const lines = state.wealth === undefined || !cls?.progression.startingWealth ? cls?.progression.startingEquipment ?? [] : [];
+  // Wealth taken is in place of the class's lines and the background's things; what the level gives stays.
+  const wealth = takesWealth(state, cls?.progression);
+  const lines = wealth ? [] : cls?.progression.startingEquipment ?? [];
   return [
     ...(startingExtra(cls?.progression, state.cls?.level ?? 1)?.items ?? []).flatMap((item) => gearRows(item, library).map(({ pick: _pick, ...row }) => row)),
     ...lines.flatMap((options, i) => {
@@ -463,7 +467,7 @@ export function startingItems(state: BuilderState, cls: LibraryClass | undefined
       return gearRows(option, library).flatMap((row) => withPicked(row, state.weaponPicks?.[weaponPickKey(i, option)] ?? []));
     }),
     // The pouch of coins is the background's gold, which goes to the purse.
-    ...(background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))).map((name) => ({ name, quantity: 1 })),
+    ...(wealth ? [] : background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))).map((name) => ({ name, quantity: 1 })),
   ];
 }
 

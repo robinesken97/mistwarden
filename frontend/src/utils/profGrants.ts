@@ -36,7 +36,7 @@ import { flattenProficiencyGroups, readProficiencyGroups, type ProficiencyGroups
 export const SRD_LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
 
 /** A feature of the sheet, or a class's first level (`multiclass`), that may give proficiencies. */
-export interface GrantSource { id: string; feature: string; grants: ProfGrant[]; classList?: string[]; /** Gained twice already: a pick of another in its place. */ instead?: string }
+export interface GrantSource { id: string; feature: string; grants: ProfGrant[]; classList?: string[]; /** Gained twice already: a pick of another in its place. */ instead?: string; /** What the same class gives beside it: giving it again is no second. */ carried?: readonly string[] }
 
 /** One choice the player makes: `count` of `from` (free text where absent), `chosen` so far. */
 export interface GrantOffer { id: string; feature: string; what: GrantWhat; expertise: boolean; count: number; from?: string[]; chosen: string[]; /** The proficiency held twice that this pick stands in for. */ instead?: string }
@@ -221,7 +221,7 @@ function run(sheet: FifthEditionCharacterData, sources: readonly GrantSource[], 
         if (expertise !== expertisePass) return;
         const twice: string[] = [];
         for (const name of grant.give ?? []) {
-          const same = carried[source.id.split(':')[0] as FeatureOrigin['kind']]?.some((c) => boxHas(c, name));
+          const same = [...(carried[source.id.split(':')[0] as FeatureOrigin['kind']] ?? []), ...(source.carried ?? [])].some((c) => boxHas(c, name));
           if (!expertise && !same && (grant.what === 'skill' || grant.what === 'tool') && heldAs(out, grant.what, name)) twice.push(name);
           out = give(out, grant.what, name, expertise);
         }
