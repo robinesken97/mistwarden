@@ -20,7 +20,7 @@ export const PLUS_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[10
 export const CARD_SEGMENTS = 'pointer-coarse:[&_[role=radio]]:text-[1rem]';
 /** The empty list's words. */
 export const NONE = 'mx-6 mt-6 text-center text-sm leading-5 text-ink-muted';
-export const SEGMENTS = 'mt-3 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10 pointer-fine:[&_[role=radio]]:min-h-10';
+export const SEGMENTS = 'mt-3 [.group-head+&]:mt-0 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10 pointer-fine:[&_[role=radio]]:min-h-10';
 /** The sketch's scroll fade: over the 24 px under the head and the last 32 px; a row reached by Tab stands clear of it. */
 export const LIST_SCROLL = 'px-4 scroll-py-8 [mask-image:linear-gradient(transparent_var(--under-head,0px),#000_calc(var(--under-head,0px)_+_24px),#000_calc(100%_-_32px),transparent)]';
 

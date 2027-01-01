@@ -248,7 +248,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
 
           {canMove && availableMoveScopes.length > 0 && (
             <RowGroup title="Move to">
-              <div role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
+              <div data-box="" role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
                 {SCOPES.filter((scope) => scope === currentAsset.scope || availableMoveScopes.includes(scope)).map((scope) => (
                   <button
                     key={scope}
