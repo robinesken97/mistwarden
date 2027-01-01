@@ -1233,6 +1233,19 @@ describe('a form that takes two uses', () => {
     expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(1);
   });
 
+  const block = (transform: object) => prisma.featureMapping.update({ where: { kind_owner_name: key }, data: { mapping: { transform: { class: 'druid', types: ['elemental'], uses: 2, ...transform } } } });
+
+  it('keeps the base challenge rating where it names none, and waits for its first one', async () => {
+    await reset();
+    await block({});
+    // The mephit is challenge 1, above the base's 1/2.
+    expect(await start(mephit)).toMatchObject({ ok: false });
+    await block({ maxCr: [{ level: 10, cr: 5 }] });
+    expect(await start(mephit)).toMatchObject({ ok: false });
+    expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(0);
+    await block({ maxCr: [{ level: 2, cr: 1 }] });
+  });
+
   it('is refused with one use left, and does not lift the other limits', async () => {
     await reset(4, 1);
     expect(await start(mephit)).toMatchObject({ ok: false, error: 'That form takes 2 uses of Wild Shape, and 1 is left' });

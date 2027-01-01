@@ -308,6 +308,15 @@ describe('a feature that keeps concentration', () => {
     expect(await roll()).toMatchObject({ passed: false, ended: true });
   });
 
+  it('keeps nothing in a form that replaces the mind', async () => {
+    await map({ keepsConcentration: {}, uses: { max: 1, recharge: 'long' } });
+    await setMode('auto');
+    const owned = held(0);
+    await setSheet({ ...owned, hp: { ...owned.hp, form: { current: 5, maximum: 5, name: 'Rat', creatureId: 'none', mind: 'form', source: { kind: 'spell', name: 'Polymorph' }, looks: [] } } });
+    expect(await roll()).toMatchObject({ passed: false, ended: true });
+    expect(await used()).toBe(0);
+  });
+
   it('keeps only the spells it names, and spends nothing on another', async () => {
     await map({ keepsConcentration: { spells: ['Haste'] }, uses: { max: 1, recharge: 'long' } });
     await setMode('auto');

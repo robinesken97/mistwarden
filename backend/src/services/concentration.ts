@@ -24,6 +24,7 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { mappingRows, mappingsOnSheet } from './featureMappings';
 import { collectSheetFeatures, readFeatureUses } from '../utils/featureEntries';
 import { mappingName } from '../utils/rules/effects/resync';
+import { formOf } from './storedForm';
 import { endConcentration, endRows, resendEffects, sendEffectsState } from './effects';
 // Cycles (both reach this file), used at call time only.
 import { endAreas } from './areaZones';
@@ -117,6 +118,8 @@ export async function keepByFeature(characterId: string, spell: string): Promise
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const { data } = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
+    // A form that replaces the mind takes the character's features with it.
+    if (formOf(data)?.mind === 'form') return null;
     const held = spell.trim().toLowerCase();
     const keeping = mappingsOnSheet(data, rows, (m) => !!m.keepsConcentration)
       .filter(({ mapping }) => mapping.keepsConcentration!.spells?.some((s) => s.toLowerCase() === held) ?? true)

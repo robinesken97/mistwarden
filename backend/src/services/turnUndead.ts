@@ -190,7 +190,10 @@ const perceives = (t: Token) => !has(t, 'unconscious') && !has(t, 'petrified') &
 
 /** The creatures a turning asks, each with what its save and its failure come to. `only`: the one chosen, for a turning of one. */
 async function undeadNear(cleric: Token, map: NonNullable<Awaited<ReturnType<typeof mapTokens>>>, limit: number | null, { types, one, hear }: TurningFeature, only?: string): Promise<UndeadTarget[]> {
-  const undead = map.tokens.filter((t) => t.id !== cleric.id && isOf(t, types) && t.layer === cleric.layer && isUp(t));
+  // A player character is turned by nothing, also where a feature adds its kind (`turnsAlso`: humanoid).
+  const characterIds = map.tokens.flatMap((t) => (t.characterId ? [t.characterId] : []));
+  const players = new Set(characterIds.length ? (await prisma.character.findMany({ where: { id: { in: characterIds }, npc: false }, select: { id: true } })).map((c) => c.id) : []);
+  const undead = map.tokens.filter((t) => t.id !== cleric.id && isOf(t, types) && t.layer === cleric.layer && isUp(t) && t.type !== 'player' && !players.has(t.characterId ?? ''));
   const near = undead.filter((t) => (!one || t.id === only) && perceives(t) && !(hear && has(t, 'deafened')) && tokenDistanceFt(cleric, t, map) <= TURN_FEET);
   if (near.length === 0) return [];
   // A stat block does not hold its creature's name: the library row it was placed from does, else the token's own says it.

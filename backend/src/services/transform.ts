@@ -187,15 +187,17 @@ export async function trimStoredFormCopies(client: typeof prisma = prisma): Prom
 /** What the sheet's transforming features allow, and the feature whose uses a start spends; null without one. */
 export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { limits: LimitsAtLevel; spends: string | null; choices: FormChoice[] } | null {
   const found = mappingsOnSheet(sheet, rows, (m) => !!m.transform);
-  const blocks = found.map(({ mapping }) => ({ uses: mapping.transform!.uses ?? 1, limits: limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class)) }));
+  // A block that costs more and whose challenge ratings begin at a later level is not there yet: it would set no limit.
+  const blocks = found.map(({ mapping }) => ({ uses: mapping.transform!.uses ?? 1, steps: !!mapping.transform!.maxCr, limits: limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class)) }))
+    .filter((b) => b.uses === 1 || !b.steps || b.limits.maxCr !== null);
   const limits = widestLimits(blocks.map((b) => b.limits));
   if (!limits) return null;
   const spends = found.find(({ mapping }) => mapping.uses)?.name ?? null;
   // What costs one use is one shape together; each block that costs more is judged by itself, cheapest first, with the
-  // others' hours and barred speeds where it names none.
+  // others' challenge rating, types, barred speeds and hours where it names none.
   const base = widestLimits(blocks.filter((b) => b.uses === 1).map((b) => b.limits));
   const costly = blocks.filter((b) => b.uses > 1).sort((a, b) => a.uses - b.uses).map(({ uses, limits: own }) => ({
-    uses, rule: featureRule({ ...own, noSpeeds: own.noSpeeds ?? base?.noSpeeds ?? null, hours: own.hours ?? base?.hours ?? null }),
+    uses, rule: featureRule({ maxCr: own.maxCr ?? base?.maxCr ?? null, types: own.types ?? base?.types ?? null, noSpeeds: own.noSpeeds ?? base?.noSpeeds ?? null, hours: own.hours ?? base?.hours ?? null }),
   }));
   return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends, choices: [...(base ? [{ uses: 1, rule: featureRule(base) }] : []), ...costly] };
 }

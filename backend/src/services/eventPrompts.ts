@@ -32,7 +32,7 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { bestEffort } from '../websocket/utils';
 import { toGms } from './itemCurses';
-import { sheetReadByAll } from './sheetHp';
+import { sheetReadByAll, sheetReadByPlayers } from './sheetHp';
 
 export const CARDS_MAX = 20;
 export const BURST_MS = 1000;
@@ -177,7 +177,8 @@ const afterHit = (prompts: readonly EventPrompt[], who: PromptMoment['who'], cha
 export const promptCharacterHit = (io: Server, campaignId: string, sheet: Sheet, change: HitPointChange): Promise<void> => bestEffort('event.prompt', async () => {
   const prompts = await hitPromptsOf(campaignId);
   if (prompts.length === 0) return;
-  await remind(io, campaignId, afterHit(prompts, await kindOf(campaignId, sheet), change), { characterId: sheet.id, name: sheet.name });
+  const led = prompts.includes(MORALE) && (await sheetReadByPlayers(campaignId, sheet));
+  await remind(io, campaignId, afterHit(prompts, await kindOf(campaignId, sheet), change, led), { characterId: sheet.id, name: sheet.name });
 });
 
 /** The hit points of a token without a sheet changed. */

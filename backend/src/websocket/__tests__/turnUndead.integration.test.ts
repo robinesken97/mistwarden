@@ -615,4 +615,21 @@ describe('a feature that turns further creature types', () => {
     expect(await turn()).toEqual({ ok: true });
     expect(outcomes((await told()).results)).toEqual({ imp: 'turned', skeleton: 'destroyed' });
   });
+
+  it('turns no player character, whatever kind it adds', async () => {
+    await prisma.featureMapping.update({ where: { kind_owner_name: ward }, data: { mapping: { turnsAlso: ['humanoid'] } } });
+    const friend = await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Friend', gameSystem: 'FIFTH_EDITION', data: toJson(sheet(1)) } });
+    try {
+      await new Promise((r) => setTimeout(r, 500));
+      await barrier();
+      clearTurnings();
+      heard.gm = [];
+      await setSheet(5, { featuresAndTraits: [{ name: 'Test Ward', description: '' }] });
+      await place(undead('skeleton', 'Skeleton', 2, FAILS), { ...base, id: 'friend', name: 'Friend', position: { x: 3, y: 1 }, type: 'player', characterId: friend.id, controlledBy: ids.bob, hp: null });
+      expect(await turn()).toEqual({ ok: true });
+      expect(outcomes((await told()).results)).toEqual({ skeleton: 'destroyed' });
+    } finally {
+      await prisma.character.delete({ where: { id: friend.id } });
+    }
+  });
 });

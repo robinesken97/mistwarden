@@ -244,6 +244,14 @@ describe('the table rule for morale checks', () => {
     expect(await cards()).toMatchObject([{ labels: ['Morale check'], who: { tokenId: 'orc' }, save: { ability: 'wis', dc: 10 } }]);
   });
 
+  it('asks none for an NPC sheet that a player controls', async () => {
+    await list();
+    await rule(true);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...base, id: 'warden', name: 'Warden', position: { x: 1, y: 1 }, characterId: npcId, controlledBy: ids.alice }]) } });
+    await changeCharacterHitPoints(io(), campaignId, npcId, -16);
+    expect(await cards()).toEqual([]);
+  });
+
   it('asks none for a player\'s character or for one that fell', async () => {
     await list();
     await rule(true);
