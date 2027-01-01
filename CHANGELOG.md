@@ -113,6 +113,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- A value beside its symbol looks the same everywhere: bold, in the softer ink, as INT and WIS do. Hit dice and kinds of spellcasting (full, half, third, pact) have a symbol of their own, and a class's, species' and background's facts stand in ruled lines.
+- Leveling up into another class: where the campaign asks for the multiclass minimums, a class you do not meet them for is greyed out and its line says what is missing ("Needs WIS 13, you have 10."). The DM can still pick it. A class taken after the first shows no saving throws, as it gives none.
+- In the character builder and at a level-up an ability's tile shows its modifier large and the score under it (before and after for the one that rises), and a class's features stand under a head per level on the phone too, each opening to its whole text. A closed feature says in one line what it does, an opened class begins with a sentence on what it is, and a class you have names the skills it gave you. Advantage and disadvantage carry their symbols in rules texts.
 - Folders in **Scenes**, **Notes** and **Handouts** have a **⋯** beside their name for their menu, so it needs no right click and no long press.
 - The note at **Export campaign** names what an export leaves out, and the guide no longer calls it a backup. The questions before a campaign is deleted say that everyone's notes and handouts go with it.
 - **Creature size from stat block** is on for new campaigns. Existing campaigns keep their setting. Needs a database migration.

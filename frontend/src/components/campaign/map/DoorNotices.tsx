@@ -7,13 +7,13 @@
 // ============================================
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Search, ShieldCheck } from 'lucide-react';
+import { Search } from 'lucide-react';
+import { TrapDc } from './TrapNotices';
 import type socketClient from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
 import type { DoorNoticedEvent, DoorNoticer, WallSegment } from '@/types/walls';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import CombatantPicture, { tokenPictureEntry } from '@/components/campaign/CombatantPicture';
-import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import { What, Who } from '@/components/ui/FeedLine';
 import PromptCard from '@/components/ui/PromptCard';
 import { Row } from '@/components/ui/Row';
@@ -63,7 +63,7 @@ export function DoorNoticeCard({ findDc, characters, unasked = false, onClose }:
         ? <><Who>{first.name}</Who> {first.notices ? 'notices' : 'may notice'} a <What>secret door</What>.</>
         : <>Who notices the <What>secret door</What> in passing.</>}
       note={findDc === null ? 'It has no DC to find it.'
-        : <span className="whitespace-nowrap"><ShieldCheck aria-hidden="true" className={`mr-1 inline-block size-4 text-ink-secondary ${ICON_ON_CAPS_16}`} />{`DC ${findDc}`}</span>}
+        : <TrapDc dc={findDc} />}
       leadAir
       row={characters.length > 0 ? characters.map((c) => <NoticerRow key={c.tokenId} character={c} />) : undefined}
       primary={{ label: 'Done', onClick: onClose }}
