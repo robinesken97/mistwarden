@@ -13,7 +13,7 @@
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { adminOnly, authenticated } from '../middleware/compose';
-import { readsInstanceText } from '../services/libraryText';
+import { libraryReader, readsInstanceText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { prisma } from '../config/database';
 import { SpeciesIconSchema, FeatIconSchema } from '../validators/characterOptions';
@@ -45,7 +45,7 @@ router.patch('/feats/:id/icon', adminOnly, setIcon('feat', FeatIconSchema));
 
 router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json(await characterOptions(null, await readsInstanceText(req), req.query.all === '1'));
+    return res.json(await characterOptions(null, libraryReader(req), await readsInstanceText(req), req.query.all === '1'));
   } catch (error) {
     logger.error('Error listing the instance character options:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list character options.' });

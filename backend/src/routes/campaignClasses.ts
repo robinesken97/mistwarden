@@ -13,10 +13,11 @@ import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignMember } from '../middleware/compose';
 import { prisma } from '../config/database';
-import { classRowForReader, readsSpellText } from '../services/libraryText';
+import { heldOnReadableSheet, namesOnSheet, onSheet } from '../services/heldEntries';
+import { classRowForReader, libraryReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { preferBookRows } from '../utils/preferBookRows';
-import { campaignLibrary } from '../services/librarySources';
+import { campaignLibrary, dmOnlyRule, type LibraryReader } from '../services/librarySources';
 
 const router = Router({ mergeParams: true });
 
@@ -24,43 +25,77 @@ const router = Router({ mergeParams: true });
 const visibleFrom = (campaignId: string | null) => (campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null });
 
 /** Every field but the texts. */
-const LIST_SELECT = { id: true, name: true, source: true, gameSystem: true, campaignId: true, progression: true, updatedAt: true } as const;
+const LIST_SELECT = { id: true, name: true, source: true, gameSystem: true, campaignId: true, progression: true, updatedAt: true, dmOnly: true } as const;
 
 /**
  * The class and subclass list of a campaign (the sources it lists only), or of the instance with
- * campaignId null; with `all`, a class of an SRD class's name keeps both rows.
+ * campaignId null, without the DM only rows the reader may not see; with `all`, a class of an SRD class's name keeps both rows.
+ * With `sheet`, one the reader may read, what it has of those rows too.
  */
-export async function listClasses(campaignId: string | null, all = false) {
-  const library = campaignId ? await campaignLibrary(campaignId) : null;
-  const where = library ? { AND: [visibleFrom(campaignId), library.hidden] } : visibleFrom(campaignId);
+export async function listClasses(campaignId: string | null, reader: LibraryReader, all = false, sheet?: unknown) {
+  const library = campaignId ? await campaignLibrary(campaignId, reader) : null;
+  const rule = library?.dmOnly ?? await dmOnlyRule(null, reader);
+  const where = { AND: [visibleFrom(campaignId), library?.hidden ?? rule.where] };
   const order = [{ name: 'asc' as const }, { source: 'asc' as const }, { id: 'asc' as const }];
   const [classes, subclasses] = await Promise.all([
     prisma.classTemplate.findMany({ where, select: { ...LIST_SELECT, icon: true }, orderBy: order }),
     prisma.subclassTemplate.findMany({ where, select: { ...LIST_SELECT, className: true }, orderBy: order }),
   ]);
-  return { classes: all ? classes : preferBookRows(classes, library?.prefers), subclasses: preferBookRows(subclasses, library?.prefers) };
+  const held = sheet === undefined ? { classes: [], subclasses: [] } : await keptClasses(campaignId, reader, sheet);
+  const merged = <T extends { id: string }>(rows: T[], more: T[]) => [...rows, ...more.filter((m) => !rows.some((r) => r.id === m.id))];
+  const shownClasses = merged(classes, held.classes);
+  return {
+    classes: (all ? shownClasses : preferBookRows(shownClasses, library?.prefers)).map(rule.told),
+    subclasses: preferBookRows(merged(subclasses, held.subclasses), library?.prefers).map(rule.told),
+  };
+}
+
+/** The DM only classes and subclasses a sheet has (services/heldEntries.ts), as the list reads them. */
+async function keptClasses(campaignId: string | null, reader: LibraryReader, sheet: unknown) {
+  const names = namesOnSheet(sheet);
+  const rule = await dmOnlyRule(campaignId, reader);
+  const args = (of: ReadonlySet<string>) => ({ campaignId: null, name: { in: [...of], mode: 'insensitive' as const }, OR: [{ dmOnly: true }, { dmOnly: null }] });
+  const [classes, subclasses] = await Promise.all([
+    names.classes.size ? prisma.classTemplate.findMany({ where: args(names.classes), select: { ...LIST_SELECT, icon: true } }) : [],
+    names.subclasses.size ? prisma.subclassTemplate.findMany({ where: args(names.subclasses), select: { ...LIST_SELECT, className: true } }) : [],
+  ]);
+  return { classes: classes.filter(rule.kept), subclasses: subclasses.filter(rule.kept) };
+}
+
+/** The same as GET /api/characters/:id/library sends them. */
+export async function heldClasses(campaignId: string | null, reader: LibraryReader, sheet: unknown) {
+  const [{ classes, subclasses }, rule] = await Promise.all([keptClasses(campaignId, reader, sheet), dmOnlyRule(campaignId, reader)]);
+  return { classes: classes.map(rule.told), subclasses: subclasses.map(rule.told) };
 }
 
 /**
  * One class with its subclasses as this reader may read them, or null for one
  * not in the scope. Read by id, so a source the campaign does not list still
- * answers: a sheet's level-up reads its subclass's texts from here.
+ * answers: a sheet's level-up reads its subclass's texts from here. A DM only
+ * one answers a player only where a sheet they may read has it.
  */
-export async function readClass(campaignId: string | null, classId: string, readsText: () => Promise<boolean>) {
+export async function readClass(campaignId: string | null, classId: string, reader: LibraryReader, readsText: () => Promise<boolean>) {
   const where = visibleFrom(campaignId);
-  const found = await prisma.classTemplate.findFirst({ where: { id: classId, ...where } });
-  if (!found) return null;
-  const subclasses = await prisma.subclassTemplate.findMany({
+  const withMark = { omit: { dmOnly: false } } as const;
+  const rule = await dmOnlyRule(campaignId, reader);
+  const mayRead = async (kind: 'classes' | 'subclasses', row: Parameters<typeof rule.kept>[0] & { name: string }) =>
+    rule.sees || !rule.kept(row) || heldOnReadableSheet(campaignId, reader, (sheet) => onSheet(namesOnSheet(sheet), kind, row));
+  const found = await prisma.classTemplate.findFirst({ where: { id: classId, ...where }, ...withMark });
+  if (!found || !(await mayRead('classes', found))) return null;
+  const rows = await prisma.subclassTemplate.findMany({
     where: { className: found.name, ...where },
     orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
+    ...withMark,
   });
+  const allowed = await Promise.all(rows.map((row) => mayRead('subclasses', row)));
+  const subclasses = rows.filter((_, i) => allowed[i]);
   const reads = await readsText();
-  return { ...classRowForReader(found, reads), subclasses: preferBookRows(subclasses).map((s) => classRowForReader(s, reads)) };
+  return { ...classRowForReader(rule.told(found), reads), subclasses: preferBookRows(subclasses).map((s) => classRowForReader(rule.told(s), reads)) };
 }
 
 router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json(await listClasses(req.params.campaignId, req.query.all === '1'));
+    return res.json(await listClasses(req.params.campaignId, libraryReader(req), req.query.all === '1'));
   } catch (error) {
     logger.error('Error listing classes:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list classes.' });
@@ -69,7 +104,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
 
 router.get('/:classId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const found = await readClass(req.params.campaignId, req.params.classId, () => readsSpellText(req));
+    const found = await readClass(req.params.campaignId, req.params.classId, libraryReader(req), () => readsSpellText(req));
     if (!found) return res.status(404).json({ error: 'Not Found', message: 'Class not found' });
     return res.json(found);
   } catch (error) {

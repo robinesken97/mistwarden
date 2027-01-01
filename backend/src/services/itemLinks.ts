@@ -10,6 +10,11 @@
  * anyone else it is not there, its id included. This is decided here, on the
  * server, for the list, one item, a sheet save and every sheet sent.
  *
+ * An instance row an administrator marked DM only (services/librarySources.ts)
+ * is told the campaign's DM as a hidden one and nobody else: the DM shows it
+ * as they show any hidden item, by an override that is not hidden. It is in
+ * no list of a player's; one held on a sheet they may read answers by its id.
+ *
  * A sheet's inventory row links by `libraryItemId`, the row it was given from
  * at its root (an override's base, so the link outlives the override), and
  * `libraryAppliedId`, the row whose fields were copied (the override, where
@@ -17,17 +22,15 @@
  * quantity.
  */
 
-import type { GameSystem, Prisma } from '@prisma/client';
+import type { GameSystem, ItemTemplate, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
-import { campaignLibrary } from './librarySources';
+import { heldOnReadableSheet, ownSheets } from './heldEntries';
+import { campaignLibrary, dmOnlyRule, SERVER, type DmOnlyRule, type DmOnlyTold, type LibraryReader } from './librarySources';
 import { isItemFamily } from '../utils/rules/effects/itemVariants';
 import { playedBy } from '../utils/standIns';
 
-export interface ItemReader {
-  userId: string;
-  isGm: boolean;
-}
+export type ItemReader = LibraryReader;
 
 /** Every field but the description, which a list leaves out. */
 export const ITEM_LIST_SELECT = {
@@ -38,7 +41,13 @@ export const ITEM_LIST_SELECT = {
   hands: true, versatileDie: true, armorCategory: true, baseAc: true, shieldAc: true, effects: true,
 } as const satisfies Prisma.ItemTemplateSelect;
 
-type ListedItem = Prisma.ItemTemplateGetPayload<{ select: typeof ITEM_LIST_SELECT }>;
+/** What the DM only rule reads of a row: its own mark, and for an override its base's. */
+const MARK_SELECT = { dmOnly: true, baseItem: { select: { id: true, campaignId: true, source: true, dmOnly: true } } } as const satisfies Prisma.ItemTemplateSelect;
+type MarkRow = { id: string; campaignId: string | null; source: string; hidden: boolean; dmOnly?: boolean | null; baseItem?: { id: string; campaignId: string | null; source: string; dmOnly?: boolean | null } | null };
+
+type ListedItem = Prisma.ItemTemplateGetPayload<{ select: typeof ITEM_LIST_SELECT }> & DmOnlyTold;
+/** A library item without its stored DM only mark, which no read hands out (config/prismaClient.ts). */
+export type LibraryItem = Omit<ItemTemplate, 'dmOnly'>;
 type Shown = { id: string; campaignId: string | null; hidden: boolean; baseItemId: string | null };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -63,6 +72,14 @@ async function heldItemIds(campaignId: string, userId: string): Promise<Set<stri
   return new Set(characters.flatMap((c) => sheetItemLinks(c.data)));
 }
 
+/** An item as the reader is sent it: a DM only one hidden in the campaign until its DM shows it, its marks for who sees them alone. */
+function toldItem<T extends MarkRow>(row: T, rule: DmOnlyRule, campaignId: string | null): Omit<T, 'dmOnly' | 'baseItem'> & DmOnlyTold {
+  const { dmOnly: _mark, baseItem, ...item } = row;
+  if (!rule.sees || !rule.is(baseItem ?? row)) return item;
+  const hidden = row.campaignId === null ? campaignId !== null : row.hidden;
+  return { ...item, hidden, dmOnly: true, shownToPlayers: !hidden };
+}
+
 /** Whether a campaign row is shown to a reader holding these ids (null: the GM, shown everything). */
 const shownTo = (row: Shown, held: Set<string> | null): boolean =>
   !row.hidden || held === null || held.has(row.id) || (row.baseItemId !== null && held.has(row.baseItemId));
@@ -76,14 +93,19 @@ const shownTo = (row: Shown, held: Set<string> | null): boolean =>
  */
 export async function campaignItems(campaignId: string | null, reader: ItemReader, listedOnly = false): Promise<ListedItem[]> {
   const scope: Prisma.ItemTemplateWhereInput = campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null };
+  const library = campaignId && listedOnly ? await campaignLibrary(campaignId, SERVER) : null;
+  const rule = await dmOnlyRule(campaignId, reader);
   const rows = await prisma.itemTemplate.findMany({
-    where: campaignId && listedOnly ? { AND: [scope, (await campaignLibrary(campaignId)).hidden] } : scope,
-    select: ITEM_LIST_SELECT,
+    where: library ? { AND: [scope, library.hidden] } : scope,
+    select: { ...ITEM_LIST_SELECT, ...MARK_SELECT },
     orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
   });
   const held = reader.isGm || !campaignId ? null : await heldItemIds(campaignId, reader.userId);
+  // A DM only row is in no player's list; a link their sheets have already may stay on them.
+  const kept = new Set(rule.sees ? [] : rows.filter(rule.kept).map((r) => r.id));
+  if (kept.size > 0 && !listedOnly) for (const id of (await ownSheets(campaignId, reader.userId)).flatMap(sheetItemLinks)) kept.delete(id);
   const overridden = new Set(rows.flatMap((r) => (r.campaignId !== null && r.baseItemId !== null ? [r.baseItemId] : [])));
-  return rows.filter((r) => (r.campaignId === null ? !overridden.has(r.id) : shownTo(r, held)));
+  return rows.filter((r) => (r.campaignId === null ? !overridden.has(r.id) && !kept.has(r.id) : shownTo(r, held))).map((r) => toldItem(r, rule, campaignId));
 }
 
 /**
@@ -103,20 +125,32 @@ export const listedItems = <T extends { name: string }>(rows: T[]): Array<T & { 
  * for them: another campaign's, or a hidden one they hold no link to.
  */
 export async function campaignItem(campaignId: string | null, reader: ItemReader, itemId: string) {
-  const row = await prisma.itemTemplate.findUnique({ where: { id: itemId } });
+  const marked = { omit: { dmOnly: false }, include: { baseItem: MARK_SELECT.baseItem } } as const;
+  const row = await prisma.itemTemplate.findUnique({ where: { id: itemId }, ...marked });
   if (!row || (row.campaignId !== null && row.campaignId !== campaignId)) return null;
   const shown = row.campaignId === null && campaignId
-    ? (await prisma.itemTemplate.findUnique({ where: { campaignId_baseItemId: { campaignId, baseItemId: row.id } } })) ?? row
+    ? (await prisma.itemTemplate.findUnique({ where: { campaignId_baseItemId: { campaignId, baseItemId: row.id } }, ...marked })) ?? row
     : row;
   if (shown.hidden && !reader.isGm && (!campaignId || !shownTo(shown, await heldItemIds(campaignId, reader.userId)))) return null;
-  return shown;
+  const rule = await dmOnlyRule(campaignId, reader);
+  if (!rule.sees && rule.kept(shown) && !(await heldOnReadableSheet(campaignId, reader, (sheet) => sheetItemLinks(sheet).includes(shown.id)))) return null;
+  return toldItem(shown, rule, campaignId);
+}
+
+/** Which of these spells a sheet in the campaign (or in none) may newly link to: those the reader is shown, and a DM only one a sheet of theirs has already. */
+async function linkableSpellIds(campaignId: string | null, reader: ItemReader, ids: string[]): Promise<Set<string>> {
+  const rows = await prisma.spellTemplate.findMany({
+    where: { id: { in: ids }, OR: campaignId ? [{ campaignId: null }, { campaignId }] : [{ campaignId: null }] },
+    select: { id: true, campaignId: true, source: true, dmOnly: true },
+  });
+  const rule = await dmOnlyRule(campaignId, reader);
+  const kept = rule.sees ? [] : rows.filter(rule.kept);
+  const held = new Set(kept.length ? (await ownSheets(campaignId, reader.userId)).flatMap(sheetSpellLinks) : []);
+  return new Set(rows.filter((r) => !kept.includes(r) || held.has(r.id)).map((r) => r.id));
 }
 
 /** The ids a sheet in the campaign (or in none) may newly link to: each row shown, and an override's base. */
 async function linkableItemIds(campaignId: string | null, reader: ItemReader): Promise<Set<string>> {
-  if (!campaignId) {
-    return new Set((await prisma.itemTemplate.findMany({ where: { campaignId: null }, select: { id: true } })).map((r) => r.id));
-  }
   return new Set((await campaignItems(campaignId, reader)).flatMap((r) => (r.baseItemId ? [r.id, r.baseItemId] : [r.id])));
 }
 
@@ -144,10 +178,8 @@ export async function refuseUnknownLinks(
     if (items.some((id) => !linkable.has(id))) return SHEET_LINK_REFUSAL;
   }
   if (spells.length) {
-    const found = await prisma.spellTemplate.count({
-      where: { id: { in: spells }, OR: campaignId ? [{ campaignId: null }, { campaignId }] : [{ campaignId: null }] },
-    });
-    if (found !== spells.length) return SHEET_LINK_REFUSAL;
+    const linkable = await linkableSpellIds(campaignId, editor, spells);
+    if (spells.some((id) => !linkable.has(id))) return SHEET_LINK_REFUSAL;
   }
   return null;
 }
@@ -163,12 +195,7 @@ export async function dropUnknownLinks(gameSystem: GameSystem | null, campaignId
   const spells = sheetSpellLinks(data);
   if (items.length === 0 && spells.length === 0) return data;
   const linkable = items.length ? await linkableItemIds(campaignId, editor) : new Set<string>();
-  const spellsFound = spells.length
-    ? new Set((await prisma.spellTemplate.findMany({
-      where: { id: { in: spells }, OR: campaignId ? [{ campaignId: null }, { campaignId }] : [{ campaignId: null }] },
-      select: { id: true },
-    })).map((r) => r.id))
-    : new Set<string>();
+  const spellsFound = spells.length ? await linkableSpellIds(campaignId, editor, spells) : new Set<string>();
   let dropped = false;
   const keep = (row: unknown, keys: string[], known: Set<string>, fields: string[]) => {
     if (!isObject(row) || idsIn([row], keys).every((id) => known.has(id))) return row;
@@ -191,13 +218,14 @@ export async function dropUnknownLinks(gameSystem: GameSystem | null, campaignId
 /**
  * A character going into a campaign keeps only the links its owner can use
  * there: the last campaign's item ids mean nothing in this one, and one could
- * name a hidden item here. Call it inside the transaction that moves it, the
+ * name a hidden item here. A DM only entry of the server it has already it
+ * keeps (`isAdmin` lifts that rule alone). Call it inside the transaction that moves it, the
  * row locked.
  */
 export async function dropLinksOnMove(tx: Prisma.TransactionClient, characterId: string, campaignId: string, owner: ItemReader): Promise<void> {
   const character = await tx.character.findUnique({ where: { id: characterId }, select: { gameSystem: true, data: true } });
   if (!character) return;
-  const kept = await dropUnknownLinks(character.gameSystem, campaignId, owner, character.data);
+  const kept = await dropUnknownLinks(character.gameSystem, campaignId, { ...owner, isAdmin: true }, character.data);
   if (kept !== character.data) await tx.character.update({ where: { id: characterId }, data: { data: toJson(kept) } });
 }
 

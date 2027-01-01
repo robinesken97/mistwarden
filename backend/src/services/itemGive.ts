@@ -24,6 +24,7 @@
  */
 
 import type { ItemTemplate, Prisma } from '@prisma/client';
+import type { LibraryItem } from './itemLinks';
 import { z } from 'zod';
 import { prisma } from '../config/database';
 import { validateCharacterData } from '../validators/game-systems';
@@ -87,7 +88,7 @@ const effectsOf = (...items: Array<Pick<ItemTemplate, 'effects'> | null>) => {
 };
 
 /** The sheet's new inventory row, copied from the row applied, linked to the root. */
-export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
+export function inventoryRowFrom(item: LibraryItem, quantity: number) {
   const notes = summary(item);
   const armor = armorOf(item);
   return {
@@ -119,7 +120,7 @@ export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
  * (null: none found, and the row has neither; the plain item's price is no
  * price for the magic one).
  */
-export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: ItemTemplate | null, quantity: number) {
+export function variantRowFrom(base: LibraryItem, bonus: 1 | 2 | 3, family: LibraryItem | null, quantity: number) {
   const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
   const rarity = family ? familyRarity(family, bonus) : null;
   return {
@@ -135,7 +136,7 @@ export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: Ite
 }
 
 /** The row of a base-dependent entry on its base: the base's fields, the entry's name, rarity, attunement, price and link. */
-export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quantity: number) {
+export function dependentRowFrom(entry: LibraryItem, base: LibraryItem, quantity: number) {
   const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
   const rarity = rarityOf(entry.rarity);
   // The entry's material on the base's armor (SRD 5.1): Adamantine Armor turns critical hits into normal hits, Mithral Armor
@@ -159,7 +160,7 @@ export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quanti
 }
 
 /** The campaign library's family row for a family, as its GM sees it: the campaign's own first. Null for none. */
-async function familyRow(campaignId: string, family: ItemFamily): Promise<ItemTemplate | null> {
+async function familyRow(campaignId: string, family: ItemFamily): Promise<LibraryItem | null> {
   const rows = (await campaignItems(campaignId, { userId: '', isGm: true })).filter((r) => itemFamilyOf(r.name) === family);
   const pick = rows.find((r) => r.campaignId !== null) ?? rows[0];
   return pick ? gmItem(campaignId, pick.id) : null;
@@ -168,7 +169,7 @@ async function familyRow(campaignId: string, family: ItemFamily): Promise<ItemTe
 export type Plan = { row: Record<string, unknown>; root: string; bonus: number; baseRoot: string | null };
 
 /** What a give writes, or the refusal: a plain item, a base with a bonus, a family on a base, a base-dependent entry on a base. */
-async function plan(campaignId: string, item: ItemTemplate, quantity: number, bonus: 1 | 2 | 3 | undefined, baseItemId: string | undefined): Promise<Plan | ReturnType<typeof outcome>> {
+async function plan(campaignId: string, item: LibraryItem, quantity: number, bonus: 1 | 2 | 3 | undefined, baseItemId: string | undefined): Promise<Plan | ReturnType<typeof outcome>> {
   const family = itemFamilyOf(item.name);
   const dependent = isBaseDependent(item);
   if (!family && !dependent && baseItemId) return outcome(400, 'Validation Error', NO_BASE_HERE);

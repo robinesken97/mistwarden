@@ -215,7 +215,7 @@ import { mappingRows } from './featureMappings';
 import { closedUnanswered, eventSheetIds, maskedFor, projectCombatEvent, restTold, toldAtOnce, type CombatViewer } from './combatEventView';
 import { formCreatureOf, formOf, formSheetModifiers, formViewOf, sheetHitAfterDefenses } from './transform';
 import { visibleFrom } from './spellLibrary';
-import { campaignLibrary } from './librarySources';
+import { campaignLibrary, SERVER } from './librarySources';
 import { castingSheet } from './spellAbility';
 import { endStates } from './unconsciousStates';
 import { sheetSpellAbility, sheetSpellsNamed } from '../utils/rules/spellAbility';
@@ -263,22 +263,22 @@ export async function spellSaveEffect(campaignId: string, spell: CombatSaveReque
   return { damage: 'half', from: 'default' };
 }
 
-/** The library row of a spell a request names, as spellSaveEffect picks it; null where the library has none. */
+/** The library row of a spell a request names, as spellSaveEffect picks it; null where the library has none. By name a DM only row only where there is no other. */
 export async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveRequest['spell']>) {
-  const library = await campaignLibrary(campaignId);
+  const library = await campaignLibrary(campaignId, SERVER);
   const named = { name: { equals: spell.name, mode: 'insensitive' as const } };
   const rows = await prisma.spellTemplate.findMany({
     // By name too where an id is sent: an id no longer there (deleted, imported again) still finds the spell.
     where: { AND: [visibleFrom(campaignId), library.hidden, { OR: [...(spell.id ? [{ id: spell.id }] : []), named] }] },
     select: {
-      id: true, name: true, campaignId: true, source: true, saveEffect: true, saveAbility: true,
+      id: true, name: true, campaignId: true, source: true, dmOnly: true, saveEffect: true, saveAbility: true,
       level: true, school: true, classes: true, concentration: true, area: true, range: true, duration: true, castingTime: true, components: true,
       ritual: true, projectiles: true, projectilesPerSlot: true, description: true, attackType: true, healing: true, damage: true, noCastDamage: true,
     },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   });
   const rank = (r: { campaignId: string | null; source: string }) => (r.campaignId ? 0 : r.source === 'srd' ? 2 : 1);
-  const byName = preferBookRows(rows.filter((r) => r.name.toLowerCase() === spell.name.toLowerCase()), library.prefers);
+  const byName = preferBookRows(library.dmOnly.open(rows.filter((r) => r.name.toLowerCase() === spell.name.toLowerCase())), library.prefers);
   return rows.find((r) => r.id === spell.id) ?? byName.sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 

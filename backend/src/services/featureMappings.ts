@@ -23,6 +23,9 @@ import { sheetClassLevels } from '../utils/rules/fifthEdition';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 export { mappingsOnSheet } from '../utils/rules/effects/mappingsOnSheet';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
+import { mappingName } from '../utils/rules/effects/resync';
+import { mappingsOfSheet } from './heldEntries';
+import { dmOnlyRule, type LibraryReader } from './librarySources';
 import { featureMappingSchema, riderWarnings, type FeatureMappingWrite } from '../validators/featureMappings';
 
 // ── Mappings ──
@@ -35,6 +38,54 @@ export async function mappingRows(): Promise<MappingRow[]> {
     const parsed = featureMappingSchema.safeParse(r.mapping);
     return parsed.success ? [{ kind: r.kind, owner: r.owner, name: r.name, mapping: parsed.data as FeatureMapping }] : [];
   });
+}
+
+/** Every kind of row a mapping can be of, with the names it may be keyed by. */
+async function mappedRows() {
+  const where = { campaignId: null };
+  const select = { id: true, name: true, campaignId: true, source: true, dmOnly: true } as const;
+  const [classes, subclasses, species, backgrounds, feats, items, spells] = await Promise.all([
+    prisma.classTemplate.findMany({ where, select }),
+    prisma.subclassTemplate.findMany({ where, select }),
+    prisma.speciesTemplate.findMany({ where, select: { ...select, data: true } }),
+    prisma.backgroundTemplate.findMany({ where, select }),
+    prisma.featTemplate.findMany({ where, select }),
+    prisma.itemTemplate.findMany({ where, select }),
+    prisma.spellTemplate.findMany({ where, select }),
+  ]);
+  const withSubspecies = species.map(({ data, ...row }) => {
+    const { subspecies } = rec(data);
+    return { ...row, also: (Array.isArray(subspecies) ? subspecies : []).map((s) => String(rec(s).name ?? '')) };
+  });
+  return { class: classes, subclass: subclasses, species: withSubspecies, background: backgrounds, feat: feats, item: items, spell: spells } as
+    Record<string, Array<(typeof classes)[number] & { also?: string[] }> | undefined>;
+}
+
+/**
+ * The mappings a reader is sent: for one who may not see DM only entries
+ * (services/librarySources.ts) without those of such an entry, as a mapping
+ * names it and says what it does; `sheets` are theirs to read, and what one of
+ * them has stays. A mapping is an entry's by its name and, where it says one,
+ * its source; of a DM only source whose entry is gone it stays out too.
+ * shortcut: reads every server row's name while anything is DM only.
+ */
+export async function mappingRowsFor(campaignId: string | null, reader: LibraryReader, sheets: () => Promise<readonly unknown[]>): Promise<MappingRow[]> {
+  const rows = await mappingRows();
+  const rule = await dmOnlyRule(campaignId, reader);
+  if (rule.sees) return rows;
+  const [library, stored] = await Promise.all([mappedRows(), prisma.featureMapping.findMany({ select: { kind: true, owner: true, name: true, source: true } })]);
+  const sourceOf = new Map(stored.map((m) => [`${m.kind}:${m.owner}:${m.name}`, m.source]));
+  const kept = rows.filter((m) => {
+    const source = sourceOf.get(`${m.kind}:${m.owner}:${m.name}`) ?? null;
+    const named = (library[m.kind] ?? []).filter((r) => [r.name, ...(r.also ?? [])].some((n) => n.trim().toLowerCase() === m.owner || mappingName(n) === m.name));
+    const own = named.filter((r) => r.source === source);
+    if (own.length > 0) return own.every(rule.kept);
+    if (source && rule.is({ id: '', campaignId: null, source, dmOnly: null })) return true;
+    return named.length > 0 && named.every(rule.kept);
+  });
+  if (kept.length === 0) return rows;
+  const held = new Set((await sheets()).flatMap((sheet) => mappingsOfSheet(sheet, kept)));
+  return rows.filter((m) => !kept.includes(m) || held.has(m));
 }
 
 /** The mappings as listed to an admin, with where each came from and when it last changed. */

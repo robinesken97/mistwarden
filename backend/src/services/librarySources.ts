@@ -21,12 +21,23 @@
  *
  * The filter applies to lists and searches only: a row read by its id
  * answers whatever its source, so sheets and tokens that use it keep working.
+ *
+ * DM only (Mistwarden, 2027-01-01): an administrator keeps a source
+ * (LibrarySource.dmOnly), what is imported into it later included, or one row
+ * (its own dmOnly, which goes before its source's) from players. dmOnlyRule is
+ * the one place that decides it. An administrator and the DM of the campaign
+ * asked about see such a row; anyone else does not, by its id either, unless
+ * that DM shows it there (CampaignShownEntry; an item by the campaign's own
+ * version, services/itemLinks.ts) or a sheet they may read has it
+ * (services/heldEntries.ts). It is left out by the query, before rows of one
+ * name are merged or preferred, so it never stands behind another row.
  */
 
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../config/database';
 import { issueMessages } from '../validators/issueMessages';
+import { escapeLikePattern } from '../utils/likePattern';
 import { preferBookRows } from '../utils/preferBookRows';
 import { EditionSchema, SourceNameSchema, type Edition } from '../validators/librarySources';
 import { CONTENT_POLICIES, type ContentPolicy } from '../validators/campaigns';
@@ -69,18 +80,93 @@ export function sourceAllowed(source: Edition, policy: ContentPolicy, override?:
   return override ?? (source === '2014' ? policy !== '2024-strict' : true);
 }
 
+/** Leaves the DM only rows out of a query. Every alternative is stated, so a row nothing is known of stays out. */
+type WithoutDmOnly = { OR: Array<{ campaignId: { not: null } } | { dmOnly: false } | { dmOnly: null; source: { notIn: string[] } } | { id: { in: string[] } }> };
+type Markable = { id: string; campaignId: string | null; source: string; dmOnly?: boolean | null };
+/** What an administrator and the campaign's DM are told of a DM only row; a player is told nothing. */
+export interface DmOnlyTold { dmOnly?: true; shownToPlayers?: boolean }
+
+/** Who asks for library rows, and whether they run the campaign asked about. */
+export interface LibraryReader {
+  userId: string;
+  isGm: boolean;
+  isAdmin?: boolean;
+}
+/** The server itself, working a rule out: what it finds is sent to nobody. */
+export const SERVER = 'server';
+
+export interface DmOnlyRule {
+  /** Whether the reader sees DM only rows. */
+  sees: boolean;
+  /** AND this into the reader's query: without the DM only rows they may not see. */
+  where: WithoutDmOnly | Record<string, never>;
+  /** The same for a player, whoever reads. */
+  without: WithoutDmOnly;
+  /** Whether a row, read with its `dmOnly`, is DM only, shown in the campaign or not. */
+  is(row: Markable): boolean;
+  /** Whether it is kept from the campaign's players. */
+  kept(row: Markable): boolean;
+  /** The row as the reader is sent it, without the stored mark. */
+  told<T extends Markable>(row: T): Omit<T, 'dmOnly'> & DmOnlyTold;
+  /** Of rows of one name the ones the players may see, all of them where there is none: no DM only row stands in for another in what the server works out. */
+  open<T extends Markable>(rows: T[]): T[];
+}
+
+/**
+ * Whether the reader sees the campaign's DM only rows: an administrator, or
+ * its DM. The practice campaign does not count: everybody may have one.
+ */
+async function seesDmOnly(campaignId: string | null, reader: LibraryReader | typeof SERVER): Promise<boolean> {
+  if (reader === SERVER || reader.isAdmin) return true;
+  if (!reader.isGm || !campaignId) return false;
+  return (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { isPractice: true } }))?.isPractice === false;
+}
+
+/** Which of the instance's rows are DM only, and which of them the campaign's DM shows (none without a campaign). */
+export async function dmOnlyRule(campaignId: string | null, reader: LibraryReader | typeof SERVER): Promise<DmOnlyRule> {
+  const [sees, sources, entries] = await Promise.all([
+    seesDmOnly(campaignId, reader),
+    prisma.librarySource.findMany({ where: { dmOnly: true }, select: { tag: true } }),
+    campaignId ? prisma.campaignShownEntry.findMany({ where: { campaignId }, select: { entryId: true } }) : [],
+  ]);
+  const tags = sources.map((s) => s.tag);
+  const shown = new Set(entries.map((e) => e.entryId));
+  const is = (row: Markable) => row.campaignId === null && (row.dmOnly ?? tags.includes(row.source));
+  const kept = (row: Markable) => is(row) && !shown.has(row.id);
+  const without: WithoutDmOnly = { OR: [{ campaignId: { not: null } }, { dmOnly: false }, { dmOnly: null, source: { notIn: tags } }, { id: { in: [...shown] } }] };
+  return {
+    sees,
+    where: sees ? {} : without,
+    without,
+    is,
+    kept,
+    told: (row) => {
+      const { dmOnly: _mark, ...rest } = row;
+      return sees && is(row) ? { ...rest, dmOnly: true, shownToPlayers: shown.has(row.id) } : rest;
+    },
+    open: (rows) => {
+      const open = rows.filter((row) => !kept(row));
+      return open.length > 0 ? open : rows;
+    },
+  };
+}
+
 export interface CampaignLibrary {
   edition: Edition;
   policy: ContentPolicy;
-  /** AND this into a library list's `where`: it leaves out the instance's rows of a source the campaign does not list. */
-  hidden: { NOT: { campaignId: null; source: { in: string[] } } };
+  /** AND this into a library list's `where`: it leaves out the instance's rows of a source the campaign does not list, and for a reader who may not see them the DM only ones. */
+  hidden: { AND: Array<{ NOT: { campaignId: null; source: { in: string[] } } } | DmOnlyRule['where']> };
+  /** The sources the campaign does not list. */
+  unlisted: string[];
+  dmOnly: DmOnlyRule;
   /** A row preferBookRows keeps over a same-named one of the other edition: the campaign's own, or one of the policy's preferred edition (newest print wins). */
   prefers: (row: { source: string; campaignId?: string | null }) => boolean;
 }
 
 /** What a campaign's library lists, for its list and search routes. */
-export async function campaignLibrary(campaignId: string): Promise<CampaignLibrary> {
-  const [campaign, sources, overrides] = await Promise.all([
+export async function campaignLibrary(campaignId: string, reader: LibraryReader | typeof SERVER): Promise<CampaignLibrary> {
+  const [dmOnly, campaign, sources, overrides] = await Promise.all([
+    dmOnlyRule(campaignId, reader),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { edition: true, contentPolicy: true } }),
     prisma.librarySource.findMany({ select: { tag: true, edition: true } }),
     prisma.campaignSource.findMany({ where: { campaignId }, select: { tag: true, allowed: true } }),
@@ -94,7 +180,9 @@ export async function campaignLibrary(campaignId: string): Promise<CampaignLibra
   return {
     edition,
     policy,
-    hidden: { NOT: { campaignId: null, source: { in: disallowed } } },
+    hidden: { AND: [{ NOT: { campaignId: null, source: { in: disallowed } } }, dmOnly.where] },
+    unlisted: disallowed,
+    dmOnly,
     prefers: (row) => !!row.campaignId || (editionOf.get(row.source) ?? preferred) === preferred,
   };
 }
@@ -104,9 +192,9 @@ type Kind = (typeof KINDS)[number];
 export type SourceCounts = Record<Kind, number>;
 const noCounts = (): SourceCounts => Object.fromEntries(KINDS.map((k) => [k, 0])) as SourceCounts;
 
-/** How many of the instance's rows each source has, per kind. */
-async function sourceCounts(): Promise<Map<string, SourceCounts>> {
-  const query = { by: 'source' as const, where: { campaignId: null }, _count: { _all: true as const } };
+/** How many of the instance's rows each source has, per kind; with `without`, of those it leaves. */
+async function sourceCounts(without?: WithoutDmOnly): Promise<Map<string, SourceCounts>> {
+  const query = { by: 'source' as const, where: { campaignId: null, ...without }, _count: { _all: true as const } };
   const groups = await Promise.all([
     prisma.creatureTemplate.groupBy(query),
     prisma.spellTemplate.groupBy(query),
@@ -148,11 +236,12 @@ const templates = (db: Prisma.TransactionClient): Rows[] => [
 
 /**
  * After a per-kind delete of imported rows: the source's row goes too once no
- * instance row of any kind carries its tag. A built-in source stays.
+ * instance row of any kind carries its tag. A built-in source stays, and so
+ * does a DM only one: its mark covers what is imported under the tag next.
  */
 export async function forgetEmptySource(tag: string): Promise<void> {
   const counts = await Promise.all(sourceRows(prisma, tag).map((rows) => rows.count()));
-  if (counts.every((n) => n === 0)) await prisma.librarySource.deleteMany({ where: { tag, builtIn: false } });
+  if (counts.every((n) => n === 0)) await prisma.librarySource.deleteMany({ where: { tag, builtIn: false, dmOnly: false } });
 }
 
 /**
@@ -184,15 +273,29 @@ async function sourcesWithCounts() {
   ]);
   return sources.map((s) => ({
     tag: s.tag, name: s.name, edition: asEdition(s.edition), builtIn: s.builtIn, importedAt: s.importedAt,
+    ...(s.dmOnly && { dmOnly: true }),
     counts: counts.get(s.tag) ?? noCounts(),
   }));
 }
 
-/** GET /api/campaigns/:campaignId/sources: every source, whether the campaign lists it, and whether that is the default. */
-export async function listCampaignSources(campaignId: string) {
+/** The sources as a campaign's players are told of them: counts of what they may see, and no source of which nothing is left. */
+async function sourcesForPlayers(rule: DmOnlyRule) {
+  const sources = await sourcesWithCounts();
+  const left = await sourceCounts(rule.without);
+  const entries = (counts: SourceCounts) => KINDS.reduce((n, kind) => n + (kind === 'tables' ? 0 : counts[kind]), 0);
+  return sources.flatMap(({ dmOnly, counts, ...source }) => {
+    const seen = left.get(source.tag) ?? noCounts();
+    if (entries(seen) === 0 && (dmOnly || entries(counts) > 0)) return [];
+    return [{ ...source, counts: dmOnly ? { ...seen, tables: 0 } : seen }];
+  });
+}
+
+/** GET /api/campaigns/:campaignId/sources: every source the reader may know of, whether the campaign lists it, and whether that is the default. */
+export async function listCampaignSources(campaignId: string, reader: LibraryReader) {
+  const rule = await dmOnlyRule(campaignId, reader);
   const [campaign, sources, overrides] = await Promise.all([
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { edition: true, contentPolicy: true } }),
-    sourcesWithCounts(),
+    rule.sees ? sourcesWithCounts() : sourcesForPlayers(rule),
     prisma.campaignSource.findMany({ where: { campaignId }, select: { tag: true, allowed: true } }),
   ]);
   const edition = asEdition(campaign?.edition ?? '2014');
@@ -288,13 +391,93 @@ export async function adminLibrary() {
 const UpdateLibrarySourceSchema = z.object({
   name: SourceNameSchema.nullable().optional(),
   edition: EditionSchema.optional(),
+  dmOnly: z.boolean({ error: 'dmOnly must be true or false' }).optional(),
 }).strict();
 
-/** PATCH /api/admin/library/:tag: a source's display title and edition. */
+/** PATCH /api/admin/library/:tag: a source's display title, its edition and whether it is DM only. */
 export async function updateLibrarySource(tag: string, input: unknown): Promise<Outcome> {
   const parsed = UpdateLibrarySourceSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
   if (!(await prisma.librarySource.findUnique({ where: { tag }, select: { tag: true } }))) return SOURCE_NOT_FOUND;
   const updated = await prisma.librarySource.update({ where: { tag }, data: parsed.data });
   return { status: 200, body: { ...updated, edition: asEdition(updated.edition) } };
+}
+
+/** The kinds a mark can be set on. A random table is the DMs' alone already. */
+const ENTRY_KINDS = ['creatures', 'spells', 'items', 'classes', 'subclasses', 'species', 'backgrounds', 'feats'] as const;
+type EntryKind = (typeof ENTRY_KINDS)[number];
+type EntryRow = Markable & { name: string; className?: string; updatedAt: Date };
+interface Entries {
+  findMany(args: object): Promise<EntryRow[]>;
+  findFirst(args: object): Promise<EntryRow | null>;
+  updateMany(args: object): Promise<{ count: number }>;
+}
+const entriesOf = (kind: EntryKind): Entries => (templates(prisma) as unknown as Entries[])[ENTRY_KINDS.indexOf(kind)];
+const entrySelect = (kind: EntryKind) => ({ id: true, name: true, source: true, campaignId: true, dmOnly: true, updatedAt: true, ...(kind === 'subclasses' && { className: true }) });
+const EntryKindSchema = z.enum(ENTRY_KINDS, { error: `kind must be one of ${ENTRY_KINDS.join(', ')}` });
+
+/** An entry as the administrator's list shows it: whether it is DM only, and whether by a mark of its own. */
+const adminEntry = (kind: EntryKind, row: EntryRow, rule: DmOnlyRule) => ({
+  kind, id: row.id, name: row.name, source: row.source, ...(row.className && { className: row.className }), dmOnly: rule.is(row), ownMark: typeof row.dmOnly === 'boolean',
+});
+
+/** The most entries one answer lists; a search narrows them. */
+const ENTRIES_LISTED = 50;
+const EntriesQuerySchema = z.object({ search: z.string({ error: 'search must be one text' }).trim().max(200).optional() });
+
+/** GET /api/admin/library/entries: the instance's entries with a name like `search`; without one, those with a mark of their own. */
+export async function adminLibraryEntries(query: unknown): Promise<Outcome> {
+  const parsed = EntriesQuerySchema.safeParse(query);
+  if (!parsed.success) return refused(issueMessages(parsed.error));
+  const { search } = parsed.data;
+  const where = { campaignId: null, ...(search ? { name: { contains: escapeLikePattern(search), mode: 'insensitive' } } : { dmOnly: { not: null } }) };
+  const orderBy = [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }];
+  const [rule, ...lists] = await Promise.all([
+    dmOnlyRule(null, SERVER),
+    ...ENTRY_KINDS.map(async (kind) => (await entriesOf(kind).findMany({ where, select: entrySelect(kind), orderBy, take: ENTRIES_LISTED + 1 })).map((row) => ({ kind, row }))),
+  ]);
+  const found = lists.flat().sort((a, b) => a.row.name.localeCompare(b.row.name) || a.row.source.localeCompare(b.row.source) || a.row.id.localeCompare(b.row.id));
+  return { status: 200, body: { entries: found.slice(0, ENTRIES_LISTED).map(({ kind, row }) => adminEntry(kind, row, rule)), more: found.length > ENTRIES_LISTED } };
+}
+
+const EntryMarkSchema = z.object({ dmOnly: z.boolean({ error: 'dmOnly must be true or false' }) }).strict();
+const ENTRY_NOT_FOUND: Outcome = { status: 404, body: { error: 'Not Found', message: 'Library entry not found' } };
+
+/** PUT /api/admin/library/entries/:kind/:id: one entry's mark, kept only where it differs from its source's. */
+export async function setEntryDmOnly(kindGiven: string, id: string, input: unknown): Promise<Outcome> {
+  const kind = EntryKindSchema.safeParse(kindGiven);
+  if (!kind.success) return refused(issueMessages(kind.error));
+  const parsed = EntryMarkSchema.safeParse(input);
+  if (!parsed.success) return refused(issueMessages(parsed.error));
+  const [row, rule] = await Promise.all([
+    entriesOf(kind.data).findFirst({ where: { id, campaignId: null }, select: entrySelect(kind.data) }),
+    dmOnlyRule(null, SERVER),
+  ]);
+  if (!row) return ENTRY_NOT_FOUND;
+  const dmOnly = parsed.data.dmOnly === rule.is({ ...row, dmOnly: null }) ? null : parsed.data.dmOnly;
+  // updatedAt stays: the entry reads as before, and a sheet linked to it would say that the library changed.
+  await entriesOf(kind.data).updateMany({ where: { id, campaignId: null }, data: { dmOnly, updatedAt: row.updatedAt } });
+  return { status: 200, body: adminEntry(kind.data, { ...row, dmOnly }, rule) };
+}
+
+const ShownEntrySchema = z.object({
+  kind: EntryKindSchema.exclude(['items'], { error: 'kind must be a kind of library entry other than items, which are shown by the campaign\'s own version' }),
+  id: z.string().min(1).max(100),
+  shown: z.boolean({ error: 'shown must be true or false' }),
+}).strict();
+
+/** PUT /api/campaigns/:campaignId/sources/entries/shown: the DM shows a DM only entry to the campaign's players, or hides it again. */
+export async function setShownEntry(campaignId: string, input: unknown): Promise<Outcome> {
+  const parsed = ShownEntrySchema.safeParse(input);
+  if (!parsed.success) return refused(issueMessages(parsed.error));
+  const { kind, id, shown } = parsed.data;
+  const [row, rule] = await Promise.all([
+    entriesOf(kind).findFirst({ where: { id, campaignId: null }, select: entrySelect(kind) }),
+    dmOnlyRule(campaignId, SERVER),
+  ]);
+  if (!row) return ENTRY_NOT_FOUND;
+  if (shown && !rule.is(row)) return refused('Players may see this entry already');
+  if (shown) await prisma.campaignShownEntry.createMany({ data: [{ campaignId, entryId: id }], skipDuplicates: true });
+  else await prisma.campaignShownEntry.deleteMany({ where: { campaignId, entryId: id } });
+  return { status: 200, body: { kind, id, shown } };
 }

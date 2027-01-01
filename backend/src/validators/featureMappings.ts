@@ -182,3 +182,5 @@ export const OriginsQuerySchema = z.object({
   background: z.string().trim().min(1).max(100).optional(),
   campaignId: z.string().uuid().optional(),
 });
+/** GET /api/feature-mappings: the campaign whose DM asks, for the mappings of its DM only entries. */
+export const MappingsQuerySchema = OriginsQuerySchema.pick({ campaignId: true });

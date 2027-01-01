@@ -92,7 +92,7 @@ import { endRows, isSource, resendEffects, type EndedRow } from './effects';
 import { endConcentrationOfEffects } from './areaConcentration';
 // A cycle (creatureCombat.ts reaches this file), used at call time only.
 import { backFromCreature, intoCreature, isStatBlockCreature, mapOfToken, sendCreatureState } from './creatureCombat';
-import { campaignLibrary, type CampaignLibrary } from './librarySources';
+import { campaignLibrary, type CampaignLibrary, type LibraryReader } from './librarySources';
 import { playsSheet } from '../utils/standIns';
 
 /** A form as the sheet keeps it in `hp.form`. */
@@ -276,9 +276,11 @@ export const choosable = (member: FormMember, hidden: CampaignLibrary['hidden'])
   ],
 });
 
+const readerOf = (member: FormMember): LibraryReader => ({ userId: member.userId, isGm: member.role === 'GM' });
+
 /** The creature `creatureId`, where the member may choose it. */
 export async function libraryCreature(member: FormMember, creatureId: string) {
-  const { hidden } = await campaignLibrary(member.campaignId);
+  const { hidden } = await campaignLibrary(member.campaignId, readerOf(member));
   return prisma.creatureTemplate.findFirst({
     where: { id: creatureId, ...choosable(member, hidden) },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true, size: true },
@@ -318,7 +320,7 @@ function inOrder(options: readonly FormOption[]): FormOption[] {
 
 /** The creatures the member may choose from that `rule` allows, by challenge and then name, one per name. */
 export async function optionsFor(member: FormMember, rule: TransformRule): Promise<FormOption[]> {
-  const { hidden, prefers } = await campaignLibrary(member.campaignId);
+  const { hidden, prefers } = await campaignLibrary(member.campaignId, readerOf(member));
   // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types and the
   // challenge it allows, by the columns alone. A row whose column is empty is judged by its block.
   const tooHigh = (c: { challengeRating: string | null }): boolean => rule.maxCr !== null && (parseChallengeRating(c.challengeRating) ?? 0) > rule.maxCr;

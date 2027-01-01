@@ -1,0 +1,452 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * DM only entries of the server's library (services/librarySources.ts): an
+ * administrator keeps a source, or one entry, from players. Every route that
+ * returns library entries is asked by a player and a spectator of the
+ * campaign, its DM, the DM of another campaign, the DM of a practice campaign
+ * (which everybody may have), somebody without a campaign, and an
+ * administrator. Then what a sheet has of them, and the campaign's DM showing
+ * one on purpose. The live events are in
+ * websocket/__tests__/roleLeakSweep.integration.test.ts.
+ *
+ * The books, their entries and their names are invented for these tests.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import { GameSystem } from '@prisma/client';
+import request from 'supertest';
+import { getBlankCharacterTemplate } from '../../validators/game-systems';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
+
+jest.setTimeout(60000);
+
+const app = createTestApp();
+const run = randomUUID().slice(0, 8);
+/** A book of the DMs: all of it is marked, but for one spell taken out. */
+const SECRET = `custom:s${run}`;
+/** An open book: one spell of it is marked. */
+const OPEN = `custom:o${run}`;
+/** A DM only book of which nothing is left for players. */
+const SEALED = `custom:z${run}`;
+const TAGS = [SECRET, OPEN, SEALED];
+
+type Who = 'player' | 'spectator' | 'dm' | 'otherDm' | 'practiceDm' | 'nobody' | 'admin';
+const WHO: Who[] = ['player', 'spectator', 'dm', 'otherDm', 'practiceDm', 'nobody', 'admin'];
+const ids = {} as Record<Who, string>;
+const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+let table: string;
+let other: string;
+let practice: string;
+const campaigns: string[] = [];
+
+const progression = { hitDie: 8, primaryAbilities: [], saves: [], casterKind: 'none', levels: [{ features: ['Veiled Start'] }] };
+const KINDS = ['creature', 'spell', 'item', 'class', 'subclass', 'species', 'background', 'feat'] as const;
+type Kind = (typeof KINDS)[number];
+/** The ids of a book's rows, by kind. */
+const rows = {} as Record<string, Record<Kind, string>>;
+const nameOf = (tag: string, kind: string) => `${kind} ${tag.slice(7, 8)} ${run}`;
+/** In SECRET and in OPEN both. */
+const SHARED = `Shared ${run}`;
+/** SECRET's spell players may see, OPEN's spell they may not. */
+let takenOut: string;
+let singled: string;
+
+async function book(tag: string) {
+  const row = (kind: string) => ({ id: randomUUID(), name: nameOf(tag, kind), source: tag, gameSystem: 'FIFTH_EDITION' as const });
+  const made = { creature: row('creature'), spell: row('spell'), item: row('item'), class: row('class'), subclass: row('subclass'), species: row('species'), background: row('background'), feat: row('feat') };
+  await prisma.creatureTemplate.create({ data: { ...made.creature, statBlock: {}, challengeRating: '1/4', creatureType: 'Medium beast' } });
+  await prisma.spellTemplate.create({ data: { ...made.spell, level: 1 } });
+  await prisma.itemTemplate.create({ data: { ...made.item, kind: 'wondrous', rarity: 'rare', description: 'A relic.' } });
+  await prisma.classTemplate.create({ data: { ...made.class, progression } });
+  await prisma.subclassTemplate.create({ data: { ...made.subclass, className: nameOf(OPEN, 'class'), progression: { features: [{ name: `Gift of ${tag}`, level: 3 }] } } });
+  await prisma.speciesTemplate.create({ data: { ...made.species, data: { traits: ['Veil'], subspecies: [{ name: `Sub ${made.species.name}`, traits: [] }] } } });
+  await prisma.backgroundTemplate.create({ data: { ...made.background, data: {} } });
+  await prisma.featTemplate.createMany({ data: [{ ...made.feat, data: {} }, { ...row('x'), name: SHARED, data: {} }] });
+  rows[tag] = Object.fromEntries(Object.entries(made).map(([kind, r]) => [kind, r.id])) as Record<Kind, string>;
+}
+
+beforeAll(async () => {
+  for (const who of WHO) {
+    const user = await createTestUser({ displayName: `Dm only ${who}`, role: who === 'admin' ? 'ADMIN' : 'USER' });
+    ids[who] = user.id;
+    agents[who] = request.agent(app);
+    expect((await agents[who].post('/api/auth/login').send({ email: user.email, password: TEST_PASSWORD })).status).toBe(200);
+  }
+  const campaign = async (owner: Who, name: string) => {
+    const { id } = await createTestCampaign(ids[owner], { name: `${name} ${run}`, gameSystem: 'FIFTH_EDITION' });
+    campaigns.push(id);
+    await prisma.campaignMembership.create({ data: { userId: ids[owner], campaignId: id, role: 'GM', characterIds: [] } });
+    return id;
+  };
+  table = await campaign('dm', 'Table');
+  other = await campaign('otherDm', 'Elsewhere');
+  practice = await campaign('practiceDm', 'Practice');
+  await prisma.campaign.update({ where: { id: practice }, data: { isPractice: true } });
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: ids.player, campaignId: table, role: 'PLAYER', characterIds: [] },
+    { userId: ids.otherDm, campaignId: table, role: 'PLAYER', characterIds: [] },
+    { userId: ids.spectator, campaignId: table, role: 'SPECTATOR', characterIds: [] },
+  ] });
+  for (const tag of TAGS) {
+    await prisma.librarySource.create({ data: { tag, edition: '2014', name: `Book ${tag}` } });
+    await book(tag);
+  }
+  takenOut = (await prisma.spellTemplate.create({ data: { name: `Taken out ${run}`, source: SECRET, level: 1, gameSystem: 'FIFTH_EDITION' } })).id;
+  singled = (await prisma.spellTemplate.create({ data: { name: `Singled ${run}`, source: OPEN, level: 1, gameSystem: 'FIFTH_EDITION' } })).id;
+  await prisma.featureMapping.createMany({ data: [
+    { kind: 'item', owner: '*', name: nameOf(SECRET, 'item').toLowerCase(), source: SECRET, mapping: { effects: [] } },
+    { kind: 'item', owner: '*', name: nameOf(OPEN, 'item').toLowerCase(), source: OPEN, mapping: { effects: [] } },
+  ] });
+  // The marks, set as the administrator sets them.
+  for (const tag of [SECRET, SEALED]) expect((await agents.admin.patch(`/api/admin/library/${encodeURIComponent(tag)}`).send({ dmOnly: true })).status).toBe(200);
+  expect((await agents.admin.put(`/api/admin/library/entries/spells/${takenOut}`).send({ dmOnly: false })).body).toMatchObject({ dmOnly: false, ownMark: true });
+  expect((await agents.admin.put(`/api/admin/library/entries/spells/${singled}`).send({ dmOnly: true })).body).toMatchObject({ dmOnly: true, ownMark: true });
+});
+
+afterAll(async () => {
+  await prisma.character.deleteMany({ where: { userId: { in: Object.values(ids) } } });
+  await cleanupCampaigns(campaigns);
+  const where = { where: { source: { in: TAGS } } };
+  await Promise.all([
+    prisma.creatureTemplate.deleteMany(where), prisma.spellTemplate.deleteMany(where), prisma.itemTemplate.deleteMany(where), prisma.classTemplate.deleteMany(where),
+    prisma.subclassTemplate.deleteMany(where), prisma.speciesTemplate.deleteMany(where), prisma.backgroundTemplate.deleteMany(where), prisma.featTemplate.deleteMany(where),
+    prisma.featureMapping.deleteMany(where),
+  ]);
+  await prisma.librarySource.deleteMany({ where: { tag: { in: TAGS } } });
+  await cleanupUsers(Object.values(ids));
+  await prisma.$disconnect();
+});
+
+/** A 5E sheet that checks. */
+const wholeSheet = { ...(getBlankCharacterTemplate(GameSystem.FIFTH_EDITION) as unknown as Record<string, unknown>), characterName: 'Edda' };
+
+const openOnly = (names: string[]) => names.sort();
+const OPEN_SPELLS = [nameOf(OPEN, 'spell'), `Taken out ${run}`];
+const ALL_SPELLS = [...[SECRET, OPEN, SEALED].map((t) => nameOf(t, 'spell')), `Taken out ${run}`, `Singled ${run}`];
+const ALL = (kind: Kind) => TAGS.map((t) => nameOf(t, kind));
+const mine = (list: Array<{ name: string }>) => list.map((r) => r.name).filter((n) => n.includes(run)).sort();
+
+/** What the lists under `base` ("/api" or a campaign's address) hold of this test's books. */
+async function lists(who: Who, base: string) {
+  const get = async (path: string) => {
+    const res = await agents[who].get(`${base}/${path}`);
+    expect(res.status).toBe(200);
+    return res.body;
+  };
+  const [spells, items, classes, options] = [await get('spells'), await get('items'), await get('classes?all=1'), await get('character-options?all=1')];
+  return {
+    spell: mine(spells.spells), item: mine(items.items), class: mine(classes.classes), subclass: mine(classes.subclasses),
+    species: mine(options.species), background: mine(options.backgrounds), feat: mine(options.feats).filter((n) => n !== SHARED),
+    text: JSON.stringify([spells, items, classes, options]),
+  };
+}
+const open = { spell: openOnly(OPEN_SPELLS), ...Object.fromEntries((['item', 'class', 'subclass', 'species', 'background', 'feat'] as const).map((k) => [k, [nameOf(OPEN, k)]])) };
+const everything = { spell: openOnly(ALL_SPELLS), ...Object.fromEntries((['item', 'class', 'subclass', 'species', 'background', 'feat'] as const).map((k) => [k, openOnly(ALL(k))])) };
+
+describe('the lists', () => {
+  it.each(['player', 'spectator', 'dm', 'otherDm', 'practiceDm', 'nobody'] as const)('outside a campaign leave them out for the %s', async (who) => {
+    const { text, ...found } = await lists(who, '/api');
+    expect(found).toEqual(open);
+    expect(text).not.toMatch(/"(dmOnly|shownToPlayers)"/);
+    expect(text).not.toContain(SECRET.slice(7) + '"}'); // no row says where a hidden one is from
+  });
+
+  it('outside a campaign hold them for an administrator, and say so', async () => {
+    const { text, ...found } = await lists('admin', '/api');
+    expect(found).toEqual(everything);
+    expect(text).toContain('"dmOnly":true');
+  });
+
+  it.each(['player', 'spectator', 'otherDm'] as const)('in the campaign leave them out for the %s, who does not run it', async (who) => {
+    const { text, ...found } = await lists(who, `/api/campaigns/${table}`);
+    expect(found).toEqual(open);
+    expect(text).not.toMatch(/"(dmOnly|shownToPlayers)"/);
+  });
+
+  it('in the campaign hold them for its DM, and say so', async () => {
+    const { text: _text, ...found } = await lists('dm', `/api/campaigns/${table}`);
+    expect(found).toEqual(everything);
+    const spells = (await agents.dm.get(`/api/campaigns/${table}/spells`)).body.spells as Array<{ id: string; dmOnly?: true; shownToPlayers?: boolean }>;
+    expect(spells.find((s) => s.id === rows[SECRET].spell)).toMatchObject({ dmOnly: true, shownToPlayers: false });
+    expect(spells.find((s) => s.id === takenOut)).not.toHaveProperty('dmOnly');
+    const items = (await agents.dm.get(`/api/campaigns/${table}/items`)).body.items as Array<{ id: string }>;
+    expect(items.find((i) => i.id === rows[SECRET].item)).toMatchObject({ dmOnly: true, hidden: true });
+  });
+
+  it('do not open to the DM of a practice campaign, which everybody may have', async () => {
+    const { text: _text, ...found } = await lists('practiceDm', `/api/campaigns/${practice}`);
+    expect(found).toEqual(open);
+    const creatures = await agents.practiceDm.get(`/api/campaigns/${practice}/creatures`).query({ search: run, limit: 100 });
+    expect(mine(creatures.body.creatures)).toEqual([nameOf(OPEN, 'creature')]);
+    expect(creatures.body.total).toBe(1);
+    expect(creatures.body.importedSources).not.toContain(SECRET);
+    const byType = await agents.practiceDm.get(`/api/campaigns/${practice}/creatures`).query({ search: run, type: 'Beast', sort: 'cr' });
+    expect(mine(byType.body.creatures)).toEqual([nameOf(OPEN, 'creature')]);
+    for (const path of ['', '/duplicate', '/favorite']) {
+      const url = `/api/campaigns/${practice}/creatures/${rows[SECRET].creature}${path}`;
+      expect((await (path ? agents.practiceDm.post(url) : agents.practiceDm.get(url))).status).toBe(404);
+    }
+    expect((await agents.practiceDm.post(`/api/campaigns/${practice}/items/${rows[SECRET].item}/override`).send({ hidden: false })).status).toBe(404);
+  });
+
+  it('give the creatures to the campaign\'s DM, and to nobody who plays there', async () => {
+    const res = await agents.dm.get(`/api/campaigns/${table}/creatures`).query({ search: run, limit: 100 });
+    expect(mine(res.body.creatures)).toEqual(openOnly(ALL('creature')));
+    expect(res.body.creatures.find((c: { id: string }) => c.id === rows[SECRET].creature)).toMatchObject({ dmOnly: true, shownToPlayers: false });
+    for (const who of ['player', 'otherDm', 'spectator'] as const) expect((await agents[who].get(`/api/campaigns/${table}/creatures`)).status).toBe(403);
+  });
+
+  it('let no DM only version stand in for, or hide, another of its name', async () => {
+    for (const all of ['', '?all=1']) {
+      const res = await agents.player.get(`/api/campaigns/${table}/character-options${all}`);
+      expect((res.body.feats as Array<{ name: string; source: string }>).filter((f) => f.name === SHARED).map((f) => f.source)).toEqual([OPEN]);
+    }
+  });
+});
+
+describe('one entry by its id', () => {
+  const byId = (base: string, tag: string): Array<[Kind, string]> => [
+    ['spell', `${base}/spells/${rows[tag].spell}`], ['item', `${base}/items/${rows[tag].item}`], ['class', `${base}/classes/${rows[tag].class}`],
+  ];
+
+  it.each(['player', 'spectator', 'dm', 'otherDm', 'practiceDm', 'nobody', 'admin'] as const)('outside a campaign, asked by the %s', async (who) => {
+    for (const [, url] of byId('/api', SECRET)) expect([url, (await agents[who].get(url)).status]).toEqual([url, who === 'admin' ? 200 : 404]);
+    for (const [, url] of byId('/api', OPEN)) expect([url, (await agents[who].get(url)).status]).toEqual([url, 200]);
+  });
+
+  it.each(['player', 'spectator', 'otherDm', 'dm'] as const)('in the campaign, asked by the %s', async (who) => {
+    const base = `/api/campaigns/${table}`;
+    for (const [, url] of byId(base, SECRET)) expect([url, (await agents[who].get(url)).status]).toEqual([url, who === 'dm' ? 200 : 404]);
+    for (const [, url] of byId(base, OPEN)) expect([url, (await agents[who].get(url)).status]).toEqual([url, 200]);
+    // An open class is read without a DM only subclass of it.
+    const cls = await agents[who].get(`${base}/classes/${rows[OPEN].class}`);
+    expect(mine(cls.body.subclasses)).toEqual(who === 'dm' ? openOnly(ALL('subclass')) : [nameOf(OPEN, 'subclass')]);
+  });
+});
+
+describe('the names of sources, and what they count', () => {
+  const sources = async (who: Who) => {
+    const res = await agents[who].get(`/api/campaigns/${table}/sources`);
+    expect(res.status).toBe(200);
+    return new Map((res.body.sources as Array<{ tag: string; counts: Record<string, number>; dmOnly?: true }>).filter((s) => TAGS.includes(s.tag)).map((s) => [s.tag, s]));
+  };
+
+  it('tell a player of a DM only source only while something of it is left, and count that alone', async () => {
+    for (const who of ['player', 'spectator', 'otherDm'] as const) {
+      const seen = await sources(who);
+      expect([...seen.keys()].sort()).toEqual([OPEN, SECRET].sort());
+      expect(seen.get(SECRET)).toMatchObject({ counts: { spells: 1, creatures: 0, items: 0, classes: 0, feats: 0, tables: 0 } });
+      expect(seen.get(SECRET)).not.toHaveProperty('dmOnly');
+      expect(seen.get(OPEN)!.counts.spells).toBe(1);
+    }
+  });
+
+  it('tell the DM of every source', async () => {
+    const seen = await sources('dm');
+    expect([...seen.keys()].sort()).toEqual([...TAGS].sort());
+    expect(seen.get(SEALED)).toMatchObject({ dmOnly: true, counts: { spells: 1, items: 1 } });
+    expect(seen.get(OPEN)!.counts.spells).toBe(2);
+  });
+});
+
+describe('the feature rules', () => {
+  const ruled = async (who: Who, campaignId?: string) => {
+    const res = await agents[who].get('/api/feature-mappings').query(campaignId ? { campaignId } : {});
+    return res.status === 200 ? (res.body.mappings as Array<{ name: string }>).map((m) => m.name).filter((n) => n.includes(run)).sort() : res.status;
+  };
+  const openRule = [nameOf(OPEN, 'item').toLowerCase()];
+  const allRules = [nameOf(OPEN, 'item'), nameOf(SECRET, 'item')].map((n) => n.toLowerCase()).sort();
+
+  it('name a DM only entry to its DM and an administrator alone', async () => {
+    for (const who of ['player', 'dm', 'otherDm', 'nobody'] as const) expect([who, await ruled(who)]).toEqual([who, openRule]);
+    expect(await ruled('player', table)).toEqual(openRule);
+    expect(await ruled('otherDm', table)).toEqual(openRule);
+    expect(await ruled('practiceDm', practice)).toEqual(openRule);
+    expect(await ruled('dm', table)).toEqual(allRules);
+    expect(await ruled('admin')).toEqual(allRules);
+    expect(await ruled('nobody', table)).toBe(403);
+  });
+
+  it('and the origins of a sheet\'s names hold none for a player', async () => {
+    const origins = async (who: Who) => {
+      const query = { class: nameOf(SECRET, 'class'), subclass: nameOf(SECRET, 'subclass'), race: nameOf(SECRET, 'species'), background: nameOf(SECRET, 'background'), campaignId: table };
+      return JSON.stringify((await agents[who].get('/api/feature-mappings/origins').query(query).expect(200)).body);
+    };
+    for (const kind of ['class', 'subclass', 'species', 'background', 'feat'] as const) {
+      expect(await origins('player')).not.toContain(nameOf(SECRET, kind));
+      expect(await origins('dm')).toContain(nameOf(SECRET, kind));
+    }
+  });
+});
+
+describe('what a sheet has', () => {
+  const sheet = (more: object = {}) => ({ ...wholeSheet, ...more });
+  let holder: string;
+  let free: string;
+
+  beforeAll(async () => {
+    const inventory = [{ id: 'i1', name: nameOf(SECRET, 'item'), quantity: 1, libraryItemId: rows[SECRET].item, libraryAppliedId: rows[SECRET].item }];
+    const spells = [{ name: nameOf(SECRET, 'spell'), level: 1, prepared: true, ritual: false, concentration: false, librarySpellId: rows[SECRET].spell }];
+    const data = sheet({
+      race: `Sub ${nameOf(SECRET, 'species')}`, background: nameOf(SECRET, 'background'), classes: [{ name: nameOf(SECRET, 'class'), level: 3, subclass: nameOf(SECRET, 'subclass') }],
+      featuresAndTraits: [{ name: 'Veiled Gift', description: '', origin: { kind: 'feat', owner: nameOf(SECRET, 'feat') } }], inventory, spellcasting: { spells },
+    });
+    const make = async (who: Who, campaignId: string | null) => (await prisma.character.create({ data: { userId: ids[who], campaignId, name: 'Edda', gameSystem: 'FIFTH_EDITION', data: data as never } })).id;
+    holder = await make('player', table);
+    free = await make('nobody', null);
+  });
+  afterAll(async () => { await prisma.character.deleteMany({ where: { id: { in: [holder, free] } } }); });
+
+  it('stays readable by its id to everybody who may read the sheet, and is in no list', async () => {
+    for (const who of ['player', 'otherDm', 'spectator', 'dm'] as const) {
+      const base = `/api/campaigns/${table}`;
+      for (const url of [`${base}/items/${rows[SECRET].item}`, `${base}/spells/${rows[SECRET].spell}`, `${base}/classes/${rows[SECRET].class}`]) {
+        expect([who, url, (await agents[who].get(url)).status]).toEqual([who, url, 200]);
+      }
+      // Of what no sheet has, nothing.
+      expect((await agents[who].get(`${base}/items/${rows[SEALED].item}`)).status).toBe(who === 'dm' ? 200 : 404);
+    }
+    const { text: _text, ...found } = await lists('player', `/api/campaigns/${table}`);
+    expect(found).toEqual(open);
+    expect((await agents.nobody.get(`/api/items/${rows[SECRET].item}`)).status).toBe(200);
+    expect((await agents.nobody.get(`/api/spells/${rows[SECRET].spell}`)).status).toBe(200);
+    // Nobody reads it by a sheet they may not read.
+    expect((await agents.otherDm.get(`/api/items/${rows[SECRET].item}`)).status).toBe(404);
+    expect((await agents.player.get(`/api/items/${rows[SECRET].item}`)).status).toBe(404);
+  });
+
+  it('comes with the sheet: its class, subclass, species, background and feat, and their rules', async () => {
+    for (const [who, id] of [['player', holder], ['otherDm', holder], ['dm', holder], ['nobody', free]] as const) {
+      const res = await agents[who].get(`/api/characters/${id}/library`);
+      expect([who, res.status]).toEqual([who, 200]);
+      for (const [list, kind] of [['classes', 'class'], ['subclasses', 'subclass'], ['species', 'species'], ['backgrounds', 'background'], ['feats', 'feat']] as const) {
+        expect(mine(res.body[list])).toEqual([nameOf(SECRET, kind)]);
+      }
+      expect(res.body.mappings.map((m: { name: string }) => m.name)).toEqual([nameOf(SECRET, 'item').toLowerCase()]);
+      expect(JSON.stringify(res.body)).not.toContain('Shared');
+      if (who !== 'dm') expect(JSON.stringify(res.body)).not.toContain('"dmOnly"');
+    }
+    for (const [who, id] of [['practiceDm', holder], ['nobody', holder], ['player', free]] as const) expect((await agents[who].get(`/api/characters/${id}/library`)).status).toBe(404);
+  });
+
+  it('is saved again with the sheet, but no link to another is taken from a player', async () => {
+    const stored = (await agents.player.get(`/api/characters/${holder}`)).body.character.data;
+    expect((await agents.player.put(`/api/characters/${holder}`).send({ data: stored })).body).not.toHaveProperty('error');
+    const withItem = { ...stored, inventory: [...stored.inventory, { name: 'Relic', quantity: 1, libraryItemId: rows[SEALED].item }] };
+    expect((await agents.player.put(`/api/characters/${holder}`).send({ data: withItem })).body.message).toMatch(/^The sheet links to a library item or spell/);
+    const withSpell = { ...stored, spellcasting: { ...stored.spellcasting, spells: [...stored.spellcasting.spells, { name: 'Word', level: 1, prepared: true, ritual: false, concentration: false, librarySpellId: rows[SEALED].spell }] } };
+    expect((await agents.player.put(`/api/characters/${holder}`).send({ data: withSpell })).body.message).toMatch(/^The sheet links to a library item or spell/);
+    expect((await agents.dm.put(`/api/characters/${holder}`).send({ data: withSpell })).status).toBe(200);
+    await prisma.character.update({ where: { id: holder }, data: { data: stored } });
+  });
+
+  it('a new character keeps no link its maker may not see', async () => {
+    const data = sheet({ inventory: [{ name: 'Relic', quantity: 1, libraryItemId: rows[SEALED].item }] });
+    for (const [who, kept] of [['nobody', false], ['otherDm', false], ['admin', true]] as const) {
+      const res = await agents[who].post('/api/characters').send({ name: 'Edda', gameSystem: 'FIFTH_EDITION', data });
+      expect(res.status).toBe(201);
+      expect([who, 'libraryItemId' in res.body.character.data.inventory[0]]).toEqual([who, kept]);
+    }
+  });
+
+  it('goes with the character into a campaign', async () => {
+    await prisma.campaignMembership.create({ data: { userId: ids.nobody, campaignId: other, role: 'PLAYER', characterIds: [] } });
+    expect((await agents.nobody.post(`/api/characters/${free}/assign`).send({ campaignId: other })).status).toBe(200);
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: free } });
+    expect(JSON.stringify(data)).toContain(rows[SECRET].item);
+    expect((await agents.nobody.get(`/api/campaigns/${other}/items/${rows[SECRET].item}`)).status).toBe(200);
+    await prisma.character.update({ where: { id: free }, data: { campaignId: null } });
+    await prisma.campaignMembership.deleteMany({ where: { userId: ids.nobody, campaignId: other } });
+  });
+});
+
+describe('the DM shows one on purpose', () => {
+  it('an item with the switch every item has: hidden until then, and hidden again', async () => {
+    const list = async () => mine((await agents.player.get(`/api/campaigns/${table}/items`)).body.items);
+    const url = `/api/campaigns/${table}/items`;
+    // A version of it made for a change of price alone stays hidden.
+    const made = await agents.dm.post(`${url}/${rows[SECRET].item}/override`).send({});
+    expect(made.body).toMatchObject({ hidden: true });
+    expect(await list()).toEqual([nameOf(OPEN, 'item')]);
+    expect((await agents.dm.put(`${url}/${made.body.id}`).send({ hidden: false })).status).toBe(200);
+    expect(await list()).toEqual(openOnly([nameOf(OPEN, 'item'), nameOf(SECRET, 'item')]));
+    const told = (await agents.player.get(`${url}/${made.body.id}`)).body;
+    expect(told).not.toHaveProperty('dmOnly');
+    expect((await agents.dm.get(`${url}/${made.body.id}`)).body).toMatchObject({ dmOnly: true, shownToPlayers: true, hidden: false });
+    // In this campaign alone.
+    expect(mine((await agents.player.get('/api/items')).body.items)).toEqual([nameOf(OPEN, 'item')]);
+    expect((await agents.dm.put(`${url}/${made.body.id}`).send({ hidden: true })).status).toBe(200);
+    expect(await list()).toEqual([nameOf(OPEN, 'item')]);
+    await agents.dm.delete(`${url}/${made.body.id}`);
+  });
+
+  it('any other entry, in this campaign alone', async () => {
+    const url = `/api/campaigns/${table}/sources/entries/shown`;
+    const body = (shown: boolean) => ({ kind: 'spells', id: rows[SECRET].spell, shown });
+    for (const who of ['player', 'otherDm', 'spectator', 'nobody', 'admin'] as const) expect([who, (await agents[who].put(url).send(body(true))).status]).toEqual([who, 403]);
+    expect((await agents.dm.put(url).send(body(true))).body).toEqual(body(true));
+    const spells = async (who: Who, base: string) => mine((await agents[who].get(`${base}/spells`)).body.spells);
+    expect(await spells('player', `/api/campaigns/${table}`)).toEqual(openOnly([...OPEN_SPELLS, nameOf(SECRET, 'spell')]));
+    const told = await agents.player.get(`/api/campaigns/${table}/spells/${rows[SECRET].spell}`);
+    expect(told.status).toBe(200);
+    expect(told.body).not.toHaveProperty('dmOnly');
+    expect(await spells('player', '/api')).toEqual(openOnly(OPEN_SPELLS));
+    expect(await prisma.campaignShownEntry.count({ where: { campaignId: other } })).toBe(0);
+    expect((await agents.dm.put(url).send(body(false))).status).toBe(200);
+    expect(await spells('player', `/api/campaigns/${table}`)).toEqual(openOnly(OPEN_SPELLS));
+  });
+
+  it('is checked', async () => {
+    const url = `/api/campaigns/${table}/sources/entries/shown`;
+    for (const bad of [{ kind: 'items', id: rows[SECRET].item, shown: true }, { kind: 'spells', id: takenOut, shown: true }, { kind: 'spells', id: rows[SECRET].spell }]) expect((await agents.dm.put(url).send(bad)).status).toBe(400);
+    expect((await agents.dm.put(url).send({ kind: 'spells', id: randomUUID(), shown: true })).status).toBe(404);
+  });
+});
+
+describe('the marks', () => {
+  it('are an administrator\'s to read and set, checked', async () => {
+    for (const who of ['dm', 'player'] as const) {
+      expect((await agents[who].get('/api/admin/library/entries')).status).toBe(403);
+      expect((await agents[who].put(`/api/admin/library/entries/spells/${singled}`).send({ dmOnly: false })).status).toBe(403);
+      expect((await agents[who].patch(`/api/admin/library/${encodeURIComponent(SECRET)}`).send({ dmOnly: false })).status).toBe(403);
+    }
+    const put = (path: string, body: object) => agents.admin.put(`/api/admin/library/entries/${path}`).send(body);
+    expect((await put(`spells/${singled}`, { dmOnly: 'yes' })).status).toBe(400);
+    expect((await put(`tables/${singled}`, { dmOnly: true })).status).toBe(400);
+    expect((await put(`spells/${randomUUID()}`, { dmOnly: true })).status).toBe(404);
+  });
+
+  it('are listed: what has one of its own, and any entry by its name', async () => {
+    const own = (await agents.admin.get('/api/admin/library/entries')).body.entries as Array<{ id: string }>;
+    expect(own.filter((e) => [takenOut, singled, rows[SECRET].spell].includes(e.id)).map((e) => e.id).sort()).toEqual([takenOut, singled].sort());
+    const found = (await agents.admin.get('/api/admin/library/entries').query({ search: nameOf(SECRET, 'spell') })).body;
+    expect(found).toEqual({ entries: [{ kind: 'spells', id: rows[SECRET].spell, name: nameOf(SECRET, 'spell'), source: SECRET, dmOnly: true, ownMark: false }], more: false });
+  });
+
+  it('back at what the source says, an entry has none of its own, and its time of change stays', async () => {
+    const before = await prisma.spellTemplate.findUniqueOrThrow({ where: { id: singled } });
+    expect((await agents.admin.put(`/api/admin/library/entries/spells/${singled}`).send({ dmOnly: false })).body).toMatchObject({ dmOnly: false, ownMark: false });
+    expect((await agents.admin.put(`/api/admin/library/entries/spells/${singled}`).send({ dmOnly: true })).body).toMatchObject({ dmOnly: true, ownMark: true });
+    expect((await prisma.spellTemplate.findUniqueOrThrow({ where: { id: singled } })).updatedAt).toEqual(before.updatedAt);
+  });
+
+  it('of a source cover what is imported into it later, also once all of it was deleted', async () => {
+    const markdown = (title: string) => `### ${title}\n*1st-level evocation*\n**Casting Time:** 1 action\n**Range:** 30 feet\n**Components:** V\n**Duration:** Instantaneous\n\nA spark.\n`;
+    const tag = `later${run}`;
+    const send = (title: string) => agents.admin.post('/api/spells/import-markdown').send({ markdown: markdown(title), sourceTag: tag, edition: '2014' });
+    const seen = async () => mine((await agents.player.get('/api/spells')).body.spells).filter((n) => n.startsWith('Later'));
+    TAGS.push(`custom:${tag}`);
+    expect((await send(`Later one ${run}`)).status).toBe(200);
+    // Nothing is marked by default.
+    expect(await seen()).toEqual([`Later one ${run}`]);
+    await agents.admin.patch(`/api/admin/library/${encodeURIComponent(`custom:${tag}`)}`).send({ dmOnly: true });
+    await send(`Later two ${run}`);
+    expect(await seen()).toEqual([]);
+    expect((await agents.admin.delete(`/api/spells/imported/${tag}`)).status).toBe(200);
+    await send(`Later three ${run}`);
+    expect(await seen()).toEqual([]);
+  });
+});

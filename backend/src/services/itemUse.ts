@@ -62,6 +62,7 @@ import { applyEffect, endEffect, resolveTargets, termsReadBy } from './effects';
 import { resendInitiativeState } from './initiative';
 import { canControlToken } from './permissions';
 import { emitTokensChanged, sheetReadByAll } from './sheetHp';
+import { dmOnlyRule, SERVER } from './librarySources';
 import { visibleFrom } from './spellLibrary';
 import { formOf } from './transform';
 import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
@@ -323,11 +324,11 @@ export const highestSlotLevel = (sheet: unknown): number => slotChips(sheet).red
 async function librarySpell(campaignId: string, name: string): Promise<{ level: number; classes: string[]; castingTime: string | null } | null> {
   const rows = await prisma.spellTemplate.findMany({
     where: { AND: [visibleFrom(campaignId), { name: { equals: name.trim(), mode: 'insensitive' } }] },
-    select: { level: true, classes: true, castingTime: true, campaignId: true, source: true, id: true },
+    select: { level: true, classes: true, castingTime: true, campaignId: true, source: true, id: true, dmOnly: true },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   });
   const rank = (r: (typeof rows)[number]) => (r.campaignId ? 0 : r.source !== 'srd' ? 1 : 2);
-  return [...rows].sort((a, b) => rank(a) - rank(b))[0] ?? null;
+  return [...(await dmOnlyRule(campaignId, SERVER)).open(rows)].sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }
 
 export async function readSpellScroll(io: Server, actor: ItemActor, character: Character, data: ScrollRead, rollerSocket?: { emit(event: string, data: unknown): unknown }): Promise<Outcome<ScrollAnswer>> {

@@ -13,7 +13,8 @@ import { prisma } from '../config/database';
 import { Prisma } from '@prisma/client';
 import { seedSrdCreatures, getSrdSeedStatus, SeedSourceError } from '../services/creatureSeed';
 import { IMPORT_SOURCE_PREFIX } from '../services/creatureImport';
-import { campaignLibrary } from '../services/librarySources';
+import { campaignLibrary, dmOnlyRule } from '../services/librarySources';
+import { libraryReader } from '../services/libraryText';
 import { parseChallengeRating } from '../utils/rules/fifthEdition';
 import { normalizeAssetUrl } from '../utils/asset-urls';
 import { canReferenceAsset, isTokenPicture } from '../services/permissions';
@@ -156,7 +157,7 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     //  - visibility: global creatures (campaignId null) plus this campaign's own
     //  - sources: only those the campaign lists (services/librarySources.ts), for every query below
     //  - game system: the requested system plus system-agnostic creatures
-    const library = await campaignLibrary(campaignId);
+    const library = await campaignLibrary(campaignId, libraryReader(req));
     const scopes: Array<Record<string, unknown>> = [
       { OR: [{ campaignId: null }, { campaignId }] },
       library.hidden,
@@ -174,8 +175,9 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     // The types this campaign's creatures have, as the Library's type filter names them (a type without size or tags).
     // Read as the rows show it: the stat block's type line first, the column's otherwise (SQL, as `scopes` above).
     const typeLine = Prisma.sql`coalesce("statBlock"->>'creatureType', "creatureType")`;
-    const unlisted = library.hidden.NOT.source.in;
-    const inScope = Prisma.sql`("campaignId" IS NULL OR "campaignId" = ${campaignId})${gameSystem ? Prisma.sql` AND ("gameSystem" = ${gameSystem}::"GameSystem" OR "gameSystem" IS NULL)` : Prisma.empty}${unlisted.length ? Prisma.sql` AND NOT ("campaignId" IS NULL AND "source" IN (${Prisma.join(unlisted)}))` : Prisma.empty}`;
+    const { unlisted } = library;
+    const openly = library.dmOnly.sees ? null : (await prisma.creatureTemplate.findMany({ where: { AND: scopes }, select: { id: true } })).map((c) => c.id);
+    const inScope = Prisma.sql`${openly ? Prisma.sql`id = ANY(${openly}) AND ` : Prisma.empty}("campaignId" IS NULL OR "campaignId" = ${campaignId})${gameSystem ? Prisma.sql` AND ("gameSystem" = ${gameSystem}::"GameSystem" OR "gameSystem" IS NULL)` : Prisma.empty}${unlisted.length ? Prisma.sql` AND NOT ("campaignId" IS NULL AND "source" IN (${Prisma.join(unlisted)}))` : Prisma.empty}`;
     const rawTypes = (await prisma.$queryRaw<Array<{ line: string | null }>>`SELECT DISTINCT ${typeLine} AS line FROM "CreatureTemplate" WHERE ${inScope}`)
       .flatMap((r) => (r.line ? [r.line] : []));
     const creatureKinds = [...new Set(rawTypes.map(creatureKind).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -215,6 +217,7 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     const [page, total, imported] = await Promise.all([
       byCr ? pageByChallengeRating(where, order.value === 'cr' ? 1 : -1, skip, take) : prisma.creatureTemplate.findMany({
         where,
+        omit: { dmOnly: false },
         // Same names together, the campaign's own first, then imported
         // (custom:<tag>), then the SRD's: a GM picking by name gets the most
         // particular one first, and paging is stable across them.
@@ -233,7 +236,7 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     ]);
 
     return res.json({
-      creatures: page,
+      creatures: page.map(library.dmOnly.told),
       total,
       importedSources: imported.map((c) => c.source),
       creatureKinds,
@@ -269,7 +272,7 @@ async function pageByChallengeRating(where: Prisma.CreatureTemplateWhereInput, d
     return a.name.localeCompare(b.name) || a.source.localeCompare(b.source) || a.id.localeCompare(b.id);
   });
   const ids = rated.slice(skip, skip + take).map((c) => c.id);
-  const rows = await prisma.creatureTemplate.findMany({ where: { id: { in: ids } } });
+  const rows = await prisma.creatureTemplate.findMany({ where: { id: { in: ids } }, omit: { dmOnly: false } });
   // One deleted between the two reads is left out.
   return ids.flatMap((id) => rows.filter((r) => r.id === id));
 }
@@ -291,6 +294,13 @@ function isVisibleFromCampaign(
   return template.campaignId === null || template.campaignId === campaignId;
 }
 
+/** As isVisibleFromCampaign, and no DM only creature of the server's for who may not see it (the DM of a practice campaign). */
+async function mayUse(req: AuthenticatedRequest, template: { id: string; campaignId: string | null; source: string; dmOnly: boolean | null }): Promise<boolean> {
+  if (!isVisibleFromCampaign(template, req.params.campaignId)) return false;
+  const rule = await dmOnlyRule(req.params.campaignId, libraryReader(req));
+  return rule.sees || !rule.kept(template);
+}
+
 // ============================================
 // GET ONE — GET /:creatureId
 // ============================================
@@ -298,18 +308,18 @@ function isVisibleFromCampaign(
 router.get('/:creatureId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, creatureId } = req.params;
-
     const template = await prisma.creatureTemplate.findUnique({
       where: { id: creatureId },
+      omit: { dmOnly: false },
     });
 
     // 404 for a template of another campaign as well as one that is not there,
     // so the answer cannot confirm an id exists.
-    if (!template || !isVisibleFromCampaign(template, campaignId)) {
+    if (!template || !(await mayUse(req, template))) {
       return res.status(404).json({ error: 'Not Found', message: 'Creature template not found' });
     }
 
-    return res.json(template);
+    return res.json((await dmOnlyRule(campaignId, libraryReader(req))).told(template));
   } catch (error) {
     logger.error('Error getting creature template:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to get creature template.' });
@@ -498,9 +508,10 @@ router.post('/:creatureId/duplicate', campaignGM, async (req: AuthenticatedReque
 
     const source = await prisma.creatureTemplate.findUnique({
       where: { id: creatureId },
+      omit: { dmOnly: false },
     });
 
-    if (!source || !isVisibleFromCampaign(source, campaignId)) {
+    if (!source || !(await mayUse(req, source))) {
       return res.status(404).json({ error: 'Not Found', message: 'Creature template not found' });
     }
 
@@ -549,17 +560,18 @@ router.get('/favorites/list', campaignGM, async (req: AuthenticatedRequest, res:
     const { campaignId } = req.params;
     const userId = req.session.userId!;
 
+    const rule = await dmOnlyRule(campaignId, libraryReader(req));
     const favorites = await prisma.creatureFavorite.findMany({
       // The creature filter covers rows stored before the campaign was checked
       // when they were favourited.
-      where: { campaignId, userId, creature: { OR: [{ campaignId: null }, { campaignId }] } },
-      include: { creature: true },
+      where: { campaignId, userId, creature: { AND: [{ OR: [{ campaignId: null }, { campaignId }] }, rule.where] } },
+      include: { creature: { omit: { dmOnly: false } } },
       orderBy: { creature: { name: 'asc' } },
     });
 
     return res.json({
       favoriteIds: favorites.map((f) => f.creatureId),
-      creatures: favorites.map((f) => f.creature),
+      creatures: favorites.map((f) => rule.told(f.creature)),
     });
   } catch (error) {
     logger.error('Error listing creature favorites:', error);
@@ -579,10 +591,10 @@ router.post('/:creatureId/favorite', campaignGM, async (req: AuthenticatedReques
 
     const creature = await prisma.creatureTemplate.findUnique({
       where: { id: creatureId },
-      select: { campaignId: true },
+      select: { id: true, campaignId: true, source: true, dmOnly: true },
     });
 
-    if (!creature || !isVisibleFromCampaign(creature, campaignId)) {
+    if (!creature || !(await mayUse(req, creature))) {
       return res.status(404).json({ error: 'Not Found', message: 'Creature template not found' });
     }
 
