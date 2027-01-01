@@ -86,6 +86,14 @@ export async function takeMemberOut(
     // Before the delete commits. Read only while the membership is absent,
     // so a transaction that is refused or run again leaves nothing wrong.
     rememberDeparture(userId, campaignId, reason);
+    // An invitation link must not let them back in (services/inviteLinks.ts).
+    if (reason === 'removed') {
+      await tx.campaignRemoval.upsert({
+        where: { campaignId_userId: { campaignId, userId } },
+        create: { campaignId, userId },
+        update: { removedAt: new Date() },
+      });
+    }
     await tx.campaignMembership.delete({ where: { userId_campaignId: { userId, campaignId } } });
     return null;
   });

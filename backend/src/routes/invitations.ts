@@ -3,7 +3,7 @@
  * Campaign Invitations
  */
 
-import { Router, Response } from 'express';
+import { Router, Request, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { authenticated } from '../middleware/compose';
 import { prisma } from '../config/database';
@@ -17,8 +17,53 @@ import { dropLinksOnMove } from '../services/itemLinks';
 import { endFormsLeaving, formsLeft, type LeftForm } from '../services/transform';
 import { standingInvitation } from '../utils/invitationState';
 import { followTokensOnJoin } from './characters';
+import { announceJoined, joinByLink, openInviteLink } from '../services/inviteLinks';
+import { answeredBadLink, inviteLinkLimiter } from '../middleware/inviteLinkLimiter';
 
 const router = Router();
+
+/** The token a request carries, or '' for none: a request without one is answered as a wrong link is. */
+function presentedToken(req: Request): string {
+  const body: unknown = req.body;
+  const token = typeof body === 'object' && body !== null ? (body as { inviteToken?: unknown }).inviteToken : undefined;
+  return typeof token === 'string' ? token : '';
+}
+
+/**
+ * POST /api/invitations/link
+ * What a campaign's invitation link opens: the campaign's name, its GM's name
+ * and whether an account can be made through it. No sign-in needed. A POST, so
+ * the token is in the body and in no address a proxy logs.
+ */
+router.post('/link', inviteLinkLimiter, async (req: Request, res: Response) => {
+  try {
+    const opened = await openInviteLink(presentedToken(req), req.session.userId ?? null);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(opened);
+  } catch (error) {
+    if (answeredBadLink(req, res, error)) return;
+    logger.error('Error opening an invitation link', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to open the invitation.' });
+  }
+});
+
+/**
+ * POST /api/invitations/link/join
+ * Join the campaign a live link belongs to, as a player without a character.
+ * A member is answered the campaign and takes no place.
+ */
+router.post('/link/join', authenticated, inviteLinkLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.session.userId!;
+    const { campaignId, joined } = await joinByLink(presentedToken(req), userId);
+    if (joined) announceJoined(campaignId, userId);
+    return res.json({ campaignId, joined });
+  } catch (error) {
+    if (answeredBadLink(req, res, error)) return;
+    logger.error('Error joining by an invitation link', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to join the campaign.' });
+  }
+});
 
 /**
  * A check that failed inside the accept transaction, answered as a 400. Thrown
@@ -162,6 +207,9 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
           data: { status: 'ACCEPTED' },
         });
         if (accepted.count === 0) throw new AcceptRefused('Invitation already processed');
+
+        // The DM asked for them by name, so an earlier removal no longer holds.
+        await tx.campaignRemoval.deleteMany({ where: { campaignId: invitation.campaignId, userId } });
 
         // Create campaign membership
         const membership = await tx.campaignMembership.create({

@@ -36,7 +36,7 @@ function createTransporter() {
 /**
  * Resolved application URL used in email links
  */
-function getAppUrl(): string {
+export function getAppUrl(): string {
   return (process.env.APP_URL || process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
 }
 
