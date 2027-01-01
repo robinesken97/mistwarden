@@ -1,5 +1,6 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 import { AT_ZERO } from '../services/bindingConditions';
+import { sendCalendar } from '../services/calendar';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -49,7 +50,7 @@ import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils
 import { UpdateSessionNotesSchema, EndSessionSchema } from '../validators/sessionNotes';
 import { listLeftCampaigns, getLeftCampaign, getLeftCampaignNote, getLeftCampaignNotes } from './leftCampaigns';
 import { leftNotesDownloadLimiter } from '../middleware/leftNotesDownloadLimiter';
-import { CampaignRole, type GameSystem, type Prisma } from '@prisma/client';
+import { CampaignRole, Prisma, type GameSystem } from '@prisma/client';
 import { normaliseRole } from '../legacy/gameSystemAliases';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { errorMessage } from '../utils/errors';
@@ -860,7 +861,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, spiritLayerTool, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, endSessionAfterHours, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, spiritLayerTool, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, endSessionAfterHours, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules, calendar } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -876,6 +877,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (spiritLayerEnabled !== undefined) updateData.spiritLayerEnabled = spiritLayerEnabled;
     if (spiritLayerStyle !== undefined) updateData.spiritLayerStyle = spiritLayerStyle;
     if (spiritLayerTool !== undefined) updateData.spiritLayerTool = spiritLayerTool;
+    if (calendar !== undefined) updateData.calendar = calendar ?? Prisma.DbNull;
     if (chatCooldownEnabled !== undefined) updateData.chatCooldownEnabled = chatCooldownEnabled;
     if (chatCooldownSeconds !== undefined) updateData.chatCooldownSeconds = chatCooldownSeconds;
     if (playersMayDraw !== undefined) updateData.playersMayDraw = playersMayDraw;
@@ -963,6 +965,8 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         logger.error('Campaign settings saved but not sent to the table', { err: error, campaignId });
       }
     }
+
+    if (calendar !== undefined) sendCalendar(campaignId, campaign.calendar);
 
     // Death saves rolled under "propose" wait for no answer under another rule; the order sent below has their turns' marks given back.
     if (automation !== undefined && deathSavesMode(automation) !== 'suggest') await closeRollProposals(campaignId, { again: true });

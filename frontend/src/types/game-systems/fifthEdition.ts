@@ -280,6 +280,8 @@ export interface FifthEditionInventoryItem {
   hand?: 'main' | 'off' | 'each';
   /** Ammunition fired from this row since its last recovery (utils/rules/itemUse.ts; the server's item.ammo.* events). */
   ammoSpent?: number;
+  /** Shots fired from this weapon since it was last reloaded (the house rule `firearms`). */
+  shotsFired?: number;
   /** The spells an item not in SRD_ITEM_SPELLS casts, and whose save DC they use (utils/rules/itemUse.ts). */
   itemSpells?: ItemSpellList;
   /** The option of a feature that is in the item (rules/effects/imbue.ts); the server puts it in and takes it out. */
@@ -465,6 +467,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   experiencePoints?: number;
   /** A count since 2026-12-07; older sheets hold `true`/`false`. Read it with inspirationCount. */
   inspiration?: number | boolean;
+  /** Fortune dice left, and the level they were counted at (utils/fortuneDice.ts). */
+  fortuneDice?: { level: number; left: number };
   savingThrows?: FifthEditionSavingThrows;
   skills?: FifthEditionSkills;
   /**

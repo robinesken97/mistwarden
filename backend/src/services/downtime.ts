@@ -30,6 +30,7 @@ import { bestEffort, emitCharacterUpdated, getSocketInstance } from '../websocke
 import { passTime, playerController, rollRowSave } from './effectClock';
 import { passControlTime } from './effectControl';
 import { passLongRests } from './longRest';
+import { passCalendar } from './calendar';
 import { passSceneTime } from './sceneSaves';
 
 /** `refused`: the days do not allow it (`reason`). `not-found` names the id alone. `short`: the purse does not pay for it, nothing is written. */
@@ -78,6 +79,7 @@ async function passDays(campaignId: string, userId: string, days: number): Promi
     await passSceneTime(campaignId, minutes);
     await passControlTime(campaignId, minutes);
     await passLongRests(campaignId, userId, rules, minutes, false);
+    await passCalendar(campaignId, minutes);
     return true;
   } catch (error) {
     // The sheets are written: the answer says that the time did not pass, and the DM lets it pass by time.pass.

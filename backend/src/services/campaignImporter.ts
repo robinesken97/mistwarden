@@ -28,6 +28,7 @@
  * fails at any point leaves no campaign and no files.
  */
 
+import { gameDateOf } from '../utils/calendar';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import path from 'path';
@@ -884,6 +885,7 @@ export async function importCampaign(
               currentVibe: campaignSettings.currentVibe || null,
               spiritLayerEnabled: campaignSettings.spiritLayerEnabled ?? false,
               spiritLayerTool: campaignSettings.spiritLayerTool ?? false,
+              calendar: gameDateOf(campaignSettings.calendar) ? toJson(gameDateOf(campaignSettings.calendar)) : undefined,
               spiritLayerStyle: campaignSettings.spiritLayerStyle ?? 'wispy',
               playersMayDraw: campaignSettings.playersMayDraw ?? true,
               endSessionAfterHours: campaignSettings.endSessionAfterHours ?? 24,

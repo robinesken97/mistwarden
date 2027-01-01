@@ -3174,6 +3174,40 @@ describe('a healer\'s kit used on creatures the players know little of', () => {
   });
 });
 
+describe('a weapon\'s spray that catches a hidden creature', () => {
+  const RIFLE = { name: 'Rifle', quantity: 1, equipped: true, kind: 'weapon', subtype: 'Martial ranged weapon', damage: '2d8 piercing', properties: ['Ammunition (range 40/120)', 'Spray fire'] };
+  const told = {} as Record<Who, string>;
+  let before: string[] = [];
+
+  beforeAll(async () => {
+    before = (await prisma.combatEvent.findMany({ where: { campaignId }, select: { id: true } })).map((e) => e.id);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson({ firearms: true }) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), inventory: [RIFLE, { name: 'Rifle Bullets', quantity: 30, subtype: 'Ammunition' }] }) } });
+    // The hidden creature stands beside Bob's character, in the cube around it.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, position: { x: 3, y: 1 } } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect((await ask('alice', 'item.use', { characterId: wizardId, itemIndex: 0, fire: 'spray', targetTokenId: 'bob' })).error).toBeUndefined();
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+  afterAll(async () => {
+    // A later block's reload would be sent this save again.
+    await prisma.combatEvent.deleteMany({ where: { campaignId, id: { notIn: before } } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson({}) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('the GM is sent the hidden creature among its targets, so its absence is meaningful', () => {
+    expect(told.gm).toContain(HIDDEN_TOKEN);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of the hidden creature or its sheet', (who) => {
+    for (const sentinel of [HIDDEN_TOKEN, HIDDEN_NAME, HIDDEN_SHEET_NAME, hiddenSheetId]) expect(told[who]).not.toContain(sentinel);
+  });
+});
+
 describe('a Medicine check and a far spell on creatures the players know little of', () => {
   type Aid = { ok: boolean; error?: string; firstAid?: string };
   const answers = {} as Record<string, Aid>;
