@@ -47,7 +47,7 @@ export class Seat {
   characterId = '';
   tokenId = '';
 
-  constructor(readonly table: Table, readonly name: string, readonly role: 'GM' | 'PLAYER') {
+  constructor(readonly table: Table, readonly name: string, public role: 'GM' | 'PLAYER') {
     this.agent = request.agent(table.app);
   }
 
@@ -139,6 +139,19 @@ export class Table {
     await seat.signIn(email);
     this.seats.push(seat);
     return seat;
+  }
+  /** Another page of somebody who sits here already: the DM's tablet beside the laptop. */
+  async secondPage(of: Seat): Promise<Seat> {
+    const seat = new Seat(this, `${of.name} (second page)`, of.role);
+    Object.assign(seat, { userId: of.userId, characterId: of.characterId, tokenId: of.tokenId });
+    await seat.signIn(this.email(of.name));
+    this.seats.push(seat);
+    return seat;
+  }
+  /** The seat went to another member: who was the DM is a player now, on every page. */
+  handSeat(to: Seat, ...from: Seat[]): void {
+    to.role = 'GM';
+    for (const seat of from) seat.role = 'PLAYER';
   }
   email(name: string): string { return `evening-${name.toLowerCase().replace(/\W/g, '')}-${this.run}@test.invalid`; }
 
