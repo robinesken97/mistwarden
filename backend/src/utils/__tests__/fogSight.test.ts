@@ -107,6 +107,36 @@ describe('one creature looking at a place (tokenSightOnLitMap)', () => {
   });
 });
 
+describe('the same look by straight lines (tokenSightOnLitMap `lines`)', () => {
+  it('answers every place as the whole line of sight does, among walls, doors and lights', () => {
+    let seed = 11;
+    const next = (below: number) => { seed = (seed * 16807) % 2147483647; return seed % below; };
+    // One wall in each box of 100 px, so none crosses another: there the polygon, drawn from the walls' ends, cuts the corner. Ends off the grid, so no place asked lies on an edge.
+    const walls = Array.from({ length: 400 }, (_, i) => {
+      const end = () => [(i % 20) * 100 + 5 + next(90) + 0.37, Math.floor(i / 20) * 100 + 5 + next(90) + 0.41];
+      const [[x1, y1], [x2, y2]] = [end(), end()];
+      return { id: `w${i}`, x1, y1, x2, y2, type: ['wall', 'door-open', 'door-closed', 'door-open', 'window'][i % 5] };
+    });
+    const lights = Array.from({ length: 12 }, (_, i) => ({ id: `l${i}`, x: next(2000) + 0.5, y: next(2000) + 0.5, brightRadius: 3, dimRadius: 6, enabled: true }));
+    const seen = new Set<string>();
+    let differ = 0;
+    for (const sightRadius of [0, 8]) {
+      for (let v = 0; v < 12; v++) {
+        const eyes = { ...mine(next(20), { sightRadius }), light: v % 3 === 0 ? { enabled: true, brightRadius: 2, dimRadius: 4 } : null };
+        const [whole, lines] = [false, true].map((by) => tokenSightOnLitMap(eyes as never, [eyes] as never, walls, { ...FRAME }, lights, false, 0, true, by));
+        for (let p = 0; p < 200; p++) {
+          const place = { x: next(1990) + 3.7, y: next(1990) + 3.3 };
+          if (lines(place) !== whole(place)) differ++;
+          seen.add(lines(place));
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual(['blocked', 'clear', 'dark', 'dim']);
+    // The polygon is drawn from rays past the walls' ends, and a light's has 64 corners: slivers at the edge of a shadow or a light.
+    expect(differ).toBeLessThan(4800 * 0.003);
+  });
+});
+
 describe('an attack into and out of fog', () => {
   const area = { element: 'none', ...cloud() } as unknown as ContextArea;
   const map = (tokens: unknown[]) => ({ ...FRAME, gridType: 'square' as const, tokens: tokens as ContextToken[] });

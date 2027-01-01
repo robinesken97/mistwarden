@@ -46,8 +46,9 @@ const open = (campaignId: string, state: CombatState) =>
 /** What each socket was told last, by campaign, as text; a socket not in it has nothing open. */
 const told = new Map<string, Map<string, string>>();
 
-/** A socket is gone. */
-export function forgetAsksTold(socketId: string): void {
+/** A socket is gone; none named, every one's (tests). */
+export function forgetAsksTold(socketId?: string): void {
+  if (socketId === undefined) return told.clear();
   for (const [campaignId, sockets] of told) if (sockets.delete(socketId) && sockets.size === 0) told.delete(campaignId);
 }
 

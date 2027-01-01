@@ -338,8 +338,8 @@ async function litMap(campaignId: string, mapId: string, { tokens, evenUnlit = f
   const standing = await asHidden(campaignId, map, tokens ? [...tokens] : readTokens(map.tokens));
   return { ...(await withAreaWalls({ ...map, tokens: toJson(standing) as Prisma.JsonValue })), globalIllumination: !map.lightingEnabled || effectiveGlobalIllumination(map.globalIllumination, map.campaign) };
 }
-/** `ownDarkness: false`: the magical darkness a creature stands in is not counted against what it sees (sightReasons). */
-type LitMap = NonNullable<Awaited<ReturnType<typeof litMap>>> & { bearers?: ReadonlySet<string>; ownDarkness?: false };
+/** `ownDarkness: false`: the magical darkness a creature stands in is not counted against what it sees (sightReasons). `lines`: few places are asked of each of many (tokenSightOnLitMap). */
+type LitMap = NonNullable<Awaited<ReturnType<typeof litMap>>> & { bearers?: ReadonlySet<string>; ownDarkness?: false; lines?: true };
 
 /** Magical darkness doesn't impede a devil's darkvision (SRD 5.1, Monsters: Devils); the warlock's invocation of that name does more (`normalInDark`). */
 const seesThroughDarkness = (statBlock: unknown): boolean => {
@@ -361,7 +361,7 @@ function withBlockSenses(token: Token, feetPerSquare: number | null): Token {
  */
 function sightOf(map: LitMap, token: Token, creature: Pick<Creature, 'character' | 'applied'>, tokens: Token[]): (place: { x: number; y: number }) => PlaceSeen {
   const { all, normal } = sensingToken(map, token, creature);
-  return tokenSightOnLitMap(all, [...tokens.filter((t) => t.id !== token.id), all], map.wallSegments, map, map.lights, map.globalIllumination, normal, map.ownDarkness !== false);
+  return tokenSightOnLitMap(all, [...tokens.filter((t) => t.id !== token.id), all], map.wallSegments, map, map.lights, map.globalIllumination, normal, map.ownDarkness !== false, map.lines);
 }
 
 /** The token with every sense the creature has now (`all`), and how far, in squares, it sees normally in darkness (`normal`), as sightOf has them. */
@@ -495,7 +495,7 @@ export async function whoSeesWhom(campaignId: string, mapId: string, looking: re
     const sees = new Set<string>();
     seen.set(viewer.id, sees);
     if (!standsThere || out.has(viewer.id) || isUnaware(creature) || isBlinded(creature)) continue;
-    const place = placesForDm(map, creature, judged);
+    const place = placesForDm({ ...map, lines: true }, creature, judged);
     const eye = tokenCentre(standsThere, map);
     const senses: Viewer = { cx: eye.x, cy: eye.y, sight: { points: [] }, selfPx: 0, ...sensesOf(sensingToken(map, withBlockSenses(standsThere, map.feetPerSquare), creature).all, map.gridSize) };
     for (const { id } of targets) {

@@ -185,7 +185,7 @@ export function forgetSocketOrders(socketId: string): void {
   for (const [campaignId, sent] of lastSent) if (sent.delete(socketId) && sent.size === 0) lastSent.delete(campaignId);
 }
 /** Forget them: for tests that put a fight in place without sending it. */
-export const forgetSentOrders = (): void => lastSent.clear();
+export const forgetSentOrders = (): void => { lastSent.clear(); forgetAsksTold(); };
 /** How many sockets' copies are kept for a campaign: for tests. */
 export const sentOrdersKept = (campaignId: string): number => lastSent.get(campaignId)?.size ?? 0;
 const digest = (order: CombatState): string => createHash('sha1').update(JSON.stringify(order)).digest('base64');
