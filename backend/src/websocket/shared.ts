@@ -536,6 +536,8 @@ export const SOCKET_CEILINGS = {
   },
   // Hiding and surprise (services/stealth.ts).
   'stealth.roll': rolls('Stealth rolls'),
+  'stealth.roll.group': gmEvent('Stealth rolls'),
+  'stealth.ask.party': gmEvent('checks asked for'),
   'stealth.clear': gmEvent('Stealth totals cleared'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),

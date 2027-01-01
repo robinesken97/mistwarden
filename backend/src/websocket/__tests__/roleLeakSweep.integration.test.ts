@@ -8157,7 +8157,7 @@ describe('the Stealth of a hidden creature near the players', () => {
 
   it.each(MEMBERS)('%s is sent nothing but the barrier, and Alice her own total', (who) => {
     const rest = live[who].filter(([e, p]) => !(e === 'dice.rolled' && String((p as { label?: string }).label).startsWith('barrier')));
-    expect(rest.map(([e]) => e).sort()).toEqual(who === 'alice' ? ['ack:stealth.roll', 'dice.rolled'] : []);
+    expect(rest.map(([e]) => e).sort()).toEqual(who === 'alice' ? ['ack:stealth.roll', 'dice.rolled', 'stealth.kept'] : []);
     expect(rollsIn(who)).toEqual(who === 'alice' ? [made4.alice] : []);
     if (who === 'alice') expect(paths(rest.find(([e]) => e === 'ack:stealth.roll')![1]).sort()).toEqual(['ok', 'rollId', 'tokenId', 'total']);
     expect(found(JSON.stringify(live[who]), HIDDEN_FORMS)).toEqual([]);
@@ -8178,6 +8178,61 @@ describe('the Stealth of a hidden creature near the players', () => {
       expect(await ask(who, event, { tokenId: `nobody-${runId}` })).toEqual(there);
     }
     for (const event of ['stealth.compare', 'surprise.suggest']) expect(await ask(who, event, {})).toEqual({ ok: false, error: expect.stringMatching(/^Only the DM/) });
+  });
+});
+
+/**
+ * The party sneaks past a hidden creature that hides too (services/partyStealth.ts): the DM asks the players' characters, rolls for the
+ * creature and for Brannoc, and stops the party. Alice reads her own total and nothing else; the others read no total at all, and
+ * nobody anything of the creature, live, on a page opened later or in the history.
+ */
+describe('the party sneaking, and a hidden creature with it', () => {
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const OWN_TOTAL = 27;
+  const BOB_TOTAL = 26;
+  const TOTALS: Forms = { alice: new RegExp(`"total":${OWN_TOTAL}\\b`), bob: new RegExp(`"total":${BOB_TOTAL}\\b`) };
+  let made: Reply & { rolls?: Array<{ tokenId: string; rollId: string }> };
+  let rollIds: { alice: string; bob: string; hidden: string };
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const { request: r } = await ask('gm', 'stealth.ask.party', {}) as Reply & { request: { requestId: string; creatures: Array<{ creatureId: string; tokenId: string }> } };
+    const answer = async (who: Who, tokenId: string, total: number) => (await ask(who, 'check.answer', { requestId: r.requestId, creatureId: r.creatures.find((c) => c.tokenId === tokenId)!.creatureId, typed: { total } }) as Reply & { rollId: string }).rollId;
+    const alice = await answer('alice', 'pc', OWN_TOTAL);
+    const bob = await answer('gm', 'bob', BOB_TOTAL);
+    made = await ask('gm', 'stealth.roll.group', { tokenIds: [HIDDEN_TOKEN], bonus: 5 }) as typeof made;
+    rollIds = { alice, bob, hidden: made.rolls![0].rollId };
+    for (const who of WHO) sockets[who].emit('reactions.request_state');
+    await until(() => of('gm', 'stealth.kept').length >= 4 && of('alice', 'stealth.kept').length >= 2, 'the totals, as rolled and for an opened page');
+    await ask('gm', 'stealth.clear', { party: true });
+    await ask('gm', 'check.close', { requestId: r.requestId, withdraw: true });
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(() => ask('gm', 'stealth.clear', {}));
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    expect(found(JSON.stringify(live.gm), TOTALS)).toEqual(['alice', 'bob']);
+    expect(live.gm.filter(([e]) => e === 'stealth.kept').map(([, p]) => (p as { tokenId: string }).tokenId)).toContain(HIDDEN_TOKEN);
+  });
+
+  it.each(MEMBERS)('%s is sent of Stealth totals only their own', (who) => {
+    const stealth = live[who].filter(([e]) => e.startsWith('stealth.'));
+    const own = ['stealth.kept', { tokenId: 'pc', mapId, total: OWN_TOTAL }];
+    expect(stealth).toEqual(who === 'alice' ? [own, own, ['stealth.ended', { tokenId: 'pc' }]] : []);
+    expect(found(JSON.stringify(live[who]), TOTALS)).toEqual(who === 'alice' ? ['alice'] : []);
+    expect(found(JSON.stringify(live[who]), HIDDEN_FORMS)).toEqual([]);
+    for (const [name, id] of Object.entries(rollIds)) expect({ name, sent: JSON.stringify(live[who]).includes(id) }).toEqual({ name, sent: who === 'alice' && name === 'alice' });
+  });
+
+  it.each(MEMBERS)('%s reads no other roll of it in the history or the AI summary', async (who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const body = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Array<{ id: string }> };
+    expect(body.rolls.map((r) => r.id).filter((id) => Object.values(rollIds).includes(id))).toEqual(who === 'alice' ? [rollIds.alice] : []);
+    expect(found(await visibleLog(campaignId, ids[who], false, new Date(0), new Date()), HIDDEN_FORMS)).toEqual([]);
   });
 });
 
@@ -10223,7 +10278,7 @@ describe('an attack out of hiding, a silence kept from the players, and an area 
 
   it.each(MEMBERS)('%s reads nothing of it', (who) => {
     // Her own secret roll and its end aside.
-    const own = who === 'alice' ? ['stealth.ended', 'dice.rolled', 'ack:stealth.roll'] : [];
+    const own = who === 'alice' ? ['stealth.kept', 'stealth.ended', 'dice.rolled', 'ack:stealth.roll'] : [];
     expect(acted[who].filter(([e, p]) => !own.includes(e) && found(JSON.stringify(p), HIDING_FORMS).length > 0)).toEqual([]);
     expect(acted[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
   });

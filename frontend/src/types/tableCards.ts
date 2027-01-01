@@ -31,7 +31,7 @@ export interface CheckPrompt {
 }
 
 /** `total` null: a condition decided a save without a roll (`automatic`). `success` null: no DC. */
-export interface CheckResult { total: number | null; success: boolean | null; automatic?: true; /** The DM's alone: the automatic success rule decided, whatever was rolled. */ byRule?: true }
+export interface CheckResult { total: number | null; success: boolean | null; automatic?: true; /** The DM's alone: the automatic success rule decided, whatever was rolled. */ byRule?: true; /** Of a Stealth check: the token whose total is kept now. */ kept?: string }
 
 /** `check.state`: a whole request, to the DMs. */
 export interface CheckState {
@@ -45,6 +45,8 @@ export interface CheckState {
   successes: number | null;
   /** The `creatureId` of each that has not rolled. */
   missing: string[];
+  /** Of those, whom no player was there to be asked for: the DM's to roll. */
+  unasked?: string[];
   /** A group check's, once it has ended; a saving throw has none. */
   verdict: 'success' | 'failure' | null;
 }

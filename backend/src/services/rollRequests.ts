@@ -15,6 +15,9 @@
  * with their own answers. A roll from a character sheet every member reads is
  * public, any other the GMs' and that creature's players'.
  *
+ * A Stealth check is kept as `stealth.roll` keeps one (services/stealth.ts keepStealth) and as secret: its roller and the GMs read it,
+ * nobody else, not even another player of that creature.
+ *
  * Requests are kept in memory, as open contests are (services/turnEconomy.ts): one is gone with a server restart.
  */
 
@@ -41,7 +44,7 @@ import { d20Ruling, effectsOn, saveRoller, skillCheck, type D20Ruling } from './
 import { seenBy, termsReadBy, type Seen } from './effects';
 import { playersAmong } from './permissions';
 import { sheetReadByAll } from './sheetHp';
-import { fifthBlock, listedSkill, sheetHas } from './stealth';
+import { fifthBlock, keepStealth, listedSkill, sheetHas, sneakingToken } from './stealth';
 import { formOf, formViewOf } from './transform';
 import type { EconomyActor, Outcome } from './turnEconomy';
 import { sheetPlayers, tokenPlayers } from '../utils/standIns';
@@ -55,7 +58,7 @@ export const OPEN_REQUESTS_MAX = 20;
 export const REQUEST_TTL_MS = 30 * 60 * 1000;
 
 /** What a creature rolled. `total` is null where a condition decided a save without a roll (`automatic`); `success` where there is no DC. */
-export interface CheckResult { total: number | null; success: boolean | null; automatic?: true; /** The DM's alone: the automatic success rule decided, whatever was rolled. */ byRule?: true }
+export interface CheckResult { total: number | null; success: boolean | null; automatic?: true; /** The DM's alone: the automatic success rule decided, whatever was rolled. */ byRule?: true; /** The DM's alone: the token whose Stealth total this is now; absent for a creature not on the map the table is on. */ kept?: string }
 
 interface AskedCreature { creatureId: string; characterId: string | null; tokenId: string | null; name: string; result: CheckResult | null }
 
@@ -79,6 +82,8 @@ export interface CheckState {
   successes: number | null;
   /** The `creatureId` of each that has not rolled. */
   missing: string[];
+  /** Of those, whom no player has been sent the prompt of: the DM's to roll. */
+  unasked: string[];
   verdict: Verdict | null;
 }
 
@@ -109,6 +114,9 @@ function campaignRequests(campaignId: string): HeldRequest[] {
 export function clearRollRequests(campaignId?: string): void {
   for (const r of requests.values()) if (campaignId === undefined || r.campaignId === campaignId) requests.delete(r.id);
 }
+
+/** Whether the roll is kept, and secret, as hiding. */
+const isStealth = ({ skill }: HeldRequest['check']): boolean => skill === 'stealth';
 
 /** What the roll is called: "Strength (Intimidation) Check", "Wisdom Check", "Dexterity Save". */
 export function checkLabel({ kind, ability, skill }: HeldRequest['check']): string {
@@ -224,6 +232,7 @@ const stateOf = (r: HeldRequest, status: CheckState['status']): CheckState => ({
   requestId: r.id, check: r.check, label: r.label, dc: r.dc, showDc: r.showDc, status,
   creatures: r.creatures.map((c) => ({ ...c })), successes: r.dc === null ? null : successesOf(r),
   missing: r.creatures.filter((c) => !c.result).map((c) => c.creatureId),
+  unasked: r.creatures.filter((c) => !c.result && !r.prompted.has(c.creatureId)).map((c) => c.creatureId),
   verdict: status === 'done' || status === 'closed' ? verdictOf(r) : null,
 });
 
@@ -257,12 +266,12 @@ async function send(io: Server, r: HeldRequest, status: CheckState['status'], to
     const sockets = stillInCampaign(await campaignSockets(io, r.campaignId), r.campaignId);
     // Ended while this was on its way: the end is sent by who ended it, and an "open" after it would reopen the card.
     const overtaken = status === 'open' && !requests.has(r.id);
+    const players = sockets.map((s) => { const { role, userId } = s as unknown as AuthenticatedFields; return role === 'PLAYER' && userId ? toPlayer(userId) : null; });
+    // After the prompts are made out: the state says who was sent none.
     const state = stateOf(r, status);
-    for (const s of sockets) {
-      const { role, userId } = s as unknown as AuthenticatedFields;
-      if (role === 'GM' && !overtaken) s.emit('check.state', state);
-      if (role !== 'PLAYER' || !userId) continue;
-      const { prompts, answered, over } = toPlayer(userId);
+    for (const [i, s] of sockets.entries()) {
+      if ((s as unknown as AuthenticatedFields).role === 'GM' && !overtaken) s.emit('check.state', state);
+      const { prompts, answered, over } = players[i] ?? {};
       for (const prompt of overtaken ? [] : prompts ?? []) s.emit('check.prompt', prompt);
       if (answered) s.emit('check.answered', answered);
       if (over) s.emit('check.over', over);
@@ -332,7 +341,9 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
 
   rolling.add(creature);
   let rolled: Outcome<Rolled>;
+  let sneaking: Awaited<ReturnType<typeof sneakingToken>> = null;
   try {
+    if (isStealth(held.check)) sneaking = await sneakingToken(actor.campaignId, creature, actor.userId);
     rolled = await rollFor(io, actor, held, creature, players, data);
   } finally {
     rolling.delete(creature);
@@ -341,8 +352,9 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
   // Closed while the dice fell: the roll stands in the log, the request does not wait for it.
   if (!requests.has(held.id)) return refuse('The request was closed before the roll was in');
   const { total, passes, byRule, rollId } = rolled;
-  const result: CheckResult = { total, success: byRule || (passes ?? (held.dc === null || total === null ? null : total >= held.dc)), ...(passes !== undefined && { automatic: true }), ...(byRule && { byRule }) };
+  const result: CheckResult = { total, success: byRule || (passes ?? (held.dc === null || total === null ? null : total >= held.dc)), ...(passes !== undefined && { automatic: true }), ...(byRule && { byRule }), ...(sneaking && total !== null && { kept: sneaking.token.id }) };
   creature.result = result;
+  if (sneaking && total !== null) keepStealth(actor.campaignId, sneaking, total, actor.userId);
 
   const done = held.creatures.every((c) => c.result);
   if (done) requests.delete(held.id);
@@ -351,8 +363,8 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
   // Settled now, not as it is sent: the last of two answers at once ends a player's part, and only that one.
   const waiting = held.creatures.filter((c) => !c.result);
   await send(io, held, done ? 'done' : 'open', (userId) => (isAsked(creature, userId) ? {
-    // Who is no longer its player hears that the prompt has ended, not what was rolled.
-    answered: { requestId, creatureId, ...(players.includes(userId) && resultFor(held, result)) },
+    // Who is no longer its player hears that the prompt has ended, not what was rolled; of Stealth, anyone but its roller.
+    answered: { requestId, creatureId, ...(players.includes(userId) && (!isStealth(held.check) || userId === actor.userId) && resultFor(held, result)) },
     over: !waiting.some((c) => isAsked(c, userId)) && { requestId },
   } : {}));
   return { ok: true, creatureId: creature.creatureId, ...(actor.role === 'GM' ? result : resultFor(held, result)), ...(rollId && { rollId }) };
@@ -371,8 +383,9 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
   ]);
   if (!character && !found) return refuse('That creature is no longer in the campaign');
   // Its bonus is the table's to read only where its sheet is; what the GMs alone read counts what only they know of.
-  const open = !!character && await sheetReadByAll(campaignId, character);
-  const hiddenToo = !open && players.length === 0;
+  const stealth = isStealth(check);
+  const open = !stealth && !!character && await sheetReadByAll(campaignId, character);
+  const hiddenToo = stealth ? actor.role === 'GM' : !open && players.length === 0;
   const row = { targetCharacterId: characterId, targetTokenId: characterId ? null : creature.tokenId };
   const missing = refuse(`${creature.name} has no bonus to read for this: the DM can give one`);
 
@@ -412,9 +425,10 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
     const bonus = worked?.total ?? data.bonus;
     if (bonus === undefined) return missing;
     // A low enough DC needs no luck. Shown, the DC may say so and nothing is rolled; hidden, the dice fall as ever and
-    // the DM alone is told, so the answer says nothing of the DC. A d20 thrown already is kept and logged either way.
+    // the DM alone is told, so the answer says nothing of the DC. A d20 thrown already is kept and logged either way, and Stealth
+    // is rolled always: its total is what counts later.
     if (rules.autoSuccess && held.dc !== null && passesByRule(character?.data, found?.token.statBlock, check, held.dc, worked?.terms)) {
-      if (held.showDc && data.face === undefined) return { ok: true, total: null, passes: true };
+      if (held.showDc && data.face === undefined && !stealth) return { ok: true, total: null, passes: true };
       byRule = true;
     }
     const die = worked ? proficiencyDice<RollTerm>(worked.terms, dieFor) : null;
@@ -427,7 +441,7 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
   if (data.face !== undefined) expression = expression.replace(/^2d20k[hl]1/, '1d20');
   // Its reroll rules (Lucky), where the roller may use them; a d20 rolled at the table stands.
   const ownRules = !!characterId && data.face === undefined && !typed && !(await spendRefusal(actor, characterId, 'reroll rules'));
-  const readers = players.filter((userId) => userId !== actor.userId);
+  const readers = stealth ? [] : players.filter((userId) => userId !== actor.userId);
   const rolled = await rollForMember(io, actor, {
     expression,
     terms: await termsReadBy(campaignId, actor, row, terms),

@@ -25,6 +25,20 @@ export interface EncounterSpottedEvent {
   pairs: SpottedPair[];
   /** As `surprise.suggest` answers (types/initiativeTools.ts), for the tokens in `pairs`. */
   surprise: { surprised: string[]; unknown: string[]; byHearingOnly?: string[]; reasons?: string[] };
+  /** Why each of them is surprised or not. Empty where the campaign's surprise rule marks nobody. */
+  surpriseWhy: SurpriseWhy[];
+}
+
+/**
+ * `surprised` null: unknown. `reason`: `nobodySneaks` on the other side; `notAllSneak`, one that does not is noticed; `noticed`, all sneak and a
+ * passive Perception is above a total; `noneNoticed`; `unaware`, unconscious or petrified; `alert`, never surprised by a feature; `unknown`.
+ */
+export interface SurpriseWhy {
+  tokenId: string;
+  surprised: boolean | null;
+  reason: 'nobodySneaks' | 'notAllSneak' | 'noticed' | 'noneNoticed' | 'unaware' | 'alert' | 'unknown';
+  /** The other side. `total` null: it does not sneak. `passive`: this creature's passive Perception against it, null where unknown, and `notices` then too. */
+  opponents: Array<{ tokenId: string; total: number | null; passive: number | null; unaware?: true; byHearingOnly?: true; notices: boolean | null }>;
 }
 
 /** `encounter.closed`. */

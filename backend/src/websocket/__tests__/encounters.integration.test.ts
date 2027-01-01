@@ -160,6 +160,10 @@ describe('who meets whom', () => {
       encounterId: expect.any(String), mapId,
       pairs: [{ creature: { tokenId: 'goblin', name: 'goblin', hidden: false }, character: { tokenId: 'brann', name: 'brann' }, creatureSees: true, characterSees: true, distanceFt: 20, isNew: true }],
       surprise: { surprised: [], unknown: [] },
+      surpriseWhy: [
+        { tokenId: 'goblin', surprised: false, reason: 'nobodySneaks', opponents: [{ tokenId: 'brann', total: null, passive: 9, notices: true }] },
+        { tokenId: 'brann', surprised: false, reason: 'nobodySneaks', opponents: [{ tokenId: 'goblin', total: null, passive: 14, notices: true }] },
+      ],
     });
   });
 
@@ -249,10 +253,18 @@ describe('who meets whom', () => {
     expect(await hide(14)).toMatchObject({ ok: true, total: 14 });
     expect(await look()).toEqual(['goblin>brann']);
     expect(spotted()[0].surprise).toEqual({ surprised: ['brann'], unknown: [] });
+    const why = (at: number) => spotted()[at].surpriseWhy.find((w) => w.tokenId === 'brann');
+    expect(why(0)).toEqual({ tokenId: 'brann', surprised: true, reason: 'noneNoticed', opponents: [{ tokenId: 'goblin', total: 14, passive: 14, notices: false }] });
     clearEncounters(campaignId);
     await hide(13);
     expect(await look()).toEqual(['goblin<>brann']);
     expect(spotted()[1].surprise).toEqual({ surprised: [], unknown: [] });
+    expect(why(1)).toEqual({ tokenId: 'brann', surprised: false, reason: 'noticed', opponents: [{ tokenId: 'goblin', total: 13, passive: 14, notices: true }] });
+    // Nobody skips a turn under the other rule, so there is nothing to explain.
+    clearEncounters(campaignId);
+    await campaign({ rules: { surprise: '2024-disadvantage-initiative' } });
+    await look();
+    expect(spotted()[2].surpriseWhy).toEqual([]);
   });
 });
 

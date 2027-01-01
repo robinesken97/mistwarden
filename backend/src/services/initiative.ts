@@ -92,7 +92,7 @@ import { settleAfterFight } from './heldSpells';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
-import { clearStealth } from './stealth';
+import { endAllStealth } from './stealth';
 import { forgetAsksTold, playedTokens, tellAsks, tellMissing, type InitiativeAsk, type InitiativeMissing } from './initiativeAsks';
 import { budgetsOf } from './movement';
 import { sheetHpRule, sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
@@ -1435,7 +1435,7 @@ export async function endCombat(io: Server, actor: InitiativeActor): Promise<Ini
   // What waits for an open card (a cast, its effect) would wait until somebody asked again: closed while the fight still stands.
   if (active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
   clearCombatState(actor.campaignId);
-  clearStealth(actor.campaignId);
+  await bestEffort('stealth.end', () => endAllStealth(actor.campaignId));
   await forgetEncounters(io, actor.campaignId, 'ended');
   await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).

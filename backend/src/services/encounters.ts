@@ -38,7 +38,7 @@ import { addCombatants, askInitiative, FIGHT_RUNS, resendInitiativeState, rollIn
 import { playedTokens } from './initiativeAsks';
 import { resendSheetHp } from './sheetHp';
 import { sidesOf } from './sides';
-import { surpriseAmong, whoSeesWhom, type SurpriseSuggestion } from './stealth';
+import { surpriseAmong, whoSeesWhom, type SurpriseSuggestion, type SurpriseWhy } from './stealth';
 import { campaignSettings, mapTokens, surpriseSkipsTurn, type EconomyActor, type Outcome } from './turnEconomy';
 
 /** How long after the first write a look begins: after the answer to it, and with what follows at once. */
@@ -67,6 +67,8 @@ export interface EncounterSpotted {
   pairs: SpottedPair[];
   /** Of exactly the creatures and characters in `pairs`, as `surprise.suggest` answers for combatants. */
   surprise: SurpriseSuggestion;
+  /** Why each of them is surprised or not; empty under the 2024 surprise rule. */
+  surpriseWhy: SurpriseWhy[];
 }
 
 /** Why an encounter is open no longer. */
@@ -212,7 +214,7 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   if (now.open !== before) return lookSoon(mapId);
   now.told = inSight;
   if (!surprise) return;
-  now.open = { encounterId: before?.encounterId ?? randomUUID(), mapId, pairs, surprise };
+  now.open = { encounterId: before?.encounterId ?? randomUUID(), mapId, pairs, surprise: surprise.suggestion, surpriseWhy: surprise.why };
   const spotted = now.open;
   await tellDms(io, campaignId, (gm) => gm.emit('encounter.spotted', spotted));
 }
