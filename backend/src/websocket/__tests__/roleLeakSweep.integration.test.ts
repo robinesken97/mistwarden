@@ -2556,6 +2556,39 @@ describe('a locked door a player forces', () => {
   });
 });
 
+describe('a hunting trap a player sets from their inventory', () => {
+  let got: Record<Who, Array<[string, unknown]>>;
+  let reply: Reply;
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, fogEnabled: false, wallSegments: toJson([]) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), inventory: [{ name: 'Hunting Trap', quantity: 1 }] }) } });
+    const fight = getState(campaignId);
+    const running = fight.active;
+    fight.active = false;
+    for (const who of WHO) heard[who] = [];
+    reply = await ask('alice', 'item.use', { characterId: wizardId, itemIndex: 0 });
+    await barrier();
+    fight.active = running;
+    got = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as typeof got;
+  });
+  afterAll(async () => {
+    await prisma.mapArea.deleteMany({ where: { mapId, label: 'Hunting Trap' } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
+  });
+
+  it('is set, and the DM is sent its DCs, so their absence below is meaningful', () => {
+    expect(reply).toMatchObject({ ok: true, item: 'huntingTrap' });
+    expect(JSON.stringify(got.gm)).toContain('"saveDc":13');
+  });
+
+  it.each(MEMBERS)('%s is sent the trap without its DCs', (who) => {
+    const areas = got[who].filter(([e]) => e === 'area:added');
+    expect(areas).toHaveLength(1);
+    expect(JSON.stringify(areas)).not.toMatch(/"(saveDc|escapeDc|detectDc|disableDc)":\d/);
+  });
+});
+
 /**
  * What an NPC sheet's items do, used by the GM (services/itemUse.ts, 2026-12-22): a scroll's ability check is rolled and logged,
  * with the sheet's name, the spell and the DC. It is the GM's alone, whether the page says how it files its rolls or, an old one, does not.

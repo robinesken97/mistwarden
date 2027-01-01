@@ -7,6 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added
 
 - A player's token beside a shut door can force it or pick its lock from the door menu (**Force it**, **Pick the lock**): the server rolls Strength, or Dexterity with thieves' tools, against the door's DC and opens or unlocks it. A crowbar gives advantage and a portable ram +4. The DC is never told; a door without one is the DM's to decide.
+- Gear used from the inventory in play: a **Hunting Trap** is set on your square (a DC 13 save, 1d4 piercing, held until freed, 1 more at each failed try), **Manacles**, **Rope** and **Chain** restrain a creature until it gets free (a player's only one that is grappled or helpless, within 5 feet), and a **Climber's Kit** anchors you, so the DM's fall notice counts no more than 25 feet.
+- A **Hooded Lantern** is used from the inventory as **Lit**, **Hood down** (dim light 5 feet) or **Put out**, and its light goes with your token. The light presets have **Lantern, hooded**.
+- More scene conditions: **Strong wind** (disadvantage on ranged attacks and on Perception by hearing), **Extreme heat** and **Extreme cold** (each hour that passes, the characters on the map save against exhaustion by themselves; medium or heavy armor gives disadvantage in the heat, resistance and cold weather gear protect) and **High altitude** (a day of travel covers half the miles).
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.

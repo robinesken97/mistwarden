@@ -95,8 +95,9 @@ async function slowest(campaignId: string, group: ReadonlyArray<{ name: string; 
   return share < 1 ? { ...worst, share } : null;
 }
 
-const milesOf = (day: { pace: TravelPace; hours: number; difficultTerrain?: boolean; slowedByExhaustion?: boolean }, slowed: Slowed | null): number =>
-  round(travelDistance(day.pace, day.hours, day.difficultTerrain).miles * (day.slowedByExhaustion && slowed ? slowed.share : 1));
+const milesOf = (day: { pace: TravelPace; hours: number; difficultTerrain?: boolean; slowedByExhaustion?: boolean; highAltitude?: boolean }, slowed: Slowed | null): number =>
+  // SRD 5.1, High Altitude: each mile travelled counts as two.
+  round(travelDistance(day.pace, day.hours, day.difficultTerrain).miles * (day.highAltitude ? 0.5 : 1) * (day.slowedByExhaustion && slowed ? slowed.share : 1));
 
 /** What holds for the whole group: the distance and the pace's side rules, and the DM's check as `check.request` takes it. */
 async function journey(campaignId: string, request: TravelPreview, ready: readonly Found[], began?: Began) {
@@ -123,11 +124,10 @@ async function journey(campaignId: string, request: TravelPreview, ready: readon
 }
 
 /** The request with its weather decided: as it says, or, where it says nothing, by the scene the table is on, a condition only the DM knows of included. */
-async function withWeather<T extends TravelPreview>(campaignId: string, request: T): Promise<T & { hotWeather: boolean }> {
-  if (request.hotWeather !== undefined) return { ...request, hotWeather: request.hotWeather };
+async function withWeather<T extends TravelPreview>(campaignId: string, request: T): Promise<T & { hotWeather: boolean; highAltitude: boolean }> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   const map = campaign?.currentMapId ? await prisma.map.findFirst({ where: { id: campaign.currentMapId, campaignId }, select: { sceneConditions: true } }) : null;
-  return { ...request, hotWeather: sceneWith(map?.sceneConditions, 'hotWeather').length > 0 };
+  return { ...request, hotWeather: request.hotWeather ?? sceneWith(map?.sceneConditions, 'hotWeather').length > 0, highAltitude: sceneWith(map?.sceneConditions, 'highAltitude').length > 0 };
 }
 
 const dayOf = (request: TravelPreview, characterId: string) => ({ hours: request.hours, hotWeather: !!request.hotWeather, ...rationOf(request.perCharacter, characterId)! });
