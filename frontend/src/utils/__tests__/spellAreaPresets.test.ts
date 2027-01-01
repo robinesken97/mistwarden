@@ -139,6 +139,8 @@ describe('areaLights', () => {
 
   it('sheds none from a GM-only area, a trigger, or an area of any other effect', () => {
     expect(areaLights([area({ audience: 'GM' }), area({ kind: 'trigger' }), area({ effect: 'magicalDarkness' })], FRAME)).toEqual([]);
+    // Only a fire spell's light flickers (map/layers/fireGlow.ts).
+    expect(areaLights([area({ element: 'fire' }), area({ element: 'radiant' })], FRAME).map((l) => l.flicker)).toEqual([true, false]);
   });
 });
 
