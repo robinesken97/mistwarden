@@ -157,6 +157,9 @@ const OPTIONS = {
   species: [
     option('gnome', 'Gnome', 'srd', { ...numbers, size: 'Small', speed: 25, darkvision: 60, subspecies: [{ ...numbers, name: 'Rock Gnome', abilityBonuses: [{ ability: 'constitution', value: 1 }], traits: ['Tinker'] }] }, { Tinker: 'You build small clockwork devices.' }),
     option('gnome-2', 'Gnome', bookAt(5), { subspecies: [{ ...numbers, name: 'Lantern Gnome', abilityBonuses: [{ ability: 'dexterity', value: 1 }], traits: ['Lamplight'] }] }, { Lamplight: 'You shed dim light at will.' }),
+    // Two books that tell one species differently, left to the players: a Version inside the opened row.
+    { ...option('reed', 'Reed Folk', bookAt(0), { ...numbers, size: 'Medium', speed: 30, traits: ['Deep Roots', 'Reed Song'], subspecies: [] }, { 'Deep Roots': 'You cannot be moved against your will while you stand in water.', 'Reed Song': 'You can whistle a sound you have heard.' }), playersChoose: true },
+    { ...option('reed-2', 'Reed Folk', bookAt(1), { ...numbers, size: 'Small', speed: 25, traits: ['Deep Roots'], subspecies: [] }, { 'Deep Roots': 'You have advantage on saves against being moved.' }), playersChoose: true },
     option('dwarf', 'Dwarf', 'srd', { ...numbers, size: 'Medium', speed: 25, darkvision: 60, subspecies: [] }),
     option('moss', 'Moss Folk', 'custom', { ...numbers, size: 'Small', speed: 30, subspecies: [] }, {}, CAMPAIGN),
     ...SOURCES.map((s, i) => option(`sp-${i}`, `Sample Folk ${i + 1}`, s.tag, { ...numbers, size: 'Medium', speed: 30, subspecies: [] })),

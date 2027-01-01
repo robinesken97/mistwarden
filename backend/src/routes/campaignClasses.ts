@@ -17,7 +17,8 @@ import { heldFirst, heldOnReadableSheet, heldRule, namesOnSheet } from '../servi
 import { classRowForReader, libraryReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { preferBookRows } from '../utils/preferBookRows';
-import { campaignLibrary, dmOnlyRule, type LibraryReader } from '../services/librarySources';
+import { nameKey, onePerName } from '../utils/onePerName';
+import { campaignLibrary, dmOnlyRule, withEditions, type LibraryReader } from '../services/librarySources';
 
 const router = Router({ mergeParams: true });
 
@@ -29,8 +30,8 @@ const LIST_SELECT = { id: true, name: true, source: true, gameSystem: true, camp
 
 /**
  * The class and subclass list of a campaign (the sources it lists only), or of the instance with
- * campaignId null, without the DM only rows the reader may not see; with `all`, a class of an SRD class's name keeps both rows.
- * With `sheet`, one the reader may read, what it has of those rows too, in place of the rows of their names.
+ * campaignId null, without the DM only rows the reader may not see: one subclass per name of a class (utils/onePerName.ts);
+ * with `all` every row. With `sheet`, one the reader may read, what it has of those rows too, in place of the rows of their names.
  */
 export async function listClasses(campaignId: string | null, reader: LibraryReader, all = false, sheet?: unknown) {
   const library = campaignId ? await campaignLibrary(campaignId, reader) : null;
@@ -42,9 +43,15 @@ export async function listClasses(campaignId: string | null, reader: LibraryRead
     prisma.subclassTemplate.findMany({ where, select: { ...LIST_SELECT, className: true }, orderBy: order }),
   ]);
   const held = sheet === undefined ? { classes: [], subclasses: [] } : await keptClasses(campaignId, reader, sheet);
+  // A DM only class stands beside the one players get, after it, and replaces none.
+  const kept = classes.filter(rule.kept);
+  const open = classes.filter((r) => !rule.kept(r));
+  const listed = [...(all ? open : preferBookRows(open, library?.prefers)), ...kept];
+  if (kept.length) listed.sort((a, b) => a.name.localeCompare(b.name));
+  const subs = await withEditions('subclasses', subclasses.map(rule.told), library);
   return {
-    classes: heldFirst(all ? classes : preferBookRows(classes, library?.prefers), held.classes).map(rule.told),
-    subclasses: heldFirst(preferBookRows(subclasses, library?.prefers), held.subclasses).map(rule.told),
+    classes: heldFirst(listed, held.classes).map(rule.told),
+    subclasses: heldFirst(all ? subs : onePerName(subs), (await withEditions('subclasses', held.subclasses.map(rule.told), library))),
   };
 }
 
@@ -52,10 +59,9 @@ export async function listClasses(campaignId: string | null, reader: LibraryRead
 async function keptClasses(campaignId: string | null, reader: LibraryReader, sheet: unknown) {
   const names = namesOnSheet(sheet);
   const rule = await dmOnlyRule(campaignId, reader);
-  const args = (of: ReadonlySet<string>) => ({ campaignId: null, name: { in: [...of], mode: 'insensitive' as const }, OR: [{ dmOnly: true }, { dmOnly: null }] });
   const [classes, subclasses] = await Promise.all([
-    names.classes.size ? prisma.classTemplate.findMany({ where: args(names.classes), select: { ...LIST_SELECT, icon: true } }) : [],
-    names.subclasses.size ? prisma.subclassTemplate.findMany({ where: args(names.subclasses), select: { ...LIST_SELECT, className: true } }) : [],
+    names.classes.size ? prisma.classTemplate.findMany({ where: rule.marked, select: { ...LIST_SELECT, icon: true } }) : [],
+    names.subclasses.size ? prisma.subclassTemplate.findMany({ where: rule.marked, select: { ...LIST_SELECT, className: true } }) : [],
   ]);
   const [keptCls, keptSub] = [classes.filter(rule.kept), subclasses.filter(rule.kept)];
   if (keptCls.length + keptSub.length === 0) return { classes: [], subclasses: [] };
@@ -72,8 +78,14 @@ export async function heldClasses(campaignId: string | null, reader: LibraryRead
 /**
  * One class with its subclasses as this reader may read them, or null for one
  * not in the scope. Read by id, so a source the campaign does not list still
- * answers: a sheet's level-up reads its subclass's texts from here. A DM only
- * one answers a player only where a sheet they may read has it.
+ * answers: a sheet's level-up reads its subclass's texts from here. The listed
+ * sources merge first, as the list does; an unlisted one only adds names.
+ * `sameNamed` has the rows of a name that stands in several books which
+ * `subclasses` does not give whole, for a character that holds one of them: the
+ * one it was built with stays its own, merged away or `unlisted` (its source
+ * switched off) as it may be. A DM only
+ * one answers a player only where a sheet they may read has it, and is merged
+ * with no other: beside one of its name it is in `sameNamed`.
  */
 export async function readClass(campaignId: string | null, classId: string, reader: LibraryReader, readsText: () => Promise<boolean>) {
   const where = visibleFrom(campaignId);
@@ -86,15 +98,31 @@ export async function readClass(campaignId: string | null, classId: string, read
   };
   const found = await prisma.classTemplate.findFirst({ where: { id: classId, ...where }, ...withMark });
   if (!found || !(await mayRead('classes', found))) return null;
-  const rows = await prisma.subclassTemplate.findMany({
+  const ofClass = await prisma.subclassTemplate.findMany({
     where: { className: found.name, ...where },
     orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
     ...withMark,
   });
-  const allowed = await Promise.all(rows.map((row) => mayRead('subclasses', row)));
-  const subclasses = rows.filter((_, i) => allowed[i]);
+  const allowed = await Promise.all(ofClass.map((row) => mayRead('subclasses', row)));
+  const subclasses = ofClass.filter((_, i) => allowed[i]);
   const reads = await readsText();
-  return { ...classRowForReader(rule.told(found), reads), subclasses: preferBookRows(subclasses).map((s) => classRowForReader(rule.told(s), reads)) };
+  const library = campaignId ? await campaignLibrary(campaignId, reader) : null;
+  const held = new Set(rule.sees ? [] : subclasses.filter(rule.kept).map((s) => s.id));
+  const rows = (await withEditions('subclasses', subclasses.map(rule.told), library)).map((s) => classRowForReader(s, reads));
+  const open = rows.filter((s) => !held.has(s.id));
+  const off = new Set(library?.off);
+  const isOff = (s: { campaignId: string | null; source: string }) => !s.campaignId && off.has(s.source);
+  const listed = onePerName(open.filter((s) => !isOff(s)));
+  const names = new Set(listed.map(nameKey));
+  const unlisted = onePerName(open.filter((s) => isOff(s) && !names.has(nameKey(s))));
+  const taken = new Set([...listed, ...unlisted].map(nameKey));
+  const alone: typeof listed = rows.filter((s) => held.has(s.id) && !taken.has(nameKey(s)));
+  // With its own texts: one this reader may not read may stand there with the SRD's.
+  const given = new Set([...listed, ...alone].flatMap((s) => [s, ...(s.versions ?? [])]).filter((s) => s.featureTexts !== null && !('textsOf' in s)).map((s) => s.id));
+  const count = new Map<string, number>();
+  for (const s of rows) count.set(nameKey(s), (count.get(nameKey(s)) ?? 0) + 1);
+  const sameNamed = rows.filter((s) => count.get(nameKey(s))! > 1 && !given.has(s.id)).map((s) => ({ ...s, ...(isOff(s) && { unlisted: true as const }) }));
+  return { ...classRowForReader(rule.told(found), reads), subclasses: [...listed, ...unlisted, ...alone], sameNamed };
 }
 
 router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response) => {

@@ -175,9 +175,9 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     // The types this campaign's creatures have, as the Library's type filter names them (a type without size or tags).
     // Read as the rows show it: the stat block's type line first, the column's otherwise (SQL, as `scopes` above).
     const typeLine = Prisma.sql`coalesce("statBlock"->>'creatureType', "creatureType")`;
-    const { unlisted } = library;
+    const { off } = library;
     const openly = library.dmOnly.sees ? null : (await prisma.creatureTemplate.findMany({ where: { AND: scopes }, select: { id: true } })).map((c) => c.id);
-    const inScope = Prisma.sql`${openly ? Prisma.sql`id = ANY(${openly}) AND ` : Prisma.empty}("campaignId" IS NULL OR "campaignId" = ${campaignId})${gameSystem ? Prisma.sql` AND ("gameSystem" = ${gameSystem}::"GameSystem" OR "gameSystem" IS NULL)` : Prisma.empty}${unlisted.length ? Prisma.sql` AND NOT ("campaignId" IS NULL AND "source" IN (${Prisma.join(unlisted)}))` : Prisma.empty}`;
+    const inScope = Prisma.sql`${openly ? Prisma.sql`id = ANY(${openly}) AND ` : Prisma.empty}("campaignId" IS NULL OR "campaignId" = ${campaignId})${gameSystem ? Prisma.sql` AND ("gameSystem" = ${gameSystem}::"GameSystem" OR "gameSystem" IS NULL)` : Prisma.empty}${off.length ? Prisma.sql` AND NOT ("campaignId" IS NULL AND "source" IN (${Prisma.join(off)}))` : Prisma.empty}`;
     const rawTypes = (await prisma.$queryRaw<Array<{ line: string | null }>>`SELECT DISTINCT ${typeLine} AS line FROM "CreatureTemplate" WHERE ${inScope}`)
       .flatMap((r) => (r.line ? [r.line] : []));
     const creatureKinds = [...new Set(rawTypes.map(creatureKind).filter(Boolean))].sort((a, b) => a.localeCompare(b));

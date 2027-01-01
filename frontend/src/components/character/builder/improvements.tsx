@@ -20,6 +20,8 @@ import { AREA_BOX, FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor
 import { cn } from '@/utils/cn';
 import { asiLevels, finalScores, type BuilderFeat, type BuilderState, type Improvement } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
+import { pickedRow } from '@/utils/onePerName';
+import VersionSelect, { SourceLine } from './VersionSelect';
 import type { FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { featStanding } from '@/utils/featPrerequisite';
@@ -53,7 +55,7 @@ const hasFeatText = (row: FeatRow) => !!(row.data.prerequisite || (row.data.abil
 export function FeatSelect({ feat, feats, onChange, className, facts, subtitle }: { subtitle?: string[]; feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat | null) => void; className?: string; facts?: FeatFacts }) {
   const [picking, setPicking] = useState(false);
   const [search, setSearch] = useState('');
-  const bonus = feats.find((f) => f.id === feat?.id)?.data.abilityBonus;
+  const bonus = pickedRow(feats, feat?.id ? feat : null)?.data.abilityBonus;
   const BTN = cn(FIELD_BOX, 'hover:bg-fill');
   const shown = [...feats].sort((a, b) => a.name.localeCompare(b.name)).filter((f) => f.name.toLowerCase().includes(search.trim().toLowerCase()));
   return (
@@ -83,7 +85,7 @@ export function FeatSelect({ feat, feats, onChange, className, facts, subtitle }
               details: hasFeatText(f) ? <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined,
             };
           })}
-          onPick={(id) => { onChange({ id, name: feats.find((f) => f.id === id)!.name }); setPicking(false); return ''; }}
+          onPick={(id) => { const f = feats.find((x) => x.id === id)!; onChange({ id, name: f.name, source: f.source }); setPicking(false); return ''; }}
           onClose={() => setPicking(false)} />
       )}
     </div>
@@ -100,11 +102,14 @@ export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | nul
       </>
     );
   }
-  const row = feats.find((f) => f.id === feat?.id);
-  if (!row || !hasFeatText(row)) return null;
+  const row = pickedRow(feats, feat?.id ? feat : null);
+  const entry = row && feats.find((f) => f.id === row.id || f.versions?.some((v) => v.id === row.id));
+  if (!row || (!hasFeatText(row) && !entry?.versions)) return null;
   return (
-    <div className="flex max-w-[75ch] flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:last-child]:[text-box:trim-end_cap_text]">
+    <div data-feat-text="" className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:not(:first-child)]:max-w-[75ch]">
+      <div className="mb-3 empty:hidden"><VersionSelect id={`feat-version-${entry?.id}`} entry={entry} value={row.id} onChange={(v) => onChange({ id: v.id, name: v.name, source: v.source })} /></div>
       <FeatText row={row} />
+      <div className="mt-0.5"><SourceLine sources={[row.source]} /></div>
     </div>
   );
 }
@@ -156,6 +161,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
     );
   };
 
+  const count = (numbers.featChoices ?? 0) + levels.length + state.extraFeats.length;
   const note = levels.length > 0 ? null
     : !state.cls ? 'Choose a class for its ability score improvements.'
       : first ? `${state.cls.name} gets its first ability score improvement at level ${first}.`
@@ -165,7 +171,8 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
     <RowGroup title="Improvements and feats" count={state.cls ? `${state.cls.name} ${state.cls.level}` : undefined}>
       {note && <p className={PROSE}>{note}</p>}
       {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className={cn(PROSE, 'mt-4')}>Your {words.one} gives a feat: add it as an extra feat.</p>}
-      <div className="flex flex-col gap-6 [&:not(:first-child,.group-head+*)]:mt-6">
+      {/* The one slot's segments stand right under the head. */}
+      <div data-box={!numbers.featChoices && levels.length === 1 ? '' : undefined} className="flex flex-col gap-6 [&:not(:first-child,.group-head+*)]:mt-6">
         {Array.from({ length: numbers.featChoices ?? 0 }, (_, i) => (
           <div key={`s${i}`} role="group" aria-label={`${words.One} feat ${i + 1}`} className="flex flex-col gap-3">
             {featField(`${words.One} feat`, state.speciesFeats[i] ?? null, (f) => setSpecies(i, f))}
@@ -181,7 +188,12 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
           </div>
         ))}
       </div>
-      {featsAllowed && <AddRow label="Extra feat" onClick={() => set({ extraFeats: [...state.extraFeats, null] })} />}
+      {/* The list's action row under a hairline: 12 from a feat's words, 16 from a box. Its own 12 below do not widen the next head's 28. */}
+      {featsAllowed && (
+        <div className={cn('-mb-3', count > 0 && 'mt-4 border-t border-hairline [:has(>:last-child_[data-feat-text]:last-child)+&]:mt-3')}>
+          <AddRow label="Extra feat" onClick={() => set({ extraFeats: [...state.extraFeats, null] })} />
+        </div>
+      )}
     </RowGroup>
   );
 }

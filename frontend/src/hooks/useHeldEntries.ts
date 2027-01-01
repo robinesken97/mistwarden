@@ -10,6 +10,7 @@ import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query
 import api from '@/services/api';
 import type { CharacterOptions } from '@/types/characterOptions';
 import type { HeldEntries } from '@/types/dmOnly';
+import { nameKey } from '@/utils/onePerName';
 
 /** The character whose sheet is shown; null for none, or a template's. */
 export const SheetCharacterContext = createContext<string | null>(null);
@@ -32,13 +33,16 @@ export function useHeldEntries(characterId?: string | null): HeldEntries | undef
   return useQuery({ ...heldEntriesQuery(id ?? ''), enabled: !!client && !!id }, client ?? NO_CLIENT).data;
 }
 
+type Named = { name: string; className?: string; versions?: Array<{ id: string }> };
 /** A subclass is told apart by its class too. */
-const sameEntry = (a: object, b: object) => (['name', 'className'] as const).every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k]);
+const sameEntry = (a: object, b: object) => nameKey(a as Named) === nameKey(b as Named);
 
 /** A list with what the sheet has first, in place of the rows of those names: the sheet means that one (backend heldEntries.ts heldFirst). The list itself where the sheet has nothing of it, so its identity holds. */
 export function withHeld<T extends { id: string }>(rows: T[], held: T[] | undefined): T[];
 export function withHeld<T extends { id: string }>(rows: T[] | undefined, held: T[] | undefined): T[] | undefined;
-export function withHeld<T extends { id: string }>(rows: T[] | undefined, held: T[] | undefined): T[] | undefined {
+export function withHeld<T extends { id: string }>(rows: T[] | undefined, all: T[] | undefined): T[] | undefined {
+  // One that stands as a version in a merged row (utils/onePerName.ts) is found there by its book.
+  const held = all?.filter((h) => !rows?.some((r) => (r as unknown as Named).versions?.some((v) => v.id === h.id)));
   if (!rows || !held?.length) return rows;
   const rest = rows.filter((r) => !held.some((h) => h.id === r.id || sameEntry(h, r)));
   return rest.length + held.length === rows.length && held.every((h) => rows.some((r) => r.id === h.id)) ? rows : [...held, ...rest];

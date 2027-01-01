@@ -107,9 +107,9 @@ const heading = (t: Pick<LibraryTable, 'source' | 'key' | 'name' | 'die'>) => {
 
 /** The tables of the sources the campaign lists, without their rows. */
 export async function listLibraryTables(campaignId: string) {
-  const { unlisted } = await campaignLibrary(campaignId, SERVER);
+  const { off } = await campaignLibrary(campaignId, SERVER);
   const tables = await prisma.libraryTable.findMany({
-    where: { source: { notIn: unlisted } }, select: { source: true, key: true, name: true, die: true }, orderBy: [{ source: 'asc' }, { name: 'asc' }, { key: 'asc' }],
+    where: { source: { notIn: off } }, select: { source: true, key: true, name: true, die: true }, orderBy: [{ source: 'asc' }, { name: 'asc' }, { key: 'asc' }],
   });
   return tables.map(heading);
 }

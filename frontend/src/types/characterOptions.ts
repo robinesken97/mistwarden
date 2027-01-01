@@ -4,6 +4,7 @@
 import type { DmOnlyMark } from '@/types/dmOnly';
 import type { Ability } from '@/utils/levelUp';
 import type { FeatureRecharge } from '@/utils/featureEntries';
+import type { OnePerName } from '@/utils/onePerName';
 
 export interface SpeciesNumbers {
   abilityBonuses: Array<{ ability: Ability; value: number }>;
@@ -30,9 +31,9 @@ export interface SpeciesData extends SpeciesNumbers {
   /**
    * `replacesAbilityBonuses`: its ability bonuses stand in place of the species', not beside them.
    * `replacesTraits`: species traits it takes the place of, by name (a variant's trade).
-   * `from`: set by the builder on a subspecies merged in from another row of the same name (its texts and source).
+   * `from`: the row of the same name a subspecies was merged in from (utils/onePerName.ts): its book, and the texts of that subspecies.
    */
-  subspecies: Array<SpeciesNumbers & { name: string; replacesAbilityBonuses?: boolean; replacesTraits?: string[]; from?: CharacterOptionRow<SpeciesData> }>;
+  subspecies: Array<SpeciesNumbers & { name: string; replacesAbilityBonuses?: boolean; replacesTraits?: string[]; from?: Pick<CharacterOptionRow<SpeciesData>, 'id' | 'name' | 'source' | 'campaignId' | 'featureTexts' | 'shorts'> }>;
 }
 
 export interface BackgroundData {
@@ -72,11 +73,22 @@ export interface CharacterOptionRow<T> extends DmOnlyMark {
   featureTexts: Record<string, string> | null;
   /** A feature's own short line by its name (a feat's by the feat's), null where the texts are (utils/featureLines.ts). */
   shorts?: Record<string, string> | null;
+  /** The book these texts are from where it is not the row's own: "srd" where the book's are held back (utils/onePerName.ts). */
+  textsOf?: string;
+  edition?: string;
+  /** The campaign prefers another edition's row of this name. */
+  otherEdition?: boolean;
+  /** Its book is switched off in the campaign: for a character made with it (services/api.ts 'numbers'). */
+  unlisted?: boolean;
+  /** The version an administrator shows for this name. */
+  pinned?: boolean;
+  /** The administrator leaves the book of this name to the players. */
+  playersChoose?: boolean;
 }
 
-export type SpeciesRow = CharacterOptionRow<SpeciesData>;
-export type BackgroundRow = CharacterOptionRow<BackgroundData>;
-export type FeatRow = CharacterOptionRow<FeatData>;
+export type SpeciesRow = OnePerName<CharacterOptionRow<SpeciesData>>;
+export type BackgroundRow = OnePerName<CharacterOptionRow<BackgroundData>>;
+export type FeatRow = OnePerName<CharacterOptionRow<FeatData>>;
 
 export interface CharacterOptions {
   species: SpeciesRow[];

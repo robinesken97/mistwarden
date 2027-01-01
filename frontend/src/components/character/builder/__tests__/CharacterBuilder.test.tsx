@@ -13,12 +13,14 @@ import { chooseOption, optionLabels } from '@/test/select';
 import { emptyBuilderState } from '@/utils/characterBuilder';
 import { dropDraft, keepDraft, readDraft, type BuilderDraft } from '@/utils/builderDraft';
 import NewCharacterChooser from '../NewCharacterChooser';
+import { onePerName } from '@/utils/onePerName';
 import CharacterBuilder from '../CharacterBuilder';
 
 const api = vi.hoisted(() => ({
   listCampaignCharacterOptions: vi.fn(),
   listCampaignClasses: vi.fn(),
   getCampaignClass: vi.fn(),
+  getCampaignSources: vi.fn(async (): Promise<unknown> => ({ sources: [] })),
   getStarterSheet: vi.fn(),
   createCharacter: vi.fn(),
   listFeatureMappings: vi.fn().mockResolvedValue([]),
@@ -96,8 +98,9 @@ describe('New character', () => {
     expect(source).toHaveValue('');
     expect(optionLabels(source)).toEqual(['Server library (no campaign)']);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
-    expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null);
-    expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null);
+    // Every row, so that a book whose rows are merged away is still named.
+    expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null, true);
+    expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null, true);
     expect(screen.queryByRole('switch', { name: 'Add to this campaign' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenCalledWith('guided', null, true);
@@ -183,6 +186,33 @@ describe('New character', () => {
     expect(body.data.skills.perception.proficient).toBe(true);
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }));
   });
+  it('shows a species of several books once, from the fullest book, and the version only where players choose it', async () => {
+    const book = { ...ELF, id: 'elf-book', source: 'custom:abc', data: { ...ELF.data, traits: ['Darkvision', 'Keen Senses'] } };
+    const other = { ...ELF, id: 'elf-other', source: 'custom:def', data: { ...ELF.data, speed: 35 } };
+    const adds = { ...ELF, id: 'elf-adds', source: 'custom:ghi', data: { ...ELF.data, size: undefined, speed: undefined, abilityBonuses: [], traits: [], subspecies: [{ name: 'Marsh Elf', abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [] }] } };
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: onePerName([ELF, book, other, adds]), backgrounds: [], feats: [] });
+    api.getCampaignSources.mockResolvedValue({ sources: [{ tag: 'custom:ghi', name: 'Guide of Hidden Isles', edition: '2014' }] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    const { unmount } = wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.click(await screen.findByText('Elf'));
+    expect(screen.queryByLabelText('Version')).toBeNull();
+    expect(optionLabels(screen.getByLabelText('Subrace'))).toEqual(['Base', 'Marsh Elf (Guide of Hidden Isles)']);
+    expect(screen.getByText('Subraces from all books are listed.')).toBeInTheDocument();
+    // The entry ends with its book, and the one the chosen subspecies is from.
+    expect(screen.getByText('Source:').parentElement).toHaveTextContent('Source: ABC, Guide of Hidden Isles');
+    unmount();
+
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: onePerName([ELF, book, other, adds].map((s) => ({ ...s, playersChoose: true }))), backgrounds: [], feats: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    expect(optionLabels(within(dialog).getByLabelText('Version'))).toEqual(['ABC', 'DEF', 'SRD 5.1']);
+    chooseOption(within(dialog).getByLabelText('Version'), 'elf-other');
+    expect(within(dialog).getByText('35 ft')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Version')).toHaveValue('elf-other');
+  });
+
   it("picks a background's skills in selects, each offered once", async () => {
     const lamplighter = {
       id: 'lamp', name: 'Lamplighter', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: 'c1', description: '', featureTexts: {},
@@ -575,7 +605,7 @@ describe('scores from paper', () => {
     await userEvent.click(await screen.findByText('Elf'));
     await userEvent.click(screen.getByRole('button', { name: 'Abilities' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
-    expect(screen.getByText('Enter each score without its species bonus (Elf) and level improvements. Both are added on top.')).toBeInTheDocument();
+    expect(screen.getByText('Enter each score without its race bonus (Elf) and level improvements. Both are added on top.')).toBeInTheDocument();
     const box = screen.getByRole('spinbutton', { name: 'Dexterity score' });
     await userEvent.clear(box);
     await userEvent.type(box, '17');
@@ -583,7 +613,7 @@ describe('scores from paper', () => {
     expect(box).toHaveValue(17);
     // The elf's 2 on top, named.
     expect(screen.getByText('19')).toBeInTheDocument();
-    expect(screen.getByText('+ 2 species')).toBeInTheDocument();
+    expect(screen.getByText('+ 2 race')).toBeInTheDocument();
 
     // Emptied digit by digit and left: what stood there, not the 1 on the way.
     await userEvent.click(box);

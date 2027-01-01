@@ -45,6 +45,7 @@ import RaiseTiles from '@/components/character/RaiseTiles';
 import ScoreParts, { partsSum, type ScorePart } from '@/components/character/ScoreParts';
 import { Select } from '@/components/ui/Input';
 import api from '@/services/api';
+import { BooksOf } from '@/hooks/useBookTitle';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
@@ -83,6 +84,7 @@ import {
   fromLesson,
   outsideSchools,
   schoolRefusal,
+  heldSubclassRow,
   levelPreview, subclassFeaturesGained, type HpPart,
   pickedLesson,
   mayTakeClass,
@@ -104,6 +106,8 @@ import { pickerSubtitle, SpellPicker } from '../components/LibraryPicker';
 import ListChoice from '../components/ListChoice';
 import { FeatDetails, FeatSelect, type FeatFacts } from '@/components/character/builder/improvements';
 import { feat as featEntry, featBonus, type BuilderFeat } from '@/utils/characterBuilder';
+import VersionSelect from '@/components/character/builder/VersionSelect';
+import { pickedRow, rowVersions, sameName, type OnePerName } from '@/utils/onePerName';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
 import type { FeatRow } from '@/types/characterOptions';
 import Markdown from '@/components/common/Markdown';
@@ -124,7 +128,6 @@ export const ABILITY_ICONS: Record<Ability, LabelIcon> = {
   intelligence: abilityIcon('intelligence'), wisdom: abilityIcon('wisdom'), charisma: abilityIcon('charisma'),
 };
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${-n}`);
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** SRD 5.1 "Multiclassing", Prerequisites (utils/rules/tableRules.ts): every ability listed, 13 or higher; Fighter either. The campaign's table rule decides whether they bind. */
 export const PREREQUISITES: Readonly<Record<string, { all?: readonly Ability[]; any?: readonly Ability[] }>> = MULTICLASS_PREREQUISITES;
@@ -264,6 +267,7 @@ function Wizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUp
 
   const [classId, setClassId] = useState<string | null>(null);
   const [subclassName, setSubclassName] = useState('');
+  const [subclassSource, setSubclassSource] = useState<string>();
   const [pickedHpMode, setHpMode] = useState<'average' | 'roll'>('average');
   // A rule that allows one way only sets it, whatever was picked.
   const hpMode: 'average' | 'roll' = !hpWays.average ? 'roll' : !hpWays.roll ? 'average' : pickedHpMode;
@@ -304,10 +308,18 @@ function Wizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUp
   const cls: LibraryClass | undefined = detailQuery.data ?? classRow;
   const current = classRow ? classes.find((c) => sameName(c.name, classRow.name)) : undefined;
   const subclassOptions = classRow ? subclassRows.filter((s) => sameName(s.className, classRow.name)) : [];
-  const subclass = detailQuery.data?.subclasses.find((s) => s.name === subclassName);
-  const heldSubclass = detailQuery.data?.subclasses.find((s) => !!current?.subclass && sameName(s.name, current.subclass));
+  // Of a subclass several books tell differently, the one the character was built with (never silently another), or the one chosen now.
+  const ofSheet = <T extends SubclassListRow>(list: ReadonlyArray<OnePerName<T>> | undefined, sameNamed: readonly T[] = []): T[] => (list ?? []).map((s) => {
+    const held = classes.find((c) => sameName(c.name, s.className) && !!c.subclass && sameName(c.subclass, s.name));
+    return held
+      ? heldSubclassRow([...rowVersions<T>(s), ...sameNamed.filter((r) => sameName(r.name, s.name))], sheet, s.name, held.level)!
+      : pickedRow<T>([s], { name: s.name, source: sameName(s.name, subclassName) ? subclassSource : undefined })!;
+  });
+  const detailSubclasses = ofSheet(detailQuery.data?.subclasses, detailQuery.data?.sameNamed);
+  const subclass = detailSubclasses.find((s) => sameName(s.name, subclassName));
+  const heldSubclass = detailSubclasses.find((s) => !!current?.subclass && sameName(s.name, current.subclass));
   // A subclass that casts where its class does not (a third caster): the one the sheet has, else the one chosen now.
-  const castingSubclass = subclassOptions.find((s) => current?.subclass && sameName(s.name, current.subclass)) ?? (!current?.subclass ? subclass : undefined);
+  const castingSubclass = heldSubclass ?? ofSheet(subclassOptions).find((s) => current?.subclass && sameName(s.name, current.subclass)) ?? (!current?.subclass ? subclass : undefined);
   const castCls = cls && withSubclassCasting(cls, castingSubclass);
   const preview = useMemo(() => {
     if (!castCls) return null;
@@ -323,7 +335,7 @@ function Wizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUp
   const options = useQuery({ queryKey: ['character-options', campaignId ?? 'instance'], queryFn: () => api.listCampaignCharacterOptions(campaignId ?? null), enabled: !!preview?.asi && optional.feats }).data;
   const feats = options?.feats ?? [];
   // A library feat that raises one of several abilities is not chosen until the ability is.
-  const abilityOpen = !!feat && (feats.find((f) => f.id === feat.id)?.data.abilityBonus?.from.length ?? 0) > 1 && !featBonus(feat, feats);
+  const abilityOpen = !!feat && (pickedRow(feats, feat.id ? feat : null)?.data.abilityBonus?.from.length ?? 0) > 1 && !featBonus(feat, feats);
   // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
   const mappings = useFeatureMappingsQuery().data;
   const rows = mappings ?? [];
@@ -339,7 +351,7 @@ function Wizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUp
     ...(needsSplit ? { classes } : {}),
     library,
     // The class's subclasses read whole stand first: the list's rows have no texts, and a later level writes the features' texts from these.
-    subclasses: [...(detailQuery.data?.subclasses ?? []), ...subclassRows],
+    subclasses: [...detailSubclasses, ...ofSheet(subclassRows)],
     ...(edition ? { edition } : {}),
     ...(mappings ? { mappings } : {}),
     ...(spellLibrary?.length ? { spellLibrary } : {}),
@@ -492,7 +504,7 @@ function Wizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUp
 
   const current1 = Math.min(stepIndex, steps.length - 1);
   return (
-    <>
+    <BooksOf.Provider value={campaignId ?? null}>
       <StepFrame
         title="Level up"
         icon={LevelIcon}
@@ -539,7 +551,8 @@ function Wizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUp
             preview={preview}
             subclassOptions={subclassOptions}
             subclassName={subclassName}
-            onSubclass={(n) => { setSubclassName(n); setReplaced(undefined); setFeaturePicks((p) => withoutPicksOf(p, 'subclass')); }}
+            subclassId={subclass?.id}
+            onSubclass={(n, source) => { setSubclassName(n); setSubclassSource(source); setReplaced(undefined); setFeaturePicks((p) => withoutPicksOf(p, 'subclass')); }}
             // An exchange or a pick made for the class before is none of the new one's.
             onSelect={(id) => { setClassId(id); setDeclined([]); setSubclassName(''); setRoll(1); setRolled(false); setFeaturePicks({}); }}
           />
@@ -648,7 +661,7 @@ function Wizard({ character, onClose, onApplied, edition, parts, Ring }: LevelUp
           }}
         />
       )}
-    </>
+    </BooksOf.Provider>
   );
 }
 
@@ -720,10 +733,10 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
                 </div>
                 <Stepper label="Level" value={c.level} min={0} max={MAX_LEVEL} onChange={(level) => set(i, { level })} />
                 <label className="flex flex-col gap-3 text-sm font-semibold text-ink"><span className={TRIM}>Subclass</span>
-                  <Select value={c.subclass ?? ''} onChange={(e) => set(i, { subclass: e.target.value || undefined })} className={SELECT_BOX}>
+                  <Select value={own.find((s) => sameName(s.name, c.subclass))?.name ?? c.subclass ?? ''} onChange={(e) => set(i, { subclass: e.target.value || undefined })} className={SELECT_BOX}>
                     <option value="">None yet</option>
                     {own.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-                    {c.subclass && !own.some((s) => s.name === c.subclass) && <option value={c.subclass}>{c.subclass} (own entry)</option>}
+                    {c.subclass && !own.some((s) => sameName(s.name, c.subclass)) && <option value={c.subclass}>{c.subclass} (own entry)</option>}
                   </Select>
                 </label>
               </div>
@@ -739,7 +752,7 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
   );
 }
 
-function ClassStep({ sheet, library, classes, selected, detail, preview, subclassOptions, subclassName, onSubclass, onSelect, enforced, own, bound, mappings, Ring = ClassRing }: {
+function ClassStep({ sheet, library, classes, selected, detail, preview, subclassOptions, subclassName, subclassId, onSubclass, onSelect, enforced, own, bound, mappings, Ring = ClassRing }: {
   Ring?: typeof ClassRing;
   /** The campaign asks for the ability minimums of a new class. */
   enforced: boolean;
@@ -756,7 +769,9 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   preview: ReturnType<typeof levelPreview> | null;
   subclassOptions: SubclassListRow[];
   subclassName: string;
-  onSubclass: (name: string) => void;
+  /** The row of it whose version counts. */
+  subclassId?: string;
+  onSubclass: (name: string, source?: string) => void;
   onSelect: (id: string) => void;
 }) {
   const score = (a: Ability) => sheet.stats?.[a]?.score ?? 10;
@@ -789,12 +804,15 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const loading = !detail && <p className={PROSE}>Loading the class.</p>;
   const subclassPick = selected && preview?.subclassDue && (
     subclassOptions.length > 0 ? (
-      <EditorField label={selected.progression.subclassTitle ?? 'Subclass'} htmlFor="level-up-subclass">
-        <Select id="level-up-subclass" value={subclassName} onChange={(e) => onSubclass(e.target.value)} className={SELECT_BOX}>
-          <option value="">Choose</option>
-          {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-        </Select>
-      </EditorField>
+      <>
+        <EditorField label={selected.progression.subclassTitle ?? 'Subclass'} htmlFor="level-up-subclass">
+          <Select id="level-up-subclass" value={subclassName} onChange={(e) => onSubclass(e.target.value)} className={SELECT_BOX}>
+            <option value="">Choose</option>
+            {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+          </Select>
+        </EditorField>
+        <VersionSelect id="level-up-subclass-version" entry={subclassOptions.find((s) => sameName(s.name, subclassName))} value={subclassId} onChange={(v) => onSubclass(subclassName, v.source)} />
+      </>
     ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
   );
   const facts = selected && (

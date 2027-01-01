@@ -48,6 +48,19 @@ export interface LibraryDuplicate {
   className?: string;
   sources: string[];
   shown: string[];
+  /** The sources whose row of the name is DM only: `shown` and `versions` leave them out. */
+  dmOnly?: string[];
+  /** Per edition, where the books differ: those with a version of their own, the fullest of them, and the book picked for every list (null: the fullest, "players": the players choose). */
+  versions?: { edition: LibraryEdition; fullest: string; sources: string[]; shown: string | null }[];
+}
+
+/** PUT /api/admin/library/versions: the book shown for a name, "players" for the players' choice, null for the fullest again. */
+export interface ShownVersionBody {
+  kind: LibraryDuplicate['kind'];
+  name: string;
+  className?: string;
+  edition: LibraryEdition;
+  source: string | null;
 }
 
 /** What every Markdown import of a book sends: the file, the tag without "custom:", the edition, optionally the title. */

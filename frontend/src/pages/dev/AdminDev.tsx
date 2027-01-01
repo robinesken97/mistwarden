@@ -9,6 +9,7 @@
 //   ?state=degraded  the server's live connections are down, the disk is nearly full
 //   ?tables=none     Library: no encounter budget and no feature rules stored
 //   ?imports=refuse  Library: the server refuses every file of Tables and rules
+//   ?names=60        Library: so many more names in several books, every second with a choice, one with a book of a very long title
 // Library, Tables and rules: any .json file is taken. Roll tables answer a check with counts, a missing table and a warning;
 // feature rules ({"mappings": [{"name": "a"}, {"name": "b"}, {"name": "c"}]}) store the first, refuse the second, warn of the third.
 // ============================================
@@ -22,6 +23,7 @@ import api from '@/services/api';
 const STATE = new URLSearchParams(window.location.search).get('state') ?? 'default';
 const EMPTY = STATE === 'empty';
 const NO_TABLES = EMPTY || new URLSearchParams(window.location.search).get('tables') === 'none';
+const NAMES = Number(new URLSearchParams(window.location.search).get('names')) || 0;
 const REFUSE = new URLSearchParams(window.location.search).get('imports') === 'refuse';
 
 const CONTEXT = {
@@ -77,22 +79,34 @@ const CONFIG = {
 
 const counts = (creatures: number, spells: number, items: number, classes: number, subclasses: number, species: number, backgrounds: number, feats: number) =>
   ({ creatures, spells, items, classes, subclasses, species, backgrounds, feats, tables: creatures === 14 ? 19 : 0 });
+const LONG_BOOK = 'custom:quill';
 const LIBRARY = {
   sources: EMPTY ? [] : [
-    { tag: 'srd', name: 'SRD', edition: '2014', builtIn: true, importedAt: ago(200 * DAY), counts: counts(320, 319, 362, 12, 12, 9, 1, 1) },
-    { tag: 'custom:hog', name: 'Harbour of Glass', edition: '2014', builtIn: false, importedAt: ago(19 * DAY), dmOnly: true, counts: counts(14, 6, 11, 1, 2, 0, 1, 0) },
+    { tag: 'srd', name: 'SRD 5.1', edition: '2014', builtIn: true, importedAt: ago(200 * DAY), counts: counts(320, 319, 362, 12, 12, 9, 1, 1) },
+    { tag: 'custom:hog', name: 'Harbour of Glass', edition: '2014', builtIn: false, importedAt: ago(19 * DAY), counts: counts(14, 6, 11, 1, 2, 0, 1, 0) },
+    { tag: 'custom:vow', name: 'Vault of Winter', edition: '2014', builtIn: false, importedAt: ago(5 * DAY), dmOnly: true, counts: counts(3, 2, 5, 0, 0, 1, 0, 1) },
     { tag: 'custom:ash', name: 'Ashes of the Old Road, the long second printing', edition: '2024', builtIn: false, importedAt: ago(3 * DAY), counts: counts(2, 0, 4, 0, 0, 1, 0, 2) },
+    ...(NAMES ? [{ tag: LONG_BOOK, name: 'The Long Quill Almanac of Tides, Lanterns, Marshes and Everything the Harbour Forgot', edition: '2014', builtIn: false, importedAt: ago(2 * DAY), counts: counts(0, 0, 0, 0, 0, 30, 0, 30) }] : []),
   ],
   duplicates: EMPTY ? [] : [
-    { kind: 'spells', name: 'Fire Bolt', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
-    { kind: 'creatures', name: 'Bandit', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
+    { kind: 'spells', name: 'Fire Bolt', sources: ['srd', 'custom:hog'], shown: ['srd', 'custom:hog'] },
+    { kind: 'creatures', name: 'Bandit', sources: ['srd', 'custom:hog'], shown: ['srd', 'custom:hog'] },
+    { kind: 'classes', name: 'Warden', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
+    { kind: 'feats', name: 'Tide Reader', sources: ['custom:hog', 'custom:vow'], shown: ['custom:hog'], dmOnly: ['custom:vow'] },
+    { kind: 'species', name: 'Moss Folk', sources: ['custom:ash', 'custom:hog', 'custom:vow', 'srd'], dmOnly: ['custom:vow'], shown: ['custom:hog'], versions: [{ edition: '2014', fullest: 'custom:hog', sources: ['custom:ash', 'custom:hog', 'srd'], shown: null as string | null }] },
+    { kind: 'subclasses', name: 'Order of the Tide', className: 'Warden', sources: ['custom:ash', 'custom:hog'], shown: ['custom:hog'], versions: [{ edition: '2014', fullest: 'custom:hog', sources: ['custom:ash', 'custom:hog'], shown: 'custom:ash' as string | null }] },
+    ...Array.from({ length: NAMES }, (_, i) => {
+      const sources = i % 3 === 0 ? [LONG_BOOK, 'custom:hog', 'srd'] : ['custom:ash', 'custom:hog'];
+      const shown = { kind: ['species', 'feats', 'backgrounds'][i % 3], name: `Sample Name ${i + 1}`, sources, shown: [sources[0]] };
+      return i % 2 ? { ...shown, versions: undefined } : { ...shown, versions: [{ edition: '2014', fullest: sources[0], sources, shown: null as string | null }] };
+    }),
   ],
 };
 /** DM only: what differs from its book, and what a search finds. */
 let entries = EMPTY ? [] : [
   { kind: 'items', id: 'e1', name: 'Bell of the Deep', source: 'custom:ash', dmOnly: true, ownMark: true },
-  { kind: 'spells', id: 'e2', name: 'Harbour Light', source: 'custom:hog', dmOnly: false, ownMark: true },
-  { kind: 'creatures', id: 'e3', name: 'The Drowned Harbour Master', source: 'custom:hog', dmOnly: true, ownMark: false },
+  { kind: 'spells', id: 'e2', name: 'Winter Light', source: 'custom:vow', dmOnly: false, ownMark: true },
+  { kind: 'creatures', id: 'e3', name: 'The Frozen Steward', source: 'custom:vow', dmOnly: true, ownMark: false },
 ];
 const CLASSES = EMPTY ? [] : ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard']
   .map((name, i) => ({ id: `c${i}`, name, index: name.toLowerCase(), source: 'srd', icon: null, hitDie: 8 }));
@@ -154,7 +168,10 @@ Object.assign(api as unknown as Record<string, unknown>, {
   getAdminLibrary: async () => answer({ ...LIBRARY })(),
   updateAdminLibrarySource: async (tag: string, data: object) => { LIBRARY.sources = LIBRARY.sources.map((s) => (s.tag === tag ? { ...s, ...data } : s)); return {}; },
   listAdminLibraryEntries: async (search: string) => ({ entries: entries.filter((e) => (search ? e.name.toLowerCase().includes(search.toLowerCase()) : e.ownMark)), more: false }),
-  setLibraryEntryDmOnly: async (_kind: string, id: string, dmOnly: boolean) => { entries = entries.map((e) => (e.id === id ? { ...e, dmOnly, ownMark: dmOnly !== (e.source === 'custom:hog') } : e)); return {}; },
+  setLibraryEntryDmOnly: async (_kind: string, id: string, dmOnly: boolean) => { entries = entries.map((e) => (e.id === id ? { ...e, dmOnly, ownMark: dmOnly !== (e.source === 'custom:vow') } : e)); return {}; },
+  setAdminShownVersion: async ({ name, source }: { name: string; source: string | null }) => {
+    for (const d of LIBRARY.duplicates) if (d.name === name && d.versions) d.versions = d.versions.map((v) => ({ ...v, shown: source }));
+  },
   getEncounterTable: () => answer(encounter)(),
   putEncounterTable: async () => (REFUSE ? refused('thresholds: Too small: expected array to have >=20 items; counts.2.to: The last range is open (null)') : (encounter = { table: {}, updatedAt: ago(0) })),
   deleteEncounterTable: async () => { encounter = { table: null, updatedAt: null }; },

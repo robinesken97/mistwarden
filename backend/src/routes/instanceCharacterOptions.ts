@@ -17,7 +17,7 @@ import { libraryReader, readsInstanceText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { prisma } from '../config/database';
 import { SpeciesIconSchema, FeatIconSchema } from '../validators/characterOptions';
-import { characterOptions } from './campaignCharacterOptions';
+import { characterOptions, optionNumbers } from './campaignCharacterOptions';
 import { importOptionMarkdown, deleteImportedOptions } from '../services/optionImport';
 import { sendSpellOutcome as sendOutcome } from './spells';
 
@@ -45,6 +45,7 @@ router.patch('/feats/:id/icon', adminOnly, setIcon('feat', FeatIconSchema));
 
 router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
+    if (req.query.numbers === '1') return res.json(await optionNumbers(null, libraryReader(req)));
     return res.json(await characterOptions(null, libraryReader(req), await readsInstanceText(req), req.query.all === '1'));
   } catch (error) {
     logger.error('Error listing the instance character options:', error);

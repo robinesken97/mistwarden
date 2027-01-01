@@ -28,6 +28,7 @@ import { GripVertical, Pin, X } from 'lucide-react';
 import type { GameSystem, Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import { useGameStore } from '@/stores/gameStore';
+import { tokenKind, tokenRing } from '@/utils/tokenColours';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { CARD_COLUMN, PHONE_SHEET_EDGES, SIDEWAYS_QUERY, SIDEWAYS_SHEET_EDGES, TABLE_CARD, UNDER_TOP_CARDS } from '@/constants/layout';
@@ -151,6 +152,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll, onOpe
           title={tokenDisplayName(first.token)}
           subtitle={fifth ? undefined : squareOf(first.token)}
           ownHead={fifth}
+          edge={tokenRing(tokenKind(first.token.type, first.token.disposition))}
           height={height}
           onHeightChange={setHeight}
           onClose={() => { if (waiting) fold(); else close(first.token.id); setHeight('half'); }}

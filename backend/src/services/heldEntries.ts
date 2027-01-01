@@ -17,6 +17,7 @@ import { mappingsOnSheet } from '../utils/rules/effects/mappingsOnSheet';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { playedBy, playsSheet } from '../utils/standIns';
 import { sheetOriginNames } from './featureMappings';
+import { nameKey } from '../utils/onePerName';
 import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import { sheetItemLinks, sheetSpellLinks } from './itemLinks';
 import { dmOnlyRule, type DmOnlyRule, type LibraryReader } from './librarySources';
@@ -24,7 +25,8 @@ import { sheetReadRule } from './sheetHp';
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-const text = (v: unknown): string => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+/** A name as names are compared (utils/onePerName.ts): case and punctuation aside. */
+const text = (v: unknown): string => (typeof v === 'string' ? nameKey({ name: v }).trim() : '');
 
 /** The sheets of the reader's own characters in the campaign, or with null of those in none. */
 export async function ownSheets(campaignId: string | null, userId: string): Promise<unknown[]> {
@@ -108,7 +110,7 @@ export async function heldRule(campaignId: string | null, rule: DmOnlyRule): Pro
 
 /** `rows` with what the sheet has of DM only ones first, each in place of the rows of its name: the sheet means that one. */
 export function heldFirst<T extends { id: string; name: string; className?: string }>(rows: T[], held: T[]): T[] {
-  const key = (r: T) => `${text(r.className)}\n${text(r.name)}`;
+  const key = (r: T) => nameKey(r);
   const taken = new Set(held.map(key));
   return held.length ? [...held, ...rows.filter((r) => !taken.has(key(r)))] : rows;
 }

@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 /**
  * The library rows a sheet's defaults are worked out from (utils/sheetDefaults.ts): the campaign's, or the instance's
- * without one. The reads are the builder's and the level-up's own, so what one of them read is reused; without a provider
+ * without one. The classes are the builder's and the level-up's own read, so what one of them read is reused; without a provider
  * above (a sheet drawn on its own) nothing is read and the sheet alone decides.
  */
 
@@ -20,7 +20,7 @@ export function useSheetLibrary(campaignId: string | null): SheetLibrary {
   const from = client ?? NO_CLIENT;
   const key = campaignId ?? 'instance';
   const classes = useQuery({ queryKey: ['campaign-classes', key], queryFn: () => api.listCampaignClasses(campaignId), ...KEPT, enabled: !!client }, from).data;
-  const options = useQuery({ queryKey: ['character-options', key], queryFn: () => api.listCampaignCharacterOptions(campaignId), ...KEPT, enabled: !!client }, from).data;
+  const options = useQuery({ queryKey: ['character-options', key, 'numbers'], queryFn: () => api.listCampaignCharacterOptions(campaignId, 'numbers'), ...KEPT, enabled: !!client }, from).data;
   const mappings = useFeatureMappingsQuery().data;
   // What the sheet has of DM only entries, which the lists leave out for a player.
   const held = useHeldEntries();

@@ -15,9 +15,11 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import api from '@/services/api';
 import { featureText, parseFeaturePointer } from '@/utils/levelUp';
+import { pickedRow, rowVersions, sameName } from '@/utils/onePerName';
 import { shortOf } from '@/utils/featureLines';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { cn } from '@/utils/cn';
+import { baseFeatureName } from '@/utils/rules/effects';
 import { CAP, HEAD_GHOST } from '../sheetStyle';
 import { SheetCharacterContext, useHeldEntries, withHeld, withHeldOptions } from '@/hooks/useHeldEntries';
 import type { HeldEntries } from '@/types/dmOnly';
@@ -32,34 +34,40 @@ export type Found = { text: string | null; withheld: boolean; /** The row's own 
 const bookFirst = <T extends { source: string }>(rows: T[]): T[] => [...rows].sort((a, b) => Number(b.source.startsWith(IMPORTED_SPELL_PREFIX)) - Number(a.source.startsWith(IMPORTED_SPELL_PREFIX)));
 
 /** The feature's text in the library row named `owner`: a class or subclass, or a species, background or feat. A sheet in no campaign reads the instance's library (null). */
-async function readText(campaignId: string | null, held: HeldEntries | undefined, library: 'class library' | 'character options', owner: string, feature: string | undefined): Promise<Found | null> {
-  const same = (a: string) => a.trim().toLowerCase() === owner.trim().toLowerCase();
+async function readText(campaignId: string | null, held: HeldEntries | undefined, library: 'class library' | 'character options', owner: string, feature: string | undefined, source: string | undefined): Promise<Found | null> {
+  // The book the feature came from before any other of the name.
+  const first = <T extends { source: string }>(rows: T[]): T[] => bookFirst(rows).sort((a, b) => Number(b.source === source) - Number(a.source === source));
+  const same = (a: string) => sameName(a, owner);
   if (library === 'class library') {
     const listed = await api.listCampaignClasses(campaignId, true);
     const list = { classes: withHeld(listed.classes, held?.classes), subclasses: withHeld(listed.subclasses, held?.subclasses) };
     const cls = bookFirst(list.classes.filter((c) => same(c.name)))[0];
-    const sub = bookFirst(list.subclasses.filter((s) => same(s.name)))[0];
+    // Without a book named, one that has the feature comes before one that does not.
+    const has = (s: (typeof list.subclasses)[number]) => s.progression.features.some((f) => baseFeatureName(f.name) === baseFeatureName(feature ?? ''));
+    const sub = first(list.subclasses.filter((s) => same(s.name)).sort((a, b) => Number(has(b)) - Number(has(a))))[0];
     // A subclass of the name wins over the class of it only where there is no class of that name.
-    const classId = cls?.id ?? list.classes.find((c) => sub && c.name === sub.className && c.source === sub.source)?.id ?? list.classes.find((c) => sub && c.name === sub.className)?.id;
+    const classId = cls?.id ?? list.classes.find((c) => sub && sameName(c.name, sub.className) && c.source === sub.source)?.id ?? list.classes.find((c) => sub && sameName(c.name, sub.className))?.id;
     if (!classId) return null;
     const detail = await api.getCampaignClass(campaignId, classId);
-    const row = cls ? detail : detail.subclasses.find((s) => same(s.name) && (!sub || s.source === sub.source));
+    // Its own book's row, merged into another's or switched off in the campaign as it may be.
+    const own = (book: string | undefined) => [...(detail.sameNamed ?? []), ...detail.subclasses.flatMap((r) => rowVersions(r))].find((r) => same(r.name) && r.source === book);
+    const row = cls ? detail : own(source) ?? own(sub?.source) ?? pickedRow(detail.subclasses, { name: owner, source: source ?? sub?.source });
     if (feature === undefined) return { text: row?.description ?? null, withheld: row?.description === null };
     const texts = row?.featureTexts;
     return { text: featureText(texts, feature) ?? null, withheld: !texts, short: shortOf(row?.shorts, feature) };
   }
   const options = withHeldOptions(await api.listCampaignCharacterOptions(campaignId, true), held)!;
-  const feat = bookFirst(options.feats.filter((f) => same(f.name)))[0];
+  const feat = first(options.feats.filter((f) => same(f.name)))[0];
   if (feat) return { text: feat.description, withheld: feat.description === null, short: feature === undefined ? null : shortOf(feat.shorts, feature) };
   // Several books add subspecies to one species, a row each: the one that holds the feature answers.
-  const rows = bookFirst([...options.species, ...options.backgrounds].filter((r) => same(r.name)));
+  const rows = first([...options.species, ...options.backgrounds].filter((r) => same(r.name)));
   // A book's text held back from this reader stays held back, also where the SRD row of the name has one.
   const row = rows[0]?.description === null ? rows[0] : (feature === undefined ? rows.find((r) => r.description) : rows.find((r) => featureText(r.featureTexts, feature))) ?? rows[0];
   if (feature === undefined) return row ? { text: row.description, withheld: row.description === null } : null;
   return row ? { text: featureText(row.featureTexts, feature) ?? null, withheld: !row.featureTexts, short: shortOf(row.shorts, feature) } : null;
 }
 
-type Pointer = { campaignId: string | null; library: 'class library' | 'character options'; owner: string; /** Undefined for the origin's own description. */ feature?: string };
+type Pointer = { campaignId: string | null; library: 'class library' | 'character options'; owner: string; /** Undefined for the origin's own description. */ feature?: string; /** The book the feature's origin names. */ source?: string };
 
 /** Reads a text for the sheet shown, with what it has of DM only entries beside the lists (hooks/useHeldEntries.ts); the key names the sheet only where it has such. */
 function useReadText(campaignId: string | null) {
@@ -68,14 +76,14 @@ function useReadText(campaignId: string | null) {
   const has = !!held && held.classes.length + held.subclasses.length + held.species.length + held.backgrounds.length + held.feats.length > 0;
   return {
     key: ['feature-pointer', campaignId, ...(has ? [characterId] : [])] as const,
-    text: (library: 'class library' | 'character options', owner: string, feature: string | undefined) => readText(campaignId, has ? held : undefined, library, owner, feature),
+    text: (library: 'class library' | 'character options', owner: string, feature: string | undefined, source: string | undefined) => readText(campaignId, has ? held : undefined, library, owner, feature, source),
   };
 }
 
-function usePointerText({ campaignId, library, owner, feature }: Pointer, enabled: boolean) {
+function usePointerText({ campaignId, library, owner, feature, source }: Pointer, enabled: boolean) {
   const readable = useLibraryReadable(campaignId);
   const read = useReadText(campaignId);
-  const found = useQuery({ queryKey: [...read.key, library, owner, feature ?? null], queryFn: () => read.text(library, owner, feature), enabled: enabled && readable, staleTime: 5 * 60_000 });
+  const found = useQuery({ queryKey: [...read.key, library, owner, feature ?? null, source ?? null], queryFn: () => read.text(library, owner, feature, source), enabled: enabled && readable, staleTime: 5 * 60_000 });
   return { readable, found };
 }
 
@@ -88,15 +96,15 @@ export function paperText(found: Found | null | undefined, stored: string): stri
 }
 
 /** `usePointerText` for a whole sheet, as paper prints it: one answer per feature, undefined where it is no pointer or could not be read. */
-export function usePointerTexts(campaignId: string | null, features: ReadonlyArray<{ name: string; description?: string }>): { found: Array<Found | null | undefined>; loading: boolean } {
+export function usePointerTexts(campaignId: string | null, features: ReadonlyArray<{ name: string; description?: string; origin?: { source?: string } }>): { found: Array<Found | null | undefined>; loading: boolean } {
   const read = useReadText(campaignId);
   const readable = useLibraryReadable(campaignId);
   const pointers = features.flatMap((feature, at) => {
     const pointer = parseFeaturePointer(feature.description);
-    return pointer ? [{ ...pointer, feature: feature.name, at }] : [];
+    return pointer ? [{ ...pointer, feature: feature.name, source: feature.origin?.source, at }] : [];
   });
   const results = useQueries({
-    queries: pointers.map(({ library, owner, feature }) => ({ queryKey: [...read.key, library, owner, feature], queryFn: () => read.text(library, owner, feature), enabled: readable, staleTime: 5 * 60_000, retry: false })),
+    queries: pointers.map(({ library, owner, feature, source }) => ({ queryKey: [...read.key, library, owner, feature, source ?? null], queryFn: () => read.text(library, owner, feature, source), enabled: readable, staleTime: 5 * 60_000, retry: false })),
   });
   const found: Array<Found | null | undefined> = features.map(() => undefined);
   pointers.forEach(({ at }, i) => { found[at] = results[i]!.data; });
@@ -108,16 +116,16 @@ export function usePointerTexts(campaignId: string | null, features: ReadonlyArr
  * the text the level-up and the builder write onto the sheet. Undefined for every other, and where it cannot be read.
  */
 export function useOriginTexts(
-  campaignId: string | null, features: ReadonlyArray<{ name: string; origin?: { kind?: string; owner?: string } }>, wanted: (name: string) => boolean,
+  campaignId: string | null, features: ReadonlyArray<{ name: string; origin?: { kind?: string; owner?: string; source?: string } }>, wanted: (name: string) => boolean,
 ): { texts: Array<string | null | undefined>; loading: boolean } {
   const read = useReadText(campaignId);
   const readable = useLibraryReadable(campaignId);
   const asked = features.flatMap((feature, at) => {
-    const { kind, owner } = feature.origin ?? {};
-    return owner && (kind === 'class' || kind === 'subclass') && wanted(feature.name) ? [{ at, owner, feature: feature.name }] : [];
+    const { kind, owner, source } = feature.origin ?? {};
+    return owner && (kind === 'class' || kind === 'subclass') && wanted(feature.name) ? [{ at, owner, source, feature: feature.name }] : [];
   });
   const results = useQueries({
-    queries: asked.map(({ owner, feature }) => ({ queryKey: [...read.key, 'class library', owner, feature], queryFn: () => read.text('class library', owner, feature), enabled: readable, staleTime: 5 * 60_000, retry: false })),
+    queries: asked.map(({ owner, feature, source }) => ({ queryKey: [...read.key, 'class library', owner, feature, source ?? null], queryFn: () => read.text('class library', owner, feature, source), enabled: readable, staleTime: 5 * 60_000, retry: false })),
   });
   const texts: Array<string | null | undefined> = features.map(() => undefined);
   asked.forEach(({ at }, i) => { texts[at] = results[i]!.data?.text; });

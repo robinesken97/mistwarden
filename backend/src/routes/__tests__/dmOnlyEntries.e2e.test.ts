@@ -226,6 +226,110 @@ describe('the lists', () => {
   });
 });
 
+describe('a name several books tell (one row per name)', () => {
+  interface Row { id: string; name: string; source: string; dmOnly?: true; pinned?: true; versions?: Row[]; data?: { subspecies: Array<{ name: string; from?: { source: string; dmOnly?: true } }> } }
+  const shared = (list: Row[]) => list.filter((r) => r.name === SHARED);
+  const sources = (list: Row[]) => list.map((r) => r.source).sort();
+  const PLAIN = ['player', 'spectator', 'otherDm'] as const;
+  const key = { kind: 'species', name: SHARED, edition: '2014' } as const;
+  const show = (source: string | null) => agents.admin.put('/api/admin/library/versions').send({ ...key, source });
+  const listed = async (name = SHARED) => ((await agents.admin.get('/api/admin/library')).body.duplicates as Array<{ kind: string; name: string; sources: string[]; shown: string[]; dmOnly?: string[]; versions?: object[] }>).filter((d) => d.name === name);
+
+  it('gives a sheet\'s defaults the numbers of no DM only row, but to the DM of the campaign and an administrator', async () => {
+    const numbers = async (who: Who, base: string) => {
+      const res = await agents[who].get(`${base}/character-options`).query({ numbers: '1' });
+      expect(res.status).toBe(200);
+      return { species: sources(shared(res.body.species)), background: mine(res.body.backgrounds), text: JSON.stringify(res.body) };
+    };
+    const inTable = `/api/campaigns/${table}`;
+    for (const [who, base] of [...PLAIN.map((w) => [w, inTable] as const), ['practiceDm', `/api/campaigns/${practice}`], ...(['player', 'dm', 'otherDm', 'practiceDm', 'nobody'] as const).map((w) => [w, '/api'] as const)] as Array<[Who, string]>) {
+      const got = await numbers(who, base);
+      expect([who, base, got.species, got.background]).toEqual([who, base, [OPEN], [nameOf(OPEN, 'background')]]);
+      for (const tag of [SECRET, SEALED]) expect(got.text).not.toContain(tag);
+    }
+    for (const [who, base] of [['dm', inTable], ['admin', '/api']] as const) expect((await numbers(who, base)).species).toEqual([...TAGS].sort());
+  });
+
+  it('gives a class no DM only version of its subclass, merged or beside it', async () => {
+    const read = async (who: Who, base: string) => (await agents[who].get(`${base}/classes/${rows[OPEN].class}`).expect(200)).body as { subclasses: Row[]; sameNamed: Row[] };
+    for (const [who, base] of [...PLAIN.map((w) => [w, `/api/campaigns/${table}`] as const), ['nobody', '/api'], ['dm', '/api'], ['practiceDm', `/api/campaigns/${practice}`]] as Array<[Who, string]>) {
+      const body = await read(who, base);
+      expect([who, sources(shared(body.subclasses)), body.sameNamed]).toEqual([who, [OPEN], []]);
+      for (const tag of [SECRET, SEALED]) expect(JSON.stringify(body)).not.toContain(tag);
+    }
+    const [row, ...more] = shared((await read('dm', `/api/campaigns/${table}`)).subclasses);
+    expect([more, row.source, sources(row.versions ?? [])]).toEqual([[], OPEN, [SECRET, SEALED].sort()]);
+  });
+
+  it('gives a character that has the DM only version its row beside the merged ones, and only its readers', async () => {
+    const data = { ...wholeSheet, classes: [{ name: nameOf(OPEN, 'class'), level: 3, subclass: SHARED }], featuresAndTraits: [{ name: 'Path', description: '', origin: { kind: 'subclass', owner: SHARED, source: SECRET } }] };
+    const { id } = await prisma.character.create({ data: { userId: ids.player, campaignId: table, name: 'Edda', gameSystem: 'FIFTH_EDITION', data: data as never } });
+    try {
+      // The source stays on the sheet as it is saved.
+      expect((await agents.player.put(`/api/characters/${id}`).send({ data })).status).toBe(200);
+      const body = (await agents.player.get(`/api/campaigns/${table}/classes/${rows[OPEN].class}`)).body as { subclasses: Row[]; sameNamed: Row[] };
+      const [row, ...more] = shared(body.subclasses);
+      expect([more, row.source, row.versions]).toEqual([[], OPEN, undefined]);
+      expect(sources(body.sameNamed)).toContain(SECRET);
+      expect(JSON.stringify(body)).not.toContain(SEALED);
+      expect(JSON.stringify((await agents.player.get(`/api/classes/${rows[OPEN].class}`)).body)).not.toContain(SECRET);
+    } finally {
+      await prisma.character.delete({ where: { id } });
+    }
+  });
+
+  it('shows the DM what players get, with the DM only ones as its versions', async () => {
+    const [row, ...more] = shared((await agents.dm.get(`/api/campaigns/${table}/character-options`)).body.species);
+    expect([more, row.source, row.dmOnly, sources(row.versions ?? [])]).toEqual([[], OPEN, undefined, [SECRET, SEALED].sort()]);
+    expect(row.versions!.every((v) => v.dmOnly)).toBe(true);
+    // A subspecies that came from one of them says so.
+    expect(row.data!.subspecies.flatMap((s) => (s.from ? [[s.from.source, s.from.dmOnly]] : [])).sort()).toEqual([[SECRET, true], [SEALED, true]].sort());
+  });
+
+  it('names a DM only book in the administrator\'s list as such, never as the one shown or one to choose', async () => {
+    const found = await listed();
+    expect(found.map((d) => d.kind).sort()).toEqual(['feats', 'species', 'subclasses']);
+    for (const d of found) expect(d).toEqual(expect.objectContaining({ sources: [...TAGS].sort(), shown: [OPEN], dmOnly: [SECRET, SEALED].sort() }));
+    expect(found.every((d) => !d.versions)).toBe(true);
+    for (const source of [SECRET, SEALED, 'players']) expect([source, (await show(source)).status]).toEqual([source, 400]);
+    for (const who of ['dm', 'player'] as const) expect((await agents[who].put('/api/admin/library/versions').send({ ...key, source: OPEN })).status).toBe(403);
+  });
+
+  it('a book chosen before it was marked, or left to the players, does not come through', async () => {
+    const extra = `custom:e${run}`;
+    await prisma.librarySource.create({ data: { tag: extra, edition: '2014' } });
+    const { id } = await prisma.speciesTemplate.create({ data: { name: SHARED, source: extra, gameSystem: 'FIFTH_EDITION', data: { size: 'Small', speed: 25, traits: ['Another'], subspecies: [] } } });
+    const read = async (who: Who) => shared((await agents[who].get(`/api/campaigns/${table}/character-options`)).body.species)[0];
+    const mark = (dmOnly: boolean) => agents.admin.patch(`/api/admin/library/${encodeURIComponent(extra)}`).send({ dmOnly });
+    try {
+      expect((await show(extra)).status).toBe(200);
+      expect(await read('player')).toMatchObject({ source: extra, pinned: true });
+      await mark(true);
+      for (const who of ['player', 'dm'] as const) expect([who, (await read(who)).source]).toEqual([who, OPEN]);
+      expect(JSON.stringify(await read('player'))).not.toContain(extra);
+      expect((await listed()).find((d) => d.kind === 'species')).toMatchObject({ shown: [OPEN], dmOnly: [SECRET, SEALED, extra].sort() });
+      await mark(false);
+      expect((await show('players')).status).toBe(200);
+      const open = await read('player');
+      expect([open.source, ...sources(open.versions ?? [])].sort()).toEqual([OPEN, extra].sort());
+      expect((await listed()).find((d) => d.kind === 'species')!.versions).toEqual([expect.objectContaining({ sources: [OPEN, extra].sort(), shown: 'players' })]);
+      await mark(true);
+      expect((await read('player')).versions).toBeUndefined();
+    } finally {
+      await prisma.shownVersion.deleteMany({ where: { key: { contains: run } } });
+      await prisma.speciesTemplate.delete({ where: { id } });
+      await prisma.librarySource.delete({ where: { tag: extra } });
+    }
+  });
+
+  it('counts a source for a player by the rows they may see, though a name of it is merged', async () => {
+    const counts = async (who: Who) => Object.fromEntries(((await agents[who].get(`/api/campaigns/${table}/sources`)).body.sources as Array<{ tag: string; counts: { species: number } }>).filter((s) => TAGS.includes(s.tag)).map((s) => [s.tag, s.counts.species]));
+    // Of SECRET one spell is left to them, of SEALED nothing.
+    expect(await counts('player')).toEqual({ [SECRET]: 0, [OPEN]: 2 });
+    expect(await counts('dm')).toEqual({ [SECRET]: 2, [OPEN]: 2, [SEALED]: 2 });
+  });
+});
+
 describe('one entry by its id', () => {
   const byId = (base: string, tag: string): Array<[Kind, string]> => [
     ['spell', `${base}/spells/${rows[tag].spell}`], ['item', `${base}/items/${rows[tag].item}`], ['class', `${base}/classes/${rows[tag].class}`],

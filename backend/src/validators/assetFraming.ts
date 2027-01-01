@@ -18,5 +18,19 @@ export const AssetFramingSchema = z.object({
 
 export type AssetFraming = z.infer<typeof AssetFramingSchema>;
 
+/**
+ * How it is cut in the head of its card, a banner: at zoom 1 it is as tall as that, and it may be smaller. Null gives the cut back to
+ * the card. Sent as `{ card }` to the same route.
+ */
+export const CardFramingSchema = AssetFramingSchema.extend({
+  zoom: z.number({ error: `zoom must be a number from 0.5 to ${ASSET_LIMITS.maxFramingZoom}` })
+    .min(0.5, `zoom must be from 0.5 to ${ASSET_LIMITS.maxFramingZoom}`)
+    .max(ASSET_LIMITS.maxFramingZoom, `zoom must be from 0.5 to ${ASSET_LIMITS.maxFramingZoom}`),
+});
+export const CardFramingBodySchema = z.object({ card: CardFramingSchema.nullable() });
+
+/** The stored one, or null where there is none to read. */
+export const cardFramingOf = (stored: unknown): AssetFraming | null => CardFramingSchema.safeParse(stored).data ?? null;
+
 /** The framing every picture has until one is set: the whole picture. */
 export const DEFAULT_FRAMING: AssetFraming = { focusX: 0.5, focusY: 0.5, zoom: 1 };

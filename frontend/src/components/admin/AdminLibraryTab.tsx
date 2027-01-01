@@ -2,14 +2,14 @@
 // Modified for Mistwarden on 2026-12-25: on the shared rows.
 /**
  * Administration › Library: the server's books with their counts, who reads
- * the imported texts outside a campaign, what is DM only (DmOnlyGroup.tsx), the names two books share, the
- * classes' icons, and importing a book, tables and rules (LibraryData.tsx). From 1024 px the books are a grid
+ * the imported texts outside a campaign, what is DM only (DmOnlyGroup.tsx), the names several books share and the
+ * book each is shown from, the classes' icons, and importing a book, tables and rules (LibraryData.tsx). From 1024 px the books are a grid
  * of counts; below, a row per book with its counts under it.
  */
 
 import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Castle, Copy, Dices, Eye, GraduationCap, Pencil, Trash2, Upload, UserRound, type LucideIcon } from 'lucide-react';
+import { BookOpen, Castle, Copy, Dices, Eye, GraduationCap, Pencil, RotateCcw, Trash2, Upload, UserRound, type LucideIcon } from 'lucide-react';
 import api from '@/services/api';
 import { adminService } from '@/services/admin.service';
 import { useToast } from '@/contexts/ToastContext';
@@ -19,7 +19,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { classSymbol } from '@/utils/libraryRowContent';
 import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
 import Button from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { Input, Select } from '@/components/ui/Input';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -28,9 +28,10 @@ import { ListGroup, RingSymbol, Value } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import { RowMore, useRowMenu } from '@/components/campaign/panelList';
+import Tooltip from '@/components/ui/Tooltip';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import type { LibraryEdition, LibrarySource } from '@/types/librarySources';
+import type { LibraryEdition, LibrarySource, ShownVersionBody } from '@/types/librarySources';
 import type { ClassListRow } from '@/types/classes';
 import ImportBookDialog from './ImportBookDialog';
 import ClassIconDialog from './ClassIconDialog';
@@ -52,12 +53,24 @@ const LIBRARY_QUERIES = ['admin-library', 'campaign-classes', 'campaign-class', 
 /** How many shared names show before "Show all". */
 const DUPLICATES_SHOWN = 6;
 
+/** What a name whose books differ is shown from until an administrator picks a book. */
+const FULLEST = 'Fullest book';
+
 /** The counts' kinds, `tables` too where the server sends them. */
 type Kind = (typeof LIBRARY_KINDS)[number] | 'tables';
 const kindLabel = (k: Kind) => (k === 'tables' ? 'Tables' : KIND_LABELS[k]);
 const kindIcon = (k: Kind) => (k === 'tables' ? Dices : KIND_ICONS[k]);
 const count = (counts: LibrarySource['counts'], k: Kind) => counts[k] ?? 0;
 const counted = (k: Kind, n: number) => (k === 'tables' ? `${n} ${n === 1 ? 'table' : 'tables'}` : countOf(k, n));
+
+/** "Species", "Feat": one row's kind. */
+const kindWord = (k: (typeof LIBRARY_KINDS)[number]) => countOf(k, 1).slice(2).replace(/^./, (c) => c.toUpperCase());
+
+/** "In SRD and HOG". */
+const inBooks = (tags: string[], word: (tag: string) => string) => `In ${tags.map(word).join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
+
+/** "DM only in HOG": the books players get no version from. */
+const dmOnlyIn = (tags: string[] | undefined, word: (tag: string) => string) => !!tags?.length && inBooks(tags, word).replace(/^In/, 'DM only in');
 
 /** What a book's second line says: its tag, edition and when it came. */
 const bookLine = (s: LibrarySource) => facts(tagLabel(s.tag), s.edition, s.builtIn ? 'Built in' : `Imported ${importedDay(s.importedAt)}`);
@@ -122,12 +135,25 @@ export default function AdminLibraryTab() {
   const [iconFor, setIconFor] = useState<{ kind: 'class' | 'species' | 'feat'; row: { id: string; name: string; icon?: string | null } } | null>(null);
   const [textsSaving, setTextsSaving] = useState(false);
   const [allDuplicates, setAllDuplicates] = useState(false);
+  const [versionSaving, setVersionSaving] = useState(false);
   const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
 
   const refresh = () => Promise.all(LIBRARY_QUERIES.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
 
   const sources = sortSources(library.data?.sources ?? []);
   const duplicates = library.data?.duplicates ?? [];
+  const agreeing = duplicates.filter((d) => !d.versions);
+  const differing = duplicates.flatMap((d) => (d.versions ?? []).map((v, _, all) => ({
+    ...v,
+    allBooks: d.sources,
+    dmOnly: d.dmOnly,
+    twoEditions: all.length > 1,
+    entry: { kind: d.kind, name: d.name, ...(d.className && { className: d.className }), edition: v.edition },
+  })));
+  // A phone has no room for the titles: there the tags, and the titles in the menu.
+  const phone = !useMediaQuery('(min-width: 768px)');
+  const titleOf = (tag: string) => sourceName(sources.find((s) => s.tag === tag) ?? { tag, name: null });
+  const bookWord = phone ? tagLabel : titleOf;
   const hasTables = sources.some((s) => s.counts.tables !== undefined);
   const kinds: Kind[] = hasTables ? [...LIBRARY_KINDS, 'tables'] : [...LIBRARY_KINDS];
   const summed = { ...totalCounts(sources), ...(hasTables && { tables: sources.reduce((n, s) => n + count(s.counts, 'tables'), 0) }) };
@@ -145,6 +171,18 @@ export default function AdminLibraryTab() {
       showToast(apiErrorMessage(err) ?? 'The setting could not be saved.', 'error');
     } finally {
       setTextsSaving(false);
+    }
+  };
+
+  const showVersion = async (body: ShownVersionBody) => {
+    setVersionSaving(true);
+    try {
+      await api.setAdminShownVersion(body);
+      await refresh();
+    } catch (err) {
+      showToast(apiErrorMessage(err) ?? 'The shown version could not be saved.', 'error');
+    } finally {
+      setVersionSaving(false);
     }
   };
 
@@ -240,40 +278,82 @@ export default function AdminLibraryTab() {
 
       {library.data && sources.length > 0 && <DmOnlyGroup sources={sources} onChanged={() => void refresh()} />}
 
-      {/* Side by side both heads keep 28 px; stacked, the air of the row above counts towards them. */}
-      <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8 md:[&_.group-head]:mt-[var(--grp-head)]! max-md:[&>.row-group:first-child>.group-head]:[--sub-above:var(--row-air)]">
-        <RowGroup title="Who reads book texts" icon={Eye} headAs="h2" note="Outside a campaign. In a campaign, its DM decides.">
-          <Row title="Administrators" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Always</span>} />
+      <RowGroup title="Who reads book texts" icon={Eye} headAs="h2" note="Outside a campaign. In a campaign, its DM decides.">
+        <Row title="Administrators" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Always</span>} />
+        <Row
+          title="Other accounts"
+          line="May read them."
+          trailing={(
+            <OnOff
+              label="May read"
+              checked={settings.data?.usersReadImportedTexts ?? false}
+              disabled={!settings.data || textsSaving}
+              onChange={(on) => void setTexts(on)}
+            />
+          )}
+        />
+        <Row title="Players in a campaign" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Per campaign</span>} />
+      </RowGroup>
+
+      {/* The names whose books differ, each with its choice, then those that have none. */}
+      {(differing.length > 0 || agreeing.length === 0) && <RowGroup title="In several books" icon={Copy} headAs="h2" count={differing.length || undefined} note="Each name is shown once, from its fullest book, the one with the most content. Pick another book here, or let players choose.">
+        {duplicates.length === 0 && library.data && <Row title="No name is in several books." />}
+        {differing.map(({ entry, allBooks, dmOnly, sources: books, twoEditions, fullest, shown }) => (
           <Row
-            title="Other accounts"
-            line="May read them."
+            key={Object.values(entry).join('|')}
+            stack="phone"
+            lead={kindRing(entry.kind)}
+            title={entry.name}
+            line={facts(kindWord(entry.kind), entry.className, twoEditions && entry.edition, inBooks(allBooks, bookWord), dmOnlyIn(dmOnly, bookWord))}
             trailing={(
-              <OnOff
-                label="May read"
-                checked={settings.data?.usersReadImportedTexts ?? false}
-                disabled={!settings.data || textsSaving}
-                onChange={(on) => void setTexts(on)}
-              />
+              <span className="flex items-center gap-2 max-md:w-full">
+                <Select
+                  aria-label={`Shown book of ${entry.name}`}
+                  value={shown ?? ''}
+                  disabled={versionSaving}
+                  onChange={(e) => void showVersion({ ...entry, source: e.target.value || null })}
+                  optionLine={(tag) => (tag === 'players' ? 'They get a Version field.' : phone ? titleOf(tag || fullest) : undefined)}
+                  className="w-80 max-md:-ml-3 max-md:flex-1 md:-my-1.5"
+                >
+                  <option value="">{FULLEST} ({bookWord(fullest)})</option>
+                  {books.filter((tag) => tag !== fullest || tag === shown).map((tag) => <option key={tag} value={tag}>{bookWord(tag)}</option>)}
+                  <option value="players">Players choose</option>
+                </Select>
+                {/* The way back to the default, in a slot of its own, its ink ending on the head's right line. */}
+                <span className="-my-2.5 -mr-3.5 size-11">
+                  {shown && (
+                    <Tooltip content="Back to the fullest book." float>
+                      <button
+                        type="button"
+                        aria-label={`Back to the fullest book for ${entry.name}`}
+                        disabled={versionSaving}
+                        className="grid size-11 place-items-center rounded-ui text-ink-muted hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand"
+                        onClick={() => void showVersion({ ...entry, source: null })}
+                      >
+                        <RotateCcw className="size-5" aria-hidden="true" />
+                      </button>
+                    </Tooltip>
+                  )}
+                </span>
+              </span>
             )}
           />
-          <Row title="Players in a campaign" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Per campaign</span>} />
-        </RowGroup>
-        <RowGroup title="In two books" icon={Copy} headAs="h2" count={duplicates.length || undefined} note="Shown once, as the book version. A source filter shows both.">
-          {duplicates.length === 0 && library.data && <Row title="No name is in two books." />}
-          {(allDuplicates ? duplicates : duplicates.slice(0, DUPLICATES_SHOWN)).map((d) => (
-            <Row
-              key={`${d.kind}|${d.className}|${d.name}`}
-              lead={kindRing(d.kind)}
-              title={d.name}
-              line={facts(countOf(d.kind, 1).slice(2).replace(/^./, (c) => c.toUpperCase()), d.className, `In ${d.sources.map(tagLabel).join(' and ')}`)}
-              trailing={<span className="text-sm text-ink-muted">{d.shown.map(tagLabel).join(', ')}</span>}
-            />
-          ))}
-          {!allDuplicates && duplicates.length > DUPLICATES_SHOWN && (
-            <Button variant="soft" className="mt-3 h-11 w-full" onClick={() => setAllDuplicates(true)}>Show all {duplicates.length}</Button>
-          )}
-        </RowGroup>
-      </div>
+        ))}
+      </RowGroup>}
+
+      {agreeing.length > 0 && <RowGroup title="In several books, no choice" icon={Copy} headAs="h2" count={agreeing.length} note="Creatures, spells and items are listed once for each book. For everything else, the lists show the book named here.">
+        {(allDuplicates ? agreeing : agreeing.slice(0, DUPLICATES_SHOWN)).map((d) => (
+          <Row
+            key={`${d.kind}|${d.className}|${d.name}`}
+            lead={kindRing(d.kind)}
+            title={d.name}
+            line={facts(kindWord(d.kind), d.className, d.shown.length > 0 && d.shown.length < d.sources.length && `Shown from ${d.shown.map(bookWord).join(' and ')}`, inBooks(d.sources, bookWord), dmOnlyIn(d.dmOnly, bookWord))}
+          />
+        ))}
+        {!allDuplicates && agreeing.length > DUPLICATES_SHOWN && (
+          <Button variant="soft" className="mt-3 h-11 w-full" onClick={() => setAllDuplicates(true)}>Show all {agreeing.length}</Button>
+        )}
+      </RowGroup>}
 
       <LibraryData tables={library.data && hasTables ? (summed as LibrarySource['counts']).tables : undefined} onTables={() => void refresh()} />
 

@@ -16116,7 +16116,10 @@ paths:
         multiclass minimums and proficiencies where the class states its own,
         subclass level and per level its feature names, cantrips and spells known, pact slots and
         the table's other columns) but no `description` or `featureTexts`. A
-        subclass names its class by `className`.
+        subclass names its class by `className` and stands once per class and
+        name, the fullest book's or the one an administrator shows, the books
+        whose features differ under `versions`; `playersChoose` marks a name
+        whose book the administrator leaves to the players.
       operationId: listCampaignClasses
       security:
         - cookieAuth: []
@@ -16153,7 +16156,9 @@ paths:
         `custom:<tag>`) comes with `description`, `featureTexts` and `shorts` null, its
         `progression` kept, for anyone but the campaign's GM and a platform
         admin, unless the GM lets players read imported texts
-        (`playersReadImportedTexts`).
+        (`playersReadImportedTexts`). `sameNamed` has the rows of a subclass
+        that stands in several books which `subclasses` does not give with
+        their own texts, for a character made with one of them; `unlisted` marks one whose book the campaign has switched off.
       operationId: getCampaignClass
       security:
         - cookieAuth: []
@@ -16296,6 +16301,15 @@ paths:
         equipment and feature; a feat's prerequisite), `description` and
         `featureTexts`, and `shorts`, a feature's own short line by its name. An imported row (`source` `custom:<tag>`) comes with
         its texts null, its `data` kept, as a class does.
+        One row per name (backend/src/utils/onePerName.ts): of the books the
+        campaign lists the fullest, the subspecies only another book has in
+        its `data.subspecies` with that book's row under `from`, and the
+        books whose numbers differ under `versions`, each as its own book has
+        it (`addsTo`: it only adds subspecies to the row of that id; `rowVersions`
+        puts together what the others add); `playersChoose` marks a
+        name whose book the administrator leaves to the players. `textsOf`
+        names the book of the texts where it is not the row's own (`srd` where
+        the book's are held back).
       operationId: listCampaignCharacterOptions
       security:
         - cookieAuth: []
@@ -16303,7 +16317,17 @@ paths:
         - name: all
           in: query
           required: false
-          description: '`1` keeps both rows when a book row and an SRD row share a name (the Options tab''s Source filter).'
+          description: '`1` gives every book''s row of a name (the Options tab''s Source filter).'
+          schema:
+            type: string
+        - name: numbers
+          in: query
+          required: false
+          description: >-
+            `1` gives every book's row of the species and backgrounds without
+            any text, for what a sheet's typed values go back to; `unlisted`
+            marks a row whose book the campaign has switched off, sent only
+            where the campaign lists the name.
           schema:
             type: string
       responses:
@@ -16328,6 +16352,16 @@ paths:
           in: query
           required: false
           description: '`1` keeps both rows when a book row and an SRD row share a name.'
+          schema:
+            type: string
+        - name: numbers
+          in: query
+          required: false
+          description: >-
+            `1` gives every book's row of the species and backgrounds without
+            any text, for what a sheet's typed values go back to; `unlisted`
+            marks a row whose book the campaign has switched off, sent only
+            where the campaign lists the name.
           schema:
             type: string
       responses:
@@ -19724,8 +19758,13 @@ paths:
         rows per kind (creatures, spells, items, classes, subclasses,
         species, backgrounds, feats, tables); and `duplicates`: each name two or more
         sources of one kind share, with `sources` and the ones a list
-        `shown` (for classes, subclasses, species, backgrounds and feats the
-        book's over the SRD's; creatures, spells and items list each).
+        `shown` (for classes the book's over the SRD's; for subclasses,
+        species, backgrounds and feats one per edition, the fullest;
+        creatures, spells and items list each). Where the books of a
+        subclass, species, background or feat say different things,
+        `versions` has per `edition` the `sources` with a version of their
+        own (the SRD's too), the `fullest` of them and the one picked for every list (`shown`:
+        null for the fullest, `players` where the players choose).
       operationId: getAdminLibrary
       security:
         - cookieAuth: []
@@ -19806,6 +19845,58 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /api/admin/library/versions:
+    put:
+      tags: [Admin]
+      summary: Set the book shown for a name whose books differ
+      description: >-
+        **Platform admins only** (Mistwarden). Every list of a campaign that
+        has the book on then shows its version of the name as the base;
+        subspecies other books add stay. Kept by kind, class, name and
+        edition, so it outlives a re-import; where the book is off or gone,
+        the fullest one left is shown. `source` `players` lets each player
+        choose between the books, `srd` shows the SRD's version, null goes
+        back to the fullest. A DM only version is refused, as no list for
+        players has it.
+      operationId: setAdminShownVersion
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, name, edition, source]
+              properties:
+                kind:
+                  type: string
+                  enum: [subclasses, species, backgrounds, feats]
+                name:
+                  type: string
+                  maxLength: 200
+                className:
+                  type: string
+                  maxLength: 200
+                  description: A subclass's class.
+                edition:
+                  type: string
+                  enum: ['2014', '2024']
+                source:
+                  type: string
+                  maxLength: 200
+                  nullable: true
+      responses:
+        '200':
+          description: The choice as stored
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/admin/library/{tag}:
     parameters:
