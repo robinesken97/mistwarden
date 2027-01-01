@@ -40,6 +40,7 @@ import SceneThumb from './SceneThumb';
 import { FolderHead, NONE, RowMore, useRowMenu, type RowMenuAt } from './panelList';
 import type { MenuItem } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
+import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { Row, RowGroup } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
 import Modal from '@/components/ui/Modal';
@@ -81,7 +82,7 @@ function hpLabel(token: Token): React.ReactNode {
 
 /** A symbol before a word of the second line. */
 const marked = (symbol: React.ReactNode, word: string) => (
-  <span className="flex items-center gap-1.5">{symbol}<span className="[text-box:trim-both_cap_alphabetic]">{word}</span></span>
+  <span className="flex items-center gap-1.5">{symbol}<span className={cn('[text-box:trim-both_cap_alphabetic]', VALUE_WORD)}>{word}</span></span>
 );
 
 // ============================================

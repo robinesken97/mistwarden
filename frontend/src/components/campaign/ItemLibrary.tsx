@@ -45,7 +45,7 @@ import { EditorField, EditorHead } from './EditorWindow';
 import { CURSE_NEEDS_TEXT, CurseFields, NEW_CURSE } from './CurseFields';
 import FoldHead from './npcEditor/FoldHead';
 import { FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
-import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18, VALUE_WORD } from '@/components/ui/AbilityWord';
 import type { MenuAction, MenuItem } from '@/components/ui/menu';
 import { fromSources, itemDisplayName, itemKindWord, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
@@ -434,8 +434,8 @@ export function itemDetailFacts(i: ItemSummary, showWeight = true): SheetFact[] 
     [<SymbolGlyph src={itemSymbol('weapon', i).src} className="size-3.5" />, 'Damage', i.kind === 'weapon' && i.damage && (dice.length ? <span className="[&_[role=img]>svg]:size-3.5!"><DiceTerm groups={dice} size={18} /></span> : i.damage)],
     [icon(Info), 'Properties', i.kind === 'weapon' && i.properties.length > 0 && <PropertyParts properties={i.properties} />],
     [icon(Shield), 'Armor Class', armor],
-    [icon(Info), 'Requirement', i.strengthReq && <>{nameSymbol('STR', { what: 'ability', size: 14, className: FACT_SYMBOL })}STR {i.strengthReq}</>],
-    [icon(Info), 'Stealth', i.stealthDisadvantage && <>{nameSymbol('Disadvantage', { size: 14, className: FACT_SYMBOL })}Disadvantage</>],
+    [icon(Info), 'Requirement', i.strengthReq && <span className={VALUE_WORD}>{nameSymbol('STR', { what: 'ability', size: 14, className: FACT_SYMBOL })}STR {i.strengthReq}</span>],
+    [icon(Info), 'Stealth', i.stealthDisadvantage && <span className={VALUE_WORD}>{nameSymbol('Disadvantage', { size: 14, className: FACT_SYMBOL })}Disadvantage</span>],
     [icon(Weight), 'Weight', showWeight && i.weightLb !== null && pounds(i.weightLb)],
     [icon(Coins), 'Cost', i.costCp !== null && <Price costCp={i.costCp} exact around={24} />],
   ];

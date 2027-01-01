@@ -7,8 +7,10 @@
 import { useOriginWords } from '@/hooks/useOriginWords';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Award, BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
-import AbilityWord from '@/components/ui/AbilityWord';
+import AbilityWord, { VALUE_WORD } from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
+import CasterWord from '@/components/ui/CasterWord';
+import { DieWord } from '@/components/ui/DieButton';
 import Price from '@/components/ui/Price';
 import { ELEMENT_LUCIDE } from '@/components/ui/ElementIcon';
 import { Select } from '@/components/ui/Input';
@@ -18,7 +20,7 @@ import { PartsLine } from '@/components/ui/TermParts';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { SearchBox } from '@/components/ui/SearchBox';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
-import { Fact, FactList, PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
+import { Fact, FactList, PART_ICON, RULED_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { StepColumns } from '@/components/character/StepFrame';
@@ -100,7 +102,7 @@ export function primary(row: ClassListRow): Ability[] {
 }
 
 export const abilityWords = (list: readonly Ability[]) => (
-  <span className="flex flex-wrap items-center gap-x-4">{list.map((a) => <AbilityWord key={a} ability={a} inherit />)}</span>
+  <span className="flex flex-wrap gap-x-4 gap-y-3 [&>*]:[text-box:trim-both_cap_alphabetic]">{list.map((a) => <AbilityWord key={a} ability={a} inherit />)}</span>
 );
 const parts = (list: ReactNode[]) => <span className="library-row-parts">{list.filter(Boolean).map((p, i) => <span key={i}>{p}</span>)}</span>;
 const abilityBonus = (a: Ability, value: number) => <><AbilityWord ability={a} inherit /> {signed(value)}</>;
@@ -150,9 +152,7 @@ export const Detail = ({ label, empty, children }: { label: string; empty: strin
   </aside>
 );
 
-// The sketch's calm list here: no lines, a row 20 px, 4 px between rows; what follows counts from the last row's ink, 5 px higher.
-export const FACTS = '-mb-[.3125rem] [&>[data-fact]]:border-t-0 [&>[data-fact]]:py-0! [&>[data-fact]]:min-h-5 [&>[data-fact]]:items-center gap-x-6 gap-y-1';
-export const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
+export const factIcon = (Icon: typeof Ruler) => <Icon className={RULED_ICON} aria-hidden="true" />;
 
 export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
   const words = useOriginWords();
@@ -169,10 +169,10 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
     numbers.flexibleAbilities ? '+2 and +1, or +1 to three, of your choice' : null,
   ].filter(Boolean);
   const facts = row && (
-    <FactList className={FACTS}>
+    <FactList ruled={phone ? 'closed' : true}>
       <Fact label="Size" icon={factIcon(Ruler)}>{row.data.size ?? '—'}</Fact>
       <Fact label="Speed" icon={factIcon(Footprints)}>{row.data.speed ? `${row.data.speed} ft` : '—'}</Fact>
-      <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className="mr-1.5 inline-block align-[-2px]" />}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
+      <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className={RULED_ICON} />}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
     </FactList>
   );
   const pick = row && row.data.subspecies.length > 0 && (
@@ -236,8 +236,6 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   );
 }
 
-export const CASTER = { full: 'Full caster', half: 'Half caster', 'half-up': 'Half caster', third: 'Third caster', pact: 'Pact caster', none: 'None' } as const;
-
 /** The starting level: minus, the number, plus, and what the level is worth. */
 function LevelStepper({ level, onChange }: { level: number; onChange: (n: number) => void }) {
   return (
@@ -267,11 +265,11 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, i
   const full = detail && detail.id === row?.id ? detail : undefined;
   const prog = (full ?? row)?.progression;
   const facts = (
-    <FactList className={FACTS}>
-      <Fact label="Hit Die" icon={factIcon(Dices)}>d{hitDie}</Fact>
+    <FactList ruled={picks ? 'closed' : true}>
+      <Fact label="Hit Die" icon={factIcon(Dices)}><DieWord die={hitDie} /></Fact>
       {row && <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : '—'}</Fact>}
       {prog && <SavesFact saves={prog.savingThrows} second={!!second} />}
-      {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[prog.casterKind]}</Fact>}
+      {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}><CasterWord kind={prog.casterKind} /></Fact>}
     </FactList>
   );
   const about = row ? classIntro(name, intro) : intro;
@@ -379,10 +377,10 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
     <StepColumns aside={phone ? undefined : <Detail label="Selected class" empty="Choose a class, or add your own.">{details(false)}</Detail>}>
       <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
         onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] })}
-        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<Ring name={state.cls.name} />} onClick={() => undefined} open={phone ? details(true) : undefined} />}>
+        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={parts([<DieWord die={state.cls.hitDie} />])} lead={<Ring name={state.cls.name} />} onClick={() => undefined} open={phone ? details(true) : undefined} />}>
         <TwoUp items={found} render={(c) => (
           <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<Ring name={c.name} />}
-            line={parts([`d${c.progression.hitDie}`, ...primary(c).map((a) => <AbilityWord ability={a} inherit />)])}
+            line={parts([<DieWord die={c.progression.hitDie} />, ...primary(c).map((a) => <AbilityWord ability={a} inherit />)])}
             onClick={() => choose(c)} open={phone && c.id === row?.id ? details(true) : undefined} />
         )} />
       </ChooseColumn>
@@ -395,7 +393,7 @@ const skillChoiceText = (d: BackgroundData) => (d.skillChoices ? `${d.skillChoic
 
 const skillWord = (name: string) => {
   const Icon = SKILL_ICONS[name];
-  return <span className="whitespace-nowrap">{Icon && <Icon className={PART_ICON} aria-hidden="true" />}{name}</span>;
+  return <span className={cn('whitespace-nowrap', !!Icon && VALUE_WORD)}>{Icon && <Icon className={PART_ICON} aria-hidden="true" />}{name}</span>;
 };
 
 export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
@@ -408,7 +406,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const choose = (b: BackgroundRow) => set({ background: { name: b.name, id: b.id }, gold: null, backgroundSkills: [] });
 
   const facts = d && (
-    <FactList className={FACTS}>
+    <FactList ruled={phone ? 'closed' : true}>
       <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', ') || '—'}</Fact>
       {d.feat && <Fact label="Feat" icon={factIcon(Award)}>{d.feat}</Fact>}
       <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? <Price costCp={d.gold * 100} exact around={24} /> : '—'}</Fact>

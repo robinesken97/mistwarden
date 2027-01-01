@@ -7,6 +7,7 @@ import d12 from '@/assets/dice/d12-klein.svg?raw';
 import d20 from '@/assets/dice/d20-klein.svg?raw';
 import { cn } from '@/utils/cn';
 import { dieForExpression, formatFormula, type DieFace } from '@/utils/rollFormula';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18, VALUE_CODE, VALUE_WORD } from './AbilityWord';
 import Tooltip from './Tooltip';
 
 /** The small dice, without a number (dicefont, Robin 22.12.; THIRD_PARTY_CREDITS.md): each file's box and drawing. */
@@ -46,6 +47,18 @@ export interface DieIconProps {
 /** A die on its own, in the accent ink: a rolled extra beside its spell or feature symbol, in a log chip or a rider row (instead of "+1d6"). */
 export function DieIcon({ face, size = 20, label, className }: DieIconProps) {
   return <SmallDie face={face} size={size} label={label} className={cn('text-accent-ink', className)} />;
+}
+
+/** A hit die as a value: that die, then "d6" in an ability code's look. The d6's drawing fills less of its box, so it is drawn larger: every die is as large to the eye (rules 5). */
+export function DieWord({ die }: { die: number }) {
+  const square = die === 6;
+  const drawn = Object.prototype.hasOwnProperty.call(DRAWINGS, die);
+  return (
+    <span data-die-word="" className={cn('whitespace-nowrap', VALUE_WORD)}>
+      {drawn && <SmallDie face={die as DieFace} size={square ? 18 : 14} className={cn('mr-1.5 inline-block', square ? ICON_ON_CAPS_18 : ICON_ON_CAPS_14)} />}
+      <span className={VALUE_CODE}>d{die}</span>
+    </span>
+  );
 }
 
 /** A die's symbol before "d6" in a select; none for "None". */

@@ -27,14 +27,15 @@ import StepFrame, { StepColumns } from '@/components/character/StepFrame';
 import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '@/components/character/stepSymbols';
 import { AddRow, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
-import { abilityWords, CASTER, ClassGlyph, ClassRing, effectLine, factIcon, Detail, FACTS, FeatureRows, firstSentence, multiclassText, primary, SavesFact, WHOLE_ROW } from '@/components/character/builder/originSteps';
+import { abilityWords, ClassGlyph, ClassRing, effectLine, factIcon, Detail, FeatureRows, firstSentence, multiclassText, primary, SavesFact, WHOLE_ROW } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList } from '../components/FactList';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { BlockRows } from '@/components/ui/Block';
 import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { DieIcon } from '@/components/ui/DieButton';
+import CasterWord from '@/components/ui/CasterWord';
+import { DieIcon, DieWord } from '@/components/ui/DieButton';
 import type { DieFace } from '@/utils/rollFormula';
 import RolledDie from '@/components/ui/RolledDie';
 import Button from '@/components/ui/Button';
@@ -776,26 +777,23 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   }) : [];
   const nothing = <p className={PROSE}>No new class features. The subclass may add some.</p>;
   const loading = !detail && <p className={PROSE}>Loading the class.</p>;
-  const facts = selected && (
-    <FactList className={FACTS}>
-      <Fact label="Hit Die" icon={factIcon(Dices)}>d{selected.progression.hitDie}</Fact>
-      <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(selected).length ? abilityWords(primary(selected)) : '—'}</Fact>
-      <SavesFact saves={selected.progression.savingThrows} second={classes.length > 0 && !sameName(classes[0].name, selected.name)} />
-      <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[selected.progression.casterKind]}</Fact>
-    </FactList>
-  );
   const subclassPick = selected && preview?.subclassDue && (
     subclassOptions.length > 0 ? (
-      // 8 px more than the column's gap: 24 px of ink from the facts to the label.
-      <div className="mt-2">
-        <EditorField label={selected.progression.subclassTitle ?? 'Subclass'} htmlFor="level-up-subclass">
-          <Select id="level-up-subclass" value={subclassName} onChange={(e) => onSubclass(e.target.value)} className={SELECT_BOX}>
-            <option value="">Choose</option>
-            {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-          </Select>
-        </EditorField>
-      </div>
+      <EditorField label={selected.progression.subclassTitle ?? 'Subclass'} htmlFor="level-up-subclass">
+        <Select id="level-up-subclass" value={subclassName} onChange={(e) => onSubclass(e.target.value)} className={SELECT_BOX}>
+          <option value="">Choose</option>
+          {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+        </Select>
+      </EditorField>
     ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
+  );
+  const facts = selected && (
+    <FactList ruled={subclassPick && !phone ? 'closed' : true}>
+      <Fact label="Hit Die" icon={factIcon(Dices)}><DieWord die={selected.progression.hitDie} /></Fact>
+      <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(selected).length ? abilityWords(primary(selected)) : '—'}</Fact>
+      <SavesFact saves={selected.progression.savingThrows} second={classes.length > 0 && !sameName(classes[0].name, selected.name)} />
+      <Fact label="Spellcasting" icon={factIcon(WandSparkles)}><CasterWord kind={selected.progression.casterKind} /></Fact>
+    </FactList>
   );
   const prerequisites = needs.length > 0 && (
     <RowGroup title="Multiclass prerequisites" icon={ShieldCheck} className={phone ? WHOLE_ROW : undefined}
@@ -836,7 +834,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
     const gain = at !== undefined && `Level ${at} → ${at + 1}`;
     const lack = at === undefined ? lacks(c) : undefined;
     // Opened, the facts below say the rest.
-    const line = lack ? [lack] : inRow ? [gain] : [`d${c.progression.hitDie}`, ...(gain ? [gain] : [...primary(c).map((a) => <AbilityWord key={a} ability={a} inherit />)])];
+    const line = lack ? [lack] : inRow ? [gain] : [<DieWord key="die" die={c.progression.hitDie} />, ...(gain ? [gain] : [...primary(c).map((a) => <AbilityWord key={a} ability={a} inherit />)])];
     return <ChoiceRow
       key={c.id}
       lead={<Ring name={c.name} />}

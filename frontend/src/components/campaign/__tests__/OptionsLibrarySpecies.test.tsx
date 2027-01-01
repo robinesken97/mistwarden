@@ -5,6 +5,7 @@
  * book as rows of their own, and a tapped subrace's own texts.
  */
 
+import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -44,7 +45,7 @@ const OPTIONS = {
   backgrounds: [], feats: [],
 } as unknown as CharacterOptions;
 
-const line = (e: { line: { value: string; facts: string[] } }) => [e.line.value, ...e.line.facts];
+const line = (e: { line: { value: ReactNode; facts: ReactNode[] } }) => [e.line.value, ...e.line.facts];
 
 const rowOf = (title: HTMLElement) => title.closest<HTMLElement>('[data-row-item]')!;
 /** The parts of the row of this title. */

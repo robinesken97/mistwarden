@@ -9,6 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronRight, Languages, Plus, type LucideIcon } from 'lucide-react';
 import { PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import Button from '@/components/ui/Button';
+import { dieOption } from '@/components/ui/DieButton';
 import ItemKindIcon, { type ItemKindSymbol } from '@/components/ui/ItemKindIcon';
 import { BlockRows } from '@/components/ui/Block';
 import { Input, Select } from '@/components/ui/Input';
@@ -117,8 +118,8 @@ export function OwnEntry({ label, field = label, placeholder = field, submit = '
             <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} aria-label={field}
               placeholder={placeholder} className={cn(FIELD_BOX, 'flex-1')} />
             {asksDie && (
-              <Select aria-label="Hit die" value={hitDie} onChange={(e) => setHitDie(Number(e.target.value))} className={cn(SELECT_BOX, 'w-20! shrink-0')}>
-                {[6, 8, 10, 12].map((d) => <option key={d} value={d}>d{d}</option>)}
+              <Select aria-label="Hit die" value={`d${hitDie}`} optionIcon={dieOption} onChange={(e) => setHitDie(Number(e.target.value.slice(1)))} className={cn(SELECT_BOX, 'w-24! shrink-0')}>
+                {[6, 8, 10, 12].map((d) => <option key={d} value={`d${d}`}>d{d}</option>)}
               </Select>
             )}
             {!children && button}

@@ -34,6 +34,7 @@ import { SymbolDisc } from './TokenSymbol';
 import { Select, type SelectProps } from '@/components/ui/Input';
 import { FILTER_SET } from './LibraryControls';
 import { optionalStorage } from '@/utils/optionalStorage';
+import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { cn } from '@/utils/cn';
 
 /** The most cells a line 2 has (index.css sets a flex for each), and the gap between them in px. */
@@ -144,7 +145,7 @@ const WORD = '[text-box:trim-both_cap_alphabetic]';
 export const ICON_PART = 'flex h-[1cap] items-center whitespace-nowrap';
 /** A second line's part with a symbol before its word: 18 px as the sheet's (rules §5), 14 where the sketch draws it small. */
 export const marked = (Icon: LucideIcon, word: ReactNode, size: keyof typeof MARK_INK = 'size-4.5') => (
-  <span className={cn(ICON_PART, 'gap-1.5')}><Icon ref={inkRef} className={cn(size, 'shrink-0', MARK_INK[size])} aria-hidden="true" /><span className={WORD}>{word}</span></span>
+  <span className={cn(ICON_PART, 'gap-1.5')}><Icon ref={inkRef} className={cn(size, 'shrink-0', MARK_INK[size])} aria-hidden="true" /><span className={cn(WORD, VALUE_WORD)}>{word}</span></span>
 );
 /** The drawing's own empty sides come off, so that 6 px of ink stand before the word whatever the symbol (ui/inkInset). */
 const MARK_INK = {

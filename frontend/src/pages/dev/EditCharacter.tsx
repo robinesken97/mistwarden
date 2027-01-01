@@ -20,6 +20,7 @@ import './Builder';
 import api from '@/services/api';
 import Button from '@/components/ui/Button';
 import { ListGroup, type ListRow } from '@/components/common/ChangeList';
+import { DieWord } from '@/components/ui/DieButton';
 import Modal from '@/components/ui/Modal';
 import { RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
@@ -138,14 +139,13 @@ function StoredClasses({ classes, subclasses }: { classes: ClassListRow[]; subcl
     <ClassDetails inRow={inRow} Ring={StoredRing} name={c.name} hitDie={c.hitDie} row={row} detail={detail && withClassFields(detail)} level={c.level} subclassName={c.subclass} intro={detail?.description} second={c.name === held[0].name ? undefined : []} skills={c.skills}
       picks={row && (
         <>
-          {/* 8 px more than the column's gap: 24 px of ink from the facts to the field's label, or to the line in its place. */}
-          <div className="mt-2"><SubclassField id="edit-subclass" prog={row.progression} level={c.level} options={subclasses.filter((x) => x.className === c.name)} value={c.subclass} onChange={noop} /></div>
+          <SubclassField id="edit-subclass" prog={row.progression} level={c.level} options={subclasses.filter((x) => x.className === c.name)} value={c.subclass} onChange={noop} />
           {c.name === 'Rogue' && (
             <GrantPicker title="Expertise" className="[&>.group-head]:[--sub-above:1rem]!" onPick={setExpertise}
               offer={{ id: 'expertise', feature: 'Expertise', what: 'skill', expertise: true, count: 2, from: ['Arcana', 'History', 'Insight', 'Investigation', 'Stealth'], chosen: expertise }} />
           )}
           {/* On the opened row's lighter ground a button is ink at 10 %, as in the sheet's opened rows. */}
-          <div className={cn('grid', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
+          <div className={cn('grid border-t border-hairline pt-4', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
             <Button type="button" variant="soft">{`Level up ${c.name}`}</Button>
           </div>
         </>
@@ -159,7 +159,7 @@ function StoredClasses({ classes, subclasses }: { classes: ClassListRow[]; subcl
           {held.map((c) => (
             <ChoiceRow key={c.name} opens selected={c.name === open} lead={<StoredRing name={c.name} />} title={`${c.name} ${c.level}`}
               // Opened in the list, its facts and its subclass field say both.
-              line={phone && c.name === open ? undefined : <Marks className="text-ink-muted">{[`d${c.hitDie}`, ...(c.subclass ? [c.subclass] : [])]}</Marks>}
+              line={phone && c.name === open ? undefined : <Marks className="text-ink-muted">{[<DieWord key="die" die={c.hitDie} />, ...(c.subclass ? [c.subclass] : [])]}</Marks>}
               onClick={() => setOpen(c.name === open ? null : c.name)} open={phone && c.name === open ? details(c, true) : undefined} lit={c.name === open} />
           ))}
         </ChoiceList>

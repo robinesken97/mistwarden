@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useQuery } from '@tanstack/react-query';
 import { Backpack, Sparkles, User } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import { DieWord } from '@/components/ui/DieButton';
 import Modal from '@/components/ui/Modal';
 import StepFrame from '@/components/character/StepFrame';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
@@ -42,7 +43,7 @@ import { DetailsStep, EquipmentStep, SpellsStep, type SheetGets } from './gearSt
 import { openChoices } from './openChoices';
 import { leftOutNote, withPicks } from '@/utils/featureChoices';
 import { sheetChoices } from '@/utils/rules/effects';
-import { PROSE } from './lists';
+import { Marks, PROSE } from './lists';
 import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '../stepSymbols';
 import { showsItemWeight } from '@/utils/encumbrance';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -240,7 +241,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const items = startingItems(state, prog ? { name: '', source: '', progression: prog } : undefined, backgroundRow, itemNames).length + state.items.length;
   const summary: SheetGets[] = [
     ...(state.species ? [{ key: 's', lead: speciesRing(), title: species!, text: numbers.traits.map((t) => traitUnder(species!, t)).join(', ') || undefined }] : []),
-    ...(state.cls ? [{ key: 'c', lead: classRing(), title: `${state.cls.name} ${state.cls.level}`, text: [state.cls.subclass, `d${state.cls.hitDie}`].filter(Boolean).join(', ') }] : []),
+    ...(state.cls ? [{ key: 'c', lead: classRing(), title: `${state.cls.name} ${state.cls.level}`, text: <Marks>{[state.cls.subclass, <DieWord key="die" die={state.cls.hitDie} />].filter(Boolean)}</Marks> }] : []),
     ...chosenImprovements(state, prog).map(({ level, asi, feat }) => ({ key: `asi${level}`, lead: classRing(), title: `Level ${level}`, text: feat ? featText(feat) : scores(asi).join(', ') })),
     ...chosenSpeciesFeats(state, numbers).map((f, i) => ({ key: `sf${i}`, lead: speciesRing(), title: `${words.One} feat`, text: featText(f) })),
     ...chosenExtraFeats(state).map((f, i) => ({ key: `f${i}`, lead: disc(Sparkles), title: 'Feat', text: featText(f) })),
