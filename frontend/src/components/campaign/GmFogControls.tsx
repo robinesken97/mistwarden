@@ -10,7 +10,7 @@
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
-import { ButtonRow, CardButton, CardMore, EveryoneHeading, Seg, type SegOption } from './map/cardParts';
+import { ButtonRow, CardButton, CardMore, GroupHeading, Seg, type SegOption } from './map/cardParts';
 
 export type FogToolMode = 'fog-reveal' | 'fog-hide' | null;
 
@@ -78,7 +78,7 @@ export default function GmFogControls({
 
   return (
     <>
-      <EveryoneHeading />
+      <GroupHeading>For everyone on this scene</GroupHeading>
       {/* A settings row as Terrain's (terrain mock 5); off, its line says what players see, and that the reveals are kept. */}
       <BlockRows>
         <BlockRow label="Fog" hint={fogEnabled ? 'Players see only what is revealed.' : 'Off. Players see the whole map, lighting still applies. What you revealed is kept.'}>

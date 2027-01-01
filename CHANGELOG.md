@@ -13,7 +13,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.
 - The DM switches the time of day from the top bar: it is a list there, with **Edit times of day** under it.
 - In the top bar a line stands between the campaign's name and its state, and the buttons on the right are ordered music, **View**, **Keyboard shortcuts** and **Campaign settings**, **⋯**.
-- The **Grid** popover is wider, and its heading **For everyone on this scene** stands on one line. On a phone, where the card is narrower, the heading reads **For everyone**, on the fog and light cards too.
+- The **Grid** popover is wider, and its heading **For everyone on this scene** stands on one line. On a phone, where the popover is narrower, it reads **For everyone**.
 - An aura of a feature of your own books can give half cover: the larger of it and the cover of walls and creatures counts, against attacks and against Dexterity saves for the damage of areas.
 - An aura of a feature of your own books can ask its save of a creature that moves into it, once a turn, in place of or besides as its turn starts there.
 - An aura of a feature of your own books can give disadvantage on some saves alone: those against its holder's own spells and features, or against damage of the types it names.

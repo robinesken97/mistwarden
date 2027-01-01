@@ -42,11 +42,6 @@ export function GroupHeading({ children }: { children: ReactNode }) {
   return <BlockHeader tone="sub" as="div">{children}</BlockHeader>;
 }
 
-/** "For everyone on this scene", one line on a phone's narrower card too: there it says "For everyone". */
-export function EveryoneHeading() {
-  return <GroupHeading>For everyone<span className="max-[26rem]:hidden"> on this scene</span></GroupHeading>;
-}
-
 /** A line before a part without a group head (a destructive button, a mode row): 16 px of ink above and below (index.css ROWS, [data-card-body] > [data-sep]). */
 export function Sep({ wide = false }: { wide?: boolean }) {
   return <div aria-hidden="true" data-sep className={cn('h-px shrink-0 bg-(--row-rule)', wide && '-mx-4')} />;
