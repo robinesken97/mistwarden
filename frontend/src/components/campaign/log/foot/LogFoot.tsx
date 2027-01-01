@@ -1,14 +1,13 @@
 // The log's foot (sketch leiste-neu): the dice keys, the calculator key, and "Write a roll" in the place of the message field.
 // Props only; slice C wires them. The message composer comes in as children and stays mounted, so closing the calculator keeps its draft.
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowBigDown, ArrowBigUp, Calculator, ChevronDown, EyeOff, List, RotateCcw } from 'lucide-react';
+import { ArrowBigDown, ArrowBigUp, Calculator, ChevronDown, Dices, Eye, EyeOff, List, RotateCcw } from 'lucide-react';
 import type socketClient from '@/services/socket';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { DieIcon } from '@/components/ui/DieButton';
-import { OnOff } from '@/components/ui/SettingsBlocks';
 import Tooltip from '@/components/ui/Tooltip';
 import { useDiceSend } from '@/hooks/useDiceSend';
 import type { useDiceMacros } from '@/hooks/useDiceMacros';
@@ -16,8 +15,9 @@ import { QUICK_ROLLS, SPECIAL_ROLLS } from '@/utils/quickRolls';
 import { rollLabels } from '@/utils/savedRolls';
 import { dieForExpression } from '@/utils/rollFormula';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from '@/constants/diceLimits';
-import { CampaignRole, CampaignStatus, type Campaign, type DiceMacro, type DiceRolledEvent } from '@/types';
+import { CampaignRole, type Campaign, type DiceMacro } from '@/types';
 import { cn } from '@/utils/cn';
+import { optionalStorage } from '@/utils/optionalStorage';
 import { RollSymbol } from '../parts';
 import { savedRollSymbol } from '../rollEntry';
 import SavedRollsWindow from './SavedRollsWindow';
@@ -26,6 +26,7 @@ import SecretRollWindow from './SecretRollWindow';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 // `min-w-0!`: finger-controls' 44 px would push each of the eight keys into its neighbour on a phone. `after` fills the 6 px gaps.
 const KEY = 'relative grid h-11 w-full min-w-0! place-items-center rounded-xl after:absolute after:-inset-x-[3px] after:inset-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-[.42]';
+const WORD_KEY = 'inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60';
 export const SMALL = 'rounded-xl! text-sm!';
 const FIELD = 'h-11 min-w-0 rounded-xl! border-ink/20! px-3! py-0! text-base focus:border-accent-ink! focus:ring-0!';
 
@@ -43,36 +44,42 @@ export interface ComposerRoll {
 }
 
 interface LogFootProps {
-  campaign: Pick<Campaign, 'status'> | null;
+  campaign: Pick<Campaign, 'id'> | null;
   role: CampaignRole | null;
   user: { id: string; displayName: string } | null;
   socket: Pick<typeof socketClient, 'isConnected' | 'rollDice' | 'onDiceRolled' | 'off'> | null;
   connected: boolean;
-  /** A paused table's roll: it stays in this tab. */
-  addLocalRoll: (roll: DiceRolledEvent) => void;
   saved: ReturnType<typeof useDiceMacros>;
+  /** The DM's, where checks can be asked for: opens the window. */
+  onAskCheck?: () => void;
   /** The server's flood cooldown began or ended: the log's reroll is dimmed with the keys. */
   onFlood?: (flooded: boolean) => void;
   /** The message composer (LogComposer); as a function it is handed the roll its "Roll it" makes, none for a spectator. */
   children?: ReactNode | ((roll: ComposerRoll | undefined) => ReactNode);
 }
 
-export default function LogFoot({ campaign, role, user, socket, connected, addLocalRoll, saved, onFlood, children }: LogFootProps) {
+export default function LogFoot({ campaign, role, user, socket, connected, saved, onAskCheck, onFlood, children }: LogFootProps) {
   const spectator = role === CampaignRole.SPECTATOR;
   const gm = role === CampaignRole.GM;
-  const paused = campaign?.status === CampaignStatus.PAUSED && !gm;
-  const { error, setError, isRolling, rateLimitCooldown, send } = useDiceSend({ socket, connected, spectator, paused, user, addLocalRoll });
+  const { error, setError, isRolling, rateLimitCooldown, send } = useDiceSend({ socket, connected, spectator });
 
   const [calculator, setCalculator] = useState(false);
   const [expression, setExpression] = useState('');
   const [characterName, setCharacterName] = useState('');
   const [purpose, setPurpose] = useState('');
-  const [secret, setSecret] = useState(false);
+  // On until it is pressed again, kept for this account and campaign on this device: a reload in the middle of an evening makes no roll public.
+  const secretKey = `mistwarden.secretRolls.${user?.id ?? ''}.${campaign?.id ?? ''}`;
+  const [secretIn, setSecretIn] = useState<{ key: string; on: boolean } | null>(null);
+  const secret = secretIn?.key === secretKey ? secretIn.on : optionalStorage.getItem(secretKey) === '1';
+  const toggleSecret = () => {
+    setSecretIn({ key: secretKey, on: !secret });
+    if (secret) optionalStorage.removeItem(secretKey);
+    else optionalStorage.setItem(secretKey, '1');
+  };
   const [managing, setManaging] = useState(false);
   const open = calculator && !spectator;
 
-  // With no connection nothing can be sent; a paused table's roll stays in this tab and needs none.
-  const offline = !connected && !paused;
+  const offline = !connected;
   const off = spectator || offline;
 
   const { load } = saved;
@@ -80,11 +87,10 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
   const flood = rateLimitCooldown > 0;
   useEffect(() => { onFlood?.(flood); }, [flood, onFlood]);
 
-  /** Every roll from here carries the calculator's secret switch, character and purpose, the dice keys' too. */
-  /** Resolves false where the server refused: the secret switch then stays on. */
+  /** Every roll from here carries the secret key, and the calculator's character and purpose. Resolves false where the server refused. */
   const roll = (expr: string, macro?: DiceMacro) => {
     setExpression(expr);
-    return send(expr, { ...rollLabels({ characterName, purpose }, macro), secret }).then((accepted) => { if (accepted && secret) setSecret(false); return accepted; });
+    return send(expr, { ...rollLabels({ characterName, purpose }, macro), secret });
   };
   const submit = (e: FormEvent) => { e.preventDefault(); void roll(expression); };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -104,11 +110,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
 
   // What the closed calculator still adds to a dice key's roll: the key shows it, its name says it.
   const fields = open ? 0 : [characterName, purpose].filter((v) => v.trim()).length;
-  const hidden = !open && secret;
-  const added = [hidden && 'secret roll on', fields > 0 && `${fields} ${fields === 1 ? 'thing' : 'things'} set`].filter(Boolean).join(', ');
-  const calculatorName = added ? `Calculator: ${added}.` : 'Write a roll';
-  const KeyIcon = hidden ? EyeOff : Calculator;
-  // A pause is said by the page's banner, so not again here.
+  const calculatorName = fields > 0 ? `Calculator: ${fields} ${fields === 1 ? 'thing' : 'things'} set.` : 'Write a roll';
   const note = !connected ? 'Not connected to server.' : spectator ? 'You are watching this campaign.' : null;
 
   return (
@@ -141,16 +143,33 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
             onClick={() => setCalculator((v) => !v)}
             className={cn(KEY, 'text-accent-ink', open || fields > 0 ? 'bg-accent-ink/20 ring-1 ring-inset ring-accent-ink' : 'bg-fill')}
           >
-            <KeyIcon className="size-5" aria-hidden="true" />
+            <Calculator className="size-5" aria-hidden="true" />
           </button>
         </Tooltip>
       </div>
+      {!spectator && (
+        <div className="flex gap-2">
+          <button type="button" aria-pressed={secret} onClick={toggleSecret} disabled={isRolling}
+            title={secret ? 'Secret rolls are on. Press to roll for everyone again.' : 'Rolls from here stay secret until you press again.'}
+            className={cn(WORD_KEY, secret ? 'bg-accent-ink/20 text-accent-ink ring-1 ring-inset ring-accent-ink' : 'bg-fill text-ink')}>
+            {secret ? <EyeOff className="size-4.5 shrink-0" aria-hidden="true" /> : <Eye className="size-4.5 shrink-0" aria-hidden="true" />}
+            <span className={CAP}>Secret rolls</span>
+          </button>
+          {onAskCheck && (
+            <button type="button" onClick={onAskCheck} className={cn(WORD_KEY, 'bg-fill text-ink')}>
+              <Dices className="size-4.5 shrink-0" aria-hidden="true" />
+              <span className={CAP}>Ask for a check</span>
+            </button>
+          )}
+        </div>
+      )}
+      {/* Not "only you": the server sends every secret roll to the DM as well. */}
+      {secret && !spectator && <p className={cn('py-1 text-sm leading-5 text-accent-ink', CAP)}>{gm ? 'Your rolls from here are hidden from the players.' : 'Your rolls from here are hidden from other players. The DM sees them.'}</p>}
 
       {children && (
         <div className={open ? 'hidden' : 'contents'}>
           {typeof children === 'function' ? children(spectator ? undefined : {
-            // A paused table's roll is made in this tab and "send" says false: it is done all the same, as the dice keys do it.
-            run: (expr) => roll(expr).then((accepted) => accepted || paused),
+            run: (expr) => roll(expr),
             disabled: offline || isRolling || rateLimitCooldown > 0,
             closeCalculator: () => setCalculator(false),
           }) : children}
@@ -211,14 +230,6 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
           <div className="grid grid-cols-2 gap-2">
             <Input value={characterName} onChange={(e) => setCharacterName(e.target.value)} onKeyDown={onKeyDown} readOnly={isRolling} aria-label="Character" placeholder="Character" maxLength={MAX_ROLL_CHARACTER_NAME_LENGTH} className={FIELD} />
             <Input value={purpose} onChange={(e) => setPurpose(e.target.value)} onKeyDown={onKeyDown} readOnly={isRolling} aria-label="Purpose" placeholder="Purpose" maxLength={MAX_ROLL_PURPOSE_LENGTH} className={FIELD} />
-          </div>
-          {/* Not "only you": the server sends every secret roll to the GM as well. */}
-          <div className="flex items-center gap-3 pt-2">
-            <div className="flex min-w-0 flex-1 flex-col gap-3">
-              <span className={cn('text-base font-semibold leading-5 text-ink', CAP)}>Secret roll</span>
-              <span className={cn('text-sm leading-5 text-ink-muted', CAP)}>{gm ? 'Hidden from the players.' : 'Hidden from other players.'}</span>
-            </div>
-            <OnOff label="Secret roll" checked={secret} onChange={setSecret} disabled={isRolling} />
           </div>
         </form>
       )}

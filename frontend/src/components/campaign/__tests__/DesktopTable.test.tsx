@@ -8,6 +8,7 @@
 import { createPortal } from 'react-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor, act, renderHook } from '@testing-library/react';
+import { TOUCH_ONLY } from '@/hooks/useMediaQuery';
 import DesktopTable from '../DesktopTable';
 import { GM_TOUR, PLAYER_TOUR } from '../tour/tourSteps';
 import { holdNotices, useHeld } from '@/components/ui/noticeFold';
@@ -32,10 +33,13 @@ const state = vi.hoisted(() => ({
   infoProps: [] as Array<{ onLeft?: unknown }>,
 }));
 
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role }) }));
+const mocks = vi.hoisted(() => ({ startSession: vi.fn(), setActiveSession: vi.fn(), updateCampaignStatus: vi.fn(), showToast: vi.fn() }));
+
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role, campaign, setActiveSession: mocks.setActiveSession, updateCampaignStatus: mocks.updateCampaignStatus }) }));
+vi.mock('@/services/api', () => { const api = { startSession: mocks.startSession }; return { api, default: api }; });
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: state.status }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: state.ai } } }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
 vi.mock('@/hooks/useKeyboardInset', () => ({ useKeyboardInset: () => state.keyboard }));
 vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => state.leavePage }));
 vi.mock('@/components/ConnectionStatus', () => ({ default: () => <div>Connection status</div> }));
@@ -120,7 +124,7 @@ describe('the tabs and their panel', () => {
   it('starts folded below 1,280 px wide, with no tab selected', () => {
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Scenes', 'Library', 'Session']);
+      .toEqual(['Party', 'Initiative', 'Dice', 'Notes', 'Handouts', 'Scenes', 'Library', 'Session']);
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
   });
@@ -129,14 +133,14 @@ describe('the tabs and their panel', () => {
     renderTable();
     const before = (name: string) => tab(name).previousElementSibling?.getAttribute('role');
     expect(['Initiative', 'Notes', 'Scenes', 'Session'].map(before)).toEqual([null, null, null, null]);
-    expect(['Log', 'Handouts', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab']);
+    expect(['Dice', 'Handouts', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab']);
   });
 
   it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes and Session tabs to the DM only, not to %s', (role) => {
     state.role = role;
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library']);
+      .toEqual(['Party', 'Initiative', 'Dice', 'Notes', 'Handouts', 'Library']);
   });
 
   it('opens the Log for a player whose device remembers the Session tab, and keeps it for the DM', () => {
@@ -168,19 +172,19 @@ describe('the tabs and their panel', () => {
   it('starts open on the chosen tab from 1,280 px wide', () => {
     stubWidth(true);
     renderTable();
-    expect(selectedTabs()).toEqual([tab('Log')]);
+    expect(selectedTabs()).toEqual([tab('Dice')]);
     expect(folded()).toBe(false);
   });
 
   it('opens on a tab pressed, folds when it is pressed again, and shows Party in its own slot', () => {
     renderTable();
-    fireEvent.click(tab('Log'));
-    expect(selectedTabs()).toEqual([tab('Log')]);
+    fireEvent.click(tab('Dice'));
+    expect(selectedTabs()).toEqual([tab('Dice')]);
     expect(folded()).toBe(false);
     expect(useGameStore.getState().sessionTab).toBe('log');
     expect(useGameStore.getState().sessionShown).toBe(true);
 
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
     // Folded, what arrives in the log counts as unread.
@@ -194,7 +198,7 @@ describe('the tabs and their panel', () => {
     expect(useGameStore.getState().sessionShown).toBe(false);
     // The roster drops a number typed and never applied once the tab is off the screen: another tab, or folded.
     expect(useTableChrome.getState().partyShown).toBe(true);
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(useTableChrome.getState().partyShown).toBe(false);
     fireEvent.click(tab('Party'));
     fireEvent.click(tab('Party'));
@@ -469,11 +473,11 @@ describe('a phone’s open panel while prompts wait', () => {
 
   it('is its head alone, and a press on the head opens it again, still mounted', () => {
     renderTable({ layout: 'phone' });
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     const body = screen.getByText('Session part');
     act(() => useTableChrome.setState({ waiting: 1 }));
     expect(folded()).toBe(true);
-    fireEvent.click(screen.getByRole('heading', { name: 'Log' }));
+    fireEvent.click(screen.getByRole('heading', { name: 'Dice and chat' }));
     expect(folded()).toBe(false);
     expect(screen.getByText('Session part')).toBe(body);
   });
@@ -483,7 +487,7 @@ describe('a phone’s open panel while prompts wait', () => {
     Object.assign(HTMLElement.prototype, { animate: () => ({ playState: 'running', pause() {}, play() {}, cancel() {}, set onfinish(end: () => void) { gone = end; } }) });
     try {
       renderTable({ layout: 'phone' });
-      fireEvent.click(tab('Log'));
+      fireEvent.click(tab('Dice'));
       act(() => useTableChrome.setState({ waiting: 1 }));
       expect(useTableChrome.getState().sheetHead).not.toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Fold panel' }));
@@ -498,36 +502,36 @@ describe('a phone’s open panel while prompts wait', () => {
   it('opens whole from its tab, and is marked so that typing in it keeps it open', () => {
     renderTable({ layout: 'phone' });
     act(() => useTableChrome.setState({ waiting: 1 }));
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(folded()).toBe(false);
     expect(panel()).toHaveAttribute('data-holds', 'sheet');
     // The tab pressed again folds it, as ever.
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(panel()).toHaveAttribute('inert');
   });
 
   it('counts nothing as read while the log is hidden behind its head', () => {
     renderTable({ layout: 'phone' });
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(useGameStore.getState().sessionShown).toBe(true);
     act(() => useTableChrome.setState({ waiting: 1 }));
     expect(useGameStore.getState().sessionShown).toBe(false);
     act(() => useGameStore.getState().countUnreadChat());
     expect(useGameStore.getState().unreadChat).toBe(1);
-    fireEvent.click(screen.getByRole('heading', { name: 'Log' }));
+    fireEvent.click(screen.getByRole('heading', { name: 'Dice and chat' }));
     expect(useGameStore.getState().sessionShown).toBe(true);
     expect(useGameStore.getState().unreadChat).toBe(0);
   });
 
   it('opens from the tab of a folded panel, and folded again leaves the cards open', () => {
     renderTable({ layout: 'phone' });
-    fireEvent.click(tab('Log'));
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Dice'));
     act(() => useTableChrome.setState({ waiting: 1 }));
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(folded()).toBe(false);
     expect(panel()).not.toHaveAttribute('inert');
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(panel()).toHaveAttribute('inert');
     // Nothing stands in front of the cards any more: the newest one opens again.
     expect(renderHook(() => useHeld()).result.current).toBeNull();
@@ -582,12 +586,84 @@ describe('what lies over the map', () => {
   });
 
   it.each([
-    ['SPECTATOR', 'Session is paused.'],
-    ['PLAYER', 'Session is paused. Token movement is disabled, and rolls from the Log tab stay on your own screen.'],
+    ['SPECTATOR', 'The session is paused.'],
+    ['PLAYER', 'The session is paused. Your tokens wait. You can still roll dice.'],
   ])('says to a %s what the pause stops for them, and no more', (role, words) => {
     state.role = role;
     renderTable({ status: 'PAUSED' });
-    expect(screen.getByText(/^Session is paused/).textContent).toBe(words);
+    expect(screen.getByText(/^The session is paused/).textContent).toBe(words);
+  });
+
+  const NO_SESSION = { PLAYER: 'The DM has not started the session. Your tokens wait until then.', SPECTATOR: 'The DM has not started the session.', GM: 'No session is running. Players’ tokens wait.' } as const;
+  it.each(['PLAYER', 'SPECTATOR', 'GM'] as const)('says to a %s why nothing moves once the session has ended, with the button for the DM alone', (role) => {
+    state.role = role;
+    renderTable({ status: 'INACTIVE', layout: 'phone' });
+    expect(screen.getByText(NO_SESSION[role])).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: 'Start session' })).toHaveLength(role === 'GM' ? 1 : 0);
+  });
+
+  it.each(['ACTIVE', 'PREPARATION'])('has no such banner while the status is %s', (status) => {
+    renderTable({ status });
+    expect(screen.queryByText(/No session is running/)).toBeNull();
+  });
+
+  it('starts the session from the banner, once for two presses, and says so', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    mocks.startSession.mockReset().mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    renderTable({ status: 'INACTIVE', layout: 'phone' });
+    const start = screen.getByRole('button', { name: 'Start session' });
+    fireEvent.click(start);
+    fireEvent.click(start);
+    expect(mocks.startSession).toHaveBeenCalledTimes(1);
+    await act(async () => answer({ session: { id: 's2', sessionNumber: 2, startedAt: 'now' } }));
+    expect(mocks.updateCampaignStatus).toHaveBeenCalledWith('ACTIVE');
+    expect(mocks.showToast).toHaveBeenCalledWith('Session 2 started. Players can move their tokens.', 'success');
+  });
+
+  it('lets the DM put the banner away, and keeps Start session in the top bar', () => {
+    renderTable({ status: 'INACTIVE' });
+    expect(screen.getAllByRole('button', { name: 'Start session' })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText(/No session is running/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Start session' })).toHaveLength(1);
+  });
+
+  it('opens the Session tab from the DM’s Live, and never folds it', () => {
+    renderTable();
+    const live = screen.getByRole('button', { name: 'Live: open Session' });
+    fireEvent.click(live);
+    expect(selectedTabs()).toEqual([tab('Session')]);
+    fireEvent.click(live);
+    expect(selectedTabs()).toEqual([tab('Session')]);
+  });
+
+  it('lets the title card grow for the name while Start session stands in it, and only then', () => {
+    const card = () => screen.getByRole('heading', { level: 1 }).closest('[data-table-card]')!.className.split(/\s+/);
+    renderTable({ status: 'PREPARATION' });
+    expect(card()).toContain('min-w-[29.375rem]');
+    expect(card()).not.toContain('w-[29.375rem]');
+    cleanup();
+    renderTable();
+    expect(card()).toContain('w-[29.375rem]');
+  });
+
+  it.each([['PREPARATION', /already/], ['INACTIVE', /once a session runs/]] as const)('says what holds for the players’ tokens while the status is %s', (status, words) => {
+    renderTable({ status });
+    expect(screen.getAllByRole('button', { name: 'Start session' }).some((b) => words.test(b.getAttribute('title') ?? ''))).toBe(true);
+  });
+
+  it('leaves the state a word for a player', () => {
+    state.role = 'PLAYER';
+    renderTable({ status: 'INACTIVE' });
+    expect(screen.getByText('No session')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /session/i })).toBeNull();
+  });
+
+  it.each([['wide', 'Keyboard shortcuts'], ['tablet', 'Keyboard shortcuts']] as const)('has no keyboard shortcuts on a %s with only a touch screen', (layout, name) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === TOUCH_ONLY, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    renderTable({ layout });
+    openList('More');
+    expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
   it('takes a player’s paused banner under the top cards, and gives the room back with it', () => {
@@ -634,8 +710,8 @@ describe('the panel header', () => {
     fireEvent.click(tab('Handouts'));
     expect(header()).toMatchObject({ title: 'Handouts', subtitle: 'What you show your players' });
     expect(header().icon).toHaveClass('lucide-images');
-    fireEvent.click(tab('Log'));
-    expect(header()).toMatchObject({ title: 'Log', subtitle: 'Rolls and messages' });
+    fireEvent.click(tab('Dice'));
+    expect(header()).toMatchObject({ title: 'Dice and chat', subtitle: 'Rolls and messages' });
     expect(header().icon).toHaveClass('lucide-dices');
   });
 
@@ -689,9 +765,9 @@ describe('the Library tabs', () => {
     // Not stored as the open tab: a reload opens the session panel that was.
     expect(useGameStore.getState().sessionTab).toBe('log');
 
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(useTableChrome.getState().library).toBeNull();
-    expect(selectedTabs()).toEqual([tab('Log')]);
+    expect(selectedTabs()).toEqual([tab('Dice')]);
   });
 
   // The Documents panel of an earlier visit is Handouts now, for both roles, with the panel folded or not.
@@ -711,7 +787,7 @@ describe('the Library tabs', () => {
     state.role = 'PLAYER';
     renderTable({ layout: 'phone' });
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library']);
+      .toEqual(['Party', 'Initiative', 'Dice', 'Notes', 'Handouts', 'Library']);
     expect(within(openList('More')).queryByRole('button', { name: 'Spells' })).toBeNull();
   });
 
@@ -725,9 +801,9 @@ describe('the Library tabs', () => {
 });
 
 describe('the top bar buttons', () => {
-  it("gives the DM Atmosphere, Settings and Shortcuts in the bar on the wide layout, and none of them in ⋯", () => {
+  it("gives the DM Music, Settings and Shortcuts in the bar on the wide layout, and none of them in ⋯", () => {
     const props = renderTable();
-    fireEvent.click(screen.getByRole('button', { name: 'Atmosphere' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('atmosphere');
     fireEvent.click(screen.getByRole('button', { name: 'Campaign settings' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('settings');
@@ -738,9 +814,9 @@ describe('the top bar buttons', () => {
 
   it('names the table\'s track in the pill, with its level while it plays, and is the note alone while nothing plays', () => {
     renderTable();
-    const pill = screen.getByRole('button', { name: 'Atmosphere' });
+    const pill = screen.getByRole('button', { name: 'Music' });
     expect(pill.textContent).toBe('');
-    expect(pill).toHaveAttribute('title', 'Atmosphere');
+    expect(pill).toHaveAttribute('title', 'Music');
     expect(screen.queryByTestId('atmosphere-level')).toBeNull();
 
     const track: NowPlaying = {
@@ -763,8 +839,8 @@ describe('the top bar buttons', () => {
     .map((el) => el.getAttribute('aria-label') ?? '|').join(' ');
 
   it.each([
-    ['GM', 'wide', 'Atmosphere | Keyboard shortcuts Campaign settings | More'],
-    ['GM', 'tablet', 'Atmosphere | Campaign settings | More'],
+    ['GM', 'wide', 'Music | Keyboard shortcuts Campaign settings | More'],
+    ['GM', 'tablet', 'Music | Campaign settings | More'],
     ['PLAYER', 'wide', 'Music | Keyboard shortcuts | More'],
     ['PLAYER', 'tablet', 'Music | More'],
     ['GM', 'phone', 'More'],
@@ -781,7 +857,7 @@ describe('the top bar buttons', () => {
     const slot = useTableChrome.getState().asPlayerSlot!;
     expect(slot.matches(':empty')).toBe(true);
     expect(slot.className.includes('[&:not(:empty)]:before:w-px')).toBe(line);
-    const note = screen.queryByRole('button', { name: 'Atmosphere' });
+    const note = screen.queryByRole('button', { name: 'Music' });
     if (note) expect(note.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const after = screen.queryByRole('button', { name: 'Campaign settings' });
     if (after) expect(slot.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -792,7 +868,7 @@ describe('the top bar buttons', () => {
     state.role = 'PLAYER';
     render(<DesktopTable layout="wide" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />);
     const group = document.querySelector('[data-table-state]')!;
-    expect(group).toHaveTextContent('dusk');
+    expect(group).toHaveTextContent('Dusk');
     expect(group.querySelector('button')).toBeNull();
     expect(group.className).toContain('[&:not(:empty)]:before:w-px');
     expect(group.previousElementSibling?.tagName).toBe('H1');
@@ -802,24 +878,42 @@ describe('the top bar buttons', () => {
     state.role = 'PLAYER';
     renderTable();
     expect(screen.getByRole('button', { name: 'Keyboard shortcuts' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Atmosphere' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Campaign settings' })).toBeNull();
   });
 });
 
 describe('the ⋯ list', () => {
   // Keyboard shortcuts is a button in the wide layout's bar.
-  const everyone = ['Tour', 'Display on this device', 'Campaign info'];
+  const rows = (guide: string) => ['Tour', guide, 'Display on this device', 'Campaign info', 'Profile'];
+  const everyone = rows('Player guide');
 
   it("gives the DM only everyone's rows on the wide layout, where the DM's are in the bar", () => {
     renderTable();
-    expect(rowNames(openList('More'))).toEqual(everyone);
+    expect(rowNames(openList('More'))).toEqual(rows('DM guide'));
   });
 
-  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s Members, everyone's rows and Leave campaign after them, which asks first", async (role) => {
+  it.each([['GM', 'DM guide', 'GM_GUIDE.md'], ['PLAYER', 'Player guide', 'PLAYER_GUIDE.md']])('opens a %s the %s in a tab of its own', (role, label, file) => {
+    state.role = role;
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderTable();
+    fireEvent.click(within(openList('More')).getByRole('button', { name: label }));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining(`/docs/${file}`), '_blank', 'noopener,noreferrer');
+    open.mockRestore();
+  });
+
+  it('opens the profile, which leads back to this table', () => {
+    const left = vi.fn();
+    state.leavePage = left;
+    renderTable();
+    fireEvent.click(within(openList('More')).getByRole('button', { name: 'Profile' }));
+    expect(left).toHaveBeenCalledWith('/profile', { table: '/campaigns/campaign-1' });
+    state.leavePage = () => undefined;
+  });
+
+  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s Members and colour, everyone's rows and Leave campaign after them, which asks first", async (role) => {
     state.role = role;
     renderTable();
-    expect(rowNames(openList('More'))).toEqual(['Members', ...everyone, 'Leave campaign']);
+    expect(rowNames(openList('More'))).toEqual(['Members and colour', ...everyone, 'Leave campaign']);
     fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
     await listClosed('More');
     // The question outlives the menu that asked it.
@@ -831,8 +925,8 @@ describe('the ⋯ list', () => {
     state.role = 'PLAYER';
     const props = renderTable({ isOwner: true });
     // Never Leave campaign: the server refuses the owner, as it does the DM.
-    expect(rowNames(openList('More'))).toEqual(['Owner Settings', ...everyone]);
-    fireEvent.click(screen.getByRole('button', { name: 'Owner Settings' }));
+    expect(rowNames(openList('More'))).toEqual(['Owner settings', ...everyone]);
+    fireEvent.click(screen.getByRole('button', { name: 'Owner settings' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('settings');
   });
 
@@ -893,16 +987,16 @@ describe('the top bar', () => {
     expect(screen.queryByText('Connection status') !== null).toBe(shown);
   });
 
-  it.each([['PLAYER', false], ['GM', true]])('keeps the time of day on the narrowest card for a %s: hidden %s', (role, hidden) => {
+  // It is the only way to the moods and the weather, so no width hides it.
+  it.each([['PLAYER'], ['GM']])('keeps the time of day on a phone for a %s', (role) => {
     state.role = role;
     render(
       <TableHosts parts={{ map: <div />, session: <div />, party: <div /> }}>
         <DesktopTable layout="phone" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />
       </TableHosts>,
     );
-    // The DM's is the button, in its tooltip's wrapper.
-    const time = hidden ? screen.getByRole('combobox', { name: 'Time of day: Dusk' }).parentElement! : screen.getByText('Time of day:').parentElement!;
-    expect(time.className.includes('@max-[15.5rem]:hidden')).toBe(hidden);
+    const time = role === 'GM' ? screen.getByRole('button', { name: 'Dusk, no weather.' }) : screen.getByText('Dusk, no weather.');
+    expect(time.closest('[class*=":hidden"]')).toBeNull();
   });
 
   it('asks the page to leave for the dashboard', () => {
@@ -948,7 +1042,7 @@ describe('the tour’s anchors', () => {
 
   it.each(['tablet', 'phone', 'phone-landscape'] as const)('lets the tour fold an open panel on a %s, and not beside the map', (layout) => {
     renderTable({ gameSystem: 'FIFTH_EDITION', layout: layout as 'phone' });
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(inDom()).toContain('fold-panel');
     cleanup();
     stubWidth(true);
@@ -984,7 +1078,7 @@ describe('the panels come and go with a movement', () => {
 
   it('keeps the closing card, out of reach, with its Library panel in it until it has gone', () => {
     renderTable();
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     fireEvent.click(tab('Library'));
     const slot = panel().firstElementChild!;
     fireEvent.click(tab('Library'));
@@ -1002,16 +1096,16 @@ describe('the panels come and go with a movement', () => {
 
   it('drops the Library panel at once where the card stays with the panel under it', () => {
     renderTable();
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     fireEvent.click(tab('Library'));
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(shown()).toBe(true);
     expect(useTableChrome.getState().libraryLeaving).toBeNull();
   });
 
   it('starts an opening movement only once what appears has been painted', async () => {
     renderTable();
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     const opening = last(panel());
     expect(opening.playState).toBe('paused');
     await waitFor(() => expect(opening.playState).toBe('running'));
@@ -1019,11 +1113,11 @@ describe('the panels come and go with a movement', () => {
 
   it('turns round mid-way from where it stands', () => {
     renderTable();
-    fireEvent.click(tab('Log'));
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Dice'));
     const closing = last(panel());
     panel().style.opacity = '0.4';
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(closing.cancelled).toBe(true);
     expect(last(panel()).frames[0]).toMatchObject({ opacity: '0.4' });
     expect(last(panel()).frames[1]).toMatchObject({ opacity: 1, transform: 'none' });
@@ -1034,16 +1128,16 @@ describe('the panels come and go with a movement', () => {
   it('opens and closes at once for who asks for less motion', () => {
     reducedMotion();
     renderTable();
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(shown()).toBe(true);
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     expect(folded()).toBe(true);
     expect(runs).toHaveLength(0);
   });
 
   it('fades what the card shows from one tab to the next, without moving the card', () => {
     renderTable();
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
     runs.length = 0;
     fireEvent.click(tab('Party'));
     expect(of(panel())).toHaveLength(0);
@@ -1057,8 +1151,8 @@ describe('the panels come and go with a movement', () => {
     renderTable();
     const covers: number[] = [];
     const off = useTableChrome.subscribe((s, was) => { if (s.mapCover !== was.mapCover) covers.push(s.mapCover.left); });
-    fireEvent.click(tab('Log'));
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Dice'));
     expect(covers).toEqual([478]);
     finish(panel());
     off();
@@ -1068,8 +1162,8 @@ describe('the panels come and go with a movement', () => {
 
   it('keeps a tablet’s sheet in sight while it goes down', () => {
     renderTable({ layout: 'tablet' });
-    fireEvent.click(tab('Log'));
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Dice'));
     expect(panel()).toHaveAttribute('inert');
     expect(panel()).not.toHaveClass('invisible');
     finish(panel());
@@ -1115,8 +1209,8 @@ describe('the panels come and go with a movement', () => {
   it.each([['wide', 'tablet'], ['tablet', 'wide']] as const)('turned from %s to %s in the middle of a movement it ends it', (from, to) => {
     saved(false, false);
     const { turn } = renderTable({ layout: from });
-    fireEvent.click(tab('Log'));
-    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Dice'));
     const closing = last(panel());
     runs.length = 0;
     turn(to);

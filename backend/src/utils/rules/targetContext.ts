@@ -69,6 +69,8 @@ export interface ContextToken extends SenseFields {
   formStatBlock?: unknown;
   hiddenConditions?: string[];
   elevation?: number;
+  /** Which way it faces, in degrees clockwise from the top of its picture (utils/tokenRotation.ts); absent, up. */
+  rotation?: number;
   /** Only its `current` is read. */
   hp?: unknown;
   down?: boolean;
@@ -330,12 +332,16 @@ export function targetContext(
   const tags: ContextTag[] = [];
   if (distanceFt <= 5) tags.push('targetWithin5ft');
   if (allyNearTarget(attacker, target, map)) tags.push('allyNearTarget');
-  if (effectsOn(attacker, effects).some((e) => !!e.markTargetId && namesFoe(e) && (e.markTargetId === target.characterId || e.markTargetId === target.id))) tags.push('vsMarked');
+  const named = effectsOn(attacker, effects).flatMap((e) => (e.markTargetId && namesFoe(e) ? [e.markTargetId] : []));
+  const isNamed = (t: ContextToken): boolean => named.includes(t.id) || (!!t.characterId && named.includes(t.characterId));
+  if (isNamed(target)) tags.push('vsMarked');
+  if (named.length > 0 && distanceFt <= 5 && map.tokens.some((t) => t.id !== target.id && isNamed(t) && creatureOnMap(t) && !t.obscured && tokenDistanceFt(t, target, map) <= 5)) tags.push('withMarked');
   if (grapples(attacker, target, effects)) tags.push('vsGrappled');
   if (notActed(target, map.fight)) tags.push('vsNotActed');
   if (aloneWith(attacker, target, map)) tags.push('aloneWithTarget');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
   const melee = attack && (attack.reach !== undefined || attack.range) ? !isRanged(attack, distanceFt) : undefined;
+  if (melee) tags.push('byMelee');
   const holds = { ...(melee !== undefined && { byMelee: melee }), targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
   const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });
   const against = [...effectsAgainst(target, effects, holds, attacker, map), ...markReasons(attacker, target, effects, map), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
@@ -443,7 +449,7 @@ export interface AttackerWeapon {
 export interface AttackSurroundings {
   areas: readonly ContextArea[];
   /** The campaign's table rules; absent, their defaults. */
-  rules?: Pick<TableRules, 'waterCombat' | 'areaHit' | 'lineHit'>;
+  rules?: Pick<TableRules, 'waterCombat' | 'areaHit' | 'lineHit'> & Partial<Pick<TableRules, 'rearAdvantage'>>;
   /** How the attacker moves this turn (the turn economy's `moving`). */
   moving?: 'walk' | 'climb' | 'swim' | 'fly' | 'burrow' | null;
   /** Null for an attack water does nothing to: a spell's, or one by a creature it does not hinder. */
@@ -483,8 +489,25 @@ function sightAreas(areas: readonly ContextArea[], tokens: readonly ContextToken
   return [...shownAreas(areas), ...areasAtTokens(borne, tokens, frame)];
 }
 
+/** The reason an attack from behind gives (the table rule `rearAdvantage`). */
+export const FROM_BEHIND = 'From behind';
+
+/**
+ * Whether `attacker` stands behind the way `target` faces: in the quarter circle at its back, its edges included, as its
+ * centre sees the attacker's. The three squares behind a creature that faces along the grid.
+ */
+export function fromBehind(attacker: Pick<ContextToken, 'position' | 'size'>, target: Pick<ContextToken, 'position' | 'size' | 'rotation'>): boolean {
+  const centre = (t: Pick<ContextToken, 'position' | 'size'>) => ({ x: t.position.x + (t.size?.width ?? 1) / 2, y: t.position.y + (t.size?.height ?? 1) / 2 });
+  const [a, b] = [centre(attacker), centre(target)];
+  const [x, y] = [a.x - b.x, a.y - b.y];
+  const far = Math.hypot(x, y);
+  // A stored position counts y upward, so "up the picture" is +y.
+  const turn = ((target.rotation ?? 0) * Math.PI) / 180;
+  return far > 0 && Math.sin(turn) * x + Math.cos(turn) * y <= -Math.SQRT1_2 * far + 1e-9;
+}
+
 /** The reasons of attackSituation that hold for this target alone; the others hold for the attacker, whoever it attacks. */
-export const ABOUT_TARGET: ReadonlySet<string> = new Set(['Long range', 'Flanking', 'Too close for the weapon', 'Target unseen', 'Unseen by the target']);
+export const ABOUT_TARGET: ReadonlySet<string> = new Set(['Long range', 'Flanking', 'Too close for the weapon', 'Target unseen', 'Unseen by the target', FROM_BEHIND]);
 
 /** SRD 5.1, Special Weapons: "You have disadvantage when you use a lance to attack a target within 5 feet of you." */
 export const LANCE_TOO_CLOSE = 'Too close for the weapon';
@@ -627,6 +650,8 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
       && allied(sideKnown(t, map.sides), mine) && canAct(t) && tokenDistanceFt(t, target, map) <= 5 && oppositeAcross(attacker, t, target)) ?? null;
     if (flankedWith) reasons.push({ label: 'Flanking', effect: 'adv' });
   }
+  // A shape the players are not told apart (obscured) faces nowhere they can see.
+  if (around?.rules?.rearAdvantage && !target.obscured && !(map.gridType && isHexGrid({ gridType: map.gridType })) && fromBehind(attacker, target)) reasons.push({ label: FROM_BEHIND, effect: 'adv' });
   return { ranged, reasons, cover, flankedWith, outOfRange, ignored };
 }
 

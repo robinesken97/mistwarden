@@ -188,13 +188,13 @@ it('writes nothing once the page has closed', async () => {
 
 // The vibe, the weather, the ambient track and the spirit layer were left as
 // they were before the drop: a player who missed the GM moving the vibe to
-// night, stopping the rain and the music, kept the old tint, the rain and the
+// night and stopping the music kept the old tint and the
 // track until they reloaded, while the chat said the time had changed.
 it('picks up the vibe, the atmosphere and the spirit layer', async () => {
   const periods = [{ name: 'Day', hue: '#ffffff', filter: 'none' }, { name: 'Night', hue: '#112244', filter: 'brightness(0.5)' }];
   getCampaign.mockResolvedValueOnce({
     ...campaignAs('ACTIVE', 'm1', 'PLAYER'), currentVibe: 'Day', spiritLayerEnabled: false, spiritLayerStyle: 'wispy',
-    vibeSettings: { periods, atmosphereEffect: 'rain', atmosphereAudio: { assetId: 'track-1', volume: 0.4, loop: true } },
+    vibeSettings: { periods, atmosphereAudio: { assetId: 'track-1', volume: 0.4, loop: true } },
   });
   render(
     <MemoryRouter initialEntries={['/campaigns/c1']}>
@@ -203,7 +203,7 @@ it('picks up the vibe, the atmosphere and the spirit layer', async () => {
       </Routes>
     </MemoryRouter>
   );
-  await waitFor(() => expect(latest?.activeAtmosphereEffect).toBe('rain'));
+  await waitFor(() => expect(latest?.currentVibe).toBe('Day'));
 
   getCampaign.mockResolvedValueOnce({
     ...campaignAs('ACTIVE', 'm1', 'PLAYER'), currentVibe: 'Night', spiritLayerEnabled: true, spiritLayerStyle: 'shadow',
@@ -213,7 +213,6 @@ it('picks up the vibe, the atmosphere and the spirit layer', async () => {
 
   expect(latest!.currentVibe).toBe('Night');
   expect(latest!.activeVibeEffect).toEqual({ hue: '#112244', filter: 'brightness(0.5)' });
-  expect(latest!.activeAtmosphereEffect).toBeNull();
   expect(latest!.campaign?.spiritLayerEnabled).toBe(true);
   expect(latest!.campaign?.spiritLayerStyle).toBe('shadow');
 });

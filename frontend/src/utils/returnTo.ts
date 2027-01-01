@@ -10,6 +10,7 @@
  * Anything else goes to the dashboard.
  */
 
+import { JOIN_PATH } from './inviteLink';
 import { isPublicPath } from './publicRoutes';
 
 /** Where a sign-in goes when there is no page to go back to. */
@@ -38,7 +39,8 @@ export function safeReturnPath(value: unknown): string | null {
   if (url.origin !== window.location.origin) return null;
   // Parsing removes dot segments, so `/.//host` comes out as `//host`: check again.
   if (url.pathname.startsWith('//')) return null;
-  if (isPublicPath(url.pathname) || url.pathname === AFTER_SIGN_IN) return null;
+  // An invitation link's page is open to anyone and still worth going back to: it ends in the campaign.
+  if ((isPublicPath(url.pathname) && url.pathname !== JOIN_PATH) || url.pathname === AFTER_SIGN_IN) return null;
   return `${url.pathname}${url.search}${url.hash}`;
 }
 

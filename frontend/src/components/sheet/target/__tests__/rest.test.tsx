@@ -143,6 +143,20 @@ describe('a thrown flask', () => {
     await press('orc');
     expect(sentAt()).toMatchObject({ targetTokenId: 'orc', weapon: { name: 'Net' } });
   });
+
+  it('is thrown from its inventory row with real dice too, the d20 typed', async () => {
+    localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice: true }));
+    try {
+      show(of('Fighter', 'Champion', [], { inventory: [{ name: 'Net', equipped: true }] }));
+      await userEvent.click(screen.getByRole('tab', { name: /Inventory/ }));
+      await userEvent.click(screen.getByRole('button', { name: 'Net' }));
+      await userEvent.click(button('Throw Net'));
+      expect(screen.queryByRole('button', { name: 'Without target' })).toBeNull();
+      await press('orc');
+      await userEvent.type(screen.getByRole('textbox', { name: /d20/ }), '11{Enter}');
+      expect(sentAt()).toMatchObject({ weapon: { name: 'Net' }, typed: [11] });
+    } finally { localStorage.removeItem('sheet-view:c1'); }
+  });
 });
 
 describe('healing by hand', () => {

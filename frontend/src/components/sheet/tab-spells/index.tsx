@@ -98,7 +98,7 @@ export function Slots({ level, pools, onMark, multi = false }: { level: number; 
               {dots && two ? <Tooltip content={count} className="items-center">{dots}</Tooltip> : dots}
               <span className={cn(TRIM, 'text-base font-normal whitespace-nowrap text-ink-muted tabular-nums', two && '@max-[21.875rem]:sr-only')}>{count}{pool === 'pact' && !multi ? ' pact' : ''}</span>
               {pool === 'pact' && multi && (
-                <Tooltip content="Pact slots" className="size-4.5">
+                <Tooltip content="Spell slots (Pact Magic)" className="size-4.5">
                   <ClassMark name="Warlock" className="size-4.5" />
                   <span className="sr-only">pact</span>
                 </Tooltip>
@@ -223,7 +223,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const line = (row: SpellsRow) => {
     const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.slotsBy ?? ''}${row.index}`;
     return (
-      <SpellLine key={key} rowKey={key} aim={preparing ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
+      <SpellLine key={key} rowKey={key} aim={preparing || (props.realDice && !row.linked?.attackType) ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
         unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} castWith={castWith(row)} open={openRow.key === key} onToggle={() => openRow.toggle(key)} onRepick={setPicking}
         onRollAttack={props.onRoll && !props.realDice ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined}
         prepare={preparing ? {

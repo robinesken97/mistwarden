@@ -4,12 +4,14 @@
  * Guided opens the eight steps with the campaign's SRD options, and the last
  * step creates a plain 5E character in that campaign.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GameSystem, type Campaign } from '@/types';
 import { chooseOption, optionLabels } from '@/test/select';
+import { emptyBuilderState } from '@/utils/characterBuilder';
+import { dropDraft, keepDraft, readDraft, type BuilderDraft } from '@/utils/builderDraft';
 import NewCharacterChooser from '../NewCharacterChooser';
 import CharacterBuilder from '../CharacterBuilder';
 
@@ -49,12 +51,25 @@ async function pickFeat(scope: HTMLElement, name: string) {
 }
 
 describe('New character', () => {
-  it('offers the three ways and shows the campaign\'s sources', async () => {
+  it.each([['2014', 'Race', 'races'], ['2024', 'Species', 'species']])('names the first step by the %s rules', async (edition, word, many) => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={{ ...CAMPAIGN, edition } as Campaign} onClose={() => {}} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    expect(within(dialog).getByRole('button', { name: `${word} (done)` })).toBeInTheDocument();
+    expect(await within(dialog).findByLabelText(`Search ${many}`)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByText('Elf'));
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Skills/ }));
+    // Where a skill comes from.
+    expect(within(dialog).getByText(word, { selector: 'span.w-23' })).toBeInTheDocument();
+  });
+
+  it('offers the two ways, the import having its button on the page, and shows the campaign\'s sources', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     const onChoose = vi.fn();
     wrap(<NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={onChoose} />);
-    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([expect.stringMatching(/^Guided/), expect.stringMatching(/^Blank sheet/), expect.stringMatching(/^Import file/)]);
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([expect.stringMatching(/^Guided/), expect.stringMatching(/^Blank sheet/)]);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenCalledWith('guided', CAMPAIGN, true);
@@ -63,14 +78,23 @@ describe('New character', () => {
     expect(onChoose).toHaveBeenLastCalledWith('guided', CAMPAIGN, false);
   });
 
-  it("starts from the instance library when the user has no 5E campaign, with no campaign to join", async () => {
+  it("opens where the campaign's own list of sources is in the cache already, as a library shown before leaves it", async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['campaign-sources', 'c1'], { sources: [{ tag: 'srd', name: null, edition: '2014', allowed: true }] });
+    render(<QueryClientProvider client={client}><NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={() => {}} /></QueryClientProvider>);
+    expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
+  });
+
+  it("starts from the server library when the user has no 5E campaign, with no campaign to join", async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     const onChoose = vi.fn();
     wrap(<NewCharacterChooser campaigns={[]} onClose={() => {}} onChoose={onChoose} />);
     const source = screen.getByRole('combobox');
     expect(source).toHaveValue('');
-    expect(optionLabels(source)).toEqual(['Instance library (no campaign)']);
+    expect(optionLabels(source)).toEqual(['Server library (no campaign)']);
     expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
     expect(api.listCampaignCharacterOptions).toHaveBeenLastCalledWith(null);
     expect(api.listCampaignClasses).toHaveBeenLastCalledWith(null);
@@ -79,21 +103,21 @@ describe('New character', () => {
     expect(onChoose).toHaveBeenCalledWith('guided', null, true);
   });
 
-  it('offers the instance library first beside the 5E campaigns, the campaign chosen by default', async () => {
+  it('offers the server library first beside the 5E campaigns, the campaign chosen by default', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     const onChoose = vi.fn();
     wrap(<NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={onChoose} />);
     const source = screen.getByRole('combobox');
     expect(source).toHaveValue('c1');
-    expect(optionLabels(source)).toEqual(['Instance library (no campaign)', 'Practice table']);
+    expect(optionLabels(source)).toEqual(['Server library (no campaign)', 'Practice table']);
     chooseOption(source, '');
     expect(screen.queryByRole('switch', { name: 'Add to this campaign' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Let's go/ }));
     expect(onChoose).toHaveBeenLastCalledWith('guided', null, true);
   });
 
-  it("builds an unassigned character from the instance library without a campaign", async () => {
+  it("builds an unassigned character from the server library without a campaign", async () => {
     api.listCampaignCharacterOptions.mockClear().mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockClear().mockResolvedValue({ classes: [], subclasses: [] });
     api.getStarterSheet.mockResolvedValue({ data: STARTER });
@@ -223,7 +247,7 @@ describe('New character', () => {
     await userEvent.click(await within(dialog).findByText('Elf'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Abilities' }));
 
-    const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
+    const row = within(dialog).getByRole('group', { name: 'Race feat 1' });
     expect(within(row).queryByRole('button', { name: /^Remove/ })).toBeNull();
     await pickFeat(row, 'Whistler');
     const ability = within(row).getByLabelText('Ability the feat raises');
@@ -264,7 +288,7 @@ describe('New character', () => {
     const dialog = screen.getByRole('dialog', { name: 'New character' });
     await userEvent.click(await within(dialog).findByText('Elf'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Abilities' }));
-    const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
+    const row = within(dialog).getByRole('group', { name: 'Race feat 1' });
     await userEvent.click(within(row).getByRole('button', { name: 'Choose a feat' }));
     const toggle = await screen.findByRole('button', { name: 'Test Feat' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -296,6 +320,27 @@ describe('closing the builder', () => {
     expect(screen.getByRole('dialog', { name: 'Leave the builder?' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     api.getAiHelpStatus.mockResolvedValue({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 });
+  });
+
+  it('says it leads back to the table one came from, on the first step\'s Back too', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const onClose = vi.fn();
+    wrap(<CharacterBuilder campaign={CAMPAIGN} toTable onClose={onClose} onCreated={() => {}} />);
+    const ways = within(screen.getByRole('dialog', { name: 'New character' })).getAllByRole('button', { name: 'Back to the table' });
+    for (const way of ways) await userEvent.click(way);
+    expect(ways).toHaveLength(2);
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks before it creates the character early', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    api.createCharacter.mockClear();
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'New character' })).getByRole('button', { name: 'Create as it is' }));
+    expect(screen.getByRole('dialog', { name: 'Leave the builder?' })).toBeInTheDocument();
+    expect(api.createCharacter).not.toHaveBeenCalled();
   });
 
   it('closes at once while nothing is chosen, and asks once something is', async () => {
@@ -340,5 +385,220 @@ describe('the ability score methods', () => {
     wrap(<CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} />);
     const methods = await openAbilities();
     expect(within(methods).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Standard', 'Point Buy', 'Roll', 'Manual']);
+  });
+});
+
+// Mistwarden (2027-01-01): a reload or a closed tab loses nothing.
+describe('the draft on this device', () => {
+  const KEY = 'draft-test';
+  const open = (props: Partial<React.ComponentProps<typeof CharacterBuilder>> = {}) => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const view = wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} {...props} />);
+    return { view, dialog: within(screen.getByRole('dialog', { name: 'New character' })) };
+  };
+  const chooseElf = async () => {
+    const first = open();
+    await userEvent.click(await first.dialog.findByText('Elf'));
+    await userEvent.click(first.dialog.getByRole('button', { name: 'Abilities' }));
+    first.view.unmount();
+  };
+
+  it('comes back with its choices and its step, and goes once the character is made', async () => {
+    localStorage.clear();
+    await chooseElf();
+    const onCreated = vi.fn();
+    const { dialog } = open({ onCreated });
+    expect(await dialog.findByRole('radiogroup', { name: 'Method' })).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Race (done)' }));
+    expect((await dialog.findByText('Elf', { selector: '[aria-pressed="true"] *, [aria-checked="true"] *' }))).toBeInTheDocument();
+
+    api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    api.createCharacter.mockResolvedValue({ character: { id: 'new' } });
+    await userEvent.click(dialog.getByRole('button', { name: 'Create as it is' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Leave the builder?' })).getByRole('button', { name: 'Create as it is' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('stays on Save as draft and goes on Discard', async () => {
+    localStorage.clear();
+    await chooseElf();
+    const onClose = vi.fn();
+    const { dialog } = open({ onClose });
+    await dialog.findByRole('radiogroup', { name: 'Method' });
+    const leave = async (name: string) => {
+      await userEvent.click(dialog.getByRole('button', { name: 'Close' }));
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Leave the builder?' })).getByRole('button', { name }));
+    };
+    await leave('Save as draft');
+    expect(onClose).toHaveBeenLastCalledWith(true);
+    expect(localStorage.getItem(KEY)).toContain('Elf');
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Leave the builder?' })).getByRole('button', { name: 'Discard' }));
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('names a choice the library no longer has', async () => {
+    localStorage.clear();
+    await chooseElf();
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} />);
+    expect(await screen.findByText('No longer in the library, choose again: Elf.')).toBeInTheDocument();
+  });
+});
+
+// Mistwarden (2027-01-01): Create right after a reload, and a second press or tab.
+describe('Create character from a draft', () => {
+  const KEY = 'draft-test';
+  const levels = (features: Record<number, string[]>) => Array.from({ length: 20 }, (_, i) => ({ features: features[i + 1] ?? [] }));
+  const DRUID = {
+    id: 'druid', name: 'Druid', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1',
+    progression: { hitDie: 8, savingThrows: ['intelligence', 'wisdom'], casterKind: 'full', spellcastingAbility: 'wisdom', subclassLevel: 2, levels: levels({ 1: ['Druidic', 'Spellcasting'] }) },
+  };
+  const LAND = {
+    id: 'land', className: 'Druid', name: 'Circle of the Land', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: null, featureTexts: {},
+    progression: { features: [{ level: 3, name: 'Circle Spells' }] },
+  };
+  const DETAIL = { ...DRUID, description: '', featureTexts: {}, subclasses: [LAND] };
+  const keepDruid = (over: Partial<BuilderDraft> = {}) => keepDraft(KEY, {
+    state: { ...emptyBuilderState(), name: 'Aldra', cls: { id: 'druid', name: 'Druid', level: 3, hitDie: 8, subclass: 'Circle of the Land' } }, step: 7, rolls: [], skipped: [], ...over,
+  });
+  const open = (onCreated = vi.fn()) => {
+    const { container, unmount } = wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={onCreated} />);
+    return { container, unmount, onCreated };
+  };
+  const create = async () => {
+    const all = await screen.findAllByRole('button', { name: /Create character/ });
+    await userEvent.click(all[all.length - 1]);
+  };
+  const refusal = (status: number) => Object.assign(new Error('Request failed'), { response: { status, data: { message: 'No.' } } });
+
+  beforeEach(() => {
+    localStorage.clear();
+    api.listCampaignCharacterOptions.mockReset().mockResolvedValue({ species: [], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockReset().mockResolvedValue({ classes: [DRUID], subclasses: [LAND] });
+    api.getCampaignClass.mockReset().mockResolvedValue(DETAIL);
+    api.getStarterSheet.mockReset().mockResolvedValue({ data: STARTER });
+    api.createCharacter.mockReset().mockResolvedValue({ character: { id: 'new' } });
+  });
+
+  it('reads a class that failed to load again, and writes its features and saves', async () => {
+    api.getCampaignClass.mockReset().mockRejectedValueOnce(new Error('Down')).mockResolvedValue(DETAIL);
+    keepDruid();
+    const { onCreated } = open();
+    await screen.findByLabelText(/^Name/);
+    await waitFor(() => expect(api.getCampaignClass).toHaveBeenCalledTimes(1));
+    await create();
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    const { data } = api.createCharacter.mock.calls[0][0];
+    expect(data.featuresAndTraits.map((f: { name: string }) => f.name)).toEqual(expect.arrayContaining(['Druidic', 'Circle Spells']));
+    expect(data.savingThrows.wisdom.proficient).toBe(true);
+  });
+
+  it('makes nothing and keeps the draft while the class cannot be read', async () => {
+    api.getCampaignClass.mockReset().mockRejectedValue(new Error('The class could not be read.'));
+    keepDruid();
+    open();
+    await create();
+    expect(await screen.findByText('The class could not be read.')).toBeInTheDocument();
+    expect(api.createCharacter).not.toHaveBeenCalled();
+    expect(readDraft(KEY)?.state.cls?.name).toBe('Druid');
+  });
+
+  it('does not write before the draft was compared with the library', async () => {
+    api.listCampaignCharacterOptions.mockReset().mockRejectedValueOnce(new Error('Down')).mockResolvedValue({ species: [], backgrounds: [], feats: [] });
+    keepDruid();
+    open();
+    await screen.findByText(/options could not be loaded/);
+    await create();
+    expect(await screen.findByText(/were still loading/)).toBeInTheDocument();
+    expect(api.createCharacter).not.toHaveBeenCalled();
+    await create();
+    await waitFor(() => expect(api.createCharacter).toHaveBeenCalledTimes(1));
+  });
+
+  it('asks before a second character when no answer came, after a reload too', async () => {
+    api.createCharacter.mockReset().mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue({ character: { id: 'new' } });
+    keepDruid();
+    const first = open();
+    await create();
+    expect(await screen.findByText(/^The server did not answer\. This character may have been created already/)).toBeInTheDocument();
+    expect(readDraft(KEY)?.creating).toBe(true);
+    first.unmount();
+
+    const { onCreated } = open();
+    expect(await screen.findByText(/^This character may have been created already/)).toBeInTheDocument();
+    await create();
+    expect(api.createCharacter).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Press again to create it anyway/)).toBeInTheDocument();
+    await create();
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(api.createCharacter).toHaveBeenCalledTimes(2);
+    expect(readDraft(KEY)).toBeNull();
+  });
+
+  it('asks nothing after a refusal', async () => {
+    api.createCharacter.mockReset().mockRejectedValueOnce(refusal(400)).mockResolvedValue({ character: { id: 'new' } });
+    keepDruid();
+    const { onCreated } = open();
+    await create();
+    expect(await screen.findByText('No.')).toBeInTheDocument();
+    expect(readDraft(KEY)?.creating).toBeFalsy();
+    await create();
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+  });
+
+  it('asks where another tab made the character meanwhile', async () => {
+    keepDruid();
+    open();
+    await screen.findByLabelText(/^Name/);
+    dropDraft(KEY);
+    await create();
+    expect(screen.getByText(/^This character may have been created already/)).toBeInTheDocument();
+    expect(api.createCharacter).not.toHaveBeenCalled();
+  });
+
+  it("names a land's circle spells on the spells step", async () => {
+    keepDruid({ step: 6 });
+    const draft = readDraft(KEY)!;
+    keepDraft(KEY, { ...draft, state: { ...draft.state, choicePicks: { 'subclass:circle of the land:circle spells': [{ feature: 'subclass:circle of the land:circle spells', action: 'pick', option: 'Forest' }] } } });
+    open();
+    expect(await screen.findByText(/^Given by Circle of the Land, without a pick: .*Barkskin/)).toBeInTheDocument();
+  });
+});
+
+describe('scores from paper', () => {
+  it('are typed in Manual, between the two steps', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.click(await screen.findByText('Elf'));
+    await userEvent.click(screen.getByRole('button', { name: 'Abilities' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
+    expect(screen.getByText('Enter each score without its species bonus (Elf) and level improvements. Both are added on top.')).toBeInTheDocument();
+    const box = screen.getByRole('spinbutton', { name: 'Dexterity score' });
+    await userEvent.clear(box);
+    await userEvent.type(box, '17');
+    await userEvent.tab();
+    expect(box).toHaveValue(17);
+    // The elf's 2 on top, named.
+    expect(screen.getByText('19')).toBeInTheDocument();
+    expect(screen.getByText('+ 2 species')).toBeInTheDocument();
+
+    // Emptied digit by digit and left: what stood there, not the 1 on the way.
+    await userEvent.click(box);
+    await userEvent.keyboard('{End}{Backspace}{Backspace}');
+    expect(box).toHaveValue(null);
+    await userEvent.tab();
+    expect(box).toHaveValue(17);
+
+    // 30 is the highest score, the elf's 2 counted.
+    await userEvent.clear(box);
+    await userEvent.type(box, '29');
+    expect(screen.getByRole('alert')).toHaveTextContent('Dexterity comes to 31 with what is added on top. A score is 30 at most.');
+    await userEvent.tab();
+    expect(box).toHaveValue(28);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Dexterity raise' })).toBeDisabled();
   });
 });

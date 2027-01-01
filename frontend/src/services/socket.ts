@@ -14,7 +14,7 @@ import type {
 import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
 import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
 import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
-import type { CombatAreaMoment, CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CombatAreaMoment, CombatDamageAnswer, CombatDamageAsked, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
 import type { FormView, TransformRule } from '@/utils/rules/transform';
@@ -45,8 +45,6 @@ import type {
   SpiritLayerToggleEvent,
   SpiritLayerToggledBroadcast,
   SpiritLayerTokenToggledBroadcast,
-  AtmosphereEffectSetEvent,
-  AtmosphereEffectUpdatedBroadcast,
   AtmosphereAudioSetEvent,
   AtmosphereAudioUpdatedBroadcast,
   AtmosphereControlEvent,
@@ -95,7 +93,7 @@ import type {
 } from '@/types/areas';
 import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent } from '@/types/walls';
 import type {
-  CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
+  CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, RestOffer, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
   IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
 } from '@/types/tableCards';
 
@@ -688,7 +686,7 @@ class SocketClient {
   }
 
   /** Use a healer's kit or an antitoxin on the character or the creature of `targetTokenId`, or coat `weapon` with basic poison: the server counts the use. */
-  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** Basic poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; /** A hooded lantern: how it is left. */ light?: 'lit' | 'hooded' | 'out'; spend?: boolean; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
+  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** Basic poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; /** A hooded lantern: how it is left. */ light?: 'lit' | 'hooded' | 'out'; spend?: boolean; /** A weapon reloaded, or fire sprayed at `targetTokenId` (the house rule `firearms`). */ fire?: 'reload' | 'spray'; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
     return this.askFor<GearUsedAck>('item.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the inventory before you try again.');
   }
 
@@ -810,7 +808,7 @@ class SocketClient {
     this.addListener('gallery.changed', callback);
   }
 
-  /** The GM, and each member whose own list changed: read the campaign's documents again. */
+  /** The GM, and each member whose own list changed: read the campaign's documents again. Also sent to everyone when the GM shares, hides or deletes lore. */
   onDocumentsChanged(callback: EventCallback<{ campaignId: string }>) {
     this.addListener('documents.changed', callback);
   }
@@ -890,14 +888,6 @@ class SocketClient {
   // ============================================
   // Atmosphere Events
   // ============================================
-
-  emitAtmosphereEffectSet(data: AtmosphereEffectSetEvent) {
-    this.socket?.emit('atmosphere.effect.set', data);
-  }
-
-  onAtmosphereEffectUpdated(callback: EventCallback<AtmosphereEffectUpdatedBroadcast>) {
-    this.addListener('atmosphere.effect.updated', callback);
-  }
 
   emitAtmosphereAudioSet(data: AtmosphereAudioSetEvent) {
     this.socket?.emit('atmosphere.audio.set', data);
@@ -980,6 +970,11 @@ class SocketClient {
   /** Declines an open death save proposal: dropped unapplied, for the owner and the GM alike. */
   emitDeathSaveDismiss(data: { characterId: string; proposalId: string }) {
     this.socket?.emit('deathSave.dismiss', data);
+  }
+
+  /** A fortune die turns the failed death save just rolled (owner or GM); the server says where it cannot. */
+  emitTurnDeathSave(characterId: string) {
+    return this.askFor<{ ok: true; left: number }>('deathSave.turn', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Keeps what the sheet's own hit point change proposes in suggest mode, as the server keeps its own. */
@@ -1066,8 +1061,8 @@ class SocketClient {
   }
 
     /** The GM lets time pass: minutes, or a rest. */
-  async emitTimePass(request: TimePassRequest): Promise<DoneAck | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
-    const answer = await this.askFor<DoneAck | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  async emitTimePass(request: TimePassRequest): Promise<{ ok: true; /** With a rest: how many characters were sent a rest card. */ offered?: number } | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
+    const answer = await this.askFor<{ ok: true; offered?: number } | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
     // A question is the window's to ask, not an error.
     if (!answer.ok && !('anyway' in answer)) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: (answer as { error: string }).error });
     return answer;
@@ -1359,6 +1354,21 @@ class SocketClient {
     this.addListener('check.over', callback);
   }
 
+  /** The DM's rest, for a character of this player: one card a character, its sheet takes the rest. */
+  onRestOffer(callback: EventCallback<RestOffer>) {
+    this.addListener('rest.offer', callback);
+  }
+
+  /** The card is closed: taken, or put off. */
+  onRestOver(callback: EventCallback<{ offerId: string; characterId: string }>) {
+    this.addListener('rest.over', callback);
+  }
+
+  /** "Not now" on a rest card. */
+  async declineRest(offerId: string): Promise<DoneAck> {
+    return this.askFor<DoneAck>('rest.decline', { offerId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   onCheckState(callback: EventCallback<CheckState>) {
     this.addListener('check.state', callback);
   }
@@ -1444,6 +1454,11 @@ class SocketClient {
   /** The damage of a hit that waits for it (`awaitsDamage`), with what is added to it: rolled once, a second answer is refused (utils/combatCast.ts damageWithAdditions). */
   answerDamage(answer: CombatDamageAnswer): Promise<DoneAck> {
     return this.askAndSayRefusal<DoneAck>('combat.damage', answer);
+  }
+
+  /** What `answerDamage` would roll for this hit, for real dice: nothing is rolled or spent. */
+  askDamage(answer: Pick<CombatDamageAnswer, 'eventId' | 'additions'>): Promise<({ ok: true } & CombatDamageAsked) | { ok: false; error: string }> {
+    return this.askAndSayRefusal<{ ok: true } & CombatDamageAsked>('combat.damage', { ...answer, ask: true });
   }
 
   /** GM: resolve an event at once, rolling every save still pending and a waiting hit's own damage, and skipping open reaction cards. */

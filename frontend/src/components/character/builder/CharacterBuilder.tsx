@@ -6,11 +6,15 @@
  * level-up shares (StepFrame). Every step can be skipped and takes an entry
  * of the player's own. The options are the campaign's (its class library and
  * character options), so a player builds with that campaign's sources;
- * without a campaign the instance's library (2026-12-11). "Save as draft" and
- * the last step's "Create character" both create the character from what is
- * chosen so far; closing with something chosen asks first.
+ * without a campaign the instance's library (2026-12-11). "Create as it is"
+ * and the last step's "Create character" both create the character from what
+ * is chosen so far; the first, and closing with something chosen, ask first.
+ * With a `draft` key the choices are kept on this device as they are made and
+ * come back when the builder opens again (utils/builderDraft.ts).
  */
 
+import { EditionContext } from '@/hooks/useOriginWords';
+import { originWords } from '@/utils/originWords';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Backpack, Sparkles, User } from 'lucide-react';
@@ -23,8 +27,9 @@ import api from '@/services/api';
 import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { cn } from '@/utils/cn';
-import { apiErrorMessage } from '@/utils/errors';
+import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
+import { dropDraft, keepDraft, readDraft, settleDraft, stillGone, type BuilderDraft, type Gone } from '@/utils/builderDraft';
 import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, previewBuild, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
@@ -46,7 +51,8 @@ type StepId = 'species' | 'class' | 'background' | 'abilities' | 'skills' | 'equ
 
 /** The steps with their board icons. */
 const STEPS: Array<{ id: StepId; label: string; title: string; icon: string }> = [
-  { id: 'species', label: 'Species', title: 'Species', icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z' },
+  // Named by the edition (utils/originWords.ts).
+  { id: 'species', label: '', title: '', icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z' },
   { id: 'class', label: 'Class', title: 'Class', icon: 'M14.5 4l5.5 5.5-10 10L4.5 14zM4 20l3-3' },
   { id: 'background', label: 'Background', title: 'Background', icon: 'M4 5h12a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z' },
   { id: 'abilities', label: 'Abilities', title: 'Ability scores', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
@@ -56,6 +62,8 @@ const STEPS: Array<{ id: StepId; label: string; title: string; icon: string }> =
   { id: 'details', label: 'Details', title: 'Name and picture', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6' },
 ];
 
+const MAYBE = 'This character may have been created already. Look in your characters before you create it again.';
+
 const stepIcon = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 
 export interface CharacterBuilderProps {
@@ -63,13 +71,18 @@ export interface CharacterBuilderProps {
   campaign: Campaign | null;
   /** false: build with the campaign's books but leave the character unassigned. */
   join?: boolean;
-  onClose: () => void;
+  /** Where this device keeps the choices (utils/builderDraft.ts draftKey); without one they are lost on closing. */
+  draft?: string;
+  /** `kept`: closed with its choices kept as a draft. */
+  onClose: (kept?: boolean) => void;
+  /** Closing leads back to the table one came from. */
+  toTable?: boolean;
   onCreated: (character: Character) => void;
   /** Where to open, for the dev page's pictures (pages/dev/Builder.tsx). */
   initial?: { step?: number; state?: BuilderState };
 }
 
-export default function CharacterBuilder({ campaign, join = true, onClose, onCreated, initial }: CharacterBuilderProps) {
+export default function CharacterBuilder({ campaign, join = true, draft, onClose, toTable, onCreated, initial }: CharacterBuilderProps) {
   const campaignId = campaign?.id ?? null;
   const joins = join && campaignId !== null;
   /** Nothing chosen yet: what closing compares with before it asks. */
@@ -79,16 +92,29 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
     // A campaign that does not allow Standard array starts on the first way it allows.
     return allowed?.length && !allowed.includes(blank.method) ? { ...blank, ...methodPatch(allowed[0]) } : blank;
   });
-  const [state, setState] = useState<BuilderState>(initial?.state ?? start);
+  const [kept] = useState(() => (draft ? readDraft(draft) : null));
+  const [state, setState] = useState<BuilderState>(() => {
+    const first = kept?.state ?? initial?.state ?? start;
+    // The campaign may have changed the ways it allows since the draft.
+    return kept && campaign?.abilityMethods?.length && !campaign.abilityMethods.includes(first.method) ? { ...first, ...methodPatch(campaign.abilityMethods[0]) } : first;
+  });
   const set = (patch: Partial<BuilderState>) => setState((s) => ({ ...s, ...patch }));
-  const [index, setIndex] = useState(initial?.step ?? 0);
-  const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set());
-  const [visited, setVisited] = useState<ReadonlySet<StepId>>(new Set(STEPS.slice(0, (initial?.step ?? 0) + 1).map((s) => s.id)));
-  const [rolls, setRolls] = useState<number[]>([]);
+  const [index, setIndex] = useState(Math.min(kept?.step ?? initial?.step ?? 0, STEPS.length - 1));
+  const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set(kept?.skipped as StepId[]));
+  const [visited, setVisited] = useState<ReadonlySet<StepId>>(new Set(STEPS.slice(0, index + 1).map((s) => s.id)));
+  const [rolls, setRolls] = useState<number[]>(kept?.rolls ?? []);
   const [pictureFile, setPictureFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  /** What the draft names and the library no longer has; null until both have been compared. */
+  const [gone, setGone] = useState<Gone[] | null>(kept ? null : []);
+  /** Whether this device took the choices. */
+  const [keeps, setKeeps] = useState(false);
+  /** Sent to the server before, here or by the tab the draft is from, without an answer. */
+  const [maybe, setMaybe] = useState(!!kept?.creating);
+  /** Asked already whether a second character is meant. */
+  const [sure, setSure] = useState(false);
   const phone = useMediaQuery('(max-width: 639px)');
 
   // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
@@ -103,6 +129,12 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   });
   const speciesRows = useMemo(() => mergeSpecies(optionsQuery.data?.species ?? []), [optionsQuery.data]);
   const detail = useMemo(() => detailQuery.data && withClassFields(detailQuery.data), [detailQuery.data]);
+  useEffect(() => {
+    if (gone || !optionsQuery.data || !classesQuery.data) return;
+    const settled = settleDraft(state, { species: speciesRows, backgrounds: optionsQuery.data.backgrounds, classes: classRows, subclasses: classesQuery.data.subclasses, feats: optionsQuery.data.feats });
+    setState(settled.state);
+    setGone(settled.gone);
+  }, [gone, state, speciesRows, classRows, optionsQuery.data, classesQuery.data]);
   const speciesRow = speciesRows.find((s) => s.id === state.species?.id);
   const backgroundRow = optionsQuery.data?.backgrounds.find((b) => b.id === state.background?.id);
   const classRow = classRows.find((c) => c.id === state.cls?.id);
@@ -129,6 +161,8 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture); }, [picture]);
 
+  const words = originWords(campaign?.edition);
+  const named = STEPS.map((s) => (s.id === 'species' ? { ...s, label: words.One, title: words.One } : s));
   const step = STEPS[index];
   const go = (to: number) => {
     const next = Math.max(0, Math.min(STEPS.length - 1, to));
@@ -145,27 +179,56 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   };
 
   const create = async () => {
+    // A draft sent off before, or gone since: another tab or the page before the reload may have made the character.
+    const stored = draft && keeps ? readDraft(draft) : undefined;
+    if (!sure && (maybe || stored === null || stored?.creating)) {
+      setSure(true);
+      setProblem(`${MAYBE} Press again to create it anyway.`);
+      return;
+    }
     setSaving(true);
     setProblem(null);
+    let sent = false;
     try {
+      // A draft's choices are compared with the library first, so that none is written without its row.
+      if (!gone) {
+        await Promise.all([optionsQuery.refetch({ throwOnError: true }), classesQuery.refetch({ throwOnError: true })]);
+        throw new Error('Your choices were still loading. Look them over and try again.');
+      }
       const starter = (await api.getStarterSheet(GameSystem.FIFTH_EDITION, 'blank')).data as unknown as FifthEditionCharacterData;
       const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', joins ? campaignId : null) : undefined;
-      const subclass = detail?.subclasses.find((s) => s.name === state.cls?.subclass);
       // Still on its way, or failed: waited for or read again, never written without it.
       const spellLibrary = spellQuery.data ?? (await spellQuery.refetch({ throwOnError: true })).data;
-      const data = buildCharacter(starter, { ...state, portraitUrl }, {
-        species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data, items: itemNames, spellLibrary,
-      });
-      const { character } = await api.createCharacter({ name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData, ...(made.changes.length && { choiceChanges: made.changes }) });
+      const mappings = mappingsQuery.data ?? (await mappingsQuery.refetch({ throwOnError: true })).data;
+      const loaded = state.cls?.id && !detail ? (await detailQuery.refetch({ throwOnError: true })).data : undefined;
+      const cls = loaded ? withClassFields(loaded) : detail;
+      const context = {
+        species: speciesRow, background: backgroundRow, cls, subclass: cls?.subclasses.find((s) => s.name === state.cls?.subclass), library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings, items: itemNames,
+      };
+      // The picks anew: those of a class just read are not in `made`.
+      const { changes } = withPicks(previewBuild(state, context).sheet, mappings ?? [], state.choicePicks ?? {});
+      const data = buildCharacter(starter, { ...state, portraitUrl }, { ...context, spellLibrary });
+      if (draft && keeps) keepDraft(draft, { ...current, creating: true });
+      sent = true;
+      const { character } = await api.createCharacter({ name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData, ...(changes.length && { choiceChanges: changes }) });
+      if (draft) dropDraft(draft);
       onCreated(character);
     } catch (err) {
-      setProblem(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'The character could not be created. Try again.'));
+      // Only an answer that refuses is a no; without one, or from a proxy, the server may have made it.
+      const lost = sent && (apiErrorStatus(err) ?? 500) >= 500;
+      if (sent) {
+        // A refusal now says nothing of a try before it.
+        if (draft && keeps) keepDraft(draft, { ...current, creating: lost || maybe });
+        setMaybe(lost || maybe);
+        setSure(lost || sure);
+      }
+      setProblem(lost ? `The server did not answer. ${MAYBE} Press again to create it anyway.` : apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'The character could not be created. Try again.'));
     } finally {
       setSaving(false);
     }
   };
 
-  const loading = optionsQuery.isLoading || classesQuery.isLoading;
+  const loading = optionsQuery.isLoading || classesQuery.isLoading || (!gone && !optionsQuery.isError && !classesQuery.isError);
   const loadProblem = optionsQuery.isError || classesQuery.isError ? apiErrorMessage(optionsQuery.error ?? classesQuery.error) ?? `The ${campaign ? 'campaign' : 'library'}'s options could not be loaded.` : null;
   const scores = (asi: ReturnType<typeof featBonus>) => Object.entries(asi ?? {}).map(([a, n]) => `+${n} ${a.charAt(0).toUpperCase()}${a.slice(1)}`);
   const featText = (f: BuilderFeat) => [f.name, ...scores(featBonus(f, optionsQuery.data?.feats))].join(', ');
@@ -178,7 +241,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
     ...(state.species ? [{ key: 's', lead: speciesRing(), title: species!, text: numbers.traits.map((t) => traitUnder(species!, t)).join(', ') || undefined }] : []),
     ...(state.cls ? [{ key: 'c', lead: classRing(), title: `${state.cls.name} ${state.cls.level}`, text: [state.cls.subclass, `d${state.cls.hitDie}`].filter(Boolean).join(', ') }] : []),
     ...chosenImprovements(state, prog).map(({ level, asi, feat }) => ({ key: `asi${level}`, lead: classRing(), title: `Level ${level}`, text: feat ? featText(feat) : scores(asi).join(', ') })),
-    ...chosenSpeciesFeats(state, numbers).map((f, i) => ({ key: `sf${i}`, lead: speciesRing(), title: 'Species feat', text: featText(f) })),
+    ...chosenSpeciesFeats(state, numbers).map((f, i) => ({ key: `sf${i}`, lead: speciesRing(), title: `${words.One} feat`, text: featText(f) })),
     ...chosenExtraFeats(state).map((f, i) => ({ key: `f${i}`, lead: disc(Sparkles), title: 'Feat', text: featText(f) })),
     ...(state.background ? [{ key: 'b', lead: backgroundDisc(), title: state.background.name, text: [backgroundRow?.data.feature, backgroundRow?.data.feat].filter(Boolean).join(', ') || undefined }] : []),
     ...(items ? [{ key: 'i', lead: disc(Backpack), title: 'Equipment', text: items === 1 ? '1 item' : `${items} items` }] : []),
@@ -189,19 +252,27 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const marks = STEPS.map((s) => (skipped.has(s.id) ? 'skipped' as const : visited.has(s.id) ? 'done' as const : undefined));
   // A phone's head names only what is chosen.
   const yet = (what: string) => (phone ? '' : `No ${what} yet`);
-  const facts = [state.name.trim(), species || yet('species'), state.cls ? `${state.cls.name} ${state.cls.level}` : yet('class'), state.background?.name || yet('background')].filter(Boolean);
+  const facts = [state.name.trim(), species || yet(words.one), state.cls ? `${state.cls.name} ${state.cls.level}` : yet('class'), state.background?.name || yet('background')].filter(Boolean);
   // Text typed for the AI writing help, or its draft, is in no choice yet and goes with the builder too.
   const writing = useRef(false);
   const onWritten = useCallback((written: boolean) => { writing.current = written; }, []);
   // The free feat's empty slot, which the Abilities step adds by itself, is nothing chosen.
-  const chosen = () => !!pictureFile || writing.current || rolls.length > 0 || JSON.stringify({ ...state, extraFeats: state.extraFeats.filter(Boolean) }) !== JSON.stringify(start);
+  const picked = rolls.length > 0 || JSON.stringify({ ...state, extraFeats: state.extraFeats.filter(Boolean) }) !== JSON.stringify(start);
+  const chosen = () => !!pictureFile || writing.current || picked;
+  const current = useMemo<BuilderDraft>(() => ({ state, step: index, rolls, skipped: [...skipped], join }), [state, index, rolls, skipped, join]);
+  useEffect(() => {
+    if (!draft) return;
+    if (picked) setKeeps(keepDraft(draft, { ...current, creating: maybe }));
+    else { dropDraft(draft); setKeeps(false); }
+  }, [draft, picked, current, maybe]);
+  const missing = stillGone(gone ?? [], state).map((g) => g.name).join(', ');
   const close = () => { if (saving) return; if (chosen()) setLeaving(true); else onClose(); };
 
   return (
-    <>
-      <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
+    <EditionContext.Provider value={campaign?.edition}>
+      <StepFrame title="New character" icon={User} steps={named.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
         open={{ 4: open.skills, 5: open.gear, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
-        finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close} note={leftOutNote(made.leftOut)}>
+        finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, leftOutNote(made.leftOut)].filter(Boolean).join(' ') || undefined}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
             : (
@@ -216,7 +287,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                 )}
                 {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName={species ?? ''} background={backgroundRow} prog={prog} offers={grantOffers} choices={choices} picks={made.kept} sheet={made.sheet} rows={mappingList} campaignId={campaignId} />}
                 {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} showWeight={showsItemWeight(campaign)} />}
-                {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} lessons={preview.lessons} sheet={preview.sheet} />}
+                {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} lessons={preview.lessons} sheet={made.sheet} />}
                 {step.id === 'details' && <DetailsStep state={state} set={set} campaignId={campaignId} picture={picture} onPicture={setPictureFile} summary={summary} onWritten={onWritten} />}
               </>
             )}
@@ -226,14 +297,17 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
         <Modal open onClose={() => setLeaving(false)} title="Leave the builder?" icon={User} size="sm" layer="overlay"
           footer={(
             <div className="grid w-full grid-cols-2 gap-u8 [&>button]:h-11 [&>button]:justify-center [&>button]:rounded-[10px]">
-              <Button type="button" variant="primary" className="col-span-2" disabled={saving} onClick={() => { setLeaving(false); void create(); }}>Save as draft</Button>
-              <Button type="button" variant="soft" className="!text-danger-ink" onClick={onClose}>Discard</Button>
+              {keeps && <Button type="button" variant="primary" className="col-span-2" onClick={() => onClose(true)}>Save as draft</Button>}
+              <Button type="button" variant={keeps ? 'soft' : 'primary'} className="col-span-2" disabled={saving} onClick={() => { setLeaving(false); void create(); }}>Create as it is</Button>
+              <Button type="button" variant="soft" className="!text-danger-ink" onClick={() => { if (draft) dropDraft(draft); onClose(); }}>Discard</Button>
               <Button type="button" variant="soft" onClick={() => setLeaving(false)}>Keep editing</Button>
             </div>
           )}>
-          <p className={PROSE}>{state.name.trim() || 'This character'} is not saved. A draft keeps your choices for later.</p>
+          {keeps
+            ? <p className={PROSE}>A draft keeps these choices on this device, and Create character brings you back to them. Create as it is makes the character now, and you fill in the rest on its sheet with Edit.{(pictureFile || writing.current) && ' A picture and unfinished AI text are not kept in the draft.'}</p>
+            : <p className={PROSE}>{state.name.trim() || 'This character'} is not saved yet. Create it as it is and fill in the rest on its sheet with Edit. You cannot come back to these steps.</p>}
         </Modal>
       )}
-    </>
+    </EditionContext.Provider>
   );
 }

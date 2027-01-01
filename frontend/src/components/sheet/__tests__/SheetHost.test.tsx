@@ -9,7 +9,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
-import { openSheet, useOpenSheet, type SheetRef } from '@/stores/openSheetStore';
+import { openRest, openSheet, useOpenSheet, type SheetRef } from '@/stores/openSheetStore';
+import { useTableCards } from '@/stores/tableCardsStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useStandIns } from '@/utils/standIns';
 import SheetHost from '../SheetHost';
@@ -45,7 +46,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => ({
-    socket: { rollDice: (roll: unknown) => rollDice(roll), sendChatMessage: (line: unknown) => sendChatMessage(line), emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() },
+    socket: { rollDice: (roll: unknown) => rollDice(roll), sendChatMessage: (line: unknown) => sendChatMessage(line), emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(), isAtTable: () => false, on: vi.fn(), off: vi.fn() },
   }),
 }));
 // Its library read needs a query client; the terms have a test of their own (utils/__tests__/sheetRollTerms.test.ts).
@@ -71,7 +72,8 @@ vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
     <div role="dialog" aria-label={`Window of ${character.name}`} data-secret={secretRolls}><button type="button" onClick={onClose}>Close</button></div>
   ),
 }));
-vi.mock('react-router', async (original) => ({ ...(await original<typeof import('react-router')>()), useNavigate: () => vi.fn() }));
+vi.mock('react-router', async (original) => ({ ...(await original<typeof import('react-router')>()), useNavigate: () => navigate }));
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock('@/components/ui/Tooltip', () => ({ default: ({ children }: { children: ReactNode }) => children }));
 
 const pc = (id: string, name: string, userId: string, gameSystem = 'FIFTH_EDITION') => ({ id, name, userId, gameSystem });
@@ -110,6 +112,21 @@ const roll = async () => {
   return rollDice.mock.lastCall![0] as Record<string, unknown>;
 };
 const sheet = (name: string) => screen.queryByRole('region', { name: `Sheet of ${name}` });
+
+describe('a rest card that was accepted', () => {
+  it('brings up its character\'s sheet with the rest window, once', async () => {
+    table.user = 'ann';
+    const card = { offerId: 'o1', characterId: 'maren', name: 'Maren', rest: 'long' as const };
+    await mount();
+    await act(async () => { useTableCards.getState().restOffered(card); openRest('maren'); });
+    expect(sheet('Maren')).not.toBeNull();
+    expect(useOpenSheet.getState()).toMatchObject({ resting: null, raised: 1 });
+    expect(screen.getByRole('dialog', { name: 'Long rest' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Long rest' })).toBeNull();
+    useTableCards.getState().reset(true);
+  });
+});
 
 describe('the rolls of a sheet opened from a token', () => {
   it('go to the DM alone while its map is not the table\'s', async () => {
@@ -289,7 +306,8 @@ describe('which sheet stands there', () => {
     table.user = 'ben';
     table.characters = [pc('aldric', 'Aldric', 'ann')];
     await mount();
-    expect(screen.getByRole('button', { name: 'Create character' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Create character' }));
+    expect(navigate).toHaveBeenCalledWith('/characters', { state: { create: true, table: 'camp-1' } });
   });
 
   it('another player\'s and a spectator\'s look is read-only, with nothing to roll', async () => {

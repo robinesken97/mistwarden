@@ -134,11 +134,14 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
   );
 }
 
+/** An entry of the dashboard's foot: a symbol and a word or two, 44 px high. */
+export const FOOT_LINK = 'inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-ink-muted hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand';
+
 /** The quiet button that opens About Mistwarden, for the foot of a page. */
 export function AboutButton({ className, short = false }: { className?: string; /** The symbol and the one word "About", 44 px high (the foot of the dashboard's board). */ short?: boolean }) {
   const [open, setOpen] = useState(false);
   const look = short
-    ? 'inline-flex h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-ink-muted hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand'
+    ? FOOT_LINK
     : 'touch-target inline-flex items-center justify-center gap-1.5 rounded-ui px-2 py-1 text-sm text-warm-gray hover:text-brand-ink hover:underline underline-offset-2 transition-colors focus:outline-hidden focus:ring-2 focus:ring-brand';
   return (
     <>

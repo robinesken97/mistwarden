@@ -21,7 +21,7 @@ describe('assetUseRow', () => {
   it('counts what the viewer may not see without naming it', () => {
     const hidden = { name: null, campaignId: null, campaignName: null };
     expect(assetUseRow(use({ ...hidden, count: 1 })).title).toBe('1 map you cannot see');
-    expect(assetUseRow(use({ ...hidden, kind: 'tokenTemplate', count: 4 })).title).toBe('4 token templates you cannot see');
+    expect(assetUseRow(use({ ...hidden, kind: 'tokenTemplate', count: 4 })).title).toBe('4 saved tokens you cannot see');
     expect(assetUseRow(use({ ...hidden, kind: 'vibePeriod', count: 2 })).title).toBe('2 time-of-day sounds you cannot see');
     expect(assetUseRow(use({ ...hidden, kind: 'document', count: 3 })).title).toBe('3 documents you cannot see');
   });

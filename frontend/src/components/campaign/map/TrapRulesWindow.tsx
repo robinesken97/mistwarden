@@ -171,7 +171,7 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
           <div>
             <ChoiceSegments label="Set off by" hideLabel value={draft.setOffBy} options={[['enter', 'A step'], ['door', 'A door'], ['manual', 'By hand']]} onChange={(setOffBy) => set({ setOffBy })} />
             {draft.setOffBy === 'door' && (
-              <SettingsRow label="Door" hint={doors.length ? 'Fires when it is opened.' : 'This map has no door.'}>
+              <SettingsRow label="Door" hint={doors.length ? 'Fires when it is opened.' : 'This scene has no door.'}>
                 <Select aria-label="Door" value={draft.doorId ?? ''} disabled={!doors.length} onChange={(e) => set({ doorId: e.target.value || null })} className={WIDE}>
                   <option value="">Choose</option>
                   {doors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}

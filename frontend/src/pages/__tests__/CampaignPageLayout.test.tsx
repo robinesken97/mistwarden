@@ -108,9 +108,9 @@ const page = vi.hoisted(() => ({
   navigate: () => undefined,
 }));
 
-vi.mock('react-router', () => ({ useNavigate: () => page.navigate }));
+vi.mock('react-router', () => ({ useLocation: () => ({ pathname: '/campaigns/c1', state: null }), useNavigate: () => page.navigate }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: page.user }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined, dismissToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
   useOptionalCampaign: () => null,
@@ -136,7 +136,6 @@ vi.mock('@/components/campaign/MapCanvas', standIn('Map'));
 vi.mock('@/components/campaign/log/LogPanel', standIn('Log'));
 vi.mock('@/components/campaign/InitiativeTracker', standIn('Initiative'));
 vi.mock('@/components/campaign/PersonalNotes', standIn('Notes'));
-vi.mock('@/components/campaign/VibeTracker', standIn('Vibe'));
 vi.mock('@/components/campaign/SessionControls', standIn('Controls'));
 // Drawn by arrangement (the compact Party sheet, or Invite Player on the wide
 // Party tab), so these are not parts held across a change and count nothing.
@@ -183,7 +182,7 @@ import CampaignPage from '../CampaignPage';
 import { useGameStore } from '@/stores/gameStore';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 
-const PARTS = ['Map', 'Log', 'Initiative', 'Notes', 'Vibe', 'Controls', 'Roster', 'TokenRoster'];
+const PARTS = ['Map', 'Log', 'Initiative', 'Notes', 'Controls', 'Roster', 'TokenRoster'];
 
 /**
  * A part's button, by its text: in a closed sheet it is hidden, and has no
@@ -441,7 +440,7 @@ describe('a change of arrangement', () => {
     // the Log tab shows the log.
     arrange(false);
     expect(screen.getByLabelText('1 unread messages')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: /^Log/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Dice/ }));
     expect(useGameStore.getState().unreadChat).toBe(0);
   });
 
@@ -458,7 +457,7 @@ describe('a change of arrangement', () => {
   it("opens the dock when the keyboard was in the wide panel, so the control stays in sight", async () => {
     await openPage();
     // A folded panel is inert and holds no keyboard: open it on the log first.
-    fireEvent.click(screen.getByRole('tab', { name: /^Log/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Dice/ }));
     part('Log').focus();
 
     arrange(true);

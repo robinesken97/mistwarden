@@ -170,6 +170,19 @@ describe('the player\'s save prompt', () => {
       expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 15 });
     });
 
+    it('adds the dice the server says count against who asks, on top of the sheet\'s own as they are now', async () => {
+      asCharacter({ savingThrows: { dexterity: { bonus: 2 } } });
+      store().reset();
+      store().promptArrived({ ...PROMPT, dice: { dex: '+1d6' } });
+      player();
+      // Put on while the card is open.
+      act(() => useGameStore.setState({ effects: [{ id: 'bless', targetCharacterId: 'c1', effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }] } }] as never }));
+      await userEvent.click(button('Roll save'));
+      expect(screen.getByRole('dialog')).toHaveTextContent('1d6');
+      expect(screen.getByRole('dialog')).toHaveTextContent('1d4');
+      useGameStore.setState({ effects: [] });
+    });
+
     it('says the d20\'s own 1', async () => {
       asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
       player();
@@ -244,7 +257,7 @@ describe('the GM\'s cards', () => {
     expect(card).not.toHaveTextContent('28');
     await userEvent.click(button('Roll the save for Grak'));
     expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'roll' });
-    await userEvent.click(button('Resolve now'));
+    await userEvent.click(button('Roll the rest and go on'));
     expect(socket.resolveCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
   });
 

@@ -184,7 +184,7 @@ function RailCards() {
           )}>
             {tab === 'fog'
               ? <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled onFogEnabledChange={noop} onResetExploration={noop} />
-              : <GmLightControls lightMode={null} onLightModeChange={noop} lightCount={2} onClearAll={noop} lightingEnabled globalIllumination onGlobalIlluminationChange={noop} />}
+              : <GmLightControls lightMode={null} onLightModeChange={noop} lightCount={2} onClearAll={noop} lighting={{ lightingEnabled: true, globalIllumination: true, wallCount: 0, lightCount: 2, onLightingEnabledChange: noop, onGlobalIlluminationChange: noop }} />}
           </RailCard>
         </section>
         <section className="flex flex-col gap-2">

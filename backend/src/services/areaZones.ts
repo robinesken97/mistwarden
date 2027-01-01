@@ -138,7 +138,7 @@ import { asHidden, asHiddenOn, fogCoverOf, FOG_SELECT } from './fogCover';
 import { viewerIdFor } from '../utils/spirit-layer';
 import { clockWritesSheets } from './featureTurn';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
-import { auraHolderTag, auraSaveOnEntry, coverGiven, entrySave, playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
+import { auraSaveOnEntry, entrySave, playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
 import { castingSheet } from './spellAbility';
 import { mapOfToken } from './creatureCombat';
@@ -854,12 +854,12 @@ async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId
     tokenId: token.id, mapId: area.mapId, ...((row.hidden || kept) && { secret: true }),
   }, undefined, undefined, undefined, audience, undefined, undefined, undefined, area.spellId ? dealt : undefined) : null;
   if (rolled && !rolled.ok) return byHand();
-  // The larger of the two: half cover an effect gives is never more than any the place gives.
-  const cover = ability !== 'dex' ? null : await coverFromArea(campaignId, area, token, follow)
-    ?? ((await coverGiven(campaignId, row, token)) ? { label: coverLabel('half', 'Dex save'), amount: COVER_BONUS.half } : null);
+  // The larger of the two: half cover an effect gives (`coverOn`) is never more than any the place gives.
+  const cover = ability !== 'dex' ? null : await coverFromArea(campaignId, area, token, follow);
   const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, {
     // Never `vsSpellWithin5ft`: that is asked of the cast alone (services/combatEvents.ts), and what a zone does later is no spell being cast.
-    tags: { ...(await auraHolderTag(campaignId, row, [follow?.id, caster])), ...saveTags({ spell: !!area.spellId, trap: when === 'trigger', named: name, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }) },
+    askers: [follow?.id, caster], ...(ability === 'dex' && { coverOn: token }),
+    tags: saveTags({ spell: !!area.spellId, trap: when === 'trigger', named: name, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
     ...(kept ? { keptTo: keeper, ...(audience && { audience }) } : { namedTo: sightNamed(sight) }),
   }) : null;
   if (saved) judged?.(saved.passed);

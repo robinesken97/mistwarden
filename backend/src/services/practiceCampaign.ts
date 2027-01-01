@@ -55,7 +55,6 @@ import fs from 'fs/promises';
 import path from 'path';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { z } from 'zod';
 import { CreateCampaignSchema, UpdateCampaignSchema, defaultInspirationEffect } from '../validators/campaigns';
 import { CreatePersonalNoteSchema } from '../validators/personalNotes';
 import { AddGalleryPictureSchema, UpdateGalleryPictureSchema } from '../validators/gallery';
@@ -78,7 +77,7 @@ import { spellAreaJson } from './spellSeed';
 import { PRACTICE_YARD_SHEETS } from './practiceSheets';
 import { withSpellMechanics } from './spellMechanics';
 import { ImportReport, prepareMap } from './campaignImportContent';
-import { ATMOSPHERE_EFFECTS } from './atmosphereAudio';
+import { weatherNamed } from '../utils/weather';
 import { DEFAULT_VIBE_SETTINGS, findVibePeriod, normalizeVibeSettings, preserveAtmosphereAudio } from '../utils/vibe-presets';
 import { cellAt, cellOnMap, type GridFrame } from '../utils/tokenCentre';
 import { mount, mountRefusal, untangleMounts } from '../utils/mounts';
@@ -184,7 +183,7 @@ const NOTE_TEXT = [
   '',
   'To try things with a player, invite a second account, then reset the campaign: the reset gives that player the Scout on the courtyard with its character, Practice Scout, and Practice Hero and the Horse in the wilds, reveals the Masked Courier to them, shows them the Sketch of the wilds and whispers to them in the chat.',
   '',
-  'A reset keeps the members and their characters. Maps, notes, the gallery, sessions, token templates, the campaign\'s items and spells, the atmosphere, spell areas, effects, drawings, the chat, the dice log and the Initiative order start over. The Initiative order is stored: it is still there after a server restart.',
+  'A reset keeps the members and their characters. Maps, notes, the gallery, sessions, saved tokens, the campaign\'s items and spells, the atmosphere, spell areas, effects, drawings, the chat, the dice log and the Initiative order start over. The Initiative order is stored: it is still there after a server restart.',
 ].join('\n');
 
 /** A wall from one point to another, in squares. */
@@ -761,9 +760,9 @@ const SESSION_NOTES = [
   'Next time: the woods east of the river.',
 ].join('\n');
 
-/** Two token templates for Library › Tokens › Templates: a creature and an object. */
+/** Two token templates for Library › Tokens › Saved tokens: a creature and an object. */
 const TOKEN_TEMPLATES = [
-  { name: 'Bandit', type: 'npc', disposition: 'hostile', hp: { current: 11, max: 11, temp: 0 }, notes: 'A sample token template: place it from Library › Tokens › Templates.' },
+  { name: 'Bandit', type: 'npc', disposition: 'hostile', hp: { current: 11, max: 11, temp: 0 }, notes: 'A sample saved token: place it from Library › Tokens › Saved tokens.' },
   { name: 'Campfire', type: 'object', notes: 'An object template: no hit points, no initiative.' },
 ];
 
@@ -954,7 +953,7 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   for (const prepared of [courtyard, yard, wilds, template]) {
     const id = randomUUID();
     if (prepared === courtyard) mapId = id;
-    await tx.map.create({ data: { ...prepared.data, id, campaignId } });
+    await tx.map.create({ data: { ...prepared.data, id, campaignId, ...(prepared === courtyard && { weather: weatherNamed(null, PRACTICE_WEATHER) }) } });
     // The spell areas and drawings, the GM's, as an import gives the GM's share back to the importing GM.
     await tx.mapArea.createMany({ data: prepared.areas.map(({ share: _share, ...area }) => ({ ...areaStored(area), mapId: id, authorId: gmId })) });
     await tx.mapDrawing.createMany({ data: prepared.drawings.map(({ share: _share, ...drawing }) => ({ ...drawing, mapId: id, authorId: gmId })) });
@@ -963,7 +962,7 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   // The atmosphere, as the settings routes take it; the ambient track playing is the live controls' and is kept.
   const stored = await tx.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { vibeSettings: true } });
   const settings = UpdateCampaignSchema.parse({
-    vibeSettings: { ...DEFAULT_VIBE_SETTINGS, atmosphereEffect: z.enum(ATMOSPHERE_EFFECTS).parse(PRACTICE_WEATHER) },
+    vibeSettings: DEFAULT_VIBE_SETTINGS,
     spiritLayerEnabled: false,
     spiritLayerStyle: PRACTICE_SPIRIT_STYLE,
     // The wilds have a spirit.

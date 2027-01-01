@@ -36,6 +36,8 @@ import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { CampaignContext, useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import { useWeatherStore } from '@/stores/weatherStore';
+import type { WeatherKind } from '@/utils/weather';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
@@ -72,7 +74,7 @@ import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/component
 import { closeLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import EncounterSample, { encounterTokens, keptFromPlayers } from './encounterSample';
 import { sampleEvents, sampleRolls } from './eventSample';
-import { Table, token, noop, CAMPAIGN_ID, PLAYER } from './panelHarness';
+import { Table, token, noop, CAMPAIGN_ID, PLAYER, SAMPLE_MOODS } from './panelHarness';
 import { EFFECTS, paladin, sheet as sampleSheet } from './sheet/aldric';
 import { listed, PEOPLE } from './handoutsSample';
 import NpcQuickEditor from '@/components/campaign/NpcQuickEditor';
@@ -188,6 +190,8 @@ const SOCKET = new Proxy({}, {
 
 // The api reads the Log makes, answered here.
 const stub = api as unknown as Record<string, unknown>;
+stub.listMoods = async () => ({ moods: SAMPLE_MOODS });
+stub.listPlaylists = stub.listOwnPlaylists = async () => ({ playlists: [] });
 stub.listDiceMacros = async () => ({ macros: [] });
 // The Log's history: the same rolls and events, newest first, and two messages.
 stub.getCampaignLog = async () => {
@@ -333,6 +337,9 @@ if (SCENE) Object.assign(window, {
 });
 
 const seed = () => {
+  // ?weather=rain: what falls on the map; ?mood=m3: the mood in force.
+  useWeatherStore.setState({ scene: { mapId: 'keep', weather: { kind: (Q.get('weather') ?? 'none') as WeatherKind | 'none', wind: 0.5, direction: 135, density: 0.5 }, sheltered: [] } });
+  if (Q.get('mood')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, source: null, pausedAt: null, mood: { id: Q.get('mood'), hue: SAMPLE_MOODS.find((m) => m.id === Q.get('mood'))?.hue } } as never, Date.now());
   if (Q.has('video')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, videoId: 'sample', title: 'Tavern night', source: 'youtube', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   // ?track=name plays a track, for the top bar's widest look.
   if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());

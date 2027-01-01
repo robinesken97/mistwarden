@@ -10,7 +10,7 @@
 // ============================================
 
 import { create } from 'zustand';
-import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, LegendaryNotice, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
+import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, LegendaryNotice, RestOffer, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 
 /** What belongs to the turn it came in (`turnId`): it is over once another begins. */
 export interface OfTurn<T> { notice: T; turnId: string | undefined }
@@ -18,6 +18,8 @@ export interface OfTurn<T> { notice: T; turnId: string | undefined }
 interface TableCardsState {
   /** The checks asked of this player's creatures, by `checkKey`. */
   checks: Record<string, CheckPrompt>;
+  /** The DM's rest, open for this player's characters, by character. */
+  rests: Record<string, RestOffer>;
   /** The DM's requests, by id: open, or ended with something rolled. */
   requests: Record<string, CheckState>;
   events: Record<string, EventPromptCard>;
@@ -30,6 +32,8 @@ interface TableCardsState {
   checkAnswered: (requestId: string, creatureId: string) => void;
   /** Every prompt of the request goes. */
   checkOver: (requestId: string) => void;
+  restOffered: (offer: RestOffer) => void;
+  restOver: (offerId: string) => void;
   requestArrived: (state: CheckState) => void;
   requestClosed: (requestId: string) => void;
   eventArrived: (card: EventPromptCard) => void;
@@ -57,7 +61,7 @@ export const turningKey = (card: Pick<UndeadTurnCard, 'id' | 'clericTokenId'>) =
 const without = <T,>(record: Record<string, T>, drop: (value: T, key: string) => boolean): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([key, value]) => !drop(value, key)));
 
-const SENT_AGAIN = { checks: {}, requests: {}, events: {}, turnings: {} };
+const SENT_AGAIN = { checks: {}, rests: {}, requests: {}, events: {}, turnings: {} };
 let turnedCount = 0;
 
 export const useTableCards = create<TableCardsState>((set) => ({
@@ -68,6 +72,8 @@ export const useTableCards = create<TableCardsState>((set) => ({
   checkAsked: (prompt) => set((s) => ({ checks: { ...s.checks, [checkKey(prompt.requestId, prompt.creatureId)]: prompt } })),
   checkAnswered: (requestId, creatureId) => set((s) => ({ checks: without(s.checks, (_, key) => key === checkKey(requestId, creatureId)) })),
   checkOver: (requestId) => set((s) => ({ checks: without(s.checks, (c) => c.requestId === requestId) })),
+  restOffered: (offer) => set((s) => ({ rests: { ...s.rests, [offer.characterId]: offer } })),
+  restOver: (offerId) => set((s) => ({ rests: without(s.rests, (o) => o.offerId === offerId) })),
   requestArrived: (state) => set((s) => {
     const others = without(s.requests, (r) => r.requestId === state.requestId);
     // Withdrawn, or ended with nothing rolled: there is nothing to read.

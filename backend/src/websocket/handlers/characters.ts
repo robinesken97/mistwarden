@@ -52,6 +52,7 @@ import { ABILITY_LABELS, abilityTermOf, conditionsOnRollsMode, fifthEditionSaveB
 import { keptD20 } from '../../utils/rules/combatResolve';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
+import { noteDeathSave, turnDeathSave } from '../../services/fortuneSave';
 import { campaignEffectsMode, inForce, termsReadBy } from '../../services/effects';
 import { endConcentrationOf, keepByFeature } from '../../services/concentration';
 import { concentrationMode } from '../../services/creatureConcentration';
@@ -778,15 +779,16 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
  * table (an effect put on it, services/effectTempHp.ts). They never add
  * together: it keeps the ones it has or takes these, whichever is more, as the
  * rules let it choose and no one is here to. Under the row's lock, sent as
- * `character.hp.updated`. Null when the sheet keeps no hit points to hold them.
+ * `character.hp.updated`. Null when the sheet keeps no hit points to hold them. `amount` may ask for what it has now.
  */
-export async function grantCharacterTemporaryHp(io: Server, campaignId: string, characterId: string, amount: number, fromEffect?: string): Promise<{ temp: number; kept: boolean } | null> {
+export async function grantCharacterTemporaryHp(io: Server, campaignId: string, characterId: string, amount: number | ((held: number) => number), fromEffect?: string): Promise<{ temp: number; kept: boolean } | null> {
   const outcome = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
     const fresh = await tx.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true, gameSystem: true } });
     if (!fresh) return null;
-    const held = (fresh.data as CharacterHpData | null)?.hp?.temporary;
-    const grant = grantTemporaryHitPoints(typeof held === 'number' ? held : 0, amount, fresh.gameSystem);
+    const stored = (fresh.data as CharacterHpData | null)?.hp?.temporary;
+    const held = typeof stored === 'number' ? stored : 0;
+    const grant = grantTemporaryHitPoints(held, typeof amount === 'number' ? amount : amount(held), fresh.gameSystem);
     if (!grant) return null;
     const taken = takeTemporaryHp(fresh.gameSystem, fresh.data, Math.max(grant.keep ?? 0, grant.take));
     if ('error' in taken) return null;
@@ -1615,6 +1617,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }));
       await settleHitPoints(socket.campaignId, characterId);
       await tellDeath(socket.campaignId, characterId, outcome.sheets.before, outcome.sheets.after);
+      await noteDeathSave(characterId, outcome.deathSave.reason);
     } catch (error) {
       await release?.().catch(() => undefined);
       logger.error('deathSave.roll failed', { err: error });
@@ -1657,11 +1660,35 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }));
       await settleHitPoints(socket.campaignId, characterId);
       await tellDeath(socket.campaignId, characterId, outcome.sheets.before, outcome.sheets.after);
+      if (proposal.kind === 'roll') await noteDeathSave(characterId, outcome.deathSave.reason);
     } catch (error) {
       logger.error('deathSave.accept failed', { err: error });
       socket.emit('error', { message: 'Failed to apply the death save.' });
     }
   });
+  /**
+   * DEATHSAVE.TURN: a fortune die (the table rule `fortuneDice`) turns the failed death save just rolled into a success
+   * (services/fortuneSave.ts). The owner or the GM; answered with the dice left, or why not.
+   */
+  socket.on('deathSave.turn', async (data: { characterId?: unknown }, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'character.hp.update', ack)) return;
+      const characterId = data?.characterId;
+      if (typeof characterId !== 'string' || !characterId) return refuse('characterId (string) is required');
+      const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to change this character\'s death saves');
+      if (!character) { ack?.({ ok: false, error: 'You do not have permission to change this character\'s death saves' }); return; }
+      const done = await turnDeathSave(socket.campaignId, characterId, socket.userId!);
+      if (!done.ok) return refuse(done.error);
+      ack?.(done);
+    } catch (error) {
+      logger.error('deathSave.turn failed', { err: error });
+      refuse('Failed to turn the death save.');
+    }
+  });
+
   /**
    * DEATHSAVE.PROPOSALS.REQUEST: the open proposals of a character, sent back
    * as `deathSave.proposals` to this socket alone, for its owner or the GM.

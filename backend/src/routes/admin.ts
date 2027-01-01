@@ -68,6 +68,7 @@ import logger from '../utils/logger';
 import { clearAllStealth } from '../services/stealth';
 import { markConditionsHiddenBefore } from '../services/effectConditions';
 import { clearRollRequests } from '../services/rollRequests';
+import { clearRestOffers } from '../services/restOffers';
 import { clearEventPrompts } from '../services/eventPrompts';
 import { loadStandIns } from '../services/standIn';
 import { forgetReported } from '../services/trapDetection';
@@ -186,6 +187,7 @@ router.get('/stats', async (_req, res) => {
       mapCount,
       assetBreakdownRaw,
       uploadsDisk,
+      pendingApprovals,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.campaign.count(),
@@ -203,6 +205,9 @@ router.get('/stats', async (_req, res) => {
       // How full the uploads' disk is, for the dashboard's warning. Null when
       // it cannot be read. No per-user quota is enforced; this is the check.
       uploadsDiskUsage(),
+      // Accounts that signed up and wait for an administrator: the number on
+      // the Users tab before its list is read.
+      prisma.user.count({ where: { isApproved: false } }),
     ]);
 
     const assetBreakdown = assetBreakdownRaw.map((row) => ({
@@ -222,10 +227,26 @@ router.get('/stats', async (_req, res) => {
       mapCount,
       assetBreakdown,
       uploadsDisk,
+      pendingApprovals,
     });
   } catch (error) {
     logger.error('Error fetching admin stats', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch stats.' });
+  }
+});
+
+// ============================================
+// GET /api/admin/pending-approvals
+// Added for Mistwarden on 2027-01-01.
+// How many accounts wait for approval, alone: the dashboard's shield asks
+// every minute, and the statistics count far more than it shows.
+// ============================================
+router.get('/pending-approvals', async (_req, res) => {
+  try {
+    return res.json({ count: await prisma.user.count({ where: { isApproved: false } }) });
+  } catch (error) {
+    logger.error('Error counting pending approvals', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to count the accounts waiting for approval.' });
   }
 });
 
@@ -297,7 +318,7 @@ router.put('/settings', async (req, res) => {
   }
   try {
     const {
-      instanceName, allowRegistration, requireAdminApproval, usersReadImportedTexts,
+      instanceName, allowRegistration, requireAdminApproval, inviteLinksCreateAccounts, usersReadImportedTexts,
       themeId, customThemeColors, fontId,
       customLogoUrl, customFaviconUrl, customMascotUrl,
     } = parsed.data;
@@ -312,6 +333,9 @@ router.put('/settings', async (req, res) => {
     }
     if (requireAdminApproval !== undefined) {
       updateData.requireAdminApproval = requireAdminApproval;
+    }
+    if (inviteLinksCreateAccounts !== undefined) {
+      updateData.inviteLinksCreateAccounts = inviteLinksCreateAccounts;
     }
     if (usersReadImportedTexts !== undefined) {
       updateData.usersReadImportedTexts = usersReadImportedTexts;
@@ -1580,6 +1604,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     clearAllCombatState();
     clearAllStealth();
     clearRollRequests();
+    clearRestOffers();
     clearEventPrompts();
     forgetReported();
     clearEncounters();

@@ -8,7 +8,8 @@
  *
  * One that ends as its holder's turn passes idle (Rage) goes the same way, from services/featureTurn.ts.
  *
- * One that names a foe (states.ts namesFoe) is over as that creature falls to 0 hit points or unconscious: `endStatesAgainst`.
+ * One that names a foe (states.ts namesFoe) is over as that creature falls to 0 hit points or unconscious: `endStatesAgainst`. With the
+ * knack `markMoves` it stays and names nobody, until its holder names another one (featureStates.ts moveMark).
  *
  * One that ends as its holder attacks or harms an enemy with a spell (Sanctuary) is ended by services/wards.ts.
  *
@@ -29,7 +30,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { toJson } from '../utils/prisma-json';
 import { spendRefusal, type TableMember } from '../utils/featureSpend';
 import { readEffects, type Effect, type StateEnd } from '../utils/rules/effects/model';
-import { switchableStates } from '../utils/rules/effects/evaluate';
+import { collectModifiers, hasKnack, switchableStates } from '../utils/rules/effects/evaluate';
 import { endsUnconscious, isRageName, namesFoe } from '../utils/rules/effects/states';
 import { hiddenSheetConditions, sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
@@ -71,10 +72,16 @@ export async function firstAid(io: Server, campaignId: string, userId: string, c
 }
 
 /** What a creature has come to: who falls unconscious is incapacitated too. A lost speed ends no effect, its state only stops counting (states.ts statesOn). */
-type Come = Exclude<StateEnd, 'speedZero'>;
-const OVER: Record<Come, string> = { idle: 'is over: no attack on an enemy and no damage taken since its holder\'s last turn', unconscious: 'is over: its holder fell unconscious', incapacitated: 'is over: its holder is incapacitated', silenced: 'is over: its holder is silenced', harming: 'is over: its holder attacked, or cast a spell on an enemy' };
+type End = Exclude<StateEnd, 'speedZero'>;
+/** `spent`: a reaction ends the state of this key. */
+type Come = End | { spent: string };
+const OVER: Record<End, string> = { idle: 'is over: no attack on an enemy and no damage taken since its holder\'s last turn', unconscious: 'is over: its holder fell unconscious', incapacitated: 'is over: its holder is incapacitated', silenced: 'is over: its holder is silenced', harming: 'is over: its holder attacked, or cast a spell on an enemy' };
+const overOf = (come: Come): string => (typeof come === 'string' ? OVER[come] : 'is over: a reaction spent it');
 /** Whether a state's effect ends with it: a Rage only as its holder falls unconscious. */
-const endsWith = (come: Come) => (effect: Pick<Effect, 'name' | 'inState'>): boolean => (come === 'unconscious' ? endsUnconscious(effect) : effect.inState?.ends?.includes(come) === true);
+const endsWith = (come: Come) => (effect: Pick<Effect, 'name' | 'inState'>): boolean => {
+  if (typeof come !== 'string') return effect.inState?.key === come.spent;
+  return come === 'unconscious' ? endsUnconscious(effect) : effect.inState?.ends?.includes(come) === true;
+};
 
 /** The sheet without the hand-kept active effects that switch such a state on, and their names; `kept`: a Rage with numbers of its own. Null where it has neither. */
 function withoutStates(sheet: unknown, come: Come): { sheet: Record<string, unknown>; names: string[]; kept: string[] } | null {
@@ -124,13 +131,22 @@ export async function endStatesOfUnconscious(io: Server, campaignId: string, cre
 /** End the states that name the creature `foeId` (a character's or a token's id). Why it is over is told to the DM alone: the holder may not see that creature. */
 async function endStatesAgainst(io: Server, campaignId: string, foeId: string): Promise<void> {
   await bestEffort('states.against', async () => {
-    const rows = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), effect: { path: ['markTargetId'], equals: foeId } }, include: { targetCharacter: { select: { userId: true } } } }))
+    const named = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), effect: { path: ['markTargetId'], equals: foeId } }, include: { targetCharacter: { select: { userId: true, gameSystem: true, data: true } } } }))
       .flatMap((row) => { const effect = readEffects([row.effect])?.[0]; return effect && namesFoe(effect) ? [{ row, effect }] : []; });
-    if (rows.length === 0) return;
+    if (named.length === 0) return;
+    // Worked out with this state alone, so another one's knack never keeps it.
+    const moves = ({ row: { targetCharacter: by }, effect }: (typeof named)[number]) => !!by && hasKnack(collectModifiers({ sheet: sheetAsRead(by.gameSystem, by.data), applied: [effect] }), 'markMoves');
+    const kept = named.filter(moves);
+    const rows = named.filter((r) => !kept.includes(r));
+    for (const { row } of kept) {
+      // That key alone, where it still names the fallen one: the effect read above may be older than the row.
+      await prisma.$executeRaw`UPDATE "ActiveEffect" SET "effect" = "effect" - 'markTargetId' WHERE "id" = ${row.id} AND "campaignId" = ${campaignId} AND "effect"->>'markTargetId' = ${foeId}`;
+    }
     const ended: EndedRow[] = [];
     await endRows(prisma, { campaignId, id: { in: rows.map((r) => r.row.id) } }, ended);
     await sendEffectsState(io, campaignId);
     await clearEffectConditions(ended);
+    for (const { row, effect } of kept) await tell(io, campaignId, row, effect, `${effect.name} can move to another creature: its target fell`, row.targetCharacter?.userId ?? null, undefined, `${effect.name} can move to another creature`);
     for (const { row, effect } of rows) await tell(io, campaignId, row, effect, `${effect.name} is over: its target fell`, row.targetCharacter?.userId ?? null, undefined, `${effect.name} is over`);
   });
 }
@@ -144,7 +160,7 @@ export async function endStates(io: Server, campaignId: string, creature: { char
     const ended: EndedRow[] = [];
     if (rows.length > 0) await endRows(prisma, { campaignId, id: { in: rows.map((r) => r.row.id) } }, ended);
     let owner: string | null = null;
-    let ownerOver = secret ? 'is over' : OVER[come];
+    let ownerOver = secret ? 'is over' : overOf(come);
     let names: string[] = [];
     let kept: string[] = [];
     if ('characterId' in creature) {
@@ -167,12 +183,12 @@ export async function endStates(io: Server, campaignId: string, creature: { char
       await sendEffectsState(io, campaignId);
       await clearEffectConditions(ended);
     }
-    for (const { row, effect } of rows) await tell(io, campaignId, row, effect, `${effect.name}: ${OVER[come]}`, owner, undefined, `${effect.name}: ${ownerOver}`);
+    for (const { row, effect } of rows) await tell(io, campaignId, row, effect, `${effect.name}: ${overOf(come)}`, owner, undefined, `${effect.name}: ${ownerOver}`);
     const shown = new Set(rows.filter(({ row }) => !row.hidden).map(({ effect }) => effect.name.trim().toLowerCase()));
     const say = [...names.filter((n) => !shown.has(n.trim().toLowerCase())).map((name) => ({ name, more: '' })), ...kept.map((name) => ({ name, more: '. It has numbers of its own, so it is still on the sheet: take it off by hand' }))];
     for (const { name, more } of say) {
       const effect: Effect = { name, source: { kind: 'feature', name }, modifiers: [] };
-      await tell(io, campaignId, { id: `sheet:${name}`, targetTokenId: null, targetCharacterId: null, sourceCharacterId: null, sourceTokenId: null, hidden: false, ...target }, effect, `${name}: ${OVER[come]}${more}`, owner, undefined, `${name}: ${ownerOver}${more}`);
+      await tell(io, campaignId, { id: `sheet:${name}`, targetTokenId: null, targetCharacterId: null, sourceCharacterId: null, sourceTokenId: null, hidden: false, ...target }, effect, `${name}: ${overOf(come)}${more}`, owner, undefined, `${name}: ${ownerOver}${more}`);
     }
   });
 }

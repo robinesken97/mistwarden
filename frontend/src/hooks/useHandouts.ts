@@ -100,7 +100,7 @@ export function useHandouts() {
 
   useChangeReload('gallery.changed', campaignId, () => { void reload(); });
   useChangeReload('documents.changed', campaignId, () => { void reload(); });
-  // No event says a lore note was shared, hidden or renamed, or an asset deleted: the lists are read
+  // documents.changed also says that lore was shared, hidden or deleted. No event says a lore note was renamed, or an asset deleted: the lists are read
   // each time the tab comes on screen, and again after a reconnect.
   const { joinedEpoch } = useWebSocket();
   useOnRejoin(joinedEpoch, () => { void reload(); });

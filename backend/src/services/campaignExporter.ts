@@ -58,7 +58,7 @@ export interface PreparedExport {
 function dataFileLabel(name: string): string {
   if (name.startsWith('maps/')) return 'map data';
   if (name.startsWith('creatures/')) return 'creatures';
-  if (name.startsWith('token-templates/')) return 'token templates';
+  if (name.startsWith('token-templates/')) return 'saved tokens';
   if (name.startsWith('spells/')) return 'spells';
   if (name.startsWith('items/')) return 'items';
   if (name.startsWith('classes/')) return 'classes';
@@ -287,6 +287,8 @@ export async function prepareCampaignExport(
       explorationEnabled: map.explorationEnabled,
       difficultCells: map.difficultCells || [],
       sceneConditions: map.sceneConditions || [],
+      weather: map.weather,
+      shelteredAreas: map.shelteredAreas,
       lights: map.lights || [],
     });
   }
@@ -467,6 +469,7 @@ export async function prepareCampaignExport(
     currentVibe: campaign.currentVibe,
     spiritLayerEnabled: campaign.spiritLayerEnabled,
     spiritLayerTool: campaign.spiritLayerTool,
+    calendar: campaign.calendar,
     spiritLayerStyle: campaign.spiritLayerStyle,
     playersMayDraw: campaign.playersMayDraw,
     endSessionAfterHours: campaign.endSessionAfterHours,
@@ -483,6 +486,12 @@ export async function prepareCampaignExport(
     rules: campaign.rules,
     contentPolicy: campaign.contentPolicy,
     optionalRules: campaign.optionalRules,
+    automation: campaign.automation,
+    abilityMethods: campaign.abilityMethods,
+    chatCooldownEnabled: campaign.chatCooldownEnabled,
+    chatCooldownSeconds: campaign.chatCooldownSeconds,
+    playersMayUseAi: campaign.playersMayUseAi,
+    aiDraftsPerDay: campaign.aiDraftsPerDay,
     sceneFolderOrder: campaign.sceneFolderOrder,
     galleryFolderOrder: campaign.galleryFolderOrder,
     // A table is named by its id in tables/tables.json.
@@ -550,7 +559,7 @@ export async function prepareCampaignExport(
   // than it takes.
   for (const [count, max, many] of [
     [creaturesData.length, IMPORT_LIMITS.MAX_CREATURES, 'custom creatures'],
-    [tokenTemplatesData.length, IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, 'token templates'],
+    [tokenTemplatesData.length, IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, 'saved tokens'],
     [spellsData.length, IMPORT_LIMITS.MAX_SPELLS, 'spells'],
     [tablesData.length, MAX_TABLES, 'random tables'],
     [itemsData.length, IMPORT_LIMITS.MAX_ITEMS, 'items'],
@@ -629,7 +638,7 @@ export async function prepareCampaignExport(
 /**
  * The campaign's atmosphere settings as an archive carries them: without the
  * live music queue, what it interrupted and who added what (Mistwarden). The
- * GM's switch for players adding to the queue stays.
+ * GM's switches for players, adding to the queue and seeing titles, stay.
  */
 export function vibeSettingsForArchive(vibeSettings: Parameters<typeof readJsonObject>[0]): Parameters<typeof readJsonObject>[0] {
   const settings = readJsonObject(vibeSettings);
@@ -638,6 +647,7 @@ export function vibeSettingsForArchive(vibeSettings: Parameters<typeof readJsonO
   const kept = { ...audio };
   delete kept.queue;
   delete kept.fromQueue;
+  delete kept.byPlayer;
   delete kept.resume;
   return { ...settings, atmosphereAudio: kept } as Parameters<typeof readJsonObject>[0];
 }

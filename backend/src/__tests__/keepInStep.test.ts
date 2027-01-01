@@ -662,6 +662,12 @@ describe('a drawing as a campaign archive carries it', () => {
   });
 });
 
+describe('the word for a race or species', () => {
+  it('is decided by the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/originWords.ts')).toBe(read('backend/src/utils/originWords.ts'));
+  });
+});
+
 describe('the token centre', () => {
   it('is the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/tokenCentre.ts')).toBe(read('backend/src/utils/tokenCentre.ts'));
@@ -1631,5 +1637,11 @@ describe('the member colours', () => {
   it('are the ones the migration gave the members already there', () => {
     const migration = read('backend/prisma/migrations/20270101000000_member_color/migration.sql');
     expect(migration).toContain(`ARRAY[${PLAYER_COLORS.map((c) => `'${c}'`).join(', ')}]`);
+  });
+});
+
+describe('the in-game date and the firearm properties', () => {
+  it.each(['calendar.ts', 'firearms.ts'])('%s is the same file on the server and the client', (file) => {
+    expect(read(`frontend/src/utils/${file}`)).toBe(read(`backend/src/utils/${file}`));
   });
 });

@@ -124,6 +124,14 @@ describe('the hit point panel', () => {
 describe('the hit point panel, second round', () => {
   const open = () => fireEvent.click(button(/^Hit points/));
   const up = (deathSaves = { successes: 0, failures: 2 }) => character({ ...aldric, deathSaves });
+  /** Behind the panel's "...", the window every way to the maximum opens. */
+  const maximumWindow = () => { open(); fireEvent.click(button('More for the hit points')); fireEvent.click(button('Hit point maximum')); return screen.getByRole('dialog', { name: 'Hit point maximum' }); };
+  const typeMaximum = (value: string) => {
+    const dialog = maximumWindow();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Hit point maximum' }), { target: { value } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    return dialog;
+  };
   const savesFromMenu = () => { fireEvent.click(button('More for the hit points')); fireEvent.click(button('Death saves')); };
 
   it('keeps left-over death save marks at hand above 0 hit points and clears them', () => {
@@ -189,16 +197,14 @@ describe('the hit point panel, second round', () => {
     act(() => useGameStore.setState({ effects: [effect('Aid', { effect: srdSpellEffect('Aid')! })] }));
     const setMax = vi.fn();
     render(<Sheet character={character()} live={live({ setMaxHitPoints: setMax })} />);
-    open();
-    expect(screen.getByText('Set maximum counts the +5 from effects: type the total.')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '49' } });
-    fireEvent.click(button('More for the hit points'));
-    fireEvent.click(button('Set maximum'));
-    expect(setMax).toHaveBeenCalledWith(44);
-    open();
-    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '5' } });
-    fireEvent.click(button('More for the hit points'));
-    fireEvent.click(button('Set maximum'));
+    const dialog = maximumWindow();
+    // It opens on the number the head shows.
+    expect(within(dialog).getByRole('textbox')).toHaveValue('49');
+    expect(dialog.textContent).toContain('Type the total: +5 from effects is in it.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    typeMaximum('51');
+    expect(setMax).toHaveBeenCalledWith(46);
+    typeMaximum('5');
     expect(screen.getByRole('alert').textContent).toBe('The maximum is more than the +5 from effects.');
     act(() => useGameStore.setState({ effects: [] }));
   });
@@ -211,27 +217,42 @@ describe('the hit point panel, second round', () => {
     const { container } = render(<Sheet character={{ ...c, data: { ...c.data, exhaustionLevel: 4 } } as typeof c} live={live({ setMaxHitPoints: setMax })} />);
     const half = Math.floor((hp.maximum + 5) / 2);
     expect(container.textContent).toContain(`max ${half} while exhausted`);
-    open();
-    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '50' } });
-    fireEvent.click(button('More for the hit points'));
-    fireEvent.click(button('Set maximum'));
+    typeMaximum('50');
     expect(setMax).toHaveBeenCalledWith(45);
     act(() => useGameStore.setState({ effects: [] }));
+  });
+
+  it('gives temporary hit points with a button of their own, off without a number', () => {
+    const hitPoints = vi.fn();
+    render(<Sheet character={character()} live={live({ hitPoints })} />);
+    open();
+    expect(button('Temporary hit points')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '8' } });
+    fireEvent.click(button('Temporary hit points'));
+    expect(hitPoints).toHaveBeenCalledWith('temp', 8, false);
+    expect(screen.queryByLabelText('Amount')).toBeNull();
+  });
+
+  it('takes the maximum back to what the classes give', () => {
+    const setMax = vi.fn();
+    render(<Sheet character={character({ ...aldric, hitDice: [{ class: 'Paladin', die: 'd10', maximum: 5, remaining: 5 }], hp: { current: 38, maximum: 60, temporary: 0 } })} live={live({ setMaxHitPoints: setMax })} />);
+    const dialog = maximumWindow();
+    // 10 and four times 6, Constitution +2 on each of five levels.
+    expect(dialog.textContent).toContain('Your classes give 44.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back to 44' }));
+    expect(setMax).toHaveBeenCalledWith(44);
   });
 
   it('sets the maximum, not in a form', () => {
     const setMax = vi.fn();
     const view = render(<Sheet character={character()} live={live({ setMaxHitPoints: setMax })} />);
-    open();
-    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '50' } });
-    fireEvent.click(button('More for the hit points'));
-    fireEvent.click(button('Set maximum'));
+    typeMaximum('50');
     expect(setMax).toHaveBeenCalledWith(50);
     view.unmount();
     render(<Sheet character={inForm()} form={bear} live={live()} />);
     open();
     fireEvent.click(button('More for the hit points'));
-    none('Set maximum');
+    none('Hit point maximum');
     expect(screen.getByText('Damage past 0 goes to Aldric, and the form ends.')).toBeTruthy();
   });
 

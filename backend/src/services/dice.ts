@@ -79,7 +79,7 @@ import { rollDice, parseDiceExpression, DiceParserError, type RollResult } from 
 import { toJson } from '../utils/prisma-json';
 import { bestEffort, campaignSockets, emitCharacterUpdated } from '../websocket/utils';
 // A cycle (combatCosts.ts reads this file through turnEconomy.ts), used at call time only.
-import { endHelped } from './combatCosts';
+import { endHelped, endOnce } from './combatCosts';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { DiceRollSchema } from '../validators/dice';
 import { readTokens } from '../utils/prisma-json';
@@ -168,6 +168,8 @@ export interface CombatRoll {
   spellOf?: readonly SourcedModifier[];
   /** The feature that rolls the first dice twice for the higher total (combatEvents.ts diceTwice). */
   twice?: string;
+  /** What an attack's d20s showed at the table (CombatAttackRequest `typed`): checked by the request's schema. */
+  given?: readonly number[];
 }
 
 /** How long after a cast its own damage or healing still stands with it. */
@@ -595,7 +597,7 @@ export async function rollForMember(
   const leastOf = casts?.length ? typesOfDice(parsed.data.damageParts, parsed.data.expression).map((type) => leastDamageDie(casts, type)).map((l) => l && (plainReason || zoneOf ? { ...l, reason: 'Minimum' } : l)) : [];
   const diceRolled = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
     ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value, types[at.term]) : null) ?? castReroll?.(sides, value, at) ?? null
-    : undefined, leastOf.some(Boolean) ? (at) => leastOf[at.term] ?? null : undefined, combat?.twice && (plainReason ? 'Reroll' : combat.twice));
+    : undefined, leastOf.some(Boolean) ? (at) => leastOf[at.term] ?? null : undefined, combat?.twice && (plainReason ? 'Reroll' : combat.twice), combat?.given);
   const rollResult = floor ? withD20Floor(diceRolled, plainReason ? { ...floor, reason: 'Minimum' } : floor) : diceRolled;
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
   const purposeFor = (whole: boolean) => {
@@ -748,10 +750,12 @@ export async function rollForMember(
   };
   const rollerReader = { userId: roller.userId, role: roller.role };
 
-  // A check ends the Help it was made with. Only for a creature the roller may act for; a DM's secret one ends none, as that would show.
-  if (kind === 'check' && !turned && !(secret && roller.role === 'GM')) {
+  // A check uses up what its creature had for its next one, and the Help it was made with. Only for a creature the roller may act for; a DM's secret one ends nothing, as that would show.
+  if ((kind === 'check' || kind === 'initiative') && !turned && !(secret && roller.role === 'GM')) {
     const mine = madeFor ?? (own && !lost && !(await ruleRefusal(own.id)) ? own.id : null);
-    await bestEffort('dice.help', () => endHelped(io, roller.campaignId, { characterId: mine ?? actsFor, tokenId: token && canControlToken(roller.role, token, roller.userId) ? token.id : null }));
+    const creature = { characterId: mine ?? actsFor, tokenId: token && canControlToken(roller.role, token, roller.userId) ? token.id : null };
+    if (kind === 'check') await bestEffort('dice.help', () => endHelped(io, roller.campaignId, creature));
+    await bestEffort('dice.once', () => endOnce(io, roller.campaignId, creature, { kind: 'check', says: kind === 'initiative' ? kind : `${parsed.data.label ?? ''} ${parsed.data.purpose ?? ''}` }));
   }
 
   if (secret) {

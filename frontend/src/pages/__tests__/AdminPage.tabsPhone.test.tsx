@@ -78,10 +78,10 @@ it('draws the open tab’s Refresh and Create backup, each 44 px', async () => {
 it('is one stop for Tab, and opens another tab on an arrow, Home or End', () => {
   renderPage();
   const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) });
-  expect(tab('Dashboard')).toHaveAttribute('tabindex', '0');
+  expect(tab('Overview')).toHaveAttribute('tabindex', '0');
   expect(tab('Users')).toHaveAttribute('tabindex', '-1');
 
-  fireEvent.keyDown(tab('Dashboard'), { key: 'ArrowRight' });
+  fireEvent.keyDown(tab('Overview'), { key: 'ArrowRight' });
   expect(tab('Users')).toHaveAttribute('aria-selected', 'true');
   expect(tab('Users')).toHaveFocus();
   expect(tab('Users')).toHaveAttribute('tabindex', '0');

@@ -8,7 +8,7 @@ import { api } from '../../services/api';
 import campaignService from '../../services/campaign.service';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverClose, useSlideOverTitleId } from '@/components/ui/SlideOver';
-import { DialogHeading, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
+import { DialogHeading, DIALOG_HEAD_LINE, ScrollBody } from '@/components/ui/Modal';
 import { apiErrorMessage } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize, dayText } from '@/utils/format';
@@ -199,7 +199,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
       <SlideOver open onClose={onClose} className="flex flex-col sm:max-w-96 bg-surface p-u16 shadow-2xl">
         <Head icon={currentAsset.type === AssetType.AUDIO ? FileAudio : ImageIcon} name={currentAsset.name} parts={[currentAsset.type.charAt(0) + currentAsset.type.slice(1).toLowerCase(), assetScopeLabel(currentAsset.scope)]} />
 
-        <div className="-mx-u16 -mb-u16 min-h-0 flex-1 overflow-y-auto p-u16">
+        <ScrollBody className="-mx-u16 -mb-u16 min-h-0 flex-1 overflow-y-auto p-u16">
           {/* Preview */}
           {currentAsset.type === AssetType.AUDIO ? (
             <audio src={getAssetUrl()} controls className="h-11 w-full" />
@@ -247,7 +247,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
 
           {canMove && availableMoveScopes.length > 0 && (
             <RowGroup title="Move to">
-              <div role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
+              <div data-box="" role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
                 {SCOPES.filter((scope) => scope === currentAsset.scope || availableMoveScopes.includes(scope)).map((scope) => (
                   <button
                     key={scope}
@@ -318,7 +318,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               Delete
             </Button>
           )}
-        </div>
+        </ScrollBody>
       </SlideOver>
       {currentAsset.type === AssetType.TOKEN && (
         <FramingDialog
