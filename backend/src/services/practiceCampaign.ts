@@ -90,6 +90,7 @@ import logger from '../utils/logger';
 import type { Server } from 'socket.io';
 import { readTokens } from '../utils/prisma-json';
 import { shownAtAfter } from '../utils/shownAt';
+import { PLAYER_COLORS } from '../utils/memberColors';
 import { ChatMessageSchema } from '../validators/chat';
 import type { DiceRollInput } from '../validators/dice';
 import { sendChatMessage } from './chat';
@@ -972,7 +973,7 @@ export async function openPracticeCampaign(userId: string): Promise<{ campaignId
           ownerId: userId, vibeSettings: toJson(DEFAULT_VIBE_SETTINGS), isPractice: true, inspirationEffect: defaultInspirationEffect(fields.edition),
         },
       });
-      await tx.campaignMembership.create({ data: { userId, campaignId, role: 'GM', characterIds: [] } });
+      await tx.campaignMembership.create({ data: { userId, campaignId, role: 'GM', characterIds: [], color: PLAYER_COLORS[0] } });
       await tx.asset.createMany({ data: stored.map((p) => p.row) });
       await writeContent(tx, campaignId, userId, assetIds(stored));
       return { campaignId, created: true };

@@ -53,11 +53,11 @@ export function broadcastToCampaign(campaignId: string, event: string, data: unk
 /**
  * Tell each campaign's open pages that its roster changed for `userId`: they
  * left it (removed, of their own accord, or their account deleted) or their
- * role changed. Every
+ * role or colour changed. Every
  * page keeps the member list and the roster panel it loaded, and refreshes
  * both on this. Never throws: the change is already saved.
  */
-export function announceRosterChange(userId: string, campaignIds: string[], action: 'member.left' | 'member.role'): void {
+export function announceRosterChange(userId: string, campaignIds: string[], action: 'member.left' | 'member.role' | 'member.color'): void {
   for (const campaignId of campaignIds) {
     try {
       broadcastToCampaign(campaignId, 'roster.updated', { action, userId, campaignId });
