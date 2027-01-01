@@ -162,7 +162,10 @@ vi.mock('@/components/campaign/NpcQuickEditor', () => ({
   default: ({ token }: { token: Token }) => <div role="dialog" aria-label={`Quick edit ${token.name}`} />,
 }));
 vi.mock('@/components/campaign/MapManager', () => ({
-  default: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div role="dialog" aria-label="Scenes panel" /> : null),
+  default: ({ isOpen }: { isOpen: boolean }) => {
+    life.draws.Scenes = (life.draws.Scenes ?? 0) + 1;
+    return isOpen ? <div role="dialog" aria-label="Scenes panel" /> : null;
+  },
 }));
 
 const nothing = vi.hoisted(() => () => ({ default: () => null }));
@@ -265,12 +268,15 @@ describe('the desktop arrangement, from 1,024 px wide', () => {
     expect(dockPanel()).toBeNull();
   });
 
-  it('draws neither the map nor a panel anew for another tab, a Library panel or a window of the page', async () => {
+  it('draws neither the map nor a panel nor the scenes anew for another tab, a Library panel or a window of the page', async () => {
     await openPage();
+    // The libraries mount as the first of them opens.
+    fireEvent.click(screen.getByRole('tab', { name: /^Library/ }));
     const before = { ...life.draws };
-    for (const name of [/^Notes/, /^Initiative/, /^Scenes/, /^Party/, /^Dice/]) fireEvent.click(screen.getByRole('tab', { name }));
+    for (const name of [/^Notes/, /^Initiative/, /^Library/, /^Party/, /^Dice/]) fireEvent.click(screen.getByRole('tab', { name }));
     fireEvent.click(screen.getByRole('button', { name: 'Music' }));
     expect(before.Map).toBeGreaterThan(0);
+    expect(before.Scenes).toBeGreaterThan(0);
     expect(life.draws).toEqual(before);
   });
 

@@ -115,6 +115,18 @@ const PartyPart = memo(function PartyPart({ isGM, standIn, onEditToken }: { isGM
   );
 });
 
+/** Each library renders only as it opens or closes, not for another one's press: a real campaign lists hundreds of scenes and creatures. */
+const Library = {
+  MapManager: memo(MapManager),
+  TokenManager: memo(TokenManager),
+  CreatureLibrary: memo(CreatureLibrary),
+  TokenTemplateLibrary: memo(TokenTemplateLibrary),
+  ItemLibrary: memo(ItemLibrary),
+  TablesLibrary: memo(TablesLibrary),
+  SpellLibrary: memo(SpellLibrary),
+  OptionsLibrary: memo(OptionsLibrary),
+};
+
 /** The Library panel: each library's content, drawn in the panel slot (wide) or a sheet (compact). */
 const LibraryPart = memo(function LibraryPart({ isGM }: { isGM: boolean }) {
   // After the tab pressed shows chosen: a library can take a while to draw.
@@ -124,23 +136,23 @@ const LibraryPart = memo(function LibraryPart({ isGM }: { isGM: boolean }) {
   return (
     <InPanelContext.Provider value={true}>
       <PanelCloseContext.Provider value={libraryClose}>
-        {isGM && <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
+        {isGM && <Library.MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
         {/* The Library tab: one header, its sub-tabs under it (LibraryTabs). */}
         <PanelTabsContext.Provider value={tabbed}>
           {isGM && (
             <>
-              <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />
-              <CreatureLibrary isOpen={library === 'creatures'} onClose={closeLibrary} />
-              <TokenTemplateLibrary isOpen={library === 'templates'} onClose={closeLibrary} />
+              <Library.TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />
+              <Library.CreatureLibrary isOpen={library === 'creatures'} onClose={closeLibrary} />
+              <Library.TokenTemplateLibrary isOpen={library === 'templates'} onClose={closeLibrary} />
               {/* The GM's alone: players reach the items they may see from a sheet's Add from library. */}
-              <ItemLibrary isOpen={library === 'items'} onClose={closeLibrary} />
-              <TablesLibrary isOpen={library === 'tables'} onClose={closeLibrary} />
+              <Library.ItemLibrary isOpen={library === 'items'} onClose={closeLibrary} />
+              <Library.TablesLibrary isOpen={library === 'tables'} onClose={closeLibrary} />
             </>
           )}
           {/* Every member reads the Spell Library. */}
-          <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
+          <Library.SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
           {/* Every member browses what the character builder offers. */}
-          <OptionsLibrary isOpen={library === 'options'} onClose={closeLibrary} />
+          <Library.OptionsLibrary isOpen={library === 'options'} onClose={closeLibrary} />
         </PanelTabsContext.Provider>
       </PanelCloseContext.Provider>
     </InPanelContext.Provider>
