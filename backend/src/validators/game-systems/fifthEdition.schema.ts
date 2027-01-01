@@ -389,6 +389,8 @@ const inventoryItemSchema = z.object({
   // they use; a Spell Scroll's spell and level where its name does not give them. Set by the server's item.* events or
   // by the owner, never by a migration.
   ammoSpent: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
+  // Shots fired from a weapon since it was last reloaded (the house rule `firearms`).
+  shotsFired: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
   // Mistwarden (2026-12-25): the weapon a feature names: the warlock's pact weapon, the paladin's Sacred Weapon, the one its wielder chose for a feature; one row each (rules/effects/attacks.ts markedWeapons).
   pactWeapon: z.literal(true).optional(),
   sacredWeapon: z.literal(true).optional(),

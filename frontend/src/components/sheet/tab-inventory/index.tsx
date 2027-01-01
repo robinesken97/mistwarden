@@ -38,6 +38,7 @@ import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import Button from '@/components/ui/Button';
 import type { MenuItem } from '@/components/ui/menu';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
+import { burstFires, reloadSize, shotsFired } from '@/utils/firearms';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
@@ -281,6 +282,8 @@ interface TableKit {
 const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; kit?: TableKit }> = ({ data, roll, live, core, openRow, props, inventory, linked, kit }) => {
   const toast = useOptionalToast();
   const campaignId = props.character.campaignId ?? null;
+  const firearms = tableRulesOf(props.rollRules?.rules).firearms;
+  const selected = useGameStore((s) => s.selectedTokenId);
   const showWeight = props.trackEncumbrance ?? true;
   const previewing = useTableChrome((s) => s.playerPreview);
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === props.character.id) : undefined));
@@ -439,6 +442,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const ammo = items && (ammoKindOf(row) || spent > 0);
     const attack = attackOf(name);
     const shownName = itemDisplayName(name);
+    // A weapon that is reloaded or fires in bursts (the campaign's `firearms` rule).
+    const arms = !!kit && firearms && quantity >= 1;
     const at: RowRef = { inventoryIndex: index, expectedName: name };
     const acts: RowAct[] = [];
     if (dm) {
@@ -475,6 +480,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     }
     if (ammo) acts.push({ id: 'spend', word: 'Spend', label: `Spend one of ${name}`, disabled: quantity < 1, run: () => items!.fire(index, name) });
     if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
+    if (arms && reloadSize(row) !== null) acts.push({ id: 'reload', word: 'Reload', label: `Reload ${shownName}`, disabled: !shotsFired(row) || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'reload' }, shownName) });
+    if (arms && burstFires(row) && row.equipped) acts.push({ id: 'burst', word: 'Burst', label: `Burst fire with ${shownName} at the creature selected on the map`, disabled: !selected || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'burst', targetTokenId: selected! }, shownName) });
     const thrown = onAttack && thrownOf(index);
     if (thrown) acts.push({ id: 'throw', word: 'Throw', label: `Throw ${name}`, run: () => throwIt(index, thrown, () => onAttack(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name))) });
     else if (onAttack && attack && row.equipped) acts.push({ id: 'attack', word: 'Attack', label: `Attack with ${name}`, run: () => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name)) });
@@ -666,6 +673,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       // The link's own box is lower than the words around it: the margin keeps its ink off what follows.
       live && charges && !scales && <div key="charges-hint" className="mb-1"><AutomationHint ruleKey="ammoCharges">{chargesHint(live.ammoCharges ?? 'auto')}</AutomationHint></div>,
       scroll && <Hint key="scroll">{table ? 'A spell above the highest slot takes an ability check, and a failed one loses the scroll.' : campaignId ? 'Read it at the table.' : 'Whether you can read it is up to the table.'}</Hint>,
+      firearms && reloadSize(row) !== null && <Hint key="loaded">{`${Math.max(0, reloadSize(row)! - shotsFired(row))} of ${reloadSize(row)} shots loaded.`}</Hint>,
       ammo && spent > 0 && <Hint key="ammo">{`${spent} spent, ${Math.floor(spent / 2)} to recover.`}{table?.noSearch ? ` ${table.noSearch}` : ''}</Hint>,
       ammo && !spent && table && <Hint key="ammo-none">Nothing spent to recover yet.</Hint>,
       under && quantityLine,
