@@ -139,9 +139,12 @@ function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn
   );
 }
 
+/** The air under the facts' last line, which a group head after them counts as part of its own. */
+export const HEAD_UNDER_FACTS = '[&>dl+.row-group>.group-head]:[--sub-air:.3rem]';
+
 /** What is chosen, beside the list; nothing chosen says what to do. */
 const Detail = ({ label, empty, children }: { label: string; empty: string; children: ReactNode }) => (
-  <aside aria-label={label} className="flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]">
+  <aside aria-label={label} className={cn('flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]', HEAD_UNDER_FACTS)}>
     {children || <p className="text-sm text-ink-muted">{empty}</p>}
   </aside>
 );
@@ -160,7 +163,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   const entry = species.find((s) => holds(s, row?.id));
   const sub = row?.data.subspecies.find((s) => s.name === state.species?.subspecies);
   const numbers = speciesNumbers(row, state.species?.subspecies);
-  const choose = (s: SpeciesRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
+  const choose = (s: SpeciesRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name: s.name, id: s.id, source: s.source, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
   const found = species.filter((s) => contains(s.name, search));
 
   const marks = [
@@ -372,7 +375,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const d = row?.data;
   const picks = backgroundSkillPicks(state, numbers, row);
   const found = backgrounds.filter((b) => contains(b.name, search));
-  const choose = (b: BackgroundRow) => set({ background: { name: b.name, id: b.id }, gold: null, backgroundSkills: [] });
+  const choose = (b: BackgroundRow) => set({ background: { name: b.name, id: b.id, source: b.source }, gold: null, backgroundSkills: [] });
   const version = choosesVersion(entry) && <VersionSelect id="builder-background-version" entry={entry} value={row?.id} onChange={choose} />;
 
   const facts = d && (

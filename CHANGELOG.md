@@ -6,6 +6,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- The character builder keeps your choices on the device: after a reload or a closed tab, **Create character** offers **Continue where you left off** or **Start over**. **Save as draft** in the question on closing leaves them there. There is one draft for each campaign, without the picture. What the library no longer has is named and chosen again, and a character the server may have made already is asked about before a second one.
+- In the character builder a score from paper is typed between minus and plus under **Manual**, with a line for each bonus and where it comes from. The spells step says how many spells you can prepare, what a wizard's spellbook holds and which spells come without a pick.
+- **Level up** on a phone shows the chosen class under its row, with the subclass first, and says what **Next** waits for.
 - The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
 - The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
 - The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.
