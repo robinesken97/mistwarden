@@ -596,3 +596,32 @@ describe('a feature that gives an effect', () => {
     expect(await rows()).toHaveLength(1);
   });
 });
+
+describe('a feature that brings a creature back', () => {
+  const back = { kind: 'feat', owner: '*', name: 'test rekindle' };
+  const cry = { kind: 'feat', owner: '*', name: 'test mend' };
+  beforeAll(async () => {
+    await prisma.featureMapping.create({ data: { ...back, mapping: { revives: { penalty: 4 } } } });
+    await prisma.featureMapping.create({ data: { ...cry, mapping: { healsTransformedOnly: true } } });
+  });
+  afterAll(() => prisma.featureMapping.deleteMany({ where: { OR: [back, cry] } }));
+  const heals = (name: string) => ({ name, description: '', uses: uses(1), effects: [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'heal', amount: 3, to: 'several', atMost: 2, action: 'action' }] }] });
+  const dead = { characterName: 'Finn', level: 6, classes: [{ name: 'Fighter', level: 6 }], hp: hp(0), deathSaves: { successes: 0, failures: 3 }, featuresAndTraits: [] };
+  const rekindle = (name: string, socket = player) => use([{ tokenId: 'finn' }], { featureName: name }, socket);
+
+  it('raises a dead character with the hit points it gives and the penalty, for its use', async () => {
+    await setSheet(healerId, paladin({ featuresAndTraits: [heals('Test Rekindle')] }));
+    await setSheet(friendId, dead);
+    expect((await rekindle('Test Rekindle')).ok).toBe(true);
+    const finn = (await read(friendId)) as unknown as { hp: { current: number }; deathSaves: object; activeEffects: Array<{ name: string; fades?: true }> };
+    expect(finn).toMatchObject({ hp: { current: 3 }, deathSaves: { successes: 0, failures: 0 }, activeEffects: [{ name: 'Returned from death', fades: true }] });
+    expect((await read(healerId)).featuresAndTraits[0].uses!.used).toBe(1);
+  });
+
+  it('heals only while its user is transformed, which the DM may set aside', async () => {
+    await setSheet(healerId, paladin({ featuresAndTraits: [heals('Test Mend')] }));
+    expect(await rekindle('Test Mend')).toMatchObject({ ok: false, error: 'Test Mend is used only while transformed' });
+    expect((await read(healerId)).featuresAndTraits[0].uses!.used).toBe(0);
+    expect(await rekindle('Test Mend', gm)).toMatchObject({ ok: true, warning: expect.stringMatching(/only while transformed/) });
+  });
+});

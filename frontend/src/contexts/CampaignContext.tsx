@@ -4,6 +4,7 @@
 // ============================================
 
 import { clearLastDamageCrit, noteRoll, watchCritEnd } from '@/utils/critDamage';
+import { setMemberColors } from '@/utils/playerColor';
 import {
   createContext,
   useContext,
@@ -1083,6 +1084,9 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   const viewedMap = preparedMap ?? currentMap;
   const isPreparing = preparedMap !== null;
   const trackEncumbrance = showsItemWeight(campaign);
+  // Before the page under it draws: pings, drawings and the pointer read them by user id.
+  setMemberColors(campaign?.memberships);
+
   const value: CampaignContextState = useMemo(() => ({
     campaign,
     trackEncumbrance,

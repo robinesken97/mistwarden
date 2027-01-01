@@ -1,53 +1,40 @@
-// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
-// ============================================
-// Player colour — a stable identity colour derived from a user id
-//
-// Mistwarden has no per-user colour field, and adding one would mean a schema
-// change plus a backfill for every existing deployment. Hashing the id instead
-// gives a colour that is stable across sessions, identical on every client,
-// and needs nothing synced — at the cost of nobody picking their own.
-//
-// The palette is deliberately not themed. These colours are drawn over
-// arbitrary user-uploaded map images, where a theme's accent offers no
-// guarantee of contrast; callers pair them with a dark casing (see
-// drawPings.ts) so the mark reads on any background.
-// ============================================
-
+// Added for Mistwarden on 2026-09-22.
 /**
- * Ten hues that stay distinguishable from each other and legible over both
- * light and dark map art. Deliberately avoids the gold used by the initiative
- * turn ring, so a ping is never mistaken for "it's your turn".
+ * Player colours.
+ *
+ * Every member of a campaign holds a colour of their own (the membership's
+ * `color`, given on joining, changed under Members in Campaign settings). The
+ * campaign context hands the members' colours here, so pings, new drawings
+ * and the pointer read them by user id. A user with none, not a member any
+ * more, gets one from a hash of their id, the same on every screen.
  */
-export const PLAYER_COLORS = [
-  '#e05252', // red
-  '#e0873f', // orange
-  '#d9c33c', // chartreuse-yellow
-  '#5fbf5f', // green
-  '#3fbfa3', // teal
-  '#45a8e0', // sky
-  '#5b6fe0', // indigo
-  '#9b5fd9', // violet
-  '#d95fb0', // magenta
-  '#b0785a', // clay
-] as const;
+import { PLAYER_COLORS } from './memberColors';
 
-/**
- * FNV-1a — a small, well-distributed string hash. Chosen over summing char
- * codes, which clusters badly for ids sharing a prefix (UUIDs from the same
- * generator often do).
- */
-function hashString(value: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < value.length; i++) {
-    hash ^= value.charCodeAt(i);
-    // 32-bit FNV prime multiply, via shifts to stay in integer range
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
+export { PLAYER_COLORS };
+
+let memberColors = new Map<string, string>();
+
+/** The colours of the campaign on screen; called by the campaign context as its members load or change. */
+export function setMemberColors(memberships: ReadonlyArray<{ userId: string; color?: string | null }> = []): void {
+  memberColors = new Map(memberships.flatMap((m) => (m.color ? [[m.userId, m.color] as const] : [])));
 }
 
-/** The stable identity colour for a user, as a hex string. */
+/**
+ * FNV-1a over the id. Chosen because it is a few lines, has no dependency, and
+ * spreads short similar strings (UUIDs sharing a prefix) well enough that two
+ * ids rarely collide on the same hue.
+ */
+function hash(value: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    h ^= value.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  // >>> 0 keeps it unsigned; Math.imul can leave it negative.
+  return h >>> 0;
+}
+
+/** The user's colour. */
 export function playerColor(userId: string): string {
-  if (!userId) return PLAYER_COLORS[0];
-  return PLAYER_COLORS[hashString(userId) % PLAYER_COLORS.length];
+  return memberColors.get(userId) ?? PLAYER_COLORS[hash(userId || '?') % PLAYER_COLORS.length];
 }

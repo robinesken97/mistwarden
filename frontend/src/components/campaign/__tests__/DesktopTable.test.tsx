@@ -816,10 +816,10 @@ describe('the ⋯ list', () => {
     expect(rowNames(openList('More'))).toEqual(everyone);
   });
 
-  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s everyone's rows and Leave campaign after them, which asks first", async (role) => {
+  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s Members, everyone's rows and Leave campaign after them, which asks first", async (role) => {
     state.role = role;
     renderTable();
-    expect(rowNames(openList('More'))).toEqual([...everyone, 'Leave campaign']);
+    expect(rowNames(openList('More'))).toEqual(['Members', ...everyone, 'Leave campaign']);
     fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
     await listClosed('More');
     // The question outlives the menu that asked it.

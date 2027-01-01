@@ -1181,6 +1181,13 @@ describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
     await near(1);
     const hurts = (type: string) => save('lich', { damage: { expression: '1d4', parts: [{ expression: '1d4', type }] } });
     expect([await hurts('fire'), await hurts('cold')]).toEqual(['2d20kl1', '1d20']);
+
+    // Against spells that deal the type alone: fire without a spell, and a spell without damage, are none.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await aura('Test Glare', 'orc', { spells: true, damage: ['fire'] });
+    await near(1);
+    const burns = { damage: { expression: '1d4', parts: [{ expression: '1d4', type: 'fire' }] } };
+    expect([await save('lich', { ...burns, spell: { name: 'Fireball' } }), await hurts('fire'), await cast('lich')]).toEqual(['2d20kl1', '1d20', '1d20']);
     expect(seenByPlayer.join()).not.toMatch(/shade|Test Veil/);
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });

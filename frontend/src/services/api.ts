@@ -695,6 +695,11 @@ class ApiClient {
     return response.data;
   }
 
+  /** A member's colour at the table: one's own, or anyone's for the GM. */
+  async changeCampaignMemberColor(campaignId: string, userId: string, color: string): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/members/${userId}/color`, { color });
+  }
+
   /**
    * Make a member a player or a spectator (GM only). Refused for the GM and
    * for someone no longer in the campaign, with a message that says which.

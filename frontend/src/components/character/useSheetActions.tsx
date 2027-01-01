@@ -73,12 +73,15 @@ import { casterEffect, marksTarget } from '@/utils/castEffect';
 import { isDown } from '@/utils/rules/targetContext';
 import { withAutomationDefaults } from '@/constants/automation';
 import type { CampaignAutomation } from '@/types/librarySources';
+import { mappingsOnSheet } from '@/utils/rules/effects/mappingsOnSheet';
+import { mappingName } from '@/utils/rules/effects/resync';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useAttackTarget } from '../character-sheets/fifth-edition/components/AttacksList';
 import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { featureHealOf, healExpression, healSpent } from '@/utils/rules/effects/heal';
 import { hitDieHealing } from '@/utils/rules/effects/rest';
+import { treatForHitDie } from '@/utils/rules/hitDiceRules';
 import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
 import { movementRule } from '@/utils/movementCost';
 import { equipRulesOf } from '@/utils/rules/equipCosts';
@@ -751,7 +754,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const entry = collectSheetFeatures(sheetNow)[index];
     const heal = entry && featureHealOf(sheetNow, entry);
     if (!heal?.dice || !askTotal || deadToHealing()) return;
-    if (inForm) return setSheetProblem('A creature in that form does not have its own features.');
+    // As the server judges a healing it rolls itself (services/featureHeal.ts).
+    if ((inForm as { mind?: string } | undefined)?.mind === 'form') return setSheetProblem('A creature in that form does not have its own features.');
+    const only = mappingsOnSheet(sheetNow, mappings ?? [], (m) => !!m.healsTransformedOnly).some((m) => m.name === mappingName(entry.name));
+    if (only && !inForm) {
+      setSheetProblem(`${entry.name} is used only while transformed`);
+      if (!isGm) return;
+    }
+    if (inForm && !atTable()) return;
     const expression = healExpression(heal, sheetNow)!;
     const total = await askTotal(expression, entry.name, { icon });
     if (total === null) return;
@@ -942,8 +952,23 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const die = dieForExpression(roll.expression);
         const total = await needed(roll.expression, roll.purpose, { title: 'Hit Die', icon: die ? <DieIcon face={die} size={20} /> : Heart });
         if (total === null) return;
-        if (!inForm) await move((sheet) => spendHitDieAndHeal(sheet, index, total, exhaustionRule, isGm), 'The hit die could not be saved.');
-        else if (await move((sheet) => countHitDie(sheet, index), 'The hit die could not be saved.')) await regain(hitDieHealing(sheetNow, Math.max(0, total)));
+        // With real dice at its campaign's table the server counts the die down, under the table's Hit Die rules, and takes the healing.
+        if (askTotal && socket && character.campaignId && socket.isAtTable(character.campaignId)) {
+          if (!inForm && deadToHealing()) return;
+          setSheetProblem(null);
+          await saves.current;
+          const counted = await socket.emitHitDiceSpend({ characterId: character.id, index });
+          if (!counted.ok) { setSheetProblem(counted.error); return; }
+          await regain(hitDieHealing(sheetNow, Math.max(0, total)));
+          return;
+        }
+        const treated = (sheet: FifthEditionCharacterData) => {
+          const ready = treatForHitDie(sheet, table.healersKitForHitDice, isGm);
+          if (!ready.ok) throw new Error(ready.error);
+          return ready.sheet;
+        };
+        if (!inForm) await move((sheet) => spendHitDieAndHeal(treated(sheet), index, total, exhaustionRule, isGm), 'The hit die could not be saved.');
+        else if (await move((sheet) => countHitDie(treated(sheet), index), 'The hit die could not be saved.')) await regain(hitDieHealing(sheetNow, Math.max(0, total)));
       }
       : undefined),
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign. A stand-in plays the character and builds nothing.
@@ -985,7 +1010,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   // The table heals the form: away from it a rest neither does nor says so.
-  const resting5e = { ...table, exhaustionRule, byDm: isGm, applied: inForce };
+  // Charges a die regains are rolled with the rest where the table lets the sheet count charges and the dice are not the player's own.
+  const resting5e = { ...table, exhaustionRule, byDm: isGm, applied: inForce, rollCharges: ammoChargesMode(automation) === 'auto' && !askTotal };
   const restForm = rest && socket?.isAtTable() ? restedForm(character, rest, table) : null;
   // At the table the server fills a long rest's hit points to its own maximum: it alone knows what raises it. A form's are restForm's.
   const restHeals = rest === 'long' && !inForm && longRestHeals(table.longRestHealing) && hpByServer();
@@ -1061,6 +1087,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             // A long rest rolls the foretelling feature's new d20s first, outside the saved change (it runs again on a retry); not rolled, the old ones stay.
             // What the recovery gave back on the sheet the rest was saved on.
             let recoveredSlots: { name: string; pools: number[] } | null = null;
+            let restRolls: string[] = [];
             void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
               .then(async (values) => {
                 await saveSheet((sheet) => {
@@ -1069,6 +1096,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
                   if (rested.refused) throw new Error(rested.refused);
                   // When it ended, for the one long rest in 24 hours: the campaign's time counts it on (backend services/longRest.ts).
                   recoveredSlots = null;
+                  restRolls = rested.rolls ?? [];
                   // A choice the stored sheet no longer allows (the use spent, the slots back already) is let go.
                   const now = rest === 'short' && restChosen.length ? arcaneRecovery(rested.sheet) : null;
                   const pools = now && !now.used ? fittingSlots(restChosen, now.spent.flatMap((s) => (s.pool === 'pact' ? [] : [{ level: s.level, expended: s.expended }]))) : [];
@@ -1083,6 +1111,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
                 else if (restHeals) await sendHp(MAX_HP_DELTA);
                 const given = recoveredSlots as { name: string; pools: number[] } | null;
                 if (given) await sayRecovered(given.name, given.pools);
+                if (restRolls.length) await say(lineText('uses', rest === 'long' ? 'Long rest' : 'Short rest', restRolls.join(', ')));
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
                 // After what already stands there: a hit point answer that was lost stays said.
                 else if (rest === 'long' && foretelling) setSheetProblem((before) => [before, 'The foretold rolls were not rolled. Roll them again or enter them by hand.'].filter(Boolean).join(' '));
@@ -1104,7 +1133,7 @@ function restPreview(character: Character, kind: RestKind, form: ReturnType<type
   /** Given where the server fills the hit points: the maximum the viewer can know of the rested sheet, which the hit point row names. */
   serverMaximum?: (rested: FifthEditionCharacterData) => number): { before: FifthEditionCharacterData; after: FifthEditionCharacterData; lines: string[]; refused?: string } {
   const before = character.data as FifthEditionCharacterData;
-  const { sheet: after, changes, refused } = takeRest(before, kind, undefined, undefined, automation, undefined, { ...table, maximum: serverMaximum });
+  const { sheet: after, changes, refused } = takeRest(before, kind, undefined, undefined, automation, undefined, { ...table, maximum: serverMaximum, preview: true });
   return { before, after, refused, lines: form && !refused ? [`${form.name} hit points ${form.current} → ${form.maximum}`, ...changes] : changes };
 }
 

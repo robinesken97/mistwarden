@@ -432,6 +432,18 @@ describe('where Paint is offered', () => {
 });
 
 describe('the map\'s own keys', () => {
+  it("keep the rail tools' letters to Mapmaker while it is on", async () => {
+    await showMap();
+    await paintOn();
+    press('d');
+    press('a');
+    expect(screen.getByRole('button', { name: 'Mapmaker' })).toHaveAttribute('aria-pressed', 'true');
+    press('e');
+    expect(screen.getByRole('button', { name: 'Eraser' })).toHaveAttribute('aria-pressed', 'true');
+    press('s');
+    expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('leave V to the lighting preview only while Mapmaker is off, as Mapmaker holds the map\'s keys and draws no lighting', async () => {
     await showMap(mapWith({ lightingEnabled: true }));
     press('v');

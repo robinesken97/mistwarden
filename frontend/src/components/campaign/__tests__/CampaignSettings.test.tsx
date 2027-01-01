@@ -28,7 +28,7 @@ const viewer = vi.hoisted(() => ({ role: 'GM', user: { id: 'dm', platformRole: '
 const updateCampaign = vi.hoisted(() => vi.fn());
 const invitationsApi = vi.hoisted(() => ({
   listCampaignInvitations: vi.fn(), withdrawCampaignInvitation: vi.fn(), removeCampaignMember: vi.fn(), changeCampaignMemberRole: vi.fn(),
-  resetPracticeCampaign: vi.fn(), getCampaignSources: vi.fn(), setCampaignSource: vi.fn(),
+  resetPracticeCampaign: vi.fn(), getCampaignSources: vi.fn(), setCampaignSource: vi.fn(), changeCampaignMemberColor: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ default: invitationsApi, api: invitationsApi }));
 const refreshCampaign = vi.hoisted(() => vi.fn());
@@ -61,6 +61,7 @@ beforeEach(() => {
 });
 
 import CampaignSettings from '../CampaignSettings';
+import { PLAYER_COLOR_NAMES, PLAYER_COLORS } from '@/utils/memberColors';
 import { chooseOption, optionLabels } from '@/test/select';
 
 // The Rules tab reads the campaign's books through react-query.
@@ -384,8 +385,8 @@ describe('Remove under Members', () => {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
       return items;
     };
-    expect(offered('Pip')).toEqual(['Make DM', 'Remove']);
-    expect(offered('Olwen')).toEqual(['Make DM']);
+    expect(offered('Pip')).toEqual(['Color', 'Make DM', 'Remove']);
+    expect(offered('Olwen')).toEqual(['Color', 'Make DM']);
   });
 });
 
@@ -604,7 +605,8 @@ describe('the Role picker under Members', () => {
     }
 
     it("goes to the next member's first control", async () => {
-      current = table();
+      // A member after the next one: your own row, before the removed one, must not shift the count.
+      current = { ...table(), memberships: [...table().memberships!, { userId: 'ola', role: 'PLAYER', user: { displayName: 'Ola' } }] } as unknown as Campaign;
       goesOnRemoval('pia');
       openMembers();
       await removeMember('Pia');
@@ -782,11 +784,12 @@ describe('the member rows', () => {
     const player = document.querySelector<HTMLElement>('[data-member-row="pia"]')!;
     expect(within(gm).getByText(/^DM$/)).toBeTruthy();
     expect(within(gm).queryByRole('combobox')).toBeNull();
-    expect(within(gm).queryAllByRole('button')).toHaveLength(0);
+    // Only the ⋯ menu, with their color: no role picker.
+    expect(within(gm).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['More for Tolver']);
     expect(within(player).getByText('1 sheet')).toBeTruthy();
     expect(within(player).getByRole('combobox', { name: 'Role of Pia' })).toBeTruthy();
     fireEvent.click(within(player).getByRole('button', { name: 'More for Pia' }));
-    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Make DM', 'Remove']);
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Color', 'Make DM', 'Remove']);
   });
 
   it('ask before handing over the GM seat', async () => {
@@ -850,5 +853,37 @@ describe('the member rows', () => {
   it('opens on the tab it is asked for, as a hint that leads to the rules does', () => {
     render(<CampaignSettings initialTab="rules" onClose={onClose} onDeleted={() => undefined} />);
     expect(screen.getByRole('tab', { name: 'Rules' })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe("a member's color", () => {
+  const seated = () => ({
+    ...campaign(),
+    memberships: [
+      { id: 'm1', userId: 'dm', role: 'GM', characterIds: [], color: PLAYER_COLORS[0], user: { id: 'dm', displayName: 'Arlo' } },
+      { id: 'm2', userId: 'p1', role: 'PLAYER', characterIds: [], color: PLAYER_COLORS[3], user: { id: 'p1', displayName: 'Ilse' } },
+    ],
+  }) as unknown as Campaign;
+
+  it('is picked by the GM from the swatches nobody else holds', async () => {
+    current = seated();
+    invitationsApi.changeCampaignMemberColor.mockReset().mockResolvedValue(undefined);
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    pick('Ilse', 'Color');
+
+    expect(screen.getByRole('radio', { name: `${PLAYER_COLOR_NAMES[0]}, taken by Arlo` })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: PLAYER_COLOR_NAMES[5] }));
+    await waitFor(() => expect(refreshCampaign).toHaveBeenCalled());
+    expect(invitationsApi.changeCampaignMemberColor).toHaveBeenCalledWith('c1', 'p1', PLAYER_COLORS[5]);
+  });
+
+  it('can be changed by a player for themselves alone', () => {
+    viewer.role = 'PLAYER';
+    viewer.user = { id: 'p1', platformRole: 'USER' };
+    current = { ...seated(), userRole: 'PLAYER' } as Campaign;
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    expect(screen.queryByRole('button', { name: 'More for Arlo' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More for Ilse' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Color']);
   });
 });

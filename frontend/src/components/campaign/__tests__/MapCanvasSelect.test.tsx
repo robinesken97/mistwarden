@@ -137,6 +137,7 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MapCanvas from '../MapCanvas';
 import { useGameStore } from '@/stores/gameStore';
 
@@ -259,6 +260,53 @@ describe('the Select tool', () => {
     press('S');
     press('Escape');
     expect(cell('Select tokens')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('has every rail tool on a letter of its own, which its cell says', async () => {
+    // Spell area's card reads the library's spells.
+    render(<QueryClientProvider client={new QueryClient()}><MapCanvas /></QueryClientProvider>);
+    const pressed = (name: string, attribute = 'aria-pressed') => cell(name).getAttribute(attribute) === 'true';
+    press('m');
+    expect(pressed('Measure')).toBe(true);
+    press('a');
+    expect(pressed('Spell area')).toBe(true);
+    expect(pressed('Measure')).toBe(false);
+    press('p');
+    expect(pressed('Ping')).toBe(true);
+    expect(pressed('Spell area')).toBe(false);
+    press('d');
+    expect(pressed('Draw')).toBe(true);
+    press('l');
+    expect(pressed('Laser pointer')).toBe(true);
+    expect(pressed('Draw')).toBe(false);
+    press('l');
+    expect(pressed('Laser pointer')).toBe(false);
+    press('g');
+    expect(pressed('Grid', 'aria-expanded')).toBe(true);
+    press('g');
+    expect(pressed('Grid', 'aria-expanded')).toBe(false);
+    press('e');
+    expect(pressed('Active effects', 'aria-expanded')).toBe(true);
+    press('t');
+    expect(pressed('DM tools', 'aria-expanded')).toBe(true);
+    expect(pressed('Active effects', 'aria-expanded')).toBe(false);
+    press('t');
+    expect(pressed('DM tools', 'aria-expanded')).toBe(false);
+
+    // With a cell focused, as after a click on it, and with nothing focused; a held key acts once.
+    cell('Measure').focus();
+    fireEvent.keyDown(cell('Measure'), { key: 'm' });
+    expect(pressed('Measure')).toBe(true);
+    fireEvent.keyDown(cell('Measure'), { key: 'm', repeat: true });
+    expect(pressed('Measure')).toBe(true);
+    cell('Measure').blur();
+    fireEvent.keyDown(document.body, { key: 'm' });
+    expect(pressed('Measure')).toBe(false);
+
+    expect(cell('Draw')).toHaveAttribute('aria-keyshortcuts', 'D');
+    fireEvent.pointerEnter(cell('Draw'), { pointerType: 'mouse' });
+    fireEvent.focus(cell('Draw'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Draw (D)');
   });
 
   it('is one tool at a time with the rail\'s others', () => {

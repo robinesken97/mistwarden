@@ -63,7 +63,16 @@ export interface FeatureUses {
   max: number;
   used: number;
   recharge: FeatureRecharge;
+  /** A rest that recharges them gives the uses back only once all are spent (`empty`), or only as the last of 1d4 such rests (`afterRests`). */
+  refill?: FeatureRefill;
+  /** Under `afterRests`: the rests still to wait, rolled at the first one after a use. */
+  restsLeft?: number;
 }
+
+export type FeatureRefill = (typeof FEATURE_REFILLS)[number];
+export const FEATURE_REFILLS = ['empty', 'afterRests'] as const;
+/** The die that says how many rests an `afterRests` use waits. */
+export const REFILL_RESTS_DIE = 4;
 
 /** The most d20s a feature can foretell, and so the most a sheet stores (`foretoldRolls`). */
 export const FORETOLD_MAX = 5;
@@ -119,10 +128,14 @@ export interface FeatureEntry {
  */
 export function readFeatureUses(raw: unknown): FeatureUses | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
-  const { max, used, recharge } = raw as Record<string, unknown>;
+  const { max, used, recharge, refill, restsLeft } = raw as Record<string, unknown>;
   if (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > FEATURE_USES_MAX) return undefined;
   const spent = typeof used === 'number' && Number.isInteger(used) ? Math.min(max, Math.max(0, used)) : 0;
-  return { max, used: spent, recharge: FEATURE_RECHARGES.includes(recharge as FeatureRecharge) ? (recharge as FeatureRecharge) : 'none' };
+  const waits = typeof restsLeft === 'number' && Number.isInteger(restsLeft) && restsLeft >= 1 && restsLeft <= REFILL_RESTS_DIE;
+  return {
+    max, used: spent, recharge: FEATURE_RECHARGES.includes(recharge as FeatureRecharge) ? (recharge as FeatureRecharge) : 'none',
+    ...(FEATURE_REFILLS.includes(refill as FeatureRefill) && { refill: refill as FeatureRefill }), ...(waits && spent > 0 && { restsLeft }),
+  };
 }
 
 /** A feature's foretold count as stored, or undefined for none: a whole number from 1 to FORETOLD_MAX. */
