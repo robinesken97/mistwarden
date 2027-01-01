@@ -29,7 +29,7 @@ import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { GalleryFolderOrderSchema } from './gallery';
 import { tidyTags, isDrawnMapTag } from './assets';
-import { AssetFramingSchema } from './assetFraming';
+import { AssetFramingSchema, CardFramingSchema } from './assetFraming';
 
 // ── Limits ──────────────────────────────────────────────────────────────────
 
@@ -467,6 +467,7 @@ export const AssetEntrySchema = z.object({
   focusX: AssetFramingSchema.shape.focusX.optional().catch(undefined),
   focusY: AssetFramingSchema.shape.focusY.optional().catch(undefined),
   zoom: AssetFramingSchema.shape.zoom.optional().catch(undefined),
+  cardFraming: CardFramingSchema.optional().catch(undefined),
 }).strip();
 
 // Each entry is checked on its own by the importer: one that is not an
