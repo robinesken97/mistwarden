@@ -136,6 +136,20 @@ describe('taking the rest', () => {
     expect(await lines()).toEqual(['Aldra took a long rest.']);
   });
 
+  it('counts once over a server restart between the save and its answer; one not taken before it is over', async () => {
+    await pass({ rest: 'long' });
+    const [alice, bob] = [await cardOf('alice'), await cardOf('bob')];
+    expect((await rest('alice', aldra, { rest: 'long', restOffer: alice.offerId })).status).toBe(200);
+    // All a restart leaves: what is stored.
+    clearRestOffers();
+    const again = await rest('alice', aldra, { rest: 'long', restOffer: alice.offerId });
+    expect([again.status, again.body.code]).toEqual([410, 'REST_TAKEN']);
+    const open = await rest('bob', brannoc, { rest: 'long', restOffer: bob.offerId });
+    expect([open.status, open.body.code]).toEqual([410, 'REST_NOT_OFFERED']);
+    expect(await lines()).toEqual(['Aldra took a long rest.']);
+    expect(JSON.stringify([again.body, (await agents.alice.get(`/api/characters/${aldra}`)).body])).not.toContain(alice.offerId);
+  });
+
   it('closes the card when the sheet\'s own button takes the rest', async () => {
     await pass({ rest: 'short' });
     const { offerId } = await cardOf('alice');
@@ -207,6 +221,25 @@ describe('who gets a card', () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
     await prisma.character.update({ where: { id: aldra }, data: { name: 'Aldra' } });
     expect(await carded()).toEqual([aldra]);
+  });
+
+  it('with none on the map, the one played last, not the one whose long rest the passing time counted on last', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { longRestLimit: true } } });
+    try {
+      const rested = await another('Rested', { longRest: { minutes: 0 } });
+      const mira = await another('Mira');
+      expect(await pass({ minutes: 60 })).toMatchObject({ ok: true });
+      expect(((await prisma.character.findUniqueOrThrow({ where: { id: rested } })).data as Body).longRest).toMatchObject({ minutes: 60 });
+      expect(await pass({ rest: 'short' })).toMatchObject({ ok: true });
+      expect((await told('alice', 'rest.offer')).map((o) => o.characterId)).toEqual([mira]);
+      // Played again since, it is the one.
+      heard.alice = [];
+      await prisma.character.update({ where: { id: rested }, data: { name: 'Rested' } });
+      expect(await pass({ rest: 'short' })).toMatchObject({ ok: true });
+      expect((await told('alice', 'rest.offer')).map((o) => o.characterId)).toEqual([rested]);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    }
   });
 
   it('nobody dead', async () => {

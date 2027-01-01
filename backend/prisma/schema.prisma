@@ -438,7 +438,7 @@ model Campaign {
   playlists           AtmospherePlaylist[]
   moods               AtmosphereMood[]
   tables              CampaignTable[]
-  timeClocks      TimeClock[]
+  timeClocks          TimeClock[]
   itemSecrets         ItemSecret[]
   sourceOverrides     CampaignSource[]
   deathSaveProposals  DeathSaveProposal[]
@@ -738,6 +738,7 @@ model Character {
   activeEffects      ActiveEffect[]
   itemSecrets        ItemSecret[]
   standIn            CharacterStandIn?
+  restCardsTaken     RestCardTaken[]
 
   // Metadata
   createdAt DateTime @default(now())
@@ -746,6 +747,17 @@ model Character {
   @@index([userId])
   @@index([campaignId])
   @@index([gameSystem])
+}
+
+/// A rest card (services/restOffers.ts) whose rest a sheet has saved, written in that save: named again after a server restart,
+/// it is that rest and no second one. Never sent to anyone; kept for as long as a card lasts.
+model RestCardTaken {
+  offerId     String    @id
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  takenAt     DateTime  @default(now())
+
+  @@index([characterId])
 }
 
 /// Mistwarden, 2026-12-26: who plays a character while its owner is away, named by the DM. A row of its own, so no payload, copy or export of a character carries it. In force as services/standIn.ts reads it.

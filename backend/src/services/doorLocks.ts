@@ -177,18 +177,36 @@ function pointsOf({ width, height }: { width: number; height: number }, frame: G
   return along(width).flatMap((x) => along(height).map((y) => ({ x, y })));
 }
 
+/** On which side of the line through a wall a point lies: above 0, below, or 0 on it. */
+function sideOf(w: WallSegment, p: Pt): number {
+  const side = (w.x2 - w.x1) * (p.y - w.y1) - (w.y2 - w.y1) * (p.x - w.x1);
+  return Math.abs(side) <= 1e-6 ? 0 : side;
+}
+
+/** Whether a wall lies within the squares a token of this size covers at `position`, more than along their edge. Square maps only. */
+function inFootprint(w: WallSegment, position: Pt, size: { width: number; height: number }, frame: GridFrame): boolean {
+  const middle = cellCentre({ x: position.x + size.width / 2 - 0.5, y: position.y + size.height / 2 - 0.5 }, frame);
+  const half = { x: (size.width * frame.gridSize) / 2 - 1e-3, y: (size.height * frame.gridSize) / 2 - 1e-3 };
+  const inside = (x: number, y: number) => Math.abs(x - middle.x) < half.x && Math.abs(y - middle.y) < half.y;
+  // A line that only passes through cuts a corner off or the box in two: it crosses a diagonal either way.
+  const [left, right, top, bottom] = [middle.x - half.x, middle.x + half.x, middle.y - half.y, middle.y + half.y];
+  return inside(w.x1, w.y1) || inside(w.x2, w.y2) || segmentCrosses({ x: left, y: top }, { x: right, y: bottom }, w) || segmentCrosses({ x: left, y: bottom }, { x: right, y: top }, w);
+}
+
 /**
  * Why a player may not make this move, or null (the GM may make any): the refusal's words, with the name of their own token
  * that is stopped where they put down several.
  *
- * - At a locked door always, secret ones left out: each token that moves by its centre, unless it was carried round. One that
- *   grew and has its centre on the door goes by the square it grew from, its lower left one, and so stays on its own side.
+ * - At a locked door always, secret ones left out: each token that moves by its centre, unless it was carried round. One of any
+ *   size that grew across such a door goes by the square it grew from, its lower left one, and so stays on its own side; and no
+ *   move ends across one, so that a token that stands so has grown there (or the GM put it there).
  * - Where the table rule stops them at walls too (wallsStopPlayersOn), but on the spirit layer: at anything that stops a body,
  *   where no way leads round that is short enough (services/wayRound.ts), by the squares it covers (pointsOf). A rider and its
  *   mount are judged as the mount, whichever was put down.
  */
 export function playerMoveRefused(map: GridFrame & { lightingEnabled: boolean; wallSegments: unknown }, rules: unknown, move: PlayerMove): string | null {
   const walls = storedWalls(map.wallSegments);
+  const locks = walls.filter((w) => w.type === 'door-locked' && !w.secret);
   const before = new Map(move.before.map((t) => [t.id, t]));
   const getsThere = wallsStopPlayersOn(map, rules) ? waysRound(walls.filter((w) => BLOCKS_BODY.has(w.type)), map) : null;
   const sizeOf = (t: Token) => t.size ?? { width: 1, height: 1 };
@@ -220,15 +238,21 @@ export function playerMoveRefused(map: GridFrame & { lightingEnabled: boolean; w
     const points = pointsOf(size, map);
     const centre = { x: size.width / 2, y: size.height / 2 };
     const [middle, first] = waysOf([centre, points[0]], inHand);
-    // No move ends with the centre on a locked door, so one that stands so grew there: its own side is that of its first square.
-    const onDoor = points.length > 1 && lockedDoorCrossed(walls, middle.from, middle.from) !== null;
+    /** Whether it stands across a locked door: one in its footprint, its first square and its centre not on one side of it. */
+    const across = (position: Pt, own: Pt, at: Pt) => points.length > 1 && locks.some((door) => inFootprint(door, position, size, map) && sideOf(door, own) * sideOf(door, at) <= 0);
+    const wasAcross = across(was.position, first.from, middle.from);
+    // Grown at the map's edge it hangs over it, and is pulled back by its next move: its own square is where it stood.
+    const fits = clampTokenPosition(was.position, size, map);
+    const hangs = points.length > 1 && (fits.x !== was.position.x || fits.y !== was.position.y);
     const clearWay = ({ from, to, carried }: Way) => !!carried?.length && wayIsClear(walls, [from, ...carried, to]);
-    const locked = onDoor
+    const stopsAtLock = (way: Way) => lockedDoorCrossed(walls, way.from, way.to) !== null && !clearWay(way);
+    const locked = wasAcross
       // Past no wall beside the door either, and its centre not beyond one while that square stays: it would go on from there.
-      ? !(wayIsClear(walls, [first.from, first.to]) || clearWay(first)) || (!wayIsClear(walls, [first.to, middle.to]) && wayIsClear(walls, [middle.to, middle.to]))
-      : lockedDoorCrossed(walls, middle.from, middle.to) !== null && !clearWay(middle);
+      ? !(wayIsClear(walls, [first.from, first.to]) || clearWay(first))
+        || (!across(t.position, first.to, middle.to) && !wayIsClear(walls, [first.to, middle.to]) && wayIsClear(walls, [middle.to, middle.to]))
+      : stopsAtLock(hangs ? first : middle) || across(t.position, first.to, middle.to);
     const byWalls = getsThere !== null && t.layer !== 'spirit' && put.some((p) => mountOf(p).id === t.id);
-    if (!locked && (!byWalls || getsThere(waysOf(onDoor ? [points[0]] : points, inHand && mountOf(inHand))))) continue;
+    if (!locked && (!byWalls || getsThere(waysOf(wasAcross ? [points[0]] : points, inHand && mountOf(inHand))))) continue;
     const own = put.length > 1 ? put.find((p) => mountOf(p).id === mountOf(was).id) : undefined;
     return own ? `${tokenDisplayName(own)}: ${WALL_IN_THE_WAY}` : WALL_IN_THE_WAY;
   }

@@ -11,15 +11,18 @@
  * - `rest.over`: the card is closed, on every device of its players.
  *
  * Who gets one: a player's living characters whose token that player is sent on the map the table is on; with none there, the
- * one of them changed last. The others rest from their sheets.
+ * one of them played last: changed last, by more than the time that passed (services/longRest.ts playedAt). The others rest from
+ * their sheets.
  *
  * A rest just taken from the sheet, before the DM passed its time, is that rest: no card is sent for it.
  *
- * shortcut: kept in memory, as roll requests are (services/rollRequests.ts): a card is gone with a server restart, and the
- * sheet's own button remains.
+ * shortcut: open cards are kept in memory, as roll requests are (services/rollRequests.ts): a card is gone with a server
+ * restart, and the sheet's own button remains. That one was taken is stored with the rest (RestCardTaken), so a save whose
+ * answer a restart lost counts once.
  */
 
 import { randomUUID } from 'crypto';
+import type { Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import type { RestKind } from '../utils/rules/tableRules';
@@ -28,6 +31,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, sendSystemMessage, stillInCampaign } from '../websocket/utils';
 import { sheetIsDead } from '../utils/rules/hitPoints';
 import { seenBy } from './effects';
+import { playedAt } from './longRest';
 import { playersAmong } from './permissions';
 import { sheetReadByAll } from './sheetHp';
 
@@ -80,10 +84,11 @@ async function toPlayers(io: Server, campaignId: string, send: (userId: string, 
 
 /** Offer the rest the DM has just passed to every player's 5E character. Answers how many cards were sent. */
 export async function offerRests(io: Server, campaignId: string, rest: RestKind): Promise<number> {
-  // The one changed last comes first.
-  const living = (await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, userId: true, name: true, npc: true, data: true }, orderBy: { updatedAt: 'desc' } }))
+  const living = (await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, userId: true, name: true, npc: true, data: true, updatedAt: true } }))
     // Unset where nobody marked it: a player's is a character.
-    .filter((c) => c.npc !== true && !sheetIsDead(c.data));
+    .filter((c) => c.npc !== true && !sheetIsDead(c.data))
+    // The one played last comes first.
+    .sort((a, b) => playedAt(b) - playedAt(a));
   const owners = await playersAmong(campaignId, [...new Set(living.map((c) => c.userId))]);
   const seen = await seenBy(campaignId, owners.map((userId) => ({ userId, role: 'PLAYER' })));
   const characters = owners.flatMap((userId) => {
@@ -131,11 +136,12 @@ export async function declineRest(io: Server, actor: { campaignId: string; userI
   return { ok: true };
 }
 
-/** The card a sheet's save names, for this rest of this character: still open, its rest taken with it already, or over (put off, replaced, too old, a restart). */
-export function cardState(offerId: string, characterId: string, campaignId: string | null, rest: RestKind): 'open' | 'taken' | 'over' {
+/** The card a sheet's save names, for this rest of this character: still open, its rest taken with it already, or over (put off, replaced, too old, a restart before it was taken). */
+export async function cardState(db: Pick<Prisma.TransactionClient, 'restCardTaken'>, offerId: string, characterId: string, campaignId: string | null, rest: RestKind): Promise<'open' | 'taken' | 'over'> {
   const offer = openOffer(characterId);
   if (offer?.offerId === offerId && offer.campaignId === campaignId && offer.rest === rest) return 'open';
-  return used.get(offerId)?.characterId === characterId ? 'taken' : 'over';
+  if (used.get(offerId)?.characterId === characterId) return 'taken';
+  return (await db.restCardTaken.findUnique({ where: { offerId } }))?.characterId === characterId ? 'taken' : 'over';
 }
 
 /** Tell a closed card's players, on every device. */
@@ -146,10 +152,11 @@ async function sayOver(io: Server, { campaignId, characterId, offerId }: HeldOff
 }
 
 /**
- * A sheet's save is this rest: its open card is closed now, with nothing awaited, and handed to restTaken. Called under the
- * character's row lock, so of two saves that name one card the second finds it closed. Null where the DM passed no such rest.
+ * A sheet's save is this rest: its open card is closed now, with nothing awaited, stored as taken by that save (`tx`) and
+ * handed to restTaken. Called under the character's row lock, so of two saves that name one card the second finds it closed.
+ * Null where the DM passed no such rest.
  */
-export function closeForRest(campaignId: string, characterId: string, rest: RestKind): HeldOffer | null {
+export async function closeForRest(tx: Prisma.TransactionClient, campaignId: string, characterId: string, rest: RestKind): Promise<HeldOffer | null> {
   const offer = openOffer(characterId);
   if (offer?.campaignId !== campaignId || offer.rest !== rest) {
     taken.set(characterId, { campaignId, rest, at: Date.now() });
@@ -159,6 +166,8 @@ export function closeForRest(campaignId: string, characterId: string, rest: Rest
   const now = Date.now();
   for (const [id, card] of used) if (now - card.at > OFFER_TTL_MS) used.delete(id);
   used.set(offer.offerId, { campaignId, characterId, at: now });
+  await tx.restCardTaken.deleteMany({ where: { characterId, takenAt: { lt: new Date(now - OFFER_TTL_MS) } } });
+  await tx.restCardTaken.create({ data: { offerId: offer.offerId, characterId } });
   return offer;
 }
 

@@ -102,6 +102,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A token that grew to three or more squares a side beside a locked door moves in its own room and does not get past the door.
+- A rest from the DM's card counts once even where the server restarts between the save and its answer, and with nobody on the map the card goes to the character played last. Needs a database migration.
 - Asked to act with, grapple with, or have an area follow or be held by a creature a player is not shown, the server answers them as for one that is not there. The DM setting off a trap that is not on one of their campaign's maps is told so.
 - In the character editor on a phone, **Character** no longer runs to the edge of its highlight.
 - On the printed sheet the circle to tick stands level with the shield and the word beside it, a weapon’s name keeps the baseline of its table row at every zoom, and a negative modifier is written with a real minus sign.
