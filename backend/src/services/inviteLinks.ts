@@ -40,8 +40,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** What the GM sees of their link. */
 const LINK_SELECT = { createdAt: true, expiresAt: true, maxUses: true, uses: true, joined: true } as const satisfies Prisma.CampaignInviteLinkSelect;
-/** `held`: places kept for accounts made with the link and approved, whose people have not come in yet. */
-export type InviteLinkState = Prisma.CampaignInviteLinkGetPayload<{ select: typeof LINK_SELECT }> & { held: number };
+/**
+ * `gone`: places taken by somebody who declined, or whose account was deleted, before they came in.
+ * `held`: places kept for accounts made with the link and approved, whose people have not come in yet.
+ */
+export type InviteLinkState = Prisma.CampaignInviteLinkGetPayload<{ select: typeof LINK_SELECT }> & { held: number; gone: number };
 
 type LinkRow = { campaignId: string; tokenHash: string; expiresAt: Date; maxUses: number; uses: number };
 
@@ -54,10 +57,11 @@ type LinkRow = { campaignId: string; tokenHash: string; expiresAt: Date; maxUses
 export async function readInviteLink(campaignId: string): Promise<InviteLinkState | null> {
   const link = await prisma.campaignInviteLink.findFirst({ where: { campaignId, expiresAt: { gt: new Date() } }, select: LINK_SELECT });
   if (!link) return null;
-  const held = await prisma.campaignInvitation.count({
-    where: { campaignId, status: 'PENDING', viaLink: true, createdAt: { gte: link.createdAt }, user: { isApproved: true } },
+  const coming = await prisma.campaignInvitation.findMany({
+    where: { campaignId, status: 'PENDING', viaLink: true, createdAt: { gte: link.createdAt } },
+    select: { user: { select: { isApproved: true } } },
   });
-  return { ...link, held };
+  return { ...link, held: coming.filter((i) => i.user.isApproved).length, gone: Math.max(0, link.uses - link.joined - coming.length) };
 }
 
 /** Make the campaign's link, ending the one before. The address and its QR code are in this answer alone. */
@@ -76,6 +80,7 @@ export async function createInviteLink(
     maxUses,
     uses: 0,
     joined: 0,
+    joinedIds: [],
   };
   const link = await prisma.campaignInviteLink.upsert({
     where: { campaignId },
@@ -83,7 +88,7 @@ export async function createInviteLink(
     update: fields,
     select: LINK_SELECT,
   });
-  return { link: { ...link, held: 0 }, url, qrCode };
+  return { link: { ...link, held: 0, gone: 0 }, url, qrCode };
 }
 
 /** Turn the campaign's link off, if it has one. */
@@ -114,8 +119,8 @@ export async function shutOut(tx: Prisma.TransactionClient, campaignId: string, 
  */
 export async function withdrawInvitation(campaignId: string, invitationId: string): Promise<{ inviteLinkEnded: boolean } | null> {
   return prisma.$transaction(async (tx) => {
-    // The order in which joining takes the three rows.
-    await tx.$queryRaw`SELECT 1 FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
+    // The campaign first, as joining and accepting lock it: two at once wait for each other and neither fails.
+    await lockMemberColors(tx, campaignId);
     const invitation = await tx.campaignInvitation.findFirst({
       where: { id: invitationId, campaignId, status: 'PENDING' },
       select: { userId: true, viaLink: true },
@@ -215,9 +220,13 @@ const takePlace = (tx: Prisma.TransactionClient, campaignId: string) =>
 /**
  * Count somebody as joined with the campaign's link: the one that stood at
  * `since`, when they took their place. A link made after it is not theirs.
+ * One who left and comes back by it is counted already.
  */
-export const countJoined = (tx: Prisma.TransactionClient, campaignId: string, since: Date) =>
-  tx.campaignInviteLink.updateMany({ where: { campaignId, createdAt: { lte: since } }, data: { joined: { increment: 1 } } });
+export const countJoined = (tx: Prisma.TransactionClient, campaignId: string, userId: string, since: Date) =>
+  tx.campaignInviteLink.updateMany({
+    where: { campaignId, createdAt: { lte: since }, NOT: { joinedIds: { has: userId } } },
+    data: { joined: { increment: 1 }, joinedIds: { push: userId } },
+  });
 
 const addPlayer = async (tx: Prisma.TransactionClient, campaignId: string, userId: string) =>
   tx.campaignMembership.create({
@@ -236,12 +245,14 @@ export async function joinByLink(token: string, userId: string): Promise<{ campa
     const held = await heldPlace(tx, campaignId, userId);
     if (!held) {
       if (!isLive(row)) throw new BadInviteLinkError();
-      await takePlace(tx, campaignId);
+      // One who joined with it and left has taken their place before.
+      const before = await tx.campaignInviteLink.count({ where: { campaignId, joinedIds: { has: userId } } });
+      if (before === 0) await takePlace(tx, campaignId);
     }
     // An invitation by name that was waiting is answered by this.
     await tx.campaignInvitation.updateMany({ where: { campaignId, userId, status: 'PENDING' }, data: { status: 'ACCEPTED' } });
     await addPlayer(tx, campaignId, userId);
-    await countJoined(tx, campaignId, held?.createdAt ?? new Date());
+    await countJoined(tx, campaignId, userId, held?.createdAt ?? new Date());
     return { campaignId, joined: true };
   });
 }
@@ -267,7 +278,7 @@ export async function registerByLink(token: string, prepared: PreparedRegistrati
     await takePlace(tx, campaignId);
     if (isApproved) {
       await addPlayer(tx, campaignId, user.id);
-      await countJoined(tx, campaignId, new Date());
+      await countJoined(tx, campaignId, user.id, new Date());
     } else await tx.campaignInvitation.create({ data: { campaignId, userId: user.id, status: 'PENDING', viaLink: true, createdAt: new Date() } });
     return { user, campaignId };
   });

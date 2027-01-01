@@ -18,7 +18,7 @@ import { dropLinksOnMove } from '../services/itemLinks';
 import { endFormsLeaving, formsLeft, type LeftForm } from '../services/transform';
 import { standingInvitation } from '../utils/invitationState';
 import { followTokensOnJoin } from './characters';
-import { nextMemberColor } from '../services/memberColor';
+import { lockMemberColors, nextMemberColor } from '../services/memberColor';
 import { announceJoined, countJoined, joinByLink, openInviteLink } from '../services/inviteLinks';
 import { answeredBadLink, inviteLinkLimiter } from '../middleware/inviteLinkLimiter';
 
@@ -204,6 +204,8 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
     const forms: LeftForm[] = [];
     const result = await prisma
       .$transaction(async (tx) => {
+        // The campaign first, then the invitation: the order of joining by link and of withdrawing (services/inviteLinks.ts).
+        await lockMemberColors(tx, invitation.campaignId);
         const accepted = await tx.campaignInvitation.updateMany({
           where: { id: invitationId, status: 'PENDING' },
           data: { status: 'ACCEPTED' },
@@ -224,7 +226,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
           },
         });
         // The place it held is theirs now: they joined with the link.
-        if (invitation.viaLink) await countJoined(tx, invitation.campaignId, invitation.createdAt);
+        if (invitation.viaLink) await countJoined(tx, invitation.campaignId, userId, invitation.createdAt);
 
         // Assign characters to campaign. Each leaves any GM's Notes
         // behind: they belong to the GM of a campaign it was in before.

@@ -198,12 +198,12 @@ describe('pending invitations', () => {
   });
 
   it('shows an open link in place of "No open invitations.", and not one that is used up', async () => {
-    const LINK = { createdAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z', maxUses: 6, uses: 2, joined: 1 };
+    const LINK = { createdAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z', maxUses: 6, uses: 3, joined: 1, held: 1, gone: 0 };
     invitationsApi.getInviteLink.mockResolvedValue({ link: LINK, waiting: 1, canCreateAccount: true });
     current = campaign();
     const view = render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     expect(await screen.findByRole('button', { name: 'Invitation link, open Invite player' })).toBeTruthy();
-    expect(screen.getByText('1 of 6 joined')).toBeTruthy();
+    expect(screen.getByText('1 of 6 joined, 1 waits, 1 place held')).toBeTruthy();
     expect(screen.queryByText('No open invitations.')).toBeNull();
     view.unmount();
 

@@ -355,7 +355,7 @@ about; the list is not exhaustive.
   campaign wrote or imported from a book, and the spells on characters, are not
   touched. It runs by itself with the other migrations.
 - `20270101140000_invite_link_joined` - Adds `CampaignInviteLink.joined`, how many
-  joined with the link. **Changes rows:** a link that is on starts from the places
+  joined with the link, and `joinedIds`, who they are. **Changes rows:** a link that is on starts from the places
   taken less the people still on their way or who declined. It runs by itself with
   the other migrations.
 

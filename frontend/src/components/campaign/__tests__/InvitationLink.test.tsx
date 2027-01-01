@@ -19,7 +19,7 @@ import { api } from '@/services/api';
 import InvitationLink from '../InvitationLink';
 
 const mocked = vi.mocked(api);
-const LINK = { createdAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z', maxUses: 6, uses: 0, joined: 0, held: 0 };
+const LINK = { createdAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z', maxUses: 6, uses: 0, joined: 0, held: 0, gone: 0 };
 const of = (link: typeof LINK | null, waiting = 0, canCreateAccount = true) => ({ link, waiting, canCreateAccount });
 const URL = 'https://table.example/join#abc';
 
@@ -80,6 +80,13 @@ describe('InvitationLink', () => {
     render(<InvitationLink campaignId="c1" />);
     expect(await screen.findByText('0 of 1 joined, 1 place held, no place left')).toBeTruthy();
     expect(screen.getByText(/approved and who has not come in yet/)).toBeTruthy();
+  });
+
+  it('says why no place is left where somebody declined or is gone', async () => {
+    mocked.getInviteLink.mockResolvedValue(of({ ...LINK, maxUses: 1, uses: 1, gone: 1 }));
+    render(<InvitationLink campaignId="c1" />);
+    expect(await screen.findByText('0 of 1 joined, no place left')).toBeTruthy();
+    expect(screen.getByText('A place stays taken when somebody declines or their account is deleted.')).toBeTruthy();
   });
 
   it('promises an account only where the server lets the link create one, before and after it is made', async () => {

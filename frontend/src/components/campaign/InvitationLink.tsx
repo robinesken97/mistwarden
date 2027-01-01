@@ -22,6 +22,7 @@ import { SettingsRow } from '@/components/ui/SettingsBlocks';
 import { copyText } from '@/utils/clipboard';
 import { apiErrorMessage } from '@/utils/errors';
 import { dayText } from '@/utils/format';
+import { inviteLinkCount } from '@/utils/inviteLinkText';
 
 const DAYS = [1, 7, 30] as const;
 const DEFAULT_DAYS = 7;
@@ -134,9 +135,10 @@ export default function InvitationLink({ campaignId, onMade, onAccounts }: {
               </>
             )}
             <p role="status" className="text-base text-ink [text-box:trim-both_cap_alphabetic]">
-              {link.joined} of {link.maxUses} joined{waiting > 0 && `, ${waiting} ${waiting === 1 ? 'waits' : 'wait'}`}{link.held > 0 && `, ${link.held} ${link.held === 1 ? 'place' : 'places'} held`}, {usedUp ? 'no place left' : `valid until ${dayText(link.expiresAt)}`}
+              {inviteLinkCount(link, waiting)}, {usedUp ? 'no place left' : `valid until ${dayText(link.expiresAt)}`}
             </p>
             {link.held > 0 && <Hint>{link.held === 1 ? 'A held place belongs to somebody whose account is approved and who has not come in yet.' : 'Held places belong to people whose accounts are approved and who have not come in yet.'}</Hint>}
+            {usedUp && link.gone > 0 && <Hint>A place stays taken when somebody declines or their account is deleted.</Hint>}
             {!made && !usedUp && <Hint>A link is on. Its address is shown only when it is made. To copy one, make a new link.</Hint>}
           </div>
         )}

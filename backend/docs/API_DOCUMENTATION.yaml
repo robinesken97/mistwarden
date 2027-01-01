@@ -21587,6 +21587,7 @@ components:
         uses: { type: integer, description: The places taken. }
         joined: { type: integer, description: 'Those who joined with the link, also where they left since.' }
         held: { type: integer, description: 'Places kept for accounts made with the link and approved, whose people have not come in yet.' }
+        gone: { type: integer, description: 'Places taken by somebody who declined, or whose account was deleted, before they came in. They are not given back.' }
 
     AtmospherePlaylist:
       type: object

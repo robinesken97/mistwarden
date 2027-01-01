@@ -816,6 +816,8 @@ export interface InviteLinkState {
   joined: number;
   /** Places kept for accounts made with it and approved, whose people have not come in yet. */
   held: number;
+  /** Places taken by somebody who declined, or whose account was deleted, before they came in. */
+  gone: number;
 }
 
 /** What the Invite player window reads: the link, or null without one, and how many accounts made with one wait for approval. */
