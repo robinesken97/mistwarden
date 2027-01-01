@@ -11,9 +11,9 @@
 // again (after opening a note in Notes, say).
 // ============================================
 
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { create } from 'zustand';
-import { WandSparkles, X } from 'lucide-react';
+import { WandSparkles, X, type LucideIcon } from 'lucide-react';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
@@ -24,12 +24,13 @@ import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/Bot
 import { Seg } from './map/cardParts';
 import { Hint } from '@/components/ui/Block';
 import { useDismiss } from './TopBarMenu';
-import { CLOSE_BUTTON, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
+import { CLOSE_BUTTON, DIALOG_HEAD_LINE, ScrollBody } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { RowGroup } from '@/components/ui/Row';
 import TitleTile from '@/components/ui/TitleTile';
 import '@/styles/note-markdown.css';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
+import { CAP } from './panelList';
 
 export type AiKind = 'npc' | 'read-aloud' | 'note';
 
@@ -179,26 +180,44 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
     );
   }
   return (
-    <Card open={open} onClose={onClose}>{body}</Card>
+    <BarCard open={open} title="AI writing help" icon={WandSparkles} onClose={onClose} className="right-0 w-[25rem]">{body}</BarCard>
   );
 }
 
-function Card({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+/** A card that hangs under the top bar: its head with the X, and a body that scrolls. */
+export function BarCard({ open, title, subtitle, icon, onClose, className, children, ref, role }: {
+  open: boolean;
+  title: string;
+  /** The line under the title, as in a side panel's head. */
+  subtitle?: string;
+  icon: LucideIcon;
+  onClose: () => void;
+  /** Its side, width and, for another than the header and tab row leave, its height. */
+  className: string;
+  children: ReactNode;
+  ref?: Ref<HTMLDivElement>;
+  role?: 'dialog';
+}) {
   return (
     <section
-      aria-label="AI writing help"
+      ref={ref}
+      role={role}
+      aria-label={title}
       hidden={!open}
-      className="absolute top-full right-0 z-50 mt-2 w-[25rem] max-w-[calc(100vw-1rem)] rounded-2xl ring-1 ring-float-edge bg-surface px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)]"
+      className={cn('absolute top-full z-50 mt-2 max-w-[calc(100vw-1rem)] rounded-2xl ring-1 ring-inset ring-float-edge bg-surface px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)]', className)}
     >
       <div className={cn('flex items-center gap-u12 pt-u16', DIALOG_HEAD_LINE)}>
-        <TitleTile icon={WandSparkles} />
-        <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>AI writing help</h3>
+        <TitleTile icon={icon} />
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
+          <h3 className={cn('m-0 break-words leading-6', subtitle && CAP, CARD_TITLE_CLASS)}>{title}</h3>
+          {subtitle && <p className={cn('text-sm leading-5 text-ink-muted', CAP)}>{subtitle}</p>}
+        </div>
         <button type="button" onClick={onClose} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
           <X className="size-[1.125rem]" aria-hidden="true" />
         </button>
       </div>
       {/* The scroller spans the card's padding, so a field's focus ring is not cut at its sides. */}
-      <div className={`-mx-4 flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-u12 overflow-y-auto overscroll-contain px-4 pt-u16 pb-4`}>{children}</div>
+      <ScrollBody clearFoot className={`-mx-4 flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-u12 overflow-y-auto overscroll-contain px-4 pt-u16 pb-4`}>{children}</ScrollBody>
     </section>
   );
 }

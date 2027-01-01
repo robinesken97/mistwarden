@@ -135,7 +135,7 @@ const RESET_STARTS_OVER = [
   resetRow(MapIcon, 'Scenes and tokens', 'With drawings and spell areas'),
   resetRow(NotebookPen, 'Notes, gallery and past sessions'),
   resetRow(Library, 'Saved tokens, items and spells', 'The campaign\'s own'),
-  resetRow(Music, 'Atmosphere'),
+  resetRow(Music, 'Moods and music'),
   resetRow(MessageSquare, 'Chat, dice log and initiative', 'The chat\'s messages are deleted'),
   resetRow(BookText, 'Handbook', 'Its text is put back'),
   resetRow(User, 'Practice Hero', 'The sample character\'s sheet is put back'),
