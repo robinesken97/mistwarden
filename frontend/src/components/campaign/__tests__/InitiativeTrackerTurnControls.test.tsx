@@ -164,6 +164,17 @@ describe("the GM's turn controls", () => {
     expect(emits.emitInitiativeNext).not.toHaveBeenCalled();
   });
 
+  it('has Previous turn on at the top of round 1 once somebody stands at a second turn', () => {
+    seat.role = 'GM';
+    fight('h');
+    const combat = useGameStore.getState().combat;
+    act(() => useGameStore.getState().setCombatState({ ...combat, combatants: combat.combatants.map((c, i) => (i === 0 ? { ...c, secondTurn: { first: 20, now: true as const } } : c)) }));
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: 'More for the fight' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Previous turn' }));
+    expect(emits.emitInitiativePrevious).toHaveBeenCalled();
+  });
+
   it('has Previous turn off on the first turn of round 1, on over the start of a later round, and none for a player', () => {
     seat.role = 'GM';
     fight('h');

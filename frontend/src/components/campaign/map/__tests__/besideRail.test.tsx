@@ -66,12 +66,11 @@ describe('a card beside the rail', () => {
   });
 
   it('crosses to the map\'s other side off the boxes worked on, and back only once it covers them there', () => {
-    // The card where it stands: 336 by 200 at the cell, moved by what its column is.
+    // The card, 336 by 200 at the cell, measured where it stands beside the rail even once it has crossed: that must not send it round.
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
       if (this.hasAttribute('data-rail-area')) return rect(0, 0, 800, 600);
       if (this.tagName === 'NAV') return rect(740, 40, 792, 560);
-      const moved = parseFloat(this.parentElement!.style.translate) || 0;
-      return this.className.includes('shrink-0') ? rect(396 + moved, 344, 732 + moved, 544) : rect(744, 500, 788, 544);
+      return this.className.includes('shrink-0') ? rect(396, 344, 732, 544) : rect(744, 500, 788, 544);
     };
     const shown = (clearOf?: { x: number; y: number; width: number; height: number }[]) => (
       <div data-rail-area=""><nav><div><BesideRail clearOf={clearOf}><p>card</p></BesideRail></div></nav></div>

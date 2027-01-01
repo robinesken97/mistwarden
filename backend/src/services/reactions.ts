@@ -76,10 +76,11 @@ import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
 import { canControlToken } from './permissions';
 import { formSensed } from '../utils/visibilityRule';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
-import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
+import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, MARKED, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { SAVE_FIRST, saveOwed, settleHeldSpell } from './heldSpells';
 import { sidesOf } from './sides';
+import { tableRulesOf } from '../utils/rules/tableRules';
 import { opposed, sideKnown, type Side } from '../utils/rules/effects/aura';
 import { formCreatureOf, formOf } from './transform';
 import { whoSees } from './stealth';
@@ -171,7 +172,7 @@ function drop(held: HeldOffer): void {
 const cardFor = ({ offer, forGm }: HeldOffer, role: string | undefined): ReactionOffer => (role === 'GM' && forGm ? { ...offer, ...forGm } : offer);
 
 /** Offer a reaction card, unless the same one is open already (a drag that crosses back and forth). */
-export async function offerReaction(io: Server, campaignId: string, holder: OfferHolder | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null, close?: EventCardClose, at?: CardMoment | { from: Stood }, forGm?: OfferWords): Promise<ReactionOffer | null> {
+export async function offerReaction(io: Server, campaignId: string, holder: OfferHolder | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null, close?: EventCardClose, at?: CardMoment | { from: Stood; free?: true }, forGm?: OfferWords): Promise<ReactionOffer | null> {
   const on = at && 'on' in at ? at.on : undefined;
   // Another moment of one event is another card; only the card for its damage stands alone.
   const same = campaignOffers(campaignId).some((h) => h.offer.kind === offer.kind && h.offer.reactorTokenId === offer.reactorTokenId && h.offer.triggerTokenId === offer.triggerTokenId && h.offer.eventId === offer.eventId && (h.on === on || h.on === 'damaged'));
@@ -237,6 +238,9 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
       return { ok: false, error: 'Nothing is readied any more' };
     }
     const changed = changeEconomy(held.campaignId, held.offer.reactorTokenId, (e) => {
+      // The one free opportunity attack of a turn on a marked creature (the optional rule).
+      const { turnId } = getState(held.campaignId);
+      if (held.free && held.offer.kind === 'opportunityAttack') return e.markStruck === turnId ? 'The attack on the marked creature is made this turn' : { ...e, markStruck: turnId };
       if (e.reaction) return 'The reaction is used this round';
       const next = { ...e, reaction: true };
       // A readied spell is let go: it stays until it is cast, or the next turn starts (services/heldSpells.ts).
@@ -248,7 +252,7 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
     if (held.offer.kind === 'opportunityAttack' && held.offer.triggerTokenId) {
       opportunities.set(opportunityKey(held.campaignId, held.offer.reactorTokenId), { moverId: held.offer.triggerTokenId, turnId: getState(held.campaignId).turnId, spell: !!held.offer.options && picked === SPELL_OPTION, ...(held.from && { from: held.from }) });
     }
-    void skipEventCardsOf(held.campaignId, held.offer.reactorTokenId, { late: false });
+    if (!held.free) void skipEventCardsOf(held.campaignId, held.offer.reactorTokenId, { late: false });
     await resendInitiativeState(io, held.campaignId);
     if (held.offer.kind === 'ready') await settleHeldSpell(held.campaignId, reactor?.characterId, held.offer.reactorTokenId);
   }
@@ -577,9 +581,13 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   if (event.kind === 'put' && event.from.x === event.to.x && event.from.y === event.to.y) return 0;
   const moverEntry = state.combatants.find((c) => c.tokenId === event.tokenId);
   const disengaged = !!moverEntry && economyOf(moverEntry).disengaged === true;
-  const reactorsHere = state.combatants.filter((c) => c.mapId === event.mapId && c.tokenId !== event.tokenId && !economyOf(c).reaction);
-  if (reactorsHere.length === 0) return 0;
   const { automation, rules } = await campaignSettings(event.campaignId);
+  // Who marked the mover (the optional rule): an opportunity attack on it costs them no reaction, once a turn.
+  const marked = tableRulesOf(rules).markFoe ? await markersOf(event.campaignId, event.tokenId) : new Set<string>();
+  const free = (c: (typeof state.combatants)[number]) => marked.has(c.tokenId) && economyOf(c).markStruck !== state.turnId;
+  const reactorsHere = state.combatants.filter((c) => c.mapId === event.mapId && c.tokenId !== event.tokenId && (!economyOf(c).reaction || free(c)));
+  if (reactorsHere.length === 0) return 0;
+  const freeIds = new Set(reactorsHere.filter(free).map((c) => c.tokenId));
   const mode = modeOf(automation, 'opportunityAttacks');
   if (mode === 'manual') return 0;
   // As stored: whether the painted fog hides it is asked for where it stood and for where it stands, each for its own cards.
@@ -639,11 +647,20 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
     const options = does(foe.id, 'spell') ? [attack, { key: SPELL_OPTION, name: 'Cast a spell of 1 action at it alone' }] : weapons && [attack];
     const offer = await offerReaction(io, event.campaignId, foe, {
       kind: 'opportunityAttack', reactorTokenId: foe.id, mapId: event.mapId, reactorName: tokenPublicName(foe),
-      triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} ${verb} your reach.`, mode, ...(options && { options }),
-    }, reactionTimeoutMs(automation), undefined, { from: { x: at.x, y: at.y, ...(at.elevation !== undefined && { elevation: at.elevation }) } });
+      triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} ${verb} your reach.${freeIds.has(foe.id) ? ' It is marked: attack with advantage, at no reaction.' : ''}`, mode, ...(options && { options }),
+    }, reactionTimeoutMs(automation), undefined, { from: { x: at.x, y: at.y, ...(at.elevation !== undefined && { elevation: at.elevation }) }, ...(freeIds.has(foe.id) && { free: true as const }) });
     if (offer) offered += 1;
   }
   return offered;
+}
+
+/** The token ids of those whose mark is on this creature. */
+async function markersOf(campaignId: string, tokenId: string): Promise<Set<string>> {
+  const entry = getState(campaignId).combatants.find((c) => c.tokenId === tokenId);
+  const rows = await prisma.activeEffect.findMany({
+    where: { ...inForce(campaignId), ...(entry?.characterId ? { OR: [{ targetTokenId: tokenId }, { targetCharacterId: entry.characterId }] } : { targetTokenId: tokenId }) }, select: { effect: true },
+  });
+  return new Set(rows.flatMap((row) => (readEffects([row.effect]) ?? []).filter((e) => e.name === MARKED && e.source.name === 'Mark' && e.source.id).map((e) => e.source.id!)));
 }
 
 /** The grapples in force: the rows a won contest left (services/turnEconomy.ts decide). */

@@ -74,6 +74,8 @@ export interface Token {
   metadata: Record<string, unknown>;
   type?: 'player' | 'npc' | 'object';
   disposition?: 'friendly' | 'neutral' | 'hostile' | null;
+  /** How an NPC takes to the party; the DM's alone. */
+  attitude?: 'friendly' | 'indifferent' | 'hostile' | null;
   hp?: { current: number; max: number; temp: number } | null;
   showHpBar?: boolean;
   notes?: string;

@@ -19,7 +19,8 @@ import { ChangedOnly } from '../websocket/changedOnly';
 import { bestEffort } from '../websocket/utils';
 import { resendInitiativeState } from './initiative';
 import { actionEvent } from './combatCosts';
-import { changeEconomy, mapTokens, tokenSheet } from './turnEconomy';
+import { campaignSettings, changeEconomy, emitToTokenPeople, mapTokens, tokenSheet } from './turnEconomy';
+import { tableRulesOf } from '../utils/rules/tableRules';
 import { tokenPlayers } from '../utils/standIns';
 
 /** The attack of this turn an event is, with what it can open. */
@@ -37,7 +38,35 @@ function happened(copy: CombatEvent | CombatEventSent | null | undefined): Bonus
   return ['hit', ...(target.critical || zero ? ['meleeCritOrZero' as const] : [])];
 }
 
+/** The events whose carried-over damage was told; the newest are kept. */
+const cleaved = new Set<string>();
+
+/**
+ * The optional cleave rule: a melee weapon blow that drops a creature with more damage than its hit point maximum. The DM
+ * alone is told what may carry over, and applies it: whether the creature was unhurt before is theirs to see.
+ */
+async function tellCleave(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
+  const target = event.targets[0];
+  if (event.attackKind !== 'melee' || event.spell || !event.actor || cleaved.has(event.id) || target?.outcome !== 'hit' || !target.damage?.applied
+    || !target.consequences?.some((c) => (c.kind === 'down' || c.kind === 'killed') && c.status === 'applied')) return;
+  // Noted before the first wait: the same blow sent again meanwhile is not told twice.
+  cleaved.add(event.id);
+  if (cleaved.size > 200) cleaved.delete(cleaved.values().next().value!);
+  if (!tableRulesOf((await campaignSettings(campaignId)).rules).cleave) return;
+  const token = (await mapTokens(campaignId, event.actor.mapId))?.tokens.find((t) => t.id === target.creature.tokenId);
+  const maximum = token && (token.characterId ? sheetMaximum(await tokenSheet(campaignId, token)) : token.hp?.max);
+  if (!token || !maximum || target.damage.amount === undefined) return;
+  const over = Math.abs(target.damage.amount) - maximum;
+  if (over <= 0) return;
+  await emitToTokenPeople(io, campaignId, [], 'effect.hook', {
+    effect: 'Cleave', text: `If ${token.name} was unhurt before this blow, ${over} damage may carry over to another creature within reach that the same attack roll hits.`, tokenId: token.id,
+  });
+}
+
+const sheetMaximum = (sheet: unknown): number | undefined => (sheet as { hp?: { maximum?: number } } | null)?.hp?.maximum;
+
 export async function noteOutcome(io: Server, campaignId: string, event: CombatEvent, copies: ReadonlyMap<string, CombatEventSent | null>): Promise<void> {
+  if (event.stage === 'applied' || event.stage === 'resolved') await bestEffort('combat.cleave', () => tellCleave(io, campaignId, event));
   if ((event.stage !== 'resolved' && event.stage !== 'applied') || !recordOf(campaignId, event)) return;
   await bestEffort('combat.turnEvents', async () => {
     const actor = event.actor!;

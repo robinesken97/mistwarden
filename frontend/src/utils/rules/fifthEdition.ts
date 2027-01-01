@@ -396,6 +396,8 @@ export interface BreakdownTerm {
   kind?: TermKind;
   key?: string;
   base?: true;
+  /** A whole proficiency bonus a feature gives (effects/evaluate.ts grantedProficiencyTerms). */
+  granted?: true;
 }
 
 /** An ability's term from "dexterity" or "dex": "Dexterity +2", on screen its symbol and short name. Anything else keeps its own words. */

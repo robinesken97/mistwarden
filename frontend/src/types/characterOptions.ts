@@ -28,9 +28,10 @@ export interface SpeciesData extends SpeciesNumbers {
   speed?: number;
   /**
    * `replacesAbilityBonuses`: its ability bonuses stand in place of the species', not beside them.
+   * `replacesTraits`: species traits it takes the place of, by name (a variant's trade).
    * `from`: set by the builder on a subspecies merged in from another row of the same name (its texts and source).
    */
-  subspecies: Array<SpeciesNumbers & { name: string; replacesAbilityBonuses?: boolean; from?: CharacterOptionRow<SpeciesData> }>;
+  subspecies: Array<SpeciesNumbers & { name: string; replacesAbilityBonuses?: boolean; replacesTraits?: string[]; from?: CharacterOptionRow<SpeciesData> }>;
 }
 
 export interface BackgroundData {
@@ -43,6 +44,8 @@ export interface BackgroundData {
   equipment: string[];
   gold?: number;
   feature?: string;
+  /** A feat it gives, by name. */
+  feat?: string;
 }
 
 export interface FeatData {
