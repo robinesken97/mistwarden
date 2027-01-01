@@ -88,6 +88,14 @@ describe('InvitationLink', () => {
     await waitFor(() => expect(screen.queryByLabelText('Link address')).toBeNull());
   });
 
+  it('tells the window that a link was made, which then has nothing to cancel', async () => {
+    const onMade = vi.fn();
+    render(<InvitationLink campaignId="c1" onMade={onMade} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create link' }));
+    await screen.findByLabelText('Link address');
+    expect(onMade).toHaveBeenCalledTimes(1);
+  });
+
   it('says how many wait for approval, and leads a DM who is an administrator to Users', async () => {
     mocked.getInviteLink.mockResolvedValue(of(LINK, 1));
     platformRole = 'USER';

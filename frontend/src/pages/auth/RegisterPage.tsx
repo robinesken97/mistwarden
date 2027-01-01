@@ -147,7 +147,7 @@ export default function RegisterPage({ invite }: { invite?: SignInInvite & { tok
         <div className={AUTH_BODY}>
           {invite ? (
             <>
-              <AuthLead tone="ink">Your DM or an administrator has to approve your account. Then sign in here.</AuthLead>
+              <AuthLead tone="ink">Tell your DM that you are waiting: an administrator has to approve your account. Then sign in here.</AuthLead>
               <AuthLead>Your place in <strong>{invite.campaignName}</strong> is kept: the invitation is on your dashboard when you sign in.</AuthLead>
             </>
           ) : (
