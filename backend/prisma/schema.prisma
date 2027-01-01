@@ -1254,6 +1254,8 @@ model Asset {
   focusX Float @default(0.5)
   focusY Float @default(0.5)
   zoom   Float @default(1)
+  /// How it is cut in the head of its card (validators/assetFraming.ts CardFraming); null: the card finds the figure itself.
+  cardFraming Json?
 
   createdAt DateTime @default(now())
 

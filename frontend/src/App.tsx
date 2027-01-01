@@ -105,6 +105,7 @@ const StatSkillsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/S
 const SheetEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetEditor')) : null;
 const MapTools          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MapTools')) : null;
 const AreaLook          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AreaLook')) : null;
+const TokenPortraits    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TokenPortraits')) : null;
 
 function App() {
   return (
@@ -309,6 +310,7 @@ function App() {
           {SheetEditorDev && <Route path="/dev/sheet-editor" element={<SheetEditorDev />} />}
           {MapTools && <Route path="/dev/map-tools" element={<MapTools />} />}
           {AreaLook && <Route path="/dev/area-look" element={<AreaLook />} />}
+          {TokenPortraits && <Route path="/dev/token-portrait" element={<TokenPortraits />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
