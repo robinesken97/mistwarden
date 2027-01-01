@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { scrollFade, scrollMore, useScrollMore } from '../ScrollCue';
+import { footFade, scrollFade, scrollMore, useScrollMore } from '../ScrollCue';
 
 /** A box with the given scroll measures, as jsdom lays nothing out. */
 const box = (m: Partial<Record<'scrollLeft' | 'clientWidth' | 'scrollWidth' | 'scrollTop' | 'clientHeight' | 'scrollHeight', number>>): HTMLElement =>
@@ -28,6 +28,22 @@ describe('scrollFade', () => {
   it('fades a list at its foot with axis y', () => {
     expect(scrollFade('end', { axis: 'y' })).toContain('to_top');
     expect(scrollFade('none', { axis: 'y' })).toBeUndefined();
+  });
+});
+
+describe('footFade', () => {
+  const at = <T extends HTMLElement>(el: T, bottom: number) => Object.assign(el, { getBoundingClientRect: () => ({ bottom }) as DOMRect });
+  const list = (...ends: number[]) => {
+    const el = at(document.createElement('div'), 300);
+    ends.forEach((end) => el.appendChild(at(document.createElement('button'), end)));
+    return el;
+  };
+
+  it('starts under the lowest control that shows whole, 48 px at most', () => {
+    expect(footFade(list(100, 280, 320))).toBe(20);
+    expect(footFade(list(100, 340))).toBe(48);
+    expect(footFade(list(300))).toBe(0);
+    expect(footFade(list())).toBe(48);
   });
 });
 

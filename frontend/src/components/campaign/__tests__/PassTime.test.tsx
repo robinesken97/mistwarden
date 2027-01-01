@@ -14,7 +14,16 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } 
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', gameSystem: seat.gameSystem }, userRole: seat.role }) }));
 vi.mock('../TravelDay', () => ({ default: () => <p>The travel window</p>, newTravelDay: () => ({ unsure: false }), keptTravelDay: () => null, keepTravelDay: () => undefined }));
 
-vi.mock('../Downtime', () => ({ default: () => <p>The downtime window</p>, newDowntime: () => ({ unsure: false }) }));
+vi.mock('../Downtime', () => ({
+  default: ({ state, onState, onClose }: { state: { unsure: boolean }; onState: (change: (was: object) => object) => void; onClose: () => void }) => (
+    <>
+      <p>The downtime window{state.unsure && ', unanswered'}</p>
+      <button type="button" onClick={() => onState((was) => ({ ...was, unsure: !state.unsure }))}>Answer</button>
+      <button type="button" onClick={onClose}>Close downtime</button>
+    </>
+  ),
+  newDowntime: () => ({ unsure: false }),
+}));
 
 const open = (rules?: unknown) => {
   const onClose = vi.fn();
@@ -101,6 +110,24 @@ describe('PassTime', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Days of downtime/ }));
     expect(onClose).toHaveBeenCalled();
     expect(screen.getByText('The downtime window')).toBeInTheDocument();
+  });
+
+  it('keeps unanswered days of downtime for the next opening at either of its two places', async () => {
+    const places = ['tracker', 'top bar'].map((place) => render(<section aria-label={place}><PassTime open onClose={vi.fn()} /></section>));
+    const openIn = async (i: number) => userEvent.click(screen.getAllByRole('button', { name: /^Days of downtime/ })[i]);
+    const press = async (name: string) => userEvent.click(screen.getByRole('button', { name }));
+    await openIn(0);
+    expect(screen.getByText('The downtime window')).toBeInTheDocument();
+    await press('Answer');
+    await press('Close downtime');
+    await openIn(1);
+    expect(screen.getByText('The downtime window, unanswered')).toBeInTheDocument();
+    // Answered there, the first place starts anew too.
+    await press('Answer');
+    await press('Close downtime');
+    await openIn(0);
+    expect(screen.getByText('The downtime window')).toBeInTheDocument();
+    places.forEach((p) => p.unmount());
   });
 
   // The rest variant (Rules tab) sets how long a rest takes; the server passes that much time.
