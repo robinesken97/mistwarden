@@ -203,8 +203,8 @@ const ASKED: Record<string, object> = {
   compareStealth: STATE === 'empty' ? { ok: true, hidden: [] } : {
     ok: true, hints: ['Storm: disadvantage on Perception by hearing, not counted here'],
     hidden: [
-      { tokenId: 'aria', name: 'Aria', total: 17, opponents: [{ tokenId: 'ogre', name: 'Ogre', passive: 8, mode: 'disadvantage', reasons: ['Heavy rain'], notices: false }, { tokenId: 'goblin', name: 'Hobgoblin', passive: null, mode: 'normal', notices: null }] },
-      { tokenId: 'goblin2', name: 'Goblin', total: 9, opponents: [{ tokenId: 'aria', name: 'Aria', passive: 13, mode: 'normal', notices: true }, { tokenId: 'borin', name: 'Borin', passive: 11, mode: 'normal', byHearingOnly: true, notices: true }, { tokenId: 'cael', name: 'Cael', passive: 14, mode: 'normal', unaware: true, notices: false }] },
+      { tokenId: 'aria', name: 'Aria', total: 17, opponents: [{ tokenId: 'ogre', name: 'Ogre', passive: 8, mode: 'disadvantage', reasons: ['Heavy rain'], hiddenBy: 'Naturally Stealthy: behind Cael', notices: false }, { tokenId: 'goblin', name: 'Hobgoblin', passive: null, mode: 'normal', notices: null }] },
+      { tokenId: 'goblin2', name: 'Goblin', total: 9, opponents: [{ tokenId: 'aria', name: 'Aria', passive: 13, mode: 'normal', inView: true, notices: true }, { tokenId: 'borin', name: 'Borin', passive: 11, mode: 'normal', byHearingOnly: true, notices: true }, { tokenId: 'cael', name: 'Cael', passive: 14, mode: 'normal', unaware: true, notices: false }] },
     ],
   },
   clearStealth: { ok: true },

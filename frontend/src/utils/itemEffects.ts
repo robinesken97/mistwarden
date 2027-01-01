@@ -264,6 +264,7 @@ const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disad
 /** What a knack does, for the ones the effect rows name. */
 const KNACK_WORDS: Partial<Record<Knack, string>> = {
   critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
+  hidesInDim: 'Can hide where only lightly obscured', hidesBehind: 'Can hide behind a creature at least one size larger',
   nimble: 'Moves through the space of any larger creature', guardAfterHit: '+4 Armor Class against a creature that hit, for the rest of the turn', markMoves: 'Moves to another creature once its target falls',
 };
 const EXTRA_AFTER = {

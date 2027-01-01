@@ -10168,6 +10168,49 @@ describe('a cast that lacks a material component, and a death the GM is told of'
 });
 
 /**
+ * Alice hides in clear view of a creature nobody is sent (services/stealth.ts sayInView, 2027-01-01): the DMs are told who sees her, and
+ * her own answer is the same as where nobody does.
+ */
+describe('hiding in clear view of a hidden creature', () => {
+  const VIEW: Forms = { view: /clear view/i, rule: /sees it clearly/i, watcher: new RegExp(HIDDEN_NAME) };
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  let seen: Reply, unseen: Reply;
+
+  beforeAll(async () => {
+    const at = (x: number) => tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, disposition: 'hostile', position: { x, y: 1 } } : t.id === 'pc' ? { ...t, position: { x: 1, y: 1 } } : t));
+    const light = { lightingEnabled: true, globalIllumination: true };
+    await prisma.map.update({ where: { id: mapId }, data: { ...light, tokens: toJson(at(4)), wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { standardActions: 'auto' } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    seen = await ask('alice', 'stealth.roll', { tokenId: 'pc' });
+    await until(() => of('gm', 'effect.hook').length > 0, 'the notice');
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(at(4)), wallSegments: toJson([{ id: 'w', x1: 150, y1: -500, x2: 150, y2: 5000, type: 'wall' }]) } });
+    unseen = await ask('alice', 'stealth.roll', { tokenId: 'pc' });
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await ask('gm', 'stealth.clear', {});
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+  });
+
+  it('tells the GM who sees her, so the check below is meaningful', () => {
+    expect(found(JSON.stringify(acted.gm), VIEW)).toEqual(['view', 'rule', 'watcher']);
+  });
+
+  it.each(MEMBERS)('%s reads nothing of it', (who) => {
+    expect(found(JSON.stringify(acted[who]), VIEW)).toEqual([]);
+    expect(acted[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+  });
+
+  it('answers Alice alike', () => {
+    expect(Object.keys(seen).sort()).toEqual(Object.keys(unseen).sort());
+  });
+});
+
+/**
  * Hiding that an attack ends (services/stealth.ts endHiding), of a creature nobody is sent and of Alice's own; her cast in a
  * silence the DM keeps to themselves (services/castComponents.ts voiceOf); and a spell's area that a wall stops.
  */

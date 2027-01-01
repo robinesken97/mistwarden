@@ -298,7 +298,7 @@ function statBlockType(token: ContextToken): { type: string | null; size: Creatu
   return { type, size };
 }
 
-function footprintSize(token: ContextToken, map: ContextMap): CreatureSize | null {
+function footprintSize(token: ContextToken, map: Pick<ContextMap, 'feetPerSquare'>): CreatureSize | null {
   const fps = map.feetPerSquare > 0 ? map.feetPerSquare : 5;
   const feet = Math.max(token.size?.width ?? 1, token.size?.height ?? 1) * fps;
   if (!(feet > 0)) return null;
@@ -308,6 +308,10 @@ function footprintSize(token: ContextToken, map: ContextMap): CreatureSize | nul
   if (feet < 20) return 'Huge';
   return 'Gargantuan';
 }
+
+/** The size of a creature on the map: its species', else its stat block's, else its footprint's. */
+export const creatureSize = (token: ContextToken, map: Pick<ContextMap, 'feetPerSquare'>): CreatureSize | null =>
+  speciesSize(token.species) ?? statBlockType(token).size ?? footprintSize(token, map);
 
 /** Whether an attack is thrown or fired at this distance: a melee weapon that is thrown too is so beyond its reach. */
 const isRanged = (attack: AttackReach | undefined, distance: number): boolean => !!attack?.range && (attack.reach === undefined || distance > attack.reach);
@@ -350,7 +354,7 @@ export function targetContext(
   return {
     disposition: (target.disposition as TargetDisposition | null | undefined) ?? null,
     creatureType: stat.type,
-    size: speciesSize(target.species) ?? stat.size ?? footprintSize(target, map),
+    size: creatureSize(target, map),
     distanceFt,
     conditions,
     tags,

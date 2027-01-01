@@ -7,6 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added
 
 - Any injury poison coats a weapon or ammunition with **Coat a weapon**, not basic poison alone: the SRD's by their names, and an item of your library with the new effect **Poison for a weapon**, which an import also reads off the item's text. The next hit asks for the save and brings the damage and the condition, and the poison is gone from the weapon with that hit. Coated ammunition is counted, hit or missed.
+- **Compare Stealth** says who sees the hiding creature clearly, on a scene with dynamic lighting, and the DM is told as the Stealth is rolled. **Naturally Stealthy** allows hiding behind a creature one size larger, and a feature of your own books can allow hiding where it is only lightly obscured.
 - **Download my notes** in the **+** menu of the **Notes** tab: every member saves their own notes and saved rolls as one Markdown file while they are in the campaign. The DM also has **Download campaign notes**, with their lore, the lore a former DM had shared, and the recaps of past sessions. No file holds another member's personal notes.
 - **Tables**, a tab of its own in the **Library** for the DM's random tables, which were a category of **Options**.
 - A campaign export carries the **Automation** settings, the ability score methods, the message cooldown and the AI permissions. Older archives import as before, with these at their defaults.
