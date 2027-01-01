@@ -628,6 +628,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   aloneWithTarget: 'when only the target is within 5 feet',
   notVsMarker: 'against another creature than the one this came from',
   markerWithin5ft: 'when that creature is within 5 feet',
+  thrown: 'with a thrown weapon',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-26.
 /** Blocks that wait on what a creature wears and holds: the sheet tags for them, and a bonus attack settled by them. */
-import { deriveAttacks } from '../effects/attacks';
+import { attackNotes, deriveAttacks } from '../effects/attacks';
 import { appliesOnTarget, targetContext, type ContextEffect, type ContextToken } from '../targetContext';
 import { bonusActionMoves, bonusHooks } from '../effects/bonusAttacks';
 import { collectModifiers, grantedProficiencyTerms, sheetRollReasons, sheetTags } from '../effects/evaluate';
@@ -202,5 +202,28 @@ describe('blocks that count only while a state is on', () => {
       expect(modifierSchema.parse({ ...modifier, ...wait })).toEqual({ ...modifier, ...wait });
       expect(modifierSchema.safeParse({ ...modifier, when: ['inDimLight'] }).success).toBe(false);
     }
+  });
+});
+
+describe('a bonus for thrown weapons alone', () => {
+  const thrown = (target: 'attack.all' | 'damage.all', amount: number): Modifier => ({ kind: 'bonus', target, amount, when: ['thrown'] });
+  const rowOf = (name: string) => {
+    const data = sheet([weapon(name)], thrown('damage.all', 2), thrown('attack.all', 1));
+    return deriveAttacks(data, collectModifiers({ sheet: data }))[0];
+  };
+  const plain = (name: string) => deriveAttacks(sheet([weapon(name)]), [])[0];
+
+  it('is in a dart\'s numbers, beside a javelin\'s for its throw, and nowhere on a mace or a bow', () => {
+    expect([rowOf('Dart').attackBonus - plain('Dart').attackBonus, rowOf('Dart').damageRoll, rowOf('Dart').whenThrown]).toEqual([1, '1d4+5', undefined]);
+    expect([rowOf('Javelin').attackBonus, rowOf('Javelin').damageRoll]).toEqual([plain('Javelin').attackBonus, plain('Javelin').damageRoll]);
+    expect(rowOf('Javelin').whenThrown).toEqual([{ name: 'Test Drill', toHit: 0, damage: 2, reckless: false }, { name: 'Test Drill', toHit: 1, damage: 0, reckless: false }]);
+    for (const name of ['Mace', 'Longbow']) expect(rowOf(name)).toEqual(plain(name));
+    expect(attackNotes(rowOf('Javelin'), []).prose).toEqual(['+2 damage when thrown (Test Drill)', '+1 to hit when thrown (Test Drill)']);
+  });
+
+  it('is a number on every attack or damage roll', () => {
+    expect(modifierSchema.safeParse(thrown('damage.all', 2)).success).toBe(true);
+    expect(modifierSchema.safeParse({ kind: 'bonus', target: 'ac', amount: 1, when: ['thrown'] }).success).toBe(false);
+    expect(modifierSchema.safeParse({ kind: 'bonus', target: 'damage.all', dice: { count: 1, sides: 4 }, when: ['thrown'] }).success).toBe(false);
   });
 });

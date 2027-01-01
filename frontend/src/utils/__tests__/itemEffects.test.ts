@@ -80,6 +80,7 @@ describe('in words', () => {
     [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], suspends: true, when: ['state:rage'] }, 'Cannot be charmed, frightened', 'While in use, while rage, what already does so is suspended'],
     [{ kind: 'bonusAction', does: ['dash', 'useObject'], when: ['state:rage'] }, 'Bonus action: Dash, Use an Object', 'While in use, while rage'],
     [{ kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient', when: ['state:rage'] }, 'Proficiency in WIS saves', 'While in use, while rage'],
+    [{ kind: 'bonus', target: 'damage.all', amount: 2, when: ['thrown'] }, '+2 to damage rolls', 'While in use, with a thrown weapon'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

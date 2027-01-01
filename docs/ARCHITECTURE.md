@@ -1698,6 +1698,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 
 - `{ kind: 'conditionImmunity', conditions: ['charmed'], suspends: true, when: ['state:<key>'] }`: while the state is on, an effect that already charms the creature is suspended, and goes on afterwards.
 - `when: ['state:<key>']` on `bonusAction`, `opportunity` and `proficiency` as on most other kinds: it counts only while the state is on.
+- `{ kind: 'bonus', target: 'damage.all', amount: 2, when: ['thrown'] }` (or `attack.all`): for thrown weapons alone, a melee weapon's only where it is thrown.
 
 <!-- end of effect blocks -->
 

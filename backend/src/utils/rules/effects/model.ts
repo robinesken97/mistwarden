@@ -120,6 +120,8 @@ export const CONTEXT_TAGS = [
   'aloneWithTarget',
   // Of a mark on the attacker that hinders it against others: the target is not the creature the mark comes from, and that one can act within 5 feet of it (targetContext.ts markReasons, the only reader that knows).
   'notVsMarker', 'markerWithin5ft',
+  // An attack with a thrown weapon: of a `bonus` to every attack or damage roll alone (attacks.ts thrownBonuses), which no other reader counts.
+  'thrown',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /**

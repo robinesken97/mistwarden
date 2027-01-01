@@ -36,7 +36,7 @@ import { sheetSpellAbility, sheetSpellsNamed, withNamedSpellAbility } from '../s
 import { holds, rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
 import { againstFoe } from './states';
-import { DICE_SIDES, WEAPON_MARKS, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget, type SweepReach, type WeaponMark, type When } from './model';
+import { DICE_SIDES, WEAPON_MARKS, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type Modifier, type StatTarget, type SweepReach, type WeaponMark, type When } from './model';
 import { readDamageType, weaponHitTraits, type HitTraits } from './res';
 
 // ---------------------------------------------------------------------------
@@ -345,6 +345,8 @@ export interface DerivedAttack {
    * which a throw rolls (SRD 5.1, Versatile: the larger die is a melee attack's). Not shown; the sheet rolls `damageRoll`.
    */
   oneHandedDamageRoll?: string;
+  /** What features add where this melee weapon is thrown, not in the numbers above: a throw counts it (utils/combatRequests.ts weaponAttackRequest). */
+  whenThrown?: AttackOptionOffer[];
   ability: AbilityKey;
   /** False where the sheet's proficiency check says so. */
   proficient: boolean;
@@ -578,7 +580,7 @@ export function isCriticalHit(d20: number, critRange?: { min: number } | number)
 // ---------------------------------------------------------------------------
 
 /** An attack as the options read it: a worked-out row, or a stored one, which names no ability and no proficiency. */
-export interface OptionAttack { range?: number | null; properties?: readonly string[]; ability?: AbilityKey; proficient?: boolean; /** A melee weapon thrown: a ranged attack (SRD 5.1, Thrown), whatever its reach. */ thrown?: boolean; /** The type its own damage is of. */ damageType?: string | null }
+export interface OptionAttack { range?: number | null; properties?: readonly string[]; ability?: AbilityKey; proficient?: boolean; /** A melee weapon thrown: a ranged attack (SRD 5.1, Thrown), whatever its reach. */ thrown?: boolean; /** The type its own damage is of. */ damageType?: string | null; whenThrown?: readonly AttackOptionOffer[] }
 
 /** Whether a weapon attack fits `on` (model.ts ATTACK_ONS): melee where its reach is 10 feet or less, or none is given, as the sheet's Actions list reads it, and it is not thrown. `ranged` asks for a ranged weapon, which a thrown melee weapon within 10 feet is not. */
 export function attackFits(attack: OptionAttack, on: AttackOn): boolean {
@@ -623,6 +625,8 @@ export function optionRider(offer: AttackOptionOffer): AttackRider {
  */
 export function attackNotes(attack: OptionAttack, mods: readonly SourcedModifier[], critOrKill = false, realDice = false): { prose: string[]; afterCrit: string[] } {
   const out = { prose: [] as string[], afterCrit: [] as string[] };
+  const signed = (n: number) => `${n < 0 ? '-' : '+'}${Math.abs(n)}`;
+  for (const { name, toHit, damage } of attack.whenThrown ?? []) out.prose.push(`${[toHit && `${signed(toHit)} to hit`, damage && `${signed(damage)} damage`].filter(Boolean).join(' and ')} when thrown (${name})`);
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'attackNote' || !attackFits(attack, m.on) || (m.realDice && !realDice) || (m.damageType && m.damageType !== readDamageType(attack.damageType))) continue;
     if (!m.after) out.prose.push(`${m.text} (${source.name})`);
@@ -769,8 +773,26 @@ interface Build {
   offHand?: { ability: boolean };
 }
 
+/** The bonuses for thrown weapons alone (`when: ['thrown']`), free of that tag; the other modifiers are `rest`. */
+function thrownBonuses(mods: readonly SourcedModifier[]): { thrown: SourcedModifier[]; rest: SourcedModifier[] } {
+  const waits = ({ modifier: m }: SourcedModifier) => m.kind === 'bonus' && m.when?.includes('thrown') === true;
+  return {
+    thrown: mods.filter(waits).map((own) => ({ ...own, modifier: { ...own.modifier, when: (own.modifier as { when: When }).when.filter((tag) => tag !== 'thrown') } as Modifier })),
+    rest: mods.filter((own) => !waits(own)),
+  };
+}
+
 function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders: AttackRider[], target?: AttackTarget): DerivedAttack {
-  const mods = modsForWeapon(all, data, b.origin.inventoryIndex);
+  const { thrown, rest } = thrownBonuses(modsForWeapon(all, data, b.origin.inventoryIndex));
+  const isThrown = !b.spellAttack && b.properties.some((p) => /^thrown\b/i.test(p));
+  // A dart is thrown whenever it is used; a dagger may be.
+  const mods = isThrown && b.ranged ? [...rest, ...thrown] : rest;
+  const ofType = ({ modifier: m }: SourcedModifier) => m.kind !== 'bonus' || !m.damageType || m.damageType === readDamageType(b.damageType);
+  const whenThrown = isThrown && !b.ranged ? thrown.flatMap((own): AttackOptionOffer[] => {
+    const of = (stat: StatTarget) => statTerms([stat], [own].filter(ofType), data).reduce((sum, term) => sum + term.amount, 0);
+    const offer = { name: own.source.name, toHit: of('attack.all'), damage: of('damage.all'), reckless: false };
+    return offer.toHit || offer.damage ? [offer] : [];
+  }) : [];
   const crit = critRangeOf(mods);
   const perAction = attacksPerActionOf(mods, data);
   const kind = b.ranged ? 'ranged' : 'melee';
@@ -789,7 +811,7 @@ function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders:
   const flatBase = /d/i.test(b.dice) ? [] : [{ label: b.name, amount: Number(b.dice), kind: 'item' as const, key: 'weapon' }];
   // Dueling is "+2 to damage rolls with that weapon" (SRD 5.1): an unarmed strike, the base one or a feature's, is none, and neither is a spell's attack.
   const notDueling = b.spellAttack || sameName(b.name, UNARMED_STRIKE) ? mods.filter(({ modifier: m }) => !(m.kind === 'bonus' && m.when?.includes('oneMeleeWeaponOnly'))) : mods;
-  const damageMods = notDueling.filter(({ modifier: m }) => m.kind !== 'bonus' || !m.damageType || m.damageType === readDamageType(b.damageType));
+  const damageMods = notDueling.filter(ofType);
   const damage = breakdown([...flatBase, ...abilityDamage, ...magicTerm, ...statTerms([`damage.${kind}`, 'damage.all'], damageMods, data)]);
   return {
     name: b.name,
@@ -807,6 +829,7 @@ function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders:
     properties: [...b.properties, ...magicStrikeProperty(b.name, b.properties, mods)],
     ...(b.versatile && { additionalDamage: [{ label: 'Two-handed', damageRoll: damageExpression(b.versatile, damage.total), damageType: b.damageType }] }),
     ...(b.oneHanded && { oneHandedDamageRoll: damageExpression(b.oneHanded, damage.total) }),
+    ...(whenThrown.length > 0 && { whenThrown }),
     ability: b.ability,
     proficient: b.proficient,
     ...(b.spellAttack && { spellAttack: true as const }),

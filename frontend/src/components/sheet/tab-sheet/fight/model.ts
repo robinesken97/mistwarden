@@ -39,7 +39,7 @@ export function attackOrder<T>(rows: readonly T[], nameOf: (row: T) => string, s
 
 /** What a weapon's to-hit roll carries besides its dice, for its row and its Opportunity Attack: reach, Sneak Attack, what it ignores. */
 export function weaponRoll(attack: Pick<FifthEditionAttack, 'range' | 'properties'> & Partial<Pick<FifthEditionAttack, 'damageType'>>, worked: DerivedAttack | undefined, mods: readonly SourcedModifier[]) {
-  const asOption = { range: attack.range, properties: attack.properties, ability: worked?.ability, proficient: worked?.proficient, damageType: attack.damageType };
+  const asOption = { range: attack.range, properties: attack.properties, ability: worked?.ability, proficient: worked?.proficient, damageType: attack.damageType, whenThrown: worked?.whenThrown };
   const ignore = attackIgnores(asOption, mods).map((i) => i.ignore);
   return { asOption, attrs: { ...attackReach(asOption), sneakWeapon: sneakWeaponOf(asOption, !!worked), ...(ignore.length && { ignore }) } };
 }
@@ -216,6 +216,6 @@ export function weaponInput(attack: ShownAttack, derived: DerivedAttack | undefi
     name: attack.name, attackBonus: attack.attackBonus, range: attack.range ?? undefined, riders: [...riders],
     ...(line && { damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || undefined, hands: twoHanded(attack, derived, line.label) ? 2 as const : 1 as const }),
     properties: derived?.properties ?? typedWeaponAttack(attack.name)?.properties, ability: derived?.ability,
-    additionalDamage: attack.additionalDamage, damageParts: attack.damageParts, oneHandedDamageRoll: derived?.oneHandedDamageRoll,
+    additionalDamage: attack.additionalDamage, damageParts: attack.damageParts, oneHandedDamageRoll: derived?.oneHandedDamageRoll, whenThrown: derived?.whenThrown,
   };
 }
