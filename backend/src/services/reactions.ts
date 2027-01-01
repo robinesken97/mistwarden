@@ -299,6 +299,9 @@ export const cardLate = (held: HeldOffer | undefined): boolean =>
   held?.turnsBegun !== undefined && (getState(held.campaignId).turnsBegun?.[held.offer.reactorTokenId] ?? 0) !== held.turnsBegun;
 export const offerLate = (id: string): boolean => cardLate(offers.get(id));
 
+/** Every open card of a campaign. */
+export const openOffers = (campaignId: string): ReactionOffer[] => [...offers.values()].filter((h) => h.campaignId === campaignId).map((h) => h.offer);
+
 /** The open cards of one combat event, whether or not its fight still runs. */
 export const eventOffers = (campaignId: string, eventId: string): ReactionOffer[] =>
   [...offers.values()].filter((h) => h.campaignId === campaignId && h.offer.eventId === eventId).map((h) => h.offer);
