@@ -2,7 +2,7 @@
 /** The builder's draft on this device: kept, read, dropped, and settled on a library that changed. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyBuilderState, type BuilderState } from '@/utils/characterBuilder';
-import { draftKey, dropDraft, keepDraft, readDraft, settleDraft, stillGone } from '@/utils/builderDraft';
+import { draftKey, dropDraft, keepDraft, readDraft, settleDraft, stillGone, stillMoved } from '@/utils/builderDraft';
 
 const KEY = draftKey('u1', 'c1');
 const state = (over: Partial<BuilderState> = {}): BuilderState => ({ ...emptyBuilderState(), name: 'Aldra', ...over });
@@ -58,7 +58,7 @@ describe('a draft on a library that changed', () => {
     expect(stillGone(settled.gone, { ...settled.state, background: { name: 'Sailor' } })).toEqual([{ what: 'class', name: 'Cleric' }]);
 
     const own = state({ species: { name: 'Mothfolk' }, cls: { name: 'Lamplighter', level: 1, hitDie: 8 } });
-    expect(settleDraft(own, library)).toEqual({ state: own, gone: [] });
+    expect(settleDraft(own, library)).toEqual({ state: own, gone: [], moved: [] });
   });
 
   it('names a feat that is gone until its slot is filled or gone itself', () => {
@@ -105,5 +105,47 @@ describe('a draft on a library that changed', () => {
       expect([settled.state.species?.id, settled.state.background?.id, settled.state.extraFeats[0]?.id]).toEqual(['other', 'other', 'other']);
       expect(settled.state.cls).toMatchObject({ subclass: 'Life Domain', subclassSource: 'custom:other' });
     }
+  });
+
+  describe('whose book is gone while another prints the name', () => {
+    const srd = <T extends object>(row: T, data: object) => [{ ...row, id: 'new', source: 'srd', data }];
+    const shelf = {
+      species: srd({ name: 'Elf' }, { subspecies: [{ name: 'High Elf' }], traits: [], skillChoices: 1, skillsFrom: ['Perception', 'Stealth'] }),
+      backgrounds: srd({ name: 'Acolyte' }, { skillChoices: { count: 2, from: ['Insight', 'Religion'] } }),
+      classes: [{ id: 'new', name: 'Cleric', source: 'srd', progression: { hitDie: 8, skillChoices: { count: 2, from: ['History', 'Medicine'] } } }],
+      subclasses: srd({ name: 'Life Domain', className: 'Cleric' }, {}),
+      feats: srd({ name: 'Grappler' }, { abilityBonus: { value: 1, from: ['strength'] } }),
+    } as unknown as Parameters<typeof settleDraft>[1];
+    const old = { id: 'old', source: 'custom:other' };
+    const held = () => state({
+      species: { ...old, name: 'Elf', subspecies: 'High Elf' }, speciesSkills: ['Arcana', 'Stealth', 'Perception'],
+      background: { ...old, name: 'Acolyte' }, backgroundSkills: ['Arcana', 'Religion'], gold: 30,
+      cls: { ...old, name: 'Cleric', level: 2, hitDie: 10, subclass: 'Life Domain', subclassSource: 'custom:other' }, classSkills: ['Arcana', 'History'], equipmentChoices: [1],
+      extraFeats: [{ ...old, name: 'Grappler', ability: 'dexterity' }, { ...old, name: 'Grappler', ability: 'strength' }],
+    });
+
+    it('says so, takes the other book, and drops the picks it does not have', () => {
+      const settled = settleDraft(held(), shelf);
+      expect(settled.gone).toEqual([]);
+      expect(settled.moved).toEqual(['Elf', 'Acolyte', 'Cleric', 'Life Domain', 'Grappler', 'Grappler'].map((name) => ({ name, source: 'srd' })));
+      const now = { id: 'new', source: 'srd' };
+      expect(settled.state).toEqual({
+        ...held(),
+        species: { ...now, name: 'Elf', subspecies: 'High Elf' }, speciesSkills: ['Stealth'],
+        background: { ...now, name: 'Acolyte' }, backgroundSkills: ['', 'Religion'],
+        cls: { ...now, name: 'Cleric', level: 2, hitDie: 8, subclass: 'Life Domain', subclassSource: 'srd' }, classSkills: ['History'], equipmentChoices: [],
+        extraFeats: [{ ...now, name: 'Grappler', ability: undefined }, { ...now, name: 'Grappler', ability: 'strength' }],
+      });
+      expect(settleDraft(settled.state, shelf).moved).toEqual([]);
+      // Named once each, and no more once another is chosen.
+      expect(stillMoved(settled.moved, { ...settled.state, species: { name: 'Human' } }).map((m) => m.name)).toEqual(['Acolyte', 'Cleric', 'Life Domain', 'Grappler']);
+    });
+
+    it('claims no move for a draft that never kept its book', () => {
+      const { source: _, ...species } = held().species!;
+      const settled = settleDraft(state({ species, speciesSkills: ['Arcana'] }), shelf);
+      expect(settled.moved).toEqual([]);
+      expect(settled.state.speciesSkills).toEqual(['Arcana']);
+    });
   });
 });

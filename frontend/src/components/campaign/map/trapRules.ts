@@ -32,6 +32,9 @@ export interface TrapRules {
   doorId: string | null;
   /** 0: only who set it off. */
   burstFt: number;
+  /** It acts by itself on this count of the initiative order, so often. */
+  acts: boolean;
+  turn: { initiative: number; actions: number };
   spellName: string;
   spellLevel: number;
   glyphSlot: number;
@@ -42,7 +45,7 @@ export const NO_TRAP_RULES: TrapRules = {
   attacks: false, attack: { bonus: 8, count: 1, targets: 'trigger', rangeFt: 20 },
   onSave: 'half', extraDice: '', extraType: 'poison', extraOnSave: 'half',
   condition: null, lasts: 'removed', rounds: 10, lastsSave: 'con', always: null, escapeAbility: null, escapeDc: 10,
-  setOffBy: 'enter', doorId: null, burstFt: 0, spellName: '', spellLevel: 1, glyphSlot: AREA_LIMITS.minGlyphSlotLevel,
+  setOffBy: 'enter', doorId: null, burstFt: 0, acts: false, turn: { initiative: 10, actions: 1 }, spellName: '', spellLevel: 1, glyphSlot: AREA_LIMITS.minGlyphSlotLevel,
 };
 
 /** Dice, or a whole number (the server's TRAP_DAMAGE). */
@@ -78,6 +81,8 @@ export function trapRuleFields(r: TrapRules, card: Pick<TrapCard, 'deals' | 'sav
     ...((r.condition || r.always) && r.escapeAbility && { escapeAbility: r.escapeAbility, escapeDc: r.escapeDc }),
     ...(r.setOffBy !== 'enter' && { triggerOn: r.setOffBy, ...(r.setOffBy === 'door' && { triggerDoorId: r.doorId }) }),
     ...(hasBurst(r) && r.burstFt > 0 && { burstFt: r.burstFt }),
+    // One that acts in every round stays after the first.
+    ...(r.acts && { turnOrder: r.turn, onceOnly: false }),
     ...(spell && { storedSpellName: spell, storedSpellLevel: Math.min(r.spellLevel, spellLevelMax(r.glyphSlot)), ...(r.glyphSlot > AREA_LIMITS.minGlyphSlotLevel && { glyphSlotLevel: r.glyphSlot }) }),
   };
 }
@@ -92,6 +97,7 @@ export const conditionWords = (r: TrapRules): string => {
 };
 export const setOffWords = (r: TrapRules): string =>
   `${{ enter: 'stepping on it', door: 'a door', manual: 'by hand' }[r.setOffBy]}${hasBurst(r) && r.burstFt > 0 ? `, ${r.burstFt}\u00a0ft\u00a0burst` : ''}`;
+export const turnWords = (turn: TrapRules['turn']): string => `Initiative ${turn.initiative}, ${turn.actions} ${turn.actions === 1 ? 'action' : 'actions'}`;
 export const spellWords = (r: TrapRules): string => r.spellName.trim() || 'none';
 
 /** The doors of a map a trap can be set on, each by its number and the square it stands at: a door has no name. */

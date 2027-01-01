@@ -1,6 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 import type { DowntimePlan } from '../../validators/downtime';
-import { downtimeOf, projectsAfter } from '../downtime';
+import { downtimeOf, projectsAfter, ventureGain } from '../downtime';
+import { DowntimePreviewSchema } from '../../validators/downtime';
+import { purseOf, purseWith } from '../rules/dayRules';
 
 const sheet = (more: object = {}) => ({ currency: { cp: 0, sp: 0, ep: 0, gp: 100, pp: 0 }, ...more });
 const plan = (activity: DowntimePlan['activity'], more: Partial<DowntimePlan> = {}) => ({ lifestyle: 'modest' as const, activity, ...more });
@@ -39,6 +41,34 @@ describe('the days between adventures (SRD 5.1)', () => {
     const last = downtimeOf(sheet({ downtime: { projects: [{ ...first.project, days: 245 }] } }), 30, plan(elvish, { lifestyle: 'wretched' }));
     expect(costs(last)).toEqual([['Instructor', 500]]);
     expect(last.project).toMatchObject({ done: true });
+  });
+
+  describe('with checks the DM sets', () => {
+    const checks = [{ skill: 'deception', dc: 15 }, { skill: 'insight', dc: 12 }];
+    const gambling = { kind: 'gambling' as const, checks, costCp: 2000, daysNeeded: 5, gainCp: 1550, complication: 20 };
+
+    it('take their cost and their days, and say what is rolled', () => {
+      const outcome = downtimeOf(sheet(), 5, plan(gambling));
+      expect(costs(outcome)).toEqual([['Modest lifestyle', 500], ['Stake', 2000]]);
+      expect(outcome.venture).toEqual({ checks, gainCp: 1550, complication: 20 });
+      expect(outcome.notes).toEqual(['Each check passed brings 15 gp 5 sp', 'Checks: Deception DC 15, Insight DC 12', '20% chance of a complication']);
+      expect(downtimeOf(sheet(), 4, plan(gambling)).refused).toBe('That takes 5 days');
+      expect(downtimeOf(sheet(), 4, plan({ kind: 'researching', checks: [checks[1]], complication: 5 })).venture).toEqual({ checks: [checks[1]], gainCp: 0, complication: 5 });
+      expect(downtimeOf(sheet(), 4, plan({ kind: 'researching' })).venture).toBeUndefined();
+    });
+
+    it('bring coins for each check passed, a sale its price once for all of them', () => {
+      const venture = { checks, gainCp: 1550, complication: 0 };
+      expect([0, 1, 2].map((n) => ventureGain(venture, n))).toEqual([0, 1550, 3100]);
+      expect([0, 1, 2].map((n) => ventureGain({ ...venture, all: true }, n))).toEqual([0, 0, 1550]);
+      expect(purseWith(purseOf({ pp: 1, gp: 2 }), 1557)).toEqual({ cp: 7, sp: 5, ep: 0, gp: 17, pp: 1 });
+    });
+
+    it('are refused without a check, with an unknown skill, and a sale without its item', () => {
+      const takes = (activity: object) => DowntimePreviewSchema.safeParse({ days: 5, characters: [{ characterId: 'a', lifestyle: 'modest', activity }] }).success;
+      expect([gambling, { ...gambling, kind: 'sellingItem', name: 'Ring' }, { kind: 'researching' }].map(takes)).toEqual([true, true, true]);
+      expect([{ ...gambling, checks: [] }, { ...gambling, checks: [{ skill: 'luck', dc: 10 }] }, { ...gambling, kind: 'sellingItem' }, { ...gambling, complication: 101 }, { ...gambling, kind: 'piracy' }].map(takes)).toEqual([false, false, false, false, false]);
+    });
   });
 
   it('work for a lifestyle, research, recuperate', () => {
