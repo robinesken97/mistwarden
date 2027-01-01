@@ -132,7 +132,7 @@ describe('Edit on a creature every campaign shares', () => {
 
   it('makes nothing when it is closed without saving', async () => {
     const form = await editIt();
-    await userEvent.click(within(form).getByRole('button', { name: 'Close' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Edit creature/ })).toBeNull());
     expect(api.duplicateCreature).not.toHaveBeenCalled();
     expect(api.createCreature).not.toHaveBeenCalled();
