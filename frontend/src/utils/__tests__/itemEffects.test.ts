@@ -104,6 +104,7 @@ describe('in words', () => {
     [{ on: 'diesNear', feet: 30, foe: true, action: { heal: 2 } }, 'Regain 2 hit points', 'When a foe within 30 ft dies', 'helps'],
     [{ on: 'hit', runUp: 20, save: { ability: 'str', dc: 13 }, action: { modifiers: [{ kind: 'condition', condition: 'prone' }] } }, 'STR save or prone', 'When you hit after moving 20 ft straight toward the target', 'helps'],
     [{ on: 'passes', action: { damage: 3, type: 'slashing' } }, '3 slashing damage', 'When you move by a foe within 5 ft on your turn', 'helps'],
+    [{ on: 'hit', second: 5, action: { damage: { count: 1, sides: 4 }, type: 'lightning' } }, '1d4 lightning damage', 'When you hit, also on another foe within 5 ft of it', 'helps'],
     [{ on: 'used', used: 'dodge', action: { tempHp: 3 } }, '3 temporary hit points', 'When you use Dodge', 'helps'],
     [{ on: 'castSpell', action: { damage: 2, type: 'necrotic' } }, '2 necrotic damage', 'After you cast a spell', 'harms'],
   ])('a trigger at a moment: %j', (trigger, title, line, ring) => {

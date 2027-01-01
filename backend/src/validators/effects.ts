@@ -566,6 +566,7 @@ const trigger = z.object({
   feet: whole(5, MOMENT_FEET_MAX).optional(),
   foe: z.literal(true).optional(),
   runUp: whole(5, 120).optional(),
+  second: whole(5, 60).optional(),
   action: z.union([hookAction, z.object({ damage: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict()]),
   when: stateWhen,
   save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
@@ -593,6 +594,7 @@ const trigger = z.object({
   .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' })
   .refine((t) => !t.spell || t.on === 'castSpell' || t.on === 'zeroHp', { path: ['spell'], error: 'Only a cast or a creature brought to 0 hit points asks for a spell' })
   .refine((t) => t.on === 'diesNear' || (!t.foe && (t.feet === undefined || t.on === 'passes')), { path: ['feet'], error: 'Only a creature that dies near or is passed is so far off' })
+  .refine((t) => !t.second || (t.on === 'hit' && ('damage' in t.action || 'modifiers' in t.action) && !t.mark && !t.maxSize && !t.needsForm && !t.escape), { path: ['second'], error: 'Only damage or an effect of a hit reaches a second creature' })
   .refine((t) => !t.runUp || t.on === 'hit', { path: ['runUp'], error: 'A run-up comes before a hit' })
   .refine((t) => t.on !== 'passes' || !t.foesWithin, { path: ['foesWithin'], error: 'It falls on the foe passed' })
   .refine((t) => (t.on === 'used') === (t.used !== undefined), { path: ['used'], error: 'What is used is named, and nothing else is' })

@@ -1729,6 +1729,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'actSurprised', state: 'rage' }`: surprised on its first turn, the holder can switch that state on, and then acts as usual. Feral Instinct has it. Taken back, it is surprised again.
 - `trigger: { on: 'hit', runUp: 20, ... }`: the hit comes right after at least that many feet in a straight line toward the target. The app reads a line along a row, a column, a diagonal or a hex axis, with no change of height.
 - `trigger: { on: 'passes', feet: 5, save: { ability: 'dex', dc: 13 }, action: { damage: { count: 1, sides: 6 }, type: 'slashing' } }`: when the holder, on its turn of a fight, comes that near a foe and moves on. It falls on that foe, once a turn for each.
+- `second: 5` on a hit's `trigger` with damage or an effect: it falls also on one other foe within that many feet of the creature hit, with a save of its own. Where several stand there, a card asks the attacker which.
 
 <!-- end of effect blocks -->
 

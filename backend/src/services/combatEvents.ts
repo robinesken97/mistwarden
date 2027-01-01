@@ -185,7 +185,7 @@ import { memberSent } from './forcedMove';
 import { againstSent, anyReads, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
-import { attackerModifiers, bluntingOf, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, saveReaders, tellBluntKept, withPlainDamage } from './hitFollowUps';
+import { attackerModifiers, bluntingOf, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, reachSeconds, saveReaders, tellBluntKept, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { transformable, transformLeftOut } from './castForms';
 import { hinderedBy } from './spellHinder';
@@ -2492,6 +2492,7 @@ async function landEvent(io: Server, campaignId: string, event: CombatEvent, lea
     // For a target with no damage too (Hold Person deals none).
     if (await effectFailed()) return false;
     if (await putFollowUpsOn(io, campaignId, event, failed)) return false;
+    await reachSeconds(io, campaignId, event);
   }
   if (leave.size > 0 && failed.size === leave.size) await step(campaignId, event, 'open', () => prisma.$transaction((tx) => landed(tx, event.id, (stored) => { stored.open = [...leave]; })));
   if (failed.size > 0) return false;

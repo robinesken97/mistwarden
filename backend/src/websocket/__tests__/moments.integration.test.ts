@@ -270,6 +270,56 @@ describe('a creature near dies', () => {
   });
 });
 
+describe('a hit that reaches a second creature', () => {
+  const arc = (more: Partial<Trigger> = {}) => onMoment('Test Arc', { on: 'hit', second: 5, action: { damage: 4, type: 'lightning' }, ...more });
+  const full = { hp: { current: 30, max: 30, temp: 0 } };
+  const strike = async () => expect(await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'orc', weapon: { name: 'Mace' }, weaponAttack: { range: 5, properties: [] }, roll: { expression: '1d1+50', settled: true }, damage: { expression: '1', parts: [{ expression: '1', type: 'bludgeoning' }] } })).toMatchObject({ ok: true });
+  const hps = async (...ids: string[]) => Promise.all(ids.map(tokenHp));
+
+  it('takes the same damage where one stands near; a friend and one farther off do not', async () => {
+    await store([arc()]);
+    await place(foe('orc', 2, full), foe('ogre', 3, full), foe('far', 4, full), { ...tok('pal', 2, { disposition: 'friendly', ...full }), position: { x: 2, y: 2 } });
+    fight('hero', 'orc');
+    await strike();
+    await eventually(() => hps('orc', 'ogre'), (n) => n.join() === '25,26');
+    await settled();
+    expect(await hps('ogre', 'far', 'pal')).toEqual([26, 30, 30]);
+  });
+
+  it('where two stand near its player picks one, and only that one takes it', async () => {
+    await store([arc()]);
+    await place(foe('orc', 2, full), foe('ogre', 3, full), { ...foe('rat', 3, full), position: { x: 3, y: 2 } });
+    fight('hero', 'orc');
+    await strike();
+    const [card] = await eventually(() => offers, (o) => o.length === 1);
+    expect(card.options?.map((o) => o.key).sort()).toEqual(['ogre', 'rat']);
+    expect(await call(player, 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: false });
+    expect(await call(player, 'reaction.resolve', { id: card.id, choice: 'use', option: 'rat' })).toMatchObject({ ok: true });
+    expect(await hps('ogre', 'rat')).toEqual([30, 26]);
+  });
+
+  it('each makes a save of its own, and the second has the effect whatever became of the first', async () => {
+    await store([arc({ save: { ability: 'con', dc: 15 }, action: { modifiers: [{ kind: 'condition', condition: 'poisoned' }] }, duration: { rounds: 2 } })]);
+    const con = (bonus: number) => ({ ...full, statBlock: { ac: 1, creatureType: 'Medium humanoid', savingThrows: { con: bonus } } });
+    await place(foe('orc', 2, con(50)), foe('ogre', 3, con(-50)));
+    fight('hero', 'orc');
+    await strike();
+    await eventually(rows, (r) => r.length === 1);
+    await settled();
+    expect((await rows()).map((r) => r.targetTokenId)).toEqual(['ogre']);
+  });
+
+  it('one its player is not shown is no pick: the DM is told', async () => {
+    await store([arc()]);
+    await place(foe('orc', 2, full), foe('ogre', 3, { ...full, visible: false }));
+    fight('hero', 'orc');
+    await strike();
+    await eventually(() => said.gm, (s) => s.some((t) => t.startsWith('Test Arc') && t.includes('ogre')));
+    await settled();
+    expect([await tokenHp('ogre'), offers.length, sentToPlayer.some((s) => s.includes('ogre'))]).toEqual([30, 0, false]);
+  });
+});
+
 describe('moving', () => {
   const at = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'hero')!.position;
   const walk = async (x: number, y = 1) => {

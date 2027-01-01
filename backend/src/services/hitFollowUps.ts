@@ -76,7 +76,7 @@ import { flaskPlans } from './thrownFlasks';
 import { forceMove, playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { formCreatureOf, formOf } from './transform';
 import { campaignSettings, emitToTokenPeople } from './turnEconomy';
-import { afterUse } from './moments';
+import { afterUse, reachAnother } from './moments';
 import { noteSpent } from './turnEvents';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { damageLeft, eventTokens, goOnAfterOffer, hitPointsOf, landed, redamage, sheetOf, step, storeEvent, zeroRuleOf } from './combatEvents';
@@ -154,7 +154,7 @@ export const hitBefore = (campaignId: string, attackerId: string, targetId: stri
 const factsOf = (event: CombatEvent): HitFacts => ({ critical: event.targets[0]?.critical === true, dealt: event.damage?.parts.filter((p) => p.amount > 0).map((p) => p.type) ?? [], ...(event.ranFt && { ranFt: event.ranFt }) });
 
 /** What may follow this event: a hit's from the actor's entry and its triggers, a save's from the entry that asked for it. A spell has its own effect: no entry then. */
-async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; melee?: boolean; opportunity?: boolean; bonus?: BonusAttackBy; entry?: string; spell: boolean; facts?: HitFacts; save?: Parameters<typeof actionFollowUps>[2] }): Promise<PlannedFollowUp[]> {
+async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; melee?: boolean; opportunity?: boolean; bonus?: BonusAttackBy; entry?: string; spell: boolean; facts?: HitFacts; save?: Parameters<typeof actionFollowUps>[2]; /** Those used this turn too. */ used?: true }): Promise<PlannedFollowUp[]> {
   const sheet = (await sheetOf(campaignId, actor))?.data;
   const form = sheet ? formOf(sheet) : null;
   // As the attack's traits are read (combatEvents.ts traitAttack): a sheet acts from its form's stat block alone.
@@ -165,7 +165,7 @@ async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; mel
   if (by.hit && !by.spell && entry.length === 0 && by.entry && isNet(by.entry) && !triggers.some((t) => t.name === 'Net') && !netSwitchedOff(sheet)) triggers.push(...triggerFollowUps(NET_TRIGGERS, sheet, undefined));
   // A feature of the attacker's may pull where its trigger pushes (srdFeatures.ts `pulls`).
   const pulls = new Set(sheet && triggers.some((p) => p.push) ? mappingsOnSheet(sheet, await mappingRows(), (m) => !!m.pulls).map((m) => m.name) : []);
-  return [...entry, ...triggers.filter((p) => { const once = onceIn(campaignId, p); return !once || usedInTurn.get(turnKey(campaignId, actor, p)) !== once; }).map((p) => asPull(p, pulls))].slice(0, FOLLOW_UPS_MAX);
+  return [...entry, ...triggers.filter((p) => by.used || (() => { const once = onceIn(campaignId, p); return !once || usedInTurn.get(turnKey(campaignId, actor, p)) !== once; })()).map((p) => asPull(p, pulls))].slice(0, FOLLOW_UPS_MAX);
 }
 
 /** Whether a request is a melee weapon attack: its range says so (up to 10 ft), as for the extra dice of a critical hit. */
@@ -296,7 +296,7 @@ async function lastingFor(io: Server, campaignId: string, event: CombatEvent, ac
 async function run(io: Server, campaignId: string, event: CombatEvent, actor: Token, token: Token, plan: PlannedFollowUp, mode: Mode, rollsDamage: boolean, critical: boolean): Promise<{ said: CombatFollowUp; proposed: CombatConsequence[]; dealt: HitPart[] }> {
   const said: CombatFollowUp = {
     name: plan.name, from: plan.from, result: 'byHand', does: plan.does,
-    ...(plan.notes.length > 0 && { notes: plan.notes }), ...(plan.save && { save: { ability: plan.save.ability, dc: plan.save.dc } }), ...(plan.hidden && { hidden: true }),
+    ...(plan.notes.length > 0 && { notes: plan.notes }), ...(plan.save && { save: { ability: plan.save.ability, dc: plan.save.dc } }), ...(plan.hidden && { hidden: true }), ...(plan.second && { second: plan.second }),
   };
   const nothing = (result: CombatFollowUp['result'], note?: string) => ({ said: { ...said, result, ...(note && { notes: [note, ...plan.notes].slice(0, 12) }) }, proposed: [], dealt: [] });
   if (mode === 'manual') return nothing('byHand');
@@ -700,6 +700,29 @@ export async function putFollowUpsOn(io: Server, campaignId: string, event: Comb
     }
   }
   return missed;
+}
+
+/** What a hit that has landed does to one other creature near its target, once (model.ts Trigger `second`; services/moments.ts asks for it or does it). Not waited for by the hit: the first creature has its part already. */
+export async function reachSeconds(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
+  const [target] = event.targets;
+  const reaches = (f: CombatFollowUp) => !!f.second && !f.spread && (f.result === 'takes' || f.result === 'saved' || f.result === 'immune');
+  if (event.against?.kind !== 'ac' || !event.actor || !target?.followUps?.some(reaches)) return;
+  await bestEffort('combat.second', async () => {
+    const actor = (await eventTokens(campaignId, event)).find((t) => t.id === event.actor!.tokenId);
+    const plans = actor ? await plansOf(campaignId, actor, { hit: true, melee: event.melee, opportunity: event.opportunity, bonus: event.bonusAttack, entry: event.weapon?.name, spell: !!event.spell, facts: factsOf(event), used: true }) : [];
+    for (let at = 0; at < target.followUps!.length; at++) {
+      const said = event.targets[0].followUps![at];
+      if (!reaches(said)) continue;
+      // Written first, so that an event applied again reaches nobody twice.
+      const failed = await step(campaignId, event, 'second', () => prisma.$transaction((tx) => landed(tx, event.id, (stored) => {
+        const mine = stored.targets[0].followUps![at];
+        if (mine.spread) throw new Error('that has reached another creature already');
+        mine.spread = true;
+      })));
+      const plan = plans.find((p) => p.name === said.name && p.second === said.second && (!p.option || event.offered?.some((o) => o.name === p.name && o.option === p.option)));
+      if (!failed && plan && actor) await reachAnother(io, campaignId, { token: actor, mapId: event.actor!.mapId }, plan, target.creature.tokenId, { secret: event.secret || said.hidden === true });
+    }
+  });
 }
 
 /**

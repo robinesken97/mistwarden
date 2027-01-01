@@ -98,8 +98,8 @@ export async function holderOfCharacter(campaignId: string, characterId: string)
 
 // ── A moment ──
 
-/** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), else the holder. */
-type Onto = { feet: number } | { tokenId: string } | undefined;
+/** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), the one picked `among` several, else the holder. */
+type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | undefined;
 interface Ready { plan: PlannedFollowUp; onto: Onto; /** Of an effect hidden from the players. */ hidden: boolean }
 
 /** What a trigger does, as what follows a hit is planned; an effect for its holder goes by the trigger's own source. */
@@ -153,6 +153,34 @@ export async function afterDeath(io: Server, campaignId: string, { token: fallen
       await atMoment(io, campaignId, { token, mapId }, { on: 'diesNear', away, foe: opposed(sides.get(token.id), sides.get(fallen.id)) }, { secret: landing().secret, creature: { tokenId: fallen.id } });
     }
   });
+}
+
+/**
+ * What a hit does to a second foe within `plan.second` feet of the one hit (model.ts Trigger `second`): in `auto` at once where only one
+ * stands there, else the attacker's player and the DM pick it on a card. Those the player is not sent are no pick, and the DM is told of them.
+ */
+export async function reachAnother(io: Server, campaignId: string, holder: MomentHolder, planned: PlannedFollowUp, firstId: string, { secret }: { secret: boolean }): Promise<void> {
+  const { token: actor, mapId } = holder;
+  const map = mapId ? await mapTokens(campaignId, mapId) : null;
+  const first = map?.tokens.find((t) => t.id === firstId);
+  const mode = await campaignEffectsMode(campaignId);
+  if (!map || !first || mode === 'manual') return;
+  const { cost: _paid, second = 0, ...rest } = planned;
+  const does = planned.does.replace(/; the same on another foe within \d+ feet of it/, '').replace(/ with the hit$/, '');
+  const plan: PlannedFollowUp = { ...rest, damage: [...rest.plain, ...rest.damage], plain: [], does };
+  const near = map.tokens.filter((t) => t.id !== actor.id && t.id !== firstId && t.type !== 'object' && (t.layer ?? 'token') === 'token' && tokenDistanceFt(first, t, map) <= second);
+  const sides = await sidesOf(campaignId, [actor, ...near]);
+  const open: Token[] = [];
+  const kept: Token[] = [];
+  for (const t of near) {
+    if (!opposed(sides.get(actor.id), sides.get(t.id)) || (await isDown(campaignId, t))) continue;
+    (!secret && (await sentToItsPlayers(campaignId, actor, t.id)) ? open : kept).push(t);
+  }
+  if (kept.length > 0) await tellGms(campaignId, plan.name, `${plan.name}: it can also reach ${kept.map(tokenDisplayName).join(', ')}, which players are not to know of: ${does}. Apply it by hand.`, kept[0].id);
+  if (open.length === 0) return;
+  if (mode === 'auto' && open.length === 1 && kept.length === 0) return act(io, campaignId, holder, plan, { tokenId: open[0].id });
+  if (getState(campaignId).active) return ask(io, campaignId, holder, plan, { among: open }, {});
+  await tell(io, campaignId, holder, plan, `${does}, on one of ${open.map(tokenPublicName).join(', ')} (apply it by hand)`);
 }
 
 /** The squares a creature has walked in its turn now, and the foes it has passed. In memory, as the turn is. */
@@ -239,27 +267,30 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
     if ((namedLeft(collectSheetFeatures(sheet), costPayerNames(plan.cost), sheet) ?? 0) < costAmount(plan.cost, sheet)) return;
   }
   const { automation } = await campaignSettings(campaignId);
+  const among = onto && 'among' in onto ? onto.among : null;
   const price = plan.cost ? ` (${await priceOf(campaignId, holder, plan)})` : '';
   const fight = getState(campaignId);
   const other = onto && 'tokenId' in onto ? (await mapTokens(campaignId, mapId!))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
   const named = other ? ` on ${tokenPublicName(other)}` : '';
   await offerReaction(io, campaignId, token, {
     kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null,
-    text: `${plan.name}${named}: ${plan.does}?`, mode: 'suggest', options: [{ key: plan.name, name: `${plan.name}${price}` }],
+    text: `${plan.name}${named}: ${plan.does}?`, mode: 'suggest', options: among ? among.map((t) => ({ key: t.id, name: `${plan.name}: ${tokenPublicName(t)}` })) : [{ key: plan.name, name: `${plan.name}${price}` }],
   }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
 }
 
-const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto): EventCardClose => (io, card, choice, by) => oneAtATime(card.id, async () => {
+const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto): EventCardClose => (io, card, choice, by, answer) => oneAtATime(card.id, async () => {
   if (!offerOpen(card.id)) return { ok: false, error: 'That is over' };
   if (choice === 'use') {
     const token = (await mapTokens(campaignId, card.mapId))?.tokens.find((t) => t.id === card.reactorTokenId);
+    const picked = answer.option ?? (card.options!.length === 1 ? card.options![0].key : undefined);
+    if (!card.options!.some((o) => o.key === picked)) return { ok: false, error: 'Pick one of those offered' };
     if (!token || (await isDown(campaignId, token))) return { ok: false, error: `${plan.name} cannot be used now` };
     if (plan.cost) {
       const paid = token.characterId ? await prisma.$transaction((tx) => takeNamedCost(tx, token.characterId!, plan.cost!)) : null;
       if (!paid?.ok) return { ok: false, error: paid?.error ?? `${plan.name} cannot be paid for` };
       await emitCharacterUpdated(campaignId, paid.character, { characterId: paid.character.id, tokensChanged: false });
     }
-    await bestEffort('moments.use', () => act(io, campaignId, { token, mapId: card.mapId }, plan, onto));
+    await bestEffort('moments.use', () => act(io, campaignId, { token, mapId: card.mapId }, plan, onto && 'among' in onto ? { tokenId: picked! } : onto));
   }
   await endOffer(io, card.id, choice, by);
   return { ok: true };
@@ -321,7 +352,7 @@ async function act(io: Server, campaignId: string, holder: MomentHolder, plan: P
   const byHand = () => tell(io, campaignId, holder, plan, `${plan.does} (apply it by hand)`);
   const { token } = holder;
   if (onto && 'feet' in onto) return onFoes(io, campaignId, holder, plan, onto.feet);
-  if (onto) {
+  if (onto && 'tokenId' in onto) {
     const other = holder.mapId ? (await mapTokens(campaignId, holder.mapId))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
     if (!other || !(await isDown(campaignId, other))) await onCreatures(io, campaignId, holder, plan, other ? [other] : []);
     return;

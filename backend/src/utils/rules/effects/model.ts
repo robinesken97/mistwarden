@@ -869,6 +869,7 @@ export interface SpellMatch { least?: number; most?: number; schools?: string[];
  * `diesNear`: another creature within `feet` of the holder (5 where absent) has died, with `foe` only one of another side.
  * `passes`: on its turn of a fight the holder moved by a foe, within `feet` of it and on: what harms falls on that foe, which makes the `save`, once a turn for each; hit points are the holder's.
  * `runUp`, of a hit: the attacker moved at least that many feet in a straight line toward the target right before the attack.
+ * `second`, of a hit: what it does to the creature hit falls also on one other foe within that many feet of that one, which makes a `save` of its own. Of several the attacker picks.
  *
  * On a natural 1 all of it falls on the holder: `damage`, `modifiers` and the `save` against them are its own (a weapon's drawback).
  *
@@ -901,6 +902,7 @@ export interface Trigger {
   feet?: number;
   foe?: true;
   runUp?: number;
+  second?: number;
   /** `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). */
   action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number };
   when?: StateTag[];

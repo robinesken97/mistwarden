@@ -60,6 +60,8 @@ export interface PlannedFollowUp {
   push?: number;
   /** The push goes toward the attacker instead (srdFeatures.ts `pulls`). */
   pull?: true;
+  /** It falls also on one other creature within so many feet of the one hit (model.ts Trigger `second`). */
+  second?: number;
   /** `effect` is a mark its creature does not notice, on one creature at a time. */
   mark?: true;
   /** It comes from an effect only the DMs may know of. */
@@ -237,7 +239,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
     && (!t.trigger.ownTurn || facts.ownTurn === true) && (!t.trigger.firstRound || facts.firstRound === true)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
     const base = {
       name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }), ...(t.option && { option: t.option }),
-      ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }), ...(t.oncePerTurn && { oncePerTurn: true as const }), ...(t.firstRound && { firstRound: true as const }),
+      ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }), ...(t.oncePerTurn && { oncePerTurn: true as const }), ...(t.firstRound && { firstRound: true as const }), ...(t.second && { second: t.second }),
     };
     const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
     if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction.');
@@ -286,7 +288,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       return { ...plan, does: wordsOf(plan), notes: [] };
     }
     return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['Run it by hand.'] };
-  }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet, plan.name)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
+  }).map((plan) => (plan.second ? { ...plan, does: cut(`${plan.does}; the same on another foe within ${plan.second} feet of it`) } : plan)).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet, plan.name)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
 }
 
 /** `plan` as a pull where its feature is one of `pulls` (names as a mapping key holds them); any other as it was. */

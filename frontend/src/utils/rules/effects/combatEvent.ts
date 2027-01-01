@@ -232,6 +232,9 @@ export type FollowUpLasting = { ends: LastingEnd } & (
  * readEffects), on the turns of `clock`.
  */
 export interface CombatFollowUp {
+  /** It reaches one more creature within this many feet of its target, and whether that one's turn has come (`spread`). */
+  second?: number;
+  spread?: true;
   name: string;
   from: 'action' | 'feature';
   result: (typeof FOLLOW_UP_RESULTS)[number];

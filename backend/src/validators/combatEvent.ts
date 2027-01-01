@@ -289,6 +289,8 @@ const followUp = z.object({
   lasting: lasting.optional(),
   gains: z.object({ amount, temp: z.literal(true).optional() }).strict().optional(),
   gained: z.literal(true).optional(),
+  second: whole(5, 60).optional(),
+  spread: z.literal(true).optional(),
 }).strict();
 
 const target = z.object({
