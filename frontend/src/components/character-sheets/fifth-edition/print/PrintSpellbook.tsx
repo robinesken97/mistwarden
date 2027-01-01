@@ -26,13 +26,13 @@ import { PrintCard } from './PrintCard';
 import { PrintPages, type PrintBlock, type Section } from './PrintPages';
 import { FeatureSymbol } from './PrintFeatures';
 import { Flow } from './PrintFlow';
-import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
+import { Ability, Circles, Ico, Parts, PrintPicture, paperModifier } from './PrintSymbol';
 import Markdown from '@/components/common/Markdown';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { ORDINAL } from '@/utils/featureUses';
 import {
-  classPreparedMax, fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier,
+  classPreparedMax, fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC,
   hasSpellcasting, sheetAbilityModifier, slotChips, spellcastingAbilityKey, spellcastingAbilityModifier, spellIsToPrepare,
 } from '@/utils/rules/fifthEdition';
 import { classPicture, spellSymbol } from '@/utils/libraryRowContent';
@@ -222,7 +222,7 @@ function CastLine({ cast }: { cast: NonNullable<PrintSpell['cast']> }) {
         cast.name && <strong>{mark}{cast.name}</strong>,
         cast.ability && <Ability name={cast.ability} />,
         cast.dc !== undefined && <><Ico><ShieldCheck /></Ico>DC {cast.dc}</>,
-        cast.attack !== undefined && <><Ico><Crosshair /></Ico>{formatModifier(cast.attack)}</>,
+        cast.attack !== undefined && <><Ico><Crosshair /></Ico>{paperModifier(cast.attack)}</>,
         cast.uses !== undefined && <Circles count={Math.min(cast.uses, 9)} label="uses" />,
         cast.uses !== undefined && cast.per,
       ]} />
@@ -305,7 +305,7 @@ function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: Pr
 /** The casting ability with its modifier ("CHA +4"), as the Spells tab says it. */
 function CastAbility({ sheet, ability }: { sheet: FifthEditionCharacterData; ability: string }) {
   const key = spellcastingAbilityKey(ability);
-  return <><Ability name={ability} />{key && ` ${formatModifier(sheetAbilityModifier(sheet, key))}`}</>;
+  return <><Ability name={ability} />{key && ` ${paperModifier(sheetAbilityModifier(sheet, key))}`}</>;
 }
 
 /** A casting class in tiles, built as the abilities' are: symbol and label, the figure under it. */
@@ -318,10 +318,10 @@ function CastingTiles({ name, ability, sheet, prepared }: { name?: string; abili
     <div className="pp-abilities pp-cast-tiles">
       {name && tile(<PrintPicture src={classPicture({ name })} />, 'Class', <span className="pp-cast-name">{name}</span>)}
       {key
-        ? tile(<AbilityIcon ability={key as ComponentProps<typeof AbilityIcon>['ability']} />, ability.slice(0, 3).toUpperCase(), formatModifier(sheetAbilityModifier(sheet, key)))
+        ? tile(<AbilityIcon ability={key as ComponentProps<typeof AbilityIcon>['ability']} />, ability.slice(0, 3).toUpperCase(), paperModifier(sheetAbilityModifier(sheet, key)))
         : ability.trim() && tile(null, 'Ability', <span className="pp-cast-name">{ability}</span>)}
       {tile(<ShieldCheck />, 'Spell Save DC', fifthEditionSpellSaveDC(sheet))}
-      {tile(<WandSparkles />, 'Spell Attack', formatModifier(fifthEditionSpellAttackBonus(sheet)))}
+      {tile(<WandSparkles />, 'Spell Attack', paperModifier(fifthEditionSpellAttackBonus(sheet)))}
       {prepared !== undefined && tile(<BookOpenCheck />, 'Prepare', prepared)}
     </div>
   );
@@ -341,7 +341,7 @@ function CastingTable({ classes, prepare }: { classes: ReadonlyArray<{ name?: st
             {named && <td className="pp-weapon">{name && <PrintPicture src={classPicture({ name })} />}<strong>{name}</strong></td>}
             <td><CastAbility sheet={sheet} ability={ability} /></td>
             <td>{fifthEditionSpellSaveDC(sheet)}</td>
-            <td>{formatModifier(fifthEditionSpellAttackBonus(sheet))}</td>
+            <td>{paperModifier(fifthEditionSpellAttackBonus(sheet))}</td>
             {some && <td>{prepared[at]}</td>}
           </tr>
         ))}
