@@ -20,7 +20,7 @@ import { isHiddenCondition } from '@/utils/conditions';
 import { creatureSpaces, entersSpaces, standsInTheWay } from '@/utils/moveSpaces';
 import { opposed, type Side } from '@/utils/rules/effects/aura';
 import { targetContext } from '@/utils/rules/targetContext';
-import { difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
+import { type WallSteps, difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { collectModifiers } from '@/utils/rules/effects/evaluate';
 
@@ -141,6 +141,8 @@ export function useMovePath(
   socket?: Heard,
   /** Whose side each creature is on, as far as this page knows (utils/tokenSides.ts), and which are down: other creatures' spaces are on the way as the server judges them. */
   creatures?: { sides: ReadonlyMap<string, Side>; isDown: (token: Token) => boolean },
+  /** The walls on the way (utils/movementCost.ts wallSteps), where the server judges by them; counted with the movement rule alone. */
+  walls?: WallSteps,
 ): MovePathSource | null {
   const square = !!map && (map.gridType ?? 'square') === 'square';
   const token = useMemo(() => {
@@ -190,8 +192,13 @@ export function useMovePath(
   // shortcut: a character's climbing or swimming speed lives in its sheet's effects, which this map does not read; it counts as none here, the server's count is right.
   const statSpeed = token?.statBlock?.speed;
   const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') }, token?.conditions?.filter((c) => !isHiddenCondition(token, c)));
+  // Who flies or moves through walls pays no corner (backend services/movement.ts). shortcut: a character's flying speed
+  // and a stat block a player is not sent are not read here; the server's count is right.
+  const fly = npcSpeedOf(statSpeed, 'fly') ?? 0;
+  const free = moved?.moving === 'fly' || (fly > 0 && ((token?.elevation ?? 0) > 0 || /^\s*(?:0\b|fly\b)/i.test(String(statSpeed))))
+    || token?.statBlock?.traits?.some((t) => /^\s*incorporeal movement\b/i.test(t.name)) === true;
   return useMemo(
-    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed, blocked: spaces.blocked }, movedFt, budgetFt, ...(acts && width && height && { map: { width, height } }) }),
-    [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, spaces, movedFt, budgetFt, acts, width, height],
+    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed, blocked: spaces.blocked, ...(counted && walls && !free && { walls }) }, movedFt, budgetFt, ...(acts && width && height && { map: { width, height } }) }),
+    [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, spaces, movedFt, budgetFt, acts, width, height, counted, walls, free],
   );
 }

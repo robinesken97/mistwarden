@@ -108,3 +108,22 @@ describe("the ruler's difficult terrain on a turn the server says none slows it"
     act(() => useGameStore.setState({ combat: before }));
   });
 });
+
+describe("the ruler's wall corners", () => {
+  const walls = { crosses: () => false, cuts: () => true };
+  const rulesFor = (statBlock: object, elevation = 0) => {
+    const before = useGameStore.getState().combat;
+    useGameStore.setState({ combat: { ...before, active: true, currentTokenId: 't1', combatants: [{ tokenId: 't1', economy: { movementFt: 0, budgetFt: 30 } }] } as never });
+    const all = [{ ...token, characterId: null, statBlock, elevation } as unknown as Token];
+    const { rules } = renderHook(() => useMovePath(map, all, origin, null, undefined, true, undefined, undefined, undefined, undefined, undefined, walls)).result.current!;
+    act(() => useGameStore.setState({ combat: before }));
+    return rules;
+  };
+
+  it('count on foot, and not for who flies or moves through walls', () => {
+    expect(rulesFor({ speed: '30 ft., fly 60 ft.' }).walls).toBe(walls);
+    expect(rulesFor({ speed: '30 ft., fly 60 ft.' }, 10).walls).toBeUndefined();
+    expect(rulesFor({ speed: '0 ft., fly 30 ft.' }).walls).toBeUndefined();
+    expect(rulesFor({ speed: '40 ft.', traits: [{ name: 'Incorporeal Movement' }] }).walls).toBeUndefined();
+  });
+});
