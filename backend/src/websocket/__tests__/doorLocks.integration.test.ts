@@ -494,6 +494,30 @@ describe('door.try: a player forces or picks a locked door', () => {
     expect((await storedDoor()).type).toBe('door-locked');
   });
 
+  it('takes the total thrown by hand, after saying what it would roll', async () => {
+    await setDoor({ breakDc: 21 });
+    await carry(['Crowbar']);
+    const typed = (total: number, how: 'force' | 'pick' = 'force') => call(rogue, 'door.try', { doorId: DOOR, how, typed: { total } });
+    expect(await call(rogue, 'door.try', { doorId: DOOR, how: 'force', ask: true })).toEqual({ ok: true, expression: '2d20kh1+0', purpose: 'Force a door (Strength)' });
+    expect(await typed(20)).toMatchObject({ ok: true, opened: false, total: 20 });
+    expect(await typed(21)).toMatchObject({ ok: true, opened: true, total: 21 });
+    await setDoor({ lockDc: 12 });
+    // A sheet says whether it can pick a lock: a typed total changes nothing of that.
+    expect(await typed(30, 'pick')).toEqual({ ok: false, error: "You need thieves' tools to pick a lock" });
+  });
+
+  it('takes a typed total from a creature without a 5E sheet, and its stat block\'s Strength', async () => {
+    const beast = (statBlock?: object) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(rogueToken, 4, 5, { type: 'npc', controlledBy: rogueUserId, ...(statBlock && { statBlock }) })]) } });
+    await beast();
+    await setDoor({ lockDc: 12 });
+    expect(await attempt('force')).toEqual({ ok: false, error: 'The server cannot roll this one: type the total, or ask the DM' });
+    expect(await call(rogue, 'door.try', { doorId: DOOR, how: 'pick', typed: { total: 12 } })).toMatchObject({ ok: true, opened: true });
+    expect((await storedDoor()).type).toBe('door-closed');
+    await setDoor({ breakDc: 1 });
+    await beast({ abilities: { str: 18 } });
+    expect(await attempt('force')).toMatchObject({ ok: true, opened: true });
+  });
+
   it('asks the DM where the door has no DC, once a minute for a token and door', async () => {
     await setDoor({});
     const told: unknown[] = [];

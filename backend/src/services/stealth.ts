@@ -49,6 +49,7 @@ import {
 import { collectModifiers, formSenses, hasKnack, liveSenses, printedSenses, sensingSheet, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { readEffects, type AbilityKey, type Effect, type Knack, type StatTarget } from '../utils/rules/effects/model';
 import type { CheckRoll } from '../validators/checks';
+import type { TypedRoll } from '../validators/typedRoll';
 import { type SceneEffect } from '../validators/maps';
 import type { PerceptionAsk, StealthClear, StealthRoll } from '../validators/stealth';
 import { sheetIsDead } from '../utils/rules/hitPoints';
@@ -666,7 +667,7 @@ async function aidOf(io: Server, actor: EconomyActor, { token, mapId }: { token:
  * table as any other and names neither target nor reason; a player is told only what the light and the shown conditions give, for an effect's name may be
  * one they are not told (services/effects.ts projectEffects).
  */
-export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll): Promise<Outcome<{ tokenId: string; skill: string; total: number; rollId: string; mode: PerceptionMode; reasons: RollModeReason[]; firstAid?: FirstAid }>> {
+export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll, /** The total thrown by hand. */ typed?: TypedRoll): Promise<Outcome<{ tokenId: string; skill: string; total: number; rollId: string; mode: PerceptionMode; reasons: RollModeReason[]; firstAid?: FirstAid }>> {
   const gm = actor.role === 'GM';
   if (data.bonus !== undefined && !gm) return refuse('Only the DM can give the bonus');
   if (data.secret !== undefined && !gm) return refuse('Only the DM can roll a check in secret');
@@ -680,7 +681,7 @@ export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll
   const target = data.targetTokenId === undefined || (await mayName(actor, data.targetTokenId)) ? data.targetTokenId : '';
   const more = data.skill === 'perception' && target !== undefined ? await sightReasons(actor, found.mapId, found.token, target, secret === true)
     : target !== undefined ? await charmReason(actor, found.mapId, found.token, target, data.skill) : [];
-  const rolled = await rollSkill(io, actor, found, skillOf(data.skill), data, { secret, hiddenToo: gm && secret === true, more });
+  const rolled = await rollSkill(io, actor, found, skillOf(data.skill), { ...data, typed }, { secret, hiddenToo: gm && secret === true, more });
   if (!rolled.ok) return rolled;
   const aid = data.skill === 'medicine' && target ? await aidOf(io, actor, found, target, rolled.total) : null;
   return { ok: true, tokenId: data.tokenId, skill: data.skill, total: rolled.total, rollId: rolled.rollId, mode: rolled.mode, reasons: gm ? rolled.reasons : more, ...(aid && { firstAid: aid }) };
@@ -874,4 +875,26 @@ export async function surpriseAmong(campaignId: string, creatures: ReadonlyArray
   })));
   const reasons = passives.counted();
   return { ...found, ...(reasons.length && { reasons }) };
+}
+
+// ── Searching ──
+
+/** One that hides, against the total of a check to find it. `light`: how its place is to the searcher, left out in good light; in the dark it is found by hearing alone. */
+export interface HiddenSought { tokenId: string; name: string; stealth: number; found: boolean; light?: Exclude<PlaceSeen, 'clear'> }
+
+/** A check's total against the Stealth kept by who hides from this creature on the map shown, or by the one named: a contest, so a tie finds nothing. For the DM alone. */
+export async function soughtBy(campaignId: string, searcher: { tokenId: string | null; characterId: string | null }, total: number | null, only?: string): Promise<HiddenSought[]> {
+  const map = await shownMap(campaignId);
+  const stands = standing(campaignId, map);
+  const tokens = (map?.tokens ?? []).filter((t) => t.type !== 'object');
+  const viewer = tokens.find((t) => t.id === searcher.tokenId) ?? tokens.find((t) => !!searcher.characterId && t.characterId === searcher.characterId);
+  const sides = await sidesOf(campaignId, tokens);
+  const hiding = tokens.filter((t) => stands.has(t.id) && t.id !== viewer?.id && (only ? t.id === only : !viewer || opposed(sides.get(viewer.id)!, sides.get(t.id)!)));
+  const lit = map && viewer && hiding.length > 0 ? await litMap(campaignId, map.mapId) : null;
+  const sees = lit && sightForDm(lit, (await creaturesOf(campaignId, [viewer!], true))[0], new Set(hiding.map((t) => t.id)));
+  return hiding.map((t) => {
+    const stealth = stands.get(t.id)!;
+    const light = sees?.(t.id) ?? 'clear';
+    return { tokenId: t.id, name: t.name, stealth, found: total !== null && total > stealth, ...(light !== 'clear' && { light }) };
+  });
 }

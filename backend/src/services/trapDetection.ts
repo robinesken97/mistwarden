@@ -99,7 +99,7 @@ const playersHave = (area: Pick<MapArea, 'audience' | 'hiddenFromPlayers'>): boo
 const isCharacter = (t: Token): boolean => t.type !== 'object' && onTheGlyphsPlane(t) && (t.type === 'player' || !!t.controlledBy);
 
 /** The trap by its id, on a map of this campaign; null for anything else. */
-async function trapOf(db: Pick<Prisma.TransactionClient, 'mapArea'>, campaignId: string, areaId: string): Promise<MapArea | null> {
+export async function trapOf(db: Pick<Prisma.TransactionClient, 'mapArea'>, campaignId: string, areaId: string): Promise<MapArea | null> {
   const area = await db.mapArea.findFirst({ where: { id: areaId, kind: 'trigger', map: { campaignId } } });
   return area && !isBurningSide(area) ? area : null;
 }

@@ -8312,6 +8312,109 @@ describe('a check the DM asks for, a hidden creature among those asked', () => {
 });
 
 /**
+ * What a check is for (services/checkPurposes.ts): Aldra and Brannoc are asked for Perception for nothing at all, then to find a hidden
+ * trap, a secret door and the hidden creature, each missed and met; then Aldra against the hidden creature's own check, and Aldra takes
+ * the Search action in a fight with somebody hiding and with nobody. Each member is sent the same every time.
+ */
+describe('a check that finds something hidden, and one with nothing to find', () => {
+  type Heard = Array<[string, unknown]>;
+  const DOOR = randomUUID();
+  const LABEL = `Needle trap ${runId}`;
+  const FIND = 21;
+  const FORMS: Forms = { ...HIDDEN_FORMS, 'its name': new RegExp(LABEL), 'the door': /secretDoor|"wallId"/, 'a dc': /Dc":21\b|"dc":21\b/, 'what it is for': /"purpose":\{|"(outcome|against|creatures|ask)"/ };
+  const asked: Array<{ name: string } & Record<Who, Heard>> = [];
+  const searched: Array<Record<Who, Heard> & { reply: Reply }> = [];
+  let trapId = '';
+  let before: ReturnType<typeof getState>;
+  const shape = (list: Heard) => list.filter(([e]) => !e.startsWith('ack:')).map(([e, p]) => [e, JSON.parse(JSON.stringify(p), (key, v: unknown) => (['requestId', 'id', 'timestamp', 'rollId', 'turnId'].includes(key) ? 0 : v)) as unknown]);
+  const listen = async (run: () => Promise<unknown>) => {
+    await backgroundWork.finished();
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await run();
+    await backgroundWork.finished();
+    // The sockets have what was sent before this is answered.
+    for (const who of WHO) await ask(who, 'check.close', {});
+    return Object.fromEntries(WHO.map((who) => [who, heard[who].filter(([e]) => e !== 'ack:check.close' && e !== 'error')])) as Record<Who, Heard>;
+  };
+  const showing = async <T>(face: number, run: () => Promise<T>): Promise<T> => {
+    const random = jest.spyOn(Math, 'random').mockReturnValue((face - 0.5) / 20);
+    try { return await run(); } finally { random.mockRestore(); }
+  };
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { ...(automation as object), standardActions: 'auto' } } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([{ id: DOOR, x1: 300, y1: 400, x2: 300, y2: 500, type: 'door-closed', secret: true, findDc: FIND }]) } });
+    const placed = await ask('gm', 'area:add', { mapId, area: { kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: 475, anchorY: 75, label: LABEL, damage: '1d4', damageType: 'piercing', hiddenFromPlayers: true, onceOnly: false, detectDc: FIND } });
+    expect(placed).toMatchObject({ ok: true });
+    trapId = placed.id!;
+    setState(campaignId, { ...before, active: false });
+    await showing(10, () => ask('gm', 'stealth.roll', { tokenId: HIDDEN_TOKEN }));
+    const pcs = [{ characterId: wizardId }, { characterId: bobPcId }];
+    const check = { kind: 'skill', skill: 'perception' };
+    for (const [name, purpose] of [
+      ['nothing', undefined], ['trap', { kind: 'trap', areaId: trapId }], ['door', { kind: 'secretDoor', mapId, wallId: DOOR }], ['creature', { kind: 'hidden', tokenId: HIDDEN_TOKEN }],
+      ['contest', { kind: 'contest', against: { tokenId: HIDDEN_TOKEN }, check: { kind: 'skill', skill: 'stealth' } }],
+    ] as const) {
+      for (const face of [1, 20]) {
+        asked.push({ name: `${name}, a ${face}`, ...(await listen(async () => {
+          const reply = await ask('gm', 'check.request', { targets: pcs, check, ...(purpose && { purpose }) }) as Reply & { request: { requestId: string; missing: string[] } };
+          expect(reply).toMatchObject({ ok: true });
+          const { requestId } = reply.request;
+          await showing(face, async () => {
+            expect(await ask('alice', 'check.answer', { requestId, creatureId: wizardId })).toMatchObject({ ok: true });
+            expect(await ask('bob', 'check.answer', { requestId, creatureId: bobPcId })).toMatchObject({ ok: true });
+          });
+          // Nothing of the hidden creature may be left open for the next.
+          await ask('gm', 'check.close', { requestId });
+        })) });
+      }
+    }
+    const place = (tokenId: string) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'pc' ? wizardId : null, economy: undefined });
+    for (const hides of [false, true]) {
+      if (!hides) await ask('gm', 'stealth.clear', {});
+      else await showing(1, () => ask('gm', 'stealth.roll', { tokenId: HIDDEN_TOKEN }));
+      setState(campaignId, { ...before, active: true, currentTokenId: 'pc', combatants: [place('pc'), place('bob')] });
+      let reply: Reply = { ok: false };
+      const list = await listen(async () => { reply = await showing(20, () => ask('alice', 'economy.use', { tokenId: 'pc', action: 'search' })); });
+      searched.push({ ...list, reply });
+    }
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation) } });
+  });
+  afterAll(async () => {
+    await ask('gm', 'stealth.clear', {});
+    setState(campaignId, before);
+    await prisma.mapArea.deleteMany({ where: { id: trapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), wallSegments: toJson([]) } });
+  });
+
+  it('tells the GM what was found, so its absence below is meaningful', () => {
+    const told = (name: string) => JSON.stringify(asked.find((a) => a.name === name)!.gm);
+    expect(told('trap, a 20')).toContain(LABEL);
+    expect(told('door, a 20')).toContain('"kind":"secretDoor"');
+    expect(told('creature, a 20')).toContain(HIDDEN_TOKEN);
+    expect(told('contest, a 20')).toContain('"result":');
+    expect(JSON.stringify(searched[1].gm)).toMatch(/"found":true/);
+    expect(JSON.stringify(searched[0].gm)).toMatch(/Nobody hides/);
+  });
+
+  it.each(MEMBERS)('%s is sent the same whatever the check was for and whether it found it', (who) => {
+    for (const [i, round] of asked.entries()) {
+      expect({ name: round.name, sent: shape(round[who]) }).toEqual({ name: round.name, sent: shape(asked[i % 2][who]) });
+      expect({ name: round.name, found: found(JSON.stringify(round[who]), FORMS) }).toEqual({ name: round.name, found: [] });
+    }
+  });
+
+  it.each(MEMBERS)('%s is sent the same of a search with somebody hiding as of one with nobody', (who) => {
+    expect(shape(searched[1][who])).toEqual(shape(searched[0][who]));
+    expect(found(JSON.stringify(searched[1][who]), FORMS)).toEqual([]);
+    if (who === 'alice') expect(paths(searched[1].reply)).toEqual(paths(searched[0].reply));
+  });
+});
+
+/**
  * Alice's Perception check that looks at a creature (services/stealth.ts rollCheck), on a dim map: she is told of the light only where
  * she is sent the creature and makes out its square. One hidden, one behind a wall and none at all get the same answer, and nobody
  * else is told what was looked at or why the roll had disadvantage.
