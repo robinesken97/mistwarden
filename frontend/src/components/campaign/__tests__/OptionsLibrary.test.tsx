@@ -166,7 +166,7 @@ describe('Library › Options', () => {
     expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith('campaign-1', true);
   });
 
-  it('shows the SRD’s row of a shared name beside the book’s once both are picked', async () => {
+  it('keeps one row for a name the SRD shares with a book, whichever of the two are picked', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ ...OPTIONS, backgrounds: [row({ id: 'a', name: 'Acolyte' }), row({ id: 'b', name: 'Acolyte', source: 'custom:xyz' })] });
     renderLibrary();
     go('Backgrounds');
@@ -175,7 +175,7 @@ describe('Library › Options', () => {
     chooseOption(source, 'custom:xyz');
     expect(screen.getAllByRole('button', { name: /^Acolyte/ })).toHaveLength(1);
     chooseOption(source, 'srd');
-    expect(screen.getAllByRole('button', { name: /^Acolyte/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Acolyte/ })).toHaveLength(1);
   });
 
   it('clears the picked sources with the segment they were picked on', async () => {
