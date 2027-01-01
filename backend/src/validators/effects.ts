@@ -572,7 +572,7 @@ export const EFFECT_ROUNDS_MAX = 30 * 14400;
 const duration = z.union([z.object({ rounds: whole(1, EFFECT_ROUNDS_MAX) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]);
 const isMoment = (on: string): boolean => (MOMENTS as readonly string[]).includes(on);
 /** What asks something of an attack, which a moment has none of. */
-const HIT_ONLY = ['critical', 'dealing', 'firstRound', 'melee', 'weapon', 'weaponAttack', 'opportunity', 'bonus', 'option', 'mark', 'maxSize', 'needsForm', 'reaction'] as const;
+const HIT_ONLY = ['critical', 'dealing', 'firstRound', 'melee', 'weapon', 'weaponAttack', 'opportunity', 'bonus', 'option', 'mark', 'maxSize', 'needsForm', 'reaction', 'also', 'failedBy5', 'coats', 'uses'] as const;
 const trigger = z.object({
   on: z.enum(['hit', 'natural1', 'damaged', 'enterArea', 'startTurnInArea', ...MOMENTS]),
   reaction: z.boolean().optional(),
@@ -605,13 +605,21 @@ const trigger = z.object({
   needsForm: z.literal(true).optional(),
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
   mark: z.object({ days: formulaSchema }).strict().optional(),
+  // An injury poison, and the coat it makes on a weapon (rules/effects/poisons.ts).
+  also: z.array(modifierSchema).min(1).max(MODIFIERS_PER_EFFECT_MAX).optional(),
+  failedBy5: z.enum(EFFECT_CONDITIONS).optional(),
+  coats: z.object({ minutes: whole(1, 1440).optional(), pieces: whole(1, 20) }).strict().optional(),
+  uses: whole(1, 20).optional(),
 }).refine((t) => !(t.critical || t.dealing || t.oncePerTurn || t.ownTurn || t.firstRound) || isMoment(t.on) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing, oncePerTurn, ownTurn and firstRound do not go with damage of the attack\'s own' })
   .refine((t) => !('healDealt' in t.action) || t.on === 'hit', { path: ['action'], error: 'Only a hit deals damage to heal by' })
   .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
+  .refine((t) => !t.also || ('damage' in t.action && !!t.save), { path: ['also'], error: 'also goes with damage behind a save' })
+  .refine((t) => !t.failedBy5 || (!!t.save && (!!t.also || 'modifiers' in t.action)), { path: ['failedBy5'], error: 'failedBy5 goes with a condition behind a save' })
+  .refine((t) => !(t.coats || t.uses) || (t.on === 'hit' && !t.cost && !t.reaction), { path: ['coats'], error: 'A poison on a weapon follows a hit' })
   .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' })
   .refine((t) => !t.spell || t.on === 'castSpell' || t.on === 'zeroHp', { path: ['spell'], error: 'Only a cast or a creature brought to 0 hit points asks for a spell' })
   .refine((t) => t.on === 'diesNear' || (!t.foe && (t.feet === undefined || t.on === 'passes')), { path: ['feet'], error: 'Only a creature that dies near or is passed is so far off' })
-  .refine((t) => !t.second || (t.on === 'hit' && ('damage' in t.action || 'modifiers' in t.action) && !t.mark && !t.maxSize && !t.needsForm && !t.escape), { path: ['second'], error: 'Only damage or an effect of a hit reaches a second creature' })
+  .refine((t) => !t.second || (t.on === 'hit' && ('damage' in t.action || 'modifiers' in t.action) && !t.mark && !t.maxSize && !t.needsForm && !t.escape && !t.also && !t.failedBy5 && !t.coats && !t.uses), { path: ['second'], error: 'Only damage or an effect of a hit reaches a second creature' })
   .refine((t) => !t.runUp || t.on === 'hit', { path: ['runUp'], error: 'A run-up comes before a hit' })
   .refine((t) => t.on !== 'passes' || !t.foesWithin, { path: ['foesWithin'], error: 'It falls on the foe passed' })
   .refine((t) => !isMoment(t.on) || HIT_ONLY.every((key) => t[key] === undefined), { path: ['on'], error: `At a moment there is no hit: ${HIT_ONLY.join(', ')} go with one` })

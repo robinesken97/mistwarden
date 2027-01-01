@@ -51,6 +51,8 @@ describe('what may be stored', () => {
     { on: 'zeroHp', feet: 10, action: { heal: 1 } }, { on: 'castSpell', foe: true, action: { heal: 1 } },
     { on: 'castSpell', runUp: 20, action: { heal: 1 } }, { on: 'passes', action: { push: 5 } }, { on: 'passes', foesWithin: 10, action: { damage: 1, type: 'fire' } },
     { on: 'castSpell', second: 5, action: { damage: 1, type: 'fire' } }, { on: 'hit', second: 5, action: { heal: 1 } },
+    // An injury poison is of a weapon's hit, and of the one creature hit.
+    { on: 'castSpell', save: { ability: 'con', dc: 11 }, failedBy5: 'unconscious', action: { modifiers: [{ kind: 'condition', condition: 'poisoned' }] } }, { on: 'hit', second: 5, uses: 1, save: { ability: 'con', dc: 11 }, action: { damage: 1, type: 'poison' } },
     { on: 'castSpell', critical: true, action: { heal: 1 } }, { on: 'diesNear', melee: true, action: { heal: 1 } },
     { on: 'castSpell', spell: { least: 12 }, action: { heal: 1 } }, { on: 'castSpell', spell: { schools: ['cookery'] }, action: { heal: 1 } },
   ])('refused: %j', (trigger) => { expect(stores(trigger)).toBe(false); });

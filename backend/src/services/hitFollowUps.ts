@@ -72,6 +72,7 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
 import { say } from './featureTurn';
 import { claimNextHits } from './markedFoes';
+import { takeCoats } from './weaponStates';
 import { flaskPlans } from './thrownFlasks';
 import { forceMove, playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { formCreatureOf, formOf } from './transform';
@@ -307,11 +308,11 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
 
   const conditions = conditionsOf(plan);
   const by = await sheetOf(campaignId, actor);
-  const immune = new Set(immuneConditions(conditions, { sheet, statBlock: token.statBlock, applied: await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }), from: knownTypeOf(actor, !!by && (await sheetReadByAll(campaignId, by))) }).map((i) => i.condition));
+  const immune = new Set(immuneConditions([...conditions, ...(plan.failedBy5 ? [plan.failedBy5] : [])], { sheet, statBlock: token.statBlock, applied: await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }), from: knownTypeOf(actor, !!by && (await sheetReadByAll(campaignId, by))) }).map((i) => i.condition));
   const left = conditions.filter((c) => !immune.has(c));
   // Immune to every condition: none of the effect goes on, as none of a spell's does (proposeSpellEffect).
   // Nor any of it where it all hangs on one the creature is immune to ("until this poison ends, the target is unconscious").
-  const effect = (conditions.length > 0 && left.length === 0) || (plan.hangsOn && immune.has(plan.hangsOn)) ? null : plan.effect;
+  let effect = (conditions.length > 0 && left.length === 0) || (plan.hangsOn && immune.has(plan.hangsOn)) ? null : plan.effect;
   if (plan.effect && !effect && plan.damage.length === 0) return nothing('immune');
 
   let passed = false;
@@ -320,6 +321,11 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
     if (!saved || saved.passed === null) return nothing('byHand', 'Its saving throw could not be rolled: roll it by hand.');
     passed = saved.passed;
     if (saved.rollId && saved.total !== null) said.save!.roll = { rollId: saved.rollId, total: saved.total, face: saved.face ?? null, ...(saved.secret && { secret: true as const }) };
+  }
+  // Failed by 5 or more.
+  if (effect && plan.failedBy5 && !passed && !immune.has(plan.failedBy5) && (said.save?.roll?.total ?? Infinity) <= plan.save!.dc - 5) {
+    left.push(plan.failedBy5);
+    effect = { ...effect, modifiers: [...effect.modifiers, { kind: 'condition', condition: plan.failedBy5 }] };
   }
   let dealt: HitPart[] = [];
   let unrolled: string | null = null;
@@ -456,20 +462,27 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
   const alive = (t: CombatTarget) => !t.consequences?.some(killed);
   const stays = (p: PlannedFollowUp) => !!p.gains && !p.save;
   noteHit(campaignId, event);
+  // A coated piece of ammunition that missed is shot all the same. A secret attack's coat stands: its end would show the table one was made.
+  if (hit && caught.length === 0 && mode !== 'manual' && !event.secret && !event.spell) await takeCoats(io, campaignId, { id: event.actor.tokenId, characterId: event.actor.characterId }, event.weapon?.name, false);
   if (caught.length === 0 || (!hit && !event.action)) return;
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === event.actor!.tokenId);
   if (!actor) return;
   // What it could decide on and was not asked about: no card is offered outside a fight.
   const unasked = hit && mode !== 'manual' && !getCombatState(campaignId).active ? await payable(campaignId, event, actor, event.offered?.map((o) => o.name)) : null;
-  const plans = [...(hit ? flaskPlans(event) : []), ...(await plansOf(campaignId, actor, {
+  const all = [...(hit ? flaskPlans(event) : []), ...(await plansOf(campaignId, actor, {
     hit, melee: event.melee, opportunity: event.opportunity, bonus: event.bonusAttack, entry: hit ? event.weapon?.name : event.action?.name, spell: !!event.spell, facts: factsOf(event),
     ...(event.against.kind === 'dc' && { save: { ability: event.against.ability, dc: event.against.dc } }),
   // Its plain damage is in the attack's roll already: nothing more to say.
   })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker${unasked.price ? `, and spend ${unasked.price} by hand` : ' which one'}.`, ...p.notes] } : p)).filter((p) => p.effect || p.push || p.lasting || p.gains || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
-    .filter((p) => stays(p) || caught.some(alive))
     // What costs something follows only once that is spent, one of several only once picked; by hand, it is said.
     .filter((p) => (!p.cost && !p.option) || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name && o.option === p.option))];
+  // What a coat does goes with the use it takes: where another hit took the last one, it does nothing. The hit that delivers it takes it, also one that kills.
+  const coated = all.some((p) => p.coat);
+  const planned = all.filter((p) => stays(p) || caught.some(alive));
+  let coats = coated && mode !== 'manual' && !event.secret ? await takeCoats(io, campaignId, actor, event.weapon?.name, true) : Infinity;
+  const byHand = coated && coats === Infinity ? ['It is not counted here: end it on the weapon by hand.'] : [];
+  const plans = planned.filter((p) => !p.coat || coats-- > 0).map((p) => (p.coat ? { ...p, notes: [...p.notes, ...byHand] } : p));
   if (!hit && plans.length === 0) return;
   for (const p of mode === 'manual' ? [] : plans) {
     const once = onceIn(campaignId, p);

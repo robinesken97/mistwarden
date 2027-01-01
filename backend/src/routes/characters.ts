@@ -50,6 +50,7 @@ import {
 } from '../utils/gmNotes';
 import { sheetKeepingDowntime, sheetKeepingTravelFields } from '../utils/travelFields';
 import { keepLasting } from '../utils/lastingChanges';
+import { keepScoreParts } from '../utils/scoreParts';
 import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
 import { forgetLevelTraining } from '../services/levelTraining';
@@ -1018,8 +1019,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // no half of a rest. A player's character at 0 hit points has no long rest (SRD 5.1); the DM may give one all the same.
     const restores = healHitPoints === true && rest === 'long' && settlesHitPoints && character.campaignId !== null && (isGm || (currentHpInPlay(hpOf(character.data)) ?? 1) > 0)
       && longRestHeals(tableRulesOf((await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { rules: true } }))?.rules).longRestHealing);
+    let scoreBonusesKept: string[] = [];
     const holdHitPoints = async (tx: Prisma.TransactionClient, storedData: Prisma.JsonValue) => {
       if (!settlesHitPoints) return;
+      // What the ability scores are made of (utils/scoreParts.ts): a player in a campaign changes the base, the DM the bonuses too.
+      const scores = keepScoreParts(storedData, sheetData, isGm || character.campaignId === null);
+      sheetData = scores.sheet;
+      scoreBonusesKept = scores.putBack;
       // Only the DM gives or removes a lasting change (utils/lastingChanges.ts); in no campaign all of the sheet is its owner's.
       if (!isGm && character.campaignId !== null) sheetData = keepLasting(storedData, sheetData, rest);
       const { gameSystem, campaignId } = character;
@@ -1517,6 +1523,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     return res.status(200).json({
       message: 'Character updated successfully',
       character: await characterSentTo(updatedCharacter, isGm),
+      ...(scoreBonusesKept.length > 0 && { scoreBonusesKept }),
     });
   } catch (error) {
     logger.error('Error updating character', { err: error });
