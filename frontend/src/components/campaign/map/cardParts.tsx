@@ -463,12 +463,14 @@ export function BesideRail({ align = 'bottom', clearOf, children }: { align?: 't
   // eslint-disable-next-line react-hooks/exhaustive-deps -- after every render, as the boxes, the view and the card's own height all move it; it crosses only to cover less, so it ends
   useLayoutEffect(() => {
     const view = ref.current?.closest('[data-rail-area=""]')?.getBoundingClientRect();
+    const rail = ref.current?.closest('nav')?.getBoundingClientRect();
     const card = ref.current?.children[1].getBoundingClientRect();
-    if (!clearOf || !view || !card) return;
-    const now = card.left - view.left, home = now - across, far = coverLeft + 8;
+    if (!clearOf || !view || !rail || !card) return;
+    // Where it stands beside the rail is read off the rail: the card's own place moves with what is set here.
+    const home = rail.left - 8 - card.width - view.left, far = coverLeft + 8;
     const covers = (x: number) => coveredBy({ x, y: card.top - view.top, width: card.width, height: card.height }, clearOf);
-    if (covers(across ? home : far) < covers(now)) setAcross(across ? 0 : far - home);
-    else if (across && Math.abs(far - home - across) >= 1) setAcross(far - home);
+    const crosses = across ? covers(home) >= covers(far) : covers(far) < covers(home);
+    setAcross(crosses ? far - home : 0);
   });
   return (
     <div
