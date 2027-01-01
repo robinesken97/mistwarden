@@ -26,6 +26,7 @@ import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 import InkIcon from '@/components/sheet-head/InkIcon';
 import HeadTabs from '@/components/sheet-head/HeadTabs';
+import { TAB_LOOK } from '@/components/sheet-head/tabLook';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import type { MenuItem } from '@/components/ui/menu';
 import { justShown, pressIsEarly } from '@/components/character-sheets/fifth-edition/components/justShown';
@@ -559,7 +560,7 @@ export function RailCard({ title, line, label = title, icon: Icon, onClose, clos
     >
       <div className="flex shrink-0 flex-col pt-u16">
         {/* The head as the spell area card's: the title's tile, then the X, whose box ends on the card's edge (CLOSE_BUTTON) and whose fill keeps 9 px from it. */}
-        <div {...headProps} className={cn('-mx-u16 flex items-center gap-u12 border-b border-hairline px-u16 pb-u16', headProps?.className)}>
+        <div {...headProps} className={cn('-mx-u16 flex items-center gap-u12 px-u16 pb-u16', (TAB_LOOK === 'band' || !tabs) && 'border-b border-hairline', headProps?.className)}>
           {Icon && <TitleTile icon={Icon} className="bg-fill-on [&>svg]:size-5.5" />}
           {line ? (
             <div className="flex min-w-0 flex-1 flex-col gap-3 [&>*]:m-0 [&>*]:break-words [&>*]:[text-box:trim-both_cap_alphabetic]">

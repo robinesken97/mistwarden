@@ -22,6 +22,7 @@ import { useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useMotionExit } from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/utils/cn';
+import { TAB_LOOK } from '@/components/sheet-head/tabLook';
 import { PanelHeader, UNDER_HANDLE } from './PanelHeader';
 import { CLOSE_BUTTON } from './Modal';
 
@@ -314,6 +315,7 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
           titleId={titleId}
           icon={tabbed.icon}
           subtitle={tabbed.subtitle}
+          rule={TAB_LOOK === 'band'}
           className={phone ? UNDER_HANDLE : undefined}
           count={count}
           countLabel={countLabel}

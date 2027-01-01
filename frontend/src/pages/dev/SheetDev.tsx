@@ -2,7 +2,7 @@
 // /dev/sheet: the new sheet (components/sheet) with sample characters. ?only=aldric,fighter,level1,down,long
 // &press=Use Healer's Kit on someone presses what has that name once the row is open, several one after another (&press=More for Club&press=Change curse).
 // &w=384&h=772&tab=spells&open=Fireball&theme=<id>. &compact draws the menus as the phone's sheets. Each 5d slice adds its samples in ./sheet (part.ts), not here.
-// &dm looks as the DM of a campaign. Without a sheet (&only=none): &window shows the Lasting change window, &offer=greaterRestoration|removeCurse the card after that spell.
+// &wide is the play page's form from 1000 px. &dm looks as the DM of a campaign. Without a sheet (&only=none): &window shows the Lasting change window, &offer=greaterRestoration|removeCurse the card after that spell.
 
 import type { ComponentProps } from 'react';
 import { recordRiderUses, type RiderSpend } from '@/utils/sheetMechanics';
@@ -26,13 +26,14 @@ import type { DevCase } from './sheet/part';
 const LIVE = { ...DEV_LIVE, ...fromParts('live') };
 
 /** The uses a switch saves are written back, as the server would: with real dice a smite shows its slot as spent. */
+const Q = new URLSearchParams(window.location.search);
+
 function Case({ character, ...props }: Omit<ComponentProps<typeof Sheet>, 'onRoll'>) {
   const [now, setNow] = useState(character);
   const recordRiders = async (uses: readonly RiderSpend[]) => { setNow((c) => ({ ...c, data: recordRiderUses(c.data as FifthEditionCharacterData, [...uses]) })); return true; };
-  return <Sheet character={now} onRoll={() => {}} live={{ ...LIVE, recordRiders }} {...props} />;
+  return <Sheet character={now} onRoll={() => {}} live={{ ...LIVE, recordRiders }} wide={Q.has('wide')} {...props} />;
 }
 
-const Q = new URLSearchParams(window.location.search);
 const WIDTH = Number(Q.get('w')) || 384;
 const HEIGHT = Number(Q.get('h')) || 772;
 const ONLY = Q.get('only')?.split(',');

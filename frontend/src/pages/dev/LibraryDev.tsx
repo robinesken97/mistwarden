@@ -11,6 +11,7 @@
 //   /dev/library?open=<name>  the row of that name opened and scrolled to
 //   /dev/library?many=300     that many more spells, items and creatures, and each spell's description answered after 150 ms, for measuring how a row opens and how a search types
 //   /dev/library?tab=spells&phone   on a phone's sheet: the panel's tall header, which slides away over the list
+//   /dev/library?tab=items&head    under the panel's own head and tab bar, as at the table (&tabs=b: a look of the bar, sheet-head/tabLook.ts)
 //   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look), and a menu of
 //                             actions with values and an action row, as the dice panel's saved rolls (&rolls=3: too few for the search field)
 // Book names are invented, every other name is SRD 5.1's or invented.
@@ -24,6 +25,7 @@ import { CampaignContext } from '@/contexts/CampaignContext';
 import { InPanelContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import LibraryTabs from '@/components/campaign/LibraryTabs';
+import { openLibrary } from '@/stores/tableChromeStore';
 import { Select } from '@/components/ui/Select';
 import Button from '@/components/ui/Button';
 import { MenuPanel } from '@/components/ui/MenuPanel';
@@ -247,6 +249,7 @@ export default function LibraryDev() {
   const client = useQueryClient();
   // Answered as /api/config would be, before a tab reads it.
   useState(() => client.setQueryData(['server-config'], {}));
+  useState(() => { if (ONE) openLibrary(ONE[0]); });
   useEffect(() => {
     const name = STATE.get('open');
     if (!name) return;
@@ -284,6 +287,8 @@ export default function LibraryDev() {
                   <LayoutProvider compact>
                     <PanelTabsContext.Provider value={PHONE_HEAD}><Tab isOpen onClose={noop} /></PanelTabsContext.Provider>
                   </LayoutProvider>
+                ) : STATE.has('head') ? (
+                  <PanelTabsContext.Provider value={PHONE_HEAD}><Tab isOpen onClose={noop} /></PanelTabsContext.Provider>
                 ) : <Tab isOpen onClose={noop} />}
               </div>
             ))}

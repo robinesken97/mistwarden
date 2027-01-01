@@ -173,6 +173,14 @@ it('moves between tabs by keyboard and labels the panel with the active one', ()
   expect(effects).toHaveAttribute('aria-controls', screen.getByRole('tabpanel').id);
 });
 
+it('puts a tab’s count on the symbol’s corner, and after the word where both share a line', () => {
+  const tabs = [{ id: 'effects', label: 'Effects', icon: Sparkles, badge: 6 }];
+  const { rerender } = render(<HeadTabs id="t" active="effects" onSelect={() => {}} tabs={tabs} />);
+  expect(screen.getByRole('tab', { name: 'Effects, 6' }).textContent).toBe('6Effects');
+  rerender(<HeadTabs id="t" active="effects" onSelect={() => {}} tabs={tabs} flat />);
+  expect(screen.getByRole('tab', { name: 'Effects, 6' }).textContent).toBe('Effects6');
+});
+
 it('opens the full head from the shrunk one, keeps its end button its own, and names every part', () => {
   const onOpen = vi.fn();
   const end = vi.fn();

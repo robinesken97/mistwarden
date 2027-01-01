@@ -9,6 +9,7 @@
 
 import type { ReactNode } from 'react';
 import { ChevronLeft, type LucideIcon } from 'lucide-react';
+import { TAB_LOOK } from '@/components/sheet-head/tabLook';
 import { cn } from '@/utils/cn';
 import { TABLE_CARD } from '@/constants/layout';
 import { PanelHeader } from './PanelHeader';
@@ -103,7 +104,7 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
       >
         {/* A phone has no board: the words scroll on the canvas, which fades into the scene where they end. */}
         <div className="md:contents max-md:shrink-0 max-md:bg-linear-to-b max-md:from-canvas max-md:from-[calc(100%_-_1.5rem)] max-md:to-transparent max-md:pt-7 max-md:pb-6">
-        <PanelHeader page icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className={cn('max-md:mx-4 max-md:px-0 max-md:pt-2', !!tabs && 'max-md:border-b max-md:border-hairline')} />
+        <PanelHeader page icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className={cn('max-md:mx-4 max-md:px-0 max-md:pt-2', !!tabs && TAB_LOOK === 'band' && 'max-md:border-b max-md:border-hairline')} />
         {tabs}
         <div ref={body.ref} data-page-scroll=""
           className={cn('px-4 md:min-h-0 md:flex-1 md:overflow-y-auto', rowsEnd && 'md:pb-1', scrollFade(body.more, { axis: 'y' }))}>
