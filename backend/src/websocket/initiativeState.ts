@@ -365,6 +365,8 @@ export interface CombatState {
   lairRolls?: Record<string, number>;
   /** The last round whose count 20 has passed; absent for none. Server only. */
   lairRound?: number;
+  /** The combatants whose players were asked to roll initiative, by tokenId (services/initiativeAsks.ts). Gone as the fight starts. Server only, as `turnsBegun`. */
+  asked?: string[];
 }
 
 export interface LairMark { used?: Array<{ round: number; action: string }> }
@@ -426,6 +428,8 @@ export function getState(campaignId: string): CombatState {
 }
 
 export function setState(campaignId: string, state: CombatState): void {
+  // One that left the order is not asked for when it comes back.
+  if (state.asked) state.asked = state.asked.filter((id) => state.combatants.some((c) => c.tokenId === id));
   campaignStates.set(campaignId, state);
   bump(campaignId);
   scheduleWrite(campaignId);
@@ -601,6 +605,22 @@ export function markPlayerRolled(campaignId: string, tokenId: string, rolled = t
   scheduleWrite(campaignId);
 }
 
+/** The players' rolls being worked out now, by campaign and token: marked as rolled, their value not in the order yet. */
+const rollsUnderWay = new Set<string>();
+const rollKey = (campaignId: string, tokenId: string) => `${campaignId}/${tokenId}`;
+/** Work out a player's roll. Until it is done its mark must stand, or the player could roll beside it (services/initiative.ts askInitiative). */
+export async function whileRolling<T>(campaignId: string, tokenId: string, roll: () => Promise<T>): Promise<T> {
+  const key = rollKey(campaignId, tokenId);
+  rollsUnderWay.add(key);
+  try {
+    return await roll();
+  } finally {
+    rollsUnderWay.delete(key);
+  }
+}
+/** Whether a player's roll for this combatant is being worked out. */
+export const rollUnderWay = (campaignId: string, tokenId: string): boolean => rollsUnderWay.has(rollKey(campaignId, tokenId));
+
 // ---------------------------------------------------------------------------
 // Kept in the database
 // ---------------------------------------------------------------------------
@@ -703,6 +723,7 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.elsewhere === undefined || (typeof v.elsewhere === 'object' && v.elsewhere !== null && Object.values(v.elsewhere).every((slots) => Array.isArray(slots) && slots.every((slot) => slot === 'action' || slot === 'bonus'))))
     && (v.turns === undefined || (Array.isArray(v.turns) && v.turns.every((t) => typeof t?.turnId === 'string' && typeof t.tokenId === 'string' && typeof t.round === 'number')))
     && (v.lairRound === undefined || typeof v.lairRound === 'number')
+    && (v.asked === undefined || (Array.isArray(v.asked) && v.asked.every((id) => typeof id === 'string')))
     && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'))
     && (v.lairRolls === undefined || (typeof v.lairRolls === 'object' && v.lairRolls !== null && Object.values(v.lairRolls).every((n) => typeof n === 'number')))
     && (v.lairs === undefined || (typeof v.lairs === 'object' && v.lairs !== null && Object.values(v.lairs).every((l) => typeof l === 'object' && l !== null

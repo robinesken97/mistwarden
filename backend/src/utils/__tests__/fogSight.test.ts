@@ -107,6 +107,65 @@ describe('one creature looking at a place (tokenSightOnLitMap)', () => {
   });
 });
 
+describe('the same look by straight lines (tokenSightOnLitMap `lines`)', () => {
+  it('answers alike among walls on the lines of the grid, in rooms with open doors and where two walls cross', () => {
+    const wall = (x1: number, y1: number, x2: number, y2: number, type = 'wall') => ({ id: `${x1},${y1},${x2},${y2}`, x1, y1, x2, y2, type });
+    // Rooms of five squares by five with a doorway in each side, walls that share their ends, and two crosses in the middle of rooms.
+    const walls = [5, 10, 15].flatMap((n) => [0, 5, 10, 15].flatMap((m) => [
+      wall(n * 100, m * 100, n * 100, m * 100 + 200), wall(n * 100, m * 100 + 200, n * 100, m * 100 + 300, m % 10 ? 'door-open' : 'door-closed'), wall(n * 100, m * 100 + 300, n * 100, m * 100 + 500),
+      wall(m * 100, n * 100, m * 100 + 200, n * 100), wall(m * 100 + 200, n * 100, m * 100 + 300, n * 100, 'door-open'), wall(m * 100 + 300, n * 100, m * 100 + 500, n * 100),
+    ])).concat([[700, 700], [1200, 700]].flatMap(([x, y]) => [wall(x - 100, y, x + 100, y), wall(x, y - 100, x, y + 100)]));
+    const lights = [{ id: 'l', x: 850, y: 850, brightRadius: 3, dimRadius: 7, enabled: true }, { id: 'm', x: 1650, y: 1150, brightRadius: 2, dimRadius: 5, enabled: true }];
+    const seen = new Set<string>();
+    const differ: string[] = [];
+    let asked = 0;
+    for (let x = 0; x < 20; x++) {
+      for (const y of [2, 7, 9, 12]) {
+        const eyes = token('mine', x, y, { controlledBy: 'p1', sightRadius: x % 2 ? 6 : 0 });
+        const [whole, lines] = [false, true].map((by) => tokenSightOnLitMap(eyes as never, [eyes] as never, walls, { ...FRAME }, lights, false, 0, true, by));
+        // The places the server asks: the middle of each square and a point near each corner.
+        for (let sx = 0; sx < 20; sx++) for (let sy = 0; sy < 20; sy++) for (const [dx, dy] of [[50, 50], [10, 10], [90, 10], [10, 90], [90, 90]]) {
+          const place = { x: sx * 100 + dx, y: sy * 100 + dy };
+          const [a, b] = [whole(place), lines(place)];
+          asked++;
+          seen.add(b);
+          if (a !== b) differ.push(`${x},${y} > ${place.x},${place.y}: ${a}, by lines ${b}`);
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual(['blocked', 'clear', 'dark', 'dim']);
+    expect({ share: differ.length / asked < 0.003, some: differ.slice(0, 5) }).toMatchObject({ share: true });
+  });
+
+  it('answers every place as the whole line of sight does, among walls, doors and lights', () => {
+    let seed = 11;
+    const next = (below: number) => { seed = (seed * 16807) % 2147483647; return seed % below; };
+    // One wall in each box of 100 px, so none crosses another: there the polygon, drawn from the walls' ends, cuts the corner. Ends off the grid, so no place asked lies on an edge.
+    const walls = Array.from({ length: 400 }, (_, i) => {
+      const end = () => [(i % 20) * 100 + 5 + next(90) + 0.37, Math.floor(i / 20) * 100 + 5 + next(90) + 0.41];
+      const [[x1, y1], [x2, y2]] = [end(), end()];
+      return { id: `w${i}`, x1, y1, x2, y2, type: ['wall', 'door-open', 'door-closed', 'door-open', 'window'][i % 5] };
+    });
+    const lights = Array.from({ length: 12 }, (_, i) => ({ id: `l${i}`, x: next(2000) + 0.5, y: next(2000) + 0.5, brightRadius: 3, dimRadius: 6, enabled: true }));
+    const seen = new Set<string>();
+    let differ = 0;
+    for (const sightRadius of [0, 8]) {
+      for (let v = 0; v < 12; v++) {
+        const eyes = { ...mine(next(20), { sightRadius }), light: v % 3 === 0 ? { enabled: true, brightRadius: 2, dimRadius: 4 } : null };
+        const [whole, lines] = [false, true].map((by) => tokenSightOnLitMap(eyes as never, [eyes] as never, walls, { ...FRAME }, lights, false, 0, true, by));
+        for (let p = 0; p < 200; p++) {
+          const place = { x: next(1990) + 3.7, y: next(1990) + 3.3 };
+          if (lines(place) !== whole(place)) differ++;
+          seen.add(lines(place));
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual(['blocked', 'clear', 'dark', 'dim']);
+    // The polygon is drawn from rays past the walls' ends, and a light's has 64 corners: slivers at the edge of a shadow or a light.
+    expect(differ).toBeLessThan(4800 * 0.003);
+  });
+});
+
 describe('an attack into and out of fog', () => {
   const area = { element: 'none', ...cloud() } as unknown as ContextArea;
   const map = (tokens: unknown[]) => ({ ...FRAME, gridType: 'square' as const, tokens: tokens as ContextToken[] });

@@ -44,6 +44,9 @@ import type { TokenIcon } from '@/utils/tokenIcons';
 import type { Drawing } from '@/types/drawings';
 import { drawingOrder } from '@/components/campaign/map/drawingGeometry';
 import { isSessionTab, type SessionTab } from '@/components/campaign/sessionTabs';
+
+/** The Notes panel's own tabs: your notes, the past sessions and, for the DM, the players' AI drafts. */
+export type NotesTab = 'mine' | 'sessions' | 'drafts';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { ridersAfterMounts, shiftFollowers } from '@/components/campaign/map/mounts';
 
@@ -168,6 +171,8 @@ interface GameState {
    * Session), remembered in this browser under `SESSION_TAB_KEY`.
    */
   sessionTab: SessionTab;
+  /** The tab open inside the Notes panel. */
+  notesTab: NotesTab;
   /**
    * How many chat messages from someone else arrived while the chat was not
    * on screen: the Log tab's badge. Back to none when the log is opened.
@@ -256,6 +261,7 @@ interface GameState {
   removeDrawings: (match: (drawing: Drawing) => boolean) => void;
   /** Open a session panel. Opening the log reads what arrived meanwhile. */
   setSessionTab: (tab: SessionTab) => void;
+  setNotesTab: (tab: NotesTab) => void;
   /** `chat.message` from someone else: one more unread, unless the log is on screen. */
   countUnreadChat: () => void;
   /** The session panels are shown or put away. Shown on the log, it reads what arrived meanwhile. */
@@ -302,6 +308,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   drawings: [],
   drawingsMapId: null,
   sessionTab: storedSessionTab(),
+  notesTab: 'mine',
   unreadChat: 0,
   sessionShown: true,
 
@@ -475,6 +482,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     set((s) => ({ sessionTab: tab, unreadChat: logOnScreen({ ...s, sessionTab: tab }) ? 0 : s.unreadChat }));
   },
 
+  setNotesTab: (tab) => set({ notesTab: tab }),
+
   setSessionShown: (shown) =>
     set((s) => ({ sessionShown: shown, unreadChat: logOnScreen({ ...s, sessionShown: shown }) ? 0 : s.unreadChat })),
 
@@ -485,7 +494,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       tokens: {}, tokensMapId: null, loadingTokensOf: null, heldTokenEvents: [],
       tokenOrder: [], heldAt: {}, combat: EMPTY_COMBAT, effects: [], peekTokenId: null, peekSource: null, selectedTokenId: null, selectedTokenIds: [],
       characterHp: {}, characterIcons: {}, onlineUserIds: new Set(), drawings: [], drawingsMapId: null,
-      sessionTab: storedSessionTab(), unreadChat: 0,
+      sessionTab: storedSessionTab(), notesTab: 'mine', unreadChat: 0,
     }),
 }));
 

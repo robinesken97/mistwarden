@@ -5,6 +5,7 @@
  * color customization, and token upload functionality.
  */
 
+import { originWords } from '@/utils/originWords';
 import React, { useState, useEffect, useRef, useId } from 'react';
 import { useStandsIn } from '@/hooks/useStandsIn';
 import { Character } from '../../../types';
@@ -69,6 +70,8 @@ import InventorySection from './editor/InventorySection';
 import FeaturesSection from './editor/FeaturesSection';
 import StorySection from './editor/StorySection';
 import type { EditorForm } from './editor/shared';
+import { useSheetLibrary } from '@/hooks/useSheetLibrary';
+import { readFeatureEntriesForEditing } from '@/utils/featureEntries';
 
 /**
  * The sheet as this editor holds it.
@@ -90,7 +93,7 @@ interface FifthEditionCharacterEditorProps {
    */
   onDone?: () => void;
   character: Character;
-  onSave: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => Promise<void>;
+  onSave: (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => Promise<void>;
   onCancel: () => void;
   /** Whether to offer a token picture to upload; see CharacterSheetProps. */
   allowTokenPicture?: boolean;
@@ -446,6 +449,21 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     };
   });
 
+  const library = useSheetLibrary(campaignId);
+  const [opened, setOpened] = useState(formData);
+  // The form as the save in flight holds it: once stored, it is what the values go back to.
+  const savingForm = useRef<FifthEditionFormData | null>(null);
+  const withoutRow = (was: FifthEditionFormData, list: Parameters<EditorForm['forgetRow']>[0], index: number): FifthEditionFormData => {
+    const without = <T,>(rows: readonly T[] | undefined) => (rows ?? []).filter((_, i) => i !== index);
+    if (list === 'spells') return { ...was, spellcasting: { ...was.spellcasting, spells: without(was.spellcasting?.spells) } as FifthEditionSpellcasting };
+    if (list === 'featuresAndTraits') return { ...was, featuresAndTraits: without(readFeatureEntriesForEditing(was.featuresAndTraits)) };
+    return { ...was, inventory: without(was.inventory) };
+  };
+  const forgetRow: EditorForm['forgetRow'] = (list, index) => {
+    setOpened((was) => withoutRow(was, list, index));
+    if (savingForm.current) savingForm.current = withoutRow(savingForm.current, list, index);
+  };
+
   // Report unsaved work up to whoever is hosting this sheet, so leaving with
   // pending edits can be caught. One effect over the whole form rather than a
   // call in each of the ~40 field handlers: it cannot be forgotten when a field
@@ -479,6 +497,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     character.tokenImageUrl
   );
 
+  // The stored token picture is taken off with the next save.
+  const [tokenPictureGone, setTokenPictureGone] = useState(false);
+
   // A newly chosen portrait, uploaded on save as the token picture is. The
   // stored one is the form's `portraitUrl`.
   const [portraitFile, setPortraitFile] = useState<File | null>(null);
@@ -495,14 +516,14 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
   // The header colour and a newly chosen token picture are kept outside the
   // form, and are unsaved changes too.
   const fileKey = (file: File | null) => (file ? `${file.name}:${file.size}:${file.lastModified}` : null);
-  const snapshotOf = (form: typeof formData, theme: string, picture: File | null, portrait: File | null = null) => JSON.stringify({
+  const snapshotOf = (form: typeof formData, theme: string, picture: File | null, portrait: File | null = null, gone = false) => JSON.stringify({
     formData: form,
     themeColor: theme,
-    tokenImage: fileKey(picture),
+    tokenImage: gone ? 'none' : fileKey(picture),
     portrait: fileKey(portrait),
   });
   const themeChoice = !hasColour ? '' : isCustomColor ? customColorHex : selectedColor.name;
-  const sheetSnapshot = snapshotOf(formData, themeChoice, tokenImageFile, portraitFile);
+  const sheetSnapshot = snapshotOf(formData, themeChoice, tokenImageFile, portraitFile, tokenPictureGone && !!character.tokenImageUrl);
   if (cleanSnapshotRef.current === null) {
     cleanSnapshotRef.current = sheetSnapshot;
   }
@@ -558,6 +579,14 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     setIsCustomColor(false);
     setHasColour(true);
     setShowColorPicker(false);
+  };
+
+  /** No colour of its own again: the theme's. */
+  const clearColour = () => {
+    setHasColour(false);
+    setIsCustomColor(false);
+    setCustomColorHex('');
+    setErrors((prev) => ({ ...prev, themeColor: '' }));
   };
 
   // The derived-number effects below each build their update from `prev`,
@@ -838,6 +867,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         return;
       }
       setTokenImageFile(file);
+      setTokenPictureGone(false);
       setErrors((prev) => ({ ...prev, tokenImage: '' }));
       // Create preview
       const reader = new FileReader();
@@ -870,6 +900,12 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     updateField('portraitUrl', undefined);
   };
 
+  const removeTokenPicture = () => {
+    setTokenImageFile(null);
+    setTokenImagePreview(null);
+    setTokenPictureGone(true);
+  };
+
   // Validate form data: what the server would refuse and typing cannot
   // prevent, keyed by the box it is about.
   const validateForm = (): Record<string, string> => {
@@ -894,7 +930,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     if (!formData.characterName || formData.characterName.trim() === '') {
       newErrors.characterName = 'Character name is required.';
     }
-    if (blank(formData.race)) newErrors.race = 'Race is required.';
+    if (blank(formData.race)) newErrors.race = `${originWords(library.edition).One} is required.`;
     if (blank(formData.class)) newErrors.class = 'Class is required.';
 
     if (!hitPointsLeftOut(formData.hp) && (formData.hp?.maximum ?? 0) < 1) {
@@ -951,15 +987,18 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     const savedForm = formData;
     const savedTheme = themeChoice;
     const uploadedPicture = tokenImageFile;
+    const pictureTakenOff = tokenPictureGone && !!character.tokenImageUrl;
     const uploadedPortrait = portraitFile;
     let uploadedPortraitUrl: string | undefined;
     const markClean = () => {
+      if (savingForm.current) setOpened(savingForm.current);
       const stillDirty = latestSnapshotRef.current !== savedSnapshot;
       // A picture that went up with this save is on the character now, so the
       // next save must not upload it again. One chosen while saving stays.
       if (uploadedPicture) {
         setTokenImageFile((current) => (current === uploadedPicture ? null : current));
       }
+      if (pictureTakenOff) setTokenPictureGone(false);
       // The portrait went up into the sheet, so the form holds its address
       // from here on, and a later save keeps it.
       if (uploadedPortraitUrl) {
@@ -987,6 +1026,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     }
 
     setIsSaving(true);
+    savingForm.current = formData;
     try {
       // Include color customization in saved data
       const updatedData = {
@@ -1052,7 +1092,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       }
 
       // Upload token image if a new one was selected
-      let newTokenImageUrl: string | undefined = undefined;
+      let newTokenImageUrl: string | null | undefined = pictureTakenOff ? null : undefined;
       if (tokenImageFile) {
         try {
           newTokenImageUrl = await uploadTokenPicture(tokenImageFile, formData.characterName || 'Character', character.campaignId);
@@ -1083,6 +1123,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       console.error('Error saving character:', errorSummary(error));
       setErrors((prev) => ({ ...prev, submit: 'Failed to save character. Please try again.' }));
     } finally {
+      savingForm.current = null;
       setIsSaving(false);
     }
   };
@@ -1157,7 +1198,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     });
   };
 
-  const form: EditorForm = { data: formData, errors, update: updateField, fieldError, newRow, campaignId };
+  const form: EditorForm = { data: formData, errors, update: updateField, fieldError, newRow, campaignId, opened, forgetRow, library };
 
   const cantripsText =
     typeof formData.spellcasting?.cantrips === 'string'
@@ -1212,11 +1253,11 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 onLevelBlur={() => { levelBonusFollows.current = null; }}
                 pictures={{
                   allowed: allowTokenPicture && !standsIn, portrait: portraitPreview || formData.portraitUrl || undefined, token: tokenImagePreview, portraitInputId,
-                  onPortrait: handlePortraitChange, onToken: handleTokenImageChange, onRemovePortrait: removePortrait, personal: !character.campaignId,
+                  onPortrait: handlePortraitChange, onToken: handleTokenImageChange, onRemovePortrait: removePortrait, onRemoveToken: removeTokenPicture, personal: !character.campaignId,
                 }}
                 colour={{
                   open: showColorPicker, setOpen: setShowColorPicker, selected: selectedColor, isCustom: isCustomColor, hex: customColorHex,
-                  has: hasColour, pick: handlePresetColorSelect, custom: handleCustomColorChange,
+                  has: hasColour, pick: handlePresetColorSelect, custom: handleCustomColorChange, clear: clearColour,
                 }} />
             )}
             {activeTab === 'stats' && (
@@ -1226,7 +1267,11 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             {activeTab === 'skills' && <SkillsSection form={form} abilityOf={SKILL_ABILITIES} />}
             {activeTab === 'attacks' && (
               <WorkedOutAttacks data={formData} campaignId={campaignId}>
-                {(worked) => <AttackEditor data={formData} worked={worked} errors={errors} onChange={updateField} newRow={newRow} />}
+                {(worked) => (
+                  <WorkedOutAttacks data={{ ...formData, attacks: [] }} campaignId={campaignId}>
+                    {(all) => <AttackEditor data={formData} worked={worked} allWorked={all} errors={errors} onChange={updateField} newRow={newRow} />}
+                  </WorkedOutAttacks>
+                )}
               </WorkedOutAttacks>
             )}
             {activeTab === 'spells' && (
@@ -1237,7 +1282,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             )}
             {activeTab === 'inventory' && (
               <InventorySection form={form} onAddFromLibrary={() => setPicker({ what: 'items', before: formData })}
-                onRemove={(index) => { clearErrorsAt('inventory'); setFormData((prev) => withoutItem(prev, index)); }} />
+                onRemove={(index) => { clearErrorsAt('inventory'); forgetRow('inventory', index); setFormData((prev) => withoutItem(prev, index)); }} />
             )}
             {activeTab === 'features' && <FeaturesSection form={form} />}
             {activeTab === 'story' && <StorySection form={form} />}

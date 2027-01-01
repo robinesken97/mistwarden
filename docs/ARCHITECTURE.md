@@ -360,7 +360,7 @@ src/
 │                      character range (and weight, where a family has no variable
 │                      font), and their OFL.txt
 ├── index.css          Tailwind, its @theme keys, the theme variables and the shared classes
-└── styles/            The atmosphere and spirit-layer effect stylesheets, and the Markdown
+└── styles/            The spirit-layer effect stylesheet, and the Markdown
                        styles of notes and the document reader
 ```
 
@@ -1602,7 +1602,7 @@ Assets have three scopes:
 |-------|--------------------|----------------|
 | `GLOBAL` | All users on the platform | Admins and Global Asset Managers |
 | `USER` | The uploading user only, plus members of any campaign that is *using* the asset: a map on the table, token art, or the track it is currently playing, and for a document, one shared with it | Any user |
-| `CAMPAIGN` | All campaign members, except that a player or spectator sees a map picture only while a table they sit at shows it (see [Vision model](#vision-model)); the GM always | Campaign GM, players (tokens only) |
+| `CAMPAIGN` | All campaign members, except that a player or spectator sees a map picture only while a table they sit at shows it (see [Vision model](#vision-model)), and is not listed or told the name of token pictures and sounds others uploaded; the GM always | Campaign GM, players (tokens only) |
 
 Rewriting a document's text follows `mayChangeAsset` in
 `services/permissions.ts`. An admin may change any asset. A `GLOBAL` asset may

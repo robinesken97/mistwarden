@@ -30,10 +30,10 @@ const ALLOWED: Record<string, string> = {
   'character-sheets/horror-d100/components/SkillsList.tsx:skill to add': 'an old system without the rules',
   'campaign/RulesSettings.tsx:Inspiration effect': 'a settings row has no symbols (rules §5)',
   // Forwarded names (`aria-label={label}`), looked at one by one: none of these lists is a game value.
+  'campaign/AtmosphereWeather.tsx:label': 'how strong the wind and how dense the weather is',
   'campaign/AutomationTiles.tsx:label': 'a settings row: how the app does it',
   'campaign/EditorSections.tsx:label': 'the tabs of an editor',
   'campaign/RulesSettings.tsx:label': 'a settings row has no symbols (rules §5)',
-  'campaign/RulesetControls.tsx:label': 'a settings row has no symbols (rules §5)',
   'campaign/map/cardParts.tsx:label': 'map settings (texture, atmosphere, new walls)',
   'character-sheets/fantasy-d20/FantasyD20CharacterEditor.tsx:label': 'an old system without the rules',
   'character-sheets/fifth-edition/components/ListChoice.tsx:label': 'class lists in the builder and level-up, held by level-up-look',

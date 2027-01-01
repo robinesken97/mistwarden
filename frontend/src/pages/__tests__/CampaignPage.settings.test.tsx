@@ -15,7 +15,7 @@ const anySocket = vi.hoisted(() => new Proxy({}, { get: () => () => undefined })
 const mounts = vi.hoisted(() => ({ music: 0, socket: 0 }));
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'p1', displayName: 'Mara' } }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined, dismissToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: unknown }) => <>{children as never}</>,
   useOptionalCampaign: () => null,
@@ -99,7 +99,7 @@ describe('Campaign settings over the table', () => {
     expect(mounts).toEqual({ music: 1, socket: 1 });
 
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    fireEvent.click(screen.getByRole('button', { name: /Owner Settings/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Owner settings/ }));
 
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     expect(path).toBe('/campaigns/campaign-1/settings');

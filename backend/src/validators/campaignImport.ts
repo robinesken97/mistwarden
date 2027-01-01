@@ -13,6 +13,7 @@ import { GameSystemSchema } from './gameSystem';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { ImportVibeSettingsSchema, INSPIRATION_EFFECTS, ADVANCEMENT_MODES, RulesSchema, ContentPolicySchema, OptionalRulesSchema } from './campaigns';
 import { EditionSchema } from './librarySources';
+import { ShelteredAreasSchema, WeatherSchema } from '../utils/weather';
 import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
@@ -155,6 +156,7 @@ export const CampaignSettingsSchema = z.object({
   currentVibe: z.string().max(100).nullable().optional(),
   spiritLayerEnabled: z.boolean().optional(),
   spiritLayerTool: z.boolean().optional().catch(undefined),
+  calendar: z.unknown().optional(),
   spiritLayerStyle: z.string().max(100, { abort: true }).regex(SPIRIT_STYLE_PATTERN).optional().catch(undefined),
   // Absent from archives made before the setting; such a campaign imports
   // with players allowed to draw, as every campaign had at the upgrade.
@@ -357,6 +359,9 @@ export const ImportMapSchema = z.object({
   difficultCells: DifficultCellsSchema.optional().catch(undefined),
   // Absent before scene conditions, or unusable: none.
   sceneConditions: SceneConditionsSchema.optional().catch(undefined),
+  // Absent before the weather belonged to the scene (campaignImporter.ts takes the campaign's then), or unusable: none.
+  weather: WeatherSchema.nullable().optional().catch(null),
+  shelteredAreas: ShelteredAreasSchema.optional().catch(undefined),
   lights: z.unknown().optional(),
 }).strip();
 

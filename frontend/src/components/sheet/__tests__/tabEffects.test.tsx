@@ -633,7 +633,7 @@ describe('the second line', () => {
     expect(of([{ kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'hpMax', amount: 5 }])).toEqual(['−2 AC', '+5 maximum HP']);
     const bane = { kind: 'minusDice', dice: { count: 1, sides: 4 } };
     expect(of([{ ...bane, target: 'attack' }, { ...bane, target: 'save' }])).toEqual(['−1d4', 'Attacks and saves']);
-    expect(effectSummary({ modifiers: [], hooks: [{ action: { tempHp: 5 } }] } as never)).toEqual([{ heart: true, text: 'Temp HP each turn' }]);
+    expect(effectSummary({ modifiers: [], hooks: [{ action: { tempHp: 5 } }] } as never)).toEqual([{ heart: true, text: 'Temporary hit points each turn' }]);
   });
 });
 

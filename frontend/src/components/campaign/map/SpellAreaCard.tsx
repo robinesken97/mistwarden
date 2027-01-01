@@ -348,8 +348,8 @@ export default function SpellAreaCard({
       {isGM && mayDraw && (
         <Block>
           <FieldLabel as="div">Place</FieldLabel>
-          <Seg size="field" label="Place" caption={null} options={[{ value: 'area', label: 'Area' }, { value: 'trigger', label: 'Trigger' }]} value={choices.kind} onChange={(v) => v !== null && place(v as 'area' | 'trigger')} />
-          <Hint>Area draws a shape on the map. Trigger is a hidden square that waits for a creature.</Hint>
+          <Seg size="field" label="Place" caption={null} options={[{ value: 'area', label: 'Area' }, { value: 'trigger', label: 'Trap' }]} value={choices.kind} onChange={(v) => v !== null && place(v as 'area' | 'trigger')} />
+          <Hint>Area draws a shape on the map. Trap is a hidden square that waits for a creature.</Hint>
         </Block>
       )}
       {trigger && <TriggerFields campaignId={campaignId} choices={choices} doors={doors} />}
@@ -553,9 +553,9 @@ export default function SpellAreaCard({
         <Hint>
           {persist
             ? aims
-              ? (anchored ? 'Click where it points to place it for everyone.' : 'Click its square, then where it points.')
-              : 'Click the map to place it for everyone.'
-            : anchored ? 'Click the map to move it.' : 'Click the map to place the shape.'}
+              ? (anchored ? 'Tap where it points to place it for everyone.' : 'Tap its square, then where it points.')
+              : 'Tap the map to place it for everyone.'
+            : anchored ? 'Tap the map to move it.' : 'Tap the map to place the shape.'}
           {/* Cone and line pivot about the square clicked; a finger has no hover to aim with, nor an Alt key. */}
           {aims && ' ' + (anchored
             ? (coarsePointer ? 'Drag from its square to aim it.' : 'Move the pointer to aim it round that square.')
@@ -680,7 +680,7 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
               icon={<DiscContent src={symbol.src} icon={symbol.icon} half />}
               ring={symbol.ring}
               tier={symbol.tier}
-              name={area.label ?? (area.kind === 'trigger' ? 'Trigger' : 'Area')}
+              name={area.label ?? (area.kind === 'trigger' ? 'Trap' : 'Area')}
               parts={areaParts(area, tokens)}
               actions={[{ label: 'End', onClick: () => onEnd(area) }]}
             />

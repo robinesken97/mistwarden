@@ -4,10 +4,12 @@
  * the layouts books use, with text written for these tests.
  */
 
-import { marksItsFeats, readOptionMarkdown, SKIPPED_BESIDE_FEAT, SKIPPED_FEAT_LIST, SKIPPED_NOT_BACKGROUND, SKIPPED_NOT_SPECIES } from '../optionMarkdown';
+import { marksItsFeats, readOptionMarkdown, SKIPPED_BESIDE_FEAT, SKIPPED_FEAT_LIST, SKIPPED_NOT_BACKGROUND, skippedNotSpecies } from '../optionMarkdown';
+import { originWords } from '../../utils/originWords';
 import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from '../../validators/characterOptions';
 import { HeadingNotFoundError } from '../statblockMarkdown';
 
+const NOT_A_RACE = skippedNotSpecies(originWords('2014'));
 const entries = (rows: ReturnType<typeof readOptionMarkdown>) => rows.flatMap((r) => (r.status === 'entry' ? [r] : []));
 
 /** The time of the fastest of a few runs, stopping at the first under `limit`: a reader that goes over its input again and again is slow every time, a busy machine only now and then. */
@@ -165,7 +167,7 @@ describe('species', () => {
     expect(entry.data).toMatchObject({ speed: 30, abilityBonuses: [{ ability: 'constitution', value: 2 }], abilityChoices: 1, traits: ['Hearth Gift', 'Warm Hands'], subspecies: [] });
     expect(entry.featureTexts['Hearth Gift']).toContain('| Oak | Fire |');
     expect(entry.description).toContain('Ash, Ember.');
-    expect(rows.filter((r) => r.status === 'skipped').map((r) => r.status === 'skipped' && r.reason)).toEqual([SKIPPED_NOT_SPECIES, SKIPPED_NOT_SPECIES]);
+    expect(rows.filter((r) => r.status === 'skipped').map((r) => r.status === 'skipped' && r.reason)).toEqual([NOT_A_RACE, NOT_A_RACE]);
   });
 
   it('reads bonuses the player places as +2 and +1 or as three +1s, without a warning', () => {
@@ -467,7 +469,7 @@ describe('choices, penalties and variants, as printed', () => {
     expect(tiefling.data.subspecies).toEqual([expect.objectContaining({ name: 'Test Line', abilityBonuses: [{ ability: 'charisma', value: 2 }], replacesAbilityBonuses: true })]);
     expect(tiefling.warnings).toEqual([SUBRACES_ONLY]);
     const [lone] = species(`## Test Elf\n\n${block('### Test Elf Traits', '**Ability Score Increase.** Your Wisdom score increases by 1.')}`);
-    expect(lone.warnings).toEqual(['Neither size nor speed: this looks like a subrace of another species']);
+    expect(lone.warnings).toEqual(['Neither size nor speed: this looks like a subrace of another race']);
   });
 
   it('reads variants as subspecies of their species, not as feats or skipped headings', () => {
@@ -493,7 +495,7 @@ describe('choices, penalties and variants, as printed', () => {
 
   it('says of a "Traits" section with nothing of a species that it looks like none', () => {
     const [test] = species(`## Test\n\n${block('### Test Traits', '**Ideal.** Order.', '**Flaw.** Haste.')}`);
-    expect(test.warnings).toEqual(['This does not look like a species: no ability score increase, size, speed or age was read']);
+    expect(test.warnings).toEqual(['This does not look like a race: no ability score increase, size, speed or age was read']);
   });
 });
 
@@ -673,7 +675,7 @@ describe('shapes that were refused or misread', () => {
       const [wisp] = species(...WISP, '## Wisp Subraces', '### Mistfolk Traits', '**Speed.** Your base walking speed is 35 feet.', ...MIST);
       expect(wisp.data.speed).toBe(30);
       expect(wisp.featureTexts.Mistfolk).toBe('**Speed.** Your base walking speed is 35 feet.');
-      expect(wisp.warnings).toEqual(['Mistfolk: its own Speed is kept as text, the number is the species\'']);
+      expect(wisp.warnings).toEqual(['Mistfolk: its own Speed is kept as text, the number is the race\'s']);
     });
 
     it('are not read into a species that says "the following traits"', () => {
@@ -741,10 +743,10 @@ describe('shapes that were refused or misread', () => {
 
   it('says what a list of traits lacks to be a species', () => {
     const reason = (...traits: string[]) => readOptionMarkdown('species', lines('## Wisp', ...traits)).map((r) => (r.status === 'skipped' ? r.reason : r.status));
-    expect(reason('**Size.** Your size is Small.', '**Speed.** You are swift.')).toEqual(['A list of traits without a speed in feet: not read as a species']);
-    expect(reason('**Age.** Old.', MEDIUM[1])).toEqual(['A list of traits without a size: not read as a species']);
-    expect(reason('**Ability Score Increase.** Your Wisdom score increases by 2.')).toEqual(['A list of traits without a size and a speed in feet: not read as a species']);
-    expect(reason('**Glow.** You glow.')).toEqual([SKIPPED_NOT_SPECIES]);
+    expect(reason('**Size.** Your size is Small.', '**Speed.** You are swift.')).toEqual(['A list of traits without a speed in feet: not read as a race']);
+    expect(reason('**Age.** Old.', MEDIUM[1])).toEqual(['A list of traits without a size: not read as a race']);
+    expect(reason('**Ability Score Increase.** Your Wisdom score increases by 2.')).toEqual(['A list of traits without a size and a speed in feet: not read as a race']);
+    expect(reason('**Glow.** You glow.')).toEqual([NOT_A_RACE]);
   });
 
   it.each([
@@ -998,7 +1000,7 @@ describe('variants, granted languages and a background\'s feat', () => {
     const [row] = species('### Tiefling Variants', ...Array.from({ length: 22 }, (_, i) => `**Spark ${String.fromCharCode(65 + i)}.** This trait replaces the Infernal Legacy trait.`));
     expect(row.data.subspecies).toHaveLength(20);
     expect(row.featureTexts['Spark U']).toBeUndefined();
-    expect(row.warnings).toContain('22 subspecies, over the limit of 20: not stored: Spark U Tiefling, Spark V Tiefling');
+    expect(row.warnings).toContain('22 subraces, over the limit of 20: not stored: Spark U Tiefling, Spark V Tiefling');
   });
 
   it('still says that an ordinary subrace has no text', () => {
@@ -1197,4 +1199,12 @@ describe('variants, granted languages and a background\'s feat', () => {
     expect(CreateBackgroundSchema.parse(row.entry).data.feat).toBeUndefined();
     expect(row.warnings).toEqual([expect.stringMatching(/^Feat: more than one is named, none is stored: /)]);
   });
+});
+
+it.each([['2014', 'race', 'subraces'], ['2024', 'species', 'subspecies']])('warns in the words of the %s rules', (edition, one, subs) => {
+  const said = (...parts: string[]) => readOptionMarkdown('species', parts.join('\n\n'), { edition }).flatMap((r) => (r.status === 'skipped' ? [r.reason] : r.warnings));
+  expect(said('## Wisp', 'They glow.')).toEqual([`No "… Traits" heading below it: not a ${one}`]);
+  expect(said('## Wisp', '### Wisp Traits', '**Glow.** You glow.')).toContain(`This does not look like a ${one}: no ability score increase, size, speed or age was read`);
+  expect(said('## Wisp', '### Wisp Traits')).toContain(`No traits, size or speed: an empty ${one} is not imported`);
+  expect(originWords(edition).subMany).toBe(subs);
 });

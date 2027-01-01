@@ -76,6 +76,8 @@ export const ItemUseSchema = z.object({
   targetTokenId: id.optional(),
   weapon: name.optional(),
   slot: z.enum(['action', 'bonus']).optional(),
+  // The weapon at `itemIndex` is reloaded, or sprays fire at `targetTokenId` (the house rule `firearms`).
+  fire: z.enum(['reload', 'spray']).optional(),
   // A hooded lantern: how it is left.
   light: z.enum(['lit', 'hooded', 'out']).optional(),
   spend: z.boolean().optional(),

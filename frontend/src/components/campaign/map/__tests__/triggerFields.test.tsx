@@ -35,10 +35,10 @@ describe('Detection and disarming', () => {
 
   it('says that no dice only tell the DM, but not of a trap that drops the creature', async () => {
     render(<QueryClientProvider client={new QueryClient()}><Editor /></QueryClientProvider>);
-    expect(screen.getByText(/the trigger only tells you/)).toBeTruthy();
+    expect(screen.getByText(/the trap only tells you/)).toBeTruthy();
     await userEvent.click(fold());
     await userEvent.type(screen.getByRole('spinbutton', { name: 'Feet it drops the creature' }), '20');
-    expect(screen.queryByText(/the trigger only tells you/)).toBeNull();
+    expect(screen.queryByText(/the trap only tells you/)).toBeNull();
   });
 
   it('asks for a DC to dispel only for a magical trap, and a second press takes the kind back', async () => {

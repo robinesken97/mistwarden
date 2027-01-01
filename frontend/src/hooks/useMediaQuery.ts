@@ -25,6 +25,9 @@ export function useMediaQuery(query: string): boolean {
  */
 export const COARSE_POINTER = '(pointer: coarse)';
 
+/** A device with nothing that points but a finger: no mouse or trackpad, which is as near as CSS comes to "no keyboard". */
+export const TOUCH_ONLY = '(hover: none) and (not (any-pointer: fine))';
+
 /** Whether the primary pointer is a finger. */
 export function useCoarsePointer(): boolean {
   return useMediaQuery(COARSE_POINTER);

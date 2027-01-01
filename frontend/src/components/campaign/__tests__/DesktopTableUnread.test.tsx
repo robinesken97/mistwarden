@@ -25,6 +25,7 @@ const socket = vi.hoisted(() => ({
 }));
 
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: 'PLAYER' }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: 'connected', socket }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: false } } }) }));
@@ -32,7 +33,6 @@ vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => () => undefined })
 vi.mock('@/components/ConnectionStatus', nothing);
 vi.mock('@/components/campaign/CampaignInfo', nothing);
 vi.mock('../log/LogPanel', nothing);
-vi.mock('../VibeTracker', nothing);
 vi.mock('../InitiativeTracker', nothing);
 vi.mock('../SessionControls', nothing);
 vi.mock('../SessionHistory', nothing);
@@ -76,7 +76,7 @@ it('counts a whisper to you while another tab is open, and not one you sent', ()
 
   expect(screen.getByLabelText('1 unread messages')).toBeTruthy();
 
-  fireEvent.click(tab('Log'));
+  fireEvent.click(tab('Dice'));
   expect(screen.queryByLabelText(/unread messages/)).toBeNull();
 });
 

@@ -8,6 +8,7 @@
  */
 
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
+import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { ButtonRow, CardButton, CardMore, GroupHeading, Seg, type SegOption } from './map/cardParts';
@@ -74,6 +75,7 @@ export default function GmFogControls({
   onUndo,
   onRedo,
 }: GmFogControlsProps) {
+  const coarse = useCoarsePointer();
   const verb = fogMode === 'fog-reveal' ? 'reveal' : 'hide';
 
   return (
@@ -107,8 +109,8 @@ export default function GmFogControls({
               ? <>Paint over the map to {verb} what the brush touches.</>
               : fogShape === 'lasso'
                 ? <>Draw round an area. Letting go {fogMode === 'fog-reveal' ? 'reveals' : 'hides'} what is inside.</>
-                : <>Drag a box over the map. The selection snaps to whole squares. Click a single square to {verb} just that one.</>}
-            {' '}Esc or right-drag cancels.
+                : <>Drag a box over the map. The selection snaps to whole squares. Tap a single square to {verb} just that one.</>}
+            {!coarse && ' Esc or right-drag cancels.'}
           </Hint>
         )}
       </>)}

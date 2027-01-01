@@ -307,7 +307,9 @@ describe('hit points in a form', () => {
     expect(screen.getByText('Wolf hit points').closest('li')).toHaveTextContent('5 to 11');
     await userEvent.click(screen.getByRole('button', { name: 'Long rest' }));
     await flush();
-    expect(((calls as Record<string, unknown>).changeCharacterHp as ReturnType<typeof vi.fn>).mock.calls).toEqual([[{ characterId: 'c1', delta: 6 }]]);
+    // In the save itself: the server fills the form's hit points and the druid's own.
+    expect(mocks.updateCharacter.mock.lastCall![1]).toMatchObject({ rest: 'long', healHitPoints: true });
+    expect((calls as Record<string, unknown>).changeCharacterHp).not.toHaveBeenCalled();
     expect(saved()[saved().length - 1].hp).toMatchObject({ current: 20, form: { current: 5 } });
   });
 

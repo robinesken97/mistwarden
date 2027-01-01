@@ -11,9 +11,10 @@ import { GameSystemSchema } from './gameSystem';
 import { HEX_COLOR_PATTERN, SPIRIT_STYLE_PATTERN, isSafeVibeFilter } from '../utils/styleAllowlists';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
+import { DAY_MAX, MINUTES_PER_DAY } from '../utils/calendar';
 import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
-import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, INITIATIVE_VARIANTS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
+import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, INITIATIVE_VARIANTS, OPTIONAL_TABLE_RULES, REST_VARIANTS, TABLE_RULE_DEFAULTS, type OptionalTableRule } from '../utils/rules/tableRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -69,11 +70,13 @@ export const RulesSchema = z.object({
   areaHit: z.enum(AREA_HITS, { error: 'areaHit must be touch or centre' }).optional(),
   lineHit: z.enum(LINE_HITS, { error: 'lineHit must be centre, third, quarter or touch' }).optional(),
   wallsStopAreas: z.boolean({ error: 'wallsStopAreas must be true or false' }).optional(),
+  wallsStopPlayers: z.boolean({ error: 'wallsStopPlayers must be true or false' }).optional(),
   autoSuccess: z.boolean({ error: 'autoSuccess must be true or false' }).optional(),
   proficiencyDie: z.boolean({ error: 'proficiencyDie must be true or false' }).optional(),
   skillOtherAbility: z.boolean({ error: 'skillOtherAbility must be true or false' }).optional(),
   containerCapacity: z.boolean({ error: 'containerCapacity must be true or false' }).optional(),
   moralePrompts: z.boolean({ error: 'moralePrompts must be true or false' }).optional(),
+  ...(Object.fromEntries(OPTIONAL_TABLE_RULES.map((key) => [key, z.boolean({ error: `${key} must be true or false` }).optional()])) as Record<OptionalTableRule, z.ZodOptional<z.ZodBoolean>>),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 
@@ -218,6 +221,8 @@ export const REACTION_TIMEOUTS = ['none', '30s', '60s'] as const;
 export const PLAYER_RESULTS = ['wait', 'apply'] as const;
 /** Where dice are rolled (automation.dice): in the app, or at the table (a save's d20 face is typed in only then, services/combatEvents.ts answerSave). */
 export const AUTOMATION_DICE = ['app', 'table'] as const;
+/** Whether the DM is told when a hostile creature and the party come into each other's sight outside a fight (automation.encounters, services/encounters.ts). Read in 5E campaigns alone. Left out: `suggest`. */
+export const ENCOUNTER_MODES = ['off', 'suggest'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
 const automationMode = z.enum(AUTOMATION_MODES, { error: 'An automation setting must be auto, suggest or manual' });
 export const AutomationSchema = z.object(
@@ -226,6 +231,7 @@ export const AutomationSchema = z.object(
     dice: z.enum(AUTOMATION_DICE, { error: 'automation.dice must be app or table' }).optional(),
     reactionTimeout: z.enum(REACTION_TIMEOUTS, { error: 'automation.reactionTimeout must be none, 30s or 60s' }).optional(),
     playerResults: z.enum(PLAYER_RESULTS, { error: 'automation.playerResults must be wait or apply' }).optional(),
+    encounters: z.enum(ENCOUNTER_MODES, { error: 'automation.encounters must be off or suggest' }).optional(),
   },
   { error: 'automation must be an object' },
 ).strict();
@@ -244,6 +250,11 @@ export const AbilityMethodsSchema = z.array(z.enum(ABILITY_METHODS, { error: ABI
 
 const SETTABLE_STATUSES = [CampaignStatus.PREPARATION, CampaignStatus.COMPLETED, CampaignStatus.ARCHIVED] as const;
 
+export const GameDateSchema = z.object({
+  day: z.number().int().min(0).max(DAY_MAX),
+  minute: z.number().int().min(0).max(MINUTES_PER_DAY - 1),
+}, { error: 'calendar must be { day, minute } or null' }).strict();
+
 /** PUT /api/campaigns/:campaignId. Every field optional; each is checked when present. */
 export const UpdateCampaignSchema = z.object({
   name: z.string().trim().min(1, 'Campaign name is required').max(CAMPAIGN_LIMITS.maxNameLength, `Campaign name must be ${CAMPAIGN_LIMITS.maxNameLength} characters or fewer`).optional(),
@@ -255,6 +266,8 @@ export const UpdateCampaignSchema = z.object({
   vibeSettings: VibeSettingsSchema.optional(),
   spiritLayerEnabled: z.boolean({ error: 'spiritLayerEnabled must be true or false' }).optional(),
   spiritLayerTool: z.boolean({ error: 'spiritLayerTool must be true or false' }).optional(),
+  /** The in-game date (utils/calendar.ts); null stops keeping one. */
+  calendar: GameDateSchema.nullable().optional(),
   spiritLayerStyle: z.string({ error: 'spiritLayerStyle must be a string' }).max(100, { abort: true })
     .regex(SPIRIT_STYLE_PATTERN, 'spiritLayerStyle must be wispy, ethereal, shadow, dream, or custom:#RRGGBB with an optional :<look>')
     .optional(),
