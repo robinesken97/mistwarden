@@ -1092,10 +1092,17 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: read
   const increases = withoutIncreases(out, entry);
   out = increases.sheet;
   const done = (path: string) => (increases.scores.length > 0 && path === 'scoreParts') || increases.scores.some((a) => path.startsWith(`scoreParts.${a}`) || path.startsWith(`stats.${a}.`));
+  // Where such a score changed since, the totals that follow from it are worked out from the score as it stands (below).
+  const moved = increases.scores.some((a) => entry.changes.some((c) => c.path === `stats.${a}.score` && !equal(c.after, sheet.stats[a].score)));
+  const followed: Array<{ path: string; by: number }> = [];
   // Last change first, so a list's entries go before anything after them is put back.
   for (const change of [...entry.changes].reverse()) {
     if (done(change.path)) continue;
     const current = getPath(out, change.path);
+    if (moved && TOTAL_PATH.test(change.path) && typeof current === 'number' && typeof change.before === 'number' && typeof change.after === 'number') {
+      followed.push({ path: change.path, by: change.before - change.after });
+      continue;
+    }
     const row = ROW_PATH.exec(change.path);
     if (row && !change.added && !change.removed) {
       const made = withRow(getPath(out, row[1]), Number(row[2]), change.after, change.before);
@@ -1124,14 +1131,16 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: read
       kept.push(change.path);
     }
   }
-  // A total that moved since with such a score follows the score, as the score itself does.
-  const moved = increases.scores.some((a) => entry.changes.some((c) => c.path === `stats.${a}.score` && !equal(c.after, sheet.stats[a].score)));
   if (moved) {
-    const totals = withStoredTotals(sheet, out);
-    for (const path of kept.filter((p) => TOTAL_PATH.test(p))) {
-      out = setPath(out, path, getPath(totals, path)) ?? out;
-      kept.splice(kept.indexOf(path), 1);
+    // What the level gave a total beside the score (proficiency) goes as recorded: the recorded step less the part the score had in it.
+    const recorded = (side: 'before' | 'after') => entry.changes.filter((c) => c.path.startsWith('stats.')).reduce((at, c) => setPath(at, c.path, c[side]) ?? at, sheet);
+    const byScore = withStoredTotals(recorded('after'), recorded('before'));
+    for (const { path, by } of followed) {
+      const now = getPath(sheet, path) as number;
+      out = setPath(out, path, now + by - ((getPath(byScore, path) as number) - now)) ?? out;
     }
+    // Then every total by what the scores lost now, also one the level itself had left as it was.
+    out = withStoredTotals({ ...out, stats: sheet.stats }, out);
   }
   // An option picked since at the level now gone (a land) brought that level's spells too.
   return { sheet: withoutLaterSpells(out, mappings), kept: [...new Set(kept)] };

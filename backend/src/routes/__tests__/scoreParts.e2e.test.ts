@@ -219,6 +219,20 @@ describe('what a level-up entry may say', () => {
     expect(int(await stored())).toEqual([17, { base: 15, bonuses: [ELF] }]);
   });
 
+  it('Level typed higher by hand and the level undone: the increase goes with the class\'s level', async () => {
+    await prisma.character.update({ where: { id }, data: { data: toJson({ ...levelled(), level: 5, classes: [{ name: 'Wizard', level: 4 }] }) } });
+    const res = await put(player, sheet({ level: 5, classes: [{ name: 'Wizard', level: 3 }] }));
+    expect(res.body).not.toHaveProperty('scoreBonusesKept');
+    expect(int(await stored())).toEqual([17, { base: 15, bonuses: [ELF] }]);
+  });
+
+  it('an entry left out with no level taken back keeps its increase', async () => {
+    const classes = [{ name: 'Wizard', level: 4 }];
+    await prisma.character.update({ where: { id }, data: { data: toJson({ ...levelled(), classes }) } });
+    expect((await put(player, sheet({ level: 4, classes }))).body.scoreBonusesKept).toEqual(['intelligence']);
+    expect((await stored()).scoreParts?.intelligence.bonuses).toEqual([ELF, IMPROVED]);
+  });
+
   it('Level typed lower by hand, with the classes as they were, and gained again brings the increase', async () => {
     const classes = [{ name: 'Wizard', level: 4 }];
     await prisma.character.update({ where: { id }, data: { data: toJson(sheet({ classes })) } });

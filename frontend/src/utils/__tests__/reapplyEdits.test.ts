@@ -198,6 +198,31 @@ describe('a 5E ability score both sides changed', () => {
     expect(withChoices(result, result.conflicts.map(() => true))).toEqual(sheet(16, 1));
   });
 
+  describe('on a sheet opened without parts', () => {
+    const old = (total: number) => ({ stats: sheet(total, 0).stats }) as ReturnType<typeof sheet>;
+    const tome = sheet(17, 2);
+
+    it('the typed total is the base under what a Tome added meanwhile', () => {
+      const result = reapplyEdits(old(17), old(15), tome);
+      expect(result.conflicts).toEqual([{ path: ['stats', 'wisdom', 'score'], mine: 17, theirs: 19 }]);
+      expect(withChoices(result, [true])).toEqual(sheet(15, 2));
+      expect(withChoices(result, [false])).toEqual(tome);
+    });
+
+    it('asks also where the typed total happens to be the newest one', () => {
+      const result = reapplyEdits(old(17), old(19), tome);
+      expect(result.conflicts).toEqual([{ path: ['stats', 'wisdom', 'score'], mine: 21, theirs: 19 }]);
+      expect(withChoices(result, [true])).toEqual(sheet(19, 2));
+      expect(withChoices(result, [false])).toEqual(tome);
+    });
+
+    it('a score the user left alone is the newest', () => {
+      const result = reapplyEdits(old(17), old(17), tome);
+      expect(result.conflicts).toEqual([]);
+      expect(withChoices(result, [])).toEqual(tome);
+    });
+  });
+
   it('both add up where the totals happen to be the same', () => {
     expect(withChoices(reapplyEdits(opened, typed, sheet(15, 3)), [])).toEqual(sheet(16, 3));
   });

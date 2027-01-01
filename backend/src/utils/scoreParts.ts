@@ -7,7 +7,7 @@
 
 import { isDeepStrictEqual } from 'util';
 import { SCORE_MAX } from './rules/itemUse';
-import { FIFTH_EDITION_ABILITY_NAMES, abilityModifier, type FifthEditionAbilityName } from './rules/fifthEdition';
+import { FIFTH_EDITION_ABILITY_NAMES, abilityModifier, sheetClassLevels, type FifthEditionAbilityName } from './rules/fifthEdition';
 import { bonusSum, withoutLevelBonuses, type ScoreBonus, type ScorePartsField } from './rules/scoreParts';
 import { withStoredTotals } from './rules/storedTotals';
 import { addedLevelUps, sheetLevel } from './levelUpRules';
@@ -61,10 +61,18 @@ function gainedEntries(stored: unknown, sent: unknown): unknown[] {
   });
 }
 
-/** The entries of the levels this save takes back: ones the stored sheet's classes reached. */
+/**
+ * The entries of the levels this save takes back: ones the stored sheet reached, where its level or the class the entry names
+ * falls below. The level alone may have been typed higher since.
+ */
 function undoneEntries(stored: unknown, sent: unknown): unknown[] {
   const kept = list(rec(sent).levelUps).map((e) => `${String(rec(e).at)} ${levelOf(e)}`);
-  return list(rec(stored).levelUps).filter((e) => levelOf(e) > typedLevel(sent) && levelOf(e) <= sheetLevel(stored) && !kept.includes(`${String(rec(e).at)} ${levelOf(e)}`));
+  const inClass = (sheet: unknown, name: unknown) => sheetClassLevels(sheet).find((c) => c.name.toLowerCase() === String(name).trim().toLowerCase())?.level ?? 0;
+  const classFell = (e: unknown) => {
+    const { className, classLevel } = rec(e);
+    return inClass(stored, className) >= Number(classLevel) && inClass(sent, className) < Number(classLevel);
+  };
+  return list(rec(stored).levelUps).filter((e) => (levelOf(e) > typedLevel(sent) || classFell(e)) && levelOf(e) <= sheetLevel(stored) && !kept.includes(`${String(rec(e).at)} ${levelOf(e)}`));
 }
 
 /**

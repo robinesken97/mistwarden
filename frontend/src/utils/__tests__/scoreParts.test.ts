@@ -83,6 +83,38 @@ describe('a level-up', () => {
     expect(again.scoreParts?.intelligence?.bonuses.filter((b) => b.kind === 'improvement')).toEqual([{ ...IMPROVED, amount: 1 }]);
   });
 
+  it('undone, the level retaken after Level was typed lower gives back its own increase, not the first one\'s', () => {
+    const first = levelUp(at(3, { scoreParts: PARTS }), choices({ asi: { intelligence: 2 } })).sheet;
+    const lowered = stored({ ...first, level: 3, classes: [{ name: 'Wizard', level: 3 }] });
+    const again = levelUp(lowered, choices({ asi: { intelligence: 1, wisdom: 1 }, at: new Date('2027-01-02T00:00:00Z') })).sheet;
+    const undone = undoLastLevelUp(stored(again))!.sheet;
+    expect(undone.stats).toEqual(first.stats);
+    expect(undone.scoreParts).toEqual({ intelligence: { base: 15, bonuses: [ELF, IMPROVED] } });
+  });
+
+  // The save follows the score as it stands, with the modifier's steps at even scores.
+  it.each([[17, 1, 1], [18, 1, 1], [17, 2, 1], [17, 1, -3]])('undone from %i +%i with the base typed by %i, the save is the score\'s', (from, by, typed) => {
+    const saves = (n: number) => ({ intelligence: { proficient: true, bonus: score(n).modifier + 2 }, wisdom: { proficient: false, bonus: 1 } }) as unknown as FifthEditionCharacterData['savingThrows'];
+    const before = at(3, { stats: { ...at(3).stats, intelligence: score(from) }, scoreParts: { intelligence: { base: from, bonuses: [] } }, savingThrows: saves(from) });
+    const { sheet } = levelUp(before, choices({ asi: by === 2 ? { intelligence: 2 } : { intelligence: 1, wisdom: 1 } }));
+    const now = sheet.stats.intelligence.score + typed;
+    const undone = undoLastLevelUp(stored({ ...sheet, stats: { ...sheet.stats, intelligence: score(now) }, savingThrows: saves(now),
+      scoreParts: { ...sheet.scoreParts, intelligence: { ...sheet.scoreParts!.intelligence!, base: from + typed } } }))!;
+    expect(undone.sheet.stats.intelligence).toEqual(score(from + typed));
+    expect(undone.sheet.savingThrows).toEqual(saves(from + typed));
+    expect(undone.kept).toEqual([]);
+  });
+
+  it('undone at the level the proficiency bonus grew, the save loses that and the score\'s part alone', () => {
+    const FIFTH: LibraryClass = { ...WIZARD, progression: { ...WIZARD.progression, levels: WIZARD.progression.levels.map((l, i) => (i === 4 ? { ...l, features: [ASI_FEATURE] } : l)) } };
+    const save = (bonus: number) => ({ intelligence: { proficient: true, bonus } }) as unknown as FifthEditionCharacterData['savingThrows'];
+    const { sheet } = levelUp(at(4, { scoreParts: PARTS, savingThrows: save(5) }), choices({ cls: FIFTH, asi: { intelligence: 1, wisdom: 1 } }));
+    expect(sheet.savingThrows).toEqual(save(7));
+    const undone = undoLastLevelUp(stored({ ...sheet, stats: { ...sheet.stats, intelligence: score(19) }, scoreParts: { ...sheet.scoreParts, intelligence: { ...sheet.scoreParts!.intelligence!, base: 16 } } }))!;
+    expect(undone.sheet.stats.intelligence).toEqual(score(18));
+    expect(undone.sheet.savingThrows).toEqual(save(6));
+  });
+
   it('prepared and applied later is the same, and one prepared before the field is applied as it is', () => {
     const before = at(3, { scoreParts: PARTS });
     const entry = prepareLevelUp(before, choices({ asi: { intelligence: 2 } }));

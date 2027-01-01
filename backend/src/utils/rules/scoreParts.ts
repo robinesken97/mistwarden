@@ -47,12 +47,12 @@ const OF_A_LEVEL: readonly ScoreBonusKind[] = ['improvement', 'feat', 'feature']
 
 /**
  * The bonuses less those a level gave (`gave`, as its entry in `levelUps` records them). Each is found by its kind, source and
- * level, so one the DM corrected since goes too. Any other kind was never a level's and stays.
+ * level, so one the DM corrected since goes too, and of two (a level gained again) the last. Any other kind was never a level's and stays.
  */
 export function withoutLevelBonuses(bonuses: readonly ScoreBonus[], gave: readonly ScoreBonus[], level: number): ScoreBonus[] {
   const left = [...bonuses];
   for (const { kind, source } of gave) {
-    const at = OF_A_LEVEL.includes(kind) ? left.findIndex((b) => b.kind === kind && b.source === source && b.level === level) : -1;
+    const at = OF_A_LEVEL.includes(kind) ? left.map((b) => b.kind === kind && b.source === source && b.level === level).lastIndexOf(true) : -1;
     if (at >= 0) left.splice(at, 1);
   }
   return left;

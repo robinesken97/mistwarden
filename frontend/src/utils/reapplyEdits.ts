@@ -45,6 +45,8 @@ export interface Reapplied<T> {
   conflicts: EditConflict[];
   /** The newest version as it was fetched. */
   latest?: T;
+  /** The base the user typed on 5E scores that had no parts yet as the sheet was opened (typedBases). */
+  typed?: TypedBases;
 }
 
 type Plain = Record<string, unknown>;
@@ -122,20 +124,37 @@ function merge(
   return latest;
 }
 
-/** The user's base on a 5E score whose parts both versions have: the one they typed, or the newest where they left it. */
-const baseWith = (ability: string, entry: ScorePartsEntry, conflicts: readonly EditConflict[]): number =>
-  (conflicts.find(({ path }) => path.join('.') === `scoreParts.${ability}.base`)?.mine as number | undefined) ?? entry.base;
+type TypedBases = Partial<Record<string, number>>;
+const partsIn = (sheet: unknown): ScorePartsField => (isPlain(sheet) && isPlain(sheet.scoreParts) ? (sheet.scoreParts as ScorePartsField) : {});
+const scoreIn = (sheet: unknown, ability: string) => (sheet as { stats?: Partial<Record<string, { score?: number }>> } | undefined)?.stats?.[ability]?.score;
+
+/** Scores the user typed that got their parts only in the newest version (a Tome read meanwhile): all of a score without parts is base. */
+function typedBases(opened: unknown, edited: unknown, latest: unknown): TypedBases {
+  return Object.fromEntries(Object.keys(partsIn(latest)).flatMap((ability) => {
+    const score = scoreIn(edited, ability);
+    if (partsIn(opened)[ability as ScoreAbility] || score === undefined || score === scoreIn(opened, ability)) return [];
+    return [[ability, partsIn(edited)[ability as ScoreAbility]?.base ?? score]];
+  }));
+}
+
+/** The user's base on a 5E score whose parts the newest version has: the one they typed, or the newest where they left it. */
+const baseWith = (ability: string, entry: ScorePartsEntry, conflicts: readonly EditConflict[], typed: TypedBases): number =>
+  typed[ability] ?? (conflicts.find(({ path }) => path.join('.') === `scoreParts.${ability}.base`)?.mine as number | undefined) ?? entry.base;
 const totalOf = (base: number, entry: ScorePartsEntry) => Math.min(30, Math.max(1, base + bonusSum(entry.bonuses)));
 
 /** The conflicts with `mine` of such a score as it would be stored (withScoresOfParts), and its modifier left to follow it. */
-function scoreConflicts(merged: unknown, conflicts: EditConflict[]): EditConflict[] {
-  const parts = isPlain(merged) && isPlain(merged.scoreParts) ? (merged.scoreParts as ScorePartsField) : {};
-  return conflicts.flatMap((conflict) => {
+function scoreConflicts(merged: unknown, conflicts: EditConflict[], typed: TypedBases, latest: unknown): EditConflict[] {
+  const parts = partsIn(merged);
+  // A typed score that happens to be the newest total, or stood alone, is still a question: as a base it comes to another total.
+  const unasked = Object.keys(typed).filter((a) => !conflicts.some(({ path }) => path.join('.') === `stats.${a}.score`))
+    .map((a): EditConflict => ({ path: ['stats', a, 'score'], mine: undefined, theirs: scoreIn(latest, a) }));
+  const all = [...conflicts, ...unasked];
+  return all.flatMap((conflict) => {
     const [head, ability, field] = conflict.path;
     const entry = head === 'stats' ? parts[ability as ScoreAbility] : undefined;
     if (!entry) return [conflict];
-    if (field === 'score') return [{ ...conflict, mine: totalOf(baseWith(String(ability), entry, conflicts), entry) }];
-    return conflicts.some(({ path }) => path.join('.') === `stats.${ability}.score`) ? [] : [conflict];
+    if (field === 'score') return [{ ...conflict, mine: totalOf(baseWith(String(ability), entry, all, typed), entry) }];
+    return all.some(({ path }) => path.join('.') === `stats.${ability}.score`) ? [] : [conflict];
   });
 }
 
@@ -143,7 +162,10 @@ export function reapplyEdits<T>(opened: T, edited: T, latest: T): Reapplied<T> {
   const applied: ReappliedEdit[] = [];
   const conflicts: EditConflict[] = [];
   const merged = merge([], opened, edited, latest, applied, conflicts) as T;
-  return { merged, applied, conflicts: scoreConflicts(merged, conflicts), latest };
+  const typed = typedBases(opened, edited, latest);
+  // Asked about instead (scoreConflicts).
+  const shown = applied.filter(({ path }) => !(path[0] === 'stats' && String(path[1]) in typed));
+  return { merged, applied: shown, conflicts: scoreConflicts(merged, conflicts, typed, latest), latest, typed };
 }
 
 /** `value` with `replacement` at `path`, copying each level on the way down. */
@@ -190,7 +212,7 @@ function withScoresOfParts<T>(result: Reapplied<T>, keepMine: boolean[], sheet: 
       const latest = (result.latest as { scoreParts?: ScorePartsField } | undefined)?.scoreParts?.[ability as ScoreAbility];
       if (latest) out = setAt(out, ['scoreParts', ability], latest);
     } else {
-      total = totalOf(score ? baseWith(ability, entry, result.conflicts) : entry.base, entry);
+      total = totalOf(score ? baseWith(ability, entry, result.conflicts, result.typed ?? {}) : entry.base, entry);
       // Only where both sides touched it: a score one side alone changed stands as that side left it.
       if (!score && !result.applied.some(({ path }) => path[0] === 'scoreParts' && path[1] === ability)) continue;
       out = setAt(out, ['scoreParts', ability, 'base'], total - bonusSum(entry.bonuses));
