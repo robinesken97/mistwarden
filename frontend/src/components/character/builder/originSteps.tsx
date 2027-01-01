@@ -133,9 +133,12 @@ function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn
   );
 }
 
+/** The air under the facts' last line, which a group head after them counts as part of its own. */
+export const HEAD_UNDER_FACTS = '[&>dl+.row-group>.group-head]:[--sub-air:.3rem]';
+
 /** What is chosen, beside the list; nothing chosen says what to do. */
 const Detail = ({ label, empty, children }: { label: string; empty: string; children: ReactNode }) => (
-  <aside aria-label={label} className="flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]">
+  <aside aria-label={label} className={cn('flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]', HEAD_UNDER_FACTS)}>
     {children || <p className="text-sm text-ink-muted">{empty}</p>}
   </aside>
 );

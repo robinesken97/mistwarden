@@ -53,7 +53,7 @@ const ROW = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-l
 
 /** The menu's groups; an empty one is left out. */
 function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [], toggles = [] }: Props): Entry[][] {
-  const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onChoicesChanged, onAdjustInspiration, inspirationAsPoints, advancement, onEdit, printable, rollMode = 'normal', onRollModeChange } = props;
+  const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onAllowLevelUp, levelUpAllowed, onChoicesChanged, onAdjustInspiration, inspirationAsPoints, advancement, onEdit, printable, rollMode = 'normal', onRollModeChange } = props;
   const { data } = core;
   // In a form only Notes, Roll mode, Edit, Print and Open large: the rest is the own sheet's, which waits.
   const own = !core.held;
@@ -66,6 +66,9 @@ function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [], toggl
     : [{ label: points > 0 ? 'Take Inspiration' : 'Give Inspiration', run: () => onAdjustInspiration(points > 0 ? -1 : 1) }];
   const changes: Entry[] = !own ? [] : [
     ...(onLevelUp ? [{ label: 'Level up', disabled: levelUpDisabled, sub: levelUpDisabled && levelUpHint ? `${levelUpHint.replace(/\.$/, '')}.` : undefined, run: onLevelUp }] : []),
+    ...(onAllowLevelUp && (data.level ?? 1) < 20 ? [levelUpAllowed
+      ? { label: `Take back level ${(data.level ?? 1) + 1}`, sub: 'The player may level up now.', run: () => onAllowLevelUp(false) }
+      : { label: `Allow level ${(data.level ?? 1) + 1}`, sub: 'The player waits for you to level up.', run: () => onAllowLevelUp(true) }] : []),
     ...(onUndoLevelUp && data.levelUps?.length ? [{ label: 'Undo level-up', run: onUndoLevelUp }] : []),
     // Whoever may save the sheet: its owner and the GM.
     ...(onChoicesChanged ? [{ label: 'Update features', run: () => onWindow('features') }] : []),

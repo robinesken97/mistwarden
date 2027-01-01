@@ -68,6 +68,8 @@
  * - wallsStopAreas: a spell's area does not reach a square with total cover from its
  *   point of origin (SRD 5.1 "Areas of Effect"), but for a spell that spreads around
  *   corners (utils/areaGeometry.ts areaPath). On (SRD).
+ * - wallsStopPlayers: a player's drop is refused where walls, windows or shut doors leave no way to it (the server's
+ *   services/wayRound.ts). Read only on a map with dynamic lighting on. On.
  * - autoSuccess: an ability check the DM asks for needs no luck where the DC is low for the creature (automaticSuccess
  *   below, services/rollRequests.ts). Off (SRD): every check is rolled.
  * - proficiencyDie: in a check or save the DM asks for, a die stands in for the proficiency bonus (proficiencyDieSides).
@@ -159,6 +161,8 @@ export interface TableRules {
   lineHit: LineHitRule;
   /** True: walls and closed doors stop a spell's area (SRD). */
   wallsStopAreas: boolean;
+  /** True: on a map with dynamic lighting, walls and shut doors stop the tokens players move. */
+  wallsStopPlayers: boolean;
   /** True: a requested ability check succeeds without luck where its DC is low for the creature. */
   autoSuccess: boolean;
   /** True: a die is rolled in place of the proficiency bonus in a requested check or save. */
@@ -199,7 +203,7 @@ export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   initiativeVariant: 'standard', restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', levelUpTraining: false, freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
   waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, hitDiceInFight: false,
-  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, moralePrompts: false,
+  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, wallsStopPlayers: true, moralePrompts: false,
   autoSuccess: false, proficiencyDie: false, skillOtherAbility: true, containerCapacity: false,
   climbOnto: false, disarm: false, markFoe: false, overrun: false, shoveAside: false, cleave: false,
   lastingInjuries: false, shockPrompts: false, fortuneDice: false, crowdAttacks: false, firearms: false, rearAdvantage: false,
@@ -238,6 +242,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
   if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
   if (typeof map.wallsStopAreas === 'boolean') out.wallsStopAreas = map.wallsStopAreas;
+  if (typeof map.wallsStopPlayers === 'boolean') out.wallsStopPlayers = map.wallsStopPlayers;
   if (typeof map.autoSuccess === 'boolean') out.autoSuccess = map.autoSuccess;
   if (typeof map.proficiencyDie === 'boolean') out.proficiencyDie = map.proficiencyDie;
   if (typeof map.skillOtherAbility === 'boolean') out.skillOtherAbility = map.skillOtherAbility;

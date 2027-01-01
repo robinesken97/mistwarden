@@ -21,8 +21,29 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useGameStore } from '@/stores/gameStore';
 import { PRESET_THEMES, applyThemeColors, getThemeById } from '@/themes';
 import type { useDiceMacros } from '@/hooks/useDiceMacros';
-import { CampaignRole, CampaignStatus, type CampaignMembership, type DiceMacro, type DiceRolledEvent } from '@/types';
-import { rollLocally } from '@/utils/quickRolls';
+import { CampaignRole, type CampaignMembership, type DiceMacro, type DiceRolledEvent } from '@/types';
+import { rollDice as rollExpression } from '@/utils/dice-parser';
+
+/** A roll as the server would send it back. */
+function rollLocally(
+  expression: string,
+  user: { id: string; displayName: string },
+  characterName?: string,
+  purpose?: string,
+): DiceRolledEvent {
+  const breakdown = rollExpression(expression);
+  return {
+    userId: user.id,
+    userName: user.displayName,
+    characterName: characterName?.trim() || null,
+    expression,
+    result: breakdown.total,
+    breakdown,
+    purpose: purpose?.trim() || null,
+    timestamp: new Date().toISOString(),
+    secret: false,
+  };
+}
 
 const LONG = 'The captain keeps the key on a cord under his collar. '.repeat(18);
 const TYPED: Record<string, string> = {
@@ -168,7 +189,7 @@ export default function LogFootDev() {
         <section className={`${width} border border-float-edge bg-surface`}>
           <PanelHeader
             icon={WIDE_TAB_LOOKS.log.icon}
-            title="Log"
+            title="Dice and chat"
             subtitle="Rolls and messages"
             actions={<>
               <LogHeadActions role={role} hasSecret showSecret={showSecret} onShowSecret={setShowSecret} socket={socket} hasRolls onRemoveJoinLeave={async () => true} />
@@ -177,12 +198,12 @@ export default function LogFootDev() {
           />
           <div className="h-72" />
           <LogFoot
-            campaign={{ status: state === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE }}
+            campaign={{ id: 'dev' }}
+            onAskCheck={gm ? () => {} : undefined}
             role={role}
             user={{ id: me, displayName: gm ? 'Nora' : 'Odo' }}
             socket={socket}
             connected
-            addLocalRoll={() => {}}
             saved={saved}
           >
             {(roll) => (

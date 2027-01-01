@@ -31,7 +31,7 @@ const entry = (tokenId: string, name: string, extra: Partial<CombatantEntry> = {
 const HERO = entry('h', 'Hero', { type: 'player', characterId: 'char-h', disposition: 'friendly' });
 const order = (combatants: CombatantEntry[], active = false) => act(() => useGameStore.getState().setCombatState({ active, round: active ? 1 : 0, currentTokenId: active ? combatants[0].tokenId : null, turnId: 'turn-1', combatants }));
 const menu = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'More for the fight' }));
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
   return screen.getAllByRole('menuitem').map((i) => i.textContent);
 };
 const choose = (name: string) => { menu(); fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(`^${name}`) })); };
@@ -62,7 +62,7 @@ describe('the menu of the fight', () => {
     seat.campaign = { id: 'c1', gameSystem: 'FANTASY_D20', advancement: 'xp', rules: {} };
     order([]);
     render(<InitiativeTracker />);
-    expect(screen.queryByRole('button', { name: 'More for the fight' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Pass time' })).toBeInTheDocument();
   });
 
@@ -70,7 +70,7 @@ describe('the menu of the fight', () => {
     seat.role = role;
     order([HERO, entry('g', 'Goblin')]);
     render(<InitiativeTracker />);
-    expect(screen.queryByRole('button', { name: 'More for the fight' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
     expect(screen.queryByText(/^Rated/)).toBeNull();
   });
 
@@ -92,11 +92,11 @@ describe('the menu of the fight', () => {
   });
 });
 
-describe('Roll for all as groups', () => {
+describe('Roll for all creatures', () => {
   it('rolls for those without a value, one request a map', async () => {
     order([HERO, entry('g', 'Goblin', { initiative: null }), entry('o', 'Ogre', { initiative: null, mapId: 'map-2' })]);
     render(<InitiativeTracker />);
-    choose('Roll for all as groups');
+    choose('Roll for all creatures');
     await act(async () => {});
     expect(socket.rollInitiativeGroup.mock.calls).toEqual([[{ mapId: 'map-1', tokenIds: ['g'] }], [{ mapId: 'map-2', tokenIds: ['o'] }]]);
   });
@@ -106,9 +106,9 @@ describe('Roll for all as groups', () => {
     const party = [{ ...HERO, initiative: null }, entry('pet', 'Companion', { initiative: null, characterId: 'char-pet' })];
     order([...party, entry('s', 'Smith', { initiative: null, characterId: 'char-smith' })]);
     const { unmount } = render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: 'More for the fight' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByText('Players’ characters are left out.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Roll for all as groups/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Roll for all creatures/ }));
     await act(async () => {});
     expect(socket.rollInitiativeGroup.mock.calls).toEqual([[{ mapId: 'map-1', tokenIds: ['s'] }]]);
     unmount();
@@ -125,7 +125,7 @@ describe('Roll for all as groups', () => {
     socket.rollInitiativeGroup.mockResolvedValue({ ok: false, error: 'Map not found' });
     order([entry('g', 'Goblin', { initiative: null })]);
     render(<InitiativeTracker />);
-    choose('Roll for all as groups');
+    choose('Roll for all creatures');
     await act(async () => {});
     expect(showToast).toHaveBeenCalledWith('Map not found', 'error');
   });

@@ -144,8 +144,11 @@ describe('concentration.roll', () => {
     // A player's own secret roll is sent back to them: without the hidden effect.
     await setSheet({ ...sheet(30, [{ dc: 10, damage: 4 }]), activeEffects: [] });
     const own = waitForEvent<{ expression: string }>(owner, 'dice.rolled');
+    // Told once the sheet is written: the next test's sheet must not be overwritten by this roll.
+    const written = waitForEvent(owner, 'concentration.result');
     owner.emit('concentration.roll', { characterId, secret: true });
     expect((await own).expression).toBe(`1d20-1d4${bonus}`);
+    await written;
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     await prisma.diceRoll.deleteMany({ where: { campaignId } });
   });
