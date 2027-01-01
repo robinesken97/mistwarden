@@ -127,9 +127,9 @@ const opening = (key: TurnRowKey, said: ActionSaid | undefined, openRow: TabProp
 
 /** Out of a fight or view only: every action a row that opens to its rule. `hide` takes Hide's place where it can be used. */
 function ActionRows({ said, dim, hide, openRow }: { said: Said; dim: boolean; hide?: ReactNode; openRow: TabProps['openRow'] }) {
-  // Pulled up to its head and into the next one as the Skills are: the same rows.
+  // Pulled up to its head and into the next one as the Skills are: the same rows. Opened, the first and the last keep an opened row's air to the heads.
   return (
-    <div className="-mt-[2.25px] -mb-[1.25px]">
+    <div className="-mt-[2.25px] -mb-[1.25px] [&>[data-open]:first-child]:mt-4.5 [&>[data-open]:last-child]:mb-7">
       {TURN_ROWS.map(({ key, name }) => (key === 'hide' && hide ? <Fragment key={key}>{hide}</Fragment>
         : <SheetRow key={key} slim symbol={<ActionIcon name={key as ActionIconName} size={18} />} title={name} dim={dim} {...opening(key, said[key], openRow)}
             trailing={said[key]?.value && <ActionValue {...said[key].value} />} />))}
