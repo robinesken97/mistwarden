@@ -31,10 +31,10 @@ describe('the sheet\'s level-up entries', () => {
     expect(entry('Undo level-up')).toBeInTheDocument();
   });
 
-  it('shows neither without the handlers (a reader, or no campaign)', () => {
+  it('shows neither without the handlers (a reader)', () => {
     render(<WideSheet character={withLevelUps([{ level: 2 }])} />);
     openMenu();
-    expect(entry('Notes')).toBeInTheDocument();
+    expect(entry('Biography')).toBeInTheDocument();
     expect(entry('Level up')).not.toBeInTheDocument();
     expect(entry('Undo level-up')).not.toBeInTheDocument();
   });

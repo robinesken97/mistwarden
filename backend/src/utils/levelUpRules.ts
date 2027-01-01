@@ -28,6 +28,16 @@ const classNames = (sheet: Sheet): string[] => (Array.isArray(sheet?.classes) ? 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 const entryId = (e: unknown) => { const x = rec(e); return JSON.stringify([x.at, x.className, x.classLevel, x.level]); };
+/** The level a sheet says for the level-up rules (approval, training and its downtime): its `level`, or its classes' together where that is more. */
+export function sheetLevel(sheet: unknown): number {
+  const { level, classes } = (sheet ?? {}) as { level?: unknown; classes?: unknown };
+  const sum = (Array.isArray(classes) ? classes : []).reduce((n: number, c) => {
+    const l = (c as { level?: unknown } | null)?.level;
+    return n + (typeof l === 'number' ? l : 0);
+  }, 0);
+  return Math.max(typeof level === 'number' ? level : 1, sum);
+}
+
 /** The level-up entries the incoming sheet adds: those past the stored ones, or after the stored last one, as a full list (20 kept) does not grow. */
 export function addedLevelUps(stored: Sheet, next: Sheet): unknown[] {
   const had = list(stored?.levelUps);

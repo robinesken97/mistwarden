@@ -515,11 +515,12 @@ export function statTerms(targets: readonly StatTarget[], mods: readonly Sourced
 /**
  * The dice effects add to or take off a roll of these targets, labelled by
  * source: Bless "1d4", Bane "-1d4". Rolled with the d20, never a number on
- * the sheet; a count of 0 or less adds nothing.
+ * the sheet; a count of 0 or less adds nothing. Dice that wait for `vsMarked` add only where the caller says the roll is against that one.
  */
-export function rollDiceTerms(targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> {
+export function rollDiceTerms(targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown, vsMarked = false): Array<{ label: string; dice: string }> {
   return mods.flatMap(({ source, modifier: m }) => {
     if ((m.kind !== 'bonus' && m.kind !== 'minusDice') || !targets.includes(m.target) || !m.dice) return [];
+    if (!vsMarked && m.kind === 'bonus' && m.when?.includes('vsMarked')) return [];
     const count = formulaValue(m.dice.count, data);
     return count > 0 ? [{ label: source.name, dice: `${m.kind === 'minusDice' ? '-' : ''}${count}d${m.dice.sides}` }] : [];
   });
@@ -618,6 +619,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   onlyTarget: 'against what targets you alone',
   toConcentrate: 'to keep concentration',
   vsMarked: 'against the creature you named',
+  withMarked: 'when you and the creature you named are both within 5 feet of the target',
   vsGrappled: 'against a creature you grapple',
   vsTrap: 'against traps',
   vsAuraHolder: 'against the spells and features of the aura\'s holder',
@@ -743,7 +745,8 @@ export function grantedProficiencyTerms(subject: ProficiencySubject, have: 'none
     const key = m.key.trim().toLowerCase();
     const hits = key === '*' || key === subject.ability || (subject.what === 'skill' && !!subject.skill && key === subject.skill.toLowerCase());
     const gain = hits ? proficiencyWorth(m.level, bonus) - held : 0;
-    if (gain > 0 && (!best || gain > best.amount)) best = sourceTerm(source, gain);
+    // A whole bonus or more is proficiency (`granted`), which the proficiency die and automatic success read; a half is a number.
+    if (gain > 0 && (!best || gain > best.amount)) best = { ...sourceTerm(source, gain), ...(gain >= bonus && { granted: true as const }) };
   }
   return best ? [best] : [];
 }

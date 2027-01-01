@@ -15,13 +15,14 @@ describe('the tiles of an ability score improvement', () => {
     expect(nextPicks(['wisdom', 'strength'], 'dexterity', 2)).toEqual(['strength', 'dexterity']);
   });
 
-  it('shows before and after, stops at 20 and refuses a score that is there', async () => {
+  it('shows the modifier over the score, a picked one before and after, stops at 20 and refuses a score that is there', async () => {
     const onPick = vi.fn();
     render(<RaiseTiles scores={SCORES} picked={['dexterity']} places={1} label="Level 4" onPick={onPick} />);
-    expect(screen.getByRole('button', { name: 'Level 4: +2 to dexterity' })).toHaveTextContent('+216 → 18');
+    expect(screen.getByRole('button', { name: 'Level 4: +2 to dexterity' })).toHaveTextContent('+416 → 18');
     expect(screen.getByRole('button', { name: 'Level 4: +2 to dexterity' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Level 4: +2 to intelligence' })).toHaveTextContent('19 → 20');
+    expect(screen.getByRole('button', { name: 'Level 4: +2 to intelligence' })).toHaveTextContent('+419');
     expect(screen.getByRole('button', { name: 'Level 4: +2 to charisma' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Level 4: +2 to charisma' })).toHaveTextContent('+520Max');
     await userEvent.click(screen.getByRole('button', { name: 'Level 4: +2 to wisdom' }));
     expect(onPick).toHaveBeenCalledWith(['wisdom']);
   });

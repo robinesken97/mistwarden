@@ -16,6 +16,9 @@
 import { getSocketInstance, bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
+import { prisma } from '../config/database';
+import { anchoredFallFt } from '../utils/rules/gearRules';
+import { CLIMBERS_KIT_EFFECT } from '../utils/rules/itemUse';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import type { CreatureSpeeds, Flight } from './creatureSpeeds';
 
@@ -52,6 +55,18 @@ const seen = new Map<string, Map<string, { flew: boolean; told: boolean }>>();
 /** Forget the campaign's flyers (its fight is over). */
 export const forgetFlyers = (campaignId: string): void => { seen.delete(campaignId); };
 
+/** The GMs' line of a fall: one anchored by a climber's kit (utils/rules/itemUse.ts CLIMBERS_KIT_EFFECT) falls no further than its anchor lets. */
+async function tellFall(campaignId: string, token: Token, height: number, reason: string): Promise<void> {
+  await bestEffort('Falling', async () => {
+    const holders = [{ targetTokenId: token.id }, ...(token.characterId ? [{ targetCharacterId: token.characterId }] : [])];
+    const rows = await prisma.activeEffect.findMany({ where: { campaignId, OR: holders }, select: { effect: true } });
+    const anchored = rows.some((r) => (r.effect as { name?: unknown } | null)?.name === CLIMBERS_KIT_EFFECT.name);
+    const fall = anchoredFallFt(height, anchored);
+    const kept = fall < height ? ` (anchored by a climber's kit, ${height} ft up)` : '';
+    await tellGms(campaignId, 'Falling', `${tokenDisplayName(token)} falls ${fall} ft${kept}: ${reason}.`, token.id);
+  });
+}
+
 /** Tell the GMs of each of these creatures that falls now. Reads and marks in one step, so two sends at once tell it once. */
 export function noticeFalls(campaignId: string, tokens: readonly Token[], movers: ReadonlyMap<string, { speeds: CreatureSpeeds; flight: Flight }>): void {
   const known = seen.get(campaignId) ?? new Map<string, { flew: boolean; told: boolean }>();
@@ -65,6 +80,6 @@ export function noticeFalls(campaignId: string, tokens: readonly Token[], movers
     const reason = height > 0 && !token.mountedOn ? fallReason(token.conditions, mover.speeds, mover.flight, before?.flew === true) : null;
     // One that lost its flight in the air still counts as a flyer until it is down: told once, not forgotten and told again.
     known.set(token.id, { flew: mover.flight.flyFt !== null || (height > 0 && before?.flew === true), told: reason !== null });
-    if (reason && !before?.told) void tellGms(campaignId, 'Falling', `${tokenDisplayName(token)} falls ${height} ft: ${reason}.`, token.id);
+    if (reason && !before?.told) void tellFall(campaignId, token, height, reason);
   }
 }

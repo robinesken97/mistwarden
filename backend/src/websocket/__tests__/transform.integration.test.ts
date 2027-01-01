@@ -1207,3 +1207,50 @@ describe('the sheet', () => {
     }
   });
 });
+
+describe('a form that takes two uses', () => {
+  const key = { kind: 'subclass', owner: 'circle of test', name: 'test elements' };
+  let mephit: string;
+  beforeAll(async () => {
+    mephit = (await prisma.creatureTemplate.create({ data: {
+      name: `Mephit ${runId}`, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '1', creatureType: 'Medium elemental',
+      statBlock: { ac: 12, hpMax: 21, speed: '30 ft.', abilities: { str: 8, dex: 14, con: 12, int: 9, wis: 10, cha: 12 }, actions: [] },
+    } })).id;
+    await prisma.featureMapping.create({ data: { ...key, mapping: { transform: { class: 'druid', types: ['elemental'], maxCr: [{ level: 2, cr: 1 }], uses: 2 } } } });
+  });
+  afterAll(async () => {
+    await prisma.featureMapping.deleteMany({ where: key });
+    await prisma.creatureTemplate.deleteMany({ where: { id: mephit } });
+  });
+  const start = (creatureId: string) => call(gm, 'character.form.start', { characterId: druid, creatureId, source: { kind: 'feature' } });
+
+  it('spends both for a creature only its block allows, and one for any other', async () => {
+    await reset();
+    expect(await start(mephit)).toMatchObject({ ok: true });
+    expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(2);
+    await reset();
+    expect(await start(wolf)).toMatchObject({ ok: true });
+    expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(1);
+  });
+
+  const block = (transform: object) => prisma.featureMapping.update({ where: { kind_owner_name: key }, data: { mapping: { transform: { class: 'druid', types: ['elemental'], uses: 2, ...transform } } } });
+
+  it('keeps the base challenge rating where it names none, and waits for its first one', async () => {
+    await reset();
+    await block({});
+    // The mephit is challenge 1, above the base's 1/2.
+    expect(await start(mephit)).toMatchObject({ ok: false });
+    await block({ maxCr: [{ level: 10, cr: 5 }] });
+    expect(await start(mephit)).toMatchObject({ ok: false });
+    expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(0);
+    await block({ maxCr: [{ level: 2, cr: 1 }] });
+  });
+
+  it('is refused with one use left, and does not lift the other limits', async () => {
+    await reset(4, 1);
+    expect(await start(mephit)).toMatchObject({ ok: false, error: 'That form takes 2 uses of Wild Shape, and 1 is left' });
+    expect(await rows()).toHaveLength(0);
+    await reset();
+    expect(await start(bear)).toMatchObject({ ok: false, error: expect.stringMatching(/above the 1\/2/) });
+  });
+});

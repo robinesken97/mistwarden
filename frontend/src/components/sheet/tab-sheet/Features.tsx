@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** The Sheet tab's Features group (5d S2): one group per origin, rows that open, "Use" and the pools' and choices' controls. */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import Unfold from '@/components/ui/Unfold';
 import { useState, type FC, type ReactElement, type ReactNode } from 'react';
 import { Feather, FlameKindling, Moon } from 'lucide-react';
@@ -24,7 +25,7 @@ import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/
 import { useCharacterChoices, type SheetChoices } from '@/hooks/useCharacterChoices';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '@/utils/featureEntries';
-import { groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
+import { kindWord, groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
 import { grantOptions, sheetPools, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { foretoldRolls } from '@/utils/foretold';
 import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
@@ -219,6 +220,7 @@ function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: str
 }
 
 const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
+  const words = useOriginWords();
   const { character, onSetFeatureUses, onChoicesChanged, foretold } = props;
   const campaignId = character.campaignId ?? null;
   const features = collectSheetFeatures(data);
@@ -265,7 +267,7 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
         </RowGroup>
       )}
       {groups.map((group) => (
-        <RowGroup as="div" key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`}>
+        <RowGroup as="div" key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${kindWord(group.kind, words)}: ${group.name}`}>
           <GroupHead group={group} campaignId={campaignId} />
           {group.items.map(({ feature, index }) => (
             <FeatureRow key={index} {...shared} feature={feature} index={index} group={group} pool={pools.find((p) => p.index === index && p.name === feature.name)}

@@ -51,8 +51,8 @@ Create the administrator account. This is the most powerful account on the platf
 **Step 3 — System configuration**
 Give your instance its identity:
 
-- **Instance name** — Appears in the browser tab and in every email the instance sends (e.g., "The Mossy Lantern"). You can change it later under **Admin Panel → Settings**.
-- **Public registration** — Switch it on to let new users register themselves. For private groups, leave it off and create accounts manually from the Admin Panel
+- **Server name** — Appears in the browser tab and in every email the server sends (e.g., "The Mossy Lantern"). You can change it later under **Admin Panel → Settings**.
+- **Public registration** — Switch it on to let new users register themselves. For private groups, leave it off: new players come in by a DM's [invitation link](GM_GUIDE.md#the-invitation-link), or you create accounts from the Admin Panel
 
 Earlier versions also asked for a **Timezone** here and showed it under **Admin Panel → Settings**. Nothing ever used it, so it has been removed; times are shown in each person's own browser time zone, as they always were. An instance that saved one keeps it stored, unused.
 
@@ -84,7 +84,7 @@ When the second limit locks an account, the Admin Panel's **Activity** tab gets 
 
 **Clearing a sign-in lock (admins).** In the **Users** tab of the Admin Panel, a locked account shows **Locked until** and the time the lock ends by itself. The lock counts wrong passwords, and on an account with two-factor sign-in wrong codes too (five in fifteen minutes); the time shown is whichever ends later. **Clear sign-in lock** in that row's **⋯** menu asks you to confirm with **Clear lock**, then lets the account sign in at once with its usual password, and writes a line to the **Activity** tab. If the owner did not make those attempts, someone may be guessing the password, so consider resetting it as well. The locks are kept in the backend's memory, so restarting it also clears them, and the list shows a lock as it stood when the tab was opened: **Refresh** reads it again. The same goes for the password you confirm when changing your password, your email address or deleting your account: ten wrong ones in fifteen minutes, and those three say "Too many wrong passwords, please try again later".
 
-**How long a sign-in lasts.** Switch on **Remember me** on the sign-in page to stay signed in between visits. Without it, a sign-in ends after an hour with no activity; with it, after 30 days with no activity. Those are the usual lengths; the person who runs your instance can change them. A campaign page that is open counts as activity, and so does a character sheet with unsaved changes, so neither drops you in the middle of a game. Whichever you choose, **a sign-in lasts at most 30 days**, however much you use it. Your administrator can change both lengths. When the 30 days run out you are taken to the sign-in page, which says "Your sign-in has reached its 30-day limit. Sign in again." Signing in again takes you back to the page you were on.
+**How long a sign-in lasts.** **Remember me** on the sign-in page is on, so you stay signed in between visits. Switch it off on a device that others use. Without it, a sign-in ends after an hour with no activity; with it, after 30 days with no activity. Those are the usual lengths; the person who runs your instance can change them. A campaign page that is open counts as activity, and so does a character sheet with unsaved changes, so neither drops you in the middle of a game. Whichever you choose, **a sign-in lasts at most 30 days**, however much you use it. Your administrator can change both lengths. When the 30 days run out you are taken to the sign-in page, which says "Your sign-in has reached its 30-day limit. Sign in again." Signing in again takes you back to the page you were on.
 
 *GIF pending — Login flow with MFA step.*
 
@@ -107,6 +107,8 @@ Your role badge is visible on your profile page.
 
 **Never signed in (admins).** In the **Users** tab of the Admin Panel, each account's row shows when it last signed in (**Last login**). An account whose owner has not signed in yet, such as one you invited or created, shows **Never signed in** there instead. On an instance with email set up, such a row's **⋯** menu also has **Resend invitation**, which emails a fresh invitation link and cancels any link sent before. Running the setup wizard counts as signing in, and so does registering when it signs the person in straight away; an account that had to wait for an administrator's approval counts from its first sign-in. Once the owner has signed in, that entry goes away and **Reset password** in the same menu, then **Send reset link**, is the way to help them.
 
+**Accounts by invitation link (admins).** A DM can make an invitation link for their campaign, and a new player can create an account with it even while **Allow public registration** is off. **Invitation links may create accounts** under **Admin Panel → Settings** decides that; it is on by default. Since everyone with an account can run a campaign, everyone with an account can then let new people in, at most 20 with one link. Switched off, a link only brings in people who have an account. **Require admin approval** holds for these accounts too: they stand under **Waiting for approval** at the top of **Users** until you approve them. The rules for passwords and the limit of 10 new accounts an hour from one address stay as they are.
+
 ### The activity log (admins)
 
 The **Activity** tab of the Admin Panel, reloaded with its **Refresh** button, has four lists: **Currently online** (the accounts with a live sign-in, with each one's role, last login and when its sign-in expires), **Recent admin actions** (the newest 100 lines of the admins' activity log), **Recent registrations** (the 50 newest accounts) and **Recent game sessions** (the 20 most recent). The rest of this section is about the activity log. A line is written each time an administrator:
@@ -128,7 +130,7 @@ The instance writes lines of its own too, such as an account locked after too ma
 |---|---|
 | What was done | The action, naming the account it was done to by its email address |
 | When | The date and time it happened |
-| By whom | The administrator who acted, by display name, and in the opened line by email address too. **The instance** for a line the instance wrote itself |
+| By whom | The administrator who acted, by display name, and in the opened line by email address too. **The server** for a line the server wrote itself |
 | **Level** | **Info**, or **Warning** for the more serious actions, such as deleting an account or changing someone's email address. The symbol before the line shows it, and the opened line names it |
 | What changed | In the opened line, for a change to an account or to the settings: each value before and after, except a bio, which shows only **Bio: changed**. Lines about the settings written by earlier versions list every setting that was sent, with its new value only |
 
@@ -141,7 +143,7 @@ Within a campaign you have one of three roles. Whoever creates a campaign is its
 | Role | What they can do |
 |------|-----------------|
 | **DM** | Everything: maps, tokens, fog and lighting, the initiative order, inviting and removing members |
-| **Player** | Move the tokens they control, roll dice, chat and whisper, draw on the map while the DM allows it, keep notes, and read and edit their own characters. They can leave the campaign with **Leave campaign**, in **⋯**, in the **Party** tab or in the **Campaign info** window ([Leaving a campaign](PLAYER_GUIDE.md#leaving-a-campaign)) |
+| **Player** | Move the tokens they control, roll dice, chat and whisper, draw on the map while the DM allows it, keep notes, and read and edit their own characters. They can leave the campaign with **Leave campaign**, in the **Campaign info** window under **⋯** ([Leaving a campaign](PLAYER_GUIDE.md#leaving-a-campaign)) |
 | **Spectator** | Watch the map, follow and write in the log, whispers included, and ping the map; they keep private notes and dice macros of their own, but cannot roll dice or initiative, move or edit tokens, draw on the map, or edit a character sheet, even their own, while they are a spectator. They can still add one of their characters to the campaign's roster, take one out of it, or delete one of their own characters, and leave the campaign as a player can. The DM makes someone a spectator, or a player again, under **Members** in **Campaign settings** ([Changing a member's role](GM_GUIDE.md#changing-a-members-role)) |
 
 ---
@@ -154,19 +156,23 @@ After logging in, the **Dashboard** is your home base. From here you can see eve
 
 ### What's on the Dashboard
 
-**Pending invitations** — If a DM has invited you to a campaign, it is listed here. **View** opens the invitation. You can accept (and choose which of your characters to bring) or decline.
+**Pending invitations** — If a DM has invited you to a campaign, it is listed here. **View** opens the invitation. You can accept (and choose which of your characters to bring), which opens the campaign, or decline. With no character to bring, **Accept and create character** takes you straight to a new one for it. While you have no campaign and no invitation, the page shows the display name to give your DM.
 
 *Screenshot pending — Pending invitation.*
 
-**Your campaigns** — A list of your campaigns. Each row shows the campaign's name, a symbol for your role, the DM, the current session status, the game system and when it was last played. Click any campaign to jump right in.
+**Your campaigns** — A list of your campaigns. Each row shows the campaign's name, a symbol for your role, the DM, the current session status, the game system and when it was last played. Click any campaign to jump right in. **Practice campaign**, a ready scene to learn the table with, has a row of its own until you have opened it once; after that it is in the **...** menu beside **Create campaign**.
 
 *Screenshot pending — Campaign list with session status.*
 
 **Campaigns you have left** — Shown only if you left a campaign, or a DM removed you from one, in which you kept personal notes or saved rolls. Clicking a campaign shows each note and your saved rolls, and **Download** in the window it opens saves them all as one Markdown file. They cannot be changed here. If the campaign is deleted, they are deleted with it.
 
-**Your playlists** — Playlists of your own audio and the global library's that belong to you, not to one campaign. Make, edit and delete them here (**New playlist from your audio**, **⋯** on a row); they play from the Atmosphere panel of every campaign you run as DM (see the DM Guide, Music). There is no preview here.
+**Your playlists** — Playlists of your own audio and the global library's that belong to you, not to one campaign. Make, edit and delete them here (**New playlist from your audio**, **⋯** on a row); they play from the Music panel of every campaign you run as DM (see the DM Guide, Music). There is no preview here.
 
 **Your characters**, and under **Files and sheets** the **Asset Library**, **Documents** and **Character Templates** — each takes you to its page in one click. **All characters** opens your characters.
+
+**The foot of the page** links the **Player guide** and the **DM guide**, and **About**. At a campaign's table your guide is in **⋯**.
+
+**The shield (admins)** opens the Admin Panel. While accounts wait for approval it shows their number, and so does the **Users** tab there.
 
 ### Creating a New Campaign
 
@@ -191,11 +197,11 @@ The campaign page is your command center during play. On a computer, or a tablet
 
 *Screenshot pending — Full campaign page layout with labeled panels.*
 
-- **The tabs, on the left** — **Sheet** (your character, in a 5E campaign), **Party** (the campaign roster and, for DMs, the token roster), **Initiative**, **Log** (messages and dice rolls), **Notes**, **Handouts** and **Library**. The DM also has **Scenes** and **Session** (session controls and time of day). A tab opens its panel beside the tabs. A badge on the Log tab shows unread messages while the log is not on screen
+- **The tabs, on the left** — **Sheet** (your character, in a 5E campaign), **Party** (the campaign roster and, for DMs, the token roster), **Initiative**, **Dice** (dice rolls and messages), **Notes**, **Handouts** and **Library**. The DM also has **Scenes** and **Session** (session controls). A tab opens its panel beside the tabs. A badge on the Dice tab shows unread messages while the log is not on screen
 - **The map** — The battle map where tokens live and adventures happen
 - **The rail, on the map's right edge** — The map's tools, the grid and the zoom (see [Moving Around the Map](#moving-around-the-map))
 
-Press the open tab again, or **Fold panel** at the top of the panel, to **fold the panel away** and give the map more room. The panel starts folded in a window under 1,280 pixels wide and open from there. Whether it is open and your last-used tab are remembered per browser. The **top bar** contains the way back to the **Dashboard**, the campaign's name, the session's state, the time of day and, on the right, the DM's controls and **⋯**. A connection status shows only while the page is not connected.
+Press the open tab again, or **Fold panel** at the top of the panel, to **fold the panel away** and give the map more room. The panel starts folded in a window under 1,280 pixels wide and open from there. Whether it is open and your last-used tab are remembered per browser. The **top bar** contains the way back to the **Dashboard**, the campaign's name, the session's state, the weather and the time of day and, on the right, the DM's controls and **⋯**. A connection status shows only while the page is not connected.
 
 **In a window narrower than 1,024 pixels**, such as a phone, a tablet held upright, or a laptop with two windows side by side, the page keeps its top bar and map and moves the tabs into a dock, described in the next section.
 
@@ -205,13 +211,13 @@ Press the open tab again, or **Fold panel** at the top of the panel, to **fold t
 
 On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the top bar, with the map's rail on its right and the tabs in a dock along the bottom (for the DM on a phone, **Scenes** and **Library** move to **⋯**, while a tablet shows every tab). Nothing is left out: every tab, tool and window of the wide layout is one or two taps away. The layout starts below 64 times the browser's text size, which is 1,024 pixels at the usual 16. Every control on the map and in the panels is at least 44 by 44 pixels.
 
-*Screenshot pending — The campaign page on a phone, with the Log panel open.*
+*Screenshot pending — The campaign page on a phone, with the Dice panel open.*
 
 **The dock** is folded to its tab row until you use it. Tap a tab and its panel rises as a sheet over the map. Tap the tab again, or **Fold panel** at the top of the sheet (**⌄** on a tablet, **×** on a phone), to fold it. Drag the bar at the top of the sheet to resize it: on a tablet it snaps to folded, 40 % of the screen or tall, on a phone to folded, its lower height or right up under the top bar. A tap on the bar switches between the two heights. The map keeps its zoom and place underneath, and the token card stays above the sheet. A phone's rail goes away while the sheet leaves no room for it. Each device remembers the dock as you left it.
 
-**On a tablet** the top bar is the wide layout's: for the DM the **Atmosphere** button and **Campaign settings**, then **AI writing help** where the server offers it, **View** and **⋯**, for a player **Music** and **⋯**. **Keyboard shortcuts** is in **⋯**. The dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
+**On a tablet** the top bar is the wide layout's: for the DM the **Music** button and **Campaign settings**, then **AI writing help** where the server offers it, **View** and **⋯**, for a player **Music** and **⋯**. **Keyboard shortcuts** is in **⋯**, where a mouse or trackpad is connected. The dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
 
-**On a phone** the top bar is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, with templates under **Tokens › Templates**), then **Mapmaker** where it is offered, **Atmosphere** and **Campaign settings** (a player: **Music**), **Keyboard shortcuts**, **Tour**, **Display on this device**, **Campaign info** and, for a player or spectator who does not own the campaign, **Leave campaign**. The rail has the zoom (tap it to fit the map, pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**, and for the DM **Spirit layer**, **Active effects** and **DM tools**. Where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a card across the foot of the map, above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard changes?** first.
+**On a phone** the top bar is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, **Tables**, with saved tokens under **Tokens › Saved tokens**), then **Mapmaker** where it is offered, **Music** and **Campaign settings** (a player: **Music**), **Keyboard shortcuts**, **Tour**, **DM guide** or **Player guide**, **Display on this device**, **Campaign info**, **Profile** and, for a player or spectator who does not own the campaign, **Leave campaign**. The rail has the zoom (tap it to fit the map, pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**, and for the DM **Spirit layer**, **Active effects** and **DM tools**. Where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a card across the foot of the map, above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard changes?** first.
 
 **A DM preparing a map** the table is not on sees a banner across the top of the map naming the map on their screen and the one the table is on, with **What reaches the table?**, **Back to the table** and **Bring everyone here** (on a phone upright the two buttons share a row of their own; on its side they read **Back** and **Bring everyone**). The phone's **Back** goes back to the table. Players see nothing of it (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays) in the DM Guide).
 
@@ -270,8 +276,8 @@ As the DM, open the **Scenes** tab (on a phone, **⋯ › Scenes**). The panel o
 *Screenshot pending — Scenes panel.*
 
 From here you can:
-- **+** beside the scene search **› New scene**, then **Use a picture** from an uploaded image in your asset library, or one you upload there with **Upload New**, which goes to your **Personal** library unless you choose **Campaign** (see [Adding Maps to Your Campaign](GM_GUIDE.md#adding-maps-to-your-campaign)), or **Draw a map**, which starts a blank map of the size and colour you choose (see [Drawing a map](GM_GUIDE.md#drawing-a-map)). **+ › Import UVTT** brings a map in from a mapping tool. **Use** beside a template on the Scenes panel's **Templates** tab starts from a scene template you saved (see [Scene templates](GM_GUIDE.md#scene-templates))
-- **Set active**, in a scene's **⋯** menu, to switch to a different scene — this updates the view for all connected players immediately
+- **+** beside the scene search **› New scene**, then **Use a picture** from an uploaded image in your asset library, or one you upload there with **Upload New**, which goes to your **Personal** library unless you choose **Campaign** (see [Adding Maps to Your Campaign](GM_GUIDE.md#adding-maps-to-your-campaign)), or **Draw a map**, which starts a blank map of the size and colour you choose (see [Drawing a map](GM_GUIDE.md#drawing-a-map)). **+ › Import map file (.uvtt)** brings a map in from a mapping tool. **Use** beside a template on the Scenes panel's **Templates** tab starts from a scene template you saved (see [Scene templates](GM_GUIDE.md#scene-templates))
+- **Show to players**, on a scene's row, to switch to a different scene — this updates the view for all connected players immediately
 - **Open to prepare**, in the same menu or by clicking the scene, to open a scene on your own screen only, while the table stays where it is (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays))
 - More in a scene's **⋯** menu: **Duplicate**, **Save as template**, **Edit**, **Export as .uvtt file** or **Delete**
 
@@ -285,10 +291,9 @@ Click **Campaign settings** (the gear icon) in the top bar (on a phone, in **⋯
 
 Players join your campaign by accepting an invitation. Once they're in, they appear in the campaign roster in the **Party** tab. You can see all current members and their characters, with the hit points of each (see [The Campaign Roster](GM_GUIDE.md#the-campaign-roster)).
 
-To invite someone:
-1. Click **Invite player** in the **Party** tab, or under **Members** in **Campaign settings**
-2. Type at least 2 letters of their display name in **Search by display name**, or the whole name if it is one letter long, and pick them from the people who match (they need an account first). See [Inviting Players](GM_GUIDE.md#inviting-players)
-3. They'll see a pending invitation on their dashboard
+To invite someone, click **Invite player** in the **Party** tab, or under **Members** in **Campaign settings**:
+- **Invitation link**: make a link and send it to your players, or show them its QR code. Somebody without an account can create one through it, unless the administrator switched that off; the window says which. See [The invitation link](GM_GUIDE.md#the-invitation-link)
+- **By name**: type at least 2 letters of their display name in **Search by display name**, or the whole name if it is one letter long, and pick them from the people who match. This finds only people who have an account; they see a pending invitation on their dashboard. See [By name](GM_GUIDE.md#by-name)
 
 **Handing the campaign to someone else.** A campaign has one DM, and that seat
 can be passed to another member — useful when you are handing off to a co-DM or
@@ -313,7 +318,7 @@ Each token has:
 - **Type** — Player, NPC (any creature that is not a player character), or Object
 - **HP** — Hit points, which players see only for their own token or once the DM turns on the token's HP bar
 - **Size** — How many grid squares the token occupies (default 1×1)
-- **Display Mode** — **Pog** (circular), **Top-Down** (overhead art), or **Full Art** (full rectangular image)
+- **Display Mode** — **Round** (the picture cut to a circle with a ring), **Top-Down** (overhead art), or **Full Art** (full rectangular image)
 - **Disposition** — Hostile (red), Friendly (green), or Indifferent (amber) — sets the color of a creature's ring
 - **Conditions** — Symbols on the token's edge for status effects, red for harmful, green for helpful and grey for neither, with a number from two of a kind up. Hover any token to read its conditions in full
 - **Layer** — The material plane or the spirit layer; a spirit-layer token is seen only by players on the spirit layer
@@ -344,18 +349,22 @@ The **My Characters** page (**All characters** under **Your characters** on the 
 From here you can:
 - **Create a new character**
 - **Click a character** to read its sheet — a 5E character opens on a page of its own, where you can also play it, and the others in a window. **Edit** is on the sheet when you want to change something (on a 5E sheet, in its **⋯** menu)
-- From a character's **⋯** menu: **Edit** directly, skipping the reading step, **Duplicate** it (great for variants or backup sheets), **Assign to campaign** (**Change campaign** once it is in one), which is also where you unassign it if they've hung up their boots, **Export as JSON** (for backups or sharing), or **Delete character** (with a confirmation prompt — we know how precious they are)
-- **Import** a character from a JSON file
+- From a character's **⋯** menu: **Edit** directly, skipping the reading step, **Duplicate** it (great for variants or backup sheets), **Assign to campaign** (**Change campaign** once it is in one), which is also where you unassign it if they've hung up their boots, **Print** a 5E sheet, **Export as JSON** (for backups or sharing), or **Delete character** (with a confirmation prompt — we know how precious they are)
+- **Import** a character from a JSON file with the button at the top
 
 One account can have up to 1,000 characters, copies included. Past that, creating, copying or importing another says so; deleting one you no longer need makes room. A copy's name is the original's with " (Copy)" added, shortened if needed so the whole name stays within 200 characters.
 
 ### Creating a Character
 
-Click **Create character**. A window asks how you want to start: **Guided** builds a 5E character step by step, **Blank sheet** is described here, and **Import file** takes a character file. Choose **Blank sheet** and press **Let's go** to open the character creation dialog. Choose your **Game System** first — this determines which character sheet you'll fill out.
+Click **Create character**. A window asks how you want to start: **Guided** builds a 5E character step by step, and **Blank sheet** is described here. Choose **Blank sheet** and press **Let's go** to open the character creation dialog. Choose your **Game System** first — this determines which character sheet you'll fill out.
 
 *Screenshot pending — New character dialog with game system selector.*
 
-Give the character a name and click **Create Character**. The dialog closes, **Character created successfully!** appears, and the new character is added to your My Characters page. Choose **Edit** from its **⋯** menu to fill in the sheet in the **Character Editor**.
+Give the character a name and click **Create Character**. The dialog closes and the new character's sheet opens. Choose **Edit** from its **⋯** menu to fill in the sheet in the **Character Editor**.
+
+The guided way ends with **Create character** too. **Create as it is** ends it early with what you have chosen so far: the rest is then filled in with **Edit**, as the steps do not come back.
+
+Until then your choices are kept on the device you build on, so a reload or a closed tab loses nothing, and **Save as draft** in the question on closing leaves them there. **Create character** then offers **Continue where you left off**, or **Start over**, which deletes the draft. There is one draft for each campaign, a picture is not in it, and another device does not see it. Where the server gave no answer to **Create character**, the draft stays and says that the character may exist already: look in your characters first.
 
 ### The Character Editor
 
@@ -377,11 +386,13 @@ Click **Save** to save your progress. A timestamp in the header shows when your 
 
 While a sheet has changes you haven't saved, you stay signed in however long you take. **If you are signed out anyway**, for example because your computer slept for over an hour or your password was changed on another device, your changes are not lost. Pressing **Save** shows "You've been signed out" above the sheet and keeps everything you typed. Click **Sign in in a new tab**, sign in there, come back to the editor and press **Save** again. This works the same in the editor that opens over a character sheet on the My Characters page or at the table.
 
+**A number typed over in the 5E editor has a way back.** While it differs from what the sheet works out or the library says, a button such as **Back to 16** stands under it. See [Going back to the worked-out value](PLAYER_GUIDE.md#going-back-to-the-worked-out-value-5e).
+
 You can also click **Export** in the editor header at any time to download a JSON backup copy.
 
 ### Levelling up and printing (5E)
 
-**Level up** in a sheet's **...** menu (for a character in a campaign) walks through the new level step by step: class, hit points, features, ability scores or a feat, spells and a summary. **Undo level-up** takes the last one back. With **DM approves level-ups** on, the DM allows each level from **Party overview** in the **Party** tab.
+**Level up** in a sheet's **...** menu (for a character in a campaign) walks through the new level step by step: class, hit points, features, ability scores or a feat, spells and a summary. **Undo level-up** takes the last one back. With **DM approves level-ups** on, the DM allows each level with **Allow level** in the sheet's **...** menu, or from **Overview** at the top of the **Party** tab.
 
 **Print** in the same menu makes a paper sheet, a spellbook, both, or a blank sheet, on A4 or Letter. The inventory is printed in one place with empty rows, coin lines and magic item cards to write on, unless **Room to write** is off.
 
@@ -577,7 +588,7 @@ If you run no campaign (the practice campaign does not count), the pictures of c
 
 Click any asset to open its **detail panel** on the right, with its preview, description, tags and details. Tags cannot be changed after the upload. The panel also lets you move it to another library with **Move to** and delete it, where you may: an asset you uploaded (one in a campaign's library while you are still in that campaign; if you do not run that campaign, only while nothing but your own characters, the tokens you control and your own documents use it, and otherwise it is the campaign's DM's to delete or move; just after an upgrade from a version before 1.6.0, deleting or moving one first checks up to 100 of the older documents of the campaign's other members for the pictures they show, and while some are left unchecked it is refused with a message saying so, for you to try again later; a document whose file is missing or cannot be read stays unchecked, and then only the campaign's DM can delete or move the asset), any asset in the library of a campaign you run as its DM, and any asset at all for a server admin. Only the person who uploaded an asset can move it to **Personal**, which is their own library. An avatar always stays in your personal library. Press **Escape**, click **Close** (the **×** at its top) or click outside the panel to close it.
 
-**Deleting an asset asks first, and warns you if it is still in use.** The first question names the asset. If a map, a token, a character, a character template, a creature, a token template, a campaign's ambient sound or the sound of one of a campaign's times of day still uses it, or a text or Markdown document can show it (one that names it by its address, written by someone in the campaign who can see the picture, or by its uploader), nothing is deleted yet: a second window lists where it is used, and the file is removed only if you choose **Delete anyway**. A deleted file cannot be brought back, and everything in that list is left without its picture or sound. You see names for the campaigns you run, your own characters and documents, global documents and shared character templates; anything else is only counted ("2 maps you cannot see"), so the list never reveals other people's campaigns. Documents work the same way from the Documents page. A note that shows a picture by its address is not checked. An administrator deleting a file from the **Assets** tab of the Admin Panel is asked the same two questions, and sees everything in the list by name, whoever's campaign it is in.
+**Deleting an asset asks first, and warns you if it is still in use.** The first question names the asset. If a map, a token, a character, a character template, a creature, a saved token, a campaign's ambient sound or the sound of one of a campaign's times of day still uses it, or a text or Markdown document can show it (one that names it by its address, written by someone in the campaign who can see the picture, or by its uploader), nothing is deleted yet: a second window lists where it is used, and the file is removed only if you choose **Delete anyway**. A deleted file cannot be brought back, and everything in that list is left without its picture or sound. You see names for the campaigns you run, your own characters and documents, global documents and shared character templates; anything else is only counted ("2 maps you cannot see"), so the list never reveals other people's campaigns. Documents work the same way from the Documents page. A note that shows a picture by its address is not checked. An administrator deleting a file from the **Assets** tab of the Admin Panel is asked the same two questions, and sees everything in the list by name, whoever's campaign it is in.
 
 *Screenshot pending — Asset detail panel.*
 
@@ -594,7 +605,7 @@ Two kinds of file can end up reachable by administrators alone. Both are found o
 
 A file changed in the last hour is not listed, since an upload may still be finishing; the check tells you how many it left out, and checking again later lists them. A deleted file cannot be brought back without a backup of the uploads folder. Only the folders Mistwarden writes uploads to are looked at; anything else you keep in the uploads folder is left alone. Do not run the check while a backup is being restored.
 
-**How full the disk is.** Mistwarden does not limit how much one account uploads in total, so keep an eye on the disk. The **System overview** on the Admin Panel's **Dashboard** tab shows, under **Storage**, how much space is free on the disk that holds the uploads. Once that disk is more than 80% full, a red warning at the top of the page says how full it is and what to do: delete files nobody needs from the **Assets** tab, delete old backups, or move the uploads folder to a larger disk (see [File Storage](DEPLOYMENT.md#file-storage)).
+**How full the disk is.** Mistwarden does not limit how much one account uploads in total, so keep an eye on the disk. The **System overview** on the Admin Panel's **Overview** tab shows, under **Storage**, how much space is free on the disk that holds the uploads. Once that disk is more than 80% full, a red warning at the top of the page says how full it is and what to do: delete files nobody needs from the **Assets** tab, delete old backups, or move the uploads folder to a larger disk (see [File Storage](DEPLOYMENT.md#file-storage)).
 
 ---
 
@@ -668,9 +679,9 @@ The campaign page reconnects by itself whenever the connection drops, however lo
 
 ### The Log
 
-The **Log** tab is how everyone communicates during a session: messages and dice rolls stand in one list, with the dice and the message box under it.
+The **Dice** tab is how everyone communicates during a session: messages and dice rolls stand in one list, with the dice and the message box under it.
 
-*Screenshot pending — Log tab with example messages and rolls.*
+*Screenshot pending — Dice tab with example messages and rolls.*
 
 Type your message in the input field and press **Enter** to send (**Shift+Enter** starts a new line). The box grows as you type, up to six lines on a computer and four on a phone, then scrolls, and shrinks back once the message is sent. Messages show your display name and how long ago they were sent. System notices, such as a session starting, pausing or ending, are a small line across the list, so people's messages stand out. A message can be up to 2,000 characters; the count appears above the box as you get close.
 
@@ -710,7 +721,7 @@ If the person leaves the campaign, the list keeps them, the line says they are n
 
 ### Rolling Dice
 
-The dice stand in the **Log** tab, under the list. Click one of the seven dice (**d20** first, then d4 to d100) to roll it. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own (press **Enter** or **Roll**), **Advantage**, **Disadvantage**, your saved rolls, the **Character** and **Purpose** boxes and the **Secret roll** switch. A row in the list says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat; press it to see every die, with the one that does not count dimmed. A Natural 20 says **Critical** and a Natural 1 **Natural 1**.
+The dice stand in the **Dice** tab, under the list. Click one of the seven dice (**d20** first, then d4 to d100) to roll it. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own (press **Enter** or **Roll**), **Advantage**, **Disadvantage**, your saved rolls and the **Character** and **Purpose** boxes. A row in the list says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat; press it to see every die, with the one that does not count dimmed. A Natural 20 says **Critical** and a Natural 1 **Natural 1**.
 
 *GIF pending — Rolling dice and seeing the result in the log.*
 
@@ -754,8 +765,8 @@ Dice results go into the log, where everyone can see them. It follows along
 as they come in unless you have scrolled up to read something earlier, and it
 survives a refresh.
 
-**Secret rolls.** Switch on **Secret roll** in the calculator before rolling
-and the other players never see it. Your DM does — deliberately, so they can
+**Secret rolls.** Press **Secret rolls** under the dice before rolling
+and the other players never see it. It stays on, coloured, until you press it again. Your DM does — deliberately, so they can
 settle an argument about what was really rolled — and the window that shows
 you the result says so. Your own secret rolls stay in your list marked as secret, so you can
 look back at them; the eye (**Secret**) at the top of the panel, which appears
@@ -772,7 +783,8 @@ running list of who owes whom money.
 Notes are written in **Markdown**, so headings, lists, bold, quotes and links
 all work, and the bar under the text puts them in for you. The eye button
 switches to a laid-out preview, the pencil back to writing. Click a note in the
-list to open it, and **+** starts a new one. They save themselves a moment after
+list to open it, and **+** starts a new one. **Download my notes** in the same menu
+saves all of yours, with your saved rolls, as one Markdown file. They save themselves a moment after
 you stop typing; the line underneath tells you whether everything is saved.
 
 **These are private.** Nobody else can read them — your DM included. That is
@@ -825,7 +837,7 @@ Token movement is broadcast to everyone in real time — your party can watch yo
 
 ### Time of Day
 
-The DM sets the time of day for the scene in the **Session** tab, which only the DM has: dawn, day, dusk and night by default, or periods the DM has named. Each one tints the whole map with its own colour filter, and the top bar shows everyone which is current. A scene can also have a night picture of its own: at night you then see that picture instead of the day one, without a tint over it.
+The DM sets the time of day for the scene in the top bar: dawn, day, dusk and night by default, or periods the DM has named. Each one tints the whole map with its own colour filter, and the top bar shows everyone which is current. A scene can also have a night picture of its own: at night you then see that picture instead of the day one, without a tint over it.
 
 It's your DM's way of setting the tone without breaking the narrative.
 
@@ -867,13 +879,13 @@ If you are a player and the map has gone dark or your token has vanished, ask yo
 
 ### Ambient Atmosphere
 
-DMs can set ambient audio tracks and visual atmosphere effects from the **Atmosphere** panel. Six visual overlays are available — rain, mist, leaves, sparkles, snow, and wind. Players see the visual effects automatically, and hear the audio too. If the browser holds the sound back, they press **Sound on** once.
+DMs play audio tracks from the **Music** panel and set the scene's weather from the **Atmosphere** card under the top bar: rain, storm, snow, mist, sand, ash, leaves or sparkles. Players see the weather automatically, and hear the audio too. With your device's reduced motion setting on, the weather stands still, is lighter, and a storm never flashes. If the browser holds the sound back, they press **Sound on** once.
 
 Players open **Music** (top bar; on a phone in **⋯**) to see what plays and the queue after it, and, when the DM allows it, to add to the queue.
 
 The track your DM chooses is fetched by your own browser from the instance, which is why you can hear a track that lives in the DM's personal library. That access lasts as long as the track is playing and covers only that one track.
 
-*Screenshot pending — Atmosphere controls panel.*
+*Screenshot pending — Atmosphere card.*
 
 ### Dynamic Lighting
 
@@ -1017,7 +1029,7 @@ Your choice is saved to your account and applies immediately. While you drag one
 
 ### Signing Out
 
-Click **Sign out** in the **Security** section, or **Log out** in the **⋯** menu at the top of the dashboard, to log out.
+Click **Sign out** in the **Security** section of your profile, or in the **⋯** menu at the top of the dashboard or of **My Characters**. It signs you out on this device. From a campaign's table, **⋯ › Profile** opens your profile; its way back leads to the table.
 
 ---
 
@@ -1087,7 +1099,7 @@ Only you (the character owner) and the DM of an assigned campaign can edit a cha
 
 ### My dice rolls aren't showing up
 
-Rolls appear in the **Log** tab, between the messages. If none are there, check whether the top bar shows a connection status: rolls need a live connection to the campaign. While the session is paused, a player's rolls with the dice in the log are worked out in your own browser and kept only there. If you're not on the campaign page, navigate there first.
+Rolls appear in the **Dice** tab, between the messages. If none are there, check whether the top bar shows a connection status: rolls need a live connection to the campaign. If you're not on the campaign page, navigate there first.
 
 ### How do I change my email address?
 

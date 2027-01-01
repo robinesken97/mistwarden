@@ -4,17 +4,17 @@ import { createElement, type ReactNode } from 'react';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import ActionIcon from '@/components/ui/ActionIcon';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
-import { fifthEditionSkillBonus, formatModifier } from '@/utils/rules/fifthEdition';
+import { fifthEditionSkillBonus } from '@/utils/rules/fifthEdition';
 import { combatActions, type ActionFacts, type CombatAction } from '../combatActions';
 import { MarkLegend, Mark } from './PrintFeatures';
 import type { ColumnsBlock } from './PrintPages';
-import { Ico, Parts } from './PrintSymbol';
+import { Ico, Parts, paperModifier } from './PrintSymbol';
 
 export type { ActionFacts };
 
 export function actionRows(data: FifthEditionCharacterData, facts: ActionFacts): Array<CombatAction & { field?: ReactNode }> {
   const field = ({ skill, feet }: CombatAction) => {
-    if (skill) return <span className="pp-one"><Ico>{createElement(SKILL_ICONS[skill]!)}</Ico><strong>{formatModifier(fifthEditionSkillBonus(data, skill))}</strong></span>;
+    if (skill) return <span className="pp-one"><Ico>{createElement(SKILL_ICONS[skill]!)}</Ico><strong>{paperModifier(fifthEditionSkillBonus(data, skill))}</strong></span>;
     const [first, ...more] = (feet ?? []).map((value) => <strong key={value + ' ft'}>{value} ft</strong>);
     return more.length ? <Parts parts={[first, ...more]} /> : first;
   };

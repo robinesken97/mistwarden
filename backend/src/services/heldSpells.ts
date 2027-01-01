@@ -25,7 +25,7 @@ import { randomUUID } from 'crypto';
 import type { Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { slotsOnCastMode, takeSpellSlot } from '../utils/featureSpend';
+import { slotsOnCastMode, takeInnate, takeSpellSlot } from '../utils/featureSpend';
 import { toJson } from '../utils/prisma-json';
 import { spellCostKind } from '../utils/rules/fifthEdition';
 import { ritualCastable } from '../utils/rules/effects/castingOptions';
@@ -96,7 +96,7 @@ const tellHolder = (io: Server, campaignId: string, token: Pick<Token, 'id' | 'c
 // ── Beginning ──
 
 /** What of the spell the server knows: its row, its level, and why this creature cannot hold it. */
-interface Known { sheet: { id: string; data: unknown } | null; /** Cast by what a feature gives: no slot, its use is the sheet's to count. */ innate?: true; /** That use is spent, where the asker may go on. */ spent?: string; /** Not on the sheet: the DM's word. */ unlisted?: true; ritual: boolean; row: Awaited<ReturnType<typeof spellRowOf>>; level: number; castingTime: string | null }
+interface Known { sheet: { id: string; data: unknown } | null; /** Cast by what a feature gives: no slot, its use is the sheet's to count. */ innate?: true; /** The key of the feature's use this cast takes. */ use?: string; /** That use is spent, where the asker may go on. */ spent?: string; /** Not on the sheet: the DM's word. */ unlisted?: true; ritual: boolean; row: Awaited<ReturnType<typeof spellRowOf>>; level: number; castingTime: string | null }
 
 async function knownSpell(campaignId: string, token: Token, spell: AskedSpell, { dm, automation, ritual }: { dm: boolean; automation: unknown; ritual?: boolean }): Promise<Outcome<Known>> {
   const row = await spellRowOf(campaignId, spell);
@@ -113,6 +113,8 @@ async function knownSpell(campaignId: string, token: Token, spell: AskedSpell, {
   const left = given.some((s) => !s.uses || s.uses.used < s.uses.max);
   const bySlot = given.length < named.length || given.some((s) => s.slotsToo);
   const innate = !cantrip && given.length > 0 && !(bySlot && (spell.slotLevel != null || !left));
+  // Cast at will it takes nothing, so that way comes first.
+  const free = innate ? given.find((s) => !s.uses) ?? given.find((s) => s.uses!.used < s.uses!.max) : undefined;
   const spent = innate && !left && !ritual ? `The free use of ${spell.name} is spent.` : undefined;
   if (spent && !dm && slotsOnCastMode(automation) === 'auto') return refuse(spent);
   const unlisted = own.level === undefined && given.length === 0 && !cantrip;
@@ -121,7 +123,7 @@ async function knownSpell(campaignId: string, token: Token, spell: AskedSpell, {
   const inForm = form ? await castInFormRefusal(campaignId, spell, data, form.mind, false) : null;
   if (inForm) return refuse(inForm);
   const level = row?.level ?? (typeof own.level === 'number' ? own.level : unlisted ? spell.slotLevel ?? 0 : cantrip ? 0 : given[0]?.level ?? 0);
-  return { ok: true, sheet: { id: character.id, data }, row, level, castingTime: row?.castingTime ?? (typeof own.castingTime === 'string' ? own.castingTime : null), ...(innate && { innate }), ...(spent && { spent }), ...(unlisted && { unlisted }),
+  return { ok: true, sheet: { id: character.id, data }, row, level, castingTime: row?.castingTime ?? (typeof own.castingTime === 'string' ? own.castingTime : null), ...(innate && { innate }), ...(free?.uses && { use: free.key }), ...(spent && { spent }), ...(unlisted && { unlisted }),
     ritual: named.some((s) => ritualCastable(data, { ...s, ritual: s.ritual === true || row?.ritual === true })) };
 }
 
@@ -256,10 +258,18 @@ export async function readySpell(io: Server, actor: EconomyActor, token: Token, 
   if (materials && !materials.ok) return materials;
   const slots = slotsOnCastMode(settings.automation);
   const spell: HeldSpell = { ...(row?.id && { id: row.id }), name: row?.name ?? asked.name, slotLevel };
-  const byHand = slotLevel !== null && (!sheet || known.unlisted || slots === 'manual') ? `Mark the level ${slotLevel} slot by hand` : known.innate && !known.spent ? `Mark the use of ${asked.name} by hand` : null;
+  const byHand = slotLevel !== null && (!sheet || known.unlisted || slots === 'manual') ? `Mark the level ${slotLevel} slot by hand` : known.use && slots === 'manual' ? `Mark the use of ${asked.name} by hand` : null;
+  // A feature's use goes as a slot does, by the same campaign rule, in the step that pays the material.
+  const use = known.use && (slots === 'auto' || (slots === 'suggest' && data.spendSlot !== false)) ? known.use : undefined;
+  const pay: Pay | undefined = use ? async (tx) => {
+    await materials?.pay?.(tx);
+    const taken = await takeInnate(tx, sheet!.id, use);
+    if (!taken.ok) throw new NotPaid(taken.error);
+    return taken.character;
+  } : materials?.pay;
   return begin(io, actor, token, known, spell, 'readied', settings, data,
     (e) => (e.reaction ? 'The reaction is used this round: nothing to ready it with' : { ...withoutHeld(e, 'casting'), readied: { trigger: data.trigger!, spell } }),
-    { slot: sheet && !known.unlisted && slotLevel !== null && (slots === 'auto' || (slots === 'suggest' && data.spendSlot !== false)) ? slotLevel : null, warnings: [warning, unprepared, known.spent, voice.warning, materials?.warning, byHand], pay: materials?.pay, cast: voice.cast, creature });
+    { slot: sheet && !known.unlisted && slotLevel !== null && (slots === 'auto' || (slots === 'suggest' && data.spendSlot !== false)) ? slotLevel : null, warnings: [warning, unprepared, known.spent, voice.warning, materials?.warning, byHand], pay, cast: voice.cast, creature });
 }
 
 /** Begin a casting time of a minute or more, or go on with it (the head of this file). */

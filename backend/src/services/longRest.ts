@@ -26,6 +26,16 @@ const LENGTH = restMinutes('normal', 'long');
 const rested = async (campaignId: string) => (await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, name: true, data: true } }))
   .flatMap((c) => { const last = lastLongRestOf(c.data); return last ? [{ ...c, last }] : []; });
 
+/** Characters whose last change was passed time counted on: when that was written, and when they were played before it. */
+// shortcut: in memory; after a server restart one whose time was counted on counts as played then, until the next change.
+const counted = new Map<string, { written: number; played: number }>();
+
+/** When a character was last changed by anything but the time counted on here. */
+export function playedAt({ id, updatedAt }: Pick<Character, 'id' | 'updatedAt'>): number {
+  const held = counted.get(id);
+  return held?.written === updatedAt.getTime() ? held.played : updatedAt.getTime();
+}
+
 /** Who finished a long rest within 24 hours of the end of one that begins now, as the DM is asked; null for nobody. */
 export async function tooSoonToRest(campaignId: string, rules: unknown): Promise<string | null> {
   if (!counts(rules)) return null;
@@ -40,15 +50,18 @@ export async function passLongRests(campaignId: string, userId: string, rules: u
   if (minutes < 1 || !counts(rules)) return;
   await bestEffort('rests.passed', async () => {
     for (const { id } of await rested(campaignId)) {
+      let played = 0;
       const written = await prisma.$transaction(async (tx): Promise<Character | null> => {
         if ((await holdCharacter(tx, id))?.campaignId !== campaignId) return null;
-        const { data } = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true } });
+        const { data, updatedAt } = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true, updatedAt: true } });
+        played = playedAt({ id, updatedAt });
         const last = lastLongRestOf(data);
         if (!last) return null;
         const { longRest: _last, ...sheet } = data as Record<string, unknown>;
         const after = longRestAfter(last, minutes, rest);
         return tx.character.update({ where: { id }, data: { data: toJson({ ...sheet, ...(after && { longRest: after }) }) } });
       });
+      if (written) counted.set(id, { written: written.updatedAt.getTime(), played });
       if (written) await emitCharacterUpdated(campaignId, written, { characterId: id, userId, tokensChanged: false });
     }
   });

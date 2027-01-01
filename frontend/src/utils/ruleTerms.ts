@@ -22,6 +22,7 @@ export type RuleTerm =
   /** `heal`: its sentence says "regain". */
   | { kind: 'hitPoints'; key: 'heal' | 'plain' }
   | { kind: 'rest'; key: 'short' | 'long' }
+  | { kind: 'advantage'; key: 'advantage' | 'disadvantage' }
   /** Words a figure of the sheet stands behind (RuleFigures), no symbol of their own. */
   | { kind: 'castingModifier' | 'spellAttack'; key?: undefined }
   | { kind: 'dice' | 'distance' | 'save' | 'armorClass' | 'spellSlot' | 'concentration'; key?: undefined };
@@ -104,6 +105,8 @@ const RULES: ReadonlyArray<(text: string) => Found[]> = [
   rule(/\bAC\b/g, () => ({ kind: 'armorClass' })),
   // "A short or long rest" is one term, with the first one's symbol.
   rule(/\b(short|long)(?:\s+(?:or|and)\s+(?:a\s+)?(?:short|long))?\s+rests?\b/gi, (m) => ({ kind: 'rest', key: m[1]!.toLowerCase() as 'short' | 'long' })),
+  // "Take advantage of", "to your advantage" are everyday words.
+  rule(/(?<!\b(?:tak(?:e|es|ing|en)|took|your|their|its|an)\s+(?:full\s+)?)\b(?:dis)?advantage\b(?!\s+of\b)/gi, (m) => ({ kind: 'advantage', key: m[0].toLowerCase() as 'advantage' | 'disadvantage' })),
   rule(/\bspell\s+slots?\b/gi, () => ({ kind: 'spellSlot' })),
   // "A high concentration of salt" is an amount.
   rule(/(?<!\ban?\s+\w+\s+)\bconcentration\b(?!\s+of\b)/gi, () => ({ kind: 'concentration' })),

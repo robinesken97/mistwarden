@@ -60,7 +60,7 @@ export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode | 'later'>>;
  * `distinct` keeps one tracker per full name ("Mystic Arcanum (7th level)");
  * `unlimitedFrom`: from that level in the class `max` counts by, nothing is counted (Rage: 20).
  */
-export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?: string; distinct?: true; unlimitedFrom?: number }
+export interface MappingUses { max: Formula; recharge: FeatureRecharge; refill?: 'empty' | 'afterRests'; column?: string; distinct?: true; unlimitedFrom?: number }
 
 /**
  * Spells a feature lets a character learn when it is gained (the level-up's
@@ -73,7 +73,7 @@ export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?:
  * the spells are cast with, whatever the character's class (a species' cantrip).
  */
 export interface LearnSpells {
-  pick?: { count: number; level: number; castable?: true; withinKnown?: true; ritual?: true; list?: string; lists?: string[] };
+  pick?: { count: number; level: number; castable?: true; withinKnown?: true; ritual?: true; list?: string; lists?: string[]; alwaysPrepared?: true };
   cantrips?: string[];
   ability?: AbilityKey;
 }
@@ -121,12 +121,30 @@ export interface FeatureMapping extends FeatureBlocks {
   listSpells?: ListSpell[];
   /** A choice of N options from a list (choices.ts): Fighting Style, Eldritch Invocations, Draconic Ancestry. */
   choice?: FeatureChoice;
+  /** Further picks of another feature's choice, by its key ("class:sorcerer:metamagic"), while the character has this feature. */
+  morePicks?: { choice: string; count: Formula };
   /** For an option of a choice with `imbue`: what an item gains that the option is put into (imbue.ts). */
   imbue?: ImbueSpec;
   /** A line for the sheet about what no roll reads, its number worked out (evaluate.ts featureNotes): Slow Fall. `{n}` stands for `amount`. */
   note?: FeatureNote;
   /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */
   transform?: TransformLimits;
+  /** Creature types the holder's turnings reach besides their own (services/turnUndead.ts). Destroy Undead stays with the undead. */
+  turnsAlso?: string[];
+  /** The push of this feature's hit trigger pulls its target toward the holder instead (utils/hitFollowUps.ts). */
+  pulls?: true;
+  /**
+   * This feature's healing also reaches a dead character, who lives again with the hit points it gives (services/featureHeal.ts).
+   * `penalty`: off its attack rolls, saving throws and ability checks, 1 less after each long rest (revival.ts).
+   */
+  revives?: { penalty?: number };
+  /**
+   * A failed save for concentration is kept (services/concentration.ts), for one of the feature's own uses where the mapping
+   * counts them. `spells`: only for these, by name; any spell where absent.
+   */
+  keepsConcentration?: { spells?: string[] };
+  /** This feature's healing is used only while its holder is transformed (services/featureHeal.ts). */
+  healsTransformedOnly?: true;
 }
 
 export const TRANSFORM_SPEEDS = ['fly', 'swim', 'climb', 'burrow'] as const;
@@ -147,6 +165,11 @@ export interface TransformLimits {
   types?: string[];
   noSpeed?: Array<{ speed: TransformSpeed; below: number }>;
   hoursDivisor?: number;
+  /**
+   * The uses a form takes that only this block allows (1 where absent). Such a block's creatures are judged by its own limits,
+   * not added to the others' (services/transform.ts).
+   */
+  uses?: number;
 }
 
 /**

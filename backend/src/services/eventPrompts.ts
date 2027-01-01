@@ -4,6 +4,9 @@
  * happens. A reminder alone: nothing is rolled or applied, and a save or a table a card names is asked for and rolled by the
  * routes there are (`check.request`, POST .../tables/:tableId/roll).
  *
+ * The table rule `moralePrompts` (utils/rules/tableRules.ts) adds an entry of its own, Morale check, for a creature no player
+ * reads or controls that drops to half its hit points or fewer and stands.
+ *
  * Told by the three places hit points change (websocket/handlers/characters.ts, websocket/handlers/damage.ts) and as a turn
  * ends (services/effectClock.ts). Never throws there: a failure is logged and the change stands.
  *
@@ -22,13 +25,15 @@ import { prisma } from '../config/database';
 import { extractCharacterHp } from '../utils/characterHp';
 import { promptsAfter, type PromptMoment } from '../utils/eventPrompts';
 import { readTokens, toJson } from '../utils/prisma-json';
+import { tableRulesOf } from '../utils/rules/tableRules';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { EventPromptListSchema, type EventPrompt, type EventPromptInput } from '../validators/eventPrompts';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { bestEffort } from '../websocket/utils';
 import { toGms } from './itemCurses';
-import { sheetReadByAll } from './sheetHp';
+import { optionalPrompts } from './optionalPrompts';
+import { sheetReadByAll, sheetReadByPlayers } from './sheetHp';
 
 export const CARDS_MAX = 20;
 export const BURST_MS = 1000;
@@ -155,16 +160,34 @@ type Sheet = Pick<Character, 'id' | 'name' | 'userId' | 'npc'>;
 /** A sheet every member reads is a character; any other, the DM's NPC, a creature. */
 const kindOf = async (campaignId: string, sheet: Sheet): Promise<PromptMoment['who']> => ((await sheetReadByAll(campaignId, sheet)) ? 'character' : 'creature');
 
+/** The entry the table rule `moralePrompts` adds. */
+const MORALE: EventPrompt = { id: 'morale', label: 'Morale check', when: 'half', who: 'creatures', save: { ability: 'wis', dc: 10 }, note: 'On a failure it flees or gives up.', on: true };
+
+/** The DM's list, with the morale check where the table plays it. */
+async function hitPromptsOf(campaignId: string): Promise<EventPrompt[]> {
+  const list = await eventPromptsOf(campaignId);
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } });
+  return tableRulesOf(campaign?.rules).moralePrompts ? [...list, MORALE] : list;
+}
+
+/** What a change of hit points calls for. No morale check for one that fell, or that a player controls (`led`). */
+const afterHit = (prompts: readonly EventPrompt[], who: PromptMoment['who'], change: HitPointChange, led = false): EventPrompt[] =>
+  promptsAfter(prompts, { kind: 'hitPoints', who, ...change }).filter((p) => p !== MORALE || (change.after > 0 && !led));
+
 /** A character's own hit points changed. */
 export const promptCharacterHit = (io: Server, campaignId: string, sheet: Sheet, change: HitPointChange): Promise<void> => bestEffort('event.prompt', async () => {
-  const prompts = await eventPromptsOf(campaignId);
-  if (prompts.length === 0) return;
-  await remind(io, campaignId, promptsAfter(prompts, { kind: 'hitPoints', who: await kindOf(campaignId, sheet), ...change }), { characterId: sheet.id, name: sheet.name });
+  const prompts = await hitPromptsOf(campaignId);
+  const who = await kindOf(campaignId, sheet);
+  const led = prompts.includes(MORALE) && (await sheetReadByPlayers(campaignId, sheet));
+  const called = prompts.length > 0 ? afterHit(prompts, who, change, led) : [];
+  // The house rules' cards, for a character (services/optionalPrompts.ts).
+  if (who === 'character') called.push(...(await optionalPrompts(campaignId, change)));
+  await remind(io, campaignId, called, { characterId: sheet.id, name: sheet.name });
 });
 
 /** The hit points of a token without a sheet changed. */
-export const promptTokenHit = (io: Server, campaignId: string, mapId: string, token: Pick<Token, 'id' | 'name'>, change: HitPointChange): Promise<void> => bestEffort('event.prompt', async () => {
-  await remind(io, campaignId, promptsAfter(await eventPromptsOf(campaignId), { kind: 'hitPoints', who: 'creature', ...change }), { tokenId: token.id, mapId, name: tokenDisplayName(token as Token) });
+export const promptTokenHit = (io: Server, campaignId: string, mapId: string, token: Pick<Token, 'id' | 'name' | 'controlledBy'>, change: HitPointChange): Promise<void> => bestEffort('event.prompt', async () => {
+  await remind(io, campaignId, afterHit(await hitPromptsOf(campaignId), 'creature', change, !!token.controlledBy?.length), { tokenId: token.id, mapId, name: tokenDisplayName(token as Token) });
 });
 
 /** A critical hit of a combat event whose damage came to nothing (immunity): no hit points change, so none of the places above tells it. */

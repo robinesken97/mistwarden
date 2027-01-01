@@ -23,13 +23,14 @@ import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { cn } from '@/utils/cn';
 import { classPickerIds, levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
-import { offerLine, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
-import { lessonSpells, spellsByLevel, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
+import { offerLine, outsideSchools, schoolRefusal, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
+import { lessonSpells, rollWealth, spellsByLevel, startingExtra, startingGold, takesWealth, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
 import { picksFor } from '@/utils/startingGear';
-import { armorOf } from '@/utils/rules/fifthEdition';
+import { armorOf, classPreparedMax } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
 import { ORDINAL } from '@/utils/featureUses';
 import type { BackgroundRow } from '@/types/characterOptions';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
 import { AddedItem, ItemEntry, itemLead, libraryItem, SpellEntry } from './libraryEntries';
 import { AddRow, ChoiceList, ChoiceRow, OwnEntry, Ruled, PROSE } from './lists';
 import { capitalWords } from '@/utils/capitalWords';
@@ -43,6 +44,15 @@ interface StepProps {
 
 
 /** A line of a list that is no row of something taken: an add row, ruled like the rows. */
+
+/** Rows of which exactly one is taken: a starting-equipment line, equipment or wealth. */
+function OneOf({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="radiogroup" aria-label={label}>
+      <ChoiceList>{children}</ChoiceList>
+    </div>
+  );
+}
 
 /** A starting-equipment choice: the item's symbol, its words, the check. */
 function Option({ campaignId, name, selected, onClick }: { campaignId: string | null; name: string; selected: boolean; onClick: () => void }) {
@@ -86,9 +96,12 @@ function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: Wea
 export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {
   /** The items as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['items'] | null>(null);
-  const lines = prog?.startingEquipment ?? [];
+  const wealth = prog?.startingWealth;
+  const rolledInstead = takesWealth(state, prog);
+  const lines = rolledInstead ? [] : prog?.startingEquipment ?? [];
+  const extra = startingExtra(prog, state.cls?.level ?? 1);
   const fixed = lines.flatMap((options) => (options.length === 1 ? options : []));
-  const gold = state.gold ?? background?.data.gold ?? 0;
+  const gold = startingGold(state, prog, background) ?? 0;
   const slots = weaponSlots(lines, state.equipmentChoices);
   const picks = (line: number) => <WeaponPicks campaignId={campaignId} state={state} set={set} slots={slots.filter((s) => s.line === line)} />;
   const aside = (
@@ -114,20 +127,33 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
     <StepColumns aside={aside}>
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:[&>.row-group>.group-head]:[--sub-above:1rem]">
         <div>
-          {lines.length === 0 && <p className={PROSE}>{className ? `${className} lists no starting equipment here. Add what you carry under More equipment.` : 'Choose a class for its starting equipment, or add items under More equipment.'}</p>}
+          {wealth && (
+            <RowGroup title="Choose one" as="div">
+              <OneOf label="Starting equipment or wealth">
+                <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title={background?.data.equipment.length ? 'Class and background equipment' : 'Class equipment'} selected={!rolledInstead} onClick={() => set({ wealth: undefined })} />
+                <ChoiceRow radio lead={<span className="grid size-10 place-items-center"><CoinIcon coin="gp" /></span>} title="Starting wealth instead"
+                  line={`${wealth.dice}${wealth.times ? ` × ${wealth.times}` : ''} gp${rolledInstead ? `, rolled ${state.wealth}` : ''}`}
+                  selected={rolledInstead} onClick={() => { if (!rolledInstead) set({ wealth: rollWealth(wealth) }); }} />
+              </OneOf>
+            </RowGroup>
+          )}
+          {!!extra?.items?.length && (
+            <RowGroup title="From your level" as="div">
+              <BlockRows>{extra.items.map((item, i) => <ItemEntry key={i} campaignId={campaignId} name={item} showWeight={showWeight} />)}</BlockRows>
+            </RowGroup>
+          )}
+          {lines.length === 0 && !rolledInstead && <p className={PROSE}>{className ? `${className} lists no starting equipment here. Add what you carry under More equipment.` : 'Choose a class for its starting equipment, or add items under More equipment.'}</p>}
           {lines.map((options, i) => {
             if (options.length === 1) return null;
             const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
             return (
               <RowGroup key={i} title="Choose one" as="div">
-                <div role="radiogroup" aria-label={`Starting equipment, line ${i + 1}`}>
-                  <ChoiceList>
-                    {options.map((o, j) => (
-                      <Option key={j} campaignId={campaignId} name={o} selected={j === chosen}
-                        onClick={() => { const next = [...state.equipmentChoices]; next[i] = j; set({ equipmentChoices: next }); }} />
-                    ))}
-                  </ChoiceList>
-                </div>
+                <OneOf label={`Starting equipment, line ${i + 1}`}>
+                  {options.map((o, j) => (
+                    <Option key={j} campaignId={campaignId} name={o} selected={j === chosen}
+                      onClick={() => { const next = [...state.equipmentChoices]; next[i] = j; set({ equipmentChoices: next }); }} />
+                  ))}
+                </OneOf>
                 {picks(i)}
               </RowGroup>
             );
@@ -139,7 +165,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
             </RowGroup>
           )}
         </div>
-        {background && background.data.equipment.length > 0 && (
+        {!rolledInstead && background && background.data.equipment.length > 0 && (
           <RowGroup title="From the background" count={background.name} as="div">
             <BlockRows>{background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} showWeight={showWeight} />)}</BlockRows>
           </RowGroup>
@@ -186,7 +212,7 @@ function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Le
   );
 }
 
-export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [], sheet }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[]; /** The sheet the choices make so far: what a feature adds to the class's list. */ sheet?: unknown }) {
+export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [], sheet }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[]; /** The sheet the choices make so far: what a feature adds to the class's list. */ sheet?: FifthEditionCharacterData }) {
   const library = useCampaignSpellsQuery(campaignId, true).data;
   /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['spells'] | null>(null);
@@ -200,18 +226,48 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const caster = !!prog && prog.casterKind !== 'none' && (highest > 0 || !!row?.cantripsKnown);
   // A caster's picker offers its class's list; a class no spell names is offered everything.
   const only = caster && library ? classPickerIds(library, className, sheet) : undefined;
+  // A class of some schools only (`spellSchools`): one spell of another school for each level that gives one.
+  const schools = prog?.spellSchools;
+  const schoolOf = (name: string) => library?.find((x) => x.name.toLowerCase() === name.toLowerCase())?.school;
+  const freeSchool = schools?.freeAt?.filter((l) => l <= classLevel).length ?? 0;
   const add = (s: BuilderState['spells'][number]) => {
     if (state.spells.some((x) => x.name.toLowerCase() === s.name.toLowerCase())) return { refused: `${s.name} is chosen already.` };
+    // A spell of the player's own words has no library id and is theirs to add.
+    const school = s.librarySpellId ? schoolOf(s.name) : undefined;
+    if (outsideSchools(schools, { level: s.level, school }) && state.spells.filter((x) => x.librarySpellId && outsideSchools(schools, { level: x.level, school: schoolOf(x.name) })).length >= freeSchool) {
+      return { refused: schoolRefusal(schools!, { name: s.name, school }) };
+    }
     set({ spells: [...state.spells, s] });
     return `Added ${s.name}.`;
   };
-  // A caster's note stands on the list it explains: under its first head.
+  // What the class and its features write on the sheet without a pick (Domain Spells, a bonus cantrip).
+  const given = [...new Set([
+    ...lessons.filter((l) => l.from === 'class').flatMap((l) => l.cantrips ?? []),
+    ...(sheet?.spellcasting?.spells ?? []).filter((s) => s.alwaysPrepared).map((s) => s.name),
+  ])];
+  // A spell the character has already says so in the picker, in place of "Add".
+  const taught = [...given, ...lessons.flatMap((l) => lessonSpells(l, state).map((t) => t.name))].map((n) => n.trim().toLowerCase());
+  const has = (s: { name: string }) => {
+    const name = s.name.trim().toLowerCase();
+    if (state.spells.some((x) => x.name.trim().toLowerCase() === name)) return { disabled: true, action: 'Chosen' };
+    return taught.includes(name) ? { disabled: true, action: 'Given' } : {};
+  };
+  const prepares = caster && highest && sheet && edition !== '2024' ? classPreparedMax(sheet, className) : undefined;
+  // Spells of 1st level and higher in a wizard's book (SRD 5.1, Wizard: Your Spellbook).
+  const book = caster && className.trim().toLowerCase() === 'wizard' ? 6 + 2 * (classLevel - 1) : undefined;
+  const tips = [
+    book && `Your spellbook holds ${book} spells of 1st level and higher: six at level 1 and two more with each level. Pick them all here.`,
+    prepares && `Prepared spells are the ones ready to cast, and you can change them after a long rest. ${book ? 'Choose them from your spellbook on the sheet.' : `Up to ${prepares} picks of 1st level and higher start prepared. With more, prepare them on the sheet.`}`,
+    given.length > 0 && `Given by ${state.cls?.subclass ?? className}, without a pick: ${given.join(', ')}.`,
+  ].filter((t): t is string => !!t);
+  const told = (list: string[]) => list.map((t) => <span key={t}>{t}</span>);
+  // A caster's note stands on the list it explains: under its first head. Side by side, its sentences have the room under "Add spells".
   const why = (
-    <>
+    <span className="flex flex-col gap-3">
       <span className="parts-line block">{facts(row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '',
-        highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
-      <span className="mt-3 block">A check takes a pick back.</span>
-    </>
+        prepares ? `You can prepare ${prepares}` : '', highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
+      {told([...(wide ? [] : tips), ...(state.spells.length > 0 ? ['The check mark beside a spell removes it.'] : [])])}
+    </span>
   );
   const empty = state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0);
   const listed = empty || state.spells.length > 0;
@@ -229,7 +285,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   ));
   const aside = (
     <>
-      <RowGroup title="Add spells" note={caster ? (listed ? undefined : why)
+      <RowGroup title="Add spells" note={caster ? (wide && tips.length > 0 ? <span className="flex flex-col gap-3">{!listed && why}{told(tips)}</span> : listed ? undefined : why)
         : className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}>
         <BlockRows>
           <Ruled><AddRow label="From the Spell Library" onClick={() => setBefore(state.spells)} /></Ruled>
@@ -264,7 +320,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
       ) : groups}
       {lessons.filter((l) => l.pick).map((l) => <LessonCard key={l.key} lesson={l} state={state} set={set} campaignId={campaignId} />)}
       {before && (
-        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} only={only} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
+        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} only={only} rowState={has} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
           onPick={(s) => add({ name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })} />
       )}
     </StepColumns>

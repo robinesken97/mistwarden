@@ -58,15 +58,16 @@ async function sendToGms(io: Server, campaignId: string): Promise<void> {
 
 const isBelow = (entry: CombatantEntry): boolean => entry.initiative === null || entry.initiative < LAIR_COUNT;
 
-/** The round whose count 20 the next pass of the turn crosses, or null where it crosses none or it has passed already. */
-export function lairRoundDue(state: CombatState): number | null {
+/**
+ * The round whose count 20 a pass of the turn to `next` crosses, or null where it crosses none or it has passed already.
+ * `wraps`: `next` begins a new round, as the first of that round's own order.
+ */
+export function lairRoundDue(state: Pick<CombatState, 'round' | 'lairRound'>, next: CombatantEntry, wraps: boolean): number | null {
   const passed = state.lairRound ?? 0;
-  const at = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId) + 1;
-  const wraps = at >= state.combatants.length;
   // Everyone acts on 20 or higher: the round's count 20 comes after the last of them.
   if (wraps && passed < state.round) return state.round;
   const round = wraps ? state.round + 1 : state.round;
-  return isBelow(state.combatants[wraps ? 0 : at]) && passed < round ? round : null;
+  return isBelow(next) && passed < round ? round : null;
 }
 
 /** Whether the fight's first turn comes after count 20. */

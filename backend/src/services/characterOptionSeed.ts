@@ -33,7 +33,7 @@ const page = (list: string) => `${OPEN5E_ORIGIN}/v1/${list}/?format=json&limit=5
 
 /** The SRD's standard and exotic languages. */
 export const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc',
-  'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
+  'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon', 'Aquan', 'Auran', 'Ignan', 'Terran'];
 const COUNTS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
 const ABILITY_NAMES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
 

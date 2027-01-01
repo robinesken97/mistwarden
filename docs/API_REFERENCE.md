@@ -176,7 +176,7 @@ dropped with it; another sign-in of the same account (another device) is untouch
 
 ### `POST /api/auth/register`
 
-Create a new user account. Only available when `allowRegistration` is enabled in system settings.
+Create a new user account. Only available when `allowRegistration` is enabled in system settings, or with a campaign's invitation link (below).
 
 **Request:**
 ```json
@@ -204,6 +204,8 @@ Create a new user account. Only available when `allowRegistration` is enabled in
 ```
 
 `displayName` is cleaned before it is stored: control and invisible formatting characters are removed (bar the joiners and flag tags that emoji and some scripts need), it is put in Unicode NFC, and angle brackets and surrounding spaces are removed. It must then be 1 to 50 characters; one left empty is refused with `400` "Display name is required".
+
+With `inviteToken`, the token of a live [invitation link](#post-apicampaignscampaignidinvite-link), the account is made although `allowRegistration` is off, as long as `inviteLinksCreateAccounts` is on (`403` otherwise), and joins the campaign; the answer also carries `campaignId`. Where approval is required, the account waits as any other, and an invitation to the campaign stands on its dashboard once approved. A link that does not work answers `404` and makes no account.
 
 ---
 
@@ -373,7 +375,7 @@ Get a single campaign's details. The embedded `maps` and `characters` arrays con
 
 ### `PUT /api/campaigns/:id`
 
-Update campaign properties (GM only). Every field is optional and is validated when present: `name` (1–200 characters), `description` (up to 5000, or `null` to clear), `status` (`PREPARATION`, `COMPLETED` or `ARCHIVED`, and only while no session is running or paused; starting, pausing and ending a session set the others), `gameSystem` (or `null`), `vibeSettings`, `spiritLayerEnabled`, `spiritLayerStyle`, `spiritLayerTool` (the DM tools have a Spirit tab; off by default), `chatCooldownEnabled`, `chatCooldownSeconds` (1–300), `playersMayDraw` (whether players may draw on the map; the GM always may), `endSessionAfterHours` (hours without play after which an open session ends by itself: `0` for never, `12`, `24`, the default, or `48`), `useCreatureSize` (Use creature size from stat block: a token placed from a creature takes its size; off, the default, it starts at 1×1; the token route itself takes whatever size it is sent), `playersReadImportedTexts` (the campaign's players read the description of a spell imported from Markdown; off, the default, only the GM and an administrator do), `playersSeeDefenses` (players are sent a creature's damage defenses: resistance, immunity, vulnerability and the damage before and after; off, the default, only the GM and the owner of the character hit are). A bad value is a `400` whose `message` describes the first problem found. Most name the field; a value of the wrong type for `name` or `description`, a `spiritLayerStyle` over 100 characters and most `vibeSettings` problems get a generic message such as "Invalid input: expected string, received number".
+Update campaign properties (GM only). Every field is optional and is validated when present: `name` (1–200 characters), `description` (up to 5000, or `null` to clear), `status` (`PREPARATION`, `COMPLETED` or `ARCHIVED`, and only while no session is running or paused; starting, pausing and ending a session set the others), `gameSystem` (or `null`), `vibeSettings`, `spiritLayerEnabled`, `spiritLayerStyle`, `spiritLayerTool` (the DM tools have a Spirit tab; off by default), `calendar` (the in-game date as `{ day, minute }`, the day counted from 1 January of year 1 in years of 365 days, or `null` to keep none), `chatCooldownEnabled`, `chatCooldownSeconds` (1–300), `playersMayDraw` (whether players may draw on the map; the GM always may), `endSessionAfterHours` (hours without play after which an open session ends by itself: `0` for never, `12`, `24`, the default, or `48`), `useCreatureSize` (Creature size from stat block: a token placed from a creature takes its size; on, the default for a new campaign; off, it starts at 1×1; the token route itself takes whatever size it is sent), `playersReadImportedTexts` (the campaign's players read the description of a spell imported from Markdown; off, the default, only the GM and an administrator do), `playersSeeDefenses` (players are sent a creature's damage defenses: resistance, immunity, vulnerability and the damage before and after; off, the default, only the GM and the owner of the character hit are), `automation` (how far the table automates each rule; the map sent replaces the stored one, and a rule left out has its default; in a 5E campaign its `encounters`, `off` or `suggest`, the default, decides whether the GM is told over the socket when a hostile creature and the party come into each other's sight outside a fight). A bad value is a `400` whose `message` describes the first problem found. Most name the field; a value of the wrong type for `name` or `description`, a `spiritLayerStyle` over 100 characters and most `vibeSettings` problems get a generic message such as "Invalid input: expected string, received number".
 
 **Request:** Partial campaign fields.
 
@@ -512,6 +514,8 @@ this in memory, so a restart forgets it.
 
 ### `POST /api/campaigns/:campaignId/travel/preview`, `POST /api/campaigns/:campaignId/travel/apply` and `POST /api/campaigns/:campaignId/travel/confirm`
 
+All three take `by` (`foot`, the default and also a land vehicle, `mount`, `ship`, `swim`), `vessel` (`galley`, `keelboat`, `longship`, `rowboat`, `sailingShip`, `warship`) and `gallop`.
+
 A day of travel for up to 20 characters by SRD 5.1: distance, forced march, food
 and water. **DM only**, in a 5E campaign; otherwise `400`.
 
@@ -568,7 +572,14 @@ Both take `days` (1 to 365) and up to 20 `characters`, each with `characterId`,
 `lifestyle` (`wretched` to `aristocratic`) and an `activity`: `{ kind: "none" }`,
 `{ kind: "crafting", name, valueCp, crafters? }`, `{ kind: "profession",
 organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
-"researching" }` or `{ kind: "training", name }`. Optional are `hirelings`
+"researching" }`, `{ kind: "training", name }`, `{ kind: "copying", name, level,
+school, own? }`, `{ kind: "magicItem", name, costCp, daysNeeded }` or `{ kind:
+"levelTraining", costCp, daysNeeded }`. Finished level training is kept as the
+character's `trainedForLevel`; with the table rule `levelUpTraining` a player's
+`PUT /api/characters/:id` that levels above it is `403`
+`LEVEL_UP_TRAINING_REQUIRED`, and only the DM moves a character out of such a
+campaign (`403` `LEVEL_UP_TRAINING_LOCKED`). Leaving the campaign or moving to
+another clears `trainedForLevel`. Optional are `hirelings`
 (`skilled`, `untrained`: how many, for all the days) and `spellService` (`level`,
 `costCp`: the DM's price). Money is in copper pieces.
 
@@ -576,7 +587,7 @@ organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
 `cp`, `atLeast` where the SRD gives a minimum), `totalCp`, `purseCp`, the `purse`
 after paying, `shortCp` where it holds too little, the `project` the days go into
 (`days` done `of` those it takes, `done`), a `save` after recuperating, `notes`
-and a `status`: `ready`, `short`, `by-hand`, `dead` or `not-found`.
+and a `status`: `ready`, `short`, `refused` (copying that does not fit the days, at eight hours a day; `reason`), `by-hand`, `dead` or `not-found`.
 
 `apply` also takes a `downtimeId` of up to 64 characters and `passTime`. It takes
 the coins and keeps the project on the sheet (`downtime`, sent to the owner and
@@ -623,6 +634,19 @@ uses it); it is limited to 60 an hour, answering `429` past that, and gives the
 `404` of the campaign's own answer. The lists never carry note text. All four
 are read only and return nothing of anyone else's. Deleting the campaign
 deletes the notes and macros.
+
+### `GET /api/campaigns/:campaignId/notes/download` and `GET /api/campaigns/:campaignId/notes/download/campaign`
+
+The downloads in the Notes panel of a campaign you are in. `notes/download`
+needs campaign membership and returns all your own `notes` with their
+`content`, newest edit first, and your dice `macros`; the lore the GM shares
+with you is not in it. `notes/download/campaign` needs the GM role and returns
+lore `notes`, each with its `author`'s name, and the past `sessions` that have
+a recap (`id`, `sessionNumber`, `startedAt`, `endedAt`, `notes`), oldest first.
+The lore is the GM's own and what a former GM had shared with the players. No
+player's note is in it, nor lore a former GM never shared. A former GM who changes the title or
+text of such a note ends its sharing (`shared` becomes `false`). Both share the limit
+of 60 an hour with the download for a campaign you have left.
 
 ### `GET|POST /api/campaigns/:campaignId/documents`
 
@@ -687,6 +711,26 @@ The invitation is created whether or not an email goes out — it is what the in
 
 On an instance with SMTP configured, each GM may make 20 invitations an hour that ask for an email, counted whether or not the email then goes out. A request with `sendEmail: true` past that answers `429` and creates no invitation; the same request without `sendEmail` goes through. Requests without an email, every request on an instance without SMTP, and requests answered with an error (`400`, `404` or `500`) are not counted.
 
+### `POST /api/campaigns/:campaignId/invite-link`
+
+Make the campaign's invitation link. **Requires GM role.** A campaign has one; a new link ends the one before.
+
+**Body:**
+- `expiresInDays` *(optional, default `7`)* — `1`, `7` or `30`
+- `maxUses` *(optional, default `6`)* — how many people may join with it, `1` to `20`
+
+**Response `201`:** `{ link, url, qrCode }`, where `link` is `{ createdAt, expiresAt, maxUses, uses, joined, held, gone }` (`uses` counts the places taken, `joined` those who joined with the link, also where they left since, `held` the places kept for accounts made with it and approved, whose people have not come in yet, `gone` the places taken by somebody who declined or whose account was deleted before they came in), `url` the address to share and `qrCode` a PNG of it as a data URL. Only a hash of the token is stored, so no other answer carries the address.
+
+### `GET /api/campaigns/:campaignId/invite-link`
+
+**Requires GM role.** `{ link, waiting, canCreateAccount }`: `link` as above, or `null` when there is none or its time has run out; how many accounts made with a link wait for approval; and whether somebody without an account can make one with a link (`allowRegistration` or `inviteLinksCreateAccounts`).
+
+### `DELETE /api/campaigns/:campaignId/invite-link`
+
+Turn the link off. **Requires GM role.** Answers the same when there is none.
+
+Removing a member turns it off too, and so does withdrawing the invitation of an account made through the link that had to wait for approval, approved meanwhile or not. Both answers carry `inviteLinkEnded`.
+
 ### `PUT /api/campaigns/:campaignId/gm`
 
 Hand the GM role to another member of the campaign. **Requires the
@@ -723,6 +767,16 @@ Note the generic role endpoint still refuses to change a GM's role or create a
 second one — this is the only supported way to move the seat, so that there is
 one atomic path rather than two.
 
+### `PUT /api/campaigns/:campaignId/members/:userId/color`
+
+A member's colour at the table, by which the others know their laser pointer, pings and new drawings. **Requires the member themselves or the GM.**
+
+**Body:** `{ color }`, one of `#e05252`, `#e0873f`, `#d9c33c`, `#5fbf5f`, `#3fbfa3`, `#45a8e0`, `#5b6fe0`, `#9b5fd9`, `#d95fb0`, `#b0785a`, `#e8e6df`, `#8fa0b8`
+
+**Response `200`:** `{ color }`. The campaign is sent `roster.updated` (`member.color`).
+
+Every member is given the first colour nobody else holds on joining, and every membership in an answer carries it as `color`. `400` for any other value, `403` for another member's colour unless you are the GM, `404` for a user who is not a member, `409` for a colour another member holds.
+
 ### `POST /api/campaigns/:campaignId/leave`
 
 Leave the campaign as a player or a spectator: what the GM's removal of a
@@ -737,7 +791,7 @@ and saved rolls stay with the campaign, and the notes and saved rolls are
 listed under `GET /api/campaigns/left`. Each of the caller's live connections
 to the campaign is sent `campaign.access.revoked` with reason `left` and the
 same message, and leaves it; the campaign is sent `presence.state` and
-`roster.updated` (`member.left`). Only the GM can invite them back.
+`roster.updated` (`member.left`). They come back by an invitation or the campaign's invitation link.
 
 Rejected with `409` for the campaign's owner, whatever their role ("You own
 this campaign, so you cannot leave it. If you no longer want it, delete it in
@@ -804,7 +858,7 @@ Roll history for a campaign, newest first; rolls with the same timestamp are ord
 
 Rolls made before the GM last cleared the history are excluded (see `Campaign.rollHistoryClearedAt`). They remain in the table: clearing hides rolls from this endpoint rather than deleting them, so the secret-roll audit trail survives an accidental Clear.
 
-In the web client, a player's rolls while the session is **paused** are made in their own browser and never sent, so they never appear here. The GM's rolls are sent as usual, and the server takes a `dice.roll` whatever the session's state, so a script's rolls while paused are kept and listed.
+The server takes a `dice.roll` whatever the session's state: rolls made while it is **paused** are kept and listed.
 
 ### The GM's table actions over REST
 
@@ -815,9 +869,9 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `POST /api/campaigns/:campaignId/messages` | `{ content, recipientId? }` | `chat.message` | `201 { message }`; a whisper reaches only its recipient's and the GM's sockets; the campaign's chat cooldown holds for the GM too (`429`) |
 | `POST /api/campaigns/:campaignId/dice-rolls` | `{ expression, secret?, purpose?, characterName?, tokenId?, mapId?, damageParts? }` | `dice.roll` | `201 { roll }`; a secret roll goes to the GM's own sockets, never to a player; a roll for a hidden token is secret unless `secret` is sent |
 | `PUT /api/campaigns/:campaignId/vibe/current` | `{ period }` | `vibe.update` | `200 { period }`; the chat gets the system message; music and a mood in force are left alone |
-| `PUT /api/campaigns/:campaignId/atmosphere/effect` | `{ effect }`, one of `rain`, `mist`, `leaves`, `sparkles`, `snow`, `wind`, or `null` | `atmosphere.effect.set` | `200`; an unknown effect is a `400` here, where the socket clears the weather |
+| `PUT /api/campaigns/:campaignId/atmosphere/effect` | `{ effect }`, one of `rain`, `storm`, `snow`, `mist`, `sand`, `ash`, `leaves`, `sparkles`, or `null` | | `200`; sets the kind of weather of the scene the table is on, whose wind, direction and density stay (`weather` in `PUT .../maps/:id`); `409` without a scene; `wind` is read as leaves in a gale to the east |
 | `PUT /api/campaigns/:campaignId/atmosphere/audio` | `{ assetId, volume?, loop? }`, `assetId` null to stop | `atmosphere.audio.set` | `200`; a track the GM may not read is a `404` |
-| `GET /api/campaigns/:campaignId/atmosphere/queue` | | `atmosphere.state.request` | `200 { state }`: what plays, the queue and the playlist it goes back to, as members are sent it (no file ids) |
+| `GET /api/campaigns/:campaignId/atmosphere/queue` | | `atmosphere.state.request` | `200 { state }`: what plays, the queue and the playlist it goes back to, as the GM is sent it (no file ids, every title) |
 | `POST /api/campaigns/:campaignId/atmosphere/queue` | `{ assetId }` or `{ videoId, title? }`, and `at`: `next` or `end` (default) | `atmosphere.queue` `add` | `201 { state }`; a track the GM may not read, a bad video id, YouTube off or a full queue (50) is a `400` |
 | `POST /api/campaigns/:campaignId/youtube/lookup` | `{ url }` | | `200 { videoId, title }`; the GM, or a player while **Players may add** is on (else `403`); a link that is not one video is a `400`, a video YouTube refuses a `422`, YouTube off a `404` |
 | `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area, anyway? }` as `area:add` carries it | `area:add` | `201 { id }`; refused with `anyway: true` where the creature it names concentrates on another spell: sent again with `anyway: true` it ends that one; an area for the GM alone reaches no player |
@@ -1131,11 +1185,13 @@ Save a character. Every field is optional, but `data` is the **whole sheet**: it
 
 A character that had the value of an unreleased game system before 1.7.0 now has no game system, so it saves as a Flexible sheet like any other with none.
 
-A level-up's save may send `choiceChanges` as `POST` does: they are applied to the sheet of this save, and what they write is added to the level-up's entry, so that **Undo last level-up** takes it back. `choiceChanges` without a level-up answers `400`.
+A level-up's save may send `choiceChanges` as `POST` does: they are applied to the sheet of this save, and what they write is added to the level-up's entry, so that **Undo level-up** takes it back. `choiceChanges` without a level-up answers `400`.
 
 Send `updatedAt` exactly as `GET /api/characters/:id` gave it, and the save is refused with **409 Conflict** if the character has changed since (another save, or hit points changed at the table). Nothing is written; load the character again and make the change on the new version. Leave `updatedAt` out and the save is made whatever changed in between, for clients from before the check; the server logs the first such save per route while it runs, and the web client always sends it. A successful save returns the character with its new `updatedAt`.
 
 A 5E sheet's lasting changes (the entries of `activeEffects` with `lasting`, given by the GM over the socket: `character.lasting.give`) are the GM's: a save by anyone else keeps those stored, whatever it sends for them, also on a character in no campaign. Send `"rest": "short"` or `"rest": "long"` when the save is that rest, and those it ends (`lasting.ends` is `shortRest`, with a long one `longRest` too) are gone where the sheet sent leaves them out. Current hit points are stored no higher than a maximum such a change lowers.
+
+In a campaign, a 5E save with `rest` also closes the character's open rest card of that kind and says in the chat who rested. `restOffer`, the `offerId` of that card (`rest.offer`, sent to the character's player after the GM's `time.pass` with `rest`), makes the save count only while the card is open: once it is closed nothing is written and the answer is **410**, with `code: "REST_TAKEN"` where that card's rest was saved already, also before a restart of the server, else `"REST_NOT_OFFERED"`. It needs `data`, `rest` and `updatedAt`. With a long rest, `healHitPoints: true` has the server fill the hit points, a form's too, to the maximum it works out, in the same save, where the campaign's long rest restores them; not for a player whose character is at 0.
 
 **Request:**
 ```json
@@ -1585,7 +1641,7 @@ The SRD 5.1 weapons, armor and magic items. The status (any signed-in user) is `
 
 ### `GET /api/assets`
 
-List assets accessible to the authenticated user (Global + their own User scope + Campaign scope for their campaigns). In a campaign where you are a player or a spectator, its map pictures are left out except those you uploaded, those embedded in a plain text or Markdown handout the campaign's GM wrote or uploaded and shared with the campaign, and those the current map of a table you sit at shows you: this campaign's, or another of your campaigns' while the picture's uploader is a member of it too. The same pictures answer `404` when read.
+List assets accessible to the authenticated user (Global + their own User scope + Campaign scope for their campaigns). In a campaign where you are a player or a spectator, its map pictures are left out except those you uploaded, those embedded in a plain text or Markdown handout the campaign's GM wrote or uploaded and shared with the campaign, and those the current map of a table you sit at shows you: this campaign's, or another of your campaigns' while the picture's uploader is a member of it too. The same pictures answer `404` when read. Its token pictures and sounds are left out too, also of searches and of the total, except those you uploaded: their names say what the DM has in store.
 
 **Query params:**
 - `type` — filter by `MAP`, `TOKEN`, `AUDIO`, `AVATAR`, `DOCUMENT`. With no `type`, documents are left out: they have their own page in the app, and a rulebook does not belong among map thumbnails
@@ -1610,6 +1666,8 @@ An asset's `tags` are sent to an administrator, to its uploader and to the DM
 of the campaign it is in, and to everyone for a `GLOBAL` asset. For anyone
 else `tags` is an empty list, and `search` does not find the asset by them.
 `GET /api/assets/:id` and `PATCH /api/assets/:id/scope` answer by the same rule.
+
+A token picture or sound of a campaign you do not run, unless you uploaded it, has a plain name (`Token`, `Audio`) in `GET /api/assets/:id` and its download. So has any other track the DM plays, or has next, from their own library or the server's, while the DM has **Players see titles** off (the default).
 
 **Response:** the assets, shortened here, and the page they are on.
 
@@ -1663,7 +1721,7 @@ A request may carry at most 100 text fields. A field name is at most 100 bytes, 
 
 ### `GET /api/assets/:id`
 
-Get a single asset's metadata, in the shape the list gives it, without `canChange`. `tags` is an empty list unless they are yours to read, as in the list.
+Get a single asset's metadata, in the shape the list gives it, without `canChange`. `tags` is an empty list unless they are yours to read, as in the list. A token picture or a sound the list leaves out that you may still load, such as one on the map, is named `Token` or `Audio`, without its description, and downloads as `token` or `audio`.
 
 ---
 
@@ -1814,6 +1872,24 @@ List pending invitations for the authenticated user.
 
 ---
 
+### `POST /api/invitations/link`
+
+What an invitation link leads to. No sign-in needed. The token is the part of the address behind `#` and goes in the body.
+
+**Request:** `{ "inviteToken": "…" }`
+
+**Response:** `{ campaignName, gmName, memberOf, canCreateAccount, needsApproval }`. `memberOf` is the campaign's id for a signed-in member, `null` for everyone else.
+
+A link that is wrong, past its time, used up or turned off, and one opened by somebody the GM removed, all answer the same `404`. 20 of those in 15 minutes from one address, here, at `/join` and at registration together, answer `429` after that; links that work are not counted.
+
+---
+
+### `POST /api/invitations/link/join`
+
+Join the link's campaign as a player. **Request:** `{ "inviteToken": "…" }`. **Response:** `{ campaignId, joined }`; `joined` is `false` for somebody already in it, who takes no place. The campaign is sent `roster.updated` (`member.joined`).
+
+---
+
 ### `POST /api/invitations/:id/accept`
 
 Accept a campaign invitation and optionally assign characters.
@@ -1898,7 +1974,7 @@ The address and display name are checked as for `POST /api/admin/users`: an addr
 }
 ```
 
-The recipient opens `/accept-invite?token=…` and sets a password, which is completed through `POST /api/auth/reset-password` — invitations and resets share the same token machinery.
+The recipient opens `/accept-invite?token=…` and sets a password, which is completed through `POST /api/auth/reset-password` — invitations and resets share the same token machinery. When the link was an invitation to an account nobody has signed in to yet, the answer also holds its `email`, which the sign-in page fills in; for a reset link it holds `message` alone.
 
 ---
 
@@ -2047,14 +2123,20 @@ Unknown fields are stripped silently. Empty payloads are rejected with `400 Bad 
 
 ### `GET /api/admin/stats` *(Admin only)*
 
-Get platform statistics (user count, active campaigns, storage usage, etc.).
+Get platform statistics (user count, active campaigns, storage usage, etc.). `pendingApprovals` is the number of accounts that signed up and wait for an administrator's approval.
+
+---
+
+### `GET /api/admin/pending-approvals` *(Admin only)*
+
+How many accounts signed up and wait for an administrator's approval, and nothing else, for the number on the dashboard's shield: `{ "count": 2 }`.
 
 ---
 
 ### `GET /api/admin/health` *(Admin only)*
 
 Whether the database answers and the live-connection server is running, for the
-**Status** card on the Admin Panel's **Dashboard** tab: `{ status, services: { api, database, websocket }, connections }`,
+**Status** card on the Admin Panel's **Overview** tab: `{ status, services: { api, database, websocket }, connections }`,
 with `status` `healthy` only when every part is `ok`. Always `200`; the public
 `GET /health` is the one for uptime monitors. The Status card no longer shows
 `services.websocket` as its **WS** part, which is `ok` whenever the backend
@@ -2274,7 +2356,7 @@ authentication is set up on the account, and then has to send a code at every si
 | File upload, a new typed document, Universal VTT map import (per user) | 30 requests | 1 minute | Every request |
 | Campaign import, import preview, campaign export | 20 of each, per user | 1 hour | Every request but one refused for overlapping another; also one of the three at a time per user |
 | Invitation emails (per GM) | 20 invitations that ask for an email | 1 hour | Invitations created with `sendEmail: true` on an instance with SMTP, whether or not the email goes out; a refused invitation is not counted |
-| All the notes of a campaign you have left (per user) | 60 requests | 1 hour | Every request |
+| The notes downloads: a campaign you have left, your own, a campaign's (per user, counted together) | 60 requests | 1 hour | Every request |
 | The GM's table actions over REST: chat, dice, vibe, atmosphere, spell areas, explored-memory reset, initiative (per user, all together) | 120 requests | 1 minute | Every request |
 | General API | 300 requests | 1 minute | Every request |
 | Dice rolls (WebSocket) | 50 rolls, and 200 | 1 second, and 1 minute | Every roll |

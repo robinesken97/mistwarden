@@ -158,7 +158,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
             crit={same(roll.critFor, attack.name)} kill={same(roll.killFor, attack.name)} hit={!variant && same(roll.hitFor?.name, attack.name) ? roll.hitFor : null}
             riders={ringed} heldRiders={heldRiders} riderContext={riderContext} mods={mods} applied={applied} reckless={reckless} sheet={data}
             hints={core.mods.leftOut({ kind: 'attack' })} live={live} turnKey={turnKey} othersTurn={othersTurn}
-            targetType={target?.masked ? undefined : target?.creatureType}
+            targetType={target?.masked ? undefined : target?.creatureType} target={target}
             added={picks[pickKey] ?? []}
             setAdded={(next: Pick_[] | ((now: Pick_[]) => Pick_[])) => setPicks((all) => ({ ...all, [pickKey]: typeof next === 'function' ? next(all[pickKey] ?? []) : next }))}
             onRollAttack={props.onRoll && !props.realDice ? roll.rollAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined} realDice={props.realDice}

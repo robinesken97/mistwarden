@@ -78,10 +78,12 @@ export interface LightSource {
   dimRadius: number;    // dim-light radius in grid squares (lightly obscured, faint glow; >= brightRadius)
   color: string;        // hex color e.g. '#ffcc66' (warm amber default)
   enabled: boolean;     // toggle without deleting (extinguished torch)
+  /** The glow moves like a flame on screen; absent, its colour decides. Looks only: sight and dim or bright light never change. */
+  flicker?: boolean;
 }
 
 /**
  * A light a token carries: a light source without a place of its own, since
  * it stands at the token's centre and moves with it. GM-only on write.
  */
-export type CarriedLight = Pick<LightSource, 'brightRadius' | 'dimRadius' | 'color' | 'enabled'>;
+export type CarriedLight = Pick<LightSource, 'brightRadius' | 'dimRadius' | 'color' | 'enabled' | 'flicker'>;

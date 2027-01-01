@@ -22,6 +22,8 @@ import { drawPings, PING_DURATION_MS, type ActivePing, type PingDrawState } from
 import { drawSpiritLayer } from '../layers/drawBackground';
 import { drawDynamicLighting, drawLightIcons, releaseMoving, GM_PREVIEW_DARKNESS_ALPHA } from '../layers/drawLights';
 import type { MemoryPicture } from '../exploration';
+import { flickers } from '../layers/fireGlow';
+import { recordingContext } from '@/test/recordingCanvas';
 import { computeVisionState, createVisionCache, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
 import type { Viewport } from '../layers/types';
@@ -1827,6 +1829,95 @@ describe('drawDynamicLighting', () => {
       expect(s.fills()).toBe(first);
     });
 
+    it('hands a fire light to the flame layer and leaves what is lit as it was', () => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        return recordingContext(this).ctx;
+      } as never);
+      const s = scene(); // its light is amber, a flame's colour
+      const flames = document.createElement('div');
+      s.draw({ flames });
+      const composited = s.fills();
+
+      expect(flames.children).toHaveLength(1);
+      // The light's own still glow, round (75, 75); the viewer's torch glow is another.
+      const still = () => s.main.gradients.filter((g) => g[0] === 75).length;
+      expect(still()).toBe(0);
+
+      // Reduced motion: the glow is drawn still, as without a layer.
+      s.draw({ flames, still: true });
+      expect(flames.children).toHaveLength(0);
+      expect(still()).toBe(2);
+
+      // Switched off on the light, or a colour that is no fire: the same, at once.
+      s.draw({ flames, enabledLights: [{ ...s.light, flicker: false }] });
+      s.draw({ flames, enabledLights: [{ ...s.light, color: '#aabbdd' }] });
+      expect(flames.children).toHaveLength(0);
+      expect(still()).toBe(6);
+
+      expect(s.fills()).toBe(composited); // never a new composite for a glow
+    });
+
+    it('paints a flame again only when its light or its clip changes', () => {
+      const painted: number[] = [];
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        painted.push(1);
+        return recordingContext(this).ctx;
+      } as never);
+      const s = scene();
+      const flames = document.createElement('div');
+      s.draw({ flames });
+      s.draw({ flames }, { zoom: 2 });
+      expect(painted).toHaveLength(1);
+
+      s.draw({ flames, enabledLights: [{ ...s.light, color: '#ff9933' }] });
+      s.draw({ flames, enabledLights: [{ ...s.light, color: '#ff9933' }], tokenSight: [...s.vision.tokenSight.map((t) => ({ ...t, poly: { ...t.poly } }))] });
+      expect(painted).toHaveLength(3);
+    });
+
+    it('makes no flame for a light whose circle misses every sight', () => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        return recordingContext(this).ctx;
+      } as never);
+      const s = scene(); // dim radius 2 squares: 100 map pixels
+      const flames = document.createElement('div');
+      const sight = (right: number) => [{ ...s.vision.tokenSight[0], poly: { ...s.vision.tokenSight[0].poly, points: [{ x: 0, y: 0 }, { x: right, y: 0 }, { x: right, y: 150 }, { x: 0, y: 150 }] } }];
+      const at = (x: number) => s.draw({ flames, enabledLights: [{ ...s.light, x }], tokenSight: sight(50) });
+
+      at(140);
+      expect(flames.children).toHaveLength(1);
+      at(160);
+      expect(flames.children).toHaveLength(0);
+    });
+
+    it('clips a player\'s flame to what the walls let them see, and out of magical darkness', () => {
+      const ops: Array<ReturnType<typeof recordingContext>['calls']> = [];
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+        const recorder = recordingContext(this);
+        ops.push(recorder.calls);
+        return recorder.ctx;
+      } as never);
+      const s = scene();
+      const wall = { id: 'w', x1: 100, y1: 0, x2: 100, y2: 150, type: 'wall' } as WallSegment;
+      const vision = computeVisionState([s.viewer], [s.light], [wall], viewport, { globalIllumination: false });
+      const flames = document.createElement('div');
+      const walled = { flames, tokenSight: vision.tokenSight, lightVision: vision.lightVision };
+      s.draw(walled);
+
+      const path = (calls: (typeof ops)[number]) => calls.filter((c) => c.method === 'moveTo' || c.method === 'lineTo').map((c) => c.args);
+      expect(path(ops[0]).slice(0, vision.tokenSight[0].poly.points.length)).toEqual(vision.tokenSight[0].poly.points.map((p) => [p.x, p.y]));
+      expect(Math.max(...vision.tokenSight[0].poly.points.map((p) => p.x))).toBeLessThanOrEqual(100.5);
+      const evenodd = (calls: (typeof ops)[number]) => calls.filter((c) => c.method === 'clip' && c.args[0] === 'evenodd').length;
+      expect(evenodd(ops[0])).toBe(0);
+
+      // Magical darkness appears: the flame is painted again, clear of it.
+      s.draw({ ...walled, darkness: [{ kind: 'circle', centre: { x: 10, y: 10 }, radius: 20 }] });
+      expect(ops.slice(1).map(evenodd)).toContain(1);
+
+      // The light inside it is smothered: no flame at all.
+      s.draw({ ...walled, darkness: [{ kind: 'circle', centre: { x: 75, y: 75 }, radius: 20 }] });
+      expect(flames.children).toHaveLength(0);
+    });
+
     it('still lays the darkness and the remembered ground over the map on every frame', () => {
       const s = scene();
       s.draw();
@@ -2051,6 +2142,16 @@ describe('drawDynamicLighting', () => {
         expect(s.main.ops.some((c) => c.src === s.base.lightingCanvas.current)).toBe(true);
       }
     });
+  });
+});
+
+describe('flickers', () => {
+  it('is what the light says, else whether its colour is a fire', () => {
+    expect(['#ffcc66', '#ff9933', '#ff6633', '#ffd9a0'].every((color) => flickers({ color }))).toBe(true);
+    // Daylight, a spell's warm white, moonlight, red, rose, purple and green stand still.
+    expect(['#ffffee', '#fff2cc', '#aabbdd', '#ff4444', '#ff99cc', '#cc66ff', '#66ff99'].some((color) => flickers({ color }))).toBe(false);
+    expect(flickers({ color: '#aabbdd', flicker: true })).toBe(true);
+    expect(flickers({ color: '#ff9933', flicker: false })).toBe(false);
   });
 });
 

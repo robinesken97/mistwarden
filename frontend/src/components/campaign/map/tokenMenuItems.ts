@@ -104,7 +104,7 @@ export interface TokenMenuView {
   mayRotate: boolean;
   /** The map on screen, or null while none is. */
   mapId: string | null;
-  /** The campaign's maps, in its order; Move to Map offers all but the one on screen and the templates. */
+  /** The campaign's maps, in its order; Move to scene offers all but the one on screen and the templates. */
   maps: ReadonlyArray<{ id: string; name: string; isTemplate?: boolean }>;
   /** A crossing between the planes, or a move to another map, is on its way. */
   busy: { crossing: boolean; moving: boolean };
@@ -124,7 +124,7 @@ export interface TokenMenuView {
   mayPlaceCreatures?: boolean;
   /** What applies of the GM's rare actions on a creature (map/creatureMenu.ts); read for the GM alone. */
   creature?: CreatureMenuView;
-  /** The viewer is the token's player and may move it, so sets its height; the GM does in Edit Token. Off by default. */
+  /** The viewer is the token's player and may move it, so sets its height; the GM may on any creature. Off by default. */
   mayRaise?: boolean;
   /** The token grapples a creature and the viewer may move it: whether its moves take that one along (map/grapples.ts). Left out, it holds none. */
   takesAlong?: boolean;
@@ -137,7 +137,7 @@ export interface TokenMenuContext extends TokenMenuView {
   actions: TokenMenuActions;
 }
 
-/** The heights a player's Height offers, in feet. */
+/** The heights Height offers, in feet. */
 const HEIGHTS: readonly number[] = [0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120];
 const heightLabel = (feet: number): string => (feet === 0 ? 'On the ground' : `${feet} ft`);
 
@@ -207,7 +207,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     play.push(command('place-creatures', 'Place creatures', PawPrint, () => placeCreatures(token)));
   }
   // A character's temporary hit points by whoever may grant them; a creature's own only the GM changes.
-  if ((token.characterId || isGM) && ctx.mayGrantTemporaryHp) play.push(command('temporary-hp', 'Temporary HP', HeartPlus, () => act.grantTemporaryHp(token)));
+  if ((token.characterId || isGM) && ctx.mayGrantTemporaryHp) play.push(command('temporary-hp', 'Temporary hit points', HeartPlus, () => act.grantTemporaryHp(token)));
 
   // The rare actions on a creature, each only where it applies (map/creatureMenu.ts).
   if (isGM) {
@@ -262,8 +262,8 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     })), current));
   }
 
-  // A player's Height, in the place of the GM's Size; a height set elsewhere stands in its order.
-  if (ctx.role === CampaignRole.PLAYER && ctx.mayRaise) {
+  // Height, for the GM of any creature (also in Edit Token), for a player of their own; a height set elsewhere stands in its order.
+  if (isGM ? type !== TokenType.OBJECT : ctx.role === CampaignRole.PLAYER && ctx.mayRaise) {
     const now = token.elevation ?? 0;
     place.push(...submenu('height', 'Height', MoveVertical, [...new Set([...HEIGHTS, now])].sort((a, b) => a - b).map((feet) => ({
       id: `height:${feet}`, label: heightLabel(feet), checked: feet === now, keepsOpen: true,
@@ -290,7 +290,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
       place.push({
         kind: 'command',
         id: 'move-to-map',
-        label: 'Move to Map',
+        label: 'Move to scene',
         icon: MapIcon,
         busy: { active: ctx.busy.moving, label: 'Moving' },
         children: otherMaps.map((m) => ({ id: `map:${m.id}`, label: m.name, run: () => act.moveToMap(token, m.id) })),
@@ -318,7 +318,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     itself.push(command('edit', 'Edit', Pencil, () => act.edit(token)));
     rare.itself.push(
       { id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => act.duplicate(token) },
-      { id: 'save-as-template', label: 'Save as Template', icon: Bookmark, run: () => act.saveAsTemplate(token) },
+      { id: 'save-as-template', label: 'Save to Library', icon: Bookmark, run: () => act.saveAsTemplate(token) },
     );
     const more = [rare.play, rare.fight, rare.place, rare.itself].flatMap((group) => group.map((choice, i) => ({ ...choice, rule: i === 0 })));
     itself.push(...submenu('more', 'More', Ellipsis, more));

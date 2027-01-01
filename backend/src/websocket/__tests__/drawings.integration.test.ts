@@ -733,9 +733,11 @@ describe('drawing:preview', () => {
     table.gm.emit('drawing:preview', { mapId: shownId, preview: frame({ audience: 'GM' }) });
     await gmHears;
     await quiet;
-    const laser = waitForEvent<{ preview: { laser: boolean; audience: string } }>(table.p1, 'drawing:previewed');
+    // The laser is the sender's member colour, whatever the frame says.
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: ids.gm, campaignId } }, data: { color: '#5fbf5f' } });
+    const laser = waitForEvent<{ preview: { laser: boolean; audience: string; color: string } }>(table.p1, 'drawing:previewed');
     table.gm.emit('drawing:preview', { mapId: shownId, preview: frame({ previewId: 'laser-1', audience: 'GM', laser: true }) });
-    expect((await laser).preview).toMatchObject({ laser: true, audience: 'ALL' });
+    expect((await laser).preview).toMatchObject({ laser: true, audience: 'ALL', color: '#5fbf5f' });
     leave(table);
     secondTab.disconnect();
   });

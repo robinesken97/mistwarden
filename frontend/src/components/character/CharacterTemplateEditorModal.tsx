@@ -139,7 +139,7 @@ export default function CharacterTemplateEditorModal({
    * edits; caught here, the sheet took it as saved, went back to its view of
    * the unchanged template and lost them.
    */
-  const handleSheetSave = async (data: CharacterData, _showToast?: boolean, tokenImageUrl?: string) => {
+  const handleSheetSave = async (data: CharacterData, _showToast?: boolean, tokenImageUrl?: string | null) => {
     let saved: CharacterTemplate;
     let carriedOver = false;
     try {

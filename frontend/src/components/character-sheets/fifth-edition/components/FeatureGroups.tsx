@@ -15,6 +15,7 @@
  * nothing to open (a name typed by hand) has no chevron.
  */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Award, ChevronDown, ChevronRight, Feather } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
@@ -31,7 +32,7 @@ import type { SheetChoices } from '@/hooks/useCharacterChoices';
 import { mappingName, type ChoiceLearnView, type ChoiceView } from '@/utils/rules/effects';
 import { cn } from '@/utils/cn';
 import { usesNotBegun, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
-import type { FeatureGroup } from '@/utils/featureGroups';
+import { kindWord, type FeatureGroup } from '@/utils/featureGroups';
 import { CREATED_SLOT_COST, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { remainingSlots, type SlotPool } from '@/utils/sheetMechanics';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
@@ -421,12 +422,13 @@ export function optionSymbolOfFeature(list: readonly ChoiceView[], feature: Feat
 }
 
 export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, pools = [], gifts, poolActions, spellcasting, choices, onChoose, subtitle }: GroupsProps) {
+  const words = useOriginWords();
   // Font of Magic and Sorcery Points are one pool: the first of them on the sheet counts and pays (rules/effects/dice.ts).
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   return (
     <div>
       {groups.map((group, i) => (
-        <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`}>
+        <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${kindWord(group.kind, words)}: ${group.name}`}>
           <GroupHeader group={group} campaignId={campaignId} />
           {/* The last group's list ends the section (SHEET_ROWS gives its last row's air back); the others end at the next group's header. */}
           <ul className={i === groups.length - 1 ? SHEET_ROWS : undefined}>

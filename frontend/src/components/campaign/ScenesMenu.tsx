@@ -29,7 +29,7 @@ const ROW =
   'focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ' +
   'disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
 const ROW_SIZE = 'min-h-8 px-4 text-sm';
-const PANEL_ROW_SIZE = 'h-8 rounded-lg px-3 text-base';
+const PANEL_ROW_SIZE = 'min-h-8 rounded-lg px-3 py-1 text-base';
 /** A row's words on their cap middle; CUT keeps the ellipsis from clipping the letters. */
 const WORDS = '[text-box:trim-both_cap_alphabetic]';
 const CUT = '-my-1 truncate py-1';
@@ -94,8 +94,8 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
   useLayoutEffect(() => {
     const b = given?.rect ?? button.current?.getBoundingClientRect();
     if (!open || sheet || !b || !list.current) return;
-    const height = list.current.offsetHeight;
-    const left = Math.max(8, Math.min(window.innerWidth - width - 8, align === 'right' ? b.right - width : b.left));
+    const { offsetHeight: height, offsetWidth: wide } = list.current;
+    const left = Math.max(8, Math.min(window.innerWidth - wide - 8, align === 'right' ? b.right - wide : b.left));
     const below = b.bottom + (asPanel ? 4 : 6);
     const top = below + height > window.innerHeight - 8 ? Math.max(8, b.top - 6 - height) : below;
     setAt({ left, top });
@@ -111,13 +111,14 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
       if (![toggle, list.current].some((el) => el?.contains(target))) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); close(true); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     };
     document.addEventListener('pointerdown', onPress);
-    document.addEventListener('keydown', onKey);
+    // Before the window the menu stands in hears it, so Escape closes the menu alone.
+    document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('pointerdown', onPress);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- bound once per opening; `close` changes with every render, and a caller of `opened` keys the menu by its opening
   }, [open, sheet]);
@@ -162,7 +163,8 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
               moveFocus(e);
               if (sub && e.key === 'ArrowLeft') { e.preventDefault(); back(); }
             }}
-            style={{ width, left: at?.left ?? 0, top: at?.top ?? 0, visibility: at ? 'visible' : 'hidden' }}
+            // As wide as its longest entry, so words stay on one line while the window allows.
+            style={{ minWidth: width, width: 'max-content', maxWidth: 'min(32rem, calc(100vw - 16px))', left: at?.left ?? 0, top: at?.top ?? 0, visibility: at ? 'visible' : 'hidden' }}
             className={cn(LIST, asPanel ? PANEL_LIST_LOOK : LIST_LOOK)}
           >
             {sub ? (<>

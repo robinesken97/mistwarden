@@ -35,8 +35,8 @@ const SheetTab: FC<TabProps> = (props) => {
       <Skills {...props} />
       <Senses {...props} />
       <Rest {...props} />
-      {/* A viewer's sheet has no "..." and so no Notes window: its content is the last group. */}
-      {!column && !onRoll && !live && <NotesContent props={props.props} core={props.core} title="Notes" />}
+      {/* A viewer's sheet has no "..." and so no Biography window: its content is the last group. */}
+      {!column && !onRoll && !live && <NotesContent props={props.props} core={props.core} title="Biography" />}
     </div>
   );
 };

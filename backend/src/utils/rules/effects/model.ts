@@ -106,6 +106,8 @@ export const CONTEXT_TAGS = [
   'toConcentrate',
   // The creature an effect on the attacker names (`markTargetId`) as the one its attacks have advantage against (FeatureState `foeWithin`; targetContext.ts).
   'vsMarked',
+  // That creature and the attacker are both within 5 feet of the target: a double of the attacker's that flanks (targetContext.ts).
+  'withMarked',
   // A creature the attacker grapples: held by an effect of the attacker's that gives the condition (targetContext.ts).
   'vsGrappled',
   // A save against a trap (services/areaZones.ts zoneDamage).
@@ -357,7 +359,7 @@ export type Modifier =
   | { kind: 'nextHitTaken'; damage: DiceFormula; type: DamageType }
   | { kind: 'weaponDiceTwice'; oneOf?: DamageType; when?: StateTag[] }
   /** A small rule of its holder's own (KNACKS). */
-  | { kind: 'knack'; does: (typeof KNACKS)[number] };
+  | { kind: 'knack'; does: (typeof KNACKS)[number]; when?: StateTag[] };
 /**
  * What a `knack` does:
  * - `neverSurprised`: no suggestion names its holder as surprised while it is conscious (services/stealth.ts suggestSurprise);
@@ -369,9 +371,11 @@ export type Modifier =
  * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts);
  * - `critSurprised`: its hit on a surprised creature is a critical hit (services/combatEvents.ts resolveAttack);
  * - `sneakAlone`: Sneak Attack needs no advantage where no creature but the target is within 5 feet of it (targetContext.ts appliesOnTarget);
- * - `nimble`: it moves through the space of any creature larger than itself, a foe's too (moveSpaces.ts creatureSpaces).
+ * - `nimble`: it moves through the space of any creature larger than itself, a foe's too (moveSpaces.ts creatureSpaces);
+ * - `markMoves`: once the creature a state names falls, the state stays and may name another one (services/unconsciousStates.ts); `when` says which state.
+ * - `guardAfterHit`: once a creature has hit it, +4 Armor Class against that one's attacks for the rest of the turn (services/combatEvents.ts resolveAttack).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -396,8 +400,8 @@ export type AttackOn = (typeof ATTACK_ONS)[number];
 export const SPEED_FACTORS = [0, 0.5, 2] as const;
 /** The area effects an `aura` modifier gives (validators/areaLimits.ts AREA_EFFECTS). */
 export const AURA_EFFECTS = ['protection', 'courage'] as const;
-/** Whom a generic aura reaches: its holder and its holder's side, every other side, or every creature (its holder too). */
-export const AURA_REACHES = ['allies', 'enemies', 'all'] as const;
+/** Whom a generic aura reaches: its holder and its holder's side, every other side, every creature (its holder too), or every creature but its holder. */
+export const AURA_REACHES = ['allies', 'enemies', 'all', 'others'] as const;
 export type AuraReach = (typeof AURA_REACHES)[number];
 /** The conditions a generic aura's save advantage can name, each with the tag a roll reads it by (CONTEXT_TAGS). */
 export const AURA_SAVE_CONDITIONS = {
@@ -419,7 +423,7 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  * - `attackedAdvantage`: attack rolls of the holder's side against it have advantage: with `melee` melee attacks alone, with `notOwn` not the holder's own;
  * - `attackOthersDisadvantage`: its attacks on others than the holder have disadvantage (with `reach` enemies);
  * - `saveDisadvantage`: disadvantage on every saving throw, or on those with the listed abilities; as an object also only
- *   against the holder's own spells and features (`ofHolder`) or against damage of these types (`damage`), all that is named holding;
+ *   against the holder's own spells and features (`ofHolder`), against spells (`spells`) or against damage of these types (`damage`), all that is named holding;
  * - `initiative`: this much more (or less) on its initiative rolls;
  * - `speed`: 0, or `turnStart`: a creature that starts its turn in the aura has this much more walking speed until that turn ends;
  * - `turns`: as its turn starts or ends in the aura, it gains temporary hit points or takes `damage` of `type`;
@@ -428,7 +432,10 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  *   `on`: `enter` asks it as a creature moves into the aura, once a turn, in place of as its turn starts; `both` asks at either;
  * - `cover`: it has half cover, wherever the attack comes from;
  * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm);
- * - `onlyIf`: the whole aura acts only on a creature that has this condition, whoever gave it. What acts on every creature is an aura of an effect of its own.
+ * - `onlyIf`: the whole aura acts only on a creature that has this condition, whoever gave it; as an object only where the holder
+ *   is a source of it. What acts on every creature is an aura of an effect of its own;
+ * - `spares`: the whole aura does not act on a creature immune to the condition `immuneTo` just then (a rage's immunity counts only
+ *   during the rage), nor, with `unaware`, on one that can neither see nor hear. A hidden effect or trait spares nobody, as the missing row would tell it; a stat block's Condition Immunities line does spare, since a refused condition already says "Immune to" to players.
  */
 export interface AuraGrants {
   resist?: DamageType[];
@@ -442,13 +449,14 @@ export interface AuraGrants {
   cover?: 'half';
   attackedAdvantage?: true | { melee?: true; notOwn?: true };
   attackOthersDisadvantage?: true;
-  saveDisadvantage?: 'all' | AbilityKey[] | { abilities?: AbilityKey[]; ofHolder?: true; damage?: DamageType[] };
+  saveDisadvantage?: 'all' | AbilityKey[] | { abilities?: AbilityKey[]; ofHolder?: true; spells?: true; damage?: DamageType[] };
   initiative?: Formula;
   speed?: 0 | { turnStart: Formula };
   turns?: AuraTurnGrant[];
   save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string; gives: EffectCondition; immuneRounds?: number; on?: 'enter' | 'both' };
   heard?: true;
-  onlyIf?: EffectCondition;
+  onlyIf?: EffectCondition | { condition: 'charmed' | 'frightened'; ofHolder: true };
+  spares?: { immuneTo?: EffectCondition; unaware?: true };
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
@@ -492,7 +500,7 @@ export const HEAL_NOT_ON = ['undead', 'construct'] as const;
  * A feature's healing. How much: `dice` and `amount` added up (Second Wind: 1d10 + the fighter level), or `points` its user
  * chooses from: `'pool'` the feature's own pool (Lay on Hands), a formula what one use shares out (Preserve Life: 5 x the
  * cleric level). `feet` is its range, 5 for a touch; `atMostHalf`: no creature above half of its hit point maximum; `notOn`:
- * no effect on these. `temp`: temporary hit points instead. `action`: what it takes of the turn. A use costs `cost` where
+ * no effect on these. `temp`: temporary hit points instead. `action`: what it takes of the turn, nothing where absent. A use costs `cost` where
  * given (Channel Divinity), else the points drawn from the pool, else one of the feature's own uses. `cure`: that many
  * points end one disease or one poison instead; a list of conditions: the use ends one effect that gives one of them
  * (Stillness of Mind), and costs nothing but its action where it heals nothing; `'spell'`: it ends one spell on the creature
@@ -510,7 +518,7 @@ export interface FeatureHeal {
   atMostHalf?: true;
   notOn?: Array<(typeof HEAL_NOT_ON)[number]>;
   temp?: true;
-  action: 'action' | 'bonus';
+  action?: 'action' | 'bonus';
   cost?: FeatureCost;
   cure?: number | CureCondition[] | 'spell';
   oncePerTarget?: OncePer;
@@ -525,9 +533,10 @@ export interface FeatureHeal {
 /**
  * What a feature's use puts on the creatures named (services/featureHeal.ts): an effect called `name`, else as the feature, in
  * place of its earlier one there. `single`: only the last use holds, so the earlier one ends on every creature. `state`: the key of
- * the state they are in meanwhile.
+ * the state they are in meanwhile. `once`: the roll that ends it. `whileRage`: only its raging user may use it, and it ends with that
+ * rage (services/frenzy.ts). `userTempHp`: temporary hit points its user gains for each creature named.
  */
-export interface FeatureGives { name?: string; modifiers: Modifier[]; duration: EffectDuration; state?: string; single?: true }
+export interface FeatureGives { name?: string; modifiers: Modifier[]; duration: EffectDuration; state?: string; single?: true; once?: OnceRoll[]; whileRage?: true; userTempHp?: Formula }
 
 /**
  * A feature that works by chance: d100, and `atMost` or lower is a success (Divine Intervention: the cleric level), 100 or more
@@ -547,7 +556,7 @@ export interface FeatureTurning { types: string[]; class: string; cost: FeatureC
  * A teleport by a feature's use: at most `feet`, on `action` (none where absent), for `cost`, else one of the feature's own uses
  * where it counts them. `who`: the user where absent; `swap`: the user, changing places with a willing Small or Medium creature
  * at the destination; `other`: a willing creature within 5 feet in place of the user. `surge`: only with Action Surge, once for
- * each. `after`: what the user has until the start of its next turn, from character level `level`.
+ * each. `after`: what the user has until the start of its next turn (`turnEnd`: the end of this one) or a roll of `once`, from character level `level`.
  */
 export interface FeatureTeleport {
   feet: number;
@@ -555,7 +564,7 @@ export interface FeatureTeleport {
   cost?: FeatureCost;
   who?: 'swap' | 'other';
   surge?: true;
-  after?: { modifiers: Modifier[]; level?: number };
+  after?: { modifiers: Modifier[]; level?: number; once?: OnceRoll[]; turnEnd?: true };
 }
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */
@@ -659,8 +668,11 @@ export type FeatureTurnHook =
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
 
 /** The moments a reaction window opens at, in the order the server asks them (services/combatEvents.ts, one window at a time per event). */
-export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saved', 'damaged', 'allyDamaged', 'attackOver', 'foeHit', 'savePassed'] as const;
-export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
+export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saveAsked', 'saved', 'saveFailed', 'allySaveFailed', 'damaged', 'allyDamaged', 'attackOver', 'foeHit', 'savePassed'] as const;
+/** The moments no combat event brings (services/combatEvents.ts offerAtMoment): a foe's turn starts or ends, or it comes near. */
+export const TURN_MOMENTS = ['turnStart', 'turnEnd', 'comesNear'] as const;
+export type TurnMoment = (typeof TURN_MOMENTS)[number];
+export type ReactionMoment = (typeof REACTION_MOMENTS)[number] | TurnMoment;
 
 /**
  * What must hold for a reaction to be offered, each only where it is given:
@@ -702,10 +714,12 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *     `perSlotLevel` for each level of a slot spent on it; `types` as above. `die` gives the dice their sides by level. With `back`
  *     the attacker takes what it took off, as damage of that type, where the sheet lists the feature `with`;
  *   - `miss`: the attack misses, a critical hit too; with `die` only where one of `sides` shows `min` or more;
+ *   - `none`: it takes none of the damage, and with `ends` the holder's state of that key (FeatureState) is over;
  * - `allyHit`, another creature near the holder is hit, or damaged by a save (`saves`), before the damage lands: `ac`, `halve` and
  *   `reduce` as above, for that creature (`ac` also by `dice`, and with `orHalve` a hit all the same does half its damage); or
  *   `instead`, the holder takes the damage in its place, as that creature would have taken it with `whole`, else by its own
- *   defenses, with `half` half of it;
+ *   defenses, with `half` half of it; or, before the damage is rolled, `normal`, a critical hit is an ordinary one, or `elsewhere`,
+ *   the same roll hits another creature within `feet` of the holder in its place, as the holder picks, never the attacker;
  * - `castSpell`, another creature casts a spell, before anything of it is rolled: `counter`, the spell fails where its level
  *   is no higher than `level` or the slot used, else on an ability check of the holder's (Counterspell: 3);
  * - `allyAttacked`, a creature near the holder is attacked, or `attacked`, the holder itself is, before the roll:
@@ -715,20 +729,35 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `attacked`, the holder itself is, before the roll: `d20`, one more d20 is rolled for that attack and the higher or the lower
  *   of the two counts, as the holder says beforehand. It costs one of the feature's uses besides the reaction, or with `free`
  *   that use alone: it is offered, too, where the reaction is used;
+ * - `attacked` too: `divert`, the attack is made on another creature, as the card names it: `cover`, one within 5 feet that gives the holder
+ *   cover against it, as the holder picks; or `nearest`, where the attacker fails a save against the DC as below, the one nearest to it,
+ *   within its reach. One immune to `immuneTo` is as one that saved; who saved is safe for `oncePerTarget`;
  * - `missed`, an attack missed it: `redirect`, the attacker repeats that attack against another creature of the holder's choice
  *   (Stand Against the Tide), at no cost of the attacker's;
+ * - `saveAsked`, a foe asks the holder for a save, before it is rolled: `attack`, as above, on that foe, and where it hits the save succeeds;
  * - `saved`, the holder made a Dexterity save that halves the damage: `evade`, it takes none;
+ * - `saveFailed`, the holder's save of an event failed, or `allySaveFailed`, one near it did: `plus`, `amount` or `dice` more on it, or `reroll`, its
+ *   d20 is rolled again and the new one stands; with `natural1` only where it showed a 1, with `free` at the cost of a use alone;
  * - `damaged`, a creature damaged the holder: `save`, that creature makes one or takes `dice`, `perSlot` more of them for each
  *   slot level above the spell's own, `half` of it on a success (Hellish Rebuke), `amount` more or in place of the dice ('same': as much
  *   as was just taken), against 8 + proficiency + the ability `dc` where it names one, else the spell save DC; or `damage`, that
- *   creature takes it without a save; or `attack`, as above (Retaliation);
+ *   creature takes it without a save; or `attack`, as above (Retaliation), with `keptBy` only where the trait or feature of that name kept the holder at 1 hit point;
  * - `allyDamaged`, a creature damaged another: `save`, as above.
  * - `attackOver`, an attack on the holder is over, hit or miss: `attack`, as above, on who made it, with `minSize` only one of that size or larger;
+ *   with `afterMiss` only where the holder's reaction of that name, to this attack on it or on another, made it miss: the attack is part of that reaction, so it costs none;
  * - `foeHit`, somebody else hit a foe of the holder's: `attack`, on that foe;
  * - `savePassed`, the holder or a creature within `feet` made a save against being charmed or frightened: `save`, another creature
  *   within `feet` that the holder picks makes one, against the DC as above, or has the condition for a minute (one of `gives`, as the
- *   holder picks), and saves again as each of its turns ends;
- * - `castSpell` too: `save`, its caster makes one against the DC as above or the spell fails, with `alone` only a spell that targets the holder alone.
+ *   holder picks), and saves again as each of its turns ends; with `atAsker` it is who asked the holder itself for that save that makes one,
+ *   once, and however the holder's came out, as one immune to the condition answers, too; or `damage`, who asked for a save with one of
+ *   `abilities` that the holder or that creature made takes it;
+ * - `castSpell` too: `save`, its caster makes one against the DC as above or the spell fails, with `alone` only a spell that targets the holder alone;
+ *   with `spares` the spell only fails for the holder, and is asked of a spell with the holder among its targets; `casting`, with the caster's own spellcasting ability.
+ * - `turnStart` and `turnEnd`, a foe within `feet` that the holder sees starts or ends its turn, and `comesNear`, one comes within `feet`:
+ *   `save`, it makes one against the DC as above or takes `dice` (`die` as above) of `type`, has all the conditions `gives` and with
+ *   `stops` no speed for a minute, with a save again as each of its turns ends, and may be moved `move` feet; `maxSize` only one of
+ *   that size or smaller. Of several of one feature to one of these moments the last that holds counts (a state's stronger one);
+ * - `turnEnd` too: `move`, the holder moves without provoking opportunity attacks.
  * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
  */
 export type ReactionHook = ReactionNeeds & (
@@ -736,19 +765,29 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'hit' | 'allyHit'; do: 'halve'; types?: DamageType[] }
   | { on: 'hit' | 'allyHit'; do: 'reduce'; amount?: Formula; dice?: DiceFormula; die?: LevelFormula; perSlotLevel?: number; types?: DamageType[]; back?: { type: DamageType; with: string } }
   | { on: 'hit'; do: 'reroll' }
+  | { on: 'hit'; do: 'none'; ends?: string }
   | { on: 'hit'; do: 'miss'; die?: { sides: DiceFormula['sides']; min: number } }
   | { on: 'allyHit'; do: 'instead'; whole?: true; half?: true }
+  | { on: 'allyHit'; do: 'normal' | 'elsewhere' }
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
-  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'damaged' | 'foeHit'; do: 'attack' }
-  | { on: 'attackOver'; do: 'attack'; minSize?: CreatureSize }
-  | { on: 'savePassed'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; gives: Array<'charmed' | 'frightened'> }
-  | { on: 'castSpell'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; alone?: true }
+  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'foeHit' | 'saveAsked'; do: 'attack' }
+  | { on: 'damaged'; do: 'attack'; keptBy?: string }
+  | { on: 'attackOver'; do: 'attack'; minSize?: CreatureSize; afterMiss?: string }
+  | { on: 'savePassed'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; gives: Array<'charmed' | 'frightened'>; atAsker?: true }
+  | { on: 'savePassed'; do: 'damage'; abilities: AbilityKey[]; dice?: DiceFormula; amount?: Formula; type: DamageType }
+  | { on: 'castSpell'; do: 'save'; ability: AbilityKey | 'casting'; dc?: AbilityKey; alone?: true; spares?: true }
   | { on: 'attacked'; do: 'd20'; free?: true }
+  | { on: 'attacked'; do: 'divert'; to: 'cover' }
+  | { on: 'attacked'; do: 'divert'; to: 'nearest'; ability: AbilityKey; dc?: AbilityKey; immuneTo?: 'charmed' | 'frightened'; oncePerTarget?: OncePer }
   | { on: 'missed'; do: 'redirect' }
   | { on: 'saved'; do: 'evade' }
+  | { on: 'saveFailed' | 'allySaveFailed'; do: 'plus'; amount?: Formula; dice?: DiceFormula; free?: true }
+  | { on: 'saveFailed' | 'allySaveFailed'; do: 'reroll'; natural1?: true; free?: true }
   | { on: 'damaged' | 'allyDamaged'; do: 'save'; ability: AbilityKey; dice?: DiceFormula; amount?: Formula | 'same'; type: DamageType; dc?: AbilityKey; perSlot?: number; half?: true }
   | { on: 'damaged'; do: 'damage'; amount: Formula | 'same'; type: DamageType }
+  | { on: TurnMoment; do: 'save'; ability: AbilityKey; dc?: AbilityKey; dice?: DiceFormula; die?: LevelFormula; type?: DamageType; gives?: EffectCondition[]; stops?: true; move?: number; maxSize?: CreatureSize }
+  | { on: 'turnEnd'; do: 'move' }
 );
 
 /**
@@ -864,11 +903,17 @@ export type StateEnd = (typeof STATE_ENDS)[number];
  * `noSpells`: its holder can neither cast nor concentrate meanwhile (Rage). `note`: said as its holder's turn starts, for what the table has to watch (what ends it).
  * `foeWithin`: switching it on names one creature within that many feet; its holder's attacks against that one have advantage, and
  * it is over as that one falls to 0 hit points or unconscious. What the feature gives against that one alone asks for `vsMarked`
- * beside the state. `noAdvantage`: naming it gives no advantage by itself.
+ * beside the state. `noAdvantage`: naming it gives no advantage by itself. `once`: it is over sooner, once its holder has made such a roll.
  */
-export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number; noAdvantage?: true }
+export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number; noAdvantage?: true; once?: OnceRoll[] }
 /** A state's key: lower case letters, digits and dashes, a letter first. */
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
+
+/**
+ * A roll that uses an effect up ("advantage on the next melee attack you make"): an attack, with `melee` only a melee one, or an
+ * ability check, with `skill` only of that one; initiative is the check `initiative` (services/combatCosts.ts endOnce).
+ */
+export interface OnceRoll { kind: 'attack' | 'check'; skill?: string; melee?: true }
 
 /** The one shape. Definitions omit an id and a target; instances will carry them. */
 export interface Effect {
@@ -881,6 +926,8 @@ export interface Effect {
   trigger?: Trigger;
   /** Kept but not evaluated: the owner's per-source switch. */
   off?: true;
+  /** Instances: over once its creature has made one of these rolls. */
+  once?: OnceRoll[];
   /** Helps, harms or neither, where the effect cannot say so itself. */
   tone?: EffectTone;
   /**
@@ -908,6 +955,8 @@ export interface Effect {
    * sheet: `amount` from the pool or the uses of the feature `name`, neither where it took none; `temp`: the temporary hit points its start gave, and those held before. What taking it back gives back (services/featureStates.ts).
    */
   switched?: { name?: string; amount?: number; temp?: { got: number; had: number } };
+  /** Instances only, set by the server alone and never sent: the temporary hit points who gave it gains for this creature, once it is in force (services/effectTempHp.ts). */
+  userTempHp?: number;
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
   state?: FeatureState;
   /** Instances: the creature is in this state while the effect is on it. `foe`: it names a creature (`markTargetId`) and gives no advantage against it. */

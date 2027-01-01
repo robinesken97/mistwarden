@@ -16,7 +16,7 @@ const TEXTS: ReadonlyArray<readonly [string, string]> = [
   ['Entangle', 'Grasping weeds and vines sprout from the ground in a [distance|20-foot square] starting from a point within range. A creature in the area when you cast the spell must succeed on a [ability:strength|Strength saving throw] or be [condition:restrained|restrained] by the entangling plants until the spell ends. A creature [condition:restrained|restrained] by the plants can use its action to make a [ability:strength|Strength check] against your spell save DC.'],
   ['Hold Person', 'The target must succeed on a [ability:wisdom|Wisdom saving throw] or be [condition:paralyzed|paralyzed] for the duration. When you cast this spell using a [spellSlot|spell slot] of 3rd level or higher, the humanoids must be within [distance|30 feet] of each other when you target them.'],
   ['Second Wind', 'On your turn, you can use a [action:bonus|bonus action] to regain [hitPoints:heal|hit points] equal to [dice|1d10] + your fighter level. Once you use this feature, you must finish a [rest:short|short or long rest] before you can use it again.'],
-  ['Sneak Attack', "Once per turn, you can deal an extra [dice|1d6] damage to one creature you hit with an attack if you have advantage on the attack roll. You don't need advantage on the attack roll if another enemy of the target is within [distance|5 feet] of it, that enemy isn't [condition:incapacitated|incapacitated], and you don't have disadvantage on the attack roll."],
+  ['Sneak Attack', "Once per turn, you can deal an extra [dice|1d6] damage to one creature you hit with an attack if you have [advantage:advantage|advantage] on the attack roll. You don't need [advantage:advantage|advantage] on the attack roll if another enemy of the target is within [distance|5 feet] of it, that enemy isn't [condition:incapacitated|incapacitated], and you don't have [advantage:disadvantage|disadvantage] on the attack roll."],
   ["a Wolf's bite", 'Melee Weapon Attack: +4 to hit, reach [distance|5 ft.], one target. Hit: 7 ([dice|2d4 + 2]) [damage:piercing|piercing damage]. If the target is a creature, it must succeed on a DC 11 [ability:strength|Strength saving throw] or be knocked [condition:prone|prone].'],
   ['a sentence without terms', 'You light a torch, raise a shield, fire a bolt at the cold wall and stay in force, a stunning sight in thunder and lightning, prone to poison.'],
 ];
@@ -57,6 +57,7 @@ describe('cutRuleTerms', () => {
     // Part of a longer word, or a word of another meaning.
     'an accident-prone guard, an action-packed day, a reaction-time test, a Strength-based check, a [condition:prone|prone] guard',
     'a chemical reaction, an extra [action:reaction|reaction], your [action:reaction|reaction]',
+    'You have [advantage:advantage|advantage] on it, [advantage:disadvantage|disadvantage] otherwise. Take advantage of your advantage, the advantage of height.',
     'a high concentration of salt, the concentration of salt, your [concentration|concentration]',
     'a poisoned dagger, the poisoned well, the [condition:poisoned|poisoned] condition, a [condition:poisoned|poisoned] target, [condition:poisoned|poisoned] for 1 hour',
     // The rest.

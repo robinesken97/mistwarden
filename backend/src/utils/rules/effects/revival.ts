@@ -57,3 +57,19 @@ export function deathSpellHint(spell: string): string | null {
   if (!r) return null;
   return `a creature dead ${r.within} returns with ${r.hp === 'full' ? 'all its hit points' : '1 hit point'}${r.penalty ? `, ${revivalPenaltyNote(r.penalty)}` : ''}`;
 }
+
+/** An effect of a sheet as the penalty reads it. */
+interface Held { fades?: boolean; modifiers?: Modifier[] }
+
+/**
+ * `sheet` of a creature that came back: its death saves cleared and, with `penalty`, the revival penalty as one effect that
+ * fades with long rests. A penalty already held is replaced only by a bigger one. Its hit points are the caller's.
+ */
+export function revivedSheet<T>(sheet: T, source: string, id: string, penalty = 0): T {
+  const revived = { ...sheet, deathSaves: { successes: 0, failures: 0 } } as T & { activeEffects?: Held[] };
+  if (!penalty) return revived;
+  const held = (revived.activeEffects ?? []).find((e) => e.fades);
+  if (held && revivalPenaltyOf(held.modifiers) >= penalty) return revived;
+  const rest = (revived.activeEffects ?? []).filter((e) => e !== held);
+  return { ...revived, activeEffects: [...rest, { id, name: REVIVAL_PENALTY_NAME, source, until: 'manual', note: revivalPenaltyNote(penalty), modifiers: revivalPenaltyModifiers(penalty), fades: true }] };
+}

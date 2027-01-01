@@ -30,6 +30,7 @@ import { PART_ICON } from '@/components/character-sheets/fifth-edition/component
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import { chooseTargets } from '@/stores/targetStore';
+import { tableRulesOf } from '@/utils/rules/tableRules';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { RollMode } from '@/utils/rollModes';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
@@ -39,7 +40,7 @@ import type { socketClient } from '@/services/socket';
 import type { CombatantEntry } from '@/types';
 import type { TurnEconomy } from '@/types/economy';
 import type { BonusAction } from '@/utils/bonusMoves';
-import { activeUntil, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
+import { activeUntil, OPTIONAL_ROWS, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
@@ -57,13 +58,13 @@ import { skillViews } from './rest/model';
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 
-/** A creature's block and the shut list out of a fight: each action as an inline part, its symbol and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip. */
+/** A creature's block and the shut list out of a fight: each action as an inline part, its symbol and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip, under the word so it never lies on the group's head. */
 export function StandardActionParts({ dim }: { dim?: boolean }) {
   return (
     <p className="parts-line text-sm">
-      <span className="library-row-parts">
+      <span data-plain="" className="library-row-parts">
         {TURN_ROWS.map(({ key, name, meta }) => (
-          <Tooltip key={key} content={meta} tap className={cn('whitespace-nowrap', dim ? 'text-ink-muted' : 'text-ink')}>
+          <Tooltip key={key} content={`${meta}.`} side="bottom" tap className={cn('cursor-default whitespace-nowrap', dim ? 'text-ink-muted' : 'text-ink')}>
             <ActionIcon name={key as ActionIconName} size={14} className={cn(PART_ICON, 'text-ink-secondary', dim && 'opacity-[.42]')} />{name}
           </Tooltip>
         ))}
@@ -214,6 +215,10 @@ function HideRow({ tokenId, mapId, socket, dim, rollMode, idle, row }: { tokenId
   );
 }
 
+/** The optional actions wear the symbol of the action nearest to them. */
+const OPTIONAL_ICONS: Partial<Record<TurnRowKey, ActionIconName>> = { disarm: 'grapple', overrun: 'dash', mark: 'search' };
+const actionIcon = (key: TurnRowKey): ActionIconName => OPTIONAL_ICONS[key] ?? (key as ActionIconName);
+
 /** `dim`: at 0 hit points the buttons and rows step back with the attacks; they stay pressable. */
 function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, sheet, campaignId, said: rules, openRow }: { /** The rows' numbers and rules; a creature's block has none. */ said?: Said; openRow?: TabProps['openRow']; byHand?: string | undefined; /** Its spells can be readied; none for a creature's block. */ sheet?: FifthEditionCharacterData; campaignId?: string | null; characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
   const campaign = useOptionalCampaign();
@@ -227,6 +232,8 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
   const { showToast } = useToast();
   const escape = useEscape(combatant.tokenId, ({ text, refused, free }) => showToast(text, refused ? 'error' : free ? 'success' : 'info'));
   const [asking, setAsking] = useState<'ready' | 'shove' | null>(null);
+  const table = tableRulesOf(campaign?.campaign?.rules);
+  const optional = OPTIONAL_ROWS.filter((row) => table[row.rule]);
   // Real dice in By hand: nothing is rolled here, the action is marked and the DM judges. Else the contest card asks the typed roll.
   const marksOnly = !!byHand && mode === 'manual';
   const [trigger, setTrigger] = useState('');
@@ -275,21 +282,26 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
     });
   };
 
-  const use = (key: TurnRowKey, extra: { trigger?: string; shove?: 'prone' | 'push'; spell?: ReadySpell } = {}) => {
+  const use = (key: TurnRowKey, extra: { trigger?: string; shove?: 'prone' | 'push' | 'aside'; spell?: ReadySpell } = {}) => {
     if (key === 'help') return help();
     if (marksOnly && (key === 'grapple' || key === 'shove')) return void socket.setEconomy({ tokenId, patch: { action: true } }).then(said);
-    if (key === 'grapple' || key === 'shove') {
+    if (key === 'grapple' || key === 'shove' || key === 'disarm' || key === 'overrun' || key === 'climb' || key === 'mark') {
       // The creature is chosen on the map as an attack's is; with another map shown it is the one selected.
       const onMap = campaign?.viewedMap?.id === combatant.mapId;
       if (!onMap && (!target?.tokenId || target.tokenId === tokenId)) { showToast('Select the creature on the map first.', 'info'); return; }
       if (key === 'shove' && !extra.shove) { setAsking(asking === 'shove' ? null : 'shove'); return; }
       setAsking(null);
-      const contest = (targetTokenId: string) => socket.startContest({ tokenId, targetTokenId, mapId: combatant.mapId, kind: key, ...(extra.shove && { shove: extra.shove }) });
+      // An overrun is the bonus action too, once the action is gone.
+      const contest = (targetTokenId: string) => (key === 'mark'
+        ? socket.takeStandardAction({ tokenId, action: 'mark', targetTokenId })
+        : socket.startContest({ tokenId, targetTokenId, mapId: combatant.mapId, kind: key, ...(extra.shove && { shove: extra.shove }), ...(key === 'overrun' && actionGone && { slot: 'bonus' as const }) }));
+      const named = [...TURN_ROWS, ...OPTIONAL_ROWS].find((row) => row.key === key)!.name;
+      const icon = actionIcon(key);
       if (!onMap) return void contest(target!.tokenId!).then(said);
       const own = useGameStore.getState().tokens[tokenId];
       chooseTargets({
         mapId: combatant.mapId, actorTokenId: tokenId, secret: false, need: { kind: 'one' }, self: false, without: null,
-        source: { key: `${key}:${extra.shove ?? ''}:${tokenId}`, name: key === 'grapple' ? 'Grapple' : 'Shove', symbol: <ActionIcon name={key} size={20} />, sheet: characterId || tokenId },
+        source: { key: `${key}:${extra.shove ?? ''}:${tokenId}`, name: named, symbol: <ActionIcon name={icon} size={20} />, sheet: characterId || tokenId },
         reachFt: { near: own ? reachFt(own) : 5 },
         send: async ([chosen]) => {
           const answer = await contest(chosen);
@@ -319,7 +331,8 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
   /** One action's button: `label` its face in the grid, none in a row (where it says Use, Active or Fire). */
   const button = (key: TurnRowKey, name: string, label?: ReactNode): ReactNode => {
     const until = activeUntil(key, economy, !!dodging);
-    const gone = actionGone || (key === 'ready' && economy.reaction) || (key === 'disengage' && !!until);
+    const spent = key === 'mark' ? false : key === 'overrun' ? actionGone && economy.bonus : actionGone;
+    const gone = spent || (key === 'ready' && economy.reaction) || (key === 'disengage' && !!until);
     if (key === 'hide' && hiding.total !== null) return <StopHiding onStop={() => void hiding.stop()} />;
     const way = key === 'dash' || key === 'disengage' || key === 'hide' || key === 'dodge' || key === 'useObject' ? key : null;
     const move = way ? turn.moves[way] : undefined;
@@ -346,7 +359,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
     );
   };
 
-  const rest = TURN_ROWS.filter((row) => !isFront(row.key));
+  const rest = [...TURN_ROWS.filter((row) => !isFront(row.key)), ...optional];
   const checks = CHECKS.filter((c) => turn.gives.has(c.key));
   // An action in force behind More is shown without a press.
   const open = more ?? (hiding.total !== null || rest.some((row) => activeUntil(row.key, economy, false)));
@@ -388,7 +401,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
         return (
           // Each row under a hairline, the first too: the buttons are no group head. The last gives its air to the next head.
           <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0!">
-            <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim} {...(openRow && opening(key, rules?.[key], openRow))}
+            <SheetRow symbol={<ActionIcon name={actionIcon(key)} size={20} />} title={name} dim={dim} {...(openRow && opening(key, rules?.[key], openRow))}
               parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total, inLine(rules?.hide?.value)) : byHand && (key === 'grapple' || key === 'shove') ? byHand : inLine(rules?.[key]?.value) ?? meta]} trailing={button(key, name)} />
             {asking === 'ready' && key === 'ready' && (
               <form className="flex flex-col gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim(), ...(spell && { spell }) }); }}>
@@ -401,6 +414,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
             )}
             {asking === 'shove' && key === 'shove' && (
               <div className="grid grid-cols-2 gap-2 pb-3 pl-13">
+                {table.shoveAside && <Button variant="soft" className="col-span-2" onClick={() => use('shove', { shove: 'aside' })} aria-label={`Shove ${target?.name ?? 'the target'} aside`}>Aside 5 ft</Button>}
                 <Button variant="soft" onClick={() => use('shove', { shove: 'prone' })} aria-label={`Shove ${target?.name ?? 'the target'} prone`}>Prone</Button>
                 <Button variant="soft" onClick={() => use('shove', { shove: 'push' })} aria-label={`Shove ${target?.name ?? 'the target'} 5 feet away`}>Push 5 ft</Button>
               </div>

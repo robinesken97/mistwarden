@@ -38,7 +38,11 @@ export function bonusActions(sheet: Sheet | undefined): BonusActionOption[] {
   const listed = new Set(collectSheetFeatures(sheet).map((f) => baseFeatureName(f.name)));
   const pool = kiPool(sheet);
   // Those a feature or a species gives as data (`bonusAction`: Fast Hands), as free as the listed ones.
-  const written = bonusActionMoves(collectModifiers({ sheet }));
+  // A kind of spell (`castCantrip`, `castEvocation`) is no standard action: the server takes it with the cast (combatCosts.ts).
+  const written = bonusActionMoves(collectModifiers({ sheet })).flatMap(({ feature, does }): BonusActionOption[] => {
+    const uses = does.filter((move): move is Extract<typeof move, BonusUse> => !move.startsWith('cast'));
+    return uses.length ? [{ feature, does: uses }] : [];
+  });
   // Vanish comes by the ranger level as well: listed too, it is one.
   const given = new Set(written.map((w) => baseFeatureName(w.feature)));
   return [...BONUS_ACTIONS.filter((a) => !given.has(baseFeatureName(a.feature))).flatMap(({ cost, ...action }): BonusActionOption[] => {

@@ -162,6 +162,8 @@ export interface EffectView {
   canEscape?: true;
   /** To the player whose character the effect comes from alone: it carries a mark, on a creature they are not sent. Never whose. */
   marked?: true;
+  /** To the GM and to the player whose character it comes from: a state that names a creature names none now, so it may be put on another. */
+  markFree?: true;
 }
 
 /** Who is asked about: a member and their role. */
@@ -328,8 +330,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
   for (const row of rows) {
     const read = readEffects([row.effect])?.[0];
     if (!read) continue;
-    // What a state took of the sheet is the server's to keep.
-    const { switched: _switched, ...effect } = read;
+    // What a state took of the sheet, and what its giver gains, is the server's to keep.
+    const { switched: _switched, userTempHp: _userTempHp, ...effect } = read;
     const undo = canUndoSwitch(row) && { canUndo: true as const };
     const control = readControl(row.control);
     const controlView = control && { controlledBy: control.controlledBy, remainingRounds: row.controlRounds, endsOnDamage: control.endsOnDamage };
@@ -345,7 +347,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     if (viewer.isGm) {
       out.push({
         // A condition an area's save gave is the DM's to end: a creature breaks free (services/areaConditions.ts).
-        ...base, ...stored, canEnd: !byArea || !!readConditionSource(effect.source.id), canAccept: row.pending, effect, ...undo,
+        ...base, ...stored, canEnd: !byArea || !!readConditionSource(effect.source.id), canAccept: row.pending, effect, ...undo, ...(markFree(effect) && { markFree: true as const }),
         ...(controlView && { control: { ...controlView, returnsTo: control.returnsTo ?? null } }),
         ...(control?.held && { canGiveBack: true as const }),
         ...(row.hidden && { hidden: true as const }),
@@ -370,7 +372,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const theirCreature = owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId));
     const heldSide = mine || theirCreature;
     const canEnd = player && !byArea && !isSuffocating(row) && (isSpellForm(row) ? grappler : isHold(row, effect) ? grappler || (heldSide && heldEnds(row)) : owns(row.sourceCharacterId) || heldSide);
-    const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
+    const { hooks: _hooks, trigger: _trigger, once: _once, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
     if (!sourceKnown && auraHolderOf(effect) && shown.modifiers.length === 0 && tellsOnly(effect)) continue;
     // The DC of an escape: their own creature's, else as any target number; a spell's save DC only as one.
     const escapeTold = !!escape && (levels.numbers || (!escape.ofSave && theirCreature));
@@ -399,6 +401,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
       ...(control?.held && player && control.controlledBy === viewer.userId && { canGiveBack: true as const }),
       ...(escape && !escapeTold && theirCreature && { canEscape: true as const }),
       ...(markTargetId && !markShown && owns(row.sourceCharacterId) && { marked: true as const }),
+      ...(markFree(effect) && owns(row.sourceCharacterId) && { markFree: true as const }),
     });
   }
   return oneRowPerArea(rows, out);
@@ -709,7 +712,10 @@ const onTargetOf = (t: Target) => ('characterId' in t ? { targetCharacterId: t.c
 export const NAMED = 'named:';
 /** The same of an effect a feature's use gives (services/featureHeal.ts giveEffect), new with every use; `ONLY`: one that only the last use of holds. */
 export const GIVEN = `${NAMED}given:`;
+/** One that ends with the rage of who gave it (services/frenzy.ts). */
+export const GIVEN_IN_RAGE = `${GIVEN}rage:`;
 export const GIVEN_ONLY = `${NAMED}only:`;
+export const GIVEN_ONLY_IN_RAGE = `${GIVEN_ONLY}rage:`;
 const givenOnly = ({ source }: Effect): boolean => source.kind === 'feature' && !!source.id?.startsWith(GIVEN_ONLY);
 const isGiven = (effect: Effect): boolean => givenOnly(effect) || (effect.source.kind === 'feature' && !!effect.source.id?.startsWith(GIVEN));
 
@@ -1003,6 +1009,8 @@ export async function takeBackCastEffect(io: Server, campaignId: string, charact
 const movesMark = (effect: Pick<Effect, 'modifiers'>): boolean => effect.modifiers.some((m) => m.kind === 'rider' && m.rider.onlyMarked === true);
 /** Whether an effect names a creature it holds against: such a rider, or a state's (states.ts namesFoe). */
 const marks = (effect: Pick<Effect, 'modifiers' | 'inState'>): boolean => movesMark(effect) || namesFoe(effect);
+/** A state that names a creature, and none now: it may name another. */
+const markFree = (effect: Effect): boolean => namesFoe(effect) && !effect.markTargetId;
 const targetId = (t: Target): string => ('characterId' in t ? t.characterId : t.tokenId);
 
 /**
@@ -1015,11 +1023,13 @@ export async function markEffect(io: Server, member: EffectMember, id: string, t
   if (!row || (row.hidden && member.role !== 'GM')) return refuse('Effect not found');
   if (!(await mayEnd(member, row))) return refuse('You cannot move that mark');
   const effect = readEffects([row.effect])?.[0];
-  if (!effect || !movesMark(effect)) return refuse('That effect marks no target');
+  // A state that names a creature only once that one fell (unconsciousStates.ts endStatesAgainst).
+  if (!effect || !(movesMark(effect) || markFree(effect))) return refuse('That effect marks no target');
   const resolved = await resolveTargets(member, [target]);
   if (!resolved.ok) return resolved;
   const markTargetId = targetId(resolved.targets[0]);
-  const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId }, data: { effect: { ...(row.effect as object), markTargetId } as Prisma.InputJsonValue } });
+  // That key alone: the row read above may be older than what stands there now.
+  const count = await prisma.$executeRaw`UPDATE "ActiveEffect" SET "effect" = jsonb_set("effect", '{markTargetId}', to_jsonb(${markTargetId}::text)) WHERE "id" = ${id} AND "campaignId" = ${member.campaignId}`;
   if (count === 0) return refuse('Effect not found');
   await resendEffects(member.campaignId, io);
   // Answered as the row is sent to them (projectEffects): a sheet a token does not name to them goes as the token they picked.
@@ -1123,7 +1133,11 @@ export async function setEffectHidden(io: Server, member: EffectMember, id: stri
   await resendEffects(member.campaignId, io);
   // The hit points a player is told leave out what a hidden effect gives (services/sheetHp.ts hitPointsSent).
   const row = await prisma.activeEffect.findUnique({ where: { id }, select: ENDED_ROW_SELECT });
-  if (row && !row.pending) await hideEffectConditions(row);
+  if (row && !row.pending) {
+    await hideEffectConditions(row);
+    // What another's aura goes by (whom it spares, whom its holder frightens) may be known to the DM alone now, or to all.
+    await bestEffort('areas.auras', () => aurasAfterEffects(io, member.campaignId, [row]));
+  }
   if (row?.targetCharacterId) await emitHitPoints(io, member.campaignId, row.targetCharacterId);
   return { ok: true };
 }

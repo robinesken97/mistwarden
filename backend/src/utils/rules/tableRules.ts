@@ -12,7 +12,12 @@
  *   points at the end of a rest; Hit Dice may be spent at the end of a long rest as on a short one). A stored `none`
  *   (an earlier name for the same thing) reads as `slow`.
  * - levelUpHp: how a level's hit points are taken.
+ * - levelUpTraining: a player levels up only once the character has trained for
+ *   that level (services/downtime.ts, the DM's price and days). Off (SRD).
  * - freeFeatAtLevel1: one feat at level 1 (needs the Feats optional rule).
+ * - initiativeVariant: how a 5E fight's order is made (rules/initiative.ts): `standard` is the SRD's d20; `fixed` a score of 10
+ *   plus the modifier, nothing rolled; `side` one d20 for the party and one for the others; `speedFactor` rolled anew each
+ *   round, with the creature's size and held weapon.
  * - multiclassMinimums: the ability scores a new class asks for (needs the
  *   Multiclassing optional rule).
  * - encumbrance: `simple` is the SRD's carrying capacity; `variant` adds the
@@ -38,6 +43,10 @@
  *   services/heldSpells.ts). On (SRD). Off, such a spell is cast with one action.
  * - longRestLimit: a second long rest within 24 hours is named to the DM and may go on
  *   (SRD 5.1 "Long Rest", services/longRest.ts). On (SRD); under the normal rest length only.
+ * - healersKitForHitDice: the first Hit Die spent since a rest takes one use of a healer's kit from the character's
+ *   inventory (rules/hitDiceRules.ts). Off (SRD): Hit Dice need nothing.
+ * - hitDiceInFight: in a fight, Hit Dice are spent with an action, up to half of them, once between rests; a short rest
+ *   gives back a quarter of them and a long rest all (rules/hitDiceRules.ts). Off (SRD).
  * - instantDeath: damage that takes a character to 0 hit points with at least
  *   its hit point maximum left over, or as much at 0, kills it (SRD 5.1 "Instant
  *   Death", effects/relentless.ts killsOutright). Off, the DM decides.
@@ -54,9 +63,30 @@
  * - lineHit: under `areaHit: touch`, which squares a line counts: those whose
  *   centre it covers (`centre`, the default), a third or a quarter of which it
  *   covers, or any part (`touch`). A creature as any square it stands on.
+ * - moralePrompts: the DM gets a morale check card as a creature of theirs drops to half its hit points or fewer
+ *   (services/eventPrompts.ts): a reminder, nothing rolled. Off by default: a house rule.
  * - wallsStopAreas: a spell's area does not reach a square with total cover from its
  *   point of origin (SRD 5.1 "Areas of Effect"), but for a spell that spreads around
  *   corners (utils/areaGeometry.ts areaPath). On (SRD).
+ * - wallsStopPlayers: a player's drop is refused where walls, windows or shut doors leave no way to it (the server's
+ *   services/wayRound.ts). Read only on a map with dynamic lighting on. On.
+ * - autoSuccess: an ability check the DM asks for needs no luck where the DC is low for the creature (automaticSuccess
+ *   below, services/rollRequests.ts). Off (SRD): every check is rolled.
+ * - proficiencyDie: in a check or save the DM asks for, a die stands in for the proficiency bonus (proficiencyDieSides).
+ *   Off (SRD): the bonus is added.
+ * - skillOtherAbility: the DM may ask for a skill with another ability than its own (SRD 5.1, "Variant: Skills with
+ *   Different Abilities"). On, as the SRD offers it.
+ * - climbOnto, disarm, markFoe, overrun, shoveAside, cleave: optional combat actions a table may add
+ *   (services/turnEconomy.ts, services/turnEvents.ts). Off.
+ * - lastingInjuries, shockPrompts: the DM gets a card as a character takes a critical hit or drops to 0 hit points
+ *   (lastingInjuries), or takes half their hit point maximum or more at once (shockPrompts); services/optionalPrompts.ts.
+ * - fortuneDice: a character has 5 + half their level points, new at each level, each a d6 added to a roll or a failed
+ *   death save turned (frontend utils/fortuneDice.ts).
+ * - crowdAttacks: the DM's stat block attacks work out how many of a crowd hit (frontend utils/crowdAttacks.ts).
+ * - firearms: a weapon with the "Reload (n)" property is reloaded after n shots, one with "Spray fire" may spray an area
+ *   (services/firearms.ts).
+ * - rearAdvantage: an attack from behind the way a token faces has advantage (rules/targetContext.ts fromBehind).
+ *   All six are off by default: none is an SRD 5.1 rule.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -80,6 +110,8 @@ export const LEVEL_UP_HPS = ['choose', 'average', 'roll', 'rerollOnes'] as const
 export type LevelUpHp = (typeof LEVEL_UP_HPS)[number];
 export const ENCUMBRANCES = ['simple', 'variant'] as const;
 export type Encumbrance = (typeof ENCUMBRANCES)[number];
+export const INITIATIVE_VARIANTS = ['standard', 'fixed', 'side', 'speedFactor'] as const;
+export type InitiativeVariant = (typeof INITIATIVE_VARIANTS)[number];
 export const AREA_HITS = ['touch', 'centre'] as const;
 export type AreaHitRule = (typeof AREA_HITS)[number];
 export const LINE_HITS = ['centre', 'third', 'quarter', 'touch'] as const;
@@ -88,10 +120,14 @@ export type LineHitRule = (typeof LINE_HITS)[number];
 export const MATERIAL_COMPONENTS = ['off', 'costly', 'all'] as const satisfies readonly ComponentMode[];
 
 export interface TableRules {
+  /** How a fight's order is made; `standard` is the SRD's. */
+  initiativeVariant: InitiativeVariant;
   restVariant: RestVariant;
   longRestHealing: LongRestHealing;
   levelUpHp: LevelUpHp;
   freeFeatAtLevel1: boolean;
+  /** True: a player's level-up needs training bought in the days between adventures (a house rule; off is the SRD). */
+  levelUpTraining: boolean;
   /** True: a new class asks for its ability scores (SRD). */
   multiclassMinimums: boolean;
   encumbrance: Encumbrance;
@@ -109,6 +145,10 @@ export interface TableRules {
   longCasting: boolean;
   /** True: the DM is told of a second long rest within 24 hours (SRD). */
   longRestLimit: boolean;
+  /** True: spending Hit Dice takes a use of a healer's kit first (optional; off is the SRD). */
+  healersKitForHitDice: boolean;
+  /** True: Hit Dice may be spent with an action in a fight, and rests give more of them back (optional; off is the SRD). */
+  hitDiceInFight: boolean;
   /** True: damage with the hit point maximum left over at 0 kills a character (SRD). */
   instantDeath: boolean;
   /** Which material components a cast asks for. */
@@ -121,25 +161,70 @@ export interface TableRules {
   lineHit: LineHitRule;
   /** True: walls and closed doors stop a spell's area (SRD). */
   wallsStopAreas: boolean;
+  /** True: on a map with dynamic lighting, walls and shut doors stop the tokens players move. */
+  wallsStopPlayers: boolean;
+  /** True: a requested ability check succeeds without luck where its DC is low for the creature. */
+  autoSuccess: boolean;
+  /** True: a die is rolled in place of the proficiency bonus in a requested check or save. */
+  proficiencyDie: boolean;
+  /** True: a skill check may be asked with another ability than the skill's own (SRD variant). */
+  skillOtherAbility: boolean;
+  /** True: the inventory says when a container holds more than it can (SRD 5.1, "Container Capacity"). */
+  containerCapacity: boolean;
+  /** True: a creature may climb onto a bigger one by a contest (optional). */
+  climbOnto: boolean;
+  /** True: an attack may knock a held item from a creature (optional). */
+  disarm: boolean;
+  /** True: a creature may mark a foe for its opportunity attacks (optional). */
+  markFoe: boolean;
+  /** True: a creature may force its way through a foe's space (optional). */
+  overrun: boolean;
+  /** True: a shove may move the target to the side (optional). */
+  shoveAside: boolean;
+  /** True: the DM is told of damage a melee blow may carry over to another creature (optional). */
+  cleave: boolean;
+  /** True: the DM is prompted for a morale check at half hit points (a house rule). */
+  moralePrompts: boolean;
+  /** True: the DM is prompted for a lasting injury. */
+  lastingInjuries: boolean;
+  /** True: the DM is prompted for a shock save after heavy damage at once. */
+  shockPrompts: boolean;
+  /** True: characters have fortune dice. */
+  fortuneDice: boolean;
+  /** True: a crowd's hits are worked out for the DM. */
+  crowdAttacks: boolean;
+  /** True: weapons reload and may spray fire. */
+  firearms: boolean;
+  /** True: an attack from behind a creature has advantage. */
+  rearAdvantage: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
-  restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
+  initiativeVariant: 'standard', restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', levelUpTraining: false, freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
-  waterFire: true, longCasting: true, longRestLimit: true,
-  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true,
+  waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, hitDiceInFight: false,
+  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, wallsStopPlayers: true, moralePrompts: false,
+  autoSuccess: false, proficiencyDie: false, skillOtherAbility: true, containerCapacity: false,
+  climbOnto: false, disarm: false, markFoe: false, overrun: false, shoveAside: false, cleave: false,
+  lastingInjuries: false, shockPrompts: false, fortuneDice: false, crowdAttacks: false, firearms: false, rearAdvantage: false,
 };
+/** The house rules that are on or off and off by default (Campaign settings, Optional rules). */
+export const OPTIONAL_TABLE_RULES = ['lastingInjuries', 'shockPrompts', 'fortuneDice', 'crowdAttacks', 'firearms', 'rearAdvantage'] as const;
+export type OptionalTableRule = (typeof OPTIONAL_TABLE_RULES)[number];
+
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
 /** The stored rules read with the defaults: a value that is no choice counts as left out. */
 export function tableRulesOf(stored: unknown): TableRules {
   const map = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
   const out: TableRules = { ...TABLE_RULE_DEFAULTS };
+  if ((INITIATIVE_VARIANTS as readonly unknown[]).includes(map.initiativeVariant)) out.initiativeVariant = map.initiativeVariant as InitiativeVariant;
   if ((REST_VARIANTS as readonly unknown[]).includes(map.restVariant)) out.restVariant = map.restVariant as RestVariant;
   if ((LONG_REST_HEALINGS as readonly unknown[]).includes(map.longRestHealing)) out.longRestHealing = map.longRestHealing as LongRestHealing;
   else if (map.longRestHealing === 'none') out.longRestHealing = 'slow';
   if ((LEVEL_UP_HPS as readonly unknown[]).includes(map.levelUpHp)) out.levelUpHp = map.levelUpHp as LevelUpHp;
   if ((ENCUMBRANCES as readonly unknown[]).includes(map.encumbrance)) out.encumbrance = map.encumbrance as Encumbrance;
+  if (typeof map.levelUpTraining === 'boolean') out.levelUpTraining = map.levelUpTraining;
   if (typeof map.freeFeatAtLevel1 === 'boolean') out.freeFeatAtLevel1 = map.freeFeatAtLevel1;
   if (typeof map.multiclassMinimums === 'boolean') out.multiclassMinimums = map.multiclassMinimums;
   if (typeof map.unseenKillFeatures === 'boolean') out.unseenKillFeatures = map.unseenKillFeatures;
@@ -149,12 +234,24 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.waterFire === 'boolean') out.waterFire = map.waterFire;
   if (typeof map.longCasting === 'boolean') out.longCasting = map.longCasting;
   if (typeof map.longRestLimit === 'boolean') out.longRestLimit = map.longRestLimit;
+  if (typeof map.healersKitForHitDice === 'boolean') out.healersKitForHitDice = map.healersKitForHitDice;
+  if (typeof map.hitDiceInFight === 'boolean') out.hitDiceInFight = map.hitDiceInFight;
   if (typeof map.instantDeath === 'boolean') out.instantDeath = map.instantDeath;
   if ((MATERIAL_COMPONENTS as readonly unknown[]).includes(map.materialComponents)) out.materialComponents = map.materialComponents as ComponentMode;
   if (typeof map.coinWeight === 'boolean') out.coinWeight = map.coinWeight;
   if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
   if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
   if (typeof map.wallsStopAreas === 'boolean') out.wallsStopAreas = map.wallsStopAreas;
+  if (typeof map.wallsStopPlayers === 'boolean') out.wallsStopPlayers = map.wallsStopPlayers;
+  if (typeof map.autoSuccess === 'boolean') out.autoSuccess = map.autoSuccess;
+  if (typeof map.proficiencyDie === 'boolean') out.proficiencyDie = map.proficiencyDie;
+  if (typeof map.skillOtherAbility === 'boolean') out.skillOtherAbility = map.skillOtherAbility;
+  if (typeof map.containerCapacity === 'boolean') out.containerCapacity = map.containerCapacity;
+  for (const key of ['climbOnto', 'disarm', 'markFoe', 'overrun', 'shoveAside', 'cleave'] as const) {
+    if (typeof map[key] === 'boolean') out[key] = map[key];
+  }
+  if (typeof map.moralePrompts === 'boolean') out.moralePrompts = map.moralePrompts;
+  for (const key of OPTIONAL_TABLE_RULES) if (typeof map[key] === 'boolean') out[key] = map[key] as boolean;
   return out;
 }
 
@@ -320,4 +417,82 @@ export function loadSpeedPenalty(rules: Pick<TableRules, 'encumbrance'> & CoinRu
 /** Whether the load gives disadvantage on Strength, Dexterity and Constitution checks, attacks and saves (heavily encumbered, variant only). */
 export function heavyLoad(rules: Pick<TableRules, 'encumbrance'> & CoinRule, tracks: boolean, inventory: unknown, strengthScore: number, currency?: unknown): boolean {
   return rules.encumbrance === 'variant' && tracks && loadLevel(carriedWeight(inventory, rules, currency), strengthScore) === 'heavy';
+}
+
+// ---------------------------------------------------------------------------
+// Optional check rules
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether a check succeeds with no roll under `autoSuccess`: a DC of at most the ability score less 5, or, with
+ * proficiency, a DC of at most 10 (15 from level 11). Not for saves, attacks or contests.
+ */
+export function automaticSuccess({ dc, score, proficient, level }: { dc: number; score: number | null; proficient: boolean; level: number }): boolean {
+  return (score !== null && dc <= score - 5) || (proficient && dc <= (level >= 11 ? 15 : 10));
+}
+
+/** The die that stands in for a proficiency bonus of +2 to +6 (d4 to d12), or null for any other number. */
+export function proficiencyDieSides(bonus: number): number | null {
+  return Number.isInteger(bonus) && bonus >= 2 && bonus <= 6 ? bonus * 2 : null;
+}
+
+/**
+ * The proficiency dice in place of a breakdown's proficiency terms: one die for the bonus, two where it is doubled
+ * (expertise). Any other term, a half proficiency too, stays a number. `removed` is what the flat bonus loses.
+ */
+export function proficiencyDice<T extends { amount: number; kind?: string; dice?: string; granted?: boolean }>(terms: readonly T[], bonus: number): { terms: T[]; dice: string; removed: number } {
+  const sides = proficiencyDieSides(bonus);
+  let dice = '';
+  let removed = 0;
+  const out = terms.map((term) => {
+    const times = term.amount === bonus ? 1 : term.amount === bonus * 2 ? 2 : 0;
+    if (!sides || !times || !(term.granted || term.kind === 'proficiency' || term.kind === 'expertise')) return term;
+    dice += `+${times}d${sides}`;
+    removed += term.amount;
+    return { ...term, amount: 0, dice: `${times}d${sides}` };
+  });
+  return { terms: out, dice, removed };
+}
+
+// ---------------------------------------------------------------------------
+// Containers (SRD 5.1, "Container Capacity")
+// ---------------------------------------------------------------------------
+
+/** The pounds of gear a container holds, by its name in lower case. Those the table measures in liquid are left out. */
+export const CONTAINER_CAPACITY_LB: Readonly<Record<string, number>> = {
+  backpack: 30, basket: 40, chest: 300, pouch: 6, sack: 30, 'bag of holding': 500,
+};
+
+interface StoredRow { name?: unknown; weight?: unknown; quantity?: unknown; containedIn?: unknown }
+const nameKey = (v: unknown): string => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+
+/** What a row of this name holds, in pounds; null where it is no container. */
+export const containerCapacityOf = (name: unknown): number | null => CONTAINER_CAPACITY_LB[nameKey(name)] ?? null;
+
+/**
+ * Each container with something kept in it: what it holds and what it may. A row is in the container it names
+ * (`containedIn`); two rows of one name, or a row of several, hold that many times as much. A container kept in another
+ * weighs there with what it holds, but for a Bag of Holding, which weighs the same whatever is in it (SRD 5.1).
+ */
+export function containerLoads(inventory: unknown): Array<{ name: string; weight: number; capacity: number }> {
+  const rows = (Array.isArray(inventory) ? inventory : []).filter((r): r is StoredRow => !!r && typeof r === 'object');
+  const holders = new Map<string, { name: string; weight: number; capacity: number }>();
+  for (const row of rows) {
+    const each = containerCapacityOf(row.name);
+    if (each === null) continue;
+    const key = nameKey(row.name);
+    const count = typeof row.quantity === 'number' && row.quantity >= 0 ? row.quantity : 1;
+    const held = holders.get(key) ?? { name: (row.name as string).trim(), weight: 0, capacity: 0 };
+    holders.set(key, { ...held, capacity: held.capacity + each * count });
+  }
+  // `seen` stops two containers named as each other's contents from counting round and round.
+  const inside = (key: string, root: string, seen: Set<string>): number => rows.reduce((sum, row) => {
+    const own = nameKey(row.name);
+    // No container counts in one of its own name, nor in what is kept inside it.
+    if (nameKey(row.containedIn) !== key || own === key || own === root) return sum;
+    const nested = holders.has(own) && own !== 'bag of holding' && !seen.has(own) ? inside(own, root, seen.add(own)) : 0;
+    return sum + carriedWeight([row]) + nested;
+  }, 0);
+  for (const [key, held] of holders) held.weight = inside(key, key, new Set([key]));
+  return [...holders.values()].filter((h) => h.weight > 0);
 }

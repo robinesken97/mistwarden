@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { Character } from '@/types';
 import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
 
@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   sendChatMessage: vi.fn(),
   ws: { current: undefined as unknown },
   eventsSync: vi.fn(),
+  showToast: vi.fn(),
 }));
 vi.mock('@/services/character.service', () => ({ default: { getCharacter: mocks.getCharacter } }));
 vi.mock('@/services/campaign.service', () => ({ default: { getCampaign: mocks.getCampaign } }));
@@ -36,7 +37,7 @@ vi.mock('@/services/api', () => {
   return { api, default: api };
 });
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1', displayName: 'Robin', platformRole: 'USER' } }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }), useOptionalToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }), useOptionalToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useOptionalWebSocket: () => mocks.ws.current,
@@ -73,13 +74,19 @@ function server(character: Character) {
   return () => stored.data as { hitDice: { remaining: number }[]; hp: { current: number }; spellcasting: { slots: Record<string, { expended: number }> } };
 }
 
-function renderPage() {
+function Editor() {
+  return <p>The editor, from {(useLocation().state as { table?: string } | null)?.table}</p>;
+}
+
+function renderPage(state?: object) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={['/characters/char-1/play']}>
+      <MemoryRouter initialEntries={[{ pathname: '/characters/char-1/play', state }]}>
         <Routes>
           <Route path="/characters/:id/play" element={<CharacterPlayPage />} />
           <Route path="/characters" element={<p>Characters list</p>} />
+          <Route path="/characters/:id/edit" element={<Editor />} />
+          <Route path="/campaigns/:id" element={<p>The table</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -151,14 +158,29 @@ describe('a character without a campaign', () => {
     expect(stored().spellcasting.slots['1'].expended).toBe(0);
   });
 
-  it('lets the owner give inspiration and XP to their own sheet, and offers no level-up', async () => {
+  it('lets the owner give inspiration and XP to their own sheet, and says why it offers no level-up', async () => {
     server(sheet({ experiencePoints: 100, inspiration: 0 }));
     renderPage();
     await screen.findByText('Hit Dice');
     fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
     expect(screen.getByRole('menuitem', { name: 'Give Inspiration' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /^Add XP/ })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /^Level up/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^Level up\s*Add the character to a campaign first\.$/ })).toBeDisabled();
+  });
+
+  it('offers to undo XP just added, and takes back only them', async () => {
+    const stored = server(sheet({ experiencePoints: 100 })) as unknown as () => { experiencePoints: number };
+    renderPage();
+    await screen.findByText('Hit Dice');
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Add XP/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'XP to award' }), { target: { value: '250' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Award' }));
+    await waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('250 XP added.', 'success', undefined, expect.objectContaining({ label: 'Undo' })));
+    expect(stored().experiencePoints).toBe(350);
+    const undo = mocks.showToast.mock.lastCall![3] as { onClick: () => void };
+    await act(async () => undo.onClick());
+    await waitFor(() => expect(stored().experiencePoints).toBe(100));
   });
 
   it('shows the roll log closed as one line with the total, and a roll does not open it', async () => {
@@ -175,7 +197,7 @@ describe('a character without a campaign', () => {
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
 
-  it('is its own DM for inspiration and XP only: no DM banner, secret rolls, level-up or approval', async () => {
+  it('is its own DM for inspiration and XP only: no DM banner, secret rolls or approval', async () => {
     server(sheet({ experiencePoints: 100, inspiration: 0 }));
     renderPage();
     await screen.findByText('Hit Dice');
@@ -183,7 +205,7 @@ describe('a character without a campaign', () => {
     expect(screen.queryByText(/as DM/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/secret/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Waiting for your DM/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /^Level up/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^Level up\s*Add the character to a campaign first\.$/ })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /^Play$/ })).not.toBeInTheDocument();
   });
 
@@ -274,6 +296,30 @@ describe('a character in a campaign', () => {
     expect(mocks.rollDice).not.toHaveBeenCalled();
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
     expect(stored().hitDice[0].remaining).toBe(3);
+  });
+
+  it('with real dice at the table, has the server count the hit die, under the table\'s rules, and take the typed healing', async () => {
+    localStorage.setItem('sheet-view:char-1', JSON.stringify({ realDice: true }));
+    server(inCampaign());
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    const emitHitDiceSpend = vi.fn().mockResolvedValueOnce({ ok: false, error: 'Not your turn' }).mockResolvedValue({ ok: true });
+    const changeCharacterHp = vi.fn().mockResolvedValue({ ok: true, regained: 4 });
+    mocks.ws.current = { socket: { ...socket(), emitHitDiceSpend, changeCharacterHp, isAtTable: () => true }, status: 'connected', joinedEpoch: 1 };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    const spendFour = async () => {
+      await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
+      await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), '4{Enter}');
+    };
+    await spendFour();
+    expect(await screen.findByText(/Not your turn/)).toBeInTheDocument();
+    expect(changeCharacterHp).not.toHaveBeenCalled();
+    await spendFour();
+    await waitFor(() => expect(changeCharacterHp).toHaveBeenCalledWith({ characterId: inCampaign().id, delta: 4 }));
+    expect(emitHitDiceSpend).toHaveBeenLastCalledWith({ characterId: inCampaign().id, index: 0 });
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    localStorage.removeItem('sheet-view:char-1');
   });
 
   it('while the session is paused, rolls the hit die on the page and saves the spend, with no table event', async () => {
@@ -437,6 +483,26 @@ describe('a wide window', () => {
     expect(groups().slice(-2)).toEqual(['carried', 'purse']);
     expect(document.querySelector('[data-inventory-group="purse"]')).toBe(purse);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('opened from a table', () => {
+  it('leads back to it, and the editor is told the way too', async () => {
+    server(sheet());
+    const view = renderPage({ table: 'camp-1' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sheet menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    expect(await screen.findByText('The editor, from camp-1')).toBeInTheDocument();
+    view.unmount();
+    renderPage({ table: 'camp-1' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to the table' }));
+    expect(await screen.findByText('The table')).toBeInTheDocument();
+  });
+
+  it('does so where the sheet cannot be shown', async () => {
+    server({ ...sheet(), gameSystem: 'FANTASY_D20' } as unknown as Character);
+    renderPage({ table: 'camp-1' });
+    expect(await screen.findByRole('link', { name: 'Back to the table' })).toHaveAttribute('href', '/campaigns/camp-1');
   });
 });
 

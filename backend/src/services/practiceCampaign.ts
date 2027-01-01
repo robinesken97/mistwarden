@@ -2,12 +2,14 @@
 /**
  * The practice campaign: one per user, opened from the dashboard, with
  * something of every feature to try, and a reset that puts it back as it
- * was. Two scenes: the courtyard (square grid, walls, doors, a light, fog,
+ * was. Three scenes: the courtyard (square grid, walls, doors, a light, fog,
  * one spell area of each element, a Grease zone, a running concentration
- * effect) and the wilds (hex grid, hidden, obscured
+ * effect), the yard (three sheets of the GM's with the newer kinds of
+ * feature, foes of two sizes, Spike Growth and Moonbeam; practiceSheets.ts)
+ * and the wilds (hex grid, hidden, obscured
  * and object tokens, a rider on a mount, conditions, temporary hit points,
  * the spirit plane, drawings, the other spell area shapes, a horse without
- * vision, a creature down), the two in scene folders, and a scene template
+ * vision, a creature down), the three in scene folders, and a scene template
  * on a flat-topped hex grid. Besides them: the sample character (an item
  * and a spell linked to the campaign's Item and Spell Library), the practice
  * player's character (Practice Scout, linked to the Scout token), a note in a
@@ -53,7 +55,6 @@ import fs from 'fs/promises';
 import path from 'path';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { z } from 'zod';
 import { CreateCampaignSchema, UpdateCampaignSchema, defaultInspirationEffect } from '../validators/campaigns';
 import { CreatePersonalNoteSchema } from '../validators/personalNotes';
 import { AddGalleryPictureSchema, UpdateGalleryPictureSchema } from '../validators/gallery';
@@ -73,9 +74,10 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endConcentrationOf } from './concentration';
 import { inventoryRowFrom } from './itemGive';
 import { spellAreaJson } from './spellSeed';
+import { PRACTICE_YARD_SHEETS } from './practiceSheets';
 import { withSpellMechanics } from './spellMechanics';
 import { ImportReport, prepareMap } from './campaignImportContent';
-import { ATMOSPHERE_EFFECTS } from './atmosphereAudio';
+import { weatherNamed } from '../utils/weather';
 import { DEFAULT_VIBE_SETTINGS, findVibePeriod, normalizeVibeSettings, preserveAtmosphereAudio } from '../utils/vibe-presets';
 import { cellAt, cellOnMap, type GridFrame } from '../utils/tokenCentre';
 import { mount, mountRefusal, untangleMounts } from '../utils/mounts';
@@ -90,6 +92,7 @@ import logger from '../utils/logger';
 import type { Server } from 'socket.io';
 import { readTokens } from '../utils/prisma-json';
 import { shownAtAfter } from '../utils/shownAt';
+import { PLAYER_COLORS } from '../utils/memberColors';
 import { ChatMessageSchema } from '../validators/chat';
 import type { DiceRollInput } from '../validators/dice';
 import { sendChatMessage } from './chat';
@@ -116,6 +119,7 @@ export const PRACTICE_NOTE_TITLE = 'How this practice campaign works';
 export const PRACTICE_COURTYARD_NAME = 'Practice courtyard';
 export const PRACTICE_WILDS_NAME = 'Practice wilds';
 export const PRACTICE_TEMPLATE_NAME = 'Template: river camp';
+export const PRACTICE_YARD_NAME = 'Practice yard';
 /** The scene folders: the courtyard in the first, the wilds in its subfolder. */
 export const PRACTICE_SCENE_FOLDER = 'Practice scenes';
 export const PRACTICE_WILDS_FOLDER = `${PRACTICE_SCENE_FOLDER}/Beyond the gate`;
@@ -165,13 +169,21 @@ const NOTE_TEXT = [
   '- Drawings of every kind (one only you see) and spell areas of the other shapes.',
   '- Try View to look through a player\'s eyes and see the scene as they do.',
   '',
-  'Also here: the two scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from. This note is in the Getting started folder of your notes. Session 0 with notes is under Session › Past Sessions. The Practice handbook, the Practice leaflet, a PDF, and two folders of pictures are in Handouts. There are the Bandit and Campfire token templates, Dusk as the time of day under Session › Time of Day and falling leaves under Atmosphere.',
+  'The third scene, Practice yard, is for the newer rules. Open it, clear the Initiative tracker and put its tokens in for a new fight:',
+  '- Moves: with Movement on Automatic, a move takes the cheapest way. Walk Practice Adept, a Halfling, through the Wolf or the Skeleton. Walk anyone through Spike Growth: it deals its damage along the way. Moonbeam burns what enters it.',
+  '- Practice Guardian, Practice Adept and Practice Hunter are yours. Each feature on their sheets says what to try; those named Sample are made up: auras, reactions, damage back, staying at 1 hit point, teleport, turning, points added to a miss, marks.',
+  '- Practice Hunter has Colossus Slayer (the Skeleton is hurt) and Horde Breaker (the Wolf stands beside it). Practice Adept has Mire the Mind on its sheet.',
+  '- The yard shows the courtyard\'s picture again, but has no walls or doors: nothing drawn there blocks a move or sight.',
+  '',
+  'New around the table: fold the rail with its top button, point with the Laser pointer under Draw, choose a Color theme under ⋯ › Display on this device, switch the time of day from the top bar. In Campaign Settings › Rules, Player results can put a player\'s hit on without waiting for your Apply.',
+  '',
+  'Also here: the three scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from. This note is in the Getting started folder of your notes. Session 0 with notes is under Session › Past Sessions. The Practice handbook, the Practice leaflet, a PDF, and two folders of pictures are in Handouts. There are the Bandit and Campfire token templates, Dusk as the time of day under Session › Time of Day and falling leaves under Atmosphere.',
   '',
   'Dice sound is a setting of each device, not of the campaign: turn it on under Display on this device › Dice sound.',
   '',
   'To try things with a player, invite a second account, then reset the campaign: the reset gives that player the Scout on the courtyard with its character, Practice Scout, and Practice Hero and the Horse in the wilds, reveals the Masked Courier to them, shows them the Sketch of the wilds and whispers to them in the chat.',
   '',
-  'A reset keeps the members and their characters. Maps, notes, the gallery, sessions, token templates, the campaign\'s items and spells, the atmosphere, spell areas, effects, drawings, the chat, the dice log and the Initiative order start over. The Initiative order is stored: it is still there after a server restart.',
+  'A reset keeps the members and their characters. Maps, notes, the gallery, sessions, saved tokens, the campaign\'s items and spells, the atmosphere, spell areas, effects, drawings, the chat, the dice log and the Initiative order start over. The Initiative order is stored: it is still there after a server restart.',
 ].join('\n');
 
 /** A wall from one point to another, in squares. */
@@ -299,7 +311,7 @@ const SCOUT_SHEET = {
     charisma: { score: 10, modifier: 0 },
   },
 };
-const SCOUT_INVENTORY = [{ name: 'Shortbow', quantity: 1, weight: 2, equipped: true }, { name: 'Arrows', quantity: 20, weight: 1 }];
+const SCOUT_INVENTORY = [{ name: 'Shortbow', quantity: 1, weight: 2, equipped: true }, { name: 'Arrows', quantity: 20, weight: 0.05 }];
 
 /** Practice Scout's spells, a cantrip and one with an area, as SRD 5.1 has them: the library's own where the instance has them, else copies in the campaign's. */
 const SCOUT_SPELLS = [
@@ -339,6 +351,16 @@ export const PRACTICE_STAT_BLOCKS: Record<string, Record<string, unknown>> = {
       { name: 'Shortbow', description: 'Ranged Weapon Attack: +4 to hit, range 80/320 ft., one target. Hit: 5 (1d6 + 2) piercing damage.' },
     ],
     creatureType: 'Medium undead', alignment: 'lawful evil', gameSystem: 'FIFTH_EDITION',
+  },
+  Ogre: {
+    ac: 11, hpMax: 59, hitDice: '7d10+21', speed: '40 ft.',
+    abilities: { str: 19, dex: 8, con: 16, int: 5, wis: 7, cha: 7 },
+    senses: 'darkvision 60 ft., passive Perception 8', languages: 'Common, Giant', challengeRating: '2', xp: 450,
+    actions: [
+      { name: 'Greatclub', description: 'Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 13 (2d8 + 4) bludgeoning damage.' },
+      { name: 'Javelin', description: 'Melee or Ranged Weapon Attack: +6 to hit, reach 5 ft. or range 30/120 ft., one target. Hit: 11 (2d6 + 4) piercing damage.' },
+    ],
+    creatureType: 'Large giant', alignment: 'chaotic evil', gameSystem: 'FIFTH_EDITION',
   },
 };
 
@@ -446,13 +468,13 @@ async function removeFiles(files: Array<string | null | undefined>): Promise<voi
 const filesOf = (stored: StoredPicture[]) => stored.flatMap((p) => [p.row.filePath, p.row.thumbnailPath]);
 
 /** The creatures the practice tokens of the same name take their stat block from, when the instance has them (the SRD's first). */
-export const PRACTICE_CREATURES = ['Wolf', 'Skeleton'];
+export const PRACTICE_CREATURES = ['Wolf', 'Skeleton', 'Ogre'];
 /** A stat block for a practice token: an instance creature's, with its id, or the seed's own. */
 export type LinkedCreature = { id?: string; statBlock: unknown };
 
 /** The tokens, each named in `creatures` carrying that creature's stat block, as a creature placed from the library does: its description is read from there. */
-const linkedTokens = (creatures: Record<string, LinkedCreature>) =>
-  TOKENS.map((t) => {
+const linkedTokens = (tokens: ReadonlyArray<ReturnType<typeof token>>, creatures: Record<string, LinkedCreature>) =>
+  tokens.map((t) => {
     const creature = creatures[t.name] ?? (PRACTICE_STAT_BLOCKS[t.name] && { statBlock: PRACTICE_STAT_BLOCKS[t.name] });
     if (!creature) return t;
     return { ...t, statBlock: { ...(creature.statBlock as object), description: undefined }, ...(creature.id && { creatureTemplateId: creature.id }) };
@@ -471,7 +493,7 @@ export function practiceMapSource(mapAssetId: string, creatures: Record<string, 
     diagonalRule: 'flat',
     snapTokens: true,
     folder: PRACTICE_SCENE_FOLDER,
-    tokens: linkedTokens(creatures),
+    tokens: linkedTokens(TOKENS, creatures),
     wallSegments: WALLS,
     lights: LIGHTS,
     fogData: practiceFog(),
@@ -607,7 +629,51 @@ function templateSource(assetId: string) {
   };
 }
 
-type MapSource = ReturnType<typeof practiceMapSource> | ReturnType<typeof wildsSource> | ReturnType<typeof templateSource>;
+// ── The yard: the practice sheets (practiceSheets.ts) and foes to try their features on ──
+
+const foe = (name: 'Wolf' | 'Skeleton' | 'Ogre', icon: string, col: number, row: number, hp: number, max = hp, side = 1) =>
+  token({ name, type: 'npc', disposition: 'hostile', icon, position: at(col, row), hp: { current: hp, max, temp: 0 }, showHpBar: true, size: { width: side, height: side } });
+
+const YARD_TOKENS = [
+  // One below the other, so each is an ally within 5 ft of the next.
+  ...PRACTICE_YARD_SHEETS.map(({ name, icon, sheet }, i) =>
+    token({ name, type: 'player', disposition: 'friendly', icon, position: at(4, 8 + i), hp: { current: sheet.hp.current, max: sheet.hp.maximum, temp: 0 }, showHpBar: true })),
+  // The Wolf and the Skeleton stand side by side (Horde Breaker); the Skeleton is hurt (Colossus Slayer).
+  foe('Wolf', 'beast', 6, 8, 11),
+  foe('Skeleton', 'undead', 6, 9, 9, 13),
+  foe('Ogre', 'humanoid', 8, 8, 59, 59, 2),
+];
+
+const yardArea = (label: string, col: number, row: number, sizeFt: number, rules: Record<string, unknown>) => ({
+  shape: 'sphere', anchorX: (col + 0.5) * SQ, anchorY: (row + 0.5) * SQ, angle: 0, sizeFt, widthFt: null, exact: false, element: 'none', animated: true,
+  label, audience: 'ALL', share: 'GM', remainingRounds: 100, ...rules,
+});
+
+/** SRD 5.1 Spike Growth (dice along the way walked) and Moonbeam (on entering and at a turn's start). */
+const YARD_AREAS = [
+  yardArea('Spike Growth', 15, 9, 20, { effect: 'difficult', difficultTerrain: true, damage: '2d4', damageType: 'piercing', damageWhen: 'moved' }),
+  yardArea('Moonbeam', 11, 3, 5, { element: 'radiant', effect: 'damage', damage: '2d10', damageType: 'radiant', saveAbility: 'con', saveDc: 13, remainingRounds: 10 }),
+];
+
+function yardSource(mapAssetId: string, creatures: Record<string, LinkedCreature>) {
+  return {
+    name: PRACTICE_YARD_NAME,
+    imageAssetRef: mapAssetId,
+    width: COLS,
+    height: ROWS,
+    gridSize: SQ,
+    gridType: 'square',
+    feetPerSquare: 5,
+    diagonalRule: 'flat',
+    snapTokens: true,
+    folder: PRACTICE_SCENE_FOLDER,
+    tokens: linkedTokens(YARD_TOKENS, creatures),
+    fogEnabled: false,
+    areas: YARD_AREAS,
+  };
+}
+
+type MapSource = ReturnType<typeof practiceMapSource> | ReturnType<typeof yardSource> | ReturnType<typeof wildsSource> | ReturnType<typeof templateSource>;
 
 /** A map, ready to write, or a PracticeContentError naming what a check changed or left out. */
 function prepareChecked(source: MapSource, mapPictures: string[]) {
@@ -694,9 +760,9 @@ const SESSION_NOTES = [
   'Next time: the woods east of the river.',
 ].join('\n');
 
-/** Two token templates for Library › Tokens › Templates: a creature and an object. */
+/** Two token templates for Library › Tokens › Saved tokens: a creature and an object. */
 const TOKEN_TEMPLATES = [
-  { name: 'Bandit', type: 'npc', disposition: 'hostile', hp: { current: 11, max: 11, temp: 0 }, notes: 'A sample token template: place it from Library › Tokens › Templates.' },
+  { name: 'Bandit', type: 'npc', disposition: 'hostile', hp: { current: 11, max: 11, temp: 0 }, notes: 'A sample saved token: place it from Library › Tokens › Saved tokens.' },
   { name: 'Campfire', type: 'object', notes: 'An object template: no hit points, no initiative.' },
 ];
 
@@ -800,6 +866,24 @@ async function writeScout(tx: Prisma.TransactionClient, campaignId: string, gmId
   return made.id;
 }
 
+/** Create the GM's sheet of this name, or put it back as it was; its id. */
+async function writeGmSheet(tx: Prisma.TransactionClient, campaignId: string, gmId: string, gmName: string, name: string, raw: Record<string, unknown>): Promise<string> {
+  const data = toJson(checkedSheet(name, gmName, raw));
+  const found = await tx.character.findFirst({ where: { campaignId, userId: gmId, name }, select: { id: true } });
+  if (found) {
+    await tx.character.update({ where: { id: found.id }, data: { data, gameSystem: 'FIFTH_EDITION' } });
+    return found.id;
+  }
+  const fields = CreateCharacterSchema.parse({ name, gameSystem: 'FIFTH_EDITION', campaignId });
+  const made = await tx.character.create({
+    // The GM's, so an NPC sheet (Character.npc), as every sheet a GM makes in a campaign.
+    data: { userId: gmId, name: fields.name, data, gameSystem: 'FIFTH_EDITION', campaignId, tokenImageUrl: null, npc: true },
+    select: { id: true },
+  });
+  await addToMemberCharacters(tx, gmId, campaignId, made.id);
+  return made.id;
+}
+
 /** The courtyard's tokens with the Scout bound to Practice Scout, and to `playerId` when there is one. */
 function linkScout(tokens: Token[], characterId: string, playerId: string | null): Token[] {
   const scout = tokens.find((t) => t.name === 'Scout');
@@ -821,19 +905,9 @@ function linkScout(tokens: Token[], characterId: string, playerId: string | null
 async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gmId: string, assets: Record<PictureKey, string>): Promise<string> {
   const gm = await tx.user.findUniqueOrThrow({ where: { id: gmId }, select: { displayName: true } });
   const linked = await writeLibrary(tx, campaignId, gmId);
-  const sheet = toJson(checkedSheet(PRACTICE_CHARACTER_NAME, gm.displayName, { ...HERO_SHEET, inventory: [...linked.inventory, HERO_WEAPON], spellcasting: { spells: linked.spells } }));
-  let hero = await tx.character.findFirst({ where: { campaignId, userId: gmId, name: PRACTICE_CHARACTER_NAME }, select: { id: true } });
-  if (hero) {
-    await tx.character.update({ where: { id: hero.id }, data: { data: sheet, gameSystem: 'FIFTH_EDITION' } });
-  } else {
-    const fields = CreateCharacterSchema.parse({ name: PRACTICE_CHARACTER_NAME, gameSystem: 'FIFTH_EDITION', campaignId });
-    hero = await tx.character.create({
-      // The GM's, so an NPC sheet (Character.npc), as every sheet a GM makes in a campaign.
-      data: { userId: gmId, name: fields.name, data: sheet, gameSystem: 'FIFTH_EDITION', campaignId, tokenImageUrl: null, npc: true },
-      select: { id: true },
-    });
-    await addToMemberCharacters(tx, gmId, campaignId, hero.id);
-  }
+  const heroId = await writeGmSheet(tx, campaignId, gmId, gm.displayName, PRACTICE_CHARACTER_NAME, { ...HERO_SHEET, inventory: [...linked.inventory, HERO_WEAPON], spellcasting: { spells: linked.spells } });
+  const yardIds = new Map<string, string>();
+  for (const { name, sheet } of PRACTICE_YARD_SHEETS) yardIds.set(name, await writeGmSheet(tx, campaignId, gmId, gm.displayName, name, sheet));
   const player = await tx.campaignMembership.findFirst({
     where: { campaignId, role: 'PLAYER' },
     orderBy: { joinedAt: 'asc' },
@@ -851,26 +925,35 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   for (const c of [...found.filter((f) => f.source === 'srd'), ...found.filter((f) => f.source !== 'srd')]) {
     creatures[c.name] ??= { id: c.id, statBlock: c.statBlock };
   }
-  let courtyard: ReturnType<typeof preparePracticeMap>;
+  // The yard's picture is the courtyard's, and so are its creatures.
+  const withCreatures = (linked: Record<string, LinkedCreature>) => ({
+    courtyard: preparePracticeMap(assets.map, linked),
+    yard: prepareChecked(yardSource(assets.map, linked), [assets.map]),
+  });
+  let prepared: ReturnType<typeof withCreatures>;
   try {
-    courtyard = preparePracticeMap(assets.map, creatures);
+    prepared = withCreatures(creatures);
   } catch (err) {
     // A stat block of the instance's that the token checks refuse: the seed's own instead.
     if (!(err instanceof PracticeContentError) || Object.keys(creatures).length === 0) throw err;
-    courtyard = preparePracticeMap(assets.map);
+    prepared = withCreatures({});
   }
+  const { courtyard, yard } = prepared;
   // The Scout is the practice player's character, and theirs on the current map, for the player tour's steps.
   const scoutId = await writeScout(tx, campaignId, gmId, player?.userId ?? null);
   courtyard.data.tokens = linkScout(courtyard.data.tokens as unknown as Token[], scoutId, player?.userId ?? null) as unknown as Prisma.InputJsonValue;
   const wilds = prepareChecked(wildsSource(assets.wilds), [assets.wilds]);
-  wilds.data.tokens = linkWildsTokens(wilds.data.tokens as unknown as Token[], hero.id, player?.userId ?? null) as unknown as Prisma.InputJsonValue;
+  wilds.data.tokens = linkWildsTokens(wilds.data.tokens as unknown as Token[], heroId, player?.userId ?? null) as unknown as Prisma.InputJsonValue;
   const template = prepareChecked(templateSource(assets.wilds), [assets.wilds]);
+  yard.data.tokens = (yard.data.tokens as unknown as Token[]).map((t) => (
+    yardIds.has(t.name) ? { ...t, characterId: yardIds.get(t.name) } : t
+  )) as unknown as Prisma.InputJsonValue;
 
   let mapId = '';
-  for (const prepared of [courtyard, wilds, template]) {
+  for (const prepared of [courtyard, yard, wilds, template]) {
     const id = randomUUID();
     if (prepared === courtyard) mapId = id;
-    await tx.map.create({ data: { ...prepared.data, id, campaignId } });
+    await tx.map.create({ data: { ...prepared.data, id, campaignId, ...(prepared === courtyard && { weather: weatherNamed(null, PRACTICE_WEATHER) }) } });
     // The spell areas and drawings, the GM's, as an import gives the GM's share back to the importing GM.
     await tx.mapArea.createMany({ data: prepared.areas.map(({ share: _share, ...area }) => ({ ...areaStored(area), mapId: id, authorId: gmId })) });
     await tx.mapDrawing.createMany({ data: prepared.drawings.map(({ share: _share, ...drawing }) => ({ ...drawing, mapId: id, authorId: gmId })) });
@@ -879,7 +962,7 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   // The atmosphere, as the settings routes take it; the ambient track playing is the live controls' and is kept.
   const stored = await tx.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { vibeSettings: true } });
   const settings = UpdateCampaignSchema.parse({
-    vibeSettings: { ...DEFAULT_VIBE_SETTINGS, atmosphereEffect: z.enum(ATMOSPHERE_EFFECTS).parse(PRACTICE_WEATHER) },
+    vibeSettings: DEFAULT_VIBE_SETTINGS,
     spiritLayerEnabled: false,
     spiritLayerStyle: PRACTICE_SPIRIT_STYLE,
     // The wilds have a spirit.
@@ -972,7 +1055,7 @@ export async function openPracticeCampaign(userId: string): Promise<{ campaignId
           ownerId: userId, vibeSettings: toJson(DEFAULT_VIBE_SETTINGS), isPractice: true, inspirationEffect: defaultInspirationEffect(fields.edition),
         },
       });
-      await tx.campaignMembership.create({ data: { userId, campaignId, role: 'GM', characterIds: [] } });
+      await tx.campaignMembership.create({ data: { userId, campaignId, role: 'GM', characterIds: [], color: PLAYER_COLORS[0] } });
       await tx.asset.createMany({ data: stored.map((p) => p.row) });
       await writeContent(tx, campaignId, userId, assetIds(stored));
       return { campaignId, created: true };

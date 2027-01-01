@@ -23,9 +23,9 @@ const tokens = vi.hoisted(() => ({
   b: { id: 'tok-b', name: 'Goblin B' },
 }));
 
-vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('react-router', () => ({ useLocation: () => ({ pathname: '/campaigns/c1', state: null }), useNavigate: () => vi.fn() }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', displayName: 'GM' } }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined, dismissToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: unknown }) => <>{children as never}</>,
   useOptionalCampaign: () => null,
@@ -74,7 +74,6 @@ vi.mock('@/components/campaign/CreatureLibrary', nothing);
 vi.mock('@/components/campaign/TokenTemplateLibrary', nothing);
 vi.mock('@/components/campaign/CampaignSettingsLayer', nothing);
 vi.mock('@/components/campaign/SessionPanels', nothing);
-vi.mock('@/components/campaign/SessionToolbar', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);
 vi.mock('@/components/campaign/MapCanvas', nothing);
 

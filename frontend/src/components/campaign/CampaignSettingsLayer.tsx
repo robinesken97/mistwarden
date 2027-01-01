@@ -14,6 +14,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import type { AccessRevoked } from '@/types';
 import CampaignSettings from './CampaignSettings';
+import { windowMotion } from '@/components/ui/slideAway';
 
 /** Whether the address is the settings page's. */
 export const isSettingsPath = (pathname: string) => /^\/campaigns\/[^/]+\/settings\/?$/.test(pathname);
@@ -30,8 +31,9 @@ export default function CampaignSettingsLayer({ onDeleted }: { onDeleted: (revok
   const open = isSettingsPath(location.pathname);
   // Opened from the table: back where it was. Reached by its address: the table, in its place.
   const fromTable = (location.state as { fromTable?: boolean } | null)?.fromTable === true;
-  // An Automation hint (ui/AutomationHint) opens it on the Rules tab.
-  const tab = (location.state as { tab?: string } | null)?.tab === 'rules' ? 'rules' : undefined;
+  // An Automation hint (ui/AutomationHint) opens it on the Rules tab, at the rule it names.
+  const asked = location.state as { tab?: string; rule?: string } | null;
+  const tab = asked?.tab === 'rules' ? 'rules' : undefined;
   const close = useCallback(() => {
     if (fromTable) navigate(-1);
     else if (campaign) navigate(`/campaigns/${campaign.id}`, { replace: true });
@@ -52,9 +54,9 @@ export default function CampaignSettingsLayer({ onDeleted }: { onDeleted: (revok
 
   if (!open || !campaign) return null;
   return createPortal(
-    <div ref={layerRef} data-settings-layer="" className={SETTINGS_LAYER}>
-      <div className={SETTINGS_COLUMN}>
-        <CampaignSettings onDeleted={onDeleted} onClose={close} initialTab={tab} />
+    <div ref={windowMotion} data-settings-layer="" className={SETTINGS_LAYER}>
+      <div ref={layerRef} className={SETTINGS_COLUMN}>
+        <CampaignSettings onDeleted={onDeleted} onClose={close} initialTab={tab} initialRule={asked?.rule} />
       </div>
     </div>,
     document.body,

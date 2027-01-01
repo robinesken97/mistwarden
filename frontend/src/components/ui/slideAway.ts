@@ -73,3 +73,42 @@ export function useContentFade(ref: RefObject<HTMLElement | null>, key: string, 
     for (const part of el.querySelectorAll(':scope > :not(.contents), :scope > .contents > *')) afterPaint(part.animate([{ opacity: 0.4 }, { opacity: 1 }], TIMING));
   }, [ref, key, shown, place]);
 }
+
+const DOWN = 'translateY(0.75rem)';
+
+/**
+ * A big window (settings, sheet, builder) comes and goes as the panels do. A callback ref for its layer: the layer fades, its
+ * first child also slides. A window is dropped by its parent, however it was closed, so what goes is a copy left on the body.
+ */
+export function windowMotion(layer: HTMLElement | null) {
+  if (!layer?.animate || still()) return undefined;
+  const move = (el: HTMLElement, out: boolean) => {
+    const frames = [{ opacity: FAINT }, { opacity: 1 }];
+    const slide = [{ transform: DOWN }, { transform: 'none' }];
+    if (out) { frames.reverse(); slide.reverse(); }
+    const timing: KeyframeAnimationOptions = { ...TIMING, fill: out ? 'forwards' : 'none' };
+    const fade = el.animate(frames, timing);
+    const rise = el.firstElementChild?.animate(slide, timing);
+    return [fade, rise];
+  };
+  for (const run of move(layer, false)) if (run) afterPaint(run);
+  return () => {
+    // Copied now: React has not yet taken out what portals put inside. A copy loses the scrolling, so that is noted too.
+    const ghost = layer.cloneNode(true) as HTMLElement;
+    const parts = ghost.querySelectorAll('*');
+    const scrolled = [...layer.querySelectorAll('*')].map((el, i) => [parts[i], el.scrollTop, el.scrollLeft] as const).filter(([, top, left]) => top || left);
+    queueMicrotask(() => {
+      // Still there: React only re-attached the ref (StrictMode).
+      if (layer.isConnected) return;
+      ghost.setAttribute('inert', '');
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.setAttribute('data-window-leaving', '');
+      ghost.style.pointerEvents = 'none';
+      document.body.append(ghost);
+      // Entry animations of its parts would start over in the copy.
+      ghost.getAnimations?.({ subtree: true }).forEach((a) => a.cancel());
+      for (const [part, top, left] of scrolled) { part.scrollTop = top; part.scrollLeft = left; }
+      move(ghost, true)[0]!.onfinish = () => ghost.remove();
+    });
+  };
+}

@@ -36,6 +36,7 @@
   "alignment": "alignment 3021",
   "experiencePoints": 19,
   "inspiration": true,
+  "fortuneDice": { "level": 5, "left": 4 },
   "savingThrows": {
     "strength": {
       "proficient": false,
@@ -270,6 +271,11 @@
     }
   ],
   "songOfRestHeard": true,
+  "hitDiceTreated": true,
+  "hitDiceAction": {
+    "dice": 2,
+    "turn": "the turn it was spent"
+  },
   "overchannelUsed": 1,
   "zeroHpSaves": {
     "Relentless Rage": 1
@@ -321,6 +327,7 @@
   "inventory": [
     {
       "name": "name 3107",
+      "containedIn": "containedIn 3108b",
       "quantity": 105,
       "weight": 106,
       "notes": "notes 3110",
@@ -340,6 +347,8 @@
         "max": 7,
         "used": 2,
         "recharge": "dawn",
+        "refill": "empty",
+        "restsLeft": 1,
         "rechargeRoll": "1d6+1"
       },
       "useRoll": "2d4+2",
@@ -381,6 +390,7 @@
       "hands": 2,
       "hand": "off",
       "ammoSpent": 4,
+      "shotsFired": 3,
       "pactWeapon": true,
       "imbued": {
         "feature": "imbued feature",
@@ -445,7 +455,9 @@
       "uses": {
         "max": 3,
         "used": 1,
-        "recharge": "long"
+        "recharge": "long",
+        "refill": "afterRests",
+        "restsLeft": 2
       },
       "foretold": {
         "count": 2
@@ -640,6 +652,9 @@
           "spells": [
             "listSpells group"
           ]
+        },
+        {
+          "list": "listSpells list"
         }
       ],
       "note": {

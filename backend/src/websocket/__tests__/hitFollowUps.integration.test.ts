@@ -896,6 +896,20 @@ describe('a trigger that asks what the hit was', () => {
     expect(names(await eventAt(await strike('hero', 'Shortbow', { weapon: undefined, spell: { name: 'Test Thorn' } }), 'applied'))).toEqual([]);
   });
 
+  it('pulls where its feature\'s mapping says so', async () => {
+    const key = { kind: 'feat', owner: '*', name: 'test tug' };
+    await prisma.featureMapping.create({ data: { ...key, mapping: { pulls: true } } });
+    try {
+      await sheet({ featuresAndTraits: [effect('Test Tug', { action: { push: 5 } })] });
+      await place({ guard: { position: { x: 2, y: 0 } } });
+      expect(followUps(await eventAt(await strike('hero', 'Club'), 'applied'))).toMatchObject([{ result: 'takes', push: 5, pull: true }]);
+      await quiet();
+      expect((await tokenNow('guard')).position).toEqual({ x: 2, y: 1 });
+    } finally {
+      await prisma.featureMapping.deleteMany({ where: key });
+    }
+  });
+
   it('spares a creature more than one size larger than its holder', async () => {
     const push = { featuresAndTraits: [effect('Test Bash', { maxSize: 'oneLarger', action: { push: 5 } })] };
     await sheet({ ...push, race: 'Human' });
@@ -1172,6 +1186,13 @@ it('a weapon whose dice are rolled twice does so once a turn, never its rider di
   expect([await again(), await again()]).toEqual([[1, 0], [0, 0]]);
   turn('t2');
   expect(await again({ weapon: undefined, spell: { name: 'Test Thorns', slotLevel: 1 } })).toEqual([0, 0]);
+  expect(await again()).toEqual([1, 0]);
+  // Damage thrown at the table: the app rolled nothing twice, so the use is still there for the turn's next hit.
+  turn('t3');
+  const typed = await strike('ghoul', 'Bite', { roll: { expression: '1d20+29', settled: true }, typed: [15], damage: { expression: '1d8', parts: [{ expression: '1d8', type: 'piercing' }], weapon: true } });
+  await until(() => last(typed)?.awaitsDamage, 'the typed hit waiting for its damage');
+  expect(await ask('combat.damage', { eventId: typed, additions: [], typed: [5] })).toEqual({ ok: true });
+  expect((await eventAt(typed, 'applied')).damage).toMatchObject({ total: 5 });
   expect(await again()).toEqual([1, 0]);
 });
 

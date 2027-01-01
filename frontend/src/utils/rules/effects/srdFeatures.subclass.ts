@@ -246,7 +246,7 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Fiendish Resilience (The Fiend, 10th level): "you can choose one damage type when you finish a short or long rest. You gain resistance
   // to that damage type until you choose a different one with this feature. Damage from magical weapons or silver weapons ignores this resistance."
   'subclass:*:fiendish resilience': {
-    choice: { name: 'Fiendish Resilience', count: 1, options: DAMAGE_TYPES.map((type) => ({ name: type[0].toUpperCase() + type.slice(1) })), write: 'suffix' },
+    choice: { name: 'Fiendish Resilience', count: 1, swap: 'shortRest', options: DAMAGE_TYPES.map((type) => ({ name: type[0].toUpperCase() + type.slice(1) })), write: 'suffix' },
     effects: [{ name: 'Fiendish Resilience', source: { kind: 'feature', name: 'Fiendish Resilience' }, modifiers: [{ kind: 'resist', damage: [], ofPick: true, level: 'resistance', notMagicWeapons: true }] }],
   },
   // Draconic Resilience (Draconic Bloodline, Sorcerer): +1 hit point maximum per sorcerer level (added as each level is taken), and 13 + Dexterity as the Armor Class "when you aren't wearing armor" (a shield adds as it does to any base).
@@ -278,13 +278,16 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Survivor', source: { kind: 'feature', name: 'Survivor' }, modifiers: [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', amount: { sum: [5, { ability: 'con' }] }, atMostHalf: true } }] }],
   },
   // Steel Will (Defensive Tactics, Hunter, 7th level): "advantage on saving throws against being frightened". Listed as "Defensive Tactics: Steel Will".
-  // Multiattack Defense has no entry: the model knows no attacker's earlier hit.
   'subclass:hunter:steel will': {
     effects: [{ name: 'Steel Will', source: { kind: 'feature', name: 'Steel Will' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsFrightened'] }] }],
   },
   // Escape the Horde (Defensive Tactics, Hunter, 7th level): "Opportunity attacks against you are made with disadvantage." Listed as Steel Will is.
   'subclass:hunter:escape the horde': {
     effects: [{ name: 'Escape the Horde', source: { kind: 'feature', name: 'Escape the Horde' }, modifiers: [{ kind: 'opportunity', rule: { do: 'hindered' } }] }],
+  },
+  // Multiattack Defense (Defensive Tactics, Hunter, 7th level): "When a creature hits you with an attack, you gain a +4 bonus to AC against all subsequent attacks made by that creature for the rest of the turn."
+  'subclass:hunter:multiattack defense': {
+    effects: [{ name: 'Multiattack Defense', source: { kind: 'feature', name: 'Multiattack Defense' }, modifiers: [{ kind: 'knack', does: 'guardAfterHit' }] }],
   },
   // Uncanny Dodge (Superior Hunter's Defense, Hunter, 15th level): the rogue's. Listed as Steel Will is. Evasion, another of the three, is had by its name (services/combatEvents.ts).
   'subclass:hunter:uncanny dodge': { effects: UNCANNY_DODGE },
@@ -362,6 +365,6 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Thief's Reflexes (Thief, 17th level): two turns in the first round, "your second turn at your initiative minus 10", not while surprised. Said where the combat starts.
   "subclass:thief:thief's reflexes": {
-    effects: [{ name: "Thief's Reflexes", source: { kind: 'feature', name: "Thief's Reflexes" }, modifiers: [{ kind: 'turn', hook: { at: 'combatStart', do: 'prompt', text: 'take a second turn in the first round, at your initiative minus 10, unless you are surprised' } }] }],
+    effects: [{ name: "Thief's Reflexes", source: { kind: 'feature', name: "Thief's Reflexes" }, modifiers: [{ kind: 'turn', hook: { at: 'combatStart', do: 'prompt', text: 'take a second turn in the first round, at your initiative minus 10, unless you are surprised. The initiative order does this' } }] }],
   },
 };

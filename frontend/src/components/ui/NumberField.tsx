@@ -40,9 +40,11 @@ interface NumberFieldProps {
   /**
    * Committed when the field is left empty or unparseable. Defaults to
    * `min ?? 0`. Null commits nothing and shows the committed value again, for
-   * a box whose stored value it cannot show and must not replace.
+   * a box whose stored value it cannot show and must not replace. 'before'
+   * takes back what stood there when the box was entered: of a 15 emptied
+   * digit by digit, 15, not the 1 committed on the way.
    */
-  fallback?: number | null;
+  fallback?: number | null | 'before';
   className?: string;
   placeholder?: string;
   disabled?: boolean;
@@ -50,6 +52,7 @@ interface NumberFieldProps {
   'aria-label'?: string;
   /** Marks the box as holding a value the form refused, or none where one is needed. */
   'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
   title?: string;
 }
 
@@ -68,6 +71,7 @@ export default function NumberField({
   id,
   'aria-label': ariaLabel,
   'aria-invalid': ariaInvalid,
+  'aria-describedby': describedBy,
   title,
 }: NumberFieldProps) {
   // A fraction is written with a point whatever the device's language says, so not in a number box; a typed comma is read as one.
@@ -95,8 +99,6 @@ export default function NumberField({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on value only: reacting to text here would undo each keystroke as it is typed
   }, [value]);
 
-  const resolvedFallback = fallback === null ? null : fallback ?? min ?? 0;
-
   const handleChange = (next: string) => {
     setText(next);
 
@@ -112,6 +114,7 @@ export default function NumberField({
   };
 
   const handleBlur = () => {
+    const resolvedFallback = fallback === null ? null : fallback === 'before' ? before.current ?? min ?? 0 : fallback ?? min ?? 0;
     // Now that editing has finished, settle on something valid. A value that
     // is already the committed one is not reported again: focus passing
     // through a box is not an edit.
@@ -160,6 +163,7 @@ export default function NumberField({
       id={id}
       aria-label={ariaLabel}
       aria-invalid={ariaInvalid || undefined}
+      aria-describedby={describedBy}
       title={title}
       value={text}
       min={min}

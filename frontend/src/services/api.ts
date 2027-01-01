@@ -1,5 +1,6 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
+import type { CampaignScore, MemberScores } from '@/types/scores';
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRequest } from '@/types/downtime';
 import type { CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
@@ -69,11 +70,16 @@ import type {
   Session,
   OpenSession,
   SessionSummary,
+  CampaignRecap,
+  DiceMacro,
   PersonalNote,
   PersonalNoteSummary,
   NoteKind,
   CampaignInvitation,
   CampaignInvitationSummary,
+  InviteLinkOverview,
+  MadeInviteLink,
+  OpenedInviteLink,
   ApiError,
   SystemStats,
   AdminHealth,
@@ -320,7 +326,7 @@ class ApiClient {
     return response.data;
   }
 
-  async resetPassword(data: ResetPasswordRequest): Promise<{ message: string }> {
+  async resetPassword(data: ResetPasswordRequest): Promise<{ message: string; /** The account's, after an invitation only. */ email?: string }> {
     const response = await this.client.post('/api/auth/reset-password', data);
     return response.data;
   }
@@ -459,6 +465,12 @@ class ApiClient {
 
   async getAdminStats(): Promise<SystemStats> {
     const response = await this.client.get<SystemStats>('/api/admin/stats');
+    return response.data;
+  }
+
+  /** How many accounts wait for approval. */
+  async getPendingApprovals(): Promise<{ count: number }> {
+    const response = await this.client.get<{ count: number }>('/api/admin/pending-approvals');
     return response.data;
   }
 
@@ -676,12 +688,30 @@ class ApiClient {
   }
 
   /** Withdraw a pending invitation (GM only); the player no longer has it. */
-  async withdrawCampaignInvitation(campaignId: string, invitationId: string): Promise<{ message: string }> {
+  async withdrawCampaignInvitation(campaignId: string, invitationId: string): Promise<{ message: string; inviteLinkEnded?: boolean }> {
     const response = await this.client.delete(`/api/campaigns/${campaignId}/invitations/${invitationId}`);
     return response.data;
   }
 
-  async removeCampaignMember(campaignId: string, userId: string): Promise<{ message: string }> {
+  /** The campaign's invitation link and who waits for approval (GM only). */
+  async getInviteLink(campaignId: string): Promise<InviteLinkOverview> {
+    const response = await this.client.get<InviteLinkOverview>(`/api/campaigns/${campaignId}/invite-link`);
+    return response.data;
+  }
+
+  /** Make the campaign's invitation link, which ends the one before (GM only). */
+  async createInviteLink(campaignId: string, expiresInDays: number, maxUses: number): Promise<MadeInviteLink> {
+    const response = await this.client.post<MadeInviteLink>(`/api/campaigns/${campaignId}/invite-link`, { expiresInDays, maxUses });
+    return response.data;
+  }
+
+  /** Turn the campaign's invitation link off (GM only). */
+  async endInviteLink(campaignId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/invite-link`);
+  }
+
+  /** Remove a member (GM only). `inviteLinkEnded`: a working invitation link went off with it. */
+  async removeCampaignMember(campaignId: string, userId: string): Promise<{ message: string; inviteLinkEnded?: boolean }> {
     const response = await this.client.delete(`/api/campaigns/${campaignId}/members/${userId}`);
     return response.data;
   }
@@ -693,6 +723,11 @@ class ApiClient {
   async leaveCampaign(campaignId: string): Promise<{ message: string }> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/leave`);
     return response.data;
+  }
+
+  /** A member's colour at the table: one's own, or anyone's for the GM. */
+  async changeCampaignMemberColor(campaignId: string, userId: string, color: string): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/members/${userId}/color`, { color });
   }
 
   /**
@@ -772,6 +807,18 @@ class ApiClient {
 
   async acceptInvitation(invitationId: string, characterIds: string[]): Promise<{ message: string; membership: CampaignMembership }> {
     const response = await this.client.post(`/api/invitations/${invitationId}/accept`, { characterIds });
+    return response.data;
+  }
+
+  /** What an invitation link opens; no sign-in needed. The token goes in the body, never in an address. */
+  async openInviteLink(inviteToken: string): Promise<OpenedInviteLink> {
+    const response = await this.client.post<OpenedInviteLink>('/api/invitations/link', { inviteToken });
+    return response.data;
+  }
+
+  /** Join the link's campaign. A member is answered the campaign too, with `joined` false. */
+  async joinByInviteLink(inviteToken: string): Promise<{ campaignId: string; joined: boolean }> {
+    const response = await this.client.post<{ campaignId: string; joined: boolean }>('/api/invitations/link/join', { inviteToken });
     return response.data;
   }
 
@@ -1119,6 +1166,19 @@ class ApiClient {
     return response.data;
   }
 
+  /** Every one of the caller's own notes in a campaign they are in, with its text, and their dice macros. Never anyone else's. */
+  async downloadMyNotes(campaignId: string): Promise<{ notes: PersonalNote[]; macros: DiceMacro[] }> {
+    // No limit of the page's own, as for a left campaign's notes.
+    const response = await this.client.get(`/api/campaigns/${campaignId}/notes/download`, { timeout: 0 });
+    return response.data;
+  }
+
+  /** The campaign's notes: the DM's lore, what a former DM shared, and every session's recap. DM only; no player's note is in it. */
+  async downloadCampaignNotes(campaignId: string): Promise<{ notes: Array<PersonalNote & { author: string }>; sessions: CampaignRecap[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/notes/download/campaign`, { timeout: 0 });
+    return response.data;
+  }
+
   /** Past sessions and the notes recorded when each ended. Newest first. */
   async listSessions(campaignId: string): Promise<{ sessions: SessionSummary[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/sessions`);
@@ -1151,11 +1211,11 @@ class ApiClient {
   async endSession(
     campaignId: string,
     sessionId: string,
-    saveState: boolean = true,
     notes?: string,
   ): Promise<{ message: string; stateSaved: boolean }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/sessions/${sessionId}/end`, {
-      saveState,
+      // Nothing reads a saved state, so none is asked for.
+      saveState: false,
       notes,
     });
     return response.data;
@@ -1243,6 +1303,22 @@ class ApiClient {
   }
 
   /** Spends one die granted to a 5E character (`grantedDice[index]`, still that die), taken off its sheet by the server. */
+  async getCampaignScores(campaignId: string): Promise<{ members: MemberScores[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/scores`);
+    return response.data;
+  }
+
+  async setCampaignScores(campaignId: string, userId: string, scores: CampaignScore[]): Promise<{ scores: CampaignScore[] }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/scores/${userId}`, { scores });
+    return response.data;
+  }
+
+  /** Hands one Inspiration to another player's character. */
+  async giveInspiration(id: string, to: string): Promise<{ character: Character }> {
+    const response = await this.client.post(`/api/characters/${id}/inspiration/give`, { to });
+    return response.data;
+  }
+
   async spendGrantedDie(id: string, index: number, die: { die: number; from: string; featureName: string }, kind?: string): Promise<{ character: Character }> {
     const response = await this.client.post(`/api/characters/${id}/granted-dice/spend`, { index, ...die, ...(kind && { kind }) });
     return response.data;
@@ -1381,13 +1457,13 @@ class ApiClient {
   }
 
   /** The framing of up to 100 token pictures, by id; one the caller may not read is left out. */
-  async getAssetFramings(ids: string[]): Promise<{ framings: Record<string, import('@/utils/framing').Framing> }> {
+  async getAssetFramings(ids: string[]): Promise<{ framings: Record<string, import('@/hooks/useAssetFraming').AssetFraming> }> {
     const response = await this.client.get('/api/assets/framing', { params: { ids: ids.join(',') } });
     return response.data;
   }
 
-  /** Set how a token picture sits in its circle (its owner, its campaign's GM or an admin). */
-  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing): Promise<{ message: string; asset: Asset }> {
+  /** Set how a token picture sits in its circle, or how its card cuts it, null for the automatic cut (its owner, its campaign's GM or an admin). */
+  async setAssetFraming(id: string, framing: import('@/utils/framing').Framing | { card: import('@/utils/framing').Framing | null }): Promise<{ message: string; asset: Asset }> {
     const response = await this.client.patch(`/api/assets/${id}/framing`, framing);
     return response.data;
   }

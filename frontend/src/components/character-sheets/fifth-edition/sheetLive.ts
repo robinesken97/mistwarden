@@ -203,6 +203,12 @@ export interface SheetLive {
   changeItem?: (index: number, was: FifthEditionInventoryItem, edited: FifthEditionInventoryItem, seen?: RowSeen) => Promise<boolean>;
   removeItem?: (index: number, name: string, seen?: RowSeen) => Promise<boolean>;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
+  /** `amount` coins of `from` changed into `to` at the SRD's rates. */
+  /** Fortune dice (utils/fortuneDice.ts): one spent, the DM's count set, a failed death save turned. */
+  spendFortuneDie?: () => void;
+  setFortuneDice?: (left: number) => void;
+  turnDeathSave?: () => void;
+  exchangeCoins?: (from: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', to: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', amount: number) => void;
   toggleCondition: (condition: string) => void;
   /** The campaign's movement rule counts feet: standing up from Prone costs them (utils/movementCost.ts movementRule). */
   movementCounted?: boolean;

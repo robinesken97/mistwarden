@@ -24,7 +24,7 @@ import { SIGHT_EFFECTS, appearSaves, burningSideOf, endAreas, followAnchor, fram
 import { dropStaleCrossings } from './areaTriggers';
 import { areaSpellName, withSpellCondition } from './areaConditions';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
-import { seenBy } from './effects';
+import { mayName, seenBy } from './effects';
 import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas, spellOfArea } from './areaConcentration';
 import { areaConcentration } from './creatureConcentration';
 import { readTokens } from '../utils/prisma-json';
@@ -172,11 +172,11 @@ export const AREA_NOT_FOUND = 'Area not found';
 export const AREA_FOLLOW_NOT_FOUND = 'The token to follow is not on this map';
 export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token you control';
 export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
-export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trigger';
-export const AREA_TRAP_GM_ONLY = 'Only the DM can say how hard a trigger is to find and disarm';
-export const AREA_ATTACK_GM_ONLY = 'Only the DM can give a trigger attacks, a fall, a second kind of damage, or a condition no save prevents';
+export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trap';
+export const AREA_TRAP_GM_ONLY = 'Only the DM can say how hard a trap is to find and disarm';
+export const AREA_ATTACK_GM_ONLY = 'Only the DM can give a trap attacks, a fall, a second kind of damage, or a condition no save prevents';
 export const AREA_HIDDEN_GLYPHS_FULL = `This map holds ${AREA_LIMITS.perShare} glyphs players have hidden already. Ask the DM to clear some.`;
-export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trigger off is not on this map';
+export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trap off is not on this scene';
 
 /**
  * Whether a member of this role is sent this area: as a drawing is
@@ -445,8 +445,11 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea, an
     let placed = area;
     if (area.followTokenId) {
       const token = readTokens(map.tokens).find((t) => t.id === area.followTokenId);
-      if (!token) return { refused: AREA_FOLLOW_NOT_FOUND };
-      if (actor.role !== 'GM' && !playsToken(actor.userId, token)) return { refused: AREA_FOLLOW_NOT_YOURS };
+      if (!token || (actor.role !== 'GM' && !playsToken(actor.userId, token))) {
+        // One a player is not sent is answered as one that is not there.
+        const named = await mayName(actor, area.followTokenId);
+        return { refused: token && named ? AREA_FOLLOW_NOT_YOURS : AREA_FOLLOW_NOT_FOUND };
+      }
       placed = { ...area, ...followAnchor(token, frameOf(map)), exact: true };
     } else {
       // A turnEnd area (Flaming Sphere) stands in a square: kept in the middle of the one its anchor lies in, never freely placed.

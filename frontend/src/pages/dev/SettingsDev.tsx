@@ -31,6 +31,7 @@ import { CampaignContext } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys } from '@/hooks/queries';
 import CampaignSettings from '@/components/campaign/CampaignSettings';
+import { PLAYER_COLORS } from '@/utils/memberColors';
 import { SETTINGS_COLUMN, SETTINGS_LAYER } from '@/components/campaign/CampaignSettingsLayer';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -44,8 +45,10 @@ const NO_OPTIONAL = QUERY.has('nooptional');
 const SKETCH = QUERY.has('sketch');
 const TABLE_RULES = { ...(QUERY.has('unseenoff') && { unseenKillFeatures: false }), ...(QUERY.has('pushon') && { playersPushFreely: true }), ...(QUERY.has('ruleson') && { instantDeath: true, coinWeight: true, materialComponents: 'all' as const }), ...(QUERY.has('areacentre') && { areaHit: 'centre' as const }) };
 
+// Everyone holds the next color of the table, as joining gives it.
+let joined = 0;
 const member = (userId: string, displayName: string, role: string, characterIds: string[] = []) => ({
-  id: `m-${userId}`, userId, campaignId: 'dev', role, characterIds, joinedAt: '2026-12-01T00:00:00.000Z', user: { id: userId, displayName },
+  id: `m-${userId}`, userId, campaignId: 'dev', role, characterIds, color: PLAYER_COLORS[joined++ % PLAYER_COLORS.length] as string, joinedAt: '2026-12-01T00:00:00.000Z', user: { id: userId, displayName },
 });
 const CAMPAIGN = {
   id: 'dev', name: SKETCH ? 'Harbour of Glass' : 'The Lantern Road', gameSystem: 'FIFTH_EDITION',

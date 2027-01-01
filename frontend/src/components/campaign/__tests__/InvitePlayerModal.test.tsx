@@ -8,11 +8,14 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+// Its own tests: InvitationLink.test.tsx.
+vi.mock('../InvitationLink', () => ({ default: ({ onAccounts }: { onAccounts: (can: boolean) => void }) => <button type="button" onClick={() => onAccounts(false)}>The link part</button> }));
 import InvitePlayerModal from '../InvitePlayerModal';
+import { AuthContext } from '@/contexts/AuthContext';
 
 vi.mock('@/services/api', () => {
-  const client = { listInvitableUsers: vi.fn(), inviteUserToCampaign: vi.fn() };
+  const client = { listInvitableUsers: vi.fn(), inviteUserToCampaign: vi.fn(), createAdminUser: vi.fn() };
   return { api: client, default: client };
 });
 const showToast = vi.fn();
@@ -45,11 +48,16 @@ describe('InvitePlayerModal', () => {
   it('says what to type, and searches nothing until something is typed', async () => {
     open();
     expect(
-      screen.getByText('Type at least 2 letters of their display name, or the whole name if it is one letter long.')
+      screen.getByText('Finds people who have an account on this server. Type at least 2 letters, or the whole name if it is one letter long.')
     ).toBeTruthy();
     fireEvent.change(searchBox(), { target: { value: '   ' } });
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(listInvitableUsers).not.toHaveBeenCalled();
+  });
+
+  it('has the link first and the search by name under it', () => {
+    open();
+    expect(screen.getByText('The link part').compareDocumentPosition(searchBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('finds someone whose whole name is one letter', async () => {
@@ -175,5 +183,44 @@ describe('closing', () => {
 
     expect(screen.getByRole('dialog', { name: 'Invite player' })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Invite player' })).toBeNull());
+  });
+});
+
+describe('someone with no account yet', () => {
+  const openAs = (platformRole: string) => render(
+    <AuthContext.Provider value={{ user: { id: 'me', platformRole } } as never}>
+      <InvitePlayerModal campaignId="camp-1" onClose={vi.fn()} onSuccess={vi.fn()} />
+    </AuthContext.Provider>,
+  );
+
+  it('is sent to the administrator by a DM who is not one', () => {
+    openAs('USER');
+    expect(screen.getByText('Send them the invitation link, or ask the administrator for an account.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create an account' })).toBeNull();
+  });
+
+  it('is not promised one by a link that creates none', () => {
+    openAs('USER');
+    fireEvent.click(screen.getByText('The link part'));
+    expect(screen.getByText('The invitation link creates no accounts on this server. Ask the administrator for one.')).toBeTruthy();
+    cleanup();
+    openAs('ADMIN');
+    fireEvent.click(screen.getByText('The link part'));
+    expect(screen.getByText(/creates no accounts on this server\. Make one for them here, or switch on "Invitation links may create accounts"/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create an account' })).toBeTruthy();
+  });
+
+  it('gets an account from an administrator without leaving the window, and is looked up at once', async () => {
+    (api.createAdminUser as ReturnType<typeof vi.fn>).mockResolvedValue({
+      user: { id: 'u-new', email: 'nia@example.test', displayName: 'Nia' }, emailSent: false, temporaryPassword: 'ABCD-EFGH',
+    });
+    openAs('ADMIN');
+    fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
+    fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'nia@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create user' }));
+    expect(await screen.findByText('ABCD-EFGH')).toBeTruthy();
+    expect(screen.getByText('Next: pick them in the list and press Invite.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(listInvitableUsers).toHaveBeenLastCalledWith('camp-1', 'Nia'));
   });
 });

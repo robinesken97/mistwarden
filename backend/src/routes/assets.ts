@@ -1,7 +1,7 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 import { Router, Response } from 'express';
 import type { NextFunction } from 'express';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { authenticated } from '../middleware/compose';
@@ -32,15 +32,16 @@ import {
 import {
   canReadAsset, type AssetAccessFacts, canPlaceAssetAtScope, mayChangeAsset, mapPictureAssetIdsHiddenFrom,
   assetChangeFactsFor, assetTagReaderFor, readableTagsWhere, withReadableTags, creaturePictureIdsHiddenFrom,
+  listedAssetsWhere, mayReadAssetName,
 } from '../services/permissions';
 import { assetUsageFor } from '../services/assetUsage';
 import { mayRemoveAsset } from '../services/assetRemoval';
 import { recordDocumentPictures, assetIdsNamedInBytes, assetIdsNamedInFile } from '../services/sharedDocumentPictures';
 import { maySeeDocument } from '../utils/documentViewers';
 import { UpdateAssetScopeSchema } from '../validators/assetScope';
-import { AssetFramingSchema } from '../validators/assetFraming';
+import { AssetFramingSchema, CardFramingBodySchema, cardFramingOf, type AssetFraming } from '../validators/assetFraming';
 import { campaignSockets, getSocketInstance } from '../websocket/utils';
-import { playlistChanged } from '../services/nowPlaying';
+import { playlistChanged, trackNameHidden } from '../services/nowPlaying';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { removeAvatars, clearAvatarIfNoneLeft } from '../services/avatars';
 import path from 'path';
@@ -160,9 +161,15 @@ async function canReadAssetFile(
   return canReadAsset(asset, req.session.userId!, req.session.platformRole === 'ADMIN');
 }
 
-/** Whether the list keeps this creature's picture from the caller: they may see it on a map, but are not told its name. */
-async function hiddenCreaturePicture(asset: Pick<AssetAccessFacts, 'id' | 'type'>, req: AuthenticatedRequest): Promise<boolean> {
-  return asset.type === 'TOKEN' && (await creaturePictureIdsHiddenFrom(req.session.userId!, req.session.platformRole === 'ADMIN', asset.id)).length > 0;
+/**
+ * Whether the caller is not told the name of this token picture or sound, though they may see or hear it in play: the
+ * list keeps it from them, or the DM plays it with the titles kept from players (trackNameHidden), from any library.
+ */
+async function keptNameless(asset: AssetAccessFacts, req: AuthenticatedRequest): Promise<boolean> {
+  const isAdmin = req.session.platformRole === 'ADMIN';
+  if (!mayReadAssetName(asset, await assetTagReaderFor(req.session.userId!, isAdmin))) return true;
+  if (await trackNameHidden(asset, req.session.userId!, isAdmin)) return true;
+  return asset.type === 'TOKEN' && (await creaturePictureIdsHiddenFrom(req.session.userId!, isAdmin, asset.id)).length > 0;
 }
 
 /**
@@ -302,9 +309,10 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     const facts = isAdmin ? undefined : await assetChangeFactsFor(userId);
     const tagReader = await assetTagReaderFor(userId, isAdmin, facts);
 
-    // Conditions that must all hold, each with an OR of its own: the search
-    // and the map pictures kept from a member.
-    const conditions: Prisma.AssetWhereInput[] = [];
+    // Conditions that must all hold, each with an OR of its own: the token
+    // pictures and sounds the caller is not told of, the search, and the map
+    // pictures kept from a member.
+    const conditions: Prisma.AssetWhereInput[] = [listedAssetsWhere(tagReader)];
 
     // Search: a name in part, matched as typed (a % or _ in it is not a
     // wildcard), or a tag whole, whatever its case. Tags are kept as typed and
@@ -399,7 +407,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       const creatures = await creaturePictureIdsHiddenFrom(userId, isAdmin);
       if (creatures.length > 0) conditions.push({ id: { notIn: creatures } });
     }
-    if (conditions.length > 0) where.AND = conditions;
+    where.AND = conditions;
     // Admin with no campaignId: no OR filter — sees all assets across all scopes/users
 
     // Get total count for pagination
@@ -864,7 +872,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * The framing (focusX, focusY, zoom) of up to 100 token pictures at once, by
  * id, for the map, the roster and the lists that draw a token's picture from
  * its address alone. Each id the caller may not read (the rule GET /:id
- * applies) is left out, as is one that is not there.
+ * applies) is left out, as is one that is not there. `card` is how it is cut in
+ * the head of its card, where someone set that.
  */
 router.get('/framing', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -876,11 +885,13 @@ router.get('/framing', authenticated, async (req: AuthenticatedRequest, res: Res
     }
     const rows = await prisma.asset.findMany({
       where: { id: { in: ids } },
-      select: { id: true, scope: true, campaignId: true, uploadedById: true, type: true, focusX: true, focusY: true, zoom: true },
+      select: { id: true, scope: true, campaignId: true, uploadedById: true, type: true, focusX: true, focusY: true, zoom: true, cardFraming: true },
     });
-    const framings: Record<string, { focusX: number; focusY: number; zoom: number }> = {};
+    const framings: Record<string, AssetFraming & { card?: AssetFraming }> = {};
     for (const row of rows) {
-      if (await canReadAssetFile(row, req)) framings[row.id] = { focusX: row.focusX, focusY: row.focusY, zoom: row.zoom };
+      if (!(await canReadAssetFile(row, req))) continue;
+      const card = cardFramingOf(row.cardFraming);
+      framings[row.id] = { focusX: row.focusX, focusY: row.focusY, zoom: row.zoom, ...(card && { card }) };
     }
     return res.json({ framings });
   } catch (error) {
@@ -915,8 +926,8 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
-    const shown = (await hiddenCreaturePicture(asset, req))
-      ? { ...asset, name: 'Token', originalName: 'token', description: null, tags: [] }
+    const shown = (await keptNameless(asset, req))
+      ? { ...asset, name: asset.type === 'AUDIO' ? 'Audio' : 'Token', originalName: asset.type.toLowerCase(), description: null, tags: [] }
       : withReadableTags(asset, await assetTagReaderFor(userId, req.session.platformRole === 'ADMIN'));
 
     // Which campaign an asset is in is for its members. A reader whose
@@ -1138,7 +1149,7 @@ router.get('/:id/download', authenticated, async (req: AuthenticatedRequest, res
     }
 
     // Send file with original name
-    const name = (await hiddenCreaturePicture(asset, req)) ? `token${path.extname(asset.filePath)}` : downloadNameOf(asset.originalName);
+    const name = (await keptNameless(asset, req)) ? `${asset.type.toLowerCase()}${path.extname(asset.filePath)}` : downloadNameOf(asset.originalName);
     return res.download(downloadPath, name, SERVER_BUILT_PATH);
   } catch (error) {
     logger.error('Error downloading asset', { err: error });
@@ -2085,11 +2096,12 @@ router.patch('/:id/scope', authenticated, async (req: AuthenticatedRequest, res:
  * campaign's room, and in the rooms of its uploader's campaigns (where a
  * personal picture is used), that may read it, so the id of a picture a
  * player is not shown never reaches them. A global picture is everyone's to
- * read, so every socket is told. Never throws: the framing is already saved.
+ * read, so every socket is told. `card` goes along when it was what changed,
+ * null for none. Never throws: the framing is already saved.
  */
 async function announceFraming(
   asset: AssetAccessFacts & { id: string },
-  framing: { focusX: number; focusY: number; zoom: number }
+  framing: AssetFraming & { card?: AssetFraming | null }
 ): Promise<void> {
   try {
     const io = getSocketInstance();
@@ -2116,7 +2128,9 @@ async function announceFraming(
 /**
  * PATCH /api/assets/:id/framing
  * Set how a token picture sits in its circle: { focusX, focusY, zoom }, the
- * point kept in place (0 to 1 each) and the zoom (1 to 4). Whoever may
+ * point kept in place (0 to 1 each) and the zoom (1 to 4), or how it is cut in
+ * the head of its card: { card: { focusX, focusY, zoom } }, null for the
+ * automatic cut. Whoever may
  * change the asset where it is (mayChangeAsset: its owner, a campaign
  * asset's GM, or an admin); one the caller may not read answers 404, one
  * they may read but not change 403, and a picture that is not a token's 400.
@@ -2125,7 +2139,8 @@ async function announceFraming(
 router.patch('/:id/framing', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const parsed = AssetFramingSchema.safeParse(req.body);
+    const ofCard = typeof req.body === 'object' && req.body !== null && 'card' in req.body;
+    const parsed = (ofCard ? CardFramingBodySchema : AssetFramingSchema).safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({
         error: 'Validation Error',
@@ -2146,13 +2161,13 @@ router.patch('/:id/framing', authenticated, async (req: AuthenticatedRequest, re
       return res.status(403).json({ error: 'Forbidden', message: "Only the picture's owner, its campaign's DM or an admin can change its framing" });
     }
 
-    const { focusX, focusY, zoom } = parsed.data;
+    const change = parsed.data;
     const updated = await prisma.asset.update({
       where: { id },
-      data: { focusX, focusY, zoom },
+      data: 'card' in change ? { cardFraming: change.card ?? Prisma.DbNull } : change,
       select: ASSET_PUBLIC_SELECT,
     });
-    await announceFraming(asset, { focusX, focusY, zoom });
+    await announceFraming(asset, { focusX: updated.focusX, focusY: updated.focusY, zoom: updated.zoom, ...('card' in change && change) });
     return res.json({ message: 'Framing updated', asset: { ...updated, canChange: true } });
   } catch (error) {
     logger.error('Error updating asset framing', { err: error });

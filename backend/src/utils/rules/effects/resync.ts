@@ -209,7 +209,10 @@ function blockFor(key: FeatureBlockKey, mapping: FeatureMapping, entry: FeatureE
   if (key === 'uses') {
     if (!mapping.uses) return undefined;
     const max = Math.min(FEATURE_USES_MAX, classLevelUses(mapping.uses.max, sheet) ?? usesCount ?? namedUsesCount(entry.name) ?? formulaValue(mapping.uses.max, sheet));
-    return max >= 1 ? { max, used: Math.min(entry.uses?.used ?? 0, max), recharge: mapping.uses.recharge } : undefined;
+    if (max < 1) return undefined;
+    const { refill } = mapping.uses;
+    const { restsLeft } = entry.uses ?? {};
+    return { max, used: Math.min(entry.uses?.used ?? 0, max), recharge: mapping.uses.recharge, ...(refill && { refill }), ...(refill && restsLeft && { restsLeft }) };
   }
   if (key === 'pool') return mapping.pool ? { ...copy(mapping.pool), used: entry.pool?.used ?? 0 } : undefined;
   return mapping[key] === undefined ? undefined : copy(mapping[key]);

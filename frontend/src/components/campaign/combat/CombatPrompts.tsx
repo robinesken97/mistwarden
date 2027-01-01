@@ -34,11 +34,11 @@ export interface CombatSocket {
 interface Props { socket: CombatSocket; automation: CampaignAutomation | null | undefined }
 
 /** A creature's save bonus as the server adds it (effectClock.ts saveRoller): its sheet or stat block with the effects on it; null where this member cannot tell (no sheet to read, a form). `dice`: a sheet's added dice (Bless). */
-function useSaveBonus(token: Token | undefined, characterId: string | null, tokenId: string): { bonus: (ability: AbilityKey) => number | null; dice: (ability: AbilityKey) => string } {
+function useSaveBonus(token: Token | undefined, characterId: string | null, { tokenId, dice: sent }: CombatSavePrompt): { bonus: (ability: AbilityKey) => number | null; dice: (ability: AbilityKey) => string } {
   const sheet = useSheetOf(characterId);
   const effects = useEffectsOfToken({ id: tokenId, characterId });
   const applied = effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
-  const dice = (ability: AbilityKey) => (sheet ? rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], collectModifiers({ sheet, applied }), sheet)) : '');
+  const dice = (ability: AbilityKey) => `${sheet ? rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], collectModifiers({ sheet, applied }), sheet)) : ''}${sent?.[ability] ?? ''}`;
   const bonus = (ability: AbilityKey) => {
     if (characterId) {
       if (!sheet || (sheet.hp as { form?: unknown } | undefined)?.form) return null;
@@ -55,7 +55,7 @@ function SavePrompt({ prompt, socket, atTable, onRefused }: { prompt: CombatSave
   const creature = event?.targets.find((t) => targetTokenId(t) === prompt.tokenId)?.creature;
   // The play page has no map: the event names the sheet.
   const characterId = token?.characterId ?? (creature && 'characterId' in creature ? creature.characterId : null) ?? null;
-  const save = useSaveBonus(token, characterId, prompt.tokenId);
+  const save = useSaveBonus(token, characterId, prompt);
   // The creature's own switch: a creature without a sheet has none.
   const { realDice } = useSheetView(characterId ?? '');
   const [busy, setBusy] = useState(false);

@@ -808,6 +808,7 @@ export interface AreaLight {
   dimRadius: number;
   color: string;
   enabled: boolean;
+  flicker: boolean;
 }
 
 /** The warm white an area's light is drawn in. */
@@ -820,7 +821,7 @@ export const AREA_LIGHT_COLOR = '#fff2cc';
  * same lights. A followed area's anchor is its token's centre, so its light
  * moves with the token (a Light cast on a shield).
  */
-export function areaLights(areas: ReadonlyArray<AreaSpec & { id: string; effect: string; audience: string; kind?: string }>, frame: AreaFrame): AreaLight[] {
+export function areaLights(areas: ReadonlyArray<AreaSpec & { id: string; effect: string; audience: string; kind?: string; element?: string | null }>, frame: AreaFrame): AreaLight[] {
   return areas.flatMap((a) => {
     if ((a.effect !== 'light' && a.effect !== 'dimLight') || a.audience !== 'ALL' || a.kind === 'trigger') return [];
     const { outline } = areaPath(a, frame);
@@ -833,6 +834,8 @@ export function areaLights(areas: ReadonlyArray<AreaSpec & { id: string; effect:
       brightRadius: a.effect === 'light' ? squares : 0,
       dimRadius: a.effect === 'light' ? squares * 2 : squares,
       color: AREA_LIGHT_COLOR, enabled: true,
+      // A fire spell's light flickers (Continual Flame); Light and Daylight stand still.
+      flicker: a.element === 'fire',
     }];
   });
 }

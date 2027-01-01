@@ -731,6 +731,13 @@ paths:
         ADMIN, approved and signed in, and the registration and approval
         settings are not consulted. Rate limited to 10 requests per hour per
         address, counted whether or not they succeed.
+        With `inviteToken`, a campaign's invitation link, the account is made
+        although registration is disabled, as long as
+        `inviteLinksCreateAccounts` is on, and joins the campaign as a player
+        in the same transaction; the answer carries `campaignId`. Where
+        approval is required the account waits, and a pending invitation to the
+        campaign stands on its dashboard once approved. A link that does not
+        work answers 404, makes no account and is not counted here.
       operationId: registerUser
       security: []
       requestBody:
@@ -769,7 +776,12 @@ paths:
                     brackets are removed and the name is trimmed. A name left
                     empty is refused with 400 `Display name is required`. Anything else, including a value that is not a
                     string, is refused with 400.
+                inviteToken:
+                  type: string
+                  description: The token of a campaign's invitation link, the part behind `#`.
       responses:
+        '404':
+          $ref: '#/components/responses/BadInviteLink'
         '201':
           description: Registered, or submitted pending admin approval.
           content:
@@ -782,6 +794,10 @@ paths:
                         type: string
                       user:
                         $ref: '#/components/schemas/User'
+                      campaignId:
+                        type: string
+                        format: uuid
+                        description: With `inviteToken`, the campaign joined.
                   - type: object
                     description: When the instance requires admin approval. No session is created.
                     properties:
@@ -2573,6 +2589,10 @@ paths:
 
         `characters` lists the metadata of every character whose `campaignId`
         is this campaign and whose owner is still a member.
+
+        The music in `vibeSettings.atmosphereAudio` reaches a member who is
+        not the GM as the `atmosphere.state` socket event sends it: without
+        the titles of the GM's music while `playersSeeTitles` is off.
       operationId: getCampaignById
       security:
         - cookieAuth: []
@@ -2635,6 +2655,7 @@ paths:
                                 globalIllumination: { type: boolean }
                                 explorationEnabled: { type: boolean }
                                 difficultCells: { type: array, description: "Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double.", items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
+                                weather: { type: object, nullable: true, allOf: [{ $ref: '#/components/schemas/Weather' }], description: "The scene's weather, null where none was ever set." }
                                 isTemplate: { type: boolean, description: "A scene template (GM only: a player is never sent one)." }
                                 createdAt: { type: string, format: date-time }
                                 updatedAt: { type: string, format: date-time }
@@ -2808,8 +2829,8 @@ paths:
                   description: >-
                     Use creature size from stat block: a token placed from a
                     creature (the creature library, the MCP server's
-                    `place_creature`) takes the creature's size; off (the
-                    default), it starts at 1x1. The token route itself takes
+                    `place_creature`) takes the creature's size; off, it
+                    starts at 1x1. On for a campaign created since 2027-01-01. The token route itself takes
                     whatever size it is sent. Anything but `true` or `false`
                     answers 400 with "useCreatureSize must be true or false".
                 trackEncumbrance:
@@ -2845,6 +2866,16 @@ paths:
                     slotsOnCast: { type: string, enum: [auto, suggest, manual] }
                     ammoCharges: { type: string, enum: [auto, suggest, manual] }
                     effects: { type: string, enum: [auto, suggest, manual] }
+                    encounters:
+                      type: string
+                      enum: ['off', 'suggest']
+                      description: >-
+                        Whether the GM is told over the socket
+                        (`encounter.spotted`) when a hostile creature and the
+                        party come into each other's sight outside a fight.
+                        Read in 5E campaigns alone; left out, `suggest`.
+                        Anything else answers 400 with "automation.encounters
+                        must be off or suggest".
                 abilityMethods:
                   type: array
                   minItems: 1
@@ -3318,6 +3349,101 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/campaigns/{campaignId}/invite-link:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    get:
+      tags:
+        - Campaigns
+      summary: Read the campaign's invitation link
+      description: >-
+        Until when the campaign's invitation link is valid, for how many people,
+        and how many have joined with it (GM only); `null` when there is none or its
+        time has run out. The link itself is not part of it: only a hash is
+        stored, so it is sent once, by the POST that makes it. An account made
+        with the link that still waits for approval takes a place (`uses`) and has not joined.
+      operationId: getInviteLink
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The link's state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link:
+                    nullable: true
+                    allOf:
+                      - $ref: '#/components/schemas/CampaignInviteLink'
+                  waiting:
+                    type: integer
+                    description: How many accounts made with a link wait for an administrator's approval.
+                  canCreateAccount:
+                    type: boolean
+                    description: Whether somebody without an account can make one with a link (`allowRegistration` or `inviteLinksCreateAccounts`).
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+        - Campaigns
+      summary: Make the campaign's invitation link
+      description: >-
+        Makes the one invitation link a campaign has (GM only). A link made
+        before stops working, and the count starts again at 0. The address is
+        the instance's (`APP_URL`) with the token behind `#`, which browsers
+        send to no server.
+      operationId: createInviteLink
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiresInDays: { type: integer, enum: [1, 7, 30], default: 7 }
+                maxUses: { type: integer, minimum: 1, maximum: 20, default: 6 }
+      responses:
+        '201':
+          description: Made. The only answer that carries the link.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link:
+                    $ref: '#/components/schemas/CampaignInviteLink'
+                  url: { type: string, example: 'https://table.example/join#<token>' }
+                  qrCode:
+                    type: string
+                    description: A QR code of `url`, a PNG as a data URL.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags:
+        - Campaigns
+      summary: Turn the campaign's invitation link off
+      description: The link stops working at once (GM only). Answers the same when there is none.
+      operationId: endInviteLink
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Turned off
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Invitation link turned off }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/campaigns/{campaignId}/invitations/{invitationId}:
     delete:
       tags:
@@ -3328,6 +3454,10 @@ paths:
         user no longer has it and can be invited again. An invitation of
         another campaign, one already accepted or declined, or an unknown id
         answers 404 (`Invitation not found`).
+        The invitation of an account made through the invitation link, which
+        had to wait for approval, counts as that person's place: withdrawing it
+        counts as removing them, approved meanwhile or not, so the link is
+        turned off and does not let them in again.
       operationId: withdrawCampaignInvitation
       security:
         - cookieAuth: []
@@ -3346,6 +3476,7 @@ paths:
                 type: object
                 properties:
                   message: { type: string, example: Invitation withdrawn }
+                  inviteLinkEnded: { type: boolean, description: Whether a working invitation link was turned off with it. }
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -3369,7 +3500,10 @@ paths:
         'You were removed from this campaign.' }`), a token one of them is
         carrying is sent back to its square, and the campaign receives
         `presence.state` (who is online now) and `roster.updated` (`{ action:
-        'member.left', userId, campaignId }`).
+        'member.left', userId, campaignId }`). The campaign's invitation link
+        is turned off, and no later one lets them back in until they accept an
+        invitation by name; `inviteLinkEnded` says whether a working link went
+        off.
       operationId: removeMember
       security:
         - cookieAuth: []
@@ -3389,6 +3523,7 @@ paths:
               schema:
                 type: object
                 properties:
+                  inviteLinkEnded: { type: boolean }
                   message:
                     type: string
         '400':
@@ -3521,6 +3656,67 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: The user is not a member of this campaign
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/campaigns/{campaignId}/members/{userId}/color:
+    put:
+      tags:
+        - Campaigns
+      summary: Change a member's color
+      description: >-
+        Give a member another of the table's twelve colors: the member
+        themselves, or the GM for anyone. Every member gets one on joining, and
+        no two members of a campaign hold the same. `roster.updated` goes to
+        everyone in the campaign, so open pages follow it.
+      operationId: changeMemberColor
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - color
+              properties:
+                color:
+                  type: string
+                  description: One of the table's colors, as `#rrggbb`.
+                  example: '#45a8e0'
+      responses:
+        '200':
+          description: Color updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  color:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The user is not a member of this campaign
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Another member already has that color
           content:
             application/json:
               schema:
@@ -3825,9 +4021,9 @@ paths:
         list still has it, matched ignoring case, and takes the spelling it is
         saved with; otherwise (renamed or deleted) it is cleared. Other
         top-level fields are stored as sent, and unknown fields in a period
-        are dropped, except `atmosphereAudio` and `atmosphereEffect` (the
-        ambient track and the weather), which are ignored and kept as stored
-        at the moment of the save: a track or weather set meanwhile stands.
+        are dropped, except `atmosphereAudio` (the ambient track), which is
+        ignored and kept as stored at the moment of the save: a track set
+        meanwhile stands.
 
         Every connected member is then sent `vibe.settings.updated` with
         `campaignId`, the stored `vibeSettings`, the `currentVibe` the save
@@ -3973,9 +4169,11 @@ paths:
         - Campaigns
       summary: Set the weather over the map
       description: |
-        As the socket's `atmosphere.effect.set` does (GM only): every member is
-        sent `atmosphere.effect.updated`. null clears it. An unknown effect is
-        a 400 here, where the socket clears the weather instead.
+        GM only. Sets the kind of weather of the scene the table is on, null
+        clears it; its wind, direction and density stay (`weather` in
+        `PUT /api/campaigns/{campaignId}/maps/{id}` sets those). Everyone is
+        sent `weather:state`. `wind`, an effect of its own before 2.1.0, is
+        read as leaves in a gale to the east.
         Shares the GM's table-action limit with the other REST table actions:
         120 requests a minute per user (429 past it).
       operationId: setAtmosphereEffect
@@ -3991,7 +4189,7 @@ paths:
               type: object
               required: [effect]
               properties:
-                effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+                effect: { type: string, nullable: true, enum: [rain, storm, snow, mist, sand, ash, leaves, sparkles, wind, null] }
       responses:
         '200':
           description: Set.
@@ -4001,6 +4199,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: No scene is on the table, so there is nothing to set the weather of.
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -4058,9 +4258,11 @@ paths:
       summary: Read the music queue
       description: |
         What plays, the queue after it and the playlist the table goes back to
-        once it is empty (GM only), as every member is sent it in the
+        once it is empty (GM only), as the GM is sent it in the
         `atmosphere.state` socket event: queue items and the resume point
-        carry no file ids.
+        carry no file ids. The GM's switch `playersSeeTitles` (socket
+        `atmosphere.queue` `titles`) decides whether players are sent the
+        titles too.
       operationId: getMusicQueue
       security:
         - cookieAuth: []
@@ -5259,6 +5461,86 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 message: Failed to fetch invitations
+
+  /api/invitations/link:
+    post:
+      tags:
+        - Invitations
+      summary: Open a campaign's invitation link
+      description: >-
+        What a live invitation link leads to. No sign-in needed. A link that is
+        wrong, past its time, used up or turned off, and one opened by somebody
+        its GM removed from the campaign, all answer the same 404. A member
+        gets their campaign's id, even from a link that is used up or past its
+        time. Somebody who created their account with the link and waited for
+        approval holds their place, so they can still use it then, too. Links that do not work are limited to 20 in 15 minutes per
+        address, shared with `/join` and a registration with a link; working
+        ones are not counted.
+      operationId: openInviteLink
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/InviteToken'
+      responses:
+        '200':
+          description: The link works.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  campaignName: { type: string }
+                  gmName: { type: string, nullable: true }
+                  memberOf:
+                    type: string
+                    format: uuid
+                    nullable: true
+                    description: The campaign's id for a signed-in member of it, null for everyone else.
+                  canCreateAccount:
+                    type: boolean
+                    description: Whether `POST /api/auth/register` takes this link.
+                  needsApproval:
+                    type: boolean
+                    description: Whether an account made with it waits for an administrator.
+        '404':
+          $ref: '#/components/responses/BadInviteLink'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /api/invitations/link/join:
+    post:
+      tags:
+        - Invitations
+      summary: Join a campaign by its invitation link
+      description: >-
+        Joins as a `PLAYER` without a character, and takes one of the link's
+        places. Age, count and the person are checked in the transaction that
+        adds the member, so the last place is given once. A member is answered
+        `joined: false` and takes no place. Somebody who created their account
+        with the link and waited for approval takes no second one. A pending invitation by name is
+        answered with it. Somebody the GM removed gets the 404 of a link that
+        does not work until they accept an invitation by name. Broadcasts
+        `roster.updated` (`member.joined`) as accepting an invitation does.
+      operationId: joinByInviteLink
+      security:
+        - cookieAuth: []
+      requestBody:
+        $ref: '#/components/requestBodies/InviteToken'
+      responses:
+        '200':
+          description: In the campaign.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  campaignId: { type: string, format: uuid }
+                  joined: { type: boolean }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/BadInviteLink'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /api/invitations/{id}/accept:
     post:
@@ -7650,6 +7932,124 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/campaigns/{campaignId}/notes/download:
+    get:
+      tags:
+        - Notes
+      summary: Download all your notes of a campaign you are in
+      description: >-
+        Every one of the caller's own notes here, each with its Markdown
+        source, most recently edited first, and their dice macros, oldest
+        first. Nobody else's notes are in it, not the lore the GM shares with
+        the caller either. Written out a few notes at a time, as
+        `GET /api/campaigns/left/{campaignId}/notes` is, so a failure after
+        the first notes are out cuts the connection off. Requires campaign
+        membership (any role). 60 requests per hour per user, shared with
+        that route and with the campaign's download.
+      operationId: downloadMyCampaignNotes
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The caller's notes, with their text, and their dice macros
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PersonalNote'
+                  macros:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DiceMacro'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The caller is not a member of this campaign.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 60 downloads in the last hour, counted with those for campaigns left.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/campaigns/{campaignId}/notes/download/campaign:
+    get:
+      tags:
+        - Notes
+      summary: Download the campaign's notes
+      description: >-
+        The GM's own lore notes with their Markdown source, shared with the
+        players or not, and the lore a former GM had shared with the players,
+        each with its `author`'s display name, most recently edited first,
+        and every past session
+        that has a recap, oldest first. No player's note is in it, as
+        personal notes are their author's alone. Requires the GM role.
+        Written out and limited as the download of one's own notes.
+      operationId: downloadCampaignNotes
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      responses:
+        '200':
+          description: The GM's lore and the recaps
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notes:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/PersonalNote'
+                        - type: object
+                          properties:
+                            author:
+                              type: string
+                              description: The display name of who wrote it
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        sessionNumber:
+                          type: integer
+                        startedAt:
+                          type: string
+                          format: date-time
+                        endedAt:
+                          type: string
+                          format: date-time
+                          nullable: true
+                        notes:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The caller is not this campaign's GM.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 60 downloads in the last hour, counted with those for campaigns left.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/campaigns/{campaignId}/notes/{noteId}:
     get:
       tags:
@@ -7694,6 +8094,10 @@ paths:
       tags:
         - Notes
       summary: Rename a note, replace its body, or move it
+      description: >
+        When the GM shares a lore note or hides it again, the campaign's room
+        receives `documents.changed`, as it does when a shared one is created or
+        deleted. An edit of a shared note sends nothing.
       operationId: updatePersonalNote
       security:
         - cookieAuth: []
@@ -8894,6 +9298,121 @@ paths:
         '404':
           description: No character with this id that the caller may change.
 
+  /api/campaigns/{campaignId}/scores:
+    get:
+      tags:
+        - Campaigns
+      summary: Read the campaign scores
+      description: |
+        The named counters the DM keeps for each player. The GM is sent every
+        player's, a player their own alone, a spectator none.
+      operationId: getCampaignScores
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: "`members`: `{ userId, name, scores: [{ name, value }] }` each."
+
+  /api/campaigns/{campaignId}/scores/{userId}:
+    put:
+      tags:
+        - Campaigns
+      summary: Set one player's campaign scores
+      description: |
+        Replaces the player's list. GM only. At most 20 scores, each with its
+        own name. The player and the GMs are sent `scores.changed`.
+      operationId: setCampaignScores
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scores]
+              properties:
+                scores:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [name, value]
+                    properties:
+                      name:
+                        type: string
+                        maxLength: 40
+                      value:
+                        type: integer
+      responses:
+        '200':
+          description: The list as stored.
+        '400':
+          description: Not a list of scores.
+        '404':
+          description: No such player in this campaign.
+
+  /api/characters/{id}/inspiration/give:
+    post:
+      tags:
+        - Characters
+      summary: Hand one Inspiration to another player's character
+      description: |
+        Takes one Inspiration off this character and adds it to `to`, a player's
+        5E character of the same campaign, both rows locked. Without
+        "Inspiration as points" a character holds one at most. The giver's
+        player, or the GM of the campaign; a spectator and anyone else is
+        answered 404, as is a `to` that is no player character there. The
+        campaign's members are sent `character.updated` for both.
+      operationId: giveInspiration
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: The giving character as the caller is sent it.
+        '400':
+          description: No Inspiration to give, or the other character already has it.
+        '404':
+          description: No such characters for this caller.
+
   /api/characters/{id}/granted-dice/spend:
     post:
       tags:
@@ -9898,7 +10417,10 @@ paths:
         A campaign asset with no campaign recorded is its uploader's and an
         admin's alone. `campaign` and `campaignId` name the asset's campaign
         only to that campaign's members and to admins; anyone else is sent
-        both as `null`.
+        both as `null`. A campaign's token picture or sound is named `Token`
+        or `Audio`, with no description or tags, to a caller who neither runs
+        the campaign nor uploaded it. So is any other track a GM plays, or has
+        next, to that campaign's other members while `playersSeeTitles` is off.
       operationId: getAssetById
       security:
         - cookieAuth: []
@@ -10506,9 +11028,10 @@ paths:
         uploader and for a document shared with the caller's campaign, so it
         can serve a file whose metadata `GET /api/assets/{id}` refuses.
         Served with `Content-Disposition: attachment` and the asset's
-        original filename. The content type is chosen from the stored file's
-        extension, which the upload forced to match the content. 404 also
-        when the row exists but the file is missing from disk.
+        original filename (`token` or `audio` and its extension for one whose
+        name is kept from the caller, see `GET /api/assets/{id}`).
+        The content type is chosen from the stored file's extension, which
+        the upload forced to match the content. 404 also when the row exists but the file is missing from disk.
       operationId: downloadAsset
       security:
         - cookieAuth: []
@@ -11220,6 +11743,7 @@ paths:
                         globalIllumination: { type: boolean }
                         explorationEnabled: { type: boolean }
                         difficultCells: { type: array, description: "Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double.", items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
+                        weather: { type: object, nullable: true, allOf: [{ $ref: '#/components/schemas/Weather' }], description: "The scene's weather, null where none was ever set." }
                         isTemplate: { type: boolean, description: "A scene template (GM only: a player is never sent one)." }
                         spiritLayerUrl:
                           type: string
@@ -11746,6 +12270,16 @@ paths:
                     properties:
                       x: { type: integer }
                       y: { type: integer }
+                weather:
+                  type: object
+                  nullable: true
+                  allOf: [{ $ref: '#/components/schemas/Weather' }]
+                  description: The scene's weather, whole; null for none. Everyone who may read the map is sent it as the socket's `weather:state`.
+                shelteredAreas:
+                  type: array
+                  maxItems: 100
+                  description: The boxes no weather falls inside, the whole list (replaces the stored one). A player is never sent it, only the sheltered ground they see or have seen, in `weather:state`. The app's From walls and the MCP server's `shelter_rooms` work out the rooms that walls close in themselves and send the longer list here; the server has no route of its own for it.
+                  items: { $ref: '#/components/schemas/ShelteredArea' }
                 sceneConditions:
                   type: array
                   maxItems: 5
@@ -11757,7 +12291,7 @@ paths:
                       id: { type: string, maxLength: 64 }
                       label: { type: string, minLength: 1, maxLength: 60 }
                       shown: { type: boolean }
-                      effects: { type: array, uniqueItems: true, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather] } }
+                      effects: { type: array, uniqueItems: true, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather, strongWind, extremeHeat, extremeCold, highAltitude] } }
                       save: { type: object, description: 'A save every so many minutes; the server counts them.', required: [ability, dc, everyMinutes], properties: { ability: { type: string, enum: [str, dex, con, int, wis, cha] }, dc: { type: integer, minimum: 1, maximum: 30 }, everyMinutes: { type: integer, minimum: 1, maximum: 1440 } } }
                       passedMinutes: { type: integer, description: 'Ignored: the server keeps its own count.' }
                 gridColor:
@@ -17809,7 +18343,10 @@ paths:
         false for an archive made before templates), and with
         `playersMayDraw` and `useCreatureSize` as the archive's
         `campaign.json` gives them: on and off for an archive made before
-        the settings existed. Maps and assets are created in the archive's order, each
+        the settings existed. `automation`, `abilityMethods`, the chat
+        cooldown, `playersMayUseAi` and `aiDraftsPerDay` are carried since
+        2027-01-01; an archive without one, or with a value the server does
+        not know, imports with its default. Maps and assets are created in the archive's order, each
         a millisecond after the last, and an export lists maps oldest first,
         so the map list comes back in the original's order and the first map
         is the oldest. Imported tokens are linked to no character and
@@ -18057,6 +18594,29 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/admin/pending-approvals:
+    get:
+      tags: [Admin]
+      summary: Count the accounts waiting for approval
+      description: The number alone, for the dashboard's shield, which asks for it every minute.
+      operationId: adminCountPendingApprovals
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The number of accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/admin/stats:
     get:
       tags: [Admin]
@@ -18073,6 +18633,9 @@ paths:
               schema:
                 type: object
                 properties:
+                  pendingApprovals:
+                    type: integer
+                    description: Accounts that signed up and wait for an administrator.
                   userCount:
                     type: integer
                   campaignCount:
@@ -18160,6 +18723,9 @@ paths:
                         type: boolean
                       requireAdminApproval:
                         type: boolean
+                      inviteLinksCreateAccounts:
+                        type: boolean
+                        description: Whether a campaign's invitation link may create an account while `allowRegistration` is off. On by default.
                       themeId:
                         type: string
                       customThemeColors:
@@ -18247,6 +18813,8 @@ paths:
                 allowRegistration:
                   type: boolean
                 requireAdminApproval:
+                  type: boolean
+                inviteLinksCreateAccounts:
                   type: boolean
                 themeId:
                   type: string
@@ -20249,7 +20817,7 @@ paths:
       summary: Open the caller's practice campaign
       description: >
         The practice campaign the caller runs as GM, or a new one made now:
-        one per user. It holds a sample of every feature (two scenes in scene
+        one per user. It holds a sample of every feature (three scenes in scene
         folders, a scene template, a sample 5E character with rows linked to
         the campaign's items and spell, campaign items and a campaign spell, a
         GM note in a note folder, gallery pictures, a Markdown and a PDF
@@ -21009,6 +21577,18 @@ components:
       description: Items per page (max 100)
 
   schemas:
+    CampaignInviteLink:
+      type: object
+      description: The state of a campaign's invitation link, without the link.
+      properties:
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        maxUses: { type: integer }
+        uses: { type: integer, description: The places taken. }
+        joined: { type: integer, description: 'Those who joined with the link, also where they left since.' }
+        held: { type: integer, description: 'Places kept for accounts made with the link and approved, whose people have not come in yet.' }
+        gone: { type: integer, description: 'Places taken by somebody who declined, or whose account was deleted, before they came in. They are not given back.' }
+
     AtmospherePlaylist:
       type: object
       properties:
@@ -21024,13 +21604,34 @@ components:
               assetId: { type: string, format: uuid }
               name: { type: string, description: The audio asset's name. }
               durationSeconds: { type: number, nullable: true }
+    Weather:
+      type: object
+      description: A scene's weather. Wind, direction and density stay while the kind is none.
+      additionalProperties: false
+      required: [kind, wind, direction, density]
+      properties:
+        kind: { type: string, enum: [none, rain, storm, snow, mist, sand, ash, leaves, sparkles] }
+        wind: { type: number, minimum: 0, maximum: 1, description: '0 calm, 1 a gale.' }
+        direction: { type: number, minimum: 0, exclusiveMaximum: 360, description: 'Where it blows to, in degrees clockwise from the top of the map.' }
+        density: { type: number, minimum: 0, maximum: 1, description: '0 light, 1 heavy.' }
+    ShelteredArea:
+      type: object
+      description: A box in map pixels (from the top left) no weather falls inside.
+      additionalProperties: false
+      required: [id, x, y, width, height]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 64 }
+        x: { type: number }
+        y: { type: number }
+        width: { type: number, minimum: 1 }
+        height: { type: number, minimum: 1 }
     AtmosphereMood:
       type: object
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         hue: { type: string, description: 'The map''s tint, #RRGGBB.' }
-        effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+        effect: { type: string, nullable: true, enum: [rain, storm, snow, mist, sand, ash, leaves, sparkles, null] }
         playlistId: { type: string, format: uuid, nullable: true }
     AtmosphereMoodInput:
       type: object
@@ -21038,7 +21639,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 40 }
         hue: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
-        effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+        effect: { type: string, nullable: true, enum: [rain, storm, snow, mist, sand, ash, leaves, sparkles, wind, null] }
         playlistId: { type: string, format: uuid, nullable: true }
     RandomTableRow:
       type: object
@@ -21718,7 +22319,7 @@ components:
           description: Hours without play after which an open session ends by itself; 0 never.
         useCreatureSize:
           type: boolean
-          default: false
+          default: true
           description: A token placed from a creature takes the stat block's size; off, it starts at 1x1.
         trackEncumbrance:
           type: boolean
@@ -21759,6 +22360,10 @@ components:
         role:
           type: string
           enum: [GM, PLAYER, SPECTATOR]
+        color:
+          type: string
+          nullable: true
+          description: The member's color at the table, as `#rrggbb`, held by no other member of the campaign.
         characterIds:
           type: array
           items:
@@ -22403,6 +23008,15 @@ components:
             properties:
               x: { type: integer }
               y: { type: integer }
+        weather:
+          type: object
+          nullable: true
+          allOf: [{ $ref: '#/components/schemas/Weather' }]
+          description: The scene's weather, null where none was ever set.
+        shelteredAreas:
+          type: array
+          description: Boxes no weather falls inside. The GM's alone, anyone else is always sent an empty list.
+          items: { $ref: '#/components/schemas/ShelteredArea' }
         sceneConditions:
           type: array
           description: The scene's conditions, at most 5. A player is sent the shown ones, without the key `shown`.
@@ -22412,7 +23026,7 @@ components:
               id: { type: string }
               label: { type: string }
               shown: { type: boolean, description: GM only. }
-              effects: { type: array, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather] } }
+              effects: { type: array, items: { type: string, enum: [rangedDisadvantage, sightPerceptionDisadvantage, hearingPerceptionDisadvantage, hotWeather, strongWind, extremeHeat, extremeCold, highAltitude] } }
               save: { type: object, description: 'GM only. `{ ability, dc, everyMinutes }`' }
               passedMinutes: { type: integer, description: 'GM only. Minutes counted since the last save.' }
         isTemplate:
@@ -23679,7 +24293,30 @@ components:
           description: A path this instance serves. Same rule as customLogoUrl.
           example: /default-mascot.png
 
+  requestBodies:
+    InviteToken:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [inviteToken]
+            properties:
+              inviteToken:
+                type: string
+                description: The token of the link, the part behind `#`. Sent in the body, so it is in no address a server logs.
+
   responses:
+    BadInviteLink:
+      description: The invitation link does not work. The same for every reason.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Not Found
+            message: This invitation link does not work. Ask your DM for a new one.
+
     BadRequest:
       description: Bad Request - Invalid input or validation failure.
       content:

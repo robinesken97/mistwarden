@@ -6,7 +6,7 @@
 // ============================================
 
 import { useState, FormEvent } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   isValidEmail,
@@ -18,14 +18,21 @@ import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AUTH_LINK_BUTTON, AuthFiel
 import { Hourglass, UserPlus } from 'lucide-react';
 import PasswordStrengthIndicator from '@/components/PasswordStrengthIndicator';
 import { apiErrorMessage, apiErrorStatus, apiErrorText } from '@/utils/errors';
+import { AFTER_SIGN_IN, keepingReturnPath, returnPathFrom } from '@/utils/returnTo';
+import { forgetInvite, rememberWaiting } from '@/utils/inviteLink';
+import WaitingForApproval from './WaitingForApproval';
+import type { SignInInvite } from './LoginPage';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
 
-export default function RegisterPage() {
+export default function RegisterPage({ invite }: { invite?: SignInInvite & { token: string } }) {
   const { register, authenticated } = useAuth();
+  // The page that asked for a sign-in, carried on from the sign-in page.
+  const { search } = useLocation();
+  const signIn = keepingReturnPath('/auth/login', search);
 
   // Form state
-  const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
+  const [displayName, setDisplayName] = useState(invite?.draft.displayName ?? '');
+  const [email, setEmail] = useState(invite?.draft.email ?? '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
@@ -46,7 +53,7 @@ export default function RegisterPage() {
   // Redirect if already authenticated. <Navigate>, since a navigate()
   // during the first render is ignored and left a blank page.
   if (authenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={returnPathFrom(search) ?? AFTER_SIGN_IN} replace />;
   }
 
   /**
@@ -109,10 +116,15 @@ export default function RegisterPage() {
 
     try {
       setLoading(true);
-      const result = await register(email, password, displayName);
+      const result = await register(email, password, displayName, invite?.token);
 
       if (result.pendingApproval) {
         // Account submitted — waiting for admin approval
+        // The place is kept on the server; this tab has nothing left to do with the link.
+        if (invite) {
+          forgetInvite();
+          rememberWaiting(invite.campaignName);
+        }
         setPendingApproval(true);
         return;
       }
@@ -137,6 +149,7 @@ export default function RegisterPage() {
     }
   };
 
+  if (pendingApproval && invite) return <WaitingForApproval campaignName={invite.campaignName} />;
   if (pendingApproval) {
     return (
       <AuthPage icon={Hourglass} title="Registration submitted">
@@ -144,7 +157,7 @@ export default function RegisterPage() {
           <AuthLead>
             Your account has been created and is <strong>pending admin approval</strong>. You will be able to sign in once an administrator approves your account.
           </AuthLead>
-          <Link to="/auth/login" className={AUTH_LINK_BUTTON}>
+          <Link to={signIn} className={AUTH_LINK_BUTTON}>
             Back to sign in
           </Link>
         </div>
@@ -153,7 +166,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthPage icon={UserPlus} title="Create account" subtitle="Join Mistwarden and start your adventure.">
+    <AuthPage icon={UserPlus} title={invite ? 'Create account to join' : 'Create account'} subtitle={invite ? invite.campaignName : 'Join Mistwarden and start your adventure.'}>
       <form onSubmit={handleSubmit} className={AUTH_BODY}>
         {error && <AuthLead tone="bad" role="alert">{error}</AuthLead>}
 
@@ -168,6 +181,7 @@ export default function RegisterPage() {
           value={displayName}
           onChange={(e) => {
             setDisplayName(e.target.value);
+            if (invite) invite.draft.displayName = e.target.value;
             setFieldErrors((prev) => ({ ...prev, displayName: undefined }));
           }}
           error={fieldErrors.displayName}
@@ -184,6 +198,7 @@ export default function RegisterPage() {
           value={email}
           onChange={(e) => {
             setEmail(e.target.value);
+            if (invite) invite.draft.email = e.target.value;
             setFieldErrors((prev) => ({ ...prev, email: undefined }));
           }}
           error={fieldErrors.email}
@@ -224,11 +239,13 @@ export default function RegisterPage() {
         />
 
         <Button type="submit" variant="soft-accent" loading={loading} className={AUTH_BUTTON}>
-          {loading ? 'Creating account' : 'Create account'}
+          {loading ? 'Creating account' : invite ? 'Create account and join' : 'Create account'}
         </Button>
 
         <AuthLinks>
-          <Link to="/auth/login" className={AUTH_LINK}>Already have an account? Sign in</Link>
+          {invite
+            ? <button type="button" className={AUTH_LINK} onClick={invite.onOther}>Already have an account? Sign in</button>
+            : <Link to={signIn} className={AUTH_LINK}>Already have an account? Sign in</Link>}
         </AuthLinks>
       </form>
     </AuthPage>

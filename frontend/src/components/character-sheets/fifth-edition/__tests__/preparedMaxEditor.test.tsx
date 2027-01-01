@@ -34,31 +34,31 @@ async function open(character = wizard()) {
 describe('the maximum of prepared spells in the editor', () => {
   it('shows the figure worked out from the classes with its terms, and saves nothing for it', async () => {
     const save = await open();
-    expect(screen.getByLabelText('Most spells you can prepare')).toHaveValue(8);
+    expect(screen.getByLabelText('Number of prepared spells')).toHaveValue(8);
     expect(screen.getByText(/Worked out from your classes: Wizard level 5 \+ Intelligence 3/)).toBeInTheDocument();
     const data = await save();
     expect(data).not.toHaveProperty('preparedMax');
     expect(data).not.toHaveProperty('preparedMaxMode');
   });
 
-  it('typing a number saves it as the hand maximum, and Follow my classes goes back', async () => {
+  it('typing a number saves it as the hand maximum, and the way back follows the classes again', async () => {
     const save = await open();
-    fireEvent.change(screen.getByLabelText('Most spells you can prepare'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Number of prepared spells'), { target: { value: '12' } });
     expect(screen.getByText(/Typed by hand/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Follow my classes' }));
-    expect(screen.getByLabelText('Most spells you can prepare')).toHaveValue(12 - 4);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to 8, Number of prepared spells' }));
+    expect(screen.getByLabelText('Number of prepared spells')).toHaveValue(12 - 4);
     expect(await save()).toMatchObject({ preparedMax: 12, preparedMaxMode: 'computed' });
   });
 
   it('keeps the typed number in manual mode', async () => {
     const save = await open();
-    fireEvent.change(screen.getByLabelText('Most spells you can prepare'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Number of prepared spells'), { target: { value: '12' } });
     expect(await save()).toMatchObject({ preparedMax: 12, preparedMaxMode: 'manual' });
   });
 
   it('is not offered to a caster who knows its spells', async () => {
     await open(wizard({ class: 'Bard', classes: [{ name: 'Bard', level: 3 }] }));
-    expect(screen.queryByLabelText('Most spells you can prepare')).toBeNull();
+    expect(screen.queryByLabelText('Number of prepared spells')).toBeNull();
   });
 
   it('marks a spell always prepared from the editor', async () => {

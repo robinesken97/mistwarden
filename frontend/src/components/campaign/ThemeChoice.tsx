@@ -48,7 +48,7 @@ export default function ThemeChoice() {
     <BlockRows>
       <CardSelect
         label="Color theme"
-        hint={error ? <span role="alert" className="text-danger-ink">{error}</span> : 'On every device.'}
+        hint={error ? <span role="alert" className="text-danger-ink">{error}</span> : 'On all your devices.'}
         value={themeId}
         onChange={(next) => { void choose(next); }}
       >

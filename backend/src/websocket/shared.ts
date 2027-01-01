@@ -33,6 +33,7 @@ import { inSendTurn, wholeMapSent, type SendTurn } from '../utils/mapTokens';
 // A cycle (mapAreas.ts imports this file), used at call time only.
 import { resendFollowingAreas } from '../services/mapAreas';
 import { tokenSheetIdsSentTo } from '../services/sheetHp';
+import { weatherChanged } from '../services/sceneWeather';
 
 /** `Token.turned`. */
 export interface TurnedToken {
@@ -73,6 +74,8 @@ export interface Token {
   metadata: Record<string, unknown>;
   type?: 'player' | 'npc' | 'object';
   disposition?: 'friendly' | 'neutral' | 'hostile' | null;
+  /** How an NPC takes to the party; the DM's alone. */
+  attitude?: 'friendly' | 'indifferent' | 'hostile' | null;
   hp?: { current: number; max: number; temp: number } | null;
   showHpBar?: boolean;
   notes?: string;
@@ -345,7 +348,6 @@ export const SOCKET_CEILINGS = {
   // to a script as the players' events. map.change is the costly one: the
   // whole map, rebuilt for and sent to every member.
   'map.change': gmEvent('map updates'),
-  'atmosphere.effect.set': atmosphere,
   'atmosphere.audio.set': atmosphere,
   'atmosphere.control': atmosphere,
   // The queue (Mistwarden): a player's adds are held lower in services/nowPlaying.ts.
@@ -415,6 +417,10 @@ export const SOCKET_CEILINGS = {
   'trap.state': gmEvent('trap changes'),
   'trap.disarm': gmEvent('trap checks'),
   'trap.sense': gmEvent('trap checks'),
+  'door.try': {
+    windows: [{ limit: 5, windowMs: SECOND }],
+    refusal: 'Too many tries at a door at once. Wait a moment, then try again.',
+  },
   'door.knock': {
     windows: [{ limit: 5, windowMs: SECOND }],
     refusal: 'Too many doors knocked at once. Wait a moment, then try again.',
@@ -516,6 +522,7 @@ export const SOCKET_CEILINGS = {
     refusal: 'Too many requests for forms at once. Wait a moment, then try again.',
   },
   'time.pass': gmEvent('time passes'),
+  'rest.decline': gmEvent('rest answers'),
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
   'economy.use': gmEvent('actions'),
   'economy.set': gmEvent('changes to the turn'),
@@ -532,6 +539,11 @@ export const SOCKET_CEILINGS = {
   'stealth.clear': gmEvent('Stealth totals cleared'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),
+  // An encounter in sight, and the players asked for initiative (services/encounters.ts).
+  'encounter.start': gmEvent('encounters started'),
+  'encounter.dismiss': gmEvent('encounters dismissed'),
+  'encounter.reset': gmEvent('encounters reset'),
+  'initiative.ask.all': gmEvent('requests for initiative'),
   // The DM's roll requests (services/rollRequests.ts).
   'check.request': gmEvent('checks asked for'),
   'check.answer': gmEvent('checks rolled'),
@@ -602,7 +614,7 @@ export const SOCKET_EVENTS_PER_SECOND = 500;
  * (SOCKET_CEILINGS, stateRequestAllowed).
  */
 export const REJOIN_EVENTS: ReadonlySet<string> = new Set([
-  'authenticate', 'walls:request', 'lights:request', 'fog:request_state', 'exploration:request', 'drawings:request', 'areas:request',
+  'authenticate', 'walls:request', 'lights:request', 'fog:request_state', 'exploration:request', 'weather:request', 'drawings:request', 'areas:request',
   'presence.request', 'initiative.request_state', 'effects.request_state', 'reactions.request_state',
 ]);
 /** What a socket past it is told, once in REFUSAL_NOTICE_MS. */
@@ -831,7 +843,7 @@ export interface HandlerContext {
 }
 
 /** How often a send of the map starts over because the map was written while it was made ready. */
-const MAP_READ_AGAIN = 3;
+export const MAP_READ_AGAIN = 3;
 
 /** To whom a send of the map goes, as broadcastMapData says. */
 interface MapSend { audience?: 'everyone' | 'players'; changed?: Pick<ChangedOnly, 'passes'>; plane?: 'token' | 'spirit' }
@@ -878,6 +890,8 @@ async function sendMap(io: Server, campaignId: string, mapId: string, turn: Send
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
     if (member.role !== 'GM') count += 1;
   }
+  // What a player sees decides what they are sent of the sheltered areas.
+  weatherChanged(io, campaignId, mapId);
   return count;
 }
 

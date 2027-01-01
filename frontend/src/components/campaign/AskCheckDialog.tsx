@@ -24,6 +24,7 @@ import { CAP } from '@/components/ui/SettingsBlocks';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
+import { tableRulesOf } from '@/utils/rules/tableRules';
 import { ABILITY_KEYS, ABILITY_LABELS, FIFTH_EDITION_SKILLS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { CHIP, TargetChip } from './EffectTargets';
 import { EditorSwitch } from './EditorWindow';
@@ -45,6 +46,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
   const { campaign } = useCampaign();
   const { socket } = useWebSocket();
   const tokens = useGameStore((s) => s.tokens);
+  const otherAbility = tableRulesOf(campaign?.rules).skillOtherAbility;
 
   const players = new Set((campaign?.memberships ?? []).filter((m) => m.role === CampaignRole.PLAYER).map((m) => m.userId));
   const theirs = (campaign?.characters ?? []).filter((c) => players.has(c.userId));
@@ -84,7 +86,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
     setError('');
     const answer = await socket.requestCheck({
       targets: asked.map((a) => a.ref),
-      check: kind === 'skill' ? { kind, skill, ...(withAbility && withAbility !== own && { ability: withAbility }) } : { kind, ability },
+      check: kind === 'skill' ? { kind, skill, ...(otherAbility && withAbility && withAbility !== own && { ability: withAbility }) } : { kind, ability },
       ...(hasDc && { dc: Number(dc) }),
       ...(hasDc && showDc && { showDc }),
     });
@@ -142,11 +144,13 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
                   </Select>
                 )}
               </Field>
-              <Field label="With">
-                {(control) => (
-                  <Select {...control} className={SELECT_BOX} value={withAbility || own} onChange={(e) => setWithAbility(e.target.value as AbilityKey)} optionIcon={nameOption('ability')}>{abilities}</Select>
-                )}
-              </Field>
+              {otherAbility && (
+                <Field label="With">
+                  {(control) => (
+                    <Select {...control} className={SELECT_BOX} value={withAbility || own} onChange={(e) => setWithAbility(e.target.value as AbilityKey)} optionIcon={nameOption('ability')}>{abilities}</Select>
+                  )}
+                </Field>
+              )}
             </>
           ) : (
             <Field label="Ability">

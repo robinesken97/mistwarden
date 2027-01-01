@@ -12,6 +12,7 @@ import { Button, DieIcon, Input, Modal } from '@/components/ui';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { cn } from '@/utils/cn';
+import { d20Of, d20Question } from './target/TypedDice';
 import { choiceSymbol } from '@/utils/optionIcons';
 import type { TypedRoll } from '@/types';
 import type { AskedThrow } from '@/types/effects';
@@ -31,6 +32,8 @@ interface Question {
   expression?: string;
   /** How many numbers are asked. */
   count: number;
+  /** An attack's d20s, each typed as it fell. */
+  faces?: boolean;
   /** The app does not know the bonus: the player types the whole total. */
   whole?: boolean;
   /** The least the d20 counts as (Reliable Talent). */
@@ -66,6 +69,12 @@ export function diceToType(expression: string) {
       : dice === 1 ? 'Roll the die and type what it shows.' : 'Roll the dice and type their sum.';
   return { flat, low, high, note: flat ? `${roll} ${Math.abs(flat)} is ${flat > 0 ? 'added' : 'subtracted'}.` : roll };
 }
+
+/** What an attack's typed d20s come to with the app's bonus, for one that is rolled plainly after all. */
+export const typedOf = (expression: string, faces: readonly number[]): TypedRoll => {
+  const shown = d20Of({ roll: { expression } }).keep === 'lower' ? Math.min(...faces) : Math.max(...faces);
+  return { total: shown + diceToType(expression).flat, ...((shown === 1 || shown === 20) && { natural: shown }) };
+};
 
 /** A window's title says the roll's ability short, "Escape (STR)", "DEX Save"; null where it names none (an attack called "Strength Drain" does not). */
 export const shortAbilities = (title: string) => {
@@ -128,6 +137,9 @@ export function useAskRoll() {
     const thrown = await typedRoll(answer.expression, answer.purpose ?? purpose, look, answer.floor);
     return thrown && { ok: true as const, typed: thrown };
   }, [typedRoll]);
+  /** An attack at a target, sent as thrown: each d20's face, two with advantage or disadvantage (combat.request `typed`). */
+  const faces = useCallback((expression: string, purpose: string, look: AskLook) =>
+    ask({ title: purpose, ...look, expression, count: d20Of({ roll: { expression } }).count, faces: true }), [ask]);
   const dice = useCallback((count: number) => ask({ title: 'Foretold rolls', icon: <SymbolGlyph src={choiceSymbol('wizard').src} />, count }), [ask]);
 
   const close = (values: number[] | null) => {
@@ -135,7 +147,8 @@ export function useAskRoll() {
     open.current = null;
     setQuestion(null);
   };
-  const toType = question?.whole ? { low: -20, high: 99, note: wholeNote(question.expression!) }
+  const thrown = question?.faces ? d20Question([{ roll: { expression: question.expression! } }]) : null;
+  const toType = thrown ? { low: 1, high: 20, note: thrown.line } : question?.whole ? { low: -20, high: 99, note: wholeNote(question.expression!) }
     : question?.expression ? diceToType(question.expression) : null;
   const values = typed.map((text) => read(text, toType?.low ?? 1, toType?.high ?? 20));
   const complete = values.every((v) => v !== null);
@@ -172,7 +185,7 @@ export function useAskRoll() {
         <div className="mb-0.5 flex justify-center gap-2">
           {/* Not `autoFocus`: the window's focus trap would take the field for the opener and move the focus to the X a frame later. */}
           {typed.map((text, i) => (
-            <Input key={i} data-autofocus={i === 0 || undefined} aria-label={question.expression ? 'Total rolled' : `d20 number ${i + 1}`} inputMode="numeric" autoComplete="off" maxLength={3}
+            <Input key={i} data-autofocus={i === 0 || undefined} aria-label={thrown ? thrown.fields[i]!.label : question.expression ? 'Total rolled' : `d20 number ${i + 1}`} inputMode="numeric" autoComplete="off" maxLength={3}
               className={cn(NUMBER_BOX, 'w-20!')} value={text} onChange={(e) => setTyped((all) => all.map((t, at) => (at === i ? e.target.value.trim() : t)))} />
           ))}
         </div>
@@ -180,5 +193,5 @@ export function useAskRoll() {
     </Modal>
   );
 
-  return { total, typedRoll, serverRoll, dice, dialog, typing };
+  return { total, typedRoll, serverRoll, faces, dice, dialog, typing };
 }

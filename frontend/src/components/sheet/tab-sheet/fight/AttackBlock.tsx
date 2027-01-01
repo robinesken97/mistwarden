@@ -37,9 +37,8 @@ import {
   type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { alwaysPicks } from '@/utils/featureBlocks';
-import { attackDamageRoll, attackRollDice, sheetSpellSymbol } from '@/utils/sheetAttacks';
-import { rollDiceTerms } from '@/utils/rules/effects/evaluate';
-import { attackFits, type HitItem } from '@/utils/rules/effects/attacks';
+import { attackDamageRoll, attackRollDice, attackRowDice, sheetSpellSymbol } from '@/utils/sheetAttacks';
+import { type AttackTarget, type HitItem } from '@/utils/rules/effects/attacks';
 import { ammoWeapon, spendAmmunition } from '@/utils/rules/itemUse';
 import { levelName, riderUsed, ownTurnRider, spendsOnCast, spendsPact } from '@/utils/sheetMechanics';
 import { classPicture, itemDisplayName, smiteIcon, spellSymbol } from '@/utils/libraryRowContent';
@@ -94,6 +93,8 @@ export interface AttackBlockProps {
   turnKey: string | null;
   othersTurn: boolean;
   targetType?: string;
+  /** The token selected on the map: what an effect gives against a named creature counts where it is that one. */
+  target?: AttackTarget;
   added: Pick_[];
   setAdded: (next: Pick_[] | ((now: Pick_[]) => Pick_[])) => void;
   /** Casting the spells that add dice to a weapon hit, from the attack itself. */
@@ -192,7 +193,8 @@ export default function AttackBlock(p: AttackBlockProps) {
   const against = (r: AttackRider) => (lacksMark(r, riderContext.viewOf(r.effectId!)) ? 'no mark' : String(r.on));
   const isOn = (r: AttackRider) => (switched[r.effectId!]?.against === against(r) ? switched[r.effectId!].on : r.on);
   const socket = useOptionalWebSocket()?.socket;
-  const rollDice = attackRollDice(asOption, mods, sheet);
+  // With a target still to be pressed the server adds what counts against that one alone: the selected token may be another.
+  const rollDice = attackRollDice(asOption, mods, sheet, p.aim ? undefined : p.target);
   const expression = `1d20${rollDice}${formatBonus(toHit)}`;
   const purpose = attackPurpose(attack.name);
   const shown = riders.filter((r) => r.effectId);
@@ -346,8 +348,9 @@ export default function AttackBlock(p: AttackBlockProps) {
   };
   const rowNow = useRef(aimed);
   rowNow.current = aimed;
-  const aim = locked || !onRollAttack ? null : p.aim;
-  const startAim = (today: () => void) => aim!(
+  // Real dice: the press chooses the target too, and the bar asks what the d20 shows.
+  const aim = locked || (!onRollAttack && !p.realDice) ? null : p.aim;
+  const startAim = (today: (() => void) | null) => aim!(
     {
       key: p.rowKey, name: title, symbol: <SymbolGlyph src={p.glyph} />,
     },
@@ -365,6 +368,8 @@ export default function AttackBlock(p: AttackBlockProps) {
   } : undefined;
   const strikeHere = p.aim ? undefined : strike;
   const rollToHit = () => { if (strikeHere?.() !== false) void onRollAttack?.(expression, purpose); };
+  // Without a target real dice are thrown and told at the table: there is only the strike to mark.
+  const untargeted = !p.realDice ? rollToHit : strike ? () => void strike() : null;
   // The to-hit die's menu rolls past `rollToHit`: the row hears it, and refuses it the same way.
   const entry = useRef<HTMLDivElement>(null);
   const fromMenu = useRef<(e: Event) => void>(() => {});
@@ -389,15 +394,15 @@ export default function AttackBlock(p: AttackBlockProps) {
     void rollDamage(firstLine);
   });
 
-  const toHitDice = rollDiceTerms([`attack.${attackFits(asOption, 'ranged') ? 'ranged' : 'melee'}`, 'attack.all'], mods, sheet);
+  const toHitDice = attackRowDice(asOption, mods, sheet, p.target);
   const toHitGroups: DiceGroup[] = [
     // With real dice the line says the whole roll, its d20 too.
     { expression: `${p.realDice ? '1d20' : ''}${formatBonus(toHit)}${toHitDice.filter((d) => d.dice.startsWith('-')).map((d) => d.dice).join('')}` },
     ...toHitDice.filter((d) => !d.dice.startsWith('-')).map((d) => ({ expression: d.dice, symbol: <span className="text-brand-ink"><SpellMark name={d.label} sheet={sheet} /></span> })),
   ];
   const toHitBlock = (
-    <RollBlock key="hit" first still={p.realDice} expression={expression} groups={toHitGroups} label={`${named}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
-      onRoll={onRollAttack ? () => (aim ? startAim(rollToHit) : rollToHit()) : undefined}
+    <RollBlock key="hit" first still={p.realDice && !aim} expression={expression} groups={toHitGroups} label={`${named}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
+      onRoll={aim ? () => startAim(untargeted) : onRollAttack ? rollToHit : undefined}
       // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
       attrs={onRollAttack ? { ...rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange, p.hints?.length ? { terms: [], notes: [], hints: p.hints } : undefined) } : undefined} />
   );
@@ -469,7 +474,7 @@ export default function AttackBlock(p: AttackBlockProps) {
         aiming && '-mx-2 mt-2 mb-1 rounded-xl border-t-transparent! bg-fill p-2! [&+[data-attack-entry]]:border-t-transparent')}>
       <SheetRow symbol={<SymbolGlyph src={p.glyph} />} title={title} parts={parts} dim={dim} mark={attack.properties?.includes('bonus action') ? 'bonus' : undefined}
         openHint={aim ? `Shift+Enter or a right click ${open ? 'closes' : 'opens'} the details.` : undefined}
-        details={details} open={open} onToggle={aim && !open ? () => startAim(rollToHit) : toggle}
+        details={details} open={open} onToggle={aim && !open ? () => startAim(untargeted) : toggle}
         trailing={strikeHere && !onRollAttack ? <SheetRowButton aria-label={`Use ${title}`} onClick={() => void strikeHere()}>Use</SheetRowButton> : undefined}>
       {/* To hit, then every damage line in one column beside it (versatile under the main one); under 375 px the two stack. */}
       {/* The hairline sits in the 17 px before the damage column: where the column wraps, it falls outside the clip and no line starts a row. */}

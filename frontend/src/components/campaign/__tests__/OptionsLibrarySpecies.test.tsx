@@ -5,6 +5,7 @@
  * book as rows of their own, and a tapped subrace's own texts.
  */
 
+import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -44,7 +45,7 @@ const OPTIONS = {
   backgrounds: [], feats: [],
 } as unknown as CharacterOptions;
 
-const line = (e: { line: { value: string; facts: string[] } }) => [e.line.value, ...e.line.facts];
+const line = (e: { line: { value: ReactNode; facts: ReactNode[] } }) => [e.line.value, ...e.line.facts];
 
 const rowOf = (title: HTMLElement) => title.closest<HTMLElement>('[data-row-item]')!;
 /** The parts of the row of this title. */
@@ -74,7 +75,7 @@ describe('speciesEntries', () => {
 
   it('counts the subraces of every book once by name, and shows the special where there are none', () => {
     const [gnome, elf] = speciesEntries(OPTIONS, []);
-    expect(line(gnome)).toEqual(['Small', '25 ft', '3 subspecies']);
+    expect(line(gnome)).toEqual(['Small', '25 ft', '3 subraces']);
     expect(gnome.subraces?.map((s) => [s.sub.name, s.row.id])).toEqual([['Forest Gnome', 'g1'], ['Rock Gnome', 'g1'], ['Deep Gnome', 'g2']]);
     expect(line(elf)).toEqual(['Medium', '30 ft', '']);
     expect(elf.subraces).toEqual([]);
@@ -82,9 +83,9 @@ describe('speciesEntries', () => {
 
   it('leaves out the subraces of a book the Source filter hides', () => {
     const [srd] = speciesEntries(OPTIONS, ['srd']);
-    expect(line(srd)).toEqual(['Small', '25 ft', '2 subspecies']);
+    expect(line(srd)).toEqual(['Small', '25 ft', '2 subraces']);
     const [book] = speciesEntries(OPTIONS, ['custom:tome']);
-    expect(line(book)).toEqual(['Small', '25 ft', '2 subspecies']);
+    expect(line(book)).toEqual(['Small', '25 ft', '2 subraces']);
     expect(book.subraces?.map((s) => s.sub.name)).toEqual(['Deep Gnome', 'Forest Gnome']);
   });
 });
@@ -103,15 +104,15 @@ describe('Library › Options › Species', () => {
   it('opens the main book’s own text without the subraces’, then one row per subrace, its source for a screen reader', async () => {
     renderLibrary();
     const gnome = await screen.findByRole('button', { name: /^Gnome/ });
-    expect(rowOf(gnome)).toHaveTextContent('3 subspecies');
+    expect(rowOf(gnome)).toHaveTextContent('3 subraces');
     expect(screen.getAllByRole('button', { name: /^Gnome/ })).toHaveLength(1);
     await userEvent.click(gnome);
     expect(screen.getByText('Small and curious.')).toBeInTheDocument();
-    expect(screen.getByText(/Advantage on saves/)).toBeInTheDocument();
+    expect(screen.getByText(/on saves/)).toBeInTheDocument();
     expect(screen.queryByText('Book gnome.')).toBeNull();
     expect(screen.queryByText(/Forest folk/)).toBeNull();
     expect(screen.queryByText(/You build gadgets/)).toBeNull();
-    expect(screen.getByText('Subspecies')).toBeInTheDocument();
+    expect(screen.getByText('Subraces')).toBeInTheDocument();
     expect(['Forest Gnome', 'Rock Gnome', 'Deep Gnome'].map((name) => parts(name))).toEqual([['+1 DEX', 'Natural Illusionist'], ['+1 CON', 'Tinker'], ['+1 DEX', 'Superior Darkvision']]);
   });
 
@@ -121,7 +122,7 @@ describe('Library › Options › Species', () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [base, plain], backgrounds: [], feats: [] });
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: /^Tiefling/ }));
-    expect(parts('Plain Line')).toEqual(['+2 CHA, +1 INT', 'As the species']);
+    expect(parts('Plain Line')).toEqual(['+2 CHA, +1 INT', 'As the race']);
     expect(parts('Other Line')).toEqual(['+2 CHA', 'Other Legacy']);
   });
 
@@ -179,7 +180,7 @@ describe('Library › Options › Species', () => {
     await screen.findByRole('button', { name: /^Gnome/ });
     chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'srd');
     const gnome = screen.getByRole('button', { name: /^Gnome/ });
-    expect(rowOf(gnome)).toHaveTextContent('2 subspecies');
+    expect(rowOf(gnome)).toHaveTextContent('2 subraces');
     await userEvent.click(gnome);
     expect(screen.queryByRole('button', { name: /^Deep Gnome/ })).toBeNull();
   });

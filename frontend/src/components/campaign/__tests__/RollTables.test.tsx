@@ -1,11 +1,12 @@
 // Added for Mistwarden on 2026-12-25.
-/** Library, Options, Tables: the DM's alone; rolled for the DM or for the table; in and out as a file; and the treasure given once. */
+/** Library, Tables: the DM's alone; rolled for the DM or for the table; in and out as a file; and the treasure given once. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { chooseOption, optionLabels } from '@/test/select';
 import OptionsLibrary from '../OptionsLibrary';
+import TablesLibrary from '../TablesLibrary';
 import { givesWords, rangeWords } from '../RollTables';
 
 const seat = vi.hoisted(() => ({ role: 'GM', gameSystem: 'FIFTH_EDITION' }));
@@ -26,8 +27,7 @@ const TEXT = { steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 7, resu
 const LOOT = { steps: [{ tableName: 'Lair hoard', die: 'd6', roll: 4, result: 'A satchel.' }], truncated: false, shared: false, coins: { gp: 5 }, items: [{ name: 'Potion of Healing', count: 2, itemId: 'i1' }, { name: 'Azurite', count: 1, value: 10 }] };
 
 const openTables = async () => {
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><OptionsLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
-  chooseOption(screen.getByRole('combobox', { name: 'Category' }), 'tables');
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TablesLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
   await screen.findByRole('button', { name: 'Roadside finds' });
 };
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
@@ -60,20 +60,25 @@ describe('a table’s words', () => {
   });
 });
 
-describe('Library › Options › Tables', () => {
-  it('is no category for a player, who asks for no table', () => {
-    seat.role = 'PLAYER';
+describe('Library › Tables', () => {
+  it('is no longer a category of Options', () => {
     render(<QueryClientProvider client={new QueryClient()}><OptionsLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
-    expect(optionLabels(screen.getByRole('combobox', { name: 'Category' }))).not.toContain('Tables');
+    expect(optionLabels(screen.getByRole('combobox', { name: 'Category' }))).toEqual(['Races', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
+    expect(api.listCampaignTables).not.toHaveBeenCalled();
+  });
+
+  it('shows a player nothing and asks for no table', () => {
+    seat.role = 'PLAYER';
+    render(<QueryClientProvider client={new QueryClient()}><TablesLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
+    expect(screen.queryByRole('searchbox')).toBeNull();
     expect(api.listCampaignTables).not.toHaveBeenCalled();
     expect(api.listLibraryTables).not.toHaveBeenCalled();
   });
 
   it('goes away with the DM’s seat', async () => {
     const client = new QueryClient();
-    const view = () => <QueryClientProvider client={client}><OptionsLibrary isOpen onClose={() => {}} /></QueryClientProvider>;
+    const view = () => <QueryClientProvider client={client}><TablesLibrary isOpen onClose={() => {}} /></QueryClientProvider>;
     const { rerender } = render(view());
-    chooseOption(screen.getByRole('combobox', { name: 'Category' }), 'tables');
     await screen.findByRole('button', { name: 'Roadside finds' });
     seat.role = 'PLAYER';
     rerender(view());

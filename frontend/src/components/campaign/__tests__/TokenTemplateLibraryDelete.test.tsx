@@ -55,7 +55,7 @@ describe('deleting a token template', () => {
     await expandTemplate();
     await pressDelete();
 
-    const dialog = await screen.findByRole('dialog', { name: 'Delete token template' });
+    const dialog = await screen.findByRole('dialog', { name: 'Delete saved token' });
     expect(dialog).toHaveTextContent('Torch Prop');
     expect(api.deleteTokenTemplate).not.toHaveBeenCalled();
 
@@ -67,7 +67,7 @@ describe('deleting a token template', () => {
   it('deletes it once confirmed', async () => {
     await expandTemplate();
     await pressDelete();
-    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete token template' })).getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete saved token' })).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(api.deleteTokenTemplate).toHaveBeenCalledWith('campaign-1', 'template-1'));
     await waitFor(() => expect(screen.queryByText('Torch Prop')).not.toBeInTheDocument());

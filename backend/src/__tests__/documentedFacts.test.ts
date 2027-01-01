@@ -848,6 +848,15 @@ describe('the keyboard shortcuts the guides list', () => {
     Esc: 'escape',
     '?': 'question mark',
     S: 'press s for',
+    M: 'm to measure',
+    A: 'a for a spell area',
+    P: 'p to ping',
+    D: 'd to draw',
+    L: 'l for the laser',
+    G: 'g for the grid',
+    'Ctrl + Z': 'control z',
+    'Ctrl + Y': 'control y',
+    'Ctrl + Shift + Z': 'control y',
   };
   it("are each named in the map's screen-reader hint", () => {
     const hint = /export const MAP_KEYS_HINT =\s*'([^']*)'/.exec(source)?.[1];

@@ -34,9 +34,9 @@ import {
   actorOf, barOf, cancelTargets, closeTargetResult, isOpenHit, pickTargetLevel, pickTargetMode, pressTarget, rollWithoutTarget, sendTargets, takeBackRay, targetAgain, targetsComplete, useTargets, warnResult,
   type TargetNeed, type TargetResult,
 } from '@/stores/targetStore';
-import { damageWithAdditions, type HitAddition } from '@/utils/combatCast';
+import { damageWithAdditions, sentAdditions, type HitAddition } from '@/utils/combatCast';
 import type { RollMode } from '@/utils/rollModes';
-import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
+import type { CombatDamageAsked, CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { concentratesOn, levelName, spendsOnCast } from '@/utils/sheetMechanics';
 import { tokenDisplayName, UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { transformSpell } from '@/utils/rules/transform';
@@ -51,6 +51,7 @@ import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import FormQuestion, { FormOrder, formNoun, formWord } from './FormQuestion';
 import { askAgain } from './hits';
 import type { HitAsk } from './request';
+import TypedDice, { d20Question, damageQuestion } from './TypedDice';
 
 /** Without a sheet (a creature's bar) both are absent. */
 interface BarProps { props?: SheetProps; core?: SheetCore }
@@ -125,7 +126,7 @@ const TargetBar: FC<BarProps & { tokenId?: string }> = ({ props, core, tokenId }
 };
 
 const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, core, id, openHit }) => {
-  const { choice, result, offer, refusal, sending, picked, marks } = useTargets();
+  const { choice, result, offer, refusal, sending, picked, marks, throwing } = useTargets();
   const tokens = useGameStore((s) => s.tokens);
   const ringOf = (tokenId: string) => <LogRing ring={{ kind: 'creature', token: tokens[tokenId] ?? null }} name={nameOf(tokenId)} />;
   const smallRing = (tokenId: string) => <span className="flex size-6 shrink-0 items-center justify-center [&>*]:scale-60">{ringOf(tokenId)}</span>;
@@ -137,7 +138,9 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
     const target = marks.length === 1 ? marks[0] : undefined;
     body = (
       <Ask ring={target ? 'border-transparent' : choice.source.ring ?? PLAIN_RING} symbol={target ? ringOf(target) : choice.source.symbol}
-        title={target ? nameOf(target) : choice.source.name} parts={target ? [choice.source.name] : undefined} line="Waiting for the result." />
+        title={target ? nameOf(target) : choice.source.name} parts={target ? [choice.source.name] : undefined} line={throwing ? undefined : 'Waiting for the result.'} {...(throwing && { onClose: cancelTargets, closeLabel: 'Cancel' })}>
+        {throwing && <TypedDice {...d20Question(throwing.attacks)} done="Attack" onDone={throwing.answer} back={{ word: 'Back', run: () => throwing.answer(null) }} />}
+      </Ask>
     );
   } else if (choice) {
     const { need, levels, words } = choice;
@@ -447,6 +450,16 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
   const spends = !noSlot && !!ask?.option.rider.slot && !!props?.live?.recordRiders && (mode === 'spend' || (mode === 'ask' && !!ask.picked?.spend))
     && !data?.riderUses?.some((u) => u.id === ask.picked?.id);
 
+  const [asked, setAsked] = useState<{ dice: CombatDamageAsked; additions: HitAddition[] } | null>(null);
+
+  const answer = async (additions: HitAddition[], typed?: number[]) => {
+    setSending(true);
+    const sent = await damageWithAdditions((a) => socket!.answerDamage(a), async (uses) => !!(await props?.live?.recordRiders?.(uses)), event, additions, typed);
+    setSending(false);
+    if (!sent.ok) return;
+    kept?.answered?.();
+    if (!sent.spent) warnResult('The use could not be saved on the sheet.');
+  };
   const send = async (withIt: boolean, against?: boolean) => {
     if (sending || !socket) return;
     const additions: HitAddition[] = [];
@@ -461,17 +474,37 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
         });
       }
     }
+    if (!props?.realDice) return answer(additions);
+    // Real dice: the server says which dice they are, a critical hit's and what was added among them.
     setSending(true);
-    const sent = await damageWithAdditions((answer) => socket.answerDamage(answer), async (uses) => !!(await props?.live?.recordRiders?.(uses)), event, additions);
+    const dice = await socket.askDamage({ eventId: event.id, additions: sentAdditions(additions) });
     setSending(false);
-    if (!sent.ok) return;
-    kept?.answered?.();
-    if (!sent.spent) warnResult('The use could not be saved on the sheet.');
+    if (!dice.ok) return;
+    if (dice.parts.length) setAsked({ dice, additions });
+    else await answer(additions);
   };
 
   // With no slot to list and the kind known to this viewer, nothing is left to ask.
-  if (!ask || (noSlot && targetType !== undefined)) {
-    return <Button variant="soft-accent" className="w-full" disabled={sending} onClick={() => void send(!!ask)}>Roll damage</Button>;
+  const settledAsk = !ask || (noSlot && targetType !== undefined);
+  // Real dice: after the hit the damage is asked for at once.
+  const atOnce = !!props?.realDice && settledAsk && !!socket;
+  const begun = useRef(false);
+  useEffect(() => {
+    if (!atOnce || begun.current) return;
+    begun.current = true;
+    void send(!!ask);
+  });
+
+  if (asked) {
+    return (
+      <div className="border-t border-hairline pt-4">
+        <TypedDice {...damageQuestion(asked.dice)} done="Deal damage" busy={sending} onDone={(typed) => void answer(asked.additions, typed)}
+          {...(!settledAsk && { back: { word: 'Back', run: () => { setAsked(null); setYes(false); } } })} />
+      </div>
+    );
+  }
+  if (settledAsk) {
+    return <Button variant="soft-accent" className="w-full" disabled={sending} onClick={() => void send(!!ask)}>{props?.realDice ? 'Type the damage' : 'Roll damage'}</Button>;
   }
   const shown = adds(askKind ? false : undefined);
   const extra = askKind && versus && 'expression' in shown ? `+${versus.dice}${/d\d+/.exec(shown.expression)?.[0] ?? ''}` : null;

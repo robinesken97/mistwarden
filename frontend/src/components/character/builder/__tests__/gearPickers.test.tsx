@@ -57,6 +57,24 @@ describe("a caster's spell picker", () => {
   });
 });
 
+// Mistwarden (2027-01-01): a spell the character has says so in place of "Add".
+describe('a spell the character has already', () => {
+  it('reads Chosen where it was picked and Given where the subclass gives it', async () => {
+    api.listCampaignSpells.mockResolvedValue(['Hush Bell', 'Sleet Lance', 'Moth Choir'].map((name) => ({ id: name, name, source: 'custom', level: 1, school: 'Evocation', castingTime: '1 action', range: '60 feet', classes: ['Cleric'], updatedAt: '1' })));
+    const prog = { hitDie: 8, savingThrows: [], casterKind: 'full' as const, subclassLevel: 1, levels: [{ features: [], cantripsKnown: 3 }] };
+    const sheet = {
+      classes: [{ name: 'Cleric', level: 1, subclass: 'Life Domain' }], level: 1, stats: { wisdom: { score: 16, modifier: 3 } },
+      spellcasting: { class: 'Cleric', ability: 'wisdom', cantrips: [], slots: {}, spells: [{ name: 'Sleet Lance', level: 1, prepared: true, alwaysPrepared: true }] },
+    } as unknown as React.ComponentProps<typeof SpellsStep>['sheet'];
+    const state = { ...emptyBuilderState(), cls: { name: 'Cleric', level: 1, hitDie: 8, subclass: 'Life Domain' }, spells: [{ name: 'Hush Bell', level: 1, ritual: false, concentration: false }] };
+    render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Cleric" sheet={sheet} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'From the Spell Library' }));
+    expect(await screen.findByRole('button', { name: 'Add Moth Choir' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Chosen Hush Bell' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Given Sleet Lance' })).toBeDisabled();
+  });
+});
+
 describe("a caster's spells in two columns", () => {
   it('keeps the room of the first column\'s note under the second column\'s head', () => {
     const prog = { hitDie: 6, savingThrows: [], casterKind: 'full' as const, subclassLevel: 2, levels: [{ features: [], cantripsKnown: 3 }] };
@@ -64,7 +82,10 @@ describe("a caster's spells in two columns", () => {
     const state = { ...emptyBuilderState(), cls: { name: 'Wizard', level: 1, hitDie: 6 }, spells: [spell('Hush Bell', 0), spell('Sleet Lance', 1)] };
     render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Wizard" /></QueryClientProvider>);
     const notes = [...document.querySelectorAll('.group-note')];
-    expect(notes).toHaveLength(2);
+    expect(notes).toHaveLength(3);
+    // The sentences stand under "Add spells", not over the picks.
+    expect(notes[2].textContent).toMatch(/^Your spellbook holds 6 spells/);
+    expect(notes[0].textContent).not.toMatch(/spellbook/);
     expect(notes[1].textContent).toBe(notes[0].textContent);
     expect(notes[1].querySelector('.invisible')).toHaveAttribute('aria-hidden', 'true');
   });
@@ -118,5 +139,28 @@ describe('a line with "Any other musical instrument"', () => {
     expect(startingItems(state, cls, undefined)).toEqual([{ name: 'Drum', quantity: 1 }]);
     await choose('Flute');
     expect(startingItems(state, cls, undefined)).toEqual([expect.objectContaining({ name: 'Flute', quantity: 1, libraryItemId: 'lib-flute' })]);
+  });
+});
+
+// Mistwarden (2027-01-01): what a newcomer asks on this step.
+describe("a caster's note", () => {
+  it('says how many are prepared and what comes without a pick', () => {
+    const prog = { hitDie: 8, savingThrows: [], casterKind: 'full' as const, subclassLevel: 1, levels: [{ features: [], cantripsKnown: 3 }] };
+    const sheet = {
+      classes: [{ name: 'Cleric', level: 1, subclass: 'Life Domain' }], level: 1, stats: { wisdom: { score: 16, modifier: 3 } },
+      spellcasting: { class: 'Cleric', ability: 'wisdom', cantrips: [], slots: {}, spells: [{ name: 'Bless', level: 1, prepared: true, alwaysPrepared: true }, { name: 'Sleet Lance', level: 1, prepared: false }] },
+    } as unknown as React.ComponentProps<typeof SpellsStep>['sheet'];
+    const state = { ...emptyBuilderState(), cls: { name: 'Cleric', level: 1, hitDie: 8, subclass: 'Life Domain' } };
+    render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Cleric" sheet={sheet} /></QueryClientProvider>);
+    expect(screen.getByText('You can prepare 4')).toBeInTheDocument();
+    expect(screen.getByText('Given by Life Domain, without a pick: Bless.')).toBeInTheDocument();
+    expect(screen.queryByText(/spellbook/)).toBeNull();
+  });
+
+  it("says how many a wizard's spellbook holds", () => {
+    const prog = { hitDie: 6, savingThrows: [], casterKind: 'full' as const, subclassLevel: 2, levels: Array.from({ length: 4 }, () => ({ features: [], cantripsKnown: 3 })) };
+    const state = { ...emptyBuilderState(), cls: { name: 'Wizard', level: 4, hitDie: 6 } };
+    render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Wizard" /></QueryClientProvider>);
+    expect(screen.getByText(/^Your spellbook holds 12 spells of 1st level and higher/)).toBeInTheDocument();
   });
 });

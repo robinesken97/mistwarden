@@ -137,6 +137,7 @@ model User {
   ownedCampaigns      Campaign[]           @relation("CampaignOwner")
   campaignMemberships CampaignMembership[]
   campaignInvitations CampaignInvitation[]
+  campaignRemovals    CampaignRemoval[]
   characters          Character[]
   messages            Message[]
   receivedMessages    Message[]            @relation("MessageRecipient")
@@ -250,13 +251,18 @@ model Campaign {
   // from every read like combatState.
   combatChangedAt      DateTime?
 
+  // Mistwarden, 2027-01-01: the in-game date ({ day, minute }, utils/calendar.ts),
+  // moved on as time passes (services/calendar.ts). None: no calendar is kept.
+  calendar Json?
+
   // Drawing Settings
   // Players may draw on the map while the session is live; the GM always may.
   playersMayDraw Boolean @default(true)
 
   // Mistwarden, 2026-11-28: a token placed from a creature takes the stat
-  // block's size; off, it starts at 1x1.
-  useCreatureSize Boolean @default(false)
+  // block's size; off, it starts at 1x1. On for a new campaign since
+  // 2027-01-01; campaigns made before, and older archives, keep theirs.
+  useCreatureSize Boolean @default(true)
 
   // Mistwarden, 2026-12-13: whether the sheets track what a character carries
   // (the carried weight and capacity, Bulk, encumbrance). Off, they hide it
@@ -409,6 +415,8 @@ model Campaign {
   // Relations
   memberships         CampaignMembership[]
   invitations         CampaignInvitation[]
+  inviteLink          CampaignInviteLink?
+  removals            CampaignRemoval[]
   maps                Map[]                @relation("CampaignMaps")
   characters          Character[]
   standIns            CharacterStandIn[]
@@ -434,6 +442,7 @@ model Campaign {
   playlists           AtmospherePlaylist[]
   moods               AtmosphereMood[]
   tables              CampaignTable[]
+  timeClocks          TimeClock[]
   itemSecrets         ItemSecret[]
   sourceOverrides     CampaignSource[]
   deathSaveProposals  DeathSaveProposal[]
@@ -469,10 +478,19 @@ model CampaignMembership {
   // memberships every member is sent never carry it.
   noteFolderOrder Json @default("[]")
 
+  // Mistwarden, 2027-01-01: the DM's named counters for this member (renown,
+  // sanity and the like), [{ name, value }]. Omitted from every read like
+  // noteFolderOrder: its own route gives a player theirs and the DM all.
+  scores Json    @default("[]")
+  // Mistwarden, 2027-01-01: this member's colour at the table (utils/memberColors.ts),
+  // set on joining, no two alike in a campaign.
+  color  String?
+
   // Metadata
   joinedAt DateTime @default(now())
 
   @@unique([userId, campaignId])
+  @@unique([campaignId, color])
   @@index([campaignId])
   @@index([userId])
 }
@@ -486,9 +504,42 @@ model CampaignInvitation {
   status     InvitationStatus @default(PENDING)
   createdAt  DateTime         @default(now())
   expiresAt  DateTime?
+  // Mistwarden, 2027-01-01: made for an account created through the invitation link that waits for approval. It holds the place the account took.
+  viaLink    Boolean          @default(false)
 
   @@unique([userId, campaignId])
   @@index([userId, status])
+}
+
+// Mistwarden, 2027-01-01: the campaign's one invitation link
+// (services/inviteLinks.ts). A new link takes the row over, and turning it
+// off deletes the row. Only the token's SHA-256 is kept, never the token.
+model CampaignInviteLink {
+  campaignId String   @id
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  maxUses    Int
+  // Places taken. An account made with the link takes one before it has joined.
+  uses       Int      @default(0)
+  // Those who joined with it, also where they left since.
+  joined     Int      @default(0)
+  // Who they are, so that one who left and comes back counts once. Ids, kept until the link ends.
+  joinedIds  String[] @default([])
+}
+
+// Mistwarden, 2027-01-01: a member the DM removed, whom an invitation link
+// does not let back in. Gone once they accept an invitation by name.
+model CampaignRemoval {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  removedAt  DateTime @default(now())
+
+  @@id([campaignId, userId])
+  @@index([userId])
 }
 
 // ============================================
@@ -712,6 +763,8 @@ model Character {
   // Mistwarden, 2026-12-06: per-character GM approval flag for Campaign.requireLevelUpApproval.
   // Cleared automatically when a level-up is applied.
   levelUpApproved Boolean @default(false)
+  /// The level the character has trained for (the table rule levelUpTraining, services/downtime.ts).
+  trainedForLevel Int?
 
   // Mistwarden, 2026-12-18: an NPC sheet (true) or a player's character (false) in its campaign, kept when the GM
   // seat moves (services/sheetHp.ts). Set by the server when the sheet enters a campaign, or by its GM; never in `data`.
@@ -722,6 +775,7 @@ model Character {
   activeEffects      ActiveEffect[]
   itemSecrets        ItemSecret[]
   standIn            CharacterStandIn?
+  restCardsTaken     RestCardTaken[]
 
   // Metadata
   createdAt DateTime @default(now())
@@ -730,6 +784,17 @@ model Character {
   @@index([userId])
   @@index([campaignId])
   @@index([gameSystem])
+}
+
+/// A rest card (services/restOffers.ts) whose rest a sheet has saved, written in that save: named again after a server restart,
+/// it is that rest and no second one. Never sent to anyone; kept for as long as a card lasts.
+model RestCardTaken {
+  offerId     String    @id
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  takenAt     DateTime  @default(now())
+
+  @@index([characterId])
 }
 
 /// Mistwarden, 2026-12-26: who plays a character while its owner is away, named by the DM. A row of its own, so no payload, copy or export of a character carries it. In force as services/standIn.ts reads it.
@@ -943,6 +1008,10 @@ model Map {
   /// The scene's conditions (Mistwarden, 2026-12-26): [{ id, label, shown, effects }] (validators/maps.ts SceneConditionsSchema); one not shown is the DM's alone
   sceneConditions    Json    @default("[]")
 
+  // The weather over the scene and the boxes no weather falls inside, in map pixels (utils/weather.ts). Null: none yet.
+  weather        Json?
+  shelteredAreas Json  @default("[]")
+
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1136,6 +1205,7 @@ model MapExploration {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   explored  Json // { cols, rows, bits }: a deflated bitmap in base64; rows from before it hold a FogState (utils/exploredMemory.ts)
+  shelterSeen Json? // { frame, runs }: the parts of sheltered areas the server has worked out this player saw (services/sceneWeather.ts)
   updatedAt DateTime @updatedAt
 
   @@unique([mapId, userId])
@@ -1182,6 +1252,8 @@ model Asset {
   focusX Float @default(0.5)
   focusY Float @default(0.5)
   zoom   Float @default(1)
+  /// How it is cut in the head of its card (validators/assetFraming.ts CardFraming); null: the card finds the figure itself.
+  cardFraming Json?
 
   createdAt DateTime @default(now())
 
@@ -1730,6 +1802,8 @@ model SystemSettings {
   // User Registration Settings
   allowRegistration    Boolean @default(false)
   requireAdminApproval Boolean @default(true)
+  // Mistwarden, 2027-01-01: whether a live invitation link may create an account while allowRegistration is off
+  inviteLinksCreateAccounts Boolean @default(true)
 
   // Appearance
   themeId           String  @default("mistwarden")
@@ -1808,7 +1882,7 @@ model AtmosphereMood {
   name       String
   /// The map's tint, #RRGGBB.
   hue        String
-  /// A weather effect (services/atmosphereAudio.ts ATMOSPHERE_EFFECTS), or none.
+  /// The kind of weather it sets on the table's scene (utils/weather.ts WEATHER_KINDS), or none.
   effect     String?
   playlistId String?
   playlist   AtmospherePlaylist? @relation(fields: [playlistId], references: [id], onDelete: SetNull)
@@ -1962,6 +2036,22 @@ model AiDraft {
 
 // Mistwarden, 2026-12-25: a random table of the DM's (routes/campaignTables.ts).
 // The DM's alone: no player is sent a table or its name.
+// Mistwarden, 2027-01-01: what time the campaign lets pass still counts down
+// or up (services/timePassing.ts). Never sent to anyone.
+model TimeClock {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  /// "stable:<characterId>" or "light:<tokenId>"
+  key     String
+  /// Stable: the minutes left of the 1d4 hours. Light: the minutes burned.
+  minutes Int
+  /// Light: which gear burns; another one starts over.
+  source  String @default("")
+
+  @@id([campaignId, key])
+}
+
 model CampaignTable {
   id String @id @default(uuid())
 

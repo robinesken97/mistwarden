@@ -219,6 +219,8 @@ export interface FifthEditionCurrency {
  */
 export interface FifthEditionInventoryItem {
   name: string;
+  /** The name of the container row this one is kept in. */
+  containedIn?: string;
   quantity?: number;
   weight?: number;
   notes?: string;
@@ -278,6 +280,8 @@ export interface FifthEditionInventoryItem {
   hand?: 'main' | 'off' | 'each';
   /** Ammunition fired from this row since its last recovery (utils/rules/itemUse.ts; the server's item.ammo.* events). */
   ammoSpent?: number;
+  /** Shots fired from this weapon since it was last reloaded (the house rule `firearms`). */
+  shotsFired?: number;
   /** The spells an item not in SRD_ITEM_SPELLS casts, and whose save DC they use (utils/rules/itemUse.ts). */
   itemSpells?: ItemSpellList;
   /** The option of a feature that is in the item (rules/effects/imbue.ts); the server puts it in and takes it out. */
@@ -463,6 +467,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   experiencePoints?: number;
   /** A count since 2026-12-07; older sheets hold `true`/`false`. Read it with inspirationCount. */
   inspiration?: number | boolean;
+  /** Fortune dice left, and the level they were counted at (utils/fortuneDice.ts). */
+  fortuneDice?: { level: number; left: number };
   savingThrows?: FifthEditionSavingThrows;
   skills?: FifthEditionSkills;
   /**
@@ -517,7 +523,7 @@ export interface FifthEditionCharacterData extends SheetChrome {
   /** When the last long rest ended, in the campaign's passed time (rules/dayRules.ts LastLongRest). */
   longRest?: LastLongRest;
   /** The days between adventures: the ids of the last few applied, and what is learned or made so far (the server writes it). */
-  downtime?: { applied?: string[]; projects?: Array<{ kind: 'training' | 'crafting'; name: string; days: number; of: number }> };
+  downtime?: { applied?: string[]; projects?: Array<{ kind: 'training' | 'crafting' | 'magicItem' | 'level'; name: string; days: number; of: number }> };
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
@@ -527,6 +533,10 @@ export interface FifthEditionCharacterData extends SheetChrome {
   hitDice?: FifthEditionHitDice[];
   /** A Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it. Server-written. */
   songOfRestHeard?: true;
+  /** A healer's kit was used for the Hit Dice since the last rest (rules/hitDiceRules.ts). */
+  hitDiceTreated?: true;
+  /** The Hit Dice spent with an action in a fight since the last rest, and the turn it was (rules/hitDiceRules.ts). */
+  hitDiceAction?: { dice: number; turn: string };
   /** Overchannel's uses since the last long rest (rules/effects/castingOptions.ts): the second and later hurt the caster. */
   overchannelUsed?: number;
   /** The saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts). Server-written. */

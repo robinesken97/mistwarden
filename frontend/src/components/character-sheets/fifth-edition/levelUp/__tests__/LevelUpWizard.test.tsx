@@ -6,7 +6,7 @@
  * SRD 5.1's (Fighter); the imported class is made up.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -88,6 +88,19 @@ describe('the level-up wizard', () => {
     expect(await screen.findByRole('heading', { name: 'Class' })).toBeInTheDocument();
   });
 
+  it('opens what the level brings inside the chosen row on a phone, and beside the list elsewhere', async () => {
+    const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 639px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      open(c);
+      expect(await screen.findByText(/^Action Surge/)).toBeInTheDocument();
+      expect(screen.queryByRole('complementary', { name: 'Selected class' })).not.toBeInTheDocument();
+      cleanup();
+    } finally { vi.unstubAllGlobals(); }
+    open(c);
+    expect(within(await screen.findByRole('complementary', { name: 'Selected class' })).getByText(/^Action Surge/)).toBeInTheDocument();
+  });
+
   it('applies to the character as stored now, with the version it read', async () => {
     const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
     api.getCharacter.mockResolvedValue({ character: { ...c, updatedAt: '2026-01-03T00:00:00.000Z' } });
@@ -95,6 +108,8 @@ describe('the level-up wizard', () => {
     const onApplied = open(c);
     await screen.findByRole('heading', { name: 'Class' });
     await nextUntil('Summary');
+    // Named as the menu's entry is.
+    expect(screen.getByText(/Undo level-up takes it back/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
 
     await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
@@ -396,6 +411,7 @@ describe('the level-up under the table rules', () => {
     await screen.findByRole('heading', { name: 'Class' });
     await nextUntil('Hit points');
     // Nothing is rolled yet: no number, and no way on until the die is rolled, once.
+    expect(screen.getByText('Roll the hit die or enter a roll first.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Next/ })).toBeDisabled();
     fireEvent.click(rollButton());
     await waitFor(() => expect(screen.getByRole('button', { name: /^Next/ })).toBeEnabled());
@@ -450,10 +466,28 @@ describe('the level-up under the table rules', () => {
     };
     const ability = (intelligence: number, strength = 13) => ({ stats: { ...minimal.stats, intelligence: { score: intelligence, modifier: 0 }, strength: { score: strength, modifier: 0 } } }) as Partial<FifthEditionCharacterData>;
 
-    it('asks for 13 in its ability score and the held class\'s, under the SRD rule', async () => {
-      const next = await pickWizard(inCampaign({}, ability(12)));
-      await waitFor(() => expect(next).toBeDisabled());
-      expect(screen.getByText('This campaign asks for these.')).toBeInTheDocument();
+    /** The new class's row where the scores rule it out: nothing to press. */
+    const wizardRow = async (c: Character, wizard = WIZARD) => {
+      api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, wizard], subclasses: [] });
+      api.getCampaignClass.mockImplementation(async () => detail(FIGHTER, {}));
+      open(c);
+      return screen.findByRole('button', { name: /^Wizard/ });
+    };
+
+    it('cannot be chosen under 13 in its ability score, and its row says why', async () => {
+      const wizard = await wizardRow(inCampaign({}, ability(12)));
+      expect(wizard).toBeDisabled();
+      expect(wizard).toHaveTextContent(/^WizardNeeds INT\s13, you have 12\.$/);
+      expect(screen.getByRole('button', { name: /^Fighter/ })).toBeEnabled();
+    });
+
+    it('asks for the scores the library\'s class states, higher or lower than the SRD\'s', async () => {
+      const asking = (score: number): ClassListRow => ({ ...WIZARD, progression: { ...WIZARD.progression, multiclass: { minimums: { all: ['intelligence'], score } } } } as ClassListRow);
+      const strict = await wizardRow(inCampaign({}, ability(13)), asking(15));
+      expect(strict).toBeDisabled();
+      expect(strict).toHaveTextContent(/^WizardNeeds INT\s15, you have 13\.$/);
+      cleanup();
+      expect(await wizardRow(inCampaign({}, ability(11)), asking(11))).toBeEnabled();
     });
 
     it('is open with the scores met', async () => {
@@ -461,9 +495,23 @@ describe('the level-up under the table rules', () => {
       await waitFor(() => expect(next).toBeEnabled());
     });
 
+    it('says in a held class\'s row the level it reaches', async () => {
+      await pickWizard(inCampaign({}, ability(13)));
+      expect(screen.getByRole('button', { name: /^Fighter/ })).toHaveTextContent(/Level (\d+) → (?!\1)\d+/);
+    });
+
+    it('names no requirement with the scores met, nor where the table ignores the minimums', async () => {
+      await pickWizard(inCampaign({}, ability(13)));
+      expect(screen.queryByText(/^Needs/)).toBeNull();
+      cleanup();
+      await pickWizard(inCampaign({ multiclassMinimums: false }, ability(8, 8)));
+      expect(screen.queryByText(/^Needs/)).toBeNull();
+    });
+
     it('asks for the held class\'s score too', async () => {
-      const next = await pickWizard(inCampaign({}, ability(15, 8)));
-      await waitFor(() => expect(next).toBeDisabled());
+      const wizard = await wizardRow(inCampaign({}, ability(15, 8)));
+      expect(wizard).toBeDisabled();
+      expect(wizard).toHaveTextContent(/Needs STR\s13 or DEX\s13 for Fighter, you have 8\sand\s\d+\./);
     });
 
     it('does not bind the DM, who the server lets through', async () => {
@@ -795,5 +843,30 @@ describe('what the steps before hold', () => {
     fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
     for (const name of ['Shield', 'Fireball', 'Flame Strike']) expect(await screen.findByRole('button', { name: `Add ${name}` })).toBeInTheDocument();
     for (const name of ['Light', 'Heal']) expect(screen.queryByRole('button', { name: `Add ${name}` })).not.toBeInTheDocument();
+  });
+});
+
+// Mistwarden (2027-01-01): on a phone the chosen class opens in its row, and a grey Next says why.
+describe('the class step for a newcomer', () => {
+  it('opens the chosen class above "Another class" on a phone', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, row('c-monk', 'Monk', 'srd', {})], subclasses: [] });
+    try {
+      open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
+      const features = await screen.findByRole('heading', { name: 'New features' });
+      const another = screen.getByRole('heading', { name: /^Another class/ });
+      expect(features.compareDocumentPosition(another) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByRole('complementary', { name: 'Selected class' })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('names the subclass that Next waits for', async () => {
+    const champion = { id: 'sc', className: 'Fighter', name: 'Champion', source: 'srd' };
+    api.listCampaignClasses.mockResolvedValue({ classes: [{ ...FIGHTER, progression: { ...FIGHTER.progression, subclassTitle: 'Martial Archetype' } }], subclasses: [champion] });
+    open(character({ level: 2, classes: [{ name: 'Fighter', level: 2 }] }));
+    expect(await screen.findByText('Choose the Martial Archetype first.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Next/ })).toBeDisabled();
   });
 });

@@ -236,6 +236,8 @@ export interface BottomSheetProps {
   subtitle?: string;
   /** The content draws its own head, with its own X: the title only names the sheet. */
   ownHead?: boolean;
+  /** The colour round the whole sheet while its content has the picture of a token (campaign/TokenPortrait): in there it would scroll away. */
+  edge?: string;
   height: SheetHeight;
   /** Called by the X, Escape, the backdrop, a drag down and the browser's Back. */
   onClose: () => void;
@@ -248,7 +250,7 @@ export interface BottomSheetProps {
   children: ReactNode;
 }
 
-export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
+export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, edge, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const phone = useTableLayout() === 'phone';
   const modal = height === 'full';
@@ -333,19 +335,21 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
       id={titleId}
       tabIndex={-1}
       data-autofocus=""
-      className={cn('break-words focus:outline-hidden', subtitle ? '[text-box:trim-end_cap_alphabetic]' : 'min-w-0 flex-1', CARD_TITLE_CLASS)}
+      className={cn('break-words focus:outline-hidden', subtitle ? (Icon ? '[text-box:trim-both_cap_alphabetic]' : '[text-box:trim-end_cap_alphabetic]') : 'min-w-0 flex-1', CARD_TITLE_CLASS)}
     >
       {title}
     </h2>
   );
 
-  const handleBar = <span aria-hidden="true" className="block h-1.5 w-10 rounded-full bg-ink-muted/40" />;
+  // A phone's bar is the one of the dock's panel (DesktopTable), so a sheet and a panel open there have one handle.
+  const handleBar = <span aria-hidden="true" className={cn('block rounded-full', phone ? 'h-1 w-9 bg-ink/30 group-has-data-side-edge/sheet:bg-ink group-has-data-side-edge/sheet:ring-2 group-has-data-side-edge/sheet:ring-surface/60' : 'h-1.5 w-10 bg-ink-muted/40')} />;
   // The handle is 44 px tall from the sheet's top edge, its bar drawn where
   // a 20 px handle 8 px down would draw it; its lower 16 px lie over the
   // header (-mb-4), which stays where it was. A phone's has its bar 6 px down
   // and takes 12 px: the head under it starts that much higher, and its 44 lie
   // over a body that stands right below (ownHead), so it is drawn above that.
-  const handleClass = cn('relative mx-auto flex h-11 w-16 shrink-0 touch-none items-start justify-center rounded-full', phone ? 'z-20 -mb-8 pt-1.5' : '-mb-4 pt-[15px]');
+  // A picture in that head (TokenPortrait) runs up under it to the sheet's edge, so there it takes none and its bar stands off from any art.
+  const handleClass = cn('relative mx-auto flex h-11 w-16 shrink-0 touch-none items-start justify-center rounded-full', phone ? 'z-20 -mb-8 pt-1.5 group-has-data-side-edge/sheet:-mb-11' : '-mb-4 pt-[15px]');
 
   return (
     <FloatingLayer>
@@ -360,7 +364,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
         data-state={open ? 'open' : 'closed'}
         inert={!open}
         className={cn(
-          'fixed z-50 flex flex-col',
+          'group/sheet fixed z-50 flex flex-col',
           sideways ? 'right-0 w-88 max-w-full' : `inset-x-0 ${SHEET_WIDTH}`,
           !open && 'pointer-events-none',
           dragOffset === null && 'transition-transform duration-150'
@@ -370,10 +374,10 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
         <motion.div
           {...motionProps}
           className={cn(
-            'flex h-full min-h-0 flex-col overflow-hidden border border-float-edge shadow-2xl',
+            'relative flex h-full min-h-0 flex-col overflow-hidden border border-float-edge shadow-2xl',
             'bg-surface',
             // On its side, a phone's notch or rounded corner may be at the right.
-            sideways ? 'rounded-l-cozy-lg border-r-0 pr-[env(safe-area-inset-right)]' : 'rounded-t-cozy-lg border-b-0',
+            sideways ? 'rounded-l-2xl border-r-0 pr-[env(safe-area-inset-right)]' : 'rounded-t-2xl border-b-0',
             !edges && 'pb-[env(safe-area-inset-bottom)]'
           )}
         >
@@ -401,12 +405,13 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
               </div>
             ))}
 
+          {/* Under a phone's handle, which takes 12 px, the 40 px tile stands 16 px from the sheet's edge (PanelHeader UNDER_HANDLE): alone in the 44 px row it has 2 of them already. */}
           {ownHead ? <div className="sr-only">{heading}</div> : (
-          <div className={cn('flex shrink-0 gap-2 pl-4 pr-2', subtitle ? 'items-start pb-3' : 'items-center', sideways && 'pt-1')}>
+          <div className={cn('flex shrink-0 gap-2 pl-4 pr-2', subtitle && !Icon ? 'items-start pb-3' : 'items-center', subtitle && Icon && 'gap-3', sideways ? 'pt-1' : phone && (subtitle && !Icon ? 'pt-1' : 'pt-0.5'))}>
             {Icon && <TitleTile icon={Icon} />}
-            {/* pt-2 puts the title's 28 px line where the 44 px row centres it alone; trimmed below, so the gap is ink. */}
+            {/* pt-2 puts the title's 28 px line where the 44 px row centres it alone; trimmed below, so the gap is ink. Beside a tile both lines stand on its middle, as in a panel's head. */}
             {subtitle ? (
-              <div className="flex min-w-0 flex-1 flex-col gap-3 pt-2">
+              <div className={cn('flex min-w-0 flex-1 flex-col gap-3', !Icon && 'pt-2')}>
                 {heading}
                 <Hint>{subtitle}</Hint>
               </div>
@@ -427,6 +432,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
           <div data-sheet-body="" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {children}
           </div>
+          {edge && <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 hidden rounded-[inherit] border-2 group-has-data-side-edge/sheet:block" style={{ borderColor: edge }} />}
         </motion.div>
       </div>
     </FloatingLayer>

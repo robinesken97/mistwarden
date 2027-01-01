@@ -43,19 +43,19 @@ const TOOLS: Record<PaintTool, { label: string; key: string; icon: typeof Paintb
 };
 
 const HINTS: Record<PaintTool, string> = {
-  select: 'Drag a box. Drag inside it to move it, a corner to resize it. Click outside it, or press Enter, to put it down.',
+  select: 'Drag a box. Drag inside it to move it, a corner to resize it. Tap outside it, or press Enter, to put it down.',
   brush: 'Drag to paint, or tap for a dot. Two fingers move the map.',
-  eraser: 'Drag to erase back to the map\'s own colour, the one it was made in.',
+  eraser: 'Drag to erase back to the map\'s own color, the one it was made in.',
   line: 'Drag from one end to the other. Shift, or 15 degree steps, keeps it to 15 degree steps.',
   rect: 'Drag from one corner to the other.',
   ellipse: 'Drag across the box it fills.',
-  polygon: 'Click or tap each corner. Click the first again, or press Enter, to close it. Backspace takes a corner back, Esc drops it.',
+  polygon: 'Tap each corner. Tap the first again, or press Enter, to close it. Backspace takes a corner back, Esc drops it.',
   curve: 'Drag from one end to the other, then drag again to bend it. Enter paints it as it is, Esc drops it.',
   stamp: 'Tap a square to paint the stamp. On touch, slide, then lift.',
-  room: 'Drag from one corner of the grid to another: a floor in the second colour, outlined in the colour, and its four walls, which are added to the map when you save.',
-  fill: 'Click or tap an area to fill it with the colour. A finger\'s drag moves the map.',
-  text: 'Click or tap where the line of text goes, type it, then press Enter. Its size follows the width.',
-  eyedropper: 'Click or tap the picture to take its colour there. The tool before comes back.',
+  room: 'Drag from one corner of the grid to another: a floor in the second color, outlined in the color, and its four walls, which are added to the map when you save.',
+  fill: 'Tap an area to fill it with the color. A finger\'s drag moves the map.',
+  text: 'Tap where the line of text goes, type it, then press Enter. Its size follows the width.',
+  eyedropper: 'Tap the picture to take its color there. The tool before comes back.',
 };
 
 const STYLES: SegOption<ShapeStyle>[] = [{ value: 'outline', label: 'Outline' }, { value: 'fill', label: 'Filled' }, { value: 'both', label: 'Both' }];
@@ -163,7 +163,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       {signedOut && unsaved && <SignedOutNotice />}
       <GroupHeading>Tool</GroupHeading>
       {/* Rows of five, five and three wide ones, then Undo and Redo apart; the chosen one says its name. */}
-      <div role="group" aria-label="Tools" className={cn('grid shrink-0 grid-cols-15', SEGMENT_TRACK)}>
+      <div role="group" aria-label="Tools" data-box="" className={cn('grid shrink-0 grid-cols-15', SEGMENT_TRACK)}>
         {(Object.keys(TOOLS) as PaintTool[]).map((value, i) => {
           const { label, key, icon: Icon } = TOOLS[value];
           const on = tool === value;
@@ -230,7 +230,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       {tool === 'fill' && (
         <>
           <Slider label="Tolerance" valueText={`${settings.tolerance}%`} min={0} max={100} step={1} value={settings.tolerance} onChange={(tolerance) => onSettingsChange({ tolerance })} />
-          <Hint>Higher takes in colours further from the one clicked, such as a stroke&apos;s soft edge.</Hint>
+          <Hint>Higher takes in colors further from the one tapped, such as a stroke&apos;s soft edge.</Hint>
         </>
       )}
       {STYLED_TOOLS.has(tool) && <Seg label="Shape" options={STYLES} value={settings.style} onChange={(style) => style && onSettingsChange({ style })} />}

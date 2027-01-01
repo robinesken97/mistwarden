@@ -29,7 +29,8 @@ import ImportCharacterModal from '@/components/character/ImportCharacterModal';
 import { Select } from '@/components/ui/Input';
 import PageFrame from '@/components/ui/PageFrame';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { SearchBox, useRowMenu } from '@/components/campaign/panelList';
+import { useRowMenu } from '@/components/campaign/panelList';
+import { SearchBox } from '@/components/ui/SearchBox';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { EndMore, facts } from '@/components/common/rowParts';
 import { characterRing, classFacts } from '@/components/character/characterFacts';
@@ -138,7 +139,7 @@ export default function CharacterTemplatesPage() {
       rowsEnd
       icon={Copy}
       title="Character templates"
-      subtitle="Starter sheets shared across this instance. Copy one, or publish your own."
+      subtitle="Starter sheets shared across this server. Copy one, or publish your own."
       name="Dashboard"
       back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
     >

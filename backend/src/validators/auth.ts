@@ -50,6 +50,8 @@ export const RegisterBodySchema = z.object({
   displayName: z.string({
     error: (issue) => (issue.input === undefined ? 'Display name is required' : 'Display name must be text'),
   }),
+  /** A campaign's invitation link. Of any type: what is no link is answered as a wrong one is. */
+  inviteToken: z.unknown().optional(),
 });
 
 export const ForgotPasswordBodySchema = z.object({ email });

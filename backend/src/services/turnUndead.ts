@@ -57,6 +57,7 @@ import { broadcastMapData, type Token } from '../websocket/shared';
 import { ChangedOnly } from '../websocket/changedOnly';
 import { bestEffort, campaignSockets, emitCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
+import { mappingRows, mappingsOnSheet } from './featureMappings';
 import { rollRowSave, saveTags } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { replacedFeatures } from '../utils/rules/effects/evaluate';
@@ -189,7 +190,10 @@ const perceives = (t: Token) => !has(t, 'unconscious') && !has(t, 'petrified') &
 
 /** The creatures a turning asks, each with what its save and its failure come to. `only`: the one chosen, for a turning of one. */
 async function undeadNear(cleric: Token, map: NonNullable<Awaited<ReturnType<typeof mapTokens>>>, limit: number | null, { types, one, hear }: TurningFeature, only?: string): Promise<UndeadTarget[]> {
-  const undead = map.tokens.filter((t) => t.id !== cleric.id && isOf(t, types) && t.layer === cleric.layer && isUp(t));
+  // A player character is turned by nothing, also where a feature adds its kind (`turnsAlso`: humanoid).
+  const characterIds = map.tokens.flatMap((t) => (t.characterId ? [t.characterId] : []));
+  const players = new Set(characterIds.length ? (await prisma.character.findMany({ where: { id: { in: characterIds }, npc: false }, select: { id: true } })).map((c) => c.id) : []);
+  const undead = map.tokens.filter((t) => t.id !== cleric.id && isOf(t, types) && t.layer === cleric.layer && isUp(t) && t.type !== 'player' && !players.has(t.characterId ?? ''));
   const near = undead.filter((t) => (!one || t.id === only) && perceives(t) && !(hear && has(t, 'deafened')) && tokenDistanceFt(cleric, t, map) <= TURN_FEET);
   if (near.length === 0) return [];
   // A stat block does not hold its creature's name: the library row it was placed from does, else the token's own says it.
@@ -206,7 +210,7 @@ async function undeadNear(cleric: Token, map: NonNullable<Awaited<ReturnType<typ
     const rating = typeof cr === 'string' || typeof cr === 'number' ? parseChallengeRating(cr) : null;
     return {
       tokenId: t.id, name: t.name, challengeRating: rating === null ? null : String(cr),
-      destroyedOnFail: limit !== null && rating !== null && rating <= limit, ...(advantage && { advantage }),
+      destroyedOnFail: limit !== null && rating !== null && rating <= limit && creatureTypeOf(t) === 'undead', ...(advantage && { advantage }),
     };
   });
 }
@@ -227,8 +231,11 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   // One answer for a token that is not there and one that is not theirs.
   if (!cleric || !canControlToken(actor.role, cleric, actor.userId)) return answer(refuse('Token not found'));
   const sheet = await tokenSheet(campaignId, cleric);
-  const feature = cleric.characterId ? turningOf(sheet, data.feature ?? TURN_UNDEAD) : TURNINGS[TURN_UNDEAD];
-  if (!feature) return answer(refuse(`${data.feature} turns nobody`));
+  const own = cleric.characterId ? turningOf(sheet, data.feature ?? TURN_UNDEAD) : TURNINGS[TURN_UNDEAD];
+  if (!own) return answer(refuse(`${data.feature} turns nobody`));
+  // A feature of the holder's may widen whom its turnings reach (srdFeatures.ts `turnsAlso`).
+  const also = mappingsOnSheet(sheet, await mappingRows(), (m) => !!m.turnsAlso).flatMap((m) => m.mapping.turnsAlso!);
+  const feature = also.length ? { ...own, types: [...new Set([...own.types, ...also])] } : own;
   const level = sheetClassLevel(sheet, feature.class.toLowerCase());
   const replaced = replacedFeatures(sheet);
   if (!cleric.characterId || level < feature.level || !hasOath(sheet, feature) || feature.replaced.some((r) => replaced.has(r)) || formOf(sheet)?.mind === 'form') return answer(refuse(feature.missing));
@@ -338,12 +345,12 @@ async function rollAll(io: Server, turning: Turning, targets: readonly UndeadTar
 }
 
 /** One creature's save, and its end where it is destroyed; null for one no longer there. */
-async function rollOne(io: Server, { campaignId, mapId, dc, feature }: Turning, target: UndeadTarget, changed: ChangedOnly): Promise<UndeadResult | null> {
+async function rollOne(io: Server, { campaignId, mapId, dc, feature, clericTokenId, clericCharacterId }: Turning, target: UndeadTarget, changed: ChangedOnly): Promise<UndeadResult | null> {
   const token = (await mapTokens(campaignId, mapId))?.tokens.find((t) => t.id === target.tokenId);
   if (!token || !isUp(token)) return null;
   // "Using that energy to fuel magical effects" (SRD 5.1, Channel Divinity): Magic Resistance counts.
   const saved = await rollRowSave(io, campaignId, { targetCharacterId: null, targetTokenId: token.id, hidden: token.visible === false }, 'wis', feature ?? TURN_UNDEAD, dc, undefined, {
-    tags: saveTags({ magic: true }), ...(target.advantage && { advantage: target.advantage }),
+    tags: saveTags({ magic: true }), askers: [clericTokenId, clericCharacterId], ...(target.advantage && { advantage: target.advantage }),
   });
   if (saved?.passed == null) return { ...target, outcome: 'byHand', total: null, note: `Make its Wisdom saving throw by hand, DC ${dc}` };
   const total = saved.total;

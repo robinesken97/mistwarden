@@ -19,12 +19,19 @@ export const ICON_ON_CAPS_14 = 'ink-gap [vertical-align:calc(.35em-7px)] support
 export const ICON_ON_CAPS_20 = 'ink-gap [vertical-align:calc(.35em-10px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.625rem)]';
 export const ICON_ON_CAPS_18 = 'ink-gap [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
 
+/**
+ * The words of a value beside its symbol look as an ability's do (Robin 1.1.2027, B): "Full caster", "Fire", "DC 15" in sentence case. Not a running
+ * sentence, a heading or a roll's result. A bare code (INT, d6) takes VALUE_CODE on top.
+ */
+export const VALUE_WORD = 'font-bold text-ink-secondary';
+export const VALUE_CODE = 'tracking-[.05em]';
+
 /** `inherit`: the size of the line it stands in (a 12 px line of parts), not its own 14 px: words of two sizes would need the capitals' middles lined up, one size shares the baseline. */
 export default function AbilityWord({ ability, className, inherit, size = 14 }: { ability: Ability; className?: string; inherit?: boolean; /** The symbol's size; 16 heads an ability's tile. */ size?: 14 | 16 }) {
   return (
     <span data-ability-word={ability} title={ability[0].toUpperCase() + ability.slice(1)} className={cn(!inherit && 'text-sm', 'whitespace-nowrap text-ink-secondary', className)}>
       <AbilityIcon ability={ability} size={size} className={cn('mr-1 inline-block', size === 16 ? 'ink-gap [vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]' : ICON_ON_CAPS_14)} />
-      <span data-ability-text="" className="font-bold uppercase tracking-[.05em]">{abilityCode(ability)}</span>
+      <span data-ability-text="" className={cn(VALUE_WORD, VALUE_CODE, 'uppercase')}>{abilityCode(ability)}</span>
     </span>
   );
 }

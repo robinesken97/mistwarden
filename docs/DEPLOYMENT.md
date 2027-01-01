@@ -54,6 +54,7 @@ cd Mistwarden
 
 ```bash
 cp .env.example .env
+chmod 600 .env
 ```
 
 Edit `.env` and fill in all required values. At minimum (the production stack refuses to start while `DATABASE_PASSWORD` is still the placeholder from `.env.example`, and while `SESSION_SECRET` is a placeholder, is the example value shown here, or is shorter than 32 characters):
@@ -815,6 +816,7 @@ sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE cozyvtt TO cozyvtt;"
 # Backend
 cd backend
 cp .env.example .env
+chmod 600 .env
 # Edit .env: set DATABASE_URL, SESSION_SECRET (openssl rand -hex 32) and
 # NODE_ENV=production, and put your site's address, such as
 # https://your-domain.com, in CORS_ORIGIN and APP_URL (email links use APP_URL)
@@ -1065,12 +1067,14 @@ Test it after deploying with **Send Test Email** on the **Settings** tab of the 
 
 | Feature | With SMTP | Without SMTP |
 |---|---|---|
-| **Adding a user** | **Invite User** — they get an email with a link and choose their own password. Nobody else ever sees it. | **Create User** — a temporary password is generated and shown to you once, to hand over yourself |
+| **Adding a user** | **Invite User** — they get an email with a link and choose their own password. Nobody else ever sees it. | **Create User** — a temporary password is generated and shown to you once, to hand over yourself, with the address to open. **Invite user** stands disabled and says it needs email |
 | Password resets (self-service) | User clicks **Forgot password?** on the sign-in page and gets a reset link | Unavailable — the user has to ask an admin |
 | Password resets (admin) | Email the user a reset link, or generate a temporary password | Generate a temporary password from the Users tab |
 | Campaign invitations | Appear on the player's dashboard. The game master (GM) may *optionally* tick a box to email them as well | Appear on the player's dashboard; the email option is disabled and says why |
 
 **Campaign invitations do not depend on SMTP.** A GM invites someone who already has an account, and the invitation shows up on that player's dashboard for them to accept — no link is involved and nothing needs to be shared by hand. As of 1.2.2 the accompanying email is opt-in per invitation and off by default, so a campaign runs perfectly well on an instance with no mail server. This is the opposite of the *account* invitations in the row above, which are an email or nothing.
+
+For players without an account, a DM makes an [invitation link](GM_GUIDE.md#the-invitation-link), which needs no mail server either. Its address is built from `APP_URL`, as email links are, and the part after `#` never reaches your proxy's logs. Whether it may create accounts while registration is closed is **Invitation links may create accounts** under **Admin → Settings**.
 
 Either way, an account created by an admin **must set its own password on first sign-in** — the
 temporary password works for nothing else, so an admin never keeps usable access to someone's
@@ -1169,7 +1173,7 @@ It cannot go below **256M**, the amount reserved for the backend: with a smaller
 YOUTUBE_ENABLED=true
 ```
 
-Off unless set to `true`. With it on, a GM can paste a YouTube link in the Atmosphere panel and play the video as the table's music. It plays in YouTube's own player, embedded from `www.youtube-nocookie.com`, and every member sees that player in a small card while it plays: YouTube's terms require the player to stay visible, and it may show ads, which Mistwarden does not block or skip. Mistwarden reads only the video's id from a pasted link and asks YouTube's oEmbed endpoint (`www.youtube.com/oembed`) for the title, from the backend, with a 4-second timeout; if the backend cannot reach it, the GM types a title. Playlists, channels and other addresses are refused.
+Off unless set to `true`. With it on, a GM can paste a YouTube link in the Music panel and play the video as the table's music. It plays in YouTube's own player, embedded from `www.youtube-nocookie.com`, and every member sees that player in a small card while it plays: YouTube's terms require the player to stay visible, and it may show ads, which Mistwarden does not block or skip. Mistwarden reads only the video's id from a pasted link and asks YouTube's oEmbed endpoint (`www.youtube.com/oembed`) for the title, from the backend, with a 4-second timeout; if the backend cannot reach it, the GM types a title. Playlists, channels and other addresses are refused.
 
 What the switch changes:
 
@@ -1217,7 +1221,7 @@ Back up `backend/uploads/` alongside your database dumps. See [Database Backups]
 df -h backend/uploads
 ```
 
-The `Use%` column is the same number the Admin Panel's **Dashboard** tab shows. If it is high, delete files nobody needs from the **Assets** tab (including **Leftover Files**), delete old backups from **Backups**, or move `backend/uploads/` to a larger disk.
+The `Use%` column is the same number the Admin Panel's **Overview** tab shows. If it is high, delete files nobody needs from the **Assets** tab (including **Leftover Files**), delete old backups from **Backups**, or move `backend/uploads/` to a larger disk.
 
 A file can be left in `backend/uploads/` with no asset naming it, for example when a restored backup brings back files its database does not know. The **Assets** tab of the Admin Panel lists these under **Leftover Files** and can delete them after asking; see [Files with no owner, and leftover files](USER_GUIDE.md#files-with-no-owner-and-leftover-files-admins) in the user guide.
 
@@ -1241,14 +1245,14 @@ For large or multi-server deployments, consider mounting an S3-compatible object
 
 ## Optional: Starter Music Pack
 
-Mistwarden can import a starter pack of mood music for the Atmosphere panel: CC BY 4.0 tracks by Kevin MacLeod from incompetech.com, grouped into moods (Crypt, Misty Forest, Haunted House, Thunderstorm, Tavern, Campfire). Nothing is installed unless you run the import. The repository and the images hold only the list of tracks (`backend/src/scripts/starter-music.json`: titles, source addresses, licence); the import downloads the MP3s from incompetech.com when you run it, so the server needs internet access for that run only.
+Mistwarden can import a starter pack of mood music for the Music panel: CC BY 4.0 tracks by Kevin MacLeod from incompetech.com, grouped into moods (Crypt, Misty Forest, Haunted House, Thunderstorm, Tavern, Campfire). Nothing is installed unless you run the import. The repository and the images hold only the list of tracks (`backend/src/scripts/starter-music.json`: titles, source addresses, licence); the import downloads the MP3s from incompetech.com when you run it, so the server needs internet access for that run only.
 
 What the import does:
 
 - Each track becomes an audio asset in the **global** library, owned by no account, so every GM on the instance can play it in any of their campaigns and put it in playlists. Only an administrator can rename or delete it.
 - Each track is checked as an audio upload is: no larger than `MAX_AUDIO_SIZE_MB` (see [Upload Size Limits](#upload-size-limits)), and its bytes must be an MP3. A track that fails is listed and left out; the others are imported.
 - Each track's description is the credit its licence asks for, for example `Magic Forest Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 https://creativecommons.org/licenses/by/4.0/`. The Library's details panel shows it. Keep it there if you play the music outside your table, for example in a stream or a recording.
-- With `--campaign <campaignId>`, it also makes one playlist per mood in that campaign, named after the mood, and sets it on the campaign's mood of the same name (**Atmosphere › Moods**), so tapping **Crypt** plays the Crypt tracks. A mood that already has a playlist keeps it; a campaign that never had its starter moods gets them first. A mood none of whose tracks could be imported is left without a playlist, and the import says so. Playlists belong to a campaign, so run it once for each campaign that should have them; the tracks are downloaded only the first time. The campaign's id is the last part of its address (`/campaigns/<campaignId>`). A GM page that is open sees the new playlists after a reload.
+- With `--campaign <campaignId>`, it also makes one playlist per mood in that campaign, named after the mood, and sets it on the campaign's mood of the same name (top bar, **Atmosphere › Moods**), so tapping **Crypt** plays the Crypt tracks. A mood that already has a playlist keeps it; a campaign that never had its starter moods gets them first. A mood none of whose tracks could be imported is left without a playlist, and the import says so. Playlists belong to a campaign, so run it once for each campaign that should have them; the tracks are downloaded only the first time. The campaign's id is the last part of its address (`/campaigns/<campaignId>`). A GM page that is open sees the new playlists after a reload.
 - Running it again is harmless: a track already imported is not downloaded again, an existing playlist of a mood's name only gets the tracks it lacks, a mood's playlist is set only where it has none, and a track that failed before is tried again.
 
 ```bash
@@ -1620,7 +1624,7 @@ tail -n 20 backend/logs/error.log
 
 An error the backend has no way to recover from is written here too, as a line ending in `; stopping` (`Uncaught exception; stopping` or `Unhandled promise rejection; stopping`). The backend then exits, and Docker starts it again. If you see one, the line's stack trace is what to attach to a bug report. The log files are closed as the backend exits, so a further error in the second it takes to stop appears only in `docker compose logs backend`, as `Uncaught exception while stopping` or `Unhandled promise rejection while stopping`.
 
-**What the logs hold.** Email addresses are cut to their first letter and their domain, such as `a***@example.com`, which is enough to tell accounts apart. Accounts, campaigns and maps are mostly named by their internal ids, and a few lines include a campaign's name. A value longer than 8,000 characters keeps only its first and last 4,000, so one oversized request cannot produce a huge line. The database's own errors are logged the same way, as `Database error` lines whose `target` names the kind of record and the operation, such as `character.findUnique`. Log files written by older versions can still hold full email addresses. To remove them, stop the backend, delete the files, and start it again; it begins new ones:
+**What the logs hold.** A value logged under a key ending in `password`, `secret`, `token`, `apiKey`, `authorization` or `cookie` is written as `[Hidden]`; the setup token line stays readable. Email addresses are cut to their first letter and their domain, such as `a***@example.com`, which is enough to tell accounts apart. Accounts, campaigns and maps are mostly named by their internal ids, and a few lines include a campaign's name. A value longer than 8,000 characters keeps only its first and last 4,000, so one oversized request cannot produce a huge line. The database's own errors are logged the same way, as `Database error` lines whose `target` names the kind of record and the operation, such as `character.findUnique`. Log files written by older versions can still hold full email addresses. To remove them, stop the backend, delete the files, and start it again; it begins new ones:
 
 ```bash
 docker compose stop backend
@@ -1660,7 +1664,7 @@ docker compose exec -u appuser backend wget -qO- http://localhost:4000/health
 
 Docker already runs this check for you every 30 seconds; `docker compose ps` shows the backend as `healthy` or `unhealthy` based on it.
 
-The **Status** card on the Admin Panel's **Dashboard** tab shows three parts, each in words, and a count of the live connections open at that moment:
+The **Status** card on the Admin Panel's **Overview** tab shows three parts, each in words, and a count of the live connections open at that moment:
 
 | Part | Shows | What it checks |
 |---|---|---|
@@ -1972,7 +1976,7 @@ Before going live:
 - [ ] **Proxies listed** — If a tunnel or proxy passes visitors to the bundled nginx, `NGINX_TRUSTED_PROXIES` in `.env` lists it, and `docker compose logs --tail 5 nginx` shows visitors' own addresses (see [Visitor addresses and sign-in limits](#visitor-addresses-and-sign-in-limits)). With a tunnel on the same server, `HTTP_PORT` and `HTTPS_PORT` start with `127.0.0.1:`
 - [ ] **CORS_ORIGIN** — Set to your specific domain, not a wildcard
 - [ ] **Setup finished** — The setup wizard has been completed, so `curl -s https://your-domain.com/api/setup/status` prints `"setupCompleted":true`. Until then the wizard, protected by the setup token, is the only thing the instance offers
-- [ ] **Registration** — **Enable Public Registration** is **off** for private instances. You choose this in the setup wizard, and can change it later with **Allow Public Registration** in **Admin → Settings**
+- [ ] **Registration** — **Enable Public Registration** is **off** for private instances. You choose this in the setup wizard, and can change it later with **Allow Public Registration** in **Admin → Settings**. **Invitation links may create accounts** there is on by default: turn it off if only you should add people
 - [ ] **Admin MFA** — Every administrator account has two-factor authentication on. Mistwarden requires it: an administrator without it sees a banner for 7 days, then can only set it up, change their password or sign out
 - [ ] **Backups tested** — Automated backups configured and a restore drill completed successfully
 - [ ] **Upload isolation** — `backend/uploads/` is served only through authenticated backend endpoints, not directly by the web server
@@ -2085,7 +2089,7 @@ There is no need to serve it from your instance. The bundled nginx only sees its
 The routes are the same whether the file is published or not, since the web client's own code shows them to anyone who loads the page. What protects an instance is:
 
 - every request is checked on the server: that the caller is signed in, their role in the campaign, and that they may touch what they ask for (`backend/src/middleware/` and `backend/src/services/permissions.ts`)
-- rate limits: 5 failed sign-ins per 15 minutes and 10 new accounts per hour from one address, 5 changes of one's own email address an hour per account, 300 requests a minute from one address, 30 uploads a minute per user, 20 campaign imports, 20 import previews and 20 campaign exports an hour per user, one at a time, 20 campaign invitation emails an hour per GM, and a limit per account on every kind of event sent to the live table (chat, dice, token moves, the GM's controls), set far above what a game sends
+- rate limits: 5 failed sign-ins per 15 minutes and 10 new accounts per hour from one address, 20 invitation links that do not work per 15 minutes from one address, 5 changes of one's own email address an hour per account, 300 requests a minute from one address, 30 uploads a minute per user, 20 campaign imports, 20 import previews and 20 campaign exports an hour per user, one at a time, 20 campaign invitation emails an hour per GM, and a limit per account on every kind of event sent to the live table (chat, dice, token moves, the GM's controls), set far above what a game sends
 - uploads checked by what the file contains, not by its name or the type it claims
 - Argon2id password hashing and a strong `SESSION_SECRET`
 - security headers on every response: from helmet on the API, and from the frontend container on the app page (the manual install's Nginx example sets them itself)

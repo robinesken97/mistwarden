@@ -10,6 +10,7 @@
  * sheet's Place area uses (utils/spells.ts resolveSpellByName).
  */
 
+import { originWords } from '@/utils/originWords';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -22,7 +23,7 @@ import { markOf, type SpellsRow } from '@/components/sheet/tab-spells/model';
 import { RowGroup } from '@/components/ui/Row';
 import ScenesMenu from './ScenesMenu';
 import { LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, VALUE_WORD } from '@/components/ui/AbilityWord';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { spellTextQuery } from '@/utils/spellTextQuery';
@@ -40,7 +41,7 @@ import { Block, Hint } from '@/components/ui/Block';
 import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { EditorField, EditorHead, EditorWindow } from './EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
-import { spellSymbol } from '@/utils/libraryRowContent';
+import { schoolIcon } from './schoolIcon';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText, joinComponents, splitComponents, withoutHigherLevels } from '@/utils/spells';
@@ -112,6 +113,7 @@ export default function SpellLibrary({ isOpen, onClose }: SpellLibraryProps) {
 /** The library while it is open: only then does it ask the server for anything. */
 function SpellLibraryContent() {
   const { campaign, userRole } = useCampaign();
+  const words = originWords(campaign?.edition);
   const campaignId = campaign?.id ?? null;
   const queryClient = useQueryClient();
   const spellsQuery = useCampaignSpellsQuery(campaignId);
@@ -187,7 +189,7 @@ function SpellLibraryContent() {
   const seedClasses = () => run(async () => {
     const r = await api.seedSrdClasses();
     await queryClient.invalidateQueries({ queryKey: ['class-seed-status'] });
-    return `Imported the SRD classes, species, background and feat: ${r.created} new, ${r.updated} brought up to date.`;
+    return `Imported the SRD classes, ${words.many}, background and feat: ${r.created} new, ${r.updated} brought up to date.`;
   });
 
   // The window stays open and shows why where the server refuses (the throw).
@@ -424,13 +426,13 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
           return value ? (
             <Fragment key={label}>
               <dt className="whitespace-nowrap text-ink-muted"><Icon aria-hidden="true" strokeWidth={1.8} className={cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14)} />{label}</dt>
-              <dd className="text-ink">{value}</dd>
+              <dd className={VALUE_WORD}>{value}</dd>
             </Fragment>
           ) : null;
         })}
-        {also && <><dt className="text-ink-muted"><span className="mr-2 inline-block size-3.5" />Also</dt><dd className="text-ink">{also}</dd></>}
+        {also && <><dt className="text-ink-muted"><span className="mr-[.28125rem] inline-block size-3.5" />Also</dt><dd className={VALUE_WORD}>{also}</dd></>}
         {/* The Library keeps the spell's map template (shape and look), the app's own setting, not a fact of the entry. */}
-        {children && spell.area && <><dt className="text-ink-muted"><Target aria-hidden="true" strokeWidth={1.8} className={cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14)} />Map area</dt><dd className="text-ink">{areaInWords(spell.area)}, {AREA_ELEMENT_STYLES[spell.element].name}</dd></>}
+        {children && spell.area && <><dt className="text-ink-muted"><Target aria-hidden="true" strokeWidth={1.8} className={cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14)} />Map area</dt><dd className={VALUE_WORD}>{areaInWords(spell.area)}, {AREA_ELEMENT_STYLES[spell.element].name}</dd></>}
       </dl>
       {aside && <div className="space-y-3">{aside}</div>}
       {full.isLoading && <p className="text-ink-muted">Loading description.</p>}
@@ -442,9 +444,6 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
 }
 
 const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
-
-/** A school's library symbol, as a select's option shows it. */
-const schoolIcon = (school: string, closed?: boolean) => school ? <span aria-hidden="true" className={cn('shrink-0 bg-current', closed ? 'size-3.5' : 'size-4')} style={{ maskImage: `url("${spellSymbol(school).src}")`, WebkitMaskImage: `url("${spellSymbol(school).src}")`, maskSize: 'contain', WebkitMaskSize: 'contain' }} /> : null;
 
 /** The Spell Library's editor (sketch bibliothek ed-spell). `initial` is what it opens with; `onSave` throws where the server refuses. */
 export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClose }: {
