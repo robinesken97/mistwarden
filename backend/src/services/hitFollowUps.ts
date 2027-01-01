@@ -413,7 +413,7 @@ async function payable(campaignId: string, event: CombatEvent, actor: Token, ask
   // The feature gives this very attack as a bonus action (effects/attacks.ts FeatureAttack `bonusAction`).
   const own = !!found?.cost && collectModifiers({ sheet: sheet.data }).some(({ source, modifier: m }) => m.kind === 'attack' && m.attack.bonusAction && source.name === found.name && m.attack.name.trim().toLowerCase() === event.weapon?.name.trim().toLowerCase());
   const options = plans.flatMap((p) => (p.name === found?.name && p.option ? [p.option] : []));
-  return found ? { name: found.name, characterId: sheet.id, ...(found.gains && { gains: true as const }), ...(own && { own }), ...(found.cost && { cost: found.cost, price: costText(found.cost, sheet.data, found.name) }), ...(options.length > 0 && { options }) } : null;
+  return found ? { name: found.name, characterId: sheet.id, ...(found.gains && { gains: true as const }), ...(found.second && { second: true as const }), ...(own && { own }), ...(found.cost && { cost: found.cost, price: costText(found.cost, sheet.data, found.name) }), ...(options.length > 0 && { options }) } : null;
 }
 
 /** Take the price of a follow-up, once, together with the event that says so (`offered`), as it is stored. */
@@ -441,8 +441,8 @@ const closeOffer: EventCardClose = (io, card: ReactionOffer, choice, by, answer)
   if (choice === 'use' && !card.options!.some((o) => o.key === picked)) return { ok: false, error: 'Pick one of the reactions offered' };
   const actor = choice === 'use' ? (await eventTokens(campaignId, event)).find((t) => t.id === card.reactorTokenId) : undefined;
   const pay = actor && await payable(campaignId, event, actor, [], name);
-  // On a target the hit killed nothing is left to do but what the attacker gets.
-  if (choice === 'use' && (pay?.gains || !event.targets[0].consequences?.some(killed))) {
+  // On a target the hit killed nothing is left to do but what the attacker gets and what reaches a second creature.
+  if (choice === 'use' && (pay?.gains || pay?.second || !event.targets[0].consequences?.some(killed))) {
     if (!pay) return { ok: false, error: `${name} cannot be used now` };
     const offered = event.offered!.map((o) => (o.name === name ? { ...o, spent: true, ...(pay.options && { option: picked! }) } : o));
     const taken = await payFor(io, campaignId, event, actor!, pay, offered);

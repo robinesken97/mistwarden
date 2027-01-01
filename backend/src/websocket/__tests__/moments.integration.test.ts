@@ -363,6 +363,22 @@ describe('a hit that reaches a second creature', () => {
     expect((await rows()).map((r) => r.targetTokenId)).toEqual(['ogre']);
   });
 
+  it('one with a price is paid and reaches the second creature where the hit killed the first; not where the answer is no', async () => {
+    const weak = { hp: { current: 1, max: 30, temp: 0 } };
+    for (const [choice, left, used] of [['use', 26, 1], ['skip', 30, 0]] as const) {
+      offers.length = 0;
+      await store([onMoment('Test Arc', { on: 'hit', second: 5, cost: { from: 'Test Arc' }, action: { damage: 4, type: 'lightning' } }, { uses: { max: 1, used: 0, recharge: 'long' } })]);
+      await place(foe('orc', 2, weak), foe('ogre', 3, full));
+      fight('hero', 'orc');
+      await strike();
+      const [card] = await eventually(() => offers, (o) => o.length === 1);
+      expect(await call(player, 'reaction.resolve', { id: card.id, choice })).toMatchObject({ ok: true });
+      await eventually(() => tokenHp('orc'), (n) => n === 0);
+      await settled();
+      expect([await tokenHp('ogre'), (await hero()).featuresAndTraits[0].uses?.used]).toEqual([left, used]);
+    }
+  });
+
   it('a hidden one beside the only one in sight changes nothing its player could notice', async () => {
     await store([arc()]);
     await place(foe('orc', 2, full), foe('ogre', 3, full), { ...foe('lurker', 3, { ...full, visible: false }), position: { x: 3, y: 2 } });
