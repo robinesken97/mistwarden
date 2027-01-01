@@ -36,6 +36,10 @@
   "alignment": "alignment 3021",
   "experiencePoints": 19,
   "inspiration": true,
+  "fortuneDice": {
+    "level": 5,
+    "left": 4
+  },
   "savingThrows": {
     "strength": {
       "proficient": false,
@@ -389,6 +393,7 @@
       "hands": 2,
       "hand": "off",
       "ammoSpent": 4,
+      "shotsFired": 3,
       "pactWeapon": true,
       "imbued": {
         "feature": "imbued feature",

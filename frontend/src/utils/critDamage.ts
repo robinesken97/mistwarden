@@ -23,13 +23,24 @@ interface SeenRoll {
 
 /** The roller whose attack was a critical hit, while their damage may still follow. */
 let critBy: string | null = null;
+/** The viewer's own last attack where it was a critical hit: what it was rolled as, and from which creature (attackPressed). */
+let dice: { purpose: string; source: string | null } | null = null;
+/** The creature whose attack die the viewer pressed last, until its roll arrives. */
+let pressed: string | null = null;
 let lastDamageCrit = false;
 const listeners = new Set<() => void>();
+const tell = () => { for (const listener of listeners) listener(); };
 const set = (crit: boolean) => {
   if (crit === lastDamageCrit) return;
   lastDamageCrit = crit;
-  for (const listener of listeners) listener();
+  tell();
 };
+const setDice = (next: typeof dice) => {
+  if (next === dice) return;
+  dice = next;
+  tell();
+};
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
 /** One roll as it arrives at the table, in order. */
 export function noteRoll(roll: SeenRoll): void {
@@ -37,7 +48,13 @@ export function noteRoll(roll: SeenRoll): void {
   if (kind === 'attack') {
     // A die rolled beside an attack (a feature's die added to it or taken off it) is no attack: the one before it still decides the crit.
     if (roll.breakdown && !roll.breakdown.rolls.some((r) => r.type === 'dice' && r.sides === 20)) return;
-    critBy = critText(kind, roll.breakdown)?.face === 20 ? roll.userId : null;
+    const crit = critText(kind, roll.breakdown)?.face === 20;
+    critBy = crit ? roll.userId : null;
+    // Only the viewer's own attacks say what their damage dice do.
+    if (viewer !== null && roll.userId === viewer) {
+      setDice(crit && roll.purpose ? { purpose: roll.purpose, source: pressed } : null);
+      pressed = null;
+    }
     set(false);
   } else if (kind === 'damage') {
     // A second damage roll of the same hit (a weapon's extra die) still follows the crit.
@@ -71,12 +88,38 @@ export function watchCritEnd(): () => void {
 /** Forget it once hit points change or the turn moves on, so the next hit is not pre-set too. */
 export function clearLastDamageCrit(): void {
   critBy = null;
+  setDice(null);
   set(false);
 }
 
 export function useLastDamageWasCrit(): boolean {
-  return useSyncExternalStore(
-    (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    () => lastDamageCrit,
-  );
+  return useSyncExternalStore(subscribe, () => lastDamageCrit);
+}
+
+/** The dice of an expression rolled twice, its flat numbers once (SRD 5.1, "Critical Hits"). */
+export const doubleDice = (expression: string): string => expression.replace(/(\d*)d(\d+)/gi, (_, count: string, sides: string) => `${2 * Number(count || 1)}d${sides}`);
+
+/** Who reads this page (contexts/CampaignContext): only their own critical hit doubles their dice. */
+let viewer: string | null = null;
+export function setCritViewer(userId: string | null): void {
+  viewer = userId;
+}
+
+/** An attack die of the creature `source` is pressed: its roll, as it arrives, is that creature's. */
+export function attackPressed(source: string, purpose: string): void {
+  if (/ Attack( \([^()]*\))?$/.test(purpose)) pressed = source;
+}
+
+/**
+ * A stat block's damage roll as it is rolled now: with its dice doubled while the viewer's last attack was a critical
+ * hit of the same entry ("Bite Attack", then "Bite Damage") of the same creature, `source`. A save's damage is never
+ * doubled. Ends at the viewer's next attack and as the Crit pill's pre-set does (endsCrit).
+ */
+export function useCriticalDamage(source: string): <T extends { expression: string; purpose: string; bySave?: true }>(roll: T) => T {
+  const hit = useSyncExternalStore(subscribe, () => dice);
+  // Rolled with advantage or disadvantage the attack says so after its name: "Bite Attack (Advantage)".
+  const name = hit && hit.source === source ? hit.purpose.replace(/ \([^()]*\)$/, '') : null;
+  return <T extends { expression: string; purpose: string; bySave?: true }>(roll: T): T => (
+    name !== null && !roll.bySave && / Damage( \d+)?$/.test(roll.purpose) && roll.purpose.replace(/ Damage( \d+)?$/, ' Attack') === name
+      ? { ...roll, expression: doubleDice(roll.expression) } : roll);
 }

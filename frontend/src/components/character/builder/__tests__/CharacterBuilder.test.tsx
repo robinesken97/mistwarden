@@ -64,6 +64,15 @@ describe('New character', () => {
     expect(onChoose).toHaveBeenLastCalledWith('guided', CAMPAIGN, false);
   });
 
+  it("opens where the campaign's own list of sources is in the cache already, as a library shown before leaves it", async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['campaign-sources', 'c1'], { sources: [{ tag: 'srd', name: null, edition: '2014', allowed: true }] });
+    render(<QueryClientProvider client={client}><NewCharacterChooser campaigns={[CAMPAIGN]} onClose={() => {}} onChoose={() => {}} /></QueryClientProvider>);
+    expect(await screen.findByText('SRD 5.1')).toBeInTheDocument();
+  });
+
   it("starts from the instance library when the user has no 5E campaign, with no campaign to join", async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
@@ -315,6 +324,27 @@ describe('closing the builder', () => {
     expect(screen.getByRole('dialog', { name: 'Leave the builder?' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     api.getAiHelpStatus.mockResolvedValue({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 });
+  });
+
+  it('says it leads back to the table one came from, on the first step\'s Back too', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const onClose = vi.fn();
+    wrap(<CharacterBuilder campaign={CAMPAIGN} toTable onClose={onClose} onCreated={() => {}} />);
+    const ways = within(screen.getByRole('dialog', { name: 'New character' })).getAllByRole('button', { name: 'Back to the table' });
+    for (const way of ways) await userEvent.click(way);
+    expect(ways).toHaveLength(2);
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks before it creates the character early', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    api.createCharacter.mockClear();
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'New character' })).getByRole('button', { name: 'Create as it is' }));
+    expect(screen.getByRole('dialog', { name: 'Leave the builder?' })).toBeInTheDocument();
+    expect(api.createCharacter).not.toHaveBeenCalled();
   });
 
   it('closes at once while nothing is chosen, and asks once something is', async () => {

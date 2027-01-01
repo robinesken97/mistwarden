@@ -1639,3 +1639,9 @@ describe('the member colours', () => {
     expect(migration).toContain(`ARRAY[${PLAYER_COLORS.map((c) => `'${c}'`).join(', ')}]`);
   });
 });
+
+describe('the in-game date and the firearm properties', () => {
+  it.each(['calendar.ts', 'firearms.ts'])('%s is the same file on the server and the client', (file) => {
+    expect(read(`frontend/src/utils/${file}`)).toBe(read(`backend/src/utils/${file}`));
+  });
+});

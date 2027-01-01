@@ -5,7 +5,7 @@
  */
 
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { Award, BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
+import { BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
 import Price from '@/components/ui/Price';
@@ -156,7 +156,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   const entry = species.find((s) => holds(s, row?.id));
   const sub = row?.data.subspecies.find((s) => s.name === state.species?.subspecies);
   const numbers = speciesNumbers(row, state.species?.subspecies);
-  const choose = (s: SpeciesRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses && !x.replacesTraits)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
+  const choose = (s: SpeciesRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
   const found = species.filter((s) => contains(s.name, search));
 
   const marks = [
@@ -188,15 +188,15 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   };
   const languages = [...numbers.languages, numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean);
   const head = state.species && (
-    <DetailHead ring={speciesDisc(row ?? state.species, 'size-13')} title={state.species.subspecies || state.species.name} intro={row ? row.description : 'Your own species'} />
+    <DetailHead ring={speciesDisc(row ?? state.species, 'size-13')} title={state.species.subspecies || state.species.name} intro={row ? row.description : 'Your own species'}>{(version || pick) && <>{version}{pick}</>}</DetailHead>
   );
 
   const opened = row && (
     <>
-      {row.description && <LibraryText text={row.description} className="text-ink-secondary" />}
-      {facts}
       {version}
       {pick}
+      {row.description && <LibraryText text={row.description} className="text-ink-secondary" />}
+      {facts}
       <Marks>{marks}</Marks>
       {numbers.traits.map((t) => <p key={t} className={PROSE}><b className="font-semibold text-ink">{t}.</b> <RuleText text={traitText(t)} /></p>)}
       {languages.length > 0 && <Marks>{languages}</Marks>}
@@ -212,8 +212,6 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
             {row && (
               <>
                 {facts}
-                {version}
-                {pick}
                 <RowGroup title="Ability scores" as="div">{marks.length ? <Marks>{marks}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
                 {numbers.traits.length > 0 && (
                   <RowGroup title="Traits" count={numbers.traits.length} as="div">
@@ -247,7 +245,7 @@ export const CASTER = { full: 'Full caster', half: 'Half caster', 'half-up': 'Ha
 function LevelStepper({ level, onChange }: { level: number; onChange: (n: number) => void }) {
   return (
     // 8 px more than the column's gap: 24 px of ink from the note to the next field's label.
-    <div className="mb-2">
+    <div className="mb-2 last:mb-0">
       <EditorField label="Starting level" hint={<PartsLine center spoken parts={[`Proficiency +${proficiencyBonusForLevel(level)}`, `${xpText(XP_BY_LEVEL[level - 1])} XP`]} />}>
         <div className="flex items-center justify-center gap-2">
           <Button type="button" variant="soft" iconOnly aria-label="Lower starting level" disabled={level <= 1} onClick={() => onChange(level - 1)}><Minus className="size-5" aria-hidden="true" /></Button>
@@ -268,7 +266,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
   const texts = detail?.id === row?.id ? detail?.featureTexts : undefined;
   const ownSubclasses = subclasses.filter((s) => row && sameName(s.className, row.name));
   const held = ownSubclasses.find((s) => s.name === state.cls?.subclass);
-  const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] });
+  const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], spells: [] });
   const found = classes.filter((c) => contains(c.name, search));
   const skills = prog?.skillChoices;
   const intro = row && detail?.id === row.id ? detail.description : state.cls && !row ? 'Your own class' : null;
@@ -312,9 +310,9 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
 
   const opened = row && (
     <>
+      {picks}
       {intro && <LibraryText text={intro} className="text-ink-secondary" />}
       {facts}
-      {picks}
       {features.flatMap((l) => l.rows.map((f) => <p key={`${l.level}${f.name}`} className={PROSE}><b className="font-semibold text-ink">{f.name}.</b> <RuleText text={firstSentence(f.text)} /></p>))}
       {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficient with:</b> {proficient}</p>}
     </>
@@ -325,9 +323,8 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
       <Detail label="Selected class" empty="Choose a class, or add your own.">
         {state.cls && (
           <>
-            <DetailHead ring={<ClassRing name={state.cls.name} className="size-13" />} title={state.cls.name} intro={intro} />
+            <DetailHead ring={<ClassRing name={state.cls.name} className="size-13" />} title={state.cls.name} intro={intro}>{picks}</DetailHead>
             {facts}
-            {picks}
             {features.map((l) => (
               <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div">
                 <BlockRows>
@@ -341,8 +338,8 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
       </Detail>
     )}>
       <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
-        onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] })}
-        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<ClassRing name={state.cls.name} />} onClick={() => undefined} open={phone ? <>{facts}{picks}</> : undefined} />}>
+        onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], spells: [] })}
+        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<ClassRing name={state.cls.name} />} onClick={() => undefined} open={phone ? <>{picks}{facts}</> : undefined} />}>
         <TwoUp items={found} render={(c) => (
           <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<ClassRing name={c.name} />}
             line={parts([`d${c.progression.hitDie}`, ...primary(c).map((a) => <AbilityWord ability={a} inherit />)])}
@@ -375,7 +372,6 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const facts = d && (
     <FactList className={FACTS}>
       <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', ') || '—'}</Fact>
-      {d.feat && <Fact label="Feat" icon={factIcon(Award)}>{d.feat}</Fact>}
       <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? <Price costCp={d.gold * 100} exact around={24} /> : '—'}</Fact>
     </FactList>
   );
@@ -396,9 +392,9 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
 
   const opened = d && (
     <>
+      {version}
       {row?.description && <LibraryText text={row.description} className="text-ink-secondary" />}
       {facts}
-      {version}
       {proficient && proficient.length > 0 && <Marks>{proficient}</Marks>}
       {selects}
       {d.feature && <p className={PROSE}><b className="font-semibold text-ink">{d.feature}.</b> <RuleText text={featureLine} /></p>}
@@ -411,11 +407,10 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
       <Detail label="Selected background" empty="Choose a background, or add your own.">
         {state.background && (
           <>
-            <DetailHead ring={row ? backgroundDisc('size-13') : <ClassRing name={state.background.name} className="size-13" />} title={state.background.name} intro={row ? row.description : 'Your own background'} />
+            <DetailHead ring={row ? backgroundDisc('size-13') : <ClassRing name={state.background.name} className="size-13" />} title={state.background.name} intro={row ? row.description : 'Your own background'}>{version}</DetailHead>
             {d && (
               <>
                 {facts}
-                {version}
                 {proficient && proficient.length > 0 && (
                   <RowGroup title="Proficient with" as="div">
                     <Marks>{proficient}</Marks>
