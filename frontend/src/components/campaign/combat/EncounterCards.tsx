@@ -26,7 +26,7 @@ import { What, Who } from '@/components/ui/FeedLine';
 import { HiddenMark } from '@/components/ui/HiddenMark';
 import IconButton from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
-import PromptCard from '@/components/ui/PromptCard';
+import PromptCard, { PromptHead } from '@/components/ui/PromptCard';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
@@ -73,6 +73,8 @@ export function SpottedStrip({ event, sneaks, busy = false, onStart, onDismiss, 
   const rail = useTableChrome((st) => st.rail);
   // Under a toast in its place and a phone's video, as the notices stand; those and an open stat block begin below it (stripRoom).
   const above = useTableChrome((st) => st.toastRoom + st.videoRoom);
+  // A phone's open panel would cut it: then it is the one line its card is too.
+  const folded = useTableChrome((st) => st.sheetUp) && phone;
   const self = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const el = self.current;
@@ -98,18 +100,20 @@ export function SpottedStrip({ event, sneaks, busy = false, onStart, onDismiss, 
   const button = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
   return (
     <section ref={self} data-table-card="" data-over-map="" aria-label="Encounter" style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
-      className={cn(TABLE_CARD, 'absolute z-[31] mx-auto flex w-fit flex-wrap items-center gap-4 p-4 text-pretty')}>
-      <div className="min-w-0 flex-1">
-        <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}><Meets creatures={creatures} characters={characters} /></span>} line={note} />
-      </div>
-      <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-cols-2')}>
-        {!phone && <Button variant="soft" className={button} title={COMES_BACK} disabled={busy} onClick={onDismiss}>Dismiss</Button>}
-        {/* A decision is open: the answer comes first, and the card asks for it. */}
-        <Button variant={open.length > 0 ? 'soft-accent' : 'soft'} className={button} disabled={busy} onClick={onLook}>Look</Button>
-        <Button variant={open.length > 0 ? 'soft' : 'soft-accent'} className={button} loading={busy} onClick={() => onStart(encounterStart(event, new Set(), (id) => surprise.surprised.includes(id)))}>Roll initiative</Button>
-      </div>
-      {/* Its middle on the title's first line; the note runs its full width under it. */}
-      {phone && <IconButton icon={X} size="box" ghost label="Dismiss" title={COMES_BACK} disabled={busy} onClick={onDismiss} className="absolute! top-0 right-0.5" />}
+      className={cn(TABLE_CARD, 'absolute z-[31] mx-auto p-4 text-pretty', !folded && 'flex w-fit flex-wrap items-center gap-4')}>
+      {folded ? <PromptHead icon={Swords} title="Encounter" lead={<Meets creatures={creatures} characters={characters} />} name="Encounter" folded onOpen={onLook} /> : <>
+        <div className="min-w-0 flex-1">
+          <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}><Meets creatures={creatures} characters={characters} /></span>} line={note} />
+        </div>
+        <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-cols-2')}>
+          {!phone && <Button variant="soft" className={button} title={COMES_BACK} disabled={busy} onClick={onDismiss}>Dismiss</Button>}
+          {/* A decision is open: the answer comes first, and the card asks for it. */}
+          <Button variant={open.length > 0 ? 'soft-accent' : 'soft'} className={button} disabled={busy} onClick={onLook}>Look</Button>
+          <Button variant={open.length > 0 ? 'soft' : 'soft-accent'} className={button} loading={busy} onClick={() => onStart(encounterStart(event, new Set(), (id) => surprise.surprised.includes(id)))}>Roll initiative</Button>
+        </div>
+        {/* Its middle on the title's first line; the note runs its full width under it. */}
+        {phone && <IconButton icon={X} size="box" ghost label="Dismiss" title={COMES_BACK} disabled={busy} onClick={onDismiss} className="absolute! top-0 right-0.5" />}
+      </>}
     </section>
   );
 }

@@ -86,7 +86,7 @@ function Countdown({ id, left }: { id: string; left: number }) {
 }
 
 /** Tile, title and countdown; folded also the lead, a chevron and the button that opens the card, which names who and what. */
-function PromptHead({ icon, title, countdown, lead, name, folded, onOpen }: Pick<PromptCardProps, 'icon' | 'title' | 'countdown' | 'lead'> & { name: string; folded: boolean; onOpen: () => void }) {
+export function PromptHead({ icon, title, countdown, lead, name, folded, onOpen }: Pick<PromptCardProps, 'icon' | 'title' | 'countdown' | 'lead'> & { name: string; folded: boolean; onOpen: () => void }) {
   const id = useId();
   return (
     <>

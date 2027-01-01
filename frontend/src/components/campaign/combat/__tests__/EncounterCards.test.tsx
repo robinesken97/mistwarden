@@ -1,8 +1,9 @@
 // Added for Mistwarden on 2027-01-01.
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { SpottedPair } from '@/types/encounters';
 import { LayoutProvider } from '@/contexts/LayoutContext';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip } from '../EncounterCards';
 import { wholeRowsClip, wholeRowsHeight, wholeRowsLine, wholeRowsPad } from '../WholeRowsList';
 
@@ -48,6 +49,16 @@ describe('SpottedStrip', () => {
 });
 
 describe('SpottedStrip on a phone', () => {
+  it('is one line while a panel stands in front of it, and a press opens the card', () => {
+    const onLook = vi.fn();
+    render(<LayoutProvider compact layout="phone"><SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria')], surprise: { surprised: [], unknown: [] } }} onStart={vi.fn()} onDismiss={vi.fn()} onLook={onLook} /></LayoutProvider>);
+    act(() => useTableChrome.setState({ sheetUp: true }));
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /^Open: Encounter/ }));
+    expect(onLook).toHaveBeenCalledOnce();
+    act(() => useTableChrome.setState({ sheetUp: false }));
+    expect(screen.getByRole('button', { name: 'Roll initiative' })).toBeTruthy();
+  });
   const say = (surprise: { surprised: string[]; unknown: string[] }, hidden = true) => {
     const { container, unmount } = render(<LayoutProvider compact layout="phone"><SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', hidden)], surprise }} sneaks={false} onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} /></LayoutProvider>);
     const line = container.querySelector('.row-line')?.textContent;
