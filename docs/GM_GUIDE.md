@@ -2315,7 +2315,14 @@ Under **Weather of this scene**, in the **Atmosphere** card:
 - **Wind**: **Calm**, **Breezy** or **Gale**.
 - **Direction**: where it blows to, such as **To the south-east** (**To SE** where the row is half as wide). North is the top of the map.
 - **Density**: **Low**, **Mid** or **High**.
-- **Sheltered areas**: no weather falls inside them, such as in a house or a cave. A press on the row puts the card away and takes up their tool on the map: drag a sheltered area, which snaps to whole squares, and tap one to remove it. **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
+- **Sheltered areas**: no weather falls inside them, such as in a house or a cave. A press on the row puts the card away and takes up their tool on the map: drag a sheltered area, which snaps to whole squares, and tap one to remove it. **From walls** adds one for every room the walls close in (below). **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
+
+**Sheltered areas from walls.** On a map with walls, **From walls** marks the inside of every building in one press. A room counts when walls, windows and doors close it in on every side. Small gaps between hand-drawn walls, up to about a third of a square, do not matter. A real opening without a door leaves the room open, and so does the map's edge. Areas made this way go by half squares and never reach past a wall, so beside a wall off the grid a strip of up to half a square may stay wet inside. Pillars, closed shapes of less than about two squares that stand free in a room, belong to the room.
+
+- **Rooms behind secret doors** are left out where nothing but a shut secret door leads in, so that no dry ground gives them away, and the line under the button counts them. **Add room** adds them. A secret room in the middle of a house, or in the corner of one of its rooms, is part of that house: a house that is dry all over tells nothing, a wet corner would. A closed room without any door is added like others: draw its secret door first.
+- **Yards**: walled ground with buildings in it, and the ground inside a wall around the whole map where there are rooms, counts as open sky and is left out. **Add yard** adds it as one area. A courtyard without a building in it is marked like a room: tap it away. A cave that fills the map is marked whole.
+- Areas you already have stay. A scene holds at most 100: the largest rooms come first, and the line says how many were left out.
+- **Undo** takes away what the last press that added something added. The button is off while the map has no walls.
 
 **What players learn of sheltered areas.** Never their outlines: a player is sent only the dry ground their tokens see or have seen, by the same sight, walls, light and fog that decide which tokens they see. On a scene without fog and without dynamic lighting they see the whole picture, and so all of the dry ground. **Player preview** shows your own view of them.
 
