@@ -12278,7 +12278,7 @@ paths:
                 shelteredAreas:
                   type: array
                   maxItems: 100
-                  description: The boxes no weather falls inside, the whole list (replaces the stored one). A player is never sent it, only the sheltered ground they see or have seen, in `weather:state`.
+                  description: The boxes no weather falls inside, the whole list (replaces the stored one). A player is never sent it, only the sheltered ground they see or have seen, in `weather:state`. The app's From walls and the MCP server's `shelter_rooms` work out the rooms that walls close in themselves and send the longer list here; the server has no route of its own for it.
                   items: { $ref: '#/components/schemas/ShelteredArea' }
                 sceneConditions:
                   type: array

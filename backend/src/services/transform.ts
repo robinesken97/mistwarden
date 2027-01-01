@@ -536,7 +536,7 @@ export async function turnToken(io: Server, member: FormMember, { mapId, tokenId
   const size = TokenSizeSchema.safeParse(creature.size);
   const effectId = randomUUID();
   const written = await withMapsLocked([mapId], async (tx): Promise<FormOutcome<{ token: Token; was: FoggedTokens }>> => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...FOG_SELECT } });
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, wallSegments: true, feetPerSquare: true, ...FOG_SELECT } });
     const token = readTokens(map?.tokens ?? null).find((t) => t.id === tokenId);
     if (!map || !isStatBlockCreature(token)) return refuse('Token not found on this map');
     if (token.turned) return refuse('The creature is in a form already: end that first');
@@ -572,7 +572,7 @@ async function endTokenForm(io: Server, campaignId: string, tokenId: string, eff
   const mapId = (await mapOfToken(campaignId, tokenId))?.mapId;
   if (!mapId) return;
   const done = await withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...FOG_SELECT } });
+    const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, feetPerSquare: true, ...FOG_SELECT } });
     const stored = readTokens(map?.tokens ?? null);
     const turned = stored.find((t) => t.id === tokenId)?.turned;
     if (!map || turned?.effectId !== effectId) return null;

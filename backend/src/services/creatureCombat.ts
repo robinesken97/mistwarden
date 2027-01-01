@@ -57,7 +57,8 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import { gmRoller, rollForMember } from './dice';
 import { runHook, tell, type HookRow } from './effectClock';
-// Cycles (both reach this file), used at call time only.
+// Cycles (all reach this file), used at call time only.
+import { growsPastLock } from './doorLocks';
 import { throughForm } from './effectSize';
 import { endConcentrationOf, type NewConcentration } from './concentration';
 import { begun, dismissSave, endedByCast, heldUp, rollSave, sameSpell } from './creatureConcentration';
@@ -69,9 +70,9 @@ export const isStatBlockCreature = (token: Token | undefined): token is Token =>
 
 // ── The size of a form ──
 
-type SizedMap = GridFrame & { snapTokens: boolean };
+type SizedMap = GridFrame & { snapTokens: boolean; wallSegments: unknown };
 
-/** The list with one token at another size: on its own corner, moved only as far as the grid and the map's edge ask, its mount and riders with it. */
+/** The list with one token at another size: on its own corner, moved only as far as the grid and the map's edge ask, its mount and riders with it. Not past a locked door: there it keeps its corner, and hangs over the edge until it moves (doorLocks.ts). */
 function withSize(tokens: Token[], tokenId: string, size: TokenSquares, map: SizedMap): Token[] {
   const token = tokens.find((t) => t.id === tokenId);
   if (!token) return tokens;
@@ -79,7 +80,7 @@ function withSize(tokens: Token[], tokenId: string, size: TokenSquares, map: Siz
   const step = snapStepOf(size);
   const at = tokensSnap(map) && !isHexGrid(map) ? { x: snapToStep(token.position.x, step), y: snapToStep(token.position.y, step) } : token.position;
   const to = clampTokenPosition(at, size, map);
-  return to.x === token.position.x && to.y === token.position.y ? sized : moveCoupled(sized, tokenId, to, map).tokens;
+  return (to.x === token.position.x && to.y === token.position.y) || growsPastLock(map, token.position, to, size) ? sized : moveCoupled(sized, tokenId, to, map).tokens;
 }
 
 /** The list with a creature's form ended: its true size back, the rest of its state kept. As it was where it is in none. */
@@ -199,7 +200,7 @@ export async function mapOfToken(campaignId: string, tokenId: string): Promise<{
  */
 async function writeState<T>(campaignId: string, mapId: string, tokenId: string, change: (token: Token, feetPerSquare: number) => { state: unknown; out: T; /** The token's new size. */ size?: TokenSquares } | { error: string } | null, /** The change may be of its form: made on the size it has without effects (services/effectSize.ts). */ form = false): Promise<{ token: Token; out: T; /** The map before the write and after it, for what a new size takes across the fog. */ was: FoggedTokens; now: FoggedTokens } | { error: string } | null> {
   return withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...FOG_SELECT } });
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, wallSegments: true, feetPerSquare: true, ...FOG_SELECT } });
     if (!map) return { error: 'Map not found' };
     let tokens = readTokens(map.tokens);
     const was = { ...map, tokens: [...tokens] };

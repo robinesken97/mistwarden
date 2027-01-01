@@ -2773,9 +2773,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       }
 
       // A player walks no token through a locked door, nor through a wall where the table rule says so; the GM may (services/doorLocks.ts).
-      if (requested && !isGM) {
-        const { moved } = moveCoupled(tokens, tokenId, requested, fresh);
-        const blocked = playerMoveRefused(fresh, fresh.campaign.rules, { moved, before: tokens, put: new Set([tokenId]), held: tokenId, carried: null });
+      // Getting on a mount is a move to its square, whatever position came with it; the mount it gets off stays. One it may not mount is refused below.
+      const onto = shapes.value.mountedOn ? tokens.find((t) => t.id === shapes.value.mountedOn) : undefined;
+      const mounts = !!onto && onto.id !== tokenId && canControlToken(membership.role, onto, userId);
+      if (!isGM && (mounts || (requested && !shapes.value.mountedOn))) {
+        const alone = mounts ? tokens.map((t) => (t.id === tokenId ? { ...t, mountedOn: null } : t)) : tokens;
+        const moved = mounts ? [{ ...current, mountedOn: null, position: { ...onto.position } }] : moveCoupled(tokens, tokenId, requested!, fresh).moved;
+        const blocked = playerMoveRefused(fresh, fresh.campaign.rules, { moved, before: alone, put: new Set([tokenId]), held: tokenId, carried: null });
         if (blocked) return { status: 403, error: 'Forbidden', message: blocked };
       }
 
