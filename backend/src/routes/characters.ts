@@ -54,7 +54,7 @@ import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
 import { forgetLevelTraining } from '../services/levelTraining';
 import { tellSecondLongRest } from '../services/longRest';
-import { cardState, closeForRest, restTaken, type HeldOffer } from '../services/restOffers';
+import { cardState, closeForRest, restTaken, storeForRest, type HeldOffer } from '../services/restOffers';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
@@ -1151,7 +1151,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           data: updateData,
         });
         if (count > 0) await curses?.written(tx);
-        if (count > 0 && rests) restCard = await closeForRest(tx, rests.campaignId, id, rests.kind);
+        if (count > 0 && rests) restCard = await storeForRest(tx, rests.campaignId, id, rests.kind);
         return { count, held: null };
       });
       if (over) return notOffered(over);
@@ -1178,7 +1178,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           include: withCampaign,
         });
         await curses?.written(tx);
-        if (rests) restCard = await closeForRest(tx, rests.campaignId, id, rests.kind);
+        if (rests) restCard = await storeForRest(tx, rests.campaignId, id, rests.kind);
         return written;
       });
       if (typeof txResult === 'string') return cursed(txResult);
@@ -1215,7 +1215,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
     }
 
-    if (rests) await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
+    if (rests) {
+      closeForRest(rests.campaignId, id, rests.kind, restCard);
+      await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
+    }
 
     // A second long rest within 24 hours is told to the DM (services/longRest.ts); of one the DM passed, they were asked.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId && !isGm && !restCard) await tellSecondLongRest(updatedCharacter.campaignId, updatedCharacter.name, character.data, sheetData);

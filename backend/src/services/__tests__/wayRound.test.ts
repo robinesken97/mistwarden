@@ -188,6 +188,23 @@ describe('a token larger than one square', () => {
     }
   });
 
+  // A corridor along the squares from 8 on, its walls on both sides, a locked door in the wall on its far side, above or right of it.
+  describe.each([3, 4, 5])('of %i squares a side, in a corridor narrower than itself', (side) => {
+    it.each([1, 2])('%i wide, moves along it and past a locked door in its wall', (wide) => {
+      for (const upright of [true, false]) {
+        const line = (at: number, from: number, to: number, type: WallType = 'wall') => (upright ? seg(at, 20 - from, at, 20 - to, type) : seg(from, 20 - at, to, 20 - at, type));
+        const walls = [line(8, 0, 20), line(8 + wide, 0, 8), line(8 + wide, 8, 9, 'door-locked'), line(8 + wide, 9, 20)];
+        const at = (along: number, over = 8) => (upright ? { x: over, y: along } : { x: along, y: over });
+        for (const rules of [{}, OFF]) {
+          const go = (from: number, to: number) => move(walls, [tok('bear', at(from).x, at(from).y, side)], 'bear', at(to), { rules });
+          for (const from of [1, 4, 7, 8, 9, 12]) for (const to of [1, 4, 7, 8, 9, 12]) expect({ upright, from, to, refused: go(from, to) }).toEqual({ upright, from, to, refused: null });
+        }
+        // Beside the door it does not leave by it, nor by the squares it has behind it. (With walls stopping nobody the wall next to the door is open to all.)
+        expect(move(walls, [tok('bear', at(8).x, at(8).y, side)], 'bear', at(8, 8 + wide))).toBe(STOPPED);
+      }
+    });
+  });
+
   it('that grew at the map\'s edge is pulled back onto it in its own room', () => {
     // The last column but one, beside a wall with a locked door on x = 15, rows counted up.
     const edge = [seg(15, 0, 15, 14), seg(15, 14, 15, 15, 'door-locked'), seg(15, 15, 15, 20)];

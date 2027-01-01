@@ -150,6 +150,23 @@ describe('taking the rest', () => {
     expect(JSON.stringify([again.body, (await agents.alice.get(`/api/characters/${aldra}`)).body])).not.toContain(alice.offerId);
   });
 
+  it('is still open after a save that failed at its very end', async () => {
+    await pass({ rest: 'long' });
+    const { offerId } = await cardOf('alice');
+    const name = `fail_${randomUUID().replaceAll('-', '')}`;
+    await prisma.$executeRawUnsafe(`CREATE FUNCTION ${name}() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'the save cannot be finished'; END $$ LANGUAGE plpgsql`);
+    await prisma.$executeRawUnsafe(`CREATE CONSTRAINT TRIGGER ${name} AFTER INSERT ON "RestCardTaken" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW."characterId" = '${aldra}') EXECUTE FUNCTION ${name}()`);
+    try {
+      expect((await rest('alice', aldra, { rest: 'long', restOffer: offerId })).status).toBe(500);
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TRIGGER ${name} ON "RestCardTaken"`);
+      await prisma.$executeRawUnsafe(`DROP FUNCTION ${name}()`);
+    }
+    expect(await told('alice', 'rest.over')).toEqual([]);
+    expect((await rest('alice', aldra, { rest: 'long', restOffer: offerId })).status).toBe(200);
+    expect(await lines()).toEqual(['Aldra took a long rest.']);
+  });
+
   it('closes the card when the sheet\'s own button takes the rest', async () => {
     await pass({ rest: 'short' });
     const { offerId } = await cardOf('alice');

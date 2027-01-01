@@ -135,7 +135,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
-- A token that grew to three or more squares a side beside a locked door moves in its own room and does not get past the door.
+- A token that grew to three or more squares a side beside a locked door moves in its own room and does not get past the door. Getting on a mount is stopped by walls and locked doors as a move is.
 - A rest from the DM's card counts once even where the server restarts between the save and its answer, and with nobody on the map the card goes to the character played last. Needs a database migration.
 - A roll that players read no longer counts or names a creature one of them is not sent: an ally for a trait such as Pack Tactics, a creature whose aura or spell asks for the save, or one a feature names. The DM is told what was left out.
 - In every search field the words keep the same distance from the magnifying glass (they nearly touched it on wide screens), and letters appear as they are typed while a long list of items, spells or creatures still filters. A name that wraps to two or more lines keeps its distance from the edge of its opened row.
