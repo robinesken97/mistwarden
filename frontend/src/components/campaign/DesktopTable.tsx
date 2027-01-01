@@ -179,9 +179,11 @@ function StatusChip({ status, dot = false, plain = false }: { status: CampaignSt
   );
 }
 
+const sessionRuns = (status: CampaignStatus) => status === CampaignStatus.ACTIVE || status === CampaignStatus.PAUSED;
+
 /** The DM's chip is a button: it starts a session while none runs, and opens the Session tab while one does. */
 function StatusButton({ status, starting, onStart, onOpen }: { status: CampaignStatus; starting: boolean; onStart: () => void; onOpen: () => void }) {
-  const runs = status === CampaignStatus.ACTIVE || status === CampaignStatus.PAUSED;
+  const runs = sessionRuns(status);
   return (
     <button
       type="button"
@@ -1003,7 +1005,8 @@ export default function DesktopTable({
         data-table-card
         className={cn(
           TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pl-[0.1875rem] pr-4 max-md:[&_[role=status]_span]:sr-only',
-          layout === 'wide' && 'w-[29.375rem]',
+          // With Start session in it the card grows past the panel: the name would have no room left beside a long time of day.
+          layout === 'wide' && (isGM && !connection && !sessionRuns(campaign.status) ? 'min-w-[29.375rem] max-w-[42rem]' : 'w-[29.375rem]'),
           // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
           // Where a second button narrows it, the time of day is its symbol alone, so the name keeps its room.
           layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',

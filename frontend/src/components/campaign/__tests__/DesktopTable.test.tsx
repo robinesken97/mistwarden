@@ -637,6 +637,16 @@ describe('what lies over the map', () => {
     expect(selectedTabs()).toEqual([tab('Session')]);
   });
 
+  it('lets the title card grow for the name while Start session stands in it, and only then', () => {
+    const card = () => screen.getByRole('heading', { level: 1 }).closest('[data-table-card]')!.className.split(/\s+/);
+    renderTable({ status: 'PREPARATION' });
+    expect(card()).toContain('min-w-[29.375rem]');
+    expect(card()).not.toContain('w-[29.375rem]');
+    cleanup();
+    renderTable();
+    expect(card()).toContain('w-[29.375rem]');
+  });
+
   it('leaves the state a word for a player', () => {
     state.role = 'PLAYER';
     renderTable({ status: 'INACTIVE' });
