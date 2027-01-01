@@ -284,6 +284,8 @@ export type Modifier =
    * the `finesse` property (attacks.ts weaponAsOf).
    */
   | { kind: 'weaponAs'; names?: string[]; magic?: true; onWeapon?: WeaponMark; not?: WeaponProperty[]; ability?: AbilityKey; monk?: true; finesse?: true; when?: StateTag[] }
+  /** The damage of the holder's weapons (those `on` fits, or the marked one) is of this type in place of their own; what adds to it keeps its type. The last one counts (attacks.ts build). An unarmed strike and a spell's attack are no weapons. */
+  | { kind: 'weaponType'; type: DamageType; on?: AttackOn; onWeapon?: WeaponMark; when?: StateTag[] }
   /**
    * A switch the holder is offered on each weapon attack `on` fits, off by default (attacks.ts attackOptions): while on, `toHit` is
    * added to the attack roll and `damage` to its damage, and `reckless` puts the Reckless effect on the holder until its next turn
@@ -465,7 +467,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
 
 /**
  * A spell modifier, by what it does:

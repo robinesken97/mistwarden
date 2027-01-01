@@ -438,6 +438,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     kind: z.literal('weaponAs'), names: z.array(shortText.min(1).max(60)).min(1).max(20).optional(), magic: z.literal(true).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(),
     not: z.array(z.enum(WEAPON_PROPERTIES)).min(1).max(5).optional(), ability: abilityKey.optional(), monk: z.literal(true).optional(), finesse: z.literal(true).optional(), when: stateWhen,
   }).strict().refine((m) => (m.names || m.magic || m.onWeapon) && (m.ability || m.monk || m.finesse), { message: 'Say which weapons, and what they count as' }),
+  z.object({ kind: z.literal('weaponType'), type: damageType, on: z.enum(ATTACK_ONS).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
   // A switch offered on a weapon attack (Reckless Attack) and a line said with one: effects/attacks.ts attackOptions, attackNotes.
   z.object({
     kind: z.literal('attackOption'), on: z.enum(ATTACK_ONS), toHit: whole(-10, 10).optional(), damage: whole(1, 20).optional(),
@@ -516,7 +517,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
-const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'reaction', 'ward', 'knack', 'bonusAction', 'opportunity', 'proficiency'] satisfies Array<Modifier['kind']>;
+const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'reaction', 'ward', 'knack', 'bonusAction', 'opportunity', 'proficiency'] satisfies Array<Modifier['kind']>;
 
 /** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
 export const modifierSchema = z.preprocess((raw, ctx) => {

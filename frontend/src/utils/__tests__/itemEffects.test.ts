@@ -81,6 +81,7 @@ describe('in words', () => {
     [{ kind: 'bonusAction', does: ['dash', 'useObject'], when: ['state:rage'] }, 'Bonus action: Dash, Use an Object', 'While in use, while rage'],
     [{ kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient', when: ['state:rage'] }, 'Proficiency in WIS saves', 'While in use, while rage'],
     [{ kind: 'bonus', target: 'damage.all', amount: 2, when: ['thrown'] }, '+2 to damage rolls', 'While in use, with a thrown weapon'],
+    [{ kind: 'weaponType', type: 'radiant', on: 'melee', when: ['state:rage'] }, 'Weapon damage is radiant', 'While in use, while rage, with a melee weapon'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

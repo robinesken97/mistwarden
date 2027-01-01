@@ -782,8 +782,12 @@ function thrownBonuses(mods: readonly SourcedModifier[]): { thrown: SourcedModif
   };
 }
 
-function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders: AttackRider[], target?: AttackTarget): DerivedAttack {
-  const { thrown, rest } = thrownBonuses(modsForWeapon(all, data, b.origin.inventoryIndex));
+function build(given: Build, all: readonly SourcedModifier[], data: unknown, riders: AttackRider[], target?: AttackTarget): DerivedAttack {
+  const forWeapon = modsForWeapon(all, data, given.origin.inventoryIndex);
+  // Another damage type while a feature says so (`weaponType`), for a weapon of the inventory alone.
+  const typed = given.origin.inventoryIndex === undefined ? [] : forWeapon.flatMap(({ modifier: m }) => (m.kind === 'weaponType' && (!m.on || attackFits(given, m.on)) ? [m.type] : []));
+  const b = typed.length > 0 && given.dice ? { ...given, damageType: typed[typed.length - 1] } : given;
+  const { thrown, rest } = thrownBonuses(forWeapon);
   const isThrown = !b.spellAttack && b.properties.some((p) => /^thrown\b/i.test(p));
   // A dart is thrown whenever it is used; a dagger may be.
   const mods = isThrown && b.ranged ? [...rest, ...thrown] : rest;

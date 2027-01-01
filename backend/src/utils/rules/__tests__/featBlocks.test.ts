@@ -227,3 +227,26 @@ describe('a bonus for thrown weapons alone', () => {
     expect(modifierSchema.safeParse({ kind: 'bonus', target: 'damage.all', dice: { count: 1, sides: 4 }, when: ['thrown'] }).success).toBe(false);
   });
 });
+
+describe('a weapon\'s damage of another type', () => {
+  const stance: Effect = { name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, modifiers: [], inState: { key: 'test-stance' } };
+  const typeOf = (name: string, modifier: Modifier, applied: Effect[] = [stance]) => {
+    const data = sheet([weapon('Mace'), weapon('Longbow')], modifier, { kind: 'bonus', target: 'damage.all', amount: 1, damageType: 'bludgeoning' });
+    const row = deriveAttacks(data, collectModifiers({ sheet: data, applied })).find((a) => a.name === name)!;
+    return [row.damageType, row.damage.total];
+  };
+  const radiant: Modifier = { kind: 'weaponType', type: 'radiant', when: ['state:test-stance'] };
+
+  it('is its type while the block is on, for what asks for a type too', () => {
+    expect(typeOf('Mace', radiant)).toEqual(['radiant', 3]);
+    expect(typeOf('Mace', radiant, [])).toEqual(['bludgeoning', 4]);
+  });
+
+  it('is of the weapons it names alone, never of an unarmed strike', () => {
+    expect(typeOf('Mace', { ...radiant, on: 'ranged' })[0]).toBe('bludgeoning');
+    expect(typeOf('Longbow', { ...radiant, on: 'ranged' })[0]).toBe('radiant');
+    expect(typeOf('Unarmed Strike', radiant)[0]).toBe('bludgeoning');
+    expect(modifierSchema.parse(radiant)).toEqual(radiant);
+    expect(modifierSchema.safeParse({ ...radiant, type: 'holy' }).success).toBe(false);
+  });
+});

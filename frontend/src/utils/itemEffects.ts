@@ -255,6 +255,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'opportunity': return m.rule.do === 'onMove' ? 'Opportunity attack on a creature that moves within your reach' : null;
     case 'bonusAction': return `Bonus action: ${m.does.map(moveLabel).join(', ')}`;
     case 'proficiency': return proficiencyTitle(m);
+    case 'weaponType': return `Weapon damage is ${m.type}`;
     case 'knack': return KNACK_WORDS[m.does] ?? null;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
@@ -354,6 +355,7 @@ export function modifierLine(m: Modifier): string {
     m.kind === 'zeroHpSave' && m.notCritical && 'not from a critical hit',
     m.kind === 'zeroHpStay' && m.cost && `for ${typeof m.cost.amount === 'object' ? '' : `${m.cost.amount ?? 1} `}${[m.cost.from].flat()[0]}`,
     m.kind === 'conditionImmunity' && m.suspends && 'what already does so is suspended',
+    m.kind === 'weaponType' && m.on && `with ${{ heavyMelee: 'a heavy melee weapon', ranged: 'a ranged weapon', strengthMelee: 'a melee weapon and Strength', melee: 'a melee weapon', any: 'any weapon' }[m.on]}`,
     ...(m.kind === 'reaction' ? reactionLine(m.reaction) : []),
   ].filter(Boolean).join(', ');
 }
