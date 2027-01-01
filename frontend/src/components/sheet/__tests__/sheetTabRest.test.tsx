@@ -38,7 +38,7 @@ const show = (over: Partial<SheetProps> = props, sheet: object = data) => render
 const withPools = (list: object[], featurePools: object, more: object = {}) =>
   show({ ...props, live: { featurePools } as never }, { ...data, featuresAndTraits: list, ...more });
 const tab = () => within(screen.getByRole('tabpanel'));
-const skillRow = (name: string) => tab().getByText(name, { exact: true }).closest('[data-skill-row]') as HTMLElement;
+const skillRow = (name: string) => tab().getByText(name, { selector: '[data-skill-row] span' }).closest('[data-skill-row]') as HTMLElement;
 
 beforeEach(() => { Object.values(props).forEach((fn) => fn.mockClear()); choices.list = []; });
 

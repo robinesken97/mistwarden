@@ -397,12 +397,12 @@ describe('a wide window', () => {
     const line = () => page.firstElementChild!;
     const scroll = (to: number) => { top = to; fireEvent.scroll(page); };
 
-    // Wide (1440 and 1180 px) and in the panel's form (820 px) alike: the reaction follows the actions in the first box.
+    // Wide (1440 and 1180 px) the long list of actions stands last; in the panel's form (820 px) the reaction follows it.
     const columns = () => [...document.querySelectorAll('[data-sheet-col]')]
       .map((c) => [...c.querySelectorAll('h3')].map((h) => h.textContent).filter((t) => t === 'Actions' || t === 'Reactions'));
-    expect(columns()).toEqual([['Actions', 'Reactions'], [], []]);
+    expect(columns()).toEqual([['Reactions', 'Actions'], [], []]);
     turn(1180);
-    expect(columns()).toEqual([['Actions', 'Reactions'], [], []]);
+    expect(columns()).toEqual([['Reactions', 'Actions'], [], []]);
     turn(820);
     expect(columns()).toEqual([['Actions', 'Reactions'], [], []]);
     turn(1440);

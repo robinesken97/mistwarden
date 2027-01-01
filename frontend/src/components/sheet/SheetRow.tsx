@@ -42,6 +42,8 @@ export interface SheetDetails {
 export interface SheetRowProps {
   /** The 40 px ring's symbol. */
   symbol: ReactNode;
+  /** One line, 44 px, its 18 px symbol without a ring in the ring's column: a list beside the Skills (Actions). */
+  slim?: boolean;
   /** `symbol` is a whole 40 px disc of its own (a creature's token or picture): no ring round it. */
   bare?: boolean;
   /** What the ring says: helps, harms or neutral, concentration lilac; none, a plain line. */
@@ -100,7 +102,7 @@ export function SheetRowButton({ className, ...rest }: ButtonProps & { ref?: Ref
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, openHint, warnings, parts, dice, chips, trailing, dim, details, open, onToggle, chevron, children, menuKey, rowProps, aiming }: SheetRowProps) {
+export default function SheetRow({ symbol, bare, slim, tone, mark, title, titleLabel, openHint, warnings, parts, dice, chips, trailing, dim, details, open, onToggle, chevron, children, menuKey, rowProps, aiming }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
@@ -124,10 +126,10 @@ export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, 
       )}
     >
       <Row
-        className={cn(UNFOLD_SURFACE, opens && 'relative', opens && !chevron && '[&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
+        className={cn(UNFOLD_SURFACE, slim && !shown && 'min-h-11!', slim && 'py-0! [&:has(>.row-trail_button)]:py-3! [&>.row-ring]:h-5! [&>.row-text]:min-h-5! [&_.row-title]:font-normal!', opens && 'relative', opens && !chevron && '[&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
         lead={
-          <span className="relative grid size-10">
-            {bare ? symbol : <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? RING_TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>}
+          <span className={cn('relative grid w-10', slim ? 'h-5 place-items-center text-ink-secondary' : 'h-10', slim && dim && 'opacity-[.42]')}>
+            {bare || slim ? symbol : <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? RING_TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>}
             {!!warnings?.length && (
               <span className="absolute -right-[2.5px] -bottom-[2.5px] z-10 flex">
                 <Tooltip content={warnings.join('\n')} tap>

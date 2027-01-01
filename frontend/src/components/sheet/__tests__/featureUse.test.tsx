@@ -244,7 +244,7 @@ describe('healing by a feature', () => {
 
   it('is absent for who only reads the sheet', () => {
     show(monk, { onSetFeatureUses: undefined, onChoicesChanged: undefined, onRoll: undefined, live: undefined });
-    noButton(/^Use /);
+    noButton(/^Use (?!an Object)/);
   });
 });
 

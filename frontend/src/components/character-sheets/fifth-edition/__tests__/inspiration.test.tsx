@@ -50,7 +50,7 @@ describe('rulesPreset', () => {
 
 describe('Inspiration in the roll popup: a Situation switch, advantage, spent with the roll', () => {
   const OPTION = 'Inspiration';
-  const openMenu = () => fireEvent.contextMenu(screen.getByText('Stealth'), { clientX: 40, clientY: 40 });
+  const openMenu = () => fireEvent.contextMenu(screen.getByText('Stealth', { selector: '[data-skill-row] span' }), { clientX: 40, clientY: 40 });
 
   it.each([
     ['advantage', 1, true, true],

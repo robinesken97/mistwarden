@@ -46,22 +46,23 @@ export function combatActions(data: FifthEditionCharacterData, { extraAttack, ca
   const strength = data.stats?.strength ? sheetAbilityScore(data, 'strength', data.stats.strength.score) : undefined;
   const jumper = strength === undefined ? undefined : { strengthScore: strength, runUpFt: 10, movementLeftFt: Infinity };
   const added = jumpFeet(data);
-  const contest = 'In place of one attack, Athletics against its Athletics or Acrobatics, at most one size larger than you.';
-  const save = `In place of one attack, it makes a STR or DEX save (DC ${blank ? '8 + Proficiency + STR' : 8 + sheetProficiencyBonus(data) + sheetAbilityModifier(data, 'strength')}), at most one size larger than you.`;
+  const contest = 'Replaces one attack. Roll Athletics against its Athletics or Acrobatics.';
+  const save = `Replaces one attack. It makes a STR or DEX save (DC ${blank ? '8 + Proficiency + STR' : 8 + sheetProficiencyBonus(data) + sheetAbilityModifier(data, 'strength')}).`;
+  const size = 'It works on creatures up to one size larger than you.';
   const versus = grappleSave ? { line: save, skill: undefined, won: 'On a failure' } : { line: contest, skill: 'athletics' as const, won: 'If you win' };
   const rows = [
     { name: 'Attack', symbol: Sword, line: extraAttack ? 'Make a melee or ranged attack, and those your features add.' : 'Make one melee or ranged attack.' },
     ...(casts ? [{ name: 'Cast a Spell', symbol: WandSparkles, line: 'Cast a spell with a casting time of 1 action.' }] : []),
     { name: 'Dash', symbol: 'dash', line: 'Move up to your speed once more this turn.', feet: speed ? [`+${speed}`] : undefined },
     { name: 'Disengage', symbol: 'disengage', line: 'Your movement provokes no opportunity attacks this turn.' },
-    { name: 'Dodge', symbol: 'dodge', line: 'Until your next turn, attacks by foes you see have disadvantage, and you have advantage on DEX saves. Not while your speed is 0.' },
+    { name: 'Dodge', symbol: 'dodge', line: 'Until your next turn, foes you see attack you with disadvantage, and you have advantage on DEX saves. This ends if you are Incapacitated or your speed drops to 0.' },
     { name: 'Help', symbol: 'help', line: 'Give an ally advantage on a check, or on an attack against a foe within 5 ft of you.' },
     { name: 'Hide', symbol: 'hide', line: 'Roll Stealth where no foe sees you clearly.', skill: 'stealth' },
     { name: 'Ready', symbol: 'ready', line: 'Name a trigger and an action or a move. When it happens, do it with your reaction. A readied spell uses its slot and needs concentration.' },
-    { name: 'Search', symbol: 'search', line: 'Look for something with Perception or Investigation.', skill: 'perception' },
+    { name: 'Search', symbol: 'search', line: 'Roll Perception or Investigation to find something.', skill: 'perception' },
     { name: 'Use an Object', symbol: 'useObject', line: 'Use a second object this turn, or one that takes an action.' },
-    { name: 'Grapple', symbol: 'grapple', line: `${versus.line} ${versus.won}, its speed is 0. Needs a free hand.`, skill: versus.skill },
-    { name: 'Shove', symbol: 'shove', line: `${versus.line} ${versus.won}, it falls Prone or moves 5 ft away.`, skill: versus.skill },
+    { name: 'Grapple', symbol: 'grapple', line: `${versus.line} ${versus.won}, its speed is 0. ${size} You need a free hand.`, skill: versus.skill },
+    { name: 'Shove', symbol: 'shove', line: `${versus.line} ${versus.won}, it falls Prone or moves 5 ft away. ${size}`, skill: versus.skill },
     { name: 'Two-Weapon Fighting', symbol: Swords, mark: 'bonus', line: `When you take the Attack action with a light melee weapon, attack with another in your other hand, ${twoWeapon ? 'with your modifier to the damage.' : 'without a positive modifier to the damage.'}` },
     { name: 'Opportunity Attack', symbol: Sword, mark: 'reaction', line: 'Make one melee attack when a foe you see leaves your reach.' },
     { name: 'Stand Up', symbol: 'standUp', line: 'Costs half your speed. Dropping prone is free.', feet: speed ? [Math.floor(speed / 2)] : undefined },

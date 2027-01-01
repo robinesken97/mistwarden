@@ -1211,9 +1211,9 @@ select:not([multiple], [size]) {
 /* The Sheet tab's columns (brief 88), 48 px apart with a hairline in the middle of each gap: every group keeps its place in
    the DOM and is set into its column; which one and how far down is tab-sheet/columns.ts. */
 [data-sheet-columns] { background: linear-gradient(to left, transparent calc(1.5rem - .5px), var(--color-hairline) 0 calc(1.5rem + .5px), transparent 0) 0 0 / calc((100% + 3rem) / var(--columns)) 100%; }
-[data-sheet-columns] [data-column] { position: absolute; left: calc(var(--column) * (100% + 3rem) / var(--columns)); width: calc((100% + 3rem) / var(--columns) - 3rem); }
+[data-sheet-columns] > [data-sheet-col] > [data-column] { position: absolute; left: calc(var(--column) * (100% + 3rem) / var(--columns)); width: calc((100% + 3rem) / var(--columns) - 3rem); }
 /* An opened last row keeps 28 px to the next head, as where their margins meet. */
-[data-sheet-columns] [data-column] > [data-open]:last-child { margin-bottom: .75rem; }
+[data-sheet-columns] > [data-sheet-col] > [data-column] > [data-open]:last-child { margin-bottom: .75rem; }
 [data-sheet-columns] > [data-sheet-col]:first-child > .row-group:first-child > .group-head:first-child,
 [data-sheet-columns] [data-column-start] > .group-head:first-child { --sub-air: 1.5rem !important; }
 /* Every column's first row of the Sheet tab as high as one with a button (12 + 44 + 12): their rings start on one line. */

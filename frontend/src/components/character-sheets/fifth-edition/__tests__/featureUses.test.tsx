@@ -35,7 +35,7 @@ describe('feature uses on the sheet', () => {
 
   it('shows a reader who may not edit the count only, and when the uses come back in the open row', async () => {
     render(<WideSheet character={fifthEditionCharacter({ featuresAndTraits: features })} />);
-    expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Use (?!an Object)/ })).toBeNull();
     expect(document.body).toHaveTextContent('2 of 3');
     await userEvent.click(screen.getByRole('button', { name: /^Second Wind/ }));
     expect(document.body).toHaveTextContent(/Recharge\W*Long rest/i);

@@ -2,15 +2,15 @@
 /**
  * The sheet tab's Actions group (sketch bogen-final): Dash, Disengage, Dodge and More as buttons; More opens the other actions as rows.
  * What is left of the turn stands in the sheet's turn line.
- * Out of a fight, or view only, each action is a row with what it does and the sheet's own number; Hide alone can be used there too,
- * for who waits in ambush. A creature's block reads them as one line (StandardActionParts).
+ * Out of a fight, or view only, each action is a row as the Skills have them, with the sheet's own number, and opens to its rule;
+ * Hide alone can be used there too, for who waits in ambush. A creature's block reads them as one line (StandardActionParts).
  */
 
 import Unfold from '@/components/ui/Unfold';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { reachFt } from '@/components/campaign/map/grapples';
 import { Fragment, useState, type FC, type HTMLAttributes, type ReactNode } from 'react';
-import { Ellipsis, Hourglass } from 'lucide-react';
+import { Ellipsis, Footprints, Hourglass } from 'lucide-react';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -48,7 +48,11 @@ import { conditionSpeed, fifthEditionSkillBreakdown, formatModifier } from '@/ut
 import type { SheetCore } from '../model/core';
 import { walkSpeed } from '../model/head';
 import { combatActions } from '@/components/character-sheets/fifth-edition/combatActions';
-import { symbolPart } from '@/components/ui/nameSymbol';
+import { nameSymbol } from '@/components/ui/nameSymbol';
+import { SYMBOL } from '@/components/ui/RuleText';
+import { skillViews } from './rest/model';
+
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
 
 /** A creature's block out of a fight: each action as an inline part, its symbol and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip. */
 export function StandardActionParts({ dim }: { dim?: boolean }) {
@@ -65,8 +69,29 @@ export function StandardActionParts({ dim }: { dim?: boolean }) {
   );
 }
 
-/** Each action's second line, as the print sheet words it, behind the sheet's own number where it has one. */
-function useActionLines(core: SheetCore): Partial<Record<TurnRowKey, ReactNode>> {
+/** What an action's row says: its rule in the opened row, and the sheet's own number with the word that names it. */
+interface ActionSaid {
+  text: ReactNode;
+  value?: { symbol: ReactNode; word: string; figure: string; strong?: boolean };
+}
+type Said = Partial<Record<TurnRowKey, ActionSaid>>;
+
+/** The abilities and skills a rule names, each with its symbol before it. */
+const NAMED = /\b(STR|DEX|Stealth|Perception|Investigation|Athletics|Acrobatics)\b/;
+const ruleWords = (line: string, figures: Record<string, string>) => line.split(NAMED).map((word, i) => {
+  if (i % 2 === 0) return word;
+  const ability = word === word.toUpperCase();
+  return (
+    <span key={i} className="whitespace-nowrap">
+      {nameSymbol(word, { what: ability ? 'ability' : 'skill', size: 18, className: SYMBOL })}
+      {ability ? <span className="font-bold tracking-[.05em]">{word}</span> : word}
+      {figures[word] && <span className="text-ink"> ({figures[word]})</span>}
+    </span>
+  );
+});
+
+/** Each action as the print sheet words it, with the sheet's own number where it has one. */
+function useActionSaid(core: SheetCore): Said {
   const campaign = useOptionalCampaign();
   const { speed } = walkSpeed(core);
   const rows = combatActions(core.data, {
@@ -74,18 +99,42 @@ function useActionLines(core: SheetCore): Partial<Record<TurnRowKey, ReactNode>>
     speed: speed === undefined || speed === null ? undefined : conditionSpeed(speed, core.mods.conditions),
     grappleSave: campaign?.campaign?.rules?.grapple === '2024-save',
   });
-  return Object.fromEntries(rows.map(({ symbol, line, skill, feet }) => {
-    const value = skill ? formatModifier(fifthEditionSkillBreakdown(core.data, skill, core.mods.rolled).total).replace('-', '\u2212') : feet && `${feet[0]} ft`;
-    if (!value) return [symbol, line];
-    const figure = <strong className="font-bold text-ink">{value}</strong>;
-    return [symbol, <>{skill ? symbolPart(skill, figure, 'skill') : figure} {line}</>];
+  const total = (skill: string) => formatModifier(fifthEditionSkillBreakdown(core.data, skill, core.mods.rolled).total).replace('-', '\u2212');
+  const { skills } = skillViews(core);
+  return Object.fromEntries(rows.map(({ symbol, line, skill, feet }): [unknown, ActionSaid] => {
+    // Two skills can do it and the row shows one: the opened text says both.
+    const text = ruleWords(line, symbol === 'search' ? { Perception: total('perception'), Investigation: total('investigation') } : {});
+    if (skill) return [symbol, { text, value: { symbol: nameSymbol(skill, { what: 'skill', size: 18 }), word: skill[0]!.toUpperCase() + skill.slice(1), figure: total(skill), strong: ['proficient', 'expertise'].includes(skills.find((s) => s.key === skill)?.mark ?? '') } }];
+    return [symbol, { text, ...(feet && { value: { symbol: <Footprints aria-hidden="true" strokeWidth={1.6} className="size-4.5" />, word: 'Speed', figure: String(feet[0]) } }) }];
   }));
 }
 
-/** Out of a fight or view only: every action a row. `hide` takes Hide's place where it can be used. */
-function ActionRows({ lines, dim, hide }: { lines: Partial<Record<TurnRowKey, ReactNode>>; dim: boolean; hide?: ReactNode }) {
-  return TURN_ROWS.map(({ key, name }) => (key === 'hide' && hide ? <Fragment key={key}>{hide}</Fragment>
-    : <SheetRow key={key} symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim} parts={[lines[key]]} />));
+/** A number in its column as the Skills have it: what it is, then the figure. */
+function ActionValue({ symbol, word, figure, strong }: NonNullable<ActionSaid['value']>) {
+  return (
+    <>
+      <span className="flex w-23 items-center gap-1.5 text-sm text-ink-muted">{symbol}<span className={TRIM}>{word}</span></span>
+      <span className={cn(TRIM, 'w-10 text-center text-base leading-5 whitespace-nowrap', strong ? 'font-bold text-brand-ink' : 'font-medium text-ink-secondary')}>{figure}</span>
+    </>
+  );
+}
+/** The same in a second line, beside a button. */
+const inLine = (value: ActionSaid['value']) => value && <span className="inline-flex items-center gap-1.5">{value.symbol}<span className={TRIM}>{value.word} {value.figure}</span></span>;
+
+const opening = (key: TurnRowKey, said: ActionSaid | undefined, openRow: TabProps['openRow']) => ({
+  details: said && { text: <span className="block text-pretty">{said.text}</span> }, open: openRow.key === `action:${key}`, onToggle: () => openRow.toggle(`action:${key}`),
+});
+
+/** Out of a fight or view only: every action a row that opens to its rule. `hide` takes Hide's place where it can be used. */
+function ActionRows({ said, dim, hide, openRow }: { said: Said; dim: boolean; hide?: ReactNode; openRow: TabProps['openRow'] }) {
+  // Pulled up to its head and into the next one as the Skills are: the same rows.
+  return (
+    <div className="-mt-[2.25px] -mb-[1.25px]">
+      {TURN_ROWS.map(({ key, name }) => (key === 'hide' && hide ? <Fragment key={key}>{hide}</Fragment>
+        : <SheetRow key={key} slim symbol={<ActionIcon name={key as ActionIconName} size={18} />} title={name} dim={dim} {...opening(key, said[key], openRow)}
+            trailing={said[key]?.value && <ActionValue {...said[key].value} />} />))}
+    </div>
+  );
 }
 
 /** The buttons of the sketch; every other action is behind More. */
@@ -113,18 +162,18 @@ const face = (icon: ReactNode, name: string, dim: boolean) => (
   </span>
 );
 
-const Actions: FC<TabProps> = ({ props, core }) => {
+const Actions: FC<TabProps> = ({ props, core, openRow }) => {
   const characterId = props.character.id;
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === characterId) : undefined));
   const socket = useOptionalWebSocket()?.socket;
   const own = useOwnToken(characterId);
-  const lines = useActionLines(core);
+  const said = useActionSaid(core);
   return (
     <RowGroup title="Actions" data-sheet-actions="">
       {combatant && socket && props.onRoll
-        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} byHand={props.realDice ? contestTerm(core) : undefined} sheet={core.data} campaignId={props.character.campaignId} lines={lines} />
-        : <ActionRows lines={lines} dim={!!core.down}
-            hide={own && socket && props.onRoll && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} idle={lines.hide} />} />}
+        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} byHand={props.realDice ? contestTerm(core) : undefined} sheet={core.data} campaignId={props.character.campaignId} said={said} openRow={openRow} />
+        : <ActionRows said={said} openRow={openRow} dim={!!core.down}
+            hide={own && socket && props.onRoll && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} idle={inLine(said.hide?.value)} row={opening('hide', said.hide, openRow)} />} />}
     </RowGroup>
   );
 };
@@ -134,20 +183,20 @@ const hideLine = (total: number | null, idle: ReactNode = HIDE.meta) => (total =
 const StopHiding = ({ onStop }: { onStop: () => void }) => <SheetRowButton className="w-auto! bg-fill-on! px-3! text-brand-ink!" onClick={onStop}>Stop hiding</SheetRowButton>;
 
 /** Hide out of a fight: the roll alone, no action is counted. */
-function HideRow({ tokenId, mapId, socket, dim, rollMode, idle }: { tokenId: string; mapId: string; socket: typeof socketClient; dim: boolean; rollMode?: RollMode; idle: ReactNode }) {
+function HideRow({ tokenId, mapId, socket, dim, rollMode, idle, row }: { tokenId: string; mapId: string; socket: typeof socketClient; dim: boolean; rollMode?: RollMode; idle: ReactNode; row: ReturnType<typeof opening> }) {
   const { showToast } = useToast();
   const hiding = useHiding({ tokenId, mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
   return (
     <>
       {hiding.dialog}
-      <SheetRow symbol={<ActionIcon name="hide" size={20} />} title={HIDE.name} dim={dim} parts={[hideLine(hiding.total, idle)]} rowProps={{ 'data-turn-action': 'hide' } as HTMLAttributes<HTMLDivElement>}
+      <SheetRow slim {...row} symbol={<ActionIcon name="hide" size={18} />} title={HIDE.name} dim={dim} parts={[hideLine(hiding.total, idle)]} rowProps={{ 'data-turn-action': 'hide' } as HTMLAttributes<HTMLDivElement>}
         trailing={hiding.total === null ? <SheetRowButton aria-label="Use Hide" onClick={() => void hiding.roll()}>Use</SheetRowButton> : <StopHiding onStop={() => void hiding.stop()} />} />
     </>
   );
 }
 
 /** `dim`: at 0 hit points the buttons and rows step back with the attacks; they stay pressable. */
-function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, sheet, campaignId, lines }: { /** The rows' second lines; a creature's block has none. */ lines?: Partial<Record<TurnRowKey, ReactNode>>; byHand?: string | undefined; /** Its spells can be readied; none for a creature's block. */ sheet?: FifthEditionCharacterData; campaignId?: string | null; characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
+function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, sheet, campaignId, said: rules, openRow }: { /** The rows' numbers and rules; a creature's block has none. */ said?: Said; openRow?: TabProps['openRow']; byHand?: string | undefined; /** Its spells can be readied; none for a creature's block. */ sheet?: FifthEditionCharacterData; campaignId?: string | null; characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const previewing = useTableChrome((s) => s.playerPreview);
@@ -320,8 +369,8 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
         return (
           // Each row under a hairline, the first too: the buttons are no group head. The last gives its air to the next head.
           <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0!">
-            <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim}
-              parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total, lines?.hide) : byHand && (key === 'grapple' || key === 'shove') ? byHand : lines?.[key] ?? meta]} trailing={button(key, name)} />
+            <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim} {...(openRow && opening(key, rules?.[key], openRow))}
+              parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total, inLine(rules?.hide?.value)) : byHand && (key === 'grapple' || key === 'shove') ? byHand : inLine(rules?.[key]?.value) ?? meta]} trailing={button(key, name)} />
             {asking === 'ready' && key === 'ready' && (
               <form className="flex flex-col gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim(), ...(spell && { spell }) }); }}>
                 <span className="flex gap-3">

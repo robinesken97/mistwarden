@@ -42,15 +42,13 @@ const put = (group: HTMLElement, column: number) => {
   group.style.setProperty('--column', String(column));
 };
 
-/** Gives every group its column: the attacks and actions the first, the others the rest by height. */
+/** Gives every group its column, by height. */
 function assign(groups: HTMLElement[], count: number) {
   // At the column's width first, so that the heights are the ones it will have.
   groups.forEach((g) => { if (g.dataset.column === undefined) put(g, 0); });
   // Without the last columns' starts, whose heads stand otherwise: the same content gives the same columns.
   groups.forEach((g) => g.removeAttribute('data-column-start'));
-  const after = groups.findIndex((g) => g.hasAttribute('data-sheet-actions')) + 1;
-  const rest = groups.slice(after);
-  const starts = rest.length ? [after, ...splitRuns(rest.map(closedHeight), count - 1).map((i) => after + i)] : [];
+  const starts = splitRuns(groups.map(closedHeight), count);
   groups.forEach((g, i) => {
     put(g, starts.filter((start) => start <= i).length);
     g.toggleAttribute('data-column-start', starts.includes(i));
@@ -86,8 +84,10 @@ export function useColumns(ref: RefObject<HTMLElement | null>, count: number) {
     const update = () => {
       const groups = groupsOf(grid);
       const now = `${grid.clientWidth},${groups.length}`;
-      // Nothing goes to another column while a row stands open.
-      if (now !== shape || (!grid.querySelector('[data-open]') && measure(groups) !== heights)) {
+      // Nothing goes to another column while a row stands open, or is on its way: its margins still move when its content is gone.
+      const moving = grid.getAnimations?.({ subtree: true }).some((a) => 'transitionProperty' in a && a.playState === 'running') ?? false;
+      if (moving) later();
+      if (now !== shape || (!moving && !grid.querySelector('[data-open]') && measure(groups) !== heights)) {
         shape = now;
         assign(groups, count);
         heights = measure(groups);
