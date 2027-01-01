@@ -1379,8 +1379,8 @@ class SocketClient {
   }
 
   /** GM: done with a card of the table's own rules; it goes from every GM's page. */
-  closeEventPrompt(id: string): Promise<DoneAck> {
-    return this.askFor<DoneAck>('event.prompt.close', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  closeEventPrompt(id: string, apply?: true): Promise<DoneAck> {
+    return this.askFor<DoneAck>('event.prompt.close', { id, ...(apply && { apply }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   onEventPrompt(callback: EventCallback<EventPromptCard>) {

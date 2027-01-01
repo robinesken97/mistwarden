@@ -700,9 +700,9 @@ export async function resolveTargets(member: EffectMember, targets: EffectApply[
   return { ok: true, targets: [...out.values()] };
 }
 
-/** The campaign's `effects` automation mode; `suggest` where it never set one. */
-export async function campaignEffectsMode(campaignId: string): Promise<'auto' | 'suggest' | 'manual'> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
+/** The campaign's `effects` automation mode; `suggest` where it never set one. `db`: the caller's transaction, which must not wait for another connection. */
+export async function campaignEffectsMode(campaignId: string, db: Pick<Prisma.TransactionClient, 'campaign'> = prisma): Promise<'auto' | 'suggest' | 'manual'> {
+  const campaign = await db.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
   const mode = (campaign?.automation as { effects?: unknown } | null | undefined)?.effects;
   return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
 }

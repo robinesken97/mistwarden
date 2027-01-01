@@ -5,14 +5,14 @@
 //   With the character's switch for real dice, Roll asks what the die shows and the app adds what the sheet says, in every campaign.
 // - RestOfferCard: the DM's rest, for one character: its sheet's rest window, or not now.
 // - CheckRequestCard: the DM's running request: a line a creature, a die to roll for one, End and Withdraw, then the result.
-// - EventCard: a moment of the DM's own rules: its label and whom it concerns, Ask for the save, Roll on table, Close.
+// - EventCard: a moment of the DM's own rules: its label and whom it concerns, Ask for the save, Roll on table, Close. One about summoned creatures: what a feature gives them, Apply.
 // - LairCard: a lair's turn at initiative count 20: its actions, the one of the round before marked. LegendaryLine: who has legendary actions left.
 // - TurningCard: Turn Undead or Turn the Unholy: the creatures to roll for. TurnedCard: what came of it, for whoever was sent it.
 // They show what the event carried and nothing worked out here. A refusal is a toast, and the card stays.
 // ============================================
 
 import { useState, type ReactNode } from 'react';
-import { BellRing, Dices, FlameKindling, Landmark, Moon, ShieldCheck, Sun, X, Zap } from 'lucide-react';
+import { BellRing, Dices, FlameKindling, Landmark, Moon, PawPrint, ShieldCheck, Sun, X, Zap } from 'lucide-react';
 import { OutcomeWord } from '@/components/campaign/DiceResult';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
@@ -157,6 +157,7 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
           slots={[inSlot(<Word tone="text-warning-ink">{save ? 'Your save' : 'Your check'}</Word>)]}
         />
       )}
+      note={check.sight ? 'It needs sight.' : undefined}
       primary={{ label: typed && valid ? `Roll with a ${face}` : 'Roll', onClick: roll, disabled: busy || (typed !== '' && !valid) }}
       className={CARD}
     >
@@ -229,7 +230,30 @@ export function CheckRequestCard({ request, socket }: { request: CheckState; soc
 
 // ---- the DM's own rules ----
 
-export function EventCard({ card, socket, campaignId }: { card: EventPromptCard; socket: TableCardSocket; campaignId: string }) {
+/** Creatures that have just been summoned, and what a feature of their summoner gives them: put on with Apply. */
+function BoonsCard({ card, socket }: { card: EventPromptCard; socket: TableCardSocket }) {
+  const { busy, ask } = useAsk();
+  const close = async (apply?: true) => { if (await ask(apply ? socket.closeEventPrompt(card.id, apply) : socket.closeEventPrompt(card.id))) useTableCards.getState().eventClosed(card.id); };
+  const name = card.who?.name ?? 'Creatures';
+  return (
+    <PromptCard
+      title="Summoned creatures"
+      icon={PawPrint}
+      lead={<><What>{listed(card.labels)}</What> changes <Who>{name}</Who></>}
+      note={card.note ?? 'Each by its own numbers.'}
+      primary={{ label: 'Apply', onClick: () => void close(true), disabled: busy }}
+      secondary={{ label: 'Leave as it is', onClick: () => void close(), disabled: busy }}
+      aria-label={`Summoned creatures: ${name}`}
+      className={CARD}
+    />
+  );
+}
+
+export function EventCard(props: { card: EventPromptCard; socket: TableCardSocket; campaignId: string }) {
+  return props.card.boons ? <BoonsCard {...props} /> : <ReminderCard {...props} />;
+}
+
+function ReminderCard({ card, socket, campaignId }: { card: EventPromptCard; socket: TableCardSocket; campaignId: string }) {
   const { who, more } = card;
   const { busy, ask } = useAsk();
   const { showToast } = useToast();

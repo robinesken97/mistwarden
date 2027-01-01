@@ -499,6 +499,14 @@ describe('an injury poison', () => {
     expect(await effectsOn('brann')).toHaveLength(1);
   });
 
+  it('only some can use is refused to the player of anyone else, and left to the DM', async () => {
+    const gate = { name: 'Night Resin', source: { kind: 'item', name: 'Night Resin' }, modifiers: [{ kind: 'itemGate', classes: ['Wizard'] }] };
+    await setSheet({ inventory: VENOMS.map((r) => (r.name === 'Night Resin' ? { ...r, effects: [...(r as { effects: object[] }).effects, gate] } : r)) });
+    expect(await coat('Night Resin', 'Longsword')).toEqual({ ok: false, error: 'Night Resin is for a Wizard' });
+    expect(await effectsOn('brann')).toEqual([]);
+    expect(await coat('Night Resin', 'Longsword', {}, gm)).toMatchObject({ ok: true });
+  });
+
   it('is put on by who plays the character or the DM alone', async () => {
     expect(await coat('Serpent Venom', 'Longsword', {}, other)).toMatchObject({ ok: false });
     expect(await inventory()).toMatchObject({ 'Serpent Venom': 2 });

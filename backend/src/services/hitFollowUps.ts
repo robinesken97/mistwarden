@@ -344,6 +344,8 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
     const readByAll = await sheetReadByAll(campaignId, (await sheetOf(campaignId, token))!);
     return { said: { ...said, result: 'takes', lasting: given }, proposed: [{ kind: 'effect', name: lastingLabel(given), status: 'proposed', ...(!readByAll && { hidden: true as const }) }], dealt };
   }
+  // Worked out once the damage has landed (giveGains).
+  if (plan.gains && 'dealt' in plan.gains) return { said: { ...said, result: 'takes', gains: { amount: 0, ...plan.gains } }, proposed: [], dealt };
   if (plan.gains) {
     const { expression, temp } = plan.gains;
     const rolled = !/d/.test(expression) ? null : rollsDamage ? await rollDamageOf(io, campaignId, event, actor, [{ expression, type: null }], temp ? 'Temporary hit points' : 'Healing') : undefined;
@@ -608,23 +610,29 @@ async function putLasting(io: Server, campaignId: string, event: CombatEvent, to
  * DMs alone. The DM's to apply: temporary ones of a creature without a sheet, all of a secret attack, which the attacker's hit
  * points would tell of, those of an attacker that is down by now, and what could not be written. True where the event could not be.
  */
-async function giveGains(io: Server, campaignId: string, event: CombatEvent, actor: Token, failed: ReadonlySet<string>): Promise<boolean> {
+async function giveGains(io: Server, campaignId: string, event: CombatEvent, actor: Token, failed: ReadonlySet<string>, objects: ReadonlySet<string>): Promise<boolean> {
   let missed = false;
   for (let i = 0; i < event.targets.length; i++) {
     if (failed.has(event.targets[i].creature.tokenId)) continue;
     for (let at = 0; at < (event.targets[i].followUps?.length ?? 0); at++) {
       const { name, gains, gained } = event.targets[i].followUps![at];
       if (!gains || gained) continue;
+      const taken = event.targets[i].damage;
+      // Of a creature alone: an object has no life to take.
+      const dealt = !gains.dealt ? null : taken?.applied && !objects.has(event.targets[i].creature.tokenId) ? Math.floor(takenOf(taken, gains.type) / (gains.dealt === 'half' ? 2 : 1)) : 0;
       if (await step(campaignId, event, 'hit points', () => prisma.$transaction((tx) => landed(tx, event.id, (stored) => {
         const mine = stored.targets[i].followUps![at];
         if (mine.gained) throw new Error('those hit points are given already');
         mine.gained = true;
+        if (dealt !== null) mine.gains!.amount = dealt;
       })))) {
         missed ||= !event.targets[i].followUps![at].gained;
         continue;
       }
       await bestEffort('combat.gains', async () => {
-        const { amount, temp } = gains;
+        const { temp } = gains;
+        const amount = dealt ?? gains.amount;
+        if (amount <= 0) return;
         const words = gainsText(amount, temp);
         let character: Awaited<ReturnType<typeof sheetOf>> = null;
         /** What was given, in words; null where that is the DM's to do. */
@@ -633,7 +641,9 @@ async function giveGains(io: Server, campaignId: string, event: CombatEvent, act
           character = await sheetOf(campaignId, actor);
           const now = await hitPointsOf(campaignId, actor);
           const down = !!now && !now.form && now.hp.max > 0 && now.hp.current <= 0;
-          if (!event.secret && !down && !(await isDead(campaignId, actor))) {
+          // What only the DM knows of lessened the damage: the number would tell of it.
+          const telling = dealt !== null && taken?.secret === true;
+          if (!event.secret && !telling && !down && !(await isDead(campaignId, actor))) {
             if (!character) given = !temp && !actor.characterId && (await healToken(io, campaignId, actor.id, amount)) ? words : null;
             else if (temp) {
               const got = await grantCharacterTemporaryHp(io, campaignId, character.id, amount);
@@ -666,7 +676,7 @@ export async function putFollowUpsOn(io: Server, campaignId: string, event: Comb
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === event.actor?.tokenId);
   if (!gm || !event.actor || !actor) return false;
-  let missed = await giveGains(io, campaignId, event, actor, failed);
+  let missed = await giveGains(io, campaignId, event, actor, failed, new Set(tokens.filter((t) => t.type === 'object').map((t) => t.id)));
   for (let i = 0; i < event.targets.length; i++) {
     const { creature, followUps = [] } = event.targets[i];
     const token = tokens.find((t) => t.id === creature.tokenId);
