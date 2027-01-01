@@ -51,7 +51,7 @@ export function useMoods(campaignId: string | undefined) {
 }
 
 /** A mood's tile: a button's fill, the one in force filled as the chosen time of day beside it. A long name takes a second line, and every tile grows with it. 4 px apart, so they stand on the columns of the weather's tiles. */
-const TILE = 'flex min-h-11 min-w-0 select-none items-center gap-1.5 rounded-[10px] border border-transparent px-u8 py-1.5 text-left text-sm leading-[1.125rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+const TILE = 'flex min-h-11 min-w-0 select-none items-center gap-1.5 rounded-[10px] border px-u8 py-1.5 text-left text-sm leading-[1.125rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 const TILE_OFF = 'font-medium text-ink-secondary hover:text-ink';
 
 /** A mood's disc: its tint, darkening down and to the right; dark in every theme, so the symbol on it is a fixed light colour. */
@@ -102,7 +102,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
                 aria-label={mood.name}
                 title="Sets tint, weather and music. Right-click for more."
                 onClick={() => tap(mood)}
-                className={cn(TILE, on ? CHOSEN : cn('bg-fill hover:bg-fill-on', TILE_OFF))}
+                className={cn(TILE, 'border-transparent', on ? CHOSEN : cn('bg-fill hover:bg-fill-on', TILE_OFF))}
               >
                 <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full text-[#f3efe8]" style={{ backgroundImage: discBackground(mood.hue) }}>
                   {Weather && <Weather className="size-3.5" />}
