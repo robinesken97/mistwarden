@@ -1749,9 +1749,11 @@ A map whose **Grid scale** is set to **Miles** is a travel map. The whole party 
 - **Random encounters:** a random table of this name is rolled for each four hours begun, before they walk. A row that gives creatures always stops them. A row without creatures stops them too, unless it is empty or begins with "No", "None", "Nothing" or "Quiet".
 - **Food and water** count once a calendar day, however often they stop. Hours past eight are a forced march, counted over the whole day. Without a calendar, a day ends only with **Rest, go on**.
 - **Rest, go on** lets the night pass. The party sets out at eight the next morning, and each player gets the card for a long rest.
-- **Fight** puts the characters into the scene you choose and the creatures there hidden. Only you see it until you bring everyone. When the table is back on the travel map, the encounter counts as fought.
-- **Places** are object tokens. A hidden one keeps the ground round it under the fog, one to three squares as you set it, because its name may be printed on the picture. Showing the place opens that ground as far as the party has seen it.
-- **Take back the last walk** puts back the party, the trail, the fog, the date, the sheets and the effects that ran out. It works as long as nothing else has happened since. Lines in the log stay.
+- **Who travels:** the players' characters. An NPC sheet of yours comes along once you pick it under **Travelers**. In a scene it is hidden until you show it, unless the players saw its token elsewhere.
+- **Fight** puts the characters into the scene you choose and the creatures there hidden. Only you see it until you bring everyone. When the table comes back from that scene to the travel map, the encounter counts as fought.
+- **Places** are object tokens. A hidden one keeps the ground round it under the fog, one to three squares as you set it, because its name may be printed on the picture. Players can see that the fog stays there. Showing, moving or deleting the place opens that ground as far as the party has seen it.
+- **Take back the last walk** puts back the party, the trail, the fog, the date, the sheets and the effects that ran out. It works as long as nothing else has happened since. If someone changed a sheet or an effect while the party walked, you are told that this walk cannot be taken back. Lines in the log stay.
+- **Back to feet:** set **Grid scale** to feet again and the party's token and its trail go. Other tokens and their lights are as they were.
 
 ### A Rest for the Whole Party
 

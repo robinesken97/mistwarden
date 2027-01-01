@@ -2986,6 +2986,7 @@ paths:
                               id: { type: string, format: uuid }
                               name: { type: string }
                               tokenImageUrl: { type: string, nullable: true }
+                              npc: { type: boolean, description: Whether the sheet is an NPC's. Sent to the GM alone. }
                               gameSystem: { type: string, nullable: true }
                               userId: { type: string, format: uuid }
                               icon:

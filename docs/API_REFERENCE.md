@@ -583,11 +583,13 @@ as `apply` does, with the `miles` walked. The time passes with the walk in every
 into that scene, or into a new one made from the template, and the creatures hidden from the players, and answers
 `{ map }`. A character who stands there already is not put in twice, and a repeat at the same stop makes no second
 setup. The table does not switch. A scene of another campaign is `404`.
-When the table goes back to the travel map from another one (`set-current`), an open encounter is marked as fought.
+An NPC's sheet comes in as its token stands on another scene, `visible`, `nameHidden` and `obscured` included, and hidden where it stands on none.
+When the table goes back to the travel map from that scene (`set-current`), an open encounter is marked as fought.
 
 `undo` takes back the last walk: the party, the trail, the fog, the calendar, the sheets, and the effects, areas and lights whose time
 ran on. It is `409`, and nothing changes, once anything else has happened since: a sheet, the map, its fog, the time or an effect
 changed, a scene was set up, or the day was confirmed by hand. Chat lines and rolls stay in the log.
+If somebody else wrote to the same sheets, effects or map while the party walked, that walk cannot be taken back; the DM is told by an `effect.hook` line.
 
 The map then carries `travel`. Players and spectators are sent `{ trail }` and nothing else. The DM's has
 `trail`, `route`, `stop` (`encounter`, `placeTokenId` or `night`), `today` (`hours`, `miles`, `began`), `lastSceneId` and `canTakeBack`. A
