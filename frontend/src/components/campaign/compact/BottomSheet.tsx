@@ -339,7 +339,8 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
     </h2>
   );
 
-  const handleBar = <span aria-hidden="true" className="block h-1.5 w-10 rounded-full bg-ink-muted/40" />;
+  // A phone's bar is the one of the dock's panel (DesktopTable), so a sheet and a panel open there have one handle.
+  const handleBar = <span aria-hidden="true" className={cn('block rounded-full', phone ? 'h-1 w-9 bg-ink/30' : 'h-1.5 w-10 bg-ink-muted/40')} />;
   // The handle is 44 px tall from the sheet's top edge, its bar drawn where
   // a 20 px handle 8 px down would draw it; its lower 16 px lie over the
   // header (-mb-4), which stays where it was. A phone's has its bar 6 px down
@@ -401,8 +402,9 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
               </div>
             ))}
 
+          {/* Under a phone's handle, which takes 12 px, the 40 px tile stands 16 px from the sheet's edge (PanelHeader UNDER_HANDLE): alone in the 44 px row it has 2 of them already. */}
           {ownHead ? <div className="sr-only">{heading}</div> : (
-          <div className={cn('flex shrink-0 gap-2 pl-4 pr-2', subtitle ? 'items-start pb-3' : 'items-center', sideways && 'pt-1')}>
+          <div className={cn('flex shrink-0 gap-2 pl-4 pr-2', subtitle ? 'items-start pb-3' : 'items-center', sideways ? 'pt-1' : phone && (subtitle ? 'pt-1' : 'pt-0.5'))}>
             {Icon && <TitleTile icon={Icon} />}
             {/* pt-2 puts the title's 28 px line where the 44 px row centres it alone; trimmed below, so the gap is ink. */}
             {subtitle ? (

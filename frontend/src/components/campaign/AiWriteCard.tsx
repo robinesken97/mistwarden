@@ -24,7 +24,7 @@ import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/Bot
 import { Seg } from './map/cardParts';
 import { Hint } from '@/components/ui/Block';
 import { useDismiss } from './TopBarMenu';
-import { CLOSE_BUTTON, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
+import { CLOSE_BUTTON, DIALOG_HEAD_LINE, ScrollBody } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { RowGroup } from '@/components/ui/Row';
 import TitleTile from '@/components/ui/TitleTile';
@@ -211,7 +211,7 @@ export function BarCard({ open, title, icon, onClose, className, children, ref, 
         </button>
       </div>
       {/* The scroller spans the card's padding, so a field's focus ring is not cut at its sides. */}
-      <div className={`-mx-4 flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-u12 overflow-y-auto overscroll-contain px-4 pt-u16 pb-4`}>{children}</div>
+      <ScrollBody className={`-mx-4 flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-u12 overflow-y-auto overscroll-contain px-4 pt-u16 pb-4`}>{children}</ScrollBody>
     </section>
   );
 }

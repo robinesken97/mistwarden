@@ -35,10 +35,17 @@ describe('the rows', () => {
   it('offer every kind, three winds, eight directions and three densities', () => {
     show(RAIN);
     expect(optionLabels(box('Weather'))).toEqual(['None', 'Rain', 'Storm', 'Snow', 'Mist', 'Sand', 'Ash', 'Leaves', 'Sparkles']);
-    expect(box('Direction')).toHaveTextContent('To the south');
+    expect(box('Direction')).toHaveTextContent(/^S$/);
     expect(optionLabels(box('Direction'))).toHaveLength(8);
+    expect(optionLabels(box('Direction'))[4]).toBe('To the south');
     expect(screen.getByRole('radio', { name: 'Breezy' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Medium' })).toBeChecked();
+  });
+
+  it('hold Kind beside Direction and Wind beside Density', () => {
+    show(RAIN);
+    expect([...document.querySelectorAll('.row-pair')].map((pair) => [...pair.querySelectorAll('.row-title')].map((t) => t.textContent)))
+      .toEqual([['Kind', 'Direction'], ['Wind', 'Density']]);
   });
 
   it('save the field that changed, one after the other, and show it at once', async () => {
@@ -56,7 +63,7 @@ describe('the rows', () => {
     show({ kind: 'ash', wind: 0.1, direction: 350, density: 0.8 });
     expect(screen.getByRole('radio', { name: 'Calm' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Heavy' })).toBeChecked();
-    expect(box('Direction')).toHaveTextContent('To the north');
+    expect(box('Direction')).toHaveTextContent(/^N$/);
   });
 
   it('are off without a kind, and say why; the sheltered areas stay', () => {

@@ -3,14 +3,15 @@
  * screen (without any, the time of day's own), the word the time of day.
  * Players read both as plain text. The DM presses them, which opens one card
  * with the moods, the time of day and the weather over the undimmed map; on a
- * phone it is a sheet on the dock.
+ * phone held upright it is a sheet on the dock.
  */
 
 import { createElement, useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown, Cloud, Sun } from 'lucide-react';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
+import { ScrollBody } from '@/components/ui/Modal';
 import Tooltip from '@/components/ui/Tooltip';
-import { PHONE_SHEET_EDGES, SIDEWAYS_QUERY, SIDEWAYS_SHEET_EDGES } from '@/constants/layout';
+import { PHONE_SHEET_EDGES, SIDEWAYS_QUERY } from '@/constants/layout';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useWeatherStore } from '@/stores/weatherStore';
@@ -62,7 +63,7 @@ export function TimeOfDayText({ period }: { period: string }) {
 
 export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, onFoldDock, className }: {
   campaign: Campaign;
-  /** A phone, upright or on its side: a sheet rather than a card under the bar. */
+  /** A phone: upright a sheet rather than a card under the bar. */
   phone?: boolean;
   /** The wide layout: the card is as wide as the title card above it. */
   wide?: boolean;
@@ -75,8 +76,9 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
   const [open, setOpen] = useState(false);
   /** A phone's sheet stays mounted once used, so it can slide away. */
   const [used, setUsed] = useState(false);
-  const [height, setHeight] = useState<SheetHeight>('half');
+  const [height, setHeight] = useState<SheetHeight>('full');
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
+  const asSheet = phone && !sideways;
   /** The Pass time window, as in the initiative panel; null until first opened. It keeps its unanswered day when closed. */
   const [passing, setPassing] = useState<boolean | null>(null);
   const moods = useMoods(open ? campaign.id : undefined);
@@ -100,28 +102,28 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => { setOpen(!open); setUsed(true); if (!open && dockTab) onFoldDock?.(); }}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] pr-2 pl-2 text-sm font-semibold text-ink-secondary transition-colors hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand @max-[20rem]:min-w-11 @max-[20rem]:justify-center @max-[20rem]:px-0"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] pr-2 pl-2 text-sm font-semibold text-ink-secondary transition-colors hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand @max-[20rem]:min-w-11 @max-[20rem]:justify-center @max-[20rem]:bg-fill @max-[20rem]:px-0 @max-[20rem]:hover:bg-fill-on @max-[20rem]:aria-expanded:bg-fill-on"
         >
           {face}
           <ChevronDown aria-hidden="true" className="size-5 shrink-0 text-ink-muted @max-[20rem]:hidden" />
         </button>
       </Tooltip>
-      {phone ? used && (
-        <BottomSheet open={open} title={TITLE} icon={Cloud} height={height} onHeightChange={setHeight} onClose={close} edges={sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES}>
-          <div className="px-u16 pb-u16">{groups}</div>
+      {asSheet ? used && (
+        <BottomSheet open={open} title={TITLE} icon={Cloud} height={height} onHeightChange={setHeight} onClose={close} edges={PHONE_SHEET_EDGES}>
+          <ScrollBody className="h-full overflow-y-auto overscroll-contain px-u16 pb-u16">{groups}</ScrollBody>
         </BottomSheet>
-      ) : open && <Card wide={wide} onClose={close}>{groups}</Card>}
+      ) : open && <Card wide={wide} toFoot={wide || phone} onClose={close}>{groups}</Card>}
       {passing !== null && <PassTime open={passing} rules={campaign.rules} onClose={() => setPassing(false)} />}
     </>
   );
 }
 
-function Card({ wide, onClose, children }: { wide?: boolean; onClose: () => void; children: ReactNode }) {
+function Card({ wide, toFoot, onClose, children }: { wide?: boolean; /** Nothing stands at the screen's foot, so the card reaches it. */ toFoot?: boolean; onClose: () => void; children: ReactNode }) {
   const trap = useFocusTrap(true, onClose);
   return (
     <>
       {/* A press beside the card only closes it, as beside a spell's window: nothing on the map moves by it. */}
-      <div aria-hidden="true" className="pointer-events-auto fixed inset-0" onClick={onClose} />
+      <div aria-hidden="true" data-hides-panel={toFoot || undefined} className="pointer-events-auto fixed inset-0" onClick={onClose} />
       <BarCard
         ref={trap}
         role="dialog"
@@ -130,7 +132,7 @@ function Card({ wide, onClose, children }: { wide?: boolean; onClose: () => void
         icon={Cloud}
         onClose={onClose}
         // Under the title card, as wide as it and the panel below it; on a tablet it ends above the tab bar.
-        className={cn('pointer-events-auto left-0 flex flex-col', wide ? 'w-[29.375rem] max-h-[calc(100dvh-4.75rem)]' : 'w-[25rem] max-h-[calc(100dvh-8.875rem)]')}
+        className={cn('pointer-events-auto left-0 flex flex-col', wide ? 'w-[29.375rem]' : 'w-[25rem]', toFoot ? 'max-h-[calc(100dvh-4.75rem)]' : 'max-h-[calc(100dvh-8.875rem)]')}
       >
         {/* The body's own 16 px count towards the first head's 28. */}
         <div className="[&>:first-child>:first-child]:[--sub-above:1rem]">{children}</div>

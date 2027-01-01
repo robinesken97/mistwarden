@@ -43,7 +43,7 @@ export default function VibeTracker({ onPassTime }: { onPassTime?: () => void })
 
   return (
     <>
-      <RowGroup title="Time of day" note={vibeEnabled ? undefined : 'Time of day is off for this campaign. Edit the periods and save them to turn it on.'}>
+      <RowGroup title="Time of day" className={onPassTime && '@container [&_.group-note]:text-center'} note={vibeEnabled ? onPassTime && "Players see its name at the top and the map's tint." : 'Time of day is off for this campaign. Edit the periods and save them to turn it on.'}>
         {vibeEnabled && periods.length > MAX_SEGMENTS && (
           <Select
             aria-label="Time of day"
@@ -72,10 +72,12 @@ export default function VibeTracker({ onPassTime }: { onPassTime?: () => void })
           />
         )}
         {onPassTime ? (
-          // The last row's 44 px hold 4 px more air than a row's 12, which would widen the next head's.
-          <div className={cn('row-list-ruled -mb-1', vibeEnabled && 'mt-3')}>
-            <OpenRow title="Pass time" line="Rest, hours, travel or downtime" label="Pass time" trailing={ROW_CHEVRON} onOpen={onPassTime} />
-            <OpenRow title="Edit times of day" label="Edit times of day" trailing={ROW_CHEVRON} onOpen={() => setIsConfigureOpen(true)} />
+          // Under each other, the last row's 44 px hold 4 px more air than a row's 12, which would widen the next head's.
+          <div className={cn('row-list-ruled -mb-1 @min-[26rem]:mb-0', vibeEnabled && 'mt-3')}>
+            <div data-row="" className="row-pair row-pair-wide [--pair:minmax(0,1fr)_10.875rem]">
+              <OpenRow title="Pass time" line="Rest, hours, travel or downtime" label="Pass time" trailing={ROW_CHEVRON} onOpen={onPassTime} />
+              <OpenRow title="Edit times of day" label="Edit times of day" trailing={ROW_CHEVRON} onOpen={() => setIsConfigureOpen(true)} />
+            </div>
           </div>
         ) : (
           <button type="button" aria-haspopup="dialog" onClick={() => setIsConfigureOpen(true)}

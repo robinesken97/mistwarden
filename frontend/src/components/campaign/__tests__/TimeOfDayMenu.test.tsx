@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { Campaign } from '@/types';
 import type { Weather } from '@/utils/weather';
+import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { useWeatherStore } from '@/stores/weatherStore';
 
 const emitVibeUpdate = vi.fn();
@@ -120,6 +121,31 @@ describe('the card', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Atmosphere' })).toBeInTheDocument();
+  });
+
+  it('is a tall sheet on a phone held upright, and the floating card on its side', async () => {
+    const card = () => document.querySelector('[data-hides-panel]');
+    const { unmount } = render(<TimeOfDayMenu campaign={campaign} phone />);
+    open();
+    await screen.findByRole('button', { name: 'Crypt' });
+    expect(card()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Make Atmosphere half height' })).toBeInTheDocument();
+    unmount();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === SIDEWAYS_QUERY, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    render(<TimeOfDayMenu campaign={campaign} phone />);
+    open();
+    await screen.findByRole('button', { name: 'Crypt' });
+    expect(card()).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('says what the players see of the time of day and of the weather', async () => {
+    weather('rain');
+    render(<TimeOfDayMenu campaign={campaign} />);
+    open();
+    await screen.findByRole('button', { name: 'Crypt' });
+    expect(screen.getByText("Players see its name at the top and the map's tint.")).toBeInTheDocument();
+    expect(screen.getByText('Kept with this scene. Players see the same.')).toBeInTheDocument();
   });
 
   it("takes the dock panel's place on a phone, and gives it back", async () => {
