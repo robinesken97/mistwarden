@@ -32,8 +32,7 @@ import type { SheetChoices } from '@/hooks/useCharacterChoices';
 import { mappingName, type ChoiceLearnView, type ChoiceView } from '@/utils/rules/effects';
 import { cn } from '@/utils/cn';
 import { usesNotBegun, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
-import { kindWord } from '@/utils/featureGroups';
-import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
+import { kindWord, type FeatureGroup } from '@/utils/featureGroups';
 import { CREATED_SLOT_COST, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { remainingSlots, type SlotPool } from '@/utils/sheetMechanics';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
@@ -338,28 +337,24 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   );
 }
 
-/** What a group's header says at its right where it has no library chip. */
-const NOTE: Partial<Record<OriginKind, string>> = { Feat: 'Feat', Other: 'Typed by hand' };
-
 /**
- * An origin's group head: its symbol, its name and a class's level (the muted count), then the ghost button that opens
- * the origin's description, or a plain note.
+ * An origin's group head: its symbol, its name and a class's level (the muted count), then the info sign that opens
+ * the origin's description; what was typed by hand says so.
  */
 function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
-  const words = useOriginWords();
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const readable = useLibraryReadable(campaignId);
   const origin = useOriginSymbol(campaignId);
   const symbol = group.kind === 'Other' ? undefined : HEAD_SYMBOL[group.kind];
-  // The chip only where there is a library entry this sheet can read; else the kind in plain words.
+  // The sign only where there is a library entry this sheet can read.
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   return (
     <>
       <BlockHeader tone="sub" as="h4" className="[--sub-has:var(--row-air)] [overflow-wrap:anywhere]" count={group.level || undefined}
         end={chip
-          ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={kindWord(group.kind, words)} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
-          : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? kindWord(group.kind, words)}</span>}>
+          ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
+          : group.kind === 'Other' && <span className={GROUP_NOTE}>Typed by hand</span>}>
         {symbol ? <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name} symbol={symbol === 'species' ? origin('species', group.name) : undefined}>{group.name}</OriginGlyph> : group.name}
       </BlockHeader>
       {open && chip && <div id={panelId} className={cn('mt-3 mb-2.5 text-sm leading-5 text-ink', PROSE_INK)}><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
