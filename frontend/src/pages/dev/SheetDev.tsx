@@ -25,9 +25,9 @@ import type { DevCase } from './sheet/part';
 
 const LIVE = { ...DEV_LIVE, ...fromParts('live') };
 
-/** The uses a switch saves are written back, as the server would: with real dice a smite shows its slot as spent. */
 const Q = new URLSearchParams(window.location.search);
 
+/** The uses a switch saves are written back, as the server would: with real dice a smite shows its slot as spent. */
 function Case({ character, ...props }: Omit<ComponentProps<typeof Sheet>, 'onRoll'>) {
   const [now, setNow] = useState(character);
   const recordRiders = async (uses: readonly RiderSpend[]) => { setNow((c) => ({ ...c, data: recordRiderUses(c.data as FifthEditionCharacterData, [...uses]) })); return true; };

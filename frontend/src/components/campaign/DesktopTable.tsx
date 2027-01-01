@@ -78,7 +78,6 @@ import { type SessionToolKey } from '@/components/campaign/sessionTools';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
 import { MEMBERS_LABEL } from '@/components/campaign/campaignNames';
 import { LIBRARY_ICONS } from '@/components/campaign/libraryIcons';
-import { TAB_LOOK } from '@/components/sheet-head/tabLook';
 import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabSubtitle, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { LeaveCampaignDialog } from './LeaveCampaign';
@@ -766,7 +765,7 @@ export default function DesktopTable({
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
   const panelHeader = inSheet ? createPortal(foldButton, inSheet) : (
     <PanelHeader
-      className={cn(drawnPeek || (TAB_LOOK !== 'band' && activeTab === 'notes') ? 'border-transparent' : 'border-ink/20', layout === 'phone' && UNDER_HANDLE)}
+      className={cn(drawnPeek || activeTab === 'notes' ? 'border-transparent' : 'border-ink/20', layout === 'phone' && UNDER_HANDLE)}
       icon={WIDE_TAB_LOOKS[activeTab].icon}
       title={WIDE_TAB_LOOKS[activeTab].title ?? WIDE_TAB_LOOKS[activeTab].label}
       subtitle={wideTabSubtitle(activeTab, isGM)}
