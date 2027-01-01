@@ -46,4 +46,6 @@ export const MAX_GROUP_ROLL = 100;
 export const InitiativeRollGroupSchema = z.object({
   mapId: id,
   tokenIds: z.array(id).min(1, 'Choose at least one token').max(MAX_GROUP_ROLL, `A group roll takes ${MAX_GROUP_ROLL} tokens at most`),
+  /** Leaves alone who has a value by the time the dice are placed. */
+  unsetOnly: z.literal(true).optional(),
 }).strict();

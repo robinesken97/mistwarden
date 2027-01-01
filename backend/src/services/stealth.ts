@@ -19,7 +19,7 @@
  * between gives no reason. Passive Perception is worked out for each pair of hiding creature and watcher.
  *
  * Totals are kept in memory, as open contests are (services/turnEconomy.ts): one a token, the latest roll's. A total goes
- * by an attack or a spell spoken aloud (endHiding), by `stealth.clear`, with the end of the fight (services/initiative.ts endCombat), with the campaign or a restore, and when read once its map is no
+ * by an attack or a spell spoken aloud (endHiding), by `stealth.clear`, with the end of a fight that ran (services/initiative.ts endCombat), with the campaign or a restore, and when read once its map is no
  * longer the one the table is on or its token is gone.
  *
  * A passive Perception that cannot be read is null, never 10: a sheet with neither a Wisdom score nor a Perception bonus, a

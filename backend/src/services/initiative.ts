@@ -1435,7 +1435,8 @@ export async function endCombat(io: Server, actor: InitiativeActor): Promise<Ini
   // What waits for an open card (a cast, its effect) would wait until somebody asked again: closed while the fight still stands.
   if (active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
   clearCombatState(actor.campaignId);
-  clearStealth(actor.campaignId);
+  // An order that never started is only called off: who sneaked up is still sneaking when they meet again.
+  if (active) clearStealth(actor.campaignId);
   await forgetEncounters(io, actor.campaignId, 'ended');
   await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).
