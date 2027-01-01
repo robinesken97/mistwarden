@@ -33,6 +33,7 @@ import { useStaleSaveReapply } from './StaleSaveDialog';
 import { isSignedOutSave, SIGNED_OUT_NOT_SAVED } from '@/utils/signedOut';
 import { reportSignedIn, reportSignedOut } from '@/services/unsavedWork';
 import type { CharacterData } from '@/types';
+import { windowMotion } from '@/components/ui/slideAway';
 
 interface CharacterSheetEditorModalProps {
   character: Character;
@@ -213,7 +214,7 @@ export default function CharacterSheetEditorModal({
   return (
     <>
     {createPortal(
-    <div className={SHEET_SHELL_OVERLAY}>
+    <div ref={windowMotion} className={SHEET_SHELL_OVERLAY}>
       <div
         ref={modalRef}
         role="dialog"

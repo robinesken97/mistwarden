@@ -319,6 +319,11 @@ about; the list is not exhaustive.
   backend's next start marks the conditions those effects gave as the GM's
   alone, once each, and clears it. No other column is changed; it runs by
   itself with the other migrations.
+- `20270101000000_member_color` - Adds `CampaignMembership.color`, the member's
+  color at the table, with a unique index on `campaignId` and `color`. Gives
+  every member already there one: the twelve table colors in the order they
+  joined, and past those a color worked out from their place. No other column is
+  changed; it runs by itself with the other migrations.
 
 ## Data migrations (one-off scripts)
 

@@ -11,6 +11,7 @@ import { ENTRY_LISTS, baseEntryName, entriesOf } from './creatureActions';
 import { followUpEffectName, followUpEffectSource, riderClock, riderEffect, ridersOf, type CreatureRider } from './creatureRiders';
 import { ABILITY_LABELS, costAmount, costPayerNames, fifthEditionSpellSaveDC, type FeatureCost } from './rules/fifthEdition';
 import { formulaValue } from './rules/effects/formula';
+import { mappingName } from './rules/effects/resync';
 import { ammoKindOf, weaponAmmoKind } from './rules/itemUse';
 import type { DamageRollPart } from './rules/effects/damageParts';
 import type { BonusAttackBy } from './rules/effects/bonusAttacks';
@@ -57,6 +58,8 @@ export interface PlannedFollowUp {
   option?: string;
   /** Feet the creature is pushed straight away from the attacker. */
   push?: number;
+  /** The push goes toward the attacker instead (srdFeatures.ts `pulls`). */
+  pull?: true;
   /** `effect` is a mark its creature does not notice, on one creature at a time. */
   mark?: true;
   /** It comes from an effect only the DMs may know of. */
@@ -110,12 +113,12 @@ function lastingText(change: PlannedLasting): string {
 export const gainsText = (amount: number | string, temp?: boolean): string => (temp ? `gains ${amount} temporary hit points` : `regains ${amount} hit points`);
 
 /** "Constitution saving throw, DC 11: 2d8 poison damage, half on a success". */
-function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain' | 'push' | 'lasting' | 'gains'>): string {
+function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain' | 'push' | 'pull' | 'lasting' | 'gains'>): string {
   const gives = [
     ...(plan.plain.length ? [`${partsText(plan.plain)} with the hit`] : []),
     ...(plan.damage.length ? [`${partsText(plan.damage)}${plan.save?.half ? ', half on a success' : ''}`] : []),
     ...(plan.effect ? [effectText(plan.effect, plan.clock)] : []),
-    ...(plan.push ? [`pushed ${plan.push} feet away`] : []),
+    ...(plan.push ? [plan.pull ? `pulled ${plan.push} feet closer` : `pushed ${plan.push} feet away`] : []),
     ...(plan.lasting ? [lastingText(plan.lasting)] : []),
     ...(plan.gains ? [`the attacker ${gainsText(plan.gains.expression, plan.gains.temp)}`] : []),
   ].join('; ');
@@ -284,6 +287,13 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
     return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['Run it by hand.'] };
   }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet, plan.name)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
 }
+
+/** `plan` as a pull where its feature is one of `pulls` (names as a mapping key holds them); any other as it was. */
+export const asPull = (plan: PlannedFollowUp, pulls: ReadonlySet<string>): PlannedFollowUp => {
+  if (plan.from !== 'feature' || !plan.push || !pulls.has(mappingName(plan.name))) return plan;
+  const pulled = { ...plan, pull: true as const };
+  return { ...pulled, does: wordsOf(pulled) };
+};
 
 /**
  * The follow-ups' plain damage that the attack's own roll does not hold yet. An entry's ("plus 10 (3d6) necrotic damage") is

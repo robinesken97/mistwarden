@@ -83,6 +83,7 @@ import {
   viewportGrid,
   viewportFrame,
 } from './map/layers';
+import { moveFlames, placeFlames } from './map/layers/fireGlow';
 import { createVisionCache, sightTokens, wholeMapSight } from './map/vision';
 import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, isTokenDowned, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
 import { mountCandidates, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
@@ -152,7 +153,7 @@ import type { DoorViewer } from './map/doorAccess';
 import { fogCellIndex, fogColAt, fogOrigin, fogRowAt, mapPxToGridPoint } from './map/coords';
 import { tokenFogCell } from '@/utils/tokenFog';
 import { isTypingInto } from './map/typingTarget';
-import { keyBelongsToMap, mapKeyAction, createRepeatPacer, ARROW_REPEAT_MS, MAP_KEYS_HINT } from './map/keyboard';
+import { keyBelongsToMap, mapKeyAction, createRepeatPacer, ARROW_REPEAT_MS, MAP_KEYS_HINT, RAIL_TOOL_KEYS, toolKeyBelongsToMap, type RailTool } from './map/keyboard';
 import { selectableTokens, nextSelectedId, squareFromArrow, panToKeepInView, keepInViewMargin, settleArrowEcho, type ArrowKey, type StepDirection } from './map/selection';
 import { isHexGrid, tokenCentre, type GridFrame } from '@/utils/tokenCentre';
 import { wallSteps, difficultCellSet, movementRule } from '@/utils/movementCost';
@@ -440,6 +441,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const canvasRef = useRef<HTMLCanvasElement>(null);        // overlay layer + input
   const terrainCanvasRef = useRef<HTMLCanvasElement>(null); // map image, grid, fog, spirit
   const tokenCanvasRef = useRef<HTMLCanvasElement>(null);   // tokens + drag ghost
+  const flamesRef = useRef<HTMLDivElement>(null);           // flickering fire light (map/layers/fireGlow.ts)
   const containerRef = useRef<HTMLDivElement>(null);
   const layersRef = useRef<HTMLDivElement>(null);           // wraps the 3 canvases; carries the vibe filter and the keyboard focus
   // The band across the top of the map (the toolbar, and the spirit realm
@@ -837,8 +839,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => {
     if (drawKind && drawKind !== 'laser') lastDrawKind.current = drawKind;
   }, [drawKind]);
-  // The colour '' until one is picked: new drawings and the laser start in
-  // the user's player colour, the one their pings have (utils/playerColor.ts).
+  // The colour '' until one is picked: new drawings start in the user's player
+  // colour, the one their pings and laser always have (utils/playerColor.ts).
   const [drawSettings, setDrawSettings] = useState<DrawSettings>({ ...DEFAULT_DRAW_SETTINGS, color: '' });
   const playerColour = playerColor(user?.id ?? '');
   const drawLook: DrawSettings = drawSettings.color ? drawSettings : { ...drawSettings, color: playerColour };
@@ -1101,12 +1103,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     budget: canvasesShort ? { canvases: Infinity, touch: true } : { canvases, touch: navigator.maxTouchPoints > 0 },
     controls: mapControls, anchoredRef, markDirty,
   });
-  moveViewRef.current = beforeDraw;
+  moveViewRef.current = (dirty) => {
+    if (flamesRef.current) moveFlames(flamesRef.current, mapControls.viewRef.current);
+    return beforeDraw(dirty);
+  };
   const exploredPictureRef = useRef<MemoryPicture | null>(null);
   // How often the browser has emptied the remembered ground's picture: each time it is painted again.
   const [memoryEmptied, setMemoryEmptied] = useState(0);
   const { checkOverlay, overlayDrawn, drawAgainSoon } = useOverlayGuard({
-    overlayRef: canvasRef, belowRefs: [terrainCanvasRef, tokenCanvasRef], guarded: !isGM, markDirty,
+    overlayRef: canvasRef, belowRefs: [terrainCanvasRef, tokenCanvasRef, flamesRef], guarded: !isGM, markDirty,
     onLost: useCallback(() => setCanvasesShort(true), []),
     onLook: useCallback(() => {
       const composite = lightingCompositeRef.current;
@@ -2774,11 +2779,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           greyCanvas: greyOffscreenRef,
           compositeCache: lightingCompositeRef,
           gmPreview: true,
+          flames: flamesRef.current,
+          still: prefersReducedMotion,
         }, viewport);
         if (!lit) drawAgainSoon();
+      } else if (isGM && !previewing && flamesRef.current) {
+        placeFlames(flamesRef.current, []);
       }
     });
-  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, paintView, dpr, paintGround, effectiveFogState, previewing, isGM, revealOpacityRef, drawAgainSoon]);
+  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, paintView, dpr, paintGround, effectiveFogState, previewing, isGM, revealOpacityRef, drawAgainSoon, prefersReducedMotion]);
 
   // What the token layer draws of a choice of targets, set below once its tool is.
   const targetDrawnRef = useRef<React.RefObject<TargetDrawn> | null>(null);
@@ -2884,7 +2893,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (!canvas || !ctx) return;
 
     clearLayer(ctx);
-    if (!currentMap || !mapShown) return;
+    if (!currentMap || !mapShown) {
+      if (flamesRef.current) placeFlames(flamesRef.current, []);
+      return;
+    }
 
     const { zoom, panOffset, visible } = paintView();
     const viewport: Viewport = {
@@ -2992,6 +3004,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             wideCanvas: wideOffscreenRef,
             greyCanvas: greyOffscreenRef,
             compositeCache: lightingCompositeRef,
+            flames: flamesRef.current,
+            still: prefersReducedMotion,
           }, viewport);
           if (!lit) drawAgainSoon();
 
@@ -3037,6 +3051,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             }
           }
         }
+
+        if (!renderIsGM && !lightingEnabled && flamesRef.current) placeFlames(flamesRef.current, []);
 
         // 7. GM light source markers, in the GM's own view only: a preview is a
         //    player's view, and a marker would give away every light on the map
@@ -3267,7 +3283,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // draws in the terrain and a player's in the overlay.
   useEffect(() => {
     markDirty('terrain', 'tokens', 'overlay');
-  }, [markDirty, currentMap, terrainSource, mist]);
+  }, [markDirty, currentMap, terrainSource, mist, prefersReducedMotion]);
 
   useEffect(() => {
     const repaint = () => markDirty('terrain', 'tokens', 'overlay');
@@ -4970,7 +4986,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const tokenKey = (e: KeyboardEvent): boolean => {
     const action = mapKeyAction(e);
-    if (!action || !keyBelongsToMap(e, layersRef.current, contextMenuRef.current)) return false;
+    if (!action) return false;
+    const mine = action.kind === 'tool' ? toolKeyBelongsToMap(e, layersRef.current) : keyBelongsToMap(e, layersRef.current, contextMenuRef.current);
+    if (!mine) return false;
     const selected = selectedShown();
     switch (action.kind) {
       case 'move': {
@@ -5012,11 +5030,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         if (!e.repeat) for (const item of items) item.run();
         break;
       }
-      case 'select':
-        // While Mapmaker is on, S is its own Select (its tool keys are heard after the map's).
-        if (!currentMap || paint.on) return false;
-        if (!e.repeat) toggleSelect();
+      case 'tool': {
+        // What the tool's cell on the rail does, where the rail offers it; Mapmaker keeps the letters to itself.
+        const run = paint.on ? null : railKeys[action.tool];
+        if (!run) return false;
+        if (!e.repeat) run();
         break;
+      }
       case 'markers':
         // The GM's walls and lights on this screen (map/gmView.ts).
         if (!isGM) return false;
@@ -6112,7 +6132,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   const gridLook = currentMap ? gridLookOf(currentMap) : null;
   const gridPopover = (
-    <div data-card-body="" className="flex flex-col p-4">
+    <div data-card-body="" className="@container flex flex-col p-4">
       <GroupHeading>Only on your screen</GroupHeading>
       <Binary label="Grid" hint="The square lines over the map." off="Hidden" on="Shown" value={showGrid} onChange={setShowGrid} />
       {isGM && (<>
@@ -6125,7 +6145,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <Binary label="Place freely" hint="Tokens stop between squares." value={placeFreely} onChange={setPlaceFreely} />
       </>)}
       {isGM && currentMap && gridLook && (<>
-        <GroupHeading>For everyone on this scene</GroupHeading>
+        {/* One line where a phone's two-column rail leaves this popover narrower than the words. */}
+        <GroupHeading>For everyone<span className="@max-[15.75rem]:hidden"> on this scene</span></GroupHeading>
         <ColourGrid label="Line colour" swatches={GRID_SWATCHES} value={gridLook.color} onChange={(gridColor) => setSceneGrid({ gridColor })} hex={false} />
         <Slider label="Opacity" valueText={`${Math.round(gridLook.opacity * 100)} %`} min={10} max={100} step={5} value={Math.round(gridLook.opacity * 100)} onChange={(pct) => setSceneGridOpacity(pct / 100)} />
         <Seg label="Line width" options={GRID_WIDTHS.map((w) => ({ value: w.value, label: w.label }))} value={gridLook.lineWidth} onChange={(v) => v && setSceneGrid({ gridLineWidth: v as 1 | 2 | 3 })} />
@@ -6246,6 +6267,26 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   // The card or popover on its way out stands until it is gone; the Grid popover is one of them.
   const slide = useRailSlide<RailCardKey | 'grid'>(railCard ?? (railPopover === 'grid' ? 'grid' : null));
+  const togglePing = () => { if (!pingArmed) putRailCardsAway('ping'); setPingArmed((armed) => !armed); };
+  const toggleRailPopover = (key: 'grid' | 'effects') => {
+    if (railPopover === key) { closeRailPopover(); return; }
+    putRailCardsAway(key);
+    setRailPopover(key);
+  };
+  // What each tool's letter does (map/keyboard.ts): its cell's press, or nothing where there is no cell.
+  const railKeys: Record<RailTool, (() => void) | null> = {
+    select: mapToolsShown ? toggleSelect : null,
+    measure: mapToolsShown ? mapControlActions.toggleRuler : null,
+    area: mapToolsShown ? mapControlActions.toggleAoE : null,
+    ping: mapToolsShown ? togglePing : null,
+    draw: mapToolsShown && drawOffered ? toggleDraw : null,
+    laser: mapToolsShown && laserOffered ? toggleLaser : null,
+    grid: currentMap ? () => toggleRailPopover('grid') : null,
+    effects: railGmCount > 0 ? () => toggleRailPopover('effects') : null,
+    tools: railGmCount > 0 ? mapControlActions.toggleTools : null,
+  };
+  // The letter a cell's name says: none while Mapmaker has the letters.
+  const keyOf = (tool: RailTool) => (paint.on ? undefined : RAIL_TOOL_KEYS[tool]);
   const stripLeaving = compact && slide.leaving !== 'grid' ? slide.leaving : null;
   const stripCard = railCard ?? stripLeaving;
   // Beside the rail on the wide layout and a tablet, inside the cell's box.
@@ -6256,8 +6297,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   );
   const railView = [
     // Pressed only while its popover is open (whether the grid shows is in the popover), which opens upwards: the cell stands low on the rail.
-    <RailCell key="grid" label="Grid" icon={Grid3x3} tour="grid" onNameHeld={railHint.dismiss}
-      expanded={railPopover === 'grid'} onClick={() => { if (railPopover === 'grid') { closeRailPopover(); return; } putRailCardsAway('grid'); setRailPopover('grid'); }}>
+    <RailCell key="grid" label="Grid" shortcut={keyOf('grid')} icon={Grid3x3} tour="grid" onNameHeld={railHint.dismiss}
+      expanded={railPopover === 'grid'} onClick={() => toggleRailPopover('grid')}>
       {(railPopover === 'grid' || slide.leaving === 'grid') && (
         <BesideRail align="bottom">
           <RailSlide from="rail" fresh={slide.fresh} leaving={slide.leaving === 'grid'}>
@@ -6280,34 +6321,34 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   ];
   const railTools = [
     ...(mapToolsShown ? [
-      <RailCell key="ruler" label="Measure" icon={Ruler} pressed={showRuler} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleRuler}>
+      <RailCell key="ruler" label="Measure" shortcut={keyOf('measure')} icon={Ruler} pressed={showRuler} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleRuler}>
         {/* The Teleport card (p08) stands beside Measure: it has no cell of its own. One child, so the cell's name still shows when neither is up. */}
         {besideCell('measure') || besideCell('teleport')}
       </RailCell>,
-      <RailCell key="aoe" label="Spell area" icon={Target} tour="aoe" pressed={showAoE} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleAoE}>
+      <RailCell key="aoe" label="Spell area" shortcut={keyOf('area')} icon={Target} tour="aoe" pressed={showAoE} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleAoE}>
         {besideCell('aoe')}
       </RailCell>,
-      <RailCell key="ping" label="Ping" icon={MapPin} pressed={pingArmed} onNameHeld={railHint.dismiss} onClick={() => { if (!pingArmed) putRailCardsAway('ping'); setPingArmed((armed) => !armed); }} />,
+      <RailCell key="ping" label="Ping" shortcut={keyOf('ping')} icon={MapPin} pressed={pingArmed} onNameHeld={railHint.dismiss} onClick={togglePing} />,
       drawOffered && (
-        <RailCell key="draw" label="Draw" icon={Pencil} pressed={drawKind !== null && drawKind !== 'laser'} buttonRef={drawButtonRef} onNameHeld={railHint.dismiss} onClick={toggleDraw}>
+        <RailCell key="draw" label="Draw" shortcut={keyOf('draw')} icon={Pencil} pressed={drawKind !== null && drawKind !== 'laser'} buttonRef={drawButtonRef} onNameHeld={railHint.dismiss} onClick={toggleDraw}>
           {besideCell('draw')}
         </RailCell>
       ),
       laserOffered && (
-        <RailCell key="laser" label={TOOLS.laser.label} icon={TOOLS.laser.icon} pressed={drawKind === 'laser'} onNameHeld={railHint.dismiss} onClick={toggleLaser} />
+        <RailCell key="laser" label={TOOLS.laser.label} shortcut={keyOf('laser')} icon={TOOLS.laser.icon} pressed={drawKind === 'laser'} onNameHeld={railHint.dismiss} onClick={toggleLaser} />
       ),
-      <RailCell key="select" label="Select tokens" icon={SquareDashedMousePointer} pressed={selecting} onNameHeld={railHint.dismiss} onClick={toggleSelect} />,
+      <RailCell key="select" label="Select tokens" shortcut={keyOf('select')} icon={SquareDashedMousePointer} pressed={selecting} onNameHeld={railHint.dismiss} onClick={toggleSelect} />,
     ] : []),
   ];
   const railGm = [
     railGmCount > 0 && (
-      <RailCell key="effects" label="Active effects" icon={Sparkles} expanded={railCard === 'effects'} onNameHeld={railHint.dismiss}
-        onClick={() => { if (railPopover === 'effects') { closeRailPopover(); return; } putRailCardsAway('effects'); setRailPopover('effects'); }}>
+      <RailCell key="effects" label="Active effects" shortcut={keyOf('effects')} icon={Sparkles} expanded={railCard === 'effects'} onNameHeld={railHint.dismiss}
+        onClick={() => toggleRailPopover('effects')}>
         {besideCell('effects')}
       </RailCell>
     ),
     railGmCount > 0 && (
-      <RailCell key="gm-tools" label="DM tools" icon={Layers} tour="gm-tools" expanded={railCard === 'gm'} buttonRef={gmToolsButtonRef}
+      <RailCell key="gm-tools" label="DM tools" shortcut={keyOf('tools')} icon={Layers} tour="gm-tools" expanded={railCard === 'gm'} buttonRef={gmToolsButtonRef}
         onNameHeld={railHint.dismiss} onClick={() => (stackShown ? hideTools() : showTools())}>
         {besideCell('gm')}
       </RailCell>
@@ -6437,6 +6478,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Render
   // ============================================
 
+  const flameLayer = <div ref={flamesRef} className={lightPreview ? 'map-flames map-flames-ground' : 'map-flames'} aria-hidden="true" />;
+
   return (
     <div
       ref={containerRef}
@@ -6477,6 +6520,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           ref={terrainCanvasRef}
           className="absolute inset-0 pointer-events-none will-change-transform"
         />
+        {/* The flickering fire light lies where its still glow is drawn: in the GM's lighting preview on the
+            ground, under the tokens, else over them, under the fog and darkness of the top canvas. */}
+        {lightPreview && flameLayer}
         {/* The weather lies on the ground, under the tokens with their names and rings, and under the fog. */}
         <AtmosphereOverlay effect={activeAtmosphereEffect} />
         <canvas
@@ -6484,6 +6530,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           className="absolute inset-0 pointer-events-none will-change-transform"
         />
         {campaign?.id && needsSpells && <AreaSpellList campaignId={campaign.id} onList={setSpellList} />}
+        {!lightPreview && flameLayer}
         <canvas
           ref={canvasRef}
           className={`absolute inset-0 touch-none will-change-transform ${

@@ -51,7 +51,7 @@ Once inside the campaign, choose **Campaign settings** in the top bar (a gear, o
 
 - **General** — the **Name** and **Description**
 - **Chat and players** — **Message cooldown**, off by default, makes everyone, you included, wait between messages, for the **Seconds between messages** you set (1 to 300). While someone waits, a line above their message box counts down, such as "Wait 5 s before sending another message." **Players may use AI writing help** can be switched on when the server has an AI set up, with a limit of **Drafts per player per day**
-- **Members** — everyone in the campaign, with **Invite player** as the last row, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), and a **⋯** menu with **Make DM**, which hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)), and **Remove** (see [Removing a Player](#removing-a-player))
+- **Members** — everyone in the campaign, with **Invite player** as the last row, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), and a **⋯** menu with **Make DM**, which hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)), and **Remove** (see [Removing a Player](#removing-a-player)). The ring round each member's picture is their color (laser pointer, pings, new drawings): everyone gets one of their own on joining, and you can change any of them with **Color** in their **⋯** menu (a player changes their own under **⋯ › Members**)
 - **Invitations** — the players you have invited who have not answered yet, each with an **×** to withdraw the invitation. Point at a row for the date it runs out
 - **Export** — **Export campaign**, with or without the audio (see [Exporting a Campaign](#exporting-a-campaign))
 - **Delete campaign** — shown only to the campaign's owner (whether or not they are still its DM) and to administrators. The button works once the campaign's name is typed to confirm. It deletes the maps, tokens, chat history and session records. Characters stay with their owners, and each uploaded file moves to the personal library of whoever uploaded it
@@ -65,6 +65,7 @@ The **Rules** tab holds the rules of the table. Among them:
 - **Instant death**: damage that takes a character to 0 hit points with their hit point maximum or more left over kills them. Off at first, and you decide.
 - **Material components**: whether a spell needs its materials from the inventory. **Off** asks for none, **Costly** for those with a price or that are used up, **All** for every material, with a component pouch or focus for those without a price.
 - **A caster that cannot speak**: a creature that stands in a **Silence** area, or has **Gagged**, **Silenced**, **Mute** or **Unable to speak** typed as a condition or as an effect's name, cannot cast a spell with a verbal component. With **Effects** on **Auto** a player's cast is refused and nothing is spent; on **Suggest**, and for you always, it is a warning. If the area or the mark is hidden from the player, or the area follows a creature they do not see, their cast goes through and only you are told.
+- **Morale check prompts**: a card reminds you of a morale check when one of your creatures falls to half its hit points or fewer. Nothing is rolled. Off at first, as a house rule.
 - **Coins have weight**, under **Encumbrance**: fifty coins weigh a pound. It needs Encumbrance on.
 - **Optional class features**, among the optional rules: features a book offers a class beside its own or in their place, taken at level-up.
 - **House rules**: up to ten moments of your own rules, such as a creature falling to half its hit points, a critical hit, a large hit or the end of a turn. **Add house rule** asks for a name, when it fires, for whom, and if you like a saving throw, a random table and a note. The switch beside a rule turns it off without losing it. Players see none of them.
@@ -1291,7 +1292,7 @@ Draw is for marking up any map with a picture, and the whole table sees it live;
 | **Text label** | Click or tap where the label's top left corner goes, type up to 200 characters and press **Enter**. **Esc** drops it, and a click elsewhere on the map keeps it and starts another. Its letters are four times the width tall. |
 | **Eraser** | Click or tap a drawing to erase it. |
 
-- **Color**: **Your color** first (your player colour, the one your pings have, where the pen and the laser start), then eight named ones, or any other with the colour wheel or a typed hex code.
+- **Color**: **Your color** first (your player colour, the one your pings have and your laser pointer always takes, where the pen starts), then eight named ones, or any other with the colour wheel or a typed hex code.
 - **Width**: from 1 to 64, in the map's own pixels, so a stroke grows and shrinks with the zoom like the map does.
 - **Fill: Outline | Filled**: fills a rectangle, an ellipse or a polygon with its colour, which the map shows through.
 - **Snap to grid**, a switch: puts the ends of lines and arrows, and the corners of shapes and polygons, on the nearest corner or middle of a square.
@@ -1299,7 +1300,7 @@ Draw is for marking up any map with a picture, and the whole table sees it live;
 
 While the drawing tools are up a click draws: it moves no token and opens no door. The right mouse button moves the map, and with a finger two fingers move and pinch it. One finger draws; for the eraser, the text label and the polygon a tap acts and a slide moves the map. A second finger, or **Esc**, drops a stroke you are drawing from every screen; the laser pointer is let go as on a release.
 
-**Laser pointer** has its own button on the rail, under **Draw**, and is not in the card. It takes the colour chosen there, your player colour until you pick one. Press and drag to point. Everyone sees a dot in your colour follow the press live, with a tail of the last moment of movement, so a fast sweep leaves a long tail and a slow one a short tail. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares (about a third of one across), so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go. Everyone sees it.
+**Laser pointer** has its own button on the rail, under **Draw**, and is not in the card. It always has your player colour, whatever colour the pen has. Press and drag to point. Everyone sees a dot in your colour follow the press live, with a tail of the last moment of movement, so a fast sweep leaves a long tail and a slow one a short tail. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares (about a third of one across), so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go. Everyone sees it.
 
 Drawings are the topmost layer of the map: they show over the tokens, and over a player's fog and the dark of a lit map, so the table can plan over ground it cannot see yet ("we'll head this way"). A drawing for everyone shows to every player wherever it is; to keep a note from the players, set **Who sees it** to **Only me**. Looking through a player with **View** (the eye in the top bar) shows the drawings over the fog, as a player sees them, and none of yours alone.
 
@@ -1401,10 +1402,12 @@ Switching the period as the story moves on, from a bright afternoon to a cold ni
 
 ### Keyboard Shortcuts
 
-Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or press the keyboard button in the top bar (on a tablet or phone **⋯ › Keyboard shortcuts**), to see them all on screen. These are yours alone: `H` for a token's visibility, `W` for the walls and lights on your screen, `V` for the lighting preview, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
+Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-shortcuts) works for you too, on every token the map shows you. Press `?` on the map, or press the keyboard button in the top bar (on a tablet or phone **⋯ › Keyboard shortcuts**), to see them all on screen. These are yours alone: `E` for **Active effects**, `T` for the DM tools, `H` for a token's visibility, `W` for the walls and lights on your screen, `V` for the lighting preview, keys for the walls (see [Selecting and Moving Walls](#selecting-and-moving-walls)) and their undo, and for **Mapmaker** (see [Drawing a map](#drawing-a-map)):
 
 | Action | Shortcut |
 |--------|---------|
+| Open or close **Active effects** | `E` |
+| Open or close the DM tools | `T` |
 | Hide the selected token from players, or reveal it | `H` |
 | Show or hide the walls and lights on your screen | `W` |
 | Turn the lighting preview on or off on your screen | `V` |
@@ -1645,6 +1648,17 @@ The first time long casting times, fire under water or the limit on long rests a
 ### One Long Rest in 24 Hours
 
 A character's sheet keeps how much of the campaign's time has passed since its last long rest. **Long rest** in **Pass time** asks you first if a character finished one too recently, and **Rest anyway** goes on. If a player takes a second one from the sheet, you are told and the rest stands. The app only knows the time you let pass, so nothing is said if you pass none. The rule holds for the normal length of rests; **One long rest a day** in the Rules tab switches it off.
+
+### What a Rest Brings Back
+
+A rest taken from the sheet gives back uses, pools, charges and slots by itself. A feature's **Recharge** can also say that its uses come back only once all are spent, or after 1d4 rests. The charges an item regains by a die, such as 1d6+1, are rolled with the rest and said in the log. With **Ammunition and charges** not on **Auto**, or with dice rolled by hand, the sheet names the roll to make instead.
+
+Two optional rules in the Rules tab are off until you switch them on:
+
+- **Healer's kit for Hit Dice.** The first Hit Die a character spends after a rest takes one use of a healer's kit from their inventory. Without one a player is refused; you are not.
+- **Hit Dice in a fight.** On their turn a character may spend up to half of their Hit Dice with an action, once between rests. A short rest gives back a quarter of all Hit Dice, a long rest gives back all.
+
+Both rules hold at the table, with dice rolled on screen or by hand. A sheet used away from the table, or while the session is paused, still takes the healer's kit, but it knows of no fight, so no turn, action or limit of half is checked there.
 
 ### Days Between Adventures
 

@@ -35,7 +35,7 @@ import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canC
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
 import { SummonCastSchema, validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, OBJECT_ON_A_CREATURE_MESSAGE, type TokenHpChange } from '../validators/tokens';
 import { applyTokenHpChange } from '../utils/rules/hitPoints';
-import { remapFog } from '../utils/remapFog';
+import { remapCells, remapFog } from '../utils/remapFog';
 import { remapMemory, sentMemory, storedMemory, type SentMemory } from '../utils/exploredMemory';
 import { partRaster } from '../utils/exploredParts';
 import { withMapsLocked, writeThenSend, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
@@ -91,7 +91,7 @@ import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, freed, lockedDoorCr
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
-import { DifficultCellsSchema } from '../validators/movement';
+import { DIFFICULT_CELLS_MAX, DifficultCellsSchema, type DifficultCells } from '../validators/movement';
 import { echoedOpId } from '../websocket/opId';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES, SceneConditionsSchema, type SceneCondition } from '../validators/maps';
@@ -1228,7 +1228,7 @@ function mapSettingsSent(map: MapRow) {
  */
 const MAP_EDIT_LOCKED_READ = {
   ...(Object.fromEntries(MAP_FIELDS_THAT_RESEND_THE_MAP.map((key) => [key, true])) as Record<(typeof MAP_FIELDS_THAT_RESEND_THE_MAP)[number], true>),
-  ...GRID_FRAME_SELECT, wallSegments: true, lights: true, fogEnabled: true, fogData: true, tokens: true, sceneConditions: true,
+  ...GRID_FRAME_SELECT, wallSegments: true, lights: true, fogEnabled: true, fogData: true, tokens: true, sceneConditions: true, difficultCells: true,
 } as const satisfies Prisma.MapSelect;
 
 /**
@@ -1583,6 +1583,12 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
           const remapped = fogData === null ? null : remapFog(fogData, current, grid, kx, ky);
           if (remapped) updateData.fogData = toJson(remapped);
           fogMoved.fog = true;
+          // Painted difficult terrain stays on the picture as fog does, unless this edit sends its own list.
+          // shortcut: a hex map counts none, so its stored squares are left alone until both grids are square.
+          const painted = Array.isArray(current.difficultCells) ? (current.difficultCells as DifficultCells) : [];
+          if (difficultCells === undefined && painted.length && !isHexGrid(current) && !isHexGrid(grid)) {
+            updateData.difficultCells = toJson(remapCells(painted, current, grid, kx, ky).slice(0, DIFFICULT_CELLS_MAX));
+          }
           await lockMemories(tx, campaignId, id);
           const explored = await tx.mapExploration.findMany({ where: { mapId: id }, select: { id: true, userId: true, explored: true } });
           for (const row of explored) {
@@ -1621,7 +1627,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     }
 
     if (updateData.difficultCells !== undefined) {
-      await tellMapReaders(campaignId, id, 'map:difficult:updated', { mapId: id, difficultCells: updatedMap.difficultCells, ...echoedOpId(req.body) });
+      await tellMapReaders(campaignId, id, 'map:difficult:updated', { mapId: id, difficultCells: updatedMap.difficultCells, ...(difficultCells !== undefined && echoedOpId(req.body)) });
     }
 
     if (existingMap.pinnedAt?.getTime() !== updatedMap.pinnedAt?.getTime()) {
@@ -2908,7 +2914,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const down = (t: Token) => (t.hp?.current ?? 1) <= 0;
     if (sided(existingToken) !== sided(updatedToken) || (down(existingToken) && !down(updatedToken))) await bestEffort('zones after a changed side', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
 
-    const conditioned = (t: Token) => JSON.stringify([t.conditions ?? [], t.hiddenConditions ?? []]);
+    // The stat block too: an aura may spare who is immune by it.
+    const conditioned = (t: Token) => JSON.stringify([t.conditions ?? [], t.hiddenConditions ?? [], t.statBlock ?? null]);
     if (conditioned(existingToken) !== conditioned(updatedToken)) await bestEffort('zones after changed conditions', () => zonesAfterConditions(getSocketInstance(), campaignId, mapId));
 
     // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).

@@ -279,6 +279,7 @@ const followUp = z.object({
   mark: z.literal(true).optional(),
   hidden: z.literal(true).optional(),
   push: whole(5, 1000).optional(),
+  pull: z.literal(true).optional(),
   lasting: lasting.optional(),
   gains: z.object({ amount, temp: z.literal(true).optional() }).strict().optional(),
   gained: z.literal(true).optional(),

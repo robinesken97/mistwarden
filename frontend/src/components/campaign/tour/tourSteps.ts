@@ -97,7 +97,7 @@ export const GM_TOUR: readonly TourStep[] = [
     id: 'grid',
     title: 'The grid',
     folds: true,
-    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. On a phone the Grid button is near the top of the rail too. Grid settings there opens the scene’s square size.',
+    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. On a phone it stands low on the rail too. Grid settings there opens the scene’s square size.',
     task: 'Hide the grid, then show it again.',
     targets: ['grid'],
     openers: RAIL_CELL,
@@ -228,7 +228,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'display',
     title: 'Display on this device',
-    body: 'How this device draws the table: the fog’s mist, the dice animation, token names, lights while dragging and moving spell areas. Each device keeps its own, so a slow tablet can go plain.',
+    body: 'How this device draws the table: the fog’s mist, the dice animation, token names, lights while dragging and moving spell areas. Each device keeps its own, so a slow tablet can go plain. The color theme is here too, and belongs to your account.',
     task: 'Set Fog to Flat, look at the map, then set it back.',
     targets: ['display-panel', 'display'],
     openers: MORE_MENU,
