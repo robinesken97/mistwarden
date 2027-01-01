@@ -46,6 +46,8 @@
  *   (services/mapAreas.ts playersGlyph); no player, its caster included, is
  *   sent it until it fires.
  *
+ * In the initiative order (`turnOrder`, services/trapTurns.ts): on its count, in every round, it acts on who is in it.
+ *
  * The open cards are rows of TriggerCard, read and answered there, so a
  * restart loses none: a DM page gets them again with `areas:request`.
  * Answering deletes the row first; a second answer finds nothing.
@@ -75,6 +77,7 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { sheetOf } from './combatEvents';
 import { campaignEffectsMode } from './effects';
+import { everyPlayerSees } from './forcedMove';
 import type { AreaActor } from './mapAreas';
 import { dropAreas, resendAreas, type AreaOutcome } from './mapAreas';
 import { isRandomAttack, trapAttacks, type TrapAttackRoll } from './trapAttacks';
@@ -132,6 +135,8 @@ export interface TriggerFiredEvent {
    * turn of the fight (areaZones.ts turnKey): Resolve counts it as that turn's entry, Skip leaves the entry unused.
    */
   crossingTurn?: string;
+  /** The trap acted on its own place in the initiative order (services/trapTurns.ts): which of its actions this is. */
+  acts?: { action: number; of: number };
 }
 
 /** The spell a trigger holds (Glyph of Warding's spell glyph). */
@@ -370,11 +375,11 @@ export async function dropStaleCrossings(io: Server, campaignId: string, quiet =
 }
 
 /** A trigger that fires, and the creature that set it off (none: a door opened with nobody near, the GM's with nobody named). */
-type Firing = { area: MapArea; setter: Token | null };
+type Firing = { area: MapArea; setter: Token | null; acts?: TriggerFiredEvent['acts'] };
 
 /**
  * Set off the triggers `choose` picks from a map's, under the map's lock: a
- * once-only one is deleted and a hidden one that stays is shown, so a second
+ * once-only one is deleted and a hidden one that stays is shown (one acting in its turn: shownByActing), so a second
  * creature never sets off what is already gone. Then a card for each
  * creature each deals to (targetsOf). Answers how many fired. A disabled trap never
  * fires (services/trapDetection.ts, which decides a disarming in `choose`, under this lock).
@@ -394,26 +399,41 @@ export async function setOff(
     const triggers = await tx.mapArea.findMany({ where: { mapId, kind: 'trigger' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
     const firings = (await choose(triggers, tokens, frame, tx)).filter((f) => !f.area.disabled);
     const gone = firings.map((f) => f.area).filter((a) => a.onceOnly);
-    const shown = firings.map((f) => f.area).filter((a) => !a.onceOnly && a.hiddenFromPlayers);
+    const secret = firings.filter((f) => !f.area.onceOnly && f.area.hiddenFromPlayers);
+    const shown = secret.filter((f) => !f.acts).map((f) => f.area);
     if (gone.length) await tx.mapArea.deleteMany({ where: { id: { in: gone.map((a) => a.id) } } });
     if (shown.length) await tx.mapArea.updateMany({ where: { id: { in: shown.map((a) => a.id) } }, data: { hiddenFromPlayers: false } });
     // A card for each creature each deals to, or one for nobody when none is there: written with the deletion, so a
     // glyph is never gone without its card, nor its card kept for a glyph still there.
-    const held = firings.flatMap(({ area, setter }) => {
+    const held = firings.flatMap(({ area, setter, acts }) => {
       // Attacks at random are one card, whoever is near: each picks its creature at Resolve. The card names who set it off.
       const targets: Array<Token | null> = isRandomAttack(area) ? [setter] : targetsOf(area, setter, tokens, frame);
-      return (targets.length ? targets : [null]).map((token) => ({ card: cardFor(area, token, mode), area, token }));
+      return (targets.length ? targets : [null]).map((token) => ({ card: { ...cardFor(area, token, mode), ...(acts && { acts }) }, area, token }));
     });
     await hold(tx, campaignId, held);
-    return { firings, gone, shown, held };
+    return { firings, gone, shown, held, acting: new Set(secret.filter((f) => f.acts).map((f) => f.area.id)) };
   });
   if (!result || result.firings.length === 0) return 0;
-  const { firings, gone, shown, held } = result;
+  const { firings, gone, shown, held, acting } = result;
   // Deleted already: this only tells the readers who had them (a hidden one, the GMs alone).
   if (gone.length) await dropAreas(campaignId, mapId, gone);
   if (shown.length) await resendAreas(campaignId, mapId);
+  for (const areaId of acting) await shownByActing(campaignId, mapId, areaId, held.flatMap(({ area, token }) => (area.id === areaId && token ? [token.id] : [])));
   for (const { card } of held) await toGms(io, campaignId, (s) => s.emit('trigger.fired', card));
   return firings.length;
+}
+
+/**
+ * A hidden trap acted in its place in the initiative order, which comes round whoever is in it: it is shown at once only where it
+ * caught a creature every player is shown, since showing it tells that something is there. Any other is shown as the DM resolves it (resolveTrigger).
+ */
+async function shownByActing(campaignId: string, mapId: string, areaId: string, caught: readonly string[]): Promise<void> {
+  for (const tokenId of new Set(caught)) if (await everyPlayerSees(campaignId, tokenId)) return showTrap(campaignId, mapId, areaId);
+}
+
+async function showTrap(campaignId: string, mapId: string, areaId: string): Promise<void> {
+  const { count } = await prisma.mapArea.updateMany({ where: { id: areaId, hiddenFromPlayers: true }, data: { hiddenFromPlayers: false } });
+  if (count > 0) await resendAreas(campaignId, mapId);
 }
 
 /** After a token moved: each trigger set off by moving in that it moved into fires. */
@@ -518,7 +538,7 @@ export async function openTriggers(campaignId: string, mapId: string): Promise<T
 function areaOf(stored: Prisma.JsonValue): MapArea {
   const area = readJsonObject(stored) ?? {};
   // A card from before these fields has none of them.
-  const unsaid = { attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null };
+  const unsaid = { turnOrder: null, attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null };
   return { ...unsaid, ...area, createdAt: new Date(String(area.createdAt)) } as unknown as MapArea;
 }
 
@@ -547,6 +567,7 @@ export async function resolveTrigger(io: Server, actor: { campaignId: string; ro
     await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice: 'skip' } satisfies TriggerResolvedEvent));
     return { ok: false, error: TRIGGER_NOT_WAITING };
   }
+  if (choice === 'resolve' && card.acts) await bestEffort('trigger.show', () => showTrap(actor.campaignId, card.mapId, card.areaId));
   // A trap that attacks: the rolls are made now, and told with the answer; each hit is dealt after it.
   const strikes = choice === 'resolve' && !!area.attack && !card.storedSpell && (!!held || isRandomAttack(area));
   const struck = strikes ? await trapAttacks(io, actor.campaignId, area, card.name, card.mode, held).catch((err: unknown) => {

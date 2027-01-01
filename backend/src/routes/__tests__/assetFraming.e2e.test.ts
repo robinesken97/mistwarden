@@ -143,7 +143,7 @@ describe('the cut of its card, PATCH { card }', () => {
     const id = await picture('TOKEN', 'CAMPAIGN', gmId);
     expect((await player.patch(`/api/assets/${id}/framing`).send({ card })).status).toBe(403);
     expect((await stranger.patch(`/api/assets/${id}/framing`).send({ card })).status).toBe(404);
-    for (const wrong of [{ ...card, zoom: 0.4 }, { ...card, zoom: 4.1 }, { ...card, focusX: 2 }, { zoom: 1 }, 'face', undefined]) {
+    for (const wrong of [{ ...card, zoom: 0.4 }, { ...card, zoom: 4.1 }, { ...card, focusX: 2 }, { ...card, shift: 2.1 }, { ...card, shift: '1' }, { zoom: 1 }, 'face', undefined]) {
       expect((await gm.patch(`/api/assets/${id}/framing`).send({ card: wrong })).status).toBe(400);
     }
     expect(await cardOf(id)).toBeNull();
@@ -175,7 +175,7 @@ describe('GET /api/assets/framing', () => {
 describe('a campaign archive', () => {
   it('carries a token picture framing through export and import', async () => {
     const id = await picture('TOKEN', 'CAMPAIGN', gmId);
-    const cardFraming = { focusX: 0.4, focusY: 0, zoom: 0.5 };
+    const cardFraming = { focusX: 0.4, focusY: 0, zoom: 0.5, shift: -0.25 };
     await prisma.asset.update({ where: { id }, data: { ...framing, cardFraming } });
     await prisma.map.create({
       data: {
