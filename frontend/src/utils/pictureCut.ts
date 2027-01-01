@@ -6,12 +6,13 @@
 // point works as object-position does, whichever of the two is larger. The figure is found in a small copy of the picture, by its
 // alpha or by how it differs from a plain ground, its head is taken to be its top, and the head is put over the name. What sticks
 // out over the head (a spear, a horn, an ear) keeps its air to the banner's edge, and where that would push the head down onto the
-// name, the whole is drawn smaller. A painted scene shows its top, small enough that what is painted most finely (a close-up's
-// eyes) stands over the name. Pixels that may not be read show their upper part.
+// name, the whole is drawn smaller; so it is where a long
+// name would run over a face that a short one leaves free. A painted scene shows its top, small enough that what is painted most
+// finely (a close-up's eyes) stands over the name. Pixels that may not be read show their upper part.
 // ============================================
 
 import { ASSET_LIMITS } from '@/constants/assetLimits';
-import type { Framing } from './framing';
+import { framingWindow, type Framing } from './framing';
 
 /** A small copy of a picture, as getImageData gives it. */
 export interface Pixels {
@@ -33,7 +34,12 @@ export interface PictureCut extends Framing {
   sideCut?: boolean;
   /** The frame painted round the picture, or its clear margin, as a share of its width. */
   rim?: number;
+  /** All that may be drawn of a picture the DM framed, as shares of it, and how far down the banner it begins, a share of that: the rest may be a caption. */
+  window?: { x: number; y: number; size: number; top: number };
 }
+
+/** Where the name stands in the banner: its capitals' top and its longest line's end, in BANNER's pixels from the top and from the middle. */
+export interface NameBox { top: number; right: number }
 
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -42,6 +48,12 @@ export const BANNER = { width: 384, height: 176 };
 const FREE = 124;
 /** Where a head or a face has to end: a phone's name begins a little higher in its banner. */
 const HEAD_END = 117;
+/** The air between a face and the name's capitals. */
+const NAME_AIR = 6;
+/** How much of what is painted finely is over a face's chin. */
+const FACE_END = 0.96;
+/** A face is drawn no smaller than this for a long name: what would need more is a whole figure, whose head is at its top. */
+const LEAST_LIFT = 0.6;
 /** Where a close-up's eyes, nose and mouth are at the lowest. */
 const EYES = 84;
 /** The air over what reaches highest, which a phone's sheet handle needs too. */
@@ -142,20 +154,26 @@ function insideRim({ width: w, data }: Pixels, { x, y, w: bw, h: bh }: Box): num
   return share;
 }
 
-/** The row, as a share of the height, that half of what is painted finely lies over: in a close-up the eyes, nose and mouth. */
-function detailRow({ width: w, height: h, data }: Pixels): number {
+/** Where what is painted finely lies, in a close-up the eyes, nose and mouth: the row (`down`) or column that `share` of it is over, as a share of the picture. */
+function detailOf({ width: w, height: h, data }: Pixels, inside: (x: number, y: number) => boolean = () => true) {
   const grey = (i: number) => data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11;
-  const rows = Array.from({ length: h - 1 }, (_, y) => {
-    let sum = 0;
+  const rows = new Array<number>(h - 1).fill(0);
+  const columns = new Array<number>(w - 1).fill(0);
+  for (let y = 0; y < h - 1; y++) {
     for (let x = 0; x < w - 1; x++) {
+      if (!inside(x, y) || !inside(x + 1, y) || !inside(x, y + 1)) continue;
       const i = y * w + x;
-      sum += Math.max(0, Math.hypot(grey(i) - grey(i + 1), grey(i) - grey(i + w)) - 8);
+      const fine = Math.max(0, Math.hypot(grey(i) - grey(i + 1), grey(i) - grey(i + w)) - 8);
+      rows[y] += fine;
+      columns[x] += fine;
     }
-    return sum;
-  });
-  const half = rows.reduce((a, b) => a + b, 0) / 2;
-  let sum = 0;
-  return half ? rows.findIndex((n) => (sum += n) >= half) / h : 0.5;
+  }
+  const all = rows.reduce((a, b) => a + b, 0);
+  return (share: number, down = true) => {
+    const lines = down ? rows : columns;
+    let sum = 0;
+    return all ? lines.findIndex((n) => (sum += n) >= all * share) / (lines.length + 1) : 0.5;
+  };
 }
 
 /** Whether a figure is so dark or so light that a ground of its own kind would swallow it. */
@@ -167,15 +185,40 @@ function toneOf({ data }: Pixels, mask: Uint8Array): PictureCut['tone'] {
 
 /**
  * The cut for a picture `width` by `height` pixels. `framing`, the token's own: the square it shows is what matters in the
- * picture, so that stands over the name.
+ * picture, so that stands over the name and nothing else is drawn. `name`: where the card's name stands, when it is known.
  */
-export function pictureCut(pixels: Pixels | null, width: number, height: number, framing?: Framing | null): PictureCut {
+export function pictureCut(pixels: Pixels | null, width: number, height: number, framing?: Framing | null, name?: NameBox): PictureCut {
   const found = pixels && figureOf(pixels);
   const measured = found && measure(found.mask, pixels.width, pixels.height);
   const [kx, ky] = pixels ? [width / pixels.width, height / pixels.height] : [1, 1];
 
+  const window = framing && framing.zoom > 1 ? framingWindow(framing) : null;
+  const disc = measured && isDisc(found!.mask, pixels!.width, measured.box) ? measured.box : null;
+  const inside = disc ? insideRim(pixels!, disc) : 1;
+  // Plain corners tell of a disc alone.
+  const figure = found?.corners ? null : measured;
+  // All figure: a painting in a frame, or with a clear margin or clear corners.
+  const square = ({ box: { y, w, h }, rows, full }: NonNullable<typeof measured>) => full > 0.92 && w > pixels!.width * 0.6 && Math.min(rows[y + 1], rows[y + h - 2]) > w * 0.8;
+  const framed = !disc && figure && square(figure) ? figure.box : null;
+  // One more pixel of the copy: the frame may end within it. Never so small that the frame could not go over the top.
+  const top = framed ? (framed.y + 1) * ky : 0;
+  const least = framed ? BANNER.height / (1 - top / height) : 0;
+  const fine = pixels && name && detailOf(pixels, (x, y) => {
+    const [u, v] = [x / pixels.width, y / pixels.height];
+    if (window && (u < window.x || u > window.x + window.size || v < window.y || v > window.y + window.size)) return false;
+    if (disc) return Math.hypot((x - disc.x) / disc.w - 0.5, (y - disc.y) / disc.h - 0.5) < (inside - 0.04) / 2;
+    return !measured || found!.corners || !!found!.mask[y * pixels.width + x];
+  });
+  /** About where a face ends and begins at its left, in the picture's pixels. */
+  const face = fine && (disc || framed || !figure) && { end: fine(FACE_END) * height, left: fine(0.4, false) * width };
+
   /** The cut with the picture `tall` CSS pixels high, `x` (in its pixels) on the banner's middle and `y` at `at` from its top. */
   const cut = (tall: number, x: number, y: number, at: number): Framing => {
+    if (name && face) {
+      const scale = Math.min(tall, height * MAX_BLOW_UP) / height;
+      const less = (name.top - NAME_AIR - at) / ((face.end - y) * scale);
+      if ((face.left - x) * scale < name.right + NAME_AIR && less < 1 && less >= LEAST_LIFT) tall = Math.max(least, scale * height * less);
+    }
     const zoom = clamp(Math.min(tall, height * MAX_BLOW_UP) / BANNER.height, MIN_CUT_ZOOM, ASSET_LIMITS.maxFramingZoom);
     const scale = (zoom * BANNER.height) / height;
     const focus = (start: number, room: number) => (Math.abs(room) < 1 ? 0.5 : clamp(start / room, 0, 1));
@@ -186,13 +229,6 @@ export function pictureCut(pixels: Pixels | null, width: number, height: number,
     };
   };
 
-  const disc = measured && isDisc(found!.mask, pixels!.width, measured.box) ? measured.box : null;
-  const inside = disc ? insideRim(pixels!, disc) : 1;
-  // Plain corners tell of a disc alone.
-  const figure = found?.corners ? null : measured;
-  // All figure: a painting in a frame, or with a clear margin or clear corners.
-  const square = ({ box: { y, w, h }, rows, full }: NonNullable<typeof measured>) => full > 0.92 && w > pixels!.width * 0.6 && Math.min(rows[y + 1], rows[y + h - 2]) > w * 0.8;
-  const framed = !disc && figure && square(figure) ? figure.box : null;
   const kind = disc ? 'round' : found?.clear && !framed ? 'clear' : 'plain';
   const rest = {
     kind,
@@ -202,32 +238,30 @@ export function pictureCut(pixels: Pixels | null, width: number, height: number,
     ...(disc && { disc: { x: (disc.x + disc.w / 2) / pixels!.width, y: (disc.y + disc.h / 2) / pixels!.height, rx: (disc.w * inside) / 2 / pixels!.width, ry: (disc.h * inside) / 2 / pixels!.height } }),
   } as const;
 
-  if (framing && framing.zoom > 1) {
-    const side = 1 / framing.zoom;
-    return { ...rest, ...cut(BANNER.height / side, (framing.focusX * (1 - side) + side / 2) * width, framing.focusY * (1 - side) * height, 0) };
+  if (window) {
+    const tall = Math.min(BANNER.height, window.size * height * MAX_BLOW_UP);
+    // A small picture's part stands in the middle of what is free over the name.
+    const down = Math.max(0, FREE - tall) / 2;
+    return { ...rest, ...cut(tall / window.size, (window.x + window.size / 2) * width, window.y * height, down), window: { ...window, top: down / BANNER.height } };
   }
   if (disc) {
     // A head often touches the rim, so the whole disc is shown; the card's mask takes the rim away.
     const tall = (BANNER.height / (disc.h * ky)) * height;
     return { ...rest, ...cut(tall, (disc.x + disc.w / 2) * kx, (disc.y + (disc.h * (1 - inside)) / 2) * ky, 2) };
   }
-  if (figure && !framed) return { ...rest, ...figureCut(pixels!, found!, figure, { kx, ky, cut }) };
+  if (figure && !framed) return { ...rest, ...figureCut(pixels!, found!, figure, { kx, ky, cut, headEnd: Math.min(HEAD_END, (name?.top ?? FREE) - NAME_AIR) }) };
 
-  // One more pixel of the copy: the frame may end within it.
-  const top = framed ? (framed.y + 1) * ky : 0;
   const shape = height / width;
   const tall = shape >= 1 ? 216 * shape ** 0.8 : clamp(BANNER.width * shape, 190, 216);
   // Taller than wide, its head is near its top; else it may be all face.
-  const face = pixels && shape < 1.2 ? EYES / detailRow(pixels) : tall;
-  // Never so small that a frame could not go over the top.
-  const least = framed ? BANNER.height / (1 - top / height) : 120;
-  return { ...rest, ...cut(clamp(face, least, Math.max(least, tall)), width / 2, top, 0) };
+  const close = pixels && shape < 1.2 ? EYES / detailOf(pixels)(0.5) : tall;
+  return { ...rest, ...cut(clamp(close, least || 120, Math.max(least, tall)), width / 2, top, 0) };
 }
 
 /** The cut for a figure on nothing or on an even ground; `cut` as in pictureCut. */
 function figureCut(
   pixels: Pixels, { mask, clear }: { mask: Uint8Array; clear: boolean }, { box, rows }: { box: Box; rows: number[] },
-  { kx, ky, cut }: { kx: number; ky: number; cut: (tall: number, x: number, y: number, at: number) => Framing },
+  { kx, ky, cut, headEnd }: { kx: number; ky: number; headEnd: number; cut: (tall: number, x: number, y: number, at: number) => Framing },
 ): Framing {
   const { width: w, data } = pixels;
   const height = rows.length * ky;
@@ -247,9 +281,12 @@ function figureCut(
   // What is over the head and the head itself, less of a standing figure than of a bust, end over the name.
   const head = (top - tip) * ky + size.h * (shape < 0.9 ? 0.6 : 0.5 - 0.33 * standing);
   const air = tip > 0 ? AIR : 0;
+  const detail = detailOf(pixels);
   // A wide one that the picture's foot cuts off is a close-up; the eyes are in its lower half, its crown counts as detail too.
-  const face = end === rows.length && shape < 0.9 ? (EYES - 12 - air) / Math.max(1, detailRow(pixels) * height - tip * ky) : Infinity;
-  const scale = Math.min(wanted / size.h, (HEAD_END - air) / head, face, MAX_BLOW_UP);
+  let face = end === rows.length && shape < 0.9 ? (EYES - 12 - air) / Math.max(1, detail(0.5) * height - tip * ky) : Infinity;
+  // Drawn lower than the banner, the picture begins at its top, clear margin and all, and ends over the name.
+  if (face * height < BANNER.height) face = Math.min(face, headEnd / height);
+  const scale = Math.min(wanted / size.h, (headEnd - air) / head, face, MAX_BLOW_UP);
   // The head's own middle, where the figure is cut; the whole figure's, where it stands whole.
   let [sum, count] = [0, 0];
   for (let y = top; y < top + Math.max(2, (end - top) * 0.16); y++) {

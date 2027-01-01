@@ -21,8 +21,8 @@ const BATCH = 100;
 /** A picture's framing, and how the DM cut it for the card's banner, where they did (utils/pictureCut.ts). */
 export type AssetFraming = Framing & { card?: Framing | null };
 
-/** Each picture asked about: its framing, or null while asked or when it may not be read. */
-const known = new Map<string, AssetFraming | null>();
+/** Each picture asked about: its framing, null while asked, undefined when the server gave none. */
+const known = new Map<string, AssetFraming | null | undefined>();
 const wanted = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let version = 0;
@@ -43,9 +43,11 @@ function flush(): void {
   if (wanted.size > 0) timer = setTimeout(flush, 0);
   Promise.resolve().then(() => api.getAssetFramings(ids)).then(({ framings }) => {
     for (const [id, framing] of Object.entries(framings)) known.set(id, framing);
-    changed();
   }).catch(() => {
     // Drawn whole, as before framing; asked again on the next page load.
+  }).finally(() => {
+    for (const id of ids) if (known.get(id) === null) known.set(id, undefined);
+    changed();
   });
 }
 
@@ -91,6 +93,14 @@ function subscribe(listener: () => void): () => void {
     listeners.delete(listener);
     if (--holders === 0) socketClient.off('asset.framing.updated', onFramingUpdated);
   };
+}
+
+/** Whether a picture's framing is still to come: it may leave a part out. */
+export function useFramingAsked(address: string | null | undefined): boolean {
+  return useSyncExternalStore(subscribe, () => {
+    const id = framingAssetId(address);
+    return !!id && (known.get(id) === null || !known.has(id));
+  });
 }
 
 /** A picture's framing, by its address; undefined (the whole picture) until it is known. */

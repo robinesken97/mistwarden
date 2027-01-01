@@ -11,11 +11,11 @@
  * token none or its stand-in's. Only the DM's block may pass the library creature's own.
  */
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Image } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
-import { useAssetFraming } from '@/hooks/useAssetFraming';
-import { pictureCut, SAMPLE, tidyCut, type Pixels, type PictureCut } from '@/utils/pictureCut';
+import { framingAssetId, useAssetFraming, useFramingAsked } from '@/hooks/useAssetFraming';
+import { BANNER, pictureCut, SAMPLE, tidyCut, type NameBox, type Pixels, type PictureCut } from '@/utils/pictureCut';
 import { tokenKind, tokenRing } from '@/utils/tokenColours';
 import { cn } from '@/utils/cn';
 import { isDefaultFraming, type Framing } from '@/utils/framing';
@@ -46,20 +46,49 @@ let last: Seen | null = null;
 /** The picture a card's head draws as its banner, and what tells that it does not load: then there is none, and the head has its symbol. */
 export function usePortrait<T extends string | null | undefined>(src: T): [T | undefined, () => void] {
   const [broken, setBroken] = useState<T>();
+  // Only of this picture: shown again after another it may load.
+  if (broken !== undefined && broken !== src) setBroken(undefined);
   return [src === broken ? undefined : src, () => setBroken(src)];
 }
 
+/** Where the name, or the heading in what is given, stands in the banner under it: a long name ends further right, and a phone's banner is lower. */
+export function useNameBox(words: HTMLElement | null, name: string | undefined): NameBox | undefined {
+  const [box, setBox] = useState<NameBox>();
+  useLayoutEffect(() => {
+    const word = words?.querySelector('h2') ?? words;
+    const banner = word?.closest('[data-portrait]')?.querySelector('.portrait-banner');
+    if (!word || !banner || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const [frame, lines] = [banner.getBoundingClientRect(), document.createRange()];
+      lines.selectNodeContents(word);
+      const text = lines.getBoundingClientRect?.();
+      if (!frame.height || !text?.width) return;
+      const scale = BANNER.height / frame.height;
+      const next = { top: Math.round((word.getBoundingClientRect().top - frame.top) * scale), right: Math.round((text.right - frame.left - frame.width / 2) * scale) };
+      setBox((was) => (was?.top === next.top && was.right === next.right ? was : next));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(banner);
+    return () => watch.disconnect();
+  }, [words, name]);
+  return box;
+}
+
 /** The cut of a banner's picture, its shape and what to put on its <img>. Null until the picture is there; `onFail` when it will not be. */
-export function usePictureCut(src: string, byHand?: Framing | null, onFail?: () => void): { cut: PictureCut | null; aspect: number; img: { crossOrigin?: 'anonymous'; onLoad: (e: { currentTarget: HTMLImageElement }) => void; onError: () => void } } {
+export function usePictureCut(src: string, name?: NameBox, byHand?: Framing | null, onFail?: () => void): { cut: PictureCut | null; aspect: number; img: { crossOrigin?: 'anonymous'; onLoad: (e: { currentTarget: HTMLImageElement }) => void; onError: () => void } } {
   const framing = useAssetFraming(src);
+  // What the DM's framing leaves out is not drawn for a moment either.
+  const asked = useFramingAsked(src);
   const [seen, setSeen] = useState(last);
   // An address on another site that lets nobody read its pixels is loaded plainly.
   const [shut, setShut] = useState<string | null>(null);
   const known = seen?.src === src ? seen : null;
   const set = tidyCut(byHand === undefined ? framing?.card : byHand);
-  const found = useMemo(() => known && pictureCut(known.pixels, known.width, known.height, framing), [known, framing]);
+  const found = useMemo(() => known && !asked ? pictureCut(known.pixels, known.width, known.height, framing, name) : null, [known, asked, framing, name]);
   return {
-    cut: found && { ...found, ...set },
+    // The DM's cut for the card shows what it shows, whatever the token's framing.
+    cut: found && { ...found, ...(set && { ...set, window: undefined }) },
     aspect: known ? known.width / known.height : 1,
     img: {
       crossOrigin: shut === src ? undefined : 'anonymous',
@@ -73,20 +102,29 @@ const pct = (share: number) => `${+(share * 100).toFixed(3)}%`;
 
 /** The picture in its banner, which gives the size: the ground behind it, the picture cut, its edges running out into the ground. */
 export function BannerPicture({ src, cut, aspect, img }: { src: string } & ReturnType<typeof usePictureCut>) {
-  const { kind = 'plain', disc, ground, tone, sideCut = true, rim = 0, focusX = 0.5, focusY = 0, zoom = 1 } = cut ?? {};
+  const { kind = 'plain', disc, ground, tone, sideCut = true, rim = 0, focusX = 0.5, focusY = 0, zoom = 1, window } = cut ?? {};
+  const { x, y, size, top } = window ?? { x: 0, y: 0, size: 1, top: 0 };
+  const soft = window || (sideCut && !disc);
   // How far an edge inside the banner runs out. A picture wider than the banner has none at its sides, whatever the card's width.
   const style: CSSProperties & Record<`--${string}`, string> = {
-    height: pct(zoom), left: pct(focusX), top: pct(focusY), translate: `${pct(-focusX)} ${pct(-focusY)}`,
-    '--side': sideCut ? `clamp(0px, (100cqw - ${zoom * aspect} * 100cqh) * 99, 26%)` : '0px',
-    '--foot': zoom < 1 && sideCut ? '20%' : '0px',
-    '--rim': pct(rim),
+    height: pct(zoom),
+    // The part the DM framed stands on the middle, however near it lies to the picture's side.
+    ...(window ? { left: '50%', top: pct(top), translate: `${pct(-x - size / 2)} ${pct(-y)}` } : { left: pct(focusX), top: pct(focusY), translate: `${pct(-focusX)} ${pct(-focusY)}` }),
+    '--side': soft ? `clamp(0px, (100cqw - ${zoom * aspect * size} * 100cqh) * 99, ${pct(0.26 * size)})` : '0px',
+    '--foot': soft && top + zoom * size < 0.999 ? pct(0.2 * size) : '0px',
+    '--head': top ? pct(0.12 * size) : '0px',
+    '--l': pct(Math.max(rim, x)), '--r': pct(Math.max(rim, 1 - x - size)), '--t': pct(y), '--b': pct(1 - y - size),
     // To the rim at its top, where the heads are, and softly at its sides.
-    ...(disc && { maskImage: `radial-gradient(ellipse ${pct(disc.rx)} ${pct(disc.ry)} at ${pct(disc.x)} ${pct(disc.y)}, #000 88%, transparent 99%), linear-gradient(to right, transparent ${pct(disc.x - disc.rx)}, #000 ${pct(disc.x - disc.rx * 0.6)}, #000 ${pct(disc.x + disc.rx * 0.6)}, transparent ${pct(disc.x + disc.rx)})` }),
+    ...(disc && { '--disc': `radial-gradient(ellipse ${pct(disc.rx)} ${pct(disc.ry)} at ${pct(disc.x)} ${pct(disc.y)}, #000 88%, transparent 99%), linear-gradient(to right, transparent ${pct(disc.x - disc.rx)}, #000 ${pct(disc.x - disc.rx * 0.6)}, #000 ${pct(disc.x + disc.rx * 0.6)}, transparent ${pct(disc.x + disc.rx)})` }),
   };
   return (
     <span className={cn('portrait-ground absolute inset-0 block overflow-hidden transition-opacity duration-300 motion-reduce:transition-none', !cut && 'opacity-0')} data-cut={kind} data-tone={tone} style={{ backgroundColor: ground }}>
       {/* Its own colours fill the width beside it, strongly behind a painting, faintly behind a figure on nothing, and one even ground simply goes on. */}
-      {!ground && <img src={src} alt="" aria-hidden="true" crossOrigin={img.crossOrigin} className="portrait-blur" />}
+      {!ground && (
+        <span className="portrait-blur" aria-hidden="true">
+          <img src={src} alt="" crossOrigin={img.crossOrigin} style={{ width: pct(1 / size), height: pct(1 / size), left: pct(-x / size), top: pct(-y / size) }} />
+        </span>
+      )}
       <img key={img.crossOrigin} src={src} alt="" draggable={false} {...img} className="portrait-picture" style={style} />
     </span>
   );
@@ -96,7 +134,7 @@ interface PortraitHeadProps {
   src: string;
   name: string;
   token: Pick<Token, 'type' | 'disposition'>;
-  /** The DM sees the whole picture of any token. A player does where the DM framed none: what the framing leaves out may be a caption. */
+  /** The DM sees the whole picture of any token. A player does where it is known that the DM framed none: what the framing leaves out may be a caption. */
   gmView: boolean;
   /** The picture does not load (usePortrait). */
   onFail: () => void;
@@ -109,14 +147,18 @@ interface PortraitHeadProps {
 /** The caller's head pads 16 px at the sides and over it, the banner reaches the card's edge through them. */
 export default function PortraitHead({ src, name, token, gmView, onFail, buttons, children }: PortraitHeadProps) {
   const [shown, setShown] = useState(false);
-  const picture = usePictureCut(src, undefined, onFail);
-  const framed = !isDefaultFraming(useAssetFraming(src));
+  const [words, setWords] = useState<HTMLElement | null>(null);
+  const picture = usePictureCut(src, useNameBox(words, name), undefined, onFail);
+  const framing = useAssetFraming(src);
+  const whole = gmView || (framing ? isDefaultFraming(framing) : !framingAssetId(src));
+  // The DM framed it while it was open.
+  if (shown && !whole) setShown(false);
   // In a phone's sheet it runs up under the handle to the sheet's own corners, 12 px taller for it.
   const banner = 'portrait-banner absolute inset-x-0 top-0 h-44 max-sm:h-36 max-sm:in-data-sheet:h-39 overflow-hidden rounded-t-2xl in-data-sheet:rounded-none';
   return (
     <>
-      <div className="relative -mx-4 -mt-4 px-4 pt-31 max-sm:pt-24 max-sm:in-data-sheet:pt-27">
-        {gmView || !framed ? (
+      <div data-portrait="" className="relative -mx-4 -mt-4 px-4 pt-31 max-sm:pt-24 max-sm:in-data-sheet:pt-27">
+        {whole ? (
           <button
             type="button" onClick={() => setShown(true)} aria-haspopup="dialog" aria-label={`Show the picture of ${name}`} title="Show the whole picture."
             className={cn(banner, 'pointer-events-auto cursor-zoom-in outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand')}
@@ -126,7 +168,7 @@ export default function PortraitHead({ src, name, token, gmView, onFail, buttons
         ) : <div className={banner}><BannerPicture src={src} {...picture} /></div>}
         {buttons && <div className={cn(BUTTONS, 'portrait-buttons absolute top-4 right-4')}>{buttons}</div>}
         {/* They begin at one height, so a long name grows down, never up over a face. Not part of the button: the block is dragged by them. */}
-        <div className="relative">{children}</div>
+        <div ref={setWords} className="relative">{children}</div>
       </div>
       {/* Friend or foe, all round the card: outside the head's own box, so it takes the card's. A phone's sheet draws it itself. */}
       <span aria-hidden="true" data-side-edge="" className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2 in-data-sheet:hidden" style={{ borderColor: tokenRing(tokenKind(token.type, token.disposition)) }} />

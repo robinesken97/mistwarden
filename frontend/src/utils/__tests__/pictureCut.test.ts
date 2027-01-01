@@ -116,6 +116,27 @@ describe('pictureCut', () => {
     const cut = pictureCut(null, 512, 512, { focusX: 0.52, focusY: 0.5, zoom: 2 });
     expect(at(cut, 1, 0.51, 0.25)).toEqual({ x: expect.closeTo(192, 0), y: expect.closeTo(0, 0) });
   });
+
+  it('draws no more of a framed picture than its framing shows, a small one\'s part in the middle of what is free', () => {
+    const large = pictureCut(null, 512, 512, { focusX: 0.5, focusY: 0.2, zoom: 2 });
+    expect(large.window).toEqual({ x: 0.25, y: expect.closeTo(0.1), size: 0.5, top: 0 });
+
+    // 32 of its 128 pixels, at twice their size: 64 px of the 124 over the name.
+    const small = pictureCut(null, 128, 128, { focusX: 0.5, focusY: 0.2, zoom: 4 });
+    expect(small.window).toEqual({ x: 0.375, y: expect.closeTo(0.15), size: 0.25, top: expect.closeTo(30 / BANNER.height) });
+    expect(small.zoom * BANNER.height * small.window!.size).toBeCloseTo(64);
+
+    expect(pictureCut(null, 512, 512, { focusX: 0.5, focusY: 0.5, zoom: 1 }).window).toBeUndefined();
+  });
+
+  it('draws a face smaller for a name that would run over it, and leaves it for one that does not', () => {
+    // A painting with all its detail from 20 to 70 % of its height, in its middle.
+    const art = picture(96, 96, (x, y) => (x > 33 && x < 63 && y > 19 && y < 67 ? [(x * 97 + y * 57) % 200, 90, 60, 255] : [x * 2, 60 + y, 40, 255]));
+    const bottom = (right?: number) => at(pictureCut(art, 512, 512, null, right === undefined ? undefined : { top: 124, right }), 1, 0.5, 0.67).y;
+    expect(bottom()).toBeGreaterThan(125);
+    expect(bottom(-100)).toBe(bottom());
+    expect(bottom(120)).toBeLessThanOrEqual(120);
+  });
 });
 
 describe('movedCut', () => {

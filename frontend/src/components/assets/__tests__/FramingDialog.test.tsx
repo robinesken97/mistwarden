@@ -132,6 +132,8 @@ describe('Picture in the card', () => {
     getAssetFramings.mockResolvedValue({ framings: {} });
     const { preview, onClose } = card();
     expect(back()).toBeNull();
+    // Nothing is drawn until it is known whether the token's own framing leaves a part out.
+    await waitFor(() => expect(preview.querySelector('.portrait-ground')).not.toHaveClass('opacity-0'));
     fireEvent.pointerDown(preview, { clientX: 100, clientY: 100, pointerId: 1 });
     fireEvent.pointerMove(preview, { clientX: 130, clientY: 100, pointerId: 1 });
     fireEvent.pointerUp(preview, { clientX: 130, clientY: 100, pointerId: 1 });
@@ -150,8 +152,10 @@ describe('Picture in the card', () => {
     getAssetFramings.mockResolvedValue({ framings: { [ID]: { focusX: 0.5, focusY: 0.5, zoom: 1, card: { focusX: 0.2, focusY: 0.1, zoom: 3 } } } });
     const { slider } = card();
     await waitFor(() => expect(slider().value).toBe('3'));
+    expect(screen.getByText('The arrow brings back the automatic cut.')).toBeInTheDocument();
     await userEvent.click(back()!);
     expect(back()).toBeNull();
+    expect(screen.getByText('This is the automatic cut.')).toBeInTheDocument();
     expect(slider().value).not.toBe('3');
     await save();
     expect(setAssetFraming).toHaveBeenCalledWith(ID, { card: null });

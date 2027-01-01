@@ -15,7 +15,9 @@ import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Block, Hint } from '@/components/ui/Block';
-import { BannerPicture, usePictureCut } from '@/components/campaign/TokenPortrait';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { RingSymbol } from '@/components/common/ChangeList';
+import { BannerPicture, useNameBox, usePictureCut } from '@/components/campaign/TokenPortrait';
 import { INK } from '@/components/sheet-head/types';
 import FramedPicture from './FramedPicture';
 import { api } from '@/services/api';
@@ -25,7 +27,7 @@ import { MIN_CUT_ZOOM, movedCut } from '@/utils/pictureCut';
 import { cn } from '@/utils/cn';
 import { ASSET_LIMITS } from '@/constants/assetLimits';
 import { apiErrorMessage } from '@/utils/errors';
-import { Crop, Image, RotateCcw, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Crop, Image, RotateCcw, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react';
 
 /** The preview circle's side, in CSS pixels. */
 const PREVIEW = 240;
@@ -46,7 +48,7 @@ interface FramingDialogProps {
 }
 
 /** The window both share: the picture moved by a drag or the arrow keys, the zoom under it, Cancel and Save. */
-function PictureFrame({ open, close, icon, title, wide, name, draft, move, step, zoom, minZoom, save, failed, reset, hint, frame, children }: {
+function PictureFrame({ open, close, icon, title, wide, name, draft, move, step, zoom, minZoom, save, failed, reset, hint, back, frame, children }: {
   open: boolean;
   close: () => void;
   icon: LucideIcon;
@@ -66,6 +68,8 @@ function PictureFrame({ open, close, icon, title, wide, name, draft, move, step,
   failed: string;
   reset: ReactNode;
   hint: string;
+  /** A second line of it that never goes, so that nothing moves under the finger. */
+  back?: string;
   /** The look of the frame. */
   frame: string;
   children: ReactNode;
@@ -156,7 +160,9 @@ function PictureFrame({ open, close, icon, title, wide, name, draft, move, step,
           <span className="min-w-11 shrink-0 text-center text-sm text-ink-muted">{percent}%</span>
           {reset}
         </div>
-        <Hint className="w-full">{hint}</Hint>
+        {/* 12 px under the slider's thumb, not under the 40 or 44 px it is pressed in. */}
+        <Hint className="-mt-3 w-full pointer-coarse:-mt-3.5">{hint}</Hint>
+        {back && <Hint className="w-full">{back}</Hint>}
         {error && <p role="alert" className="w-full text-sm text-danger-ink">{error}</p>}
       </Block>
     </Modal>
@@ -210,7 +216,9 @@ export function CardPictureDialog({ open, onClose, assetId, src, name }: Framing
   const framing = useAssetFraming(assetId);
   // Undefined until something is changed, null for the automatic cut.
   const [edited, setEdited] = useState<Framing | null>();
-  const picture = usePictureCut(src, edited === undefined ? framing?.card : edited);
+  const [word, setWord] = useState<HTMLElement | null>(null);
+  const picture = usePictureCut(src, useNameBox(word, name), edited === undefined ? framing?.card : edited);
+  const byHand = !!(edited === undefined ? framing?.card : edited);
   const { focusX, focusY, zoom } = picture.cut ?? { ...DEFAULT_FRAMING, focusY: 0 };
   const draft = { focusX, focusY, zoom };
   const size = useRef({ width: 384, height: 176 });
@@ -238,13 +246,28 @@ export function CardPictureDialog({ open, onClose, assetId, src, name }: Framing
       }}
       failed="Could not save the picture in the card."
       // Its slot stays, so the slider keeps its width under the finger.
-      reset={<span className="-mr-2 flex size-8 shrink-0">{(edited ?? (edited === undefined && framing?.card)) && <IconButton ghost size="hit" icon={RotateCcw} label="Back to automatic" title="Back to the automatic cut." onClick={() => setEdited(null)} />}</span>}
+      reset={<span className="-mr-2 flex size-8 shrink-0">{byHand && <IconButton ghost size="hit" icon={RotateCcw} label="Back to automatic" title="Back to the automatic cut." onClick={() => setEdited(null)} />}</span>}
       hint="Drag the picture until the face stands over the name."
+      back={byHand ? 'The arrow brings back the automatic cut.' : 'This is the automatic cut.'}
       // The card's head at its own size: the picture fades to its foot, the name stands where it does there.
       frame="relative h-44 max-sm:h-36 w-full max-w-96 overflow-hidden rounded-2xl border border-hairline"
     >
-      <span className="portrait-banner absolute inset-0 block"><BannerPicture src={src} {...picture} /></span>
-      <span aria-hidden="true" className={cn('absolute inset-x-4 top-31 max-sm:top-24 whitespace-nowrap text-xl leading-6 font-bold text-ink', INK)}>{name}</span>
+      <span data-portrait="" className="absolute inset-0 block">
+        <span className="portrait-banner absolute inset-0 block"><BannerPicture src={src} {...picture} /></span>
+        <span ref={setWord} aria-hidden="true" className={cn('absolute inset-x-4 top-31 max-sm:top-24 break-words text-xl leading-6 font-bold text-ink', INK)}>{name}</span>
+      </span>
     </PictureFrame>
+  );
+}
+
+/** The way into both windows, each with what it changes, as their names alone do not tell them apart. */
+export function FramingRows({ onOpen }: { onOpen: (window: 'circle' | 'card') => void }) {
+  return (
+    <RowGroup title="Framing">
+      {([['circle', Crop, 'Adjust framing', 'The round token on the map.'], ['card', Image, 'Picture in the card', 'The picture at the top of the card.']] as const).map(([window, Icon, title, line]) => (
+        <Row key={window} as="button" className="w-full text-left" onClick={() => onOpen(window)} lead={<RingSymbol><Icon aria-hidden="true" /></RingSymbol>}
+          title={title} line={line} trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} />
+      ))}
+    </RowGroup>
   );
 }

@@ -903,22 +903,26 @@ select:not([multiple], [size]) {
 }
 /* On a light card a dark picture's last trace is a grey band: there it goes out higher and over a longer way. */
 :root[data-scheme='light'] .portrait-banner {
-  mask-image: linear-gradient(to top, transparent 1rem, rgb(0 0 0 / 0.04) 2.25rem, rgb(0 0 0 / 0.14) 3.3rem, rgb(0 0 0 / 0.42) 4.5rem, rgb(0 0 0 / 0.78) 5.75rem, #000 7.25rem);
+  mask-image: linear-gradient(to top, transparent 0.75rem, rgb(0 0 0 / 0.03) 1.75rem, rgb(0 0 0 / 0.09) 2.75rem, rgb(0 0 0 / 0.2) 3.75rem, rgb(0 0 0 / 0.37) 4.75rem, rgb(0 0 0 / 0.57) 5.75rem, rgb(0 0 0 / 0.76) 6.75rem, rgb(0 0 0 / 0.9) 7.75rem, #000 9rem);
 }
 /* A figure on nothing stands on the card's own fill, with a breath of its colours. */
 .portrait-ground { container-type: size; background: var(--color-fill); }
-.portrait-ground[data-tone='dark'] { background: color-mix(in srgb, white 24%, var(--color-fill)); }
+.portrait-ground[data-tone='dark'] { background: color-mix(in srgb, white 58%, var(--color-fill)); }
 .portrait-ground[data-tone='light'] { background: color-mix(in srgb, black 24%, var(--color-fill)); }
 /* Stretched over the width, so each side goes on in the colours of its own edge. */
-.portrait-blur { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; scale: 1.25; filter: blur(1.75rem); }
+.portrait-blur { position: absolute; inset: 0; overflow: hidden; scale: 1.25; filter: blur(1.75rem); }
+.portrait-blur > img { position: absolute; max-width: none; object-fit: fill; }
 [data-cut='clear'] > .portrait-blur { opacity: 0.3; }
-/* The picture's edges that lie inside the banner run out into the ground: its sides (--side, from inside a painted frame: --rim) and, where it is lower than the banner, its foot. */
+/* The picture's edges that lie inside the banner run out into the ground: its sides (--side), its foot and its head. --l --r --t --b: what is not drawn at each
+   side, a painted frame or all outside the part the DM framed. --disc: a round token's own edge. */
 .portrait-picture {
   position: absolute; width: auto; max-width: none;
-  mask-image: linear-gradient(to right, transparent var(--rim), #000 calc(var(--rim) + var(--side)), #000 calc(100% - var(--rim) - var(--side)), transparent calc(100% - var(--rim))), linear-gradient(to top, transparent, #000 var(--foot));
+  mask-image: var(--disc, linear-gradient(#000, #000)),
+    linear-gradient(to right, transparent var(--l), #000 calc(var(--l) + var(--side)), #000 calc(100% - var(--r) - var(--side)), transparent calc(100% - var(--r))),
+    linear-gradient(to top, transparent var(--b), #000 calc(var(--b) + var(--foot))), linear-gradient(to bottom, transparent var(--t), #000 calc(var(--t) + var(--head)));
   mask-composite: intersect;
   /* Where an edge falls between two pixels the mask leaves a hair of it. */
-  clip-path: inset(0 1px);
+  clip-path: inset(var(--t) max(1px, var(--r)) var(--b) max(1px, var(--l)));
 }
 /* Pin and Close over a picture stand on the card's own ground, so they read on a light one and a dark one. */
 .portrait-buttons > button {

@@ -1,7 +1,7 @@
 import { useId, useState, useEffect } from 'react';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
 import { AssetDeleteDialog } from '@/components/admin/AdminDialogs';
-import { Download, Trash2, Image as ImageIcon, FileAudio, ArrowRightLeft, Crop, type LucideIcon } from 'lucide-react';
+import { Download, Trash2, Image as ImageIcon, FileAudio, ArrowRightLeft, type LucideIcon } from 'lucide-react';
 import { Asset, AssetType, AssetScope, PlatformRole, Campaign } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../services/api';
@@ -12,7 +12,7 @@ import { DialogHeading, DIALOG_HEAD_LINE, ScrollBody } from '@/components/ui/Mod
 import { apiErrorMessage } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize, dayText } from '@/utils/format';
-import FramingDialog, { CardPictureDialog } from './FramingDialog';
+import FramingDialog, { CardPictureDialog, FramingRows } from './FramingDialog';
 import FramedPicture from './FramedPicture';
 import AssetTags from './AssetTags';
 import { Select } from '@/components/ui/Input';
@@ -221,18 +221,9 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
             <img src={getAssetUrl()} alt={currentAsset.name} className="block aspect-4/3 w-full rounded-xl bg-fill object-contain" onError={() => setPreviewFailed(true)} />
           )}
 
-          <div className="mt-u16 flex gap-u8">
-            {/* Mistwarden, 2026-12-05: how the picture sits in a token's circle, for whoever may change it. */}
-            {isToken && canDelete && (
-              <Button variant="soft" icon={Crop} onClick={() => setFramingOpen('circle')} className="flex-1">
-                Adjust framing
-              </Button>
-            )}
-            <Button variant="soft" icon={Download} onClick={handleDownload} className="flex-1">
-              Download
-            </Button>
-          </div>
-          {isToken && canDelete && <Button variant="soft" icon={ImageIcon} onClick={() => setFramingOpen('card')} className="mt-u8 w-full">Picture in the card</Button>}
+          <Button variant="soft" icon={Download} onClick={handleDownload} className="mt-u16 w-full">Download</Button>
+          {/* Mistwarden, 2026-12-05: how the picture sits in a token's circle and its card, for whoever may change it. */}
+          {isToken && canDelete && <FramingRows onOpen={setFramingOpen} />}
 
           {currentAsset.description && (
             <RowGroup title="Description">

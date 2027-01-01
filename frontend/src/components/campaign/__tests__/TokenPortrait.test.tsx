@@ -5,7 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TokenLayer, TokenType, type Token } from '@/types';
 import { rememberFraming, resetFramingsForTests } from '@/hooks/useAssetFraming';
 import { api } from '@/services/api';
@@ -77,6 +77,32 @@ describe('the banner', () => {
       framed(1, false);
       expect(portrait()).toBeInTheDocument();
     });
+
+    it('opens it for a player only once the framing is known, and shuts it when the DM frames it', async () => {
+      card({ imageSrc: `/api/assets/${ID}`, onClose: vi.fn() });
+      expect(portrait()).toBeNull();
+
+      act(() => rememberFraming(ID, { focusX: 0.5, focusY: 0.5, zoom: 1 }));
+      fireEvent.click(portrait()!);
+      expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+      act(() => rememberFraming(ID, { focusX: 0.5, focusY: 0.2, zoom: 2 }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(portrait()).toBeNull();
+    });
+
+    it('draws the framed part alone, in the blurred ground too, and the DM\'s own cut for the card as it is', () => {
+      const { container } = framed(2, false);
+      const img = container.querySelector<HTMLImageElement>('.portrait-picture')!;
+      Object.defineProperties(img, { naturalWidth: { value: 512 }, naturalHeight: { value: 512 } });
+      fireEvent.load(img);
+      const edges = () => ['--l', '--r', '--t', '--b'].map((name) => img.style.getPropertyValue(name));
+      expect(edges()).toEqual(['25%', '25%', '10%', '40%']);
+      expect(container.querySelector<HTMLElement>('.portrait-blur img')!.style).toMatchObject({ width: '200%', height: '200%', left: '-50%', top: '-20%' });
+
+      act(() => rememberFraming(ID, { focusX: 0.5, focusY: 0.2, zoom: 2, card: { focusX: 0.5, focusY: 0, zoom: 1 } }));
+      expect(edges()).toEqual(['0%', '0%', '0%', '0%']);
+    });
   });
 
   describe('of a picture that loads badly', () => {
@@ -117,6 +143,10 @@ describe('the banner', () => {
       expect(screen.getByText('Owl')).toBeInTheDocument();
 
       rerender(<TokenDetailsCard token={owl} hp={null} mayMove imageSrc="blob:new" onClose={vi.fn()} />);
+      expect(portrait()).toBeInTheDocument();
+
+      // Back at the first, it is tried again.
+      rerender(<TokenDetailsCard token={owl} hp={null} mayMove imageSrc="blob:gone" onClose={vi.fn()} />);
       expect(portrait()).toBeInTheDocument();
     });
   });

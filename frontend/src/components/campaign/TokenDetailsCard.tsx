@@ -218,8 +218,8 @@ export default function TokenDetailsCard({ token, hp, imageSrc: drawn, mayMove, 
   const head = (size: string) => banner ? (
     <PortraitHead src={imageSrc} name={name} token={token} gmView={gmView} onFail={pictureFailed} buttons={<IconButton ghost size="hit" icon={X} label="Close details" title="Close details" onClick={onClose} />}>
       <h2 className={cn('font-body text-xl leading-6 font-bold break-words text-ink', INK)}>{name}</h2>
-      {/* The rows' line of parts, a short hairline between two; 12 px of ink over each line. */}
-      {facts.length > 0 && <div className="parts-line mt-3 text-sm [--row-l2:.75rem]"><div className="library-row-parts">{facts}</div></div>}
+      {/* The rows' line of parts, a short hairline between two; 12 px of ink over each line, the hit points' 16 px figures too, which rise over its 14 px trim. */}
+      {facts.length > 0 && <div className="parts-line mt-[0.8125rem] text-sm [--row-l2:.75rem]"><div className="library-row-parts">{facts}</div></div>}
       {locked && <p className={cn('mt-3 text-sm text-ink-muted', INK)}>{locked}</p>}
     </PortraitHead>
   ) : (
