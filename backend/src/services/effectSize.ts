@@ -13,7 +13,7 @@
  * - The token grows from its own corner, as a form's does (services/transform.ts). Whether there is room is the DM's to see.
  *   shortcut: a token placed while the effect runs keeps the size it is placed with until the next such effect comes or ends.
  */
-import type { ActiveEffect, Prisma } from '@prisma/client';
+import type { ActiveEffect, Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
@@ -95,8 +95,8 @@ export async function withoutSizes(tx: Prisma.TransactionClient, campaignId: str
   return kept.length === 0 ? tokens : tokens.map((t) => ({ ...t, size: ownSize(t, kept) }));
 }
 
-/** What the rows keep of these tokens, after their map's feet per square changed. Under the map's lock, with the tokens. */
-export async function rescaleSizes(tx: Prisma.TransactionClient, campaignId: string, tokens: readonly Token[], from: number, to: number): Promise<void> {
+/** What the rows, and a character's form for its end (`looks`, services/transform.ts), keep of these tokens, after their map's feet per square changed. Under the map's lock, with the tokens. Answers the characters whose sheets it wrote, for the caller to send. */
+export async function rescaleSizes(tx: Prisma.TransactionClient, campaignId: string, tokens: readonly Token[], from: number, to: number): Promise<Character[]> {
   const here = new Set(tokens.map((t) => t.id));
   for (const row of await tx.activeEffect.findMany({ where: { campaignId } })) {
     const kept = effectOf(row)?.sized;
@@ -104,6 +104,18 @@ export async function rescaleSizes(tx: Prisma.TransactionClient, campaignId: str
     const sized = kept.map((k) => (here.has(k.tokenId) ? { ...k, was: rescaleTokenSize(k.was, from, to), set: rescaleTokenSize(k.set, from, to) } : k));
     await tx.activeEffect.update({ where: { id: row.id }, data: { effect: toJson({ ...(row.effect as object), sized }) } });
   }
+  const written: Character[] = [];
+  const characters = await tx.character.findMany({ where: { campaignId, id: { in: tokens.flatMap((t) => t.characterId ?? []) } }, select: { id: true, data: true } });
+  for (const { id } of characters.filter((c) => formOf(c.data)?.looks.some((l) => here.has(l.tokenId)))) {
+    // Read again under its lock, which every change of a sheet takes.
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
+    const data = (await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true } })).data as { hp: object };
+    const form = formOf(data);
+    if (!form) continue;
+    const looks = form.looks.map((l) => (here.has(l.tokenId) ? { ...l, size: rescaleTokenSize(l.size, from, to) } : l));
+    written.push(await tx.character.update({ where: { id }, data: { data: toJson({ ...data, hp: { ...data.hp, form: { ...form, looks } } }) } }));
+  }
+  return written;
 }
 
 /** After effects came into force (in the table still) or ended (`rows` as they were): the tokens of their creatures follow. Never throws. */

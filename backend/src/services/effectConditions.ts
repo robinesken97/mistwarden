@@ -398,6 +398,8 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
  */
 export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean; concentration?: false; spellOver?: boolean } = {}): Promise<void> {
   await releaseControl(rows);
+  // Before any form ends, here or with the concentration: what these rows keep of a token is of the form it is in (services/effectSize.ts).
+  await settleSizes(rows[0]?.campaignId, rows.filter((r) => !r.pending));
   if (opts.concentration !== false) await endConcentrationOfEffects(rows, opts.spellOver);
   // A form the row timed ends with it (Wild Shape's hours, Polymorph's concentration).
   if (rows.some(isFormRow)) await bestEffort('effects.forms.end', () => endFormsOfRows(getSocketInstance(), rows));
@@ -422,7 +424,6 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
   // The socket server is asked for only where there is something to settle: a route may run without one.
   const suspending = rows.filter((r) => !r.pending && maySuspend(r));
   if (suspending.length > 0) await settleSuspended(getSocketInstance(), suspending[0].campaignId, suspending, []);
-  await settleSizes(rows[0]?.campaignId, rows.filter((r) => !r.pending));
   const setting = rows.filter((r) => !r.pending && givenBy(r).length > 0);
   if (setting.length === 0) return;
   await bestEffort('effects.conditions.clear', async () => {

@@ -20,6 +20,8 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { readTokens, toJson } from '../../utils/prisma-json';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { endConcentrationOf } from '../../services/concentration';
+import { onTurnChange } from '../../services/effectClock';
+import { getSocketInstance } from '../utils';
 import { endTokenFormsWithoutRow } from '../../services/transform';
 import { prepareCampaignExport } from '../../services/campaignExporter';
 import type { Token } from '../shared';
@@ -533,6 +535,23 @@ describe('a creature with a stat block and no sheet', () => {
     await isSide(2);
     await ask('gm', 'effect.end', { id });
     await isSide(1);
+  });
+
+  it.each(['a passing hour', 'a change of turn'])('has its own size again where the form and the effect run out in %s', async (how) => {
+    for (const [side, steps, creatureType] of [[0.5, 1, 'Tiny beast'], [2, -1, 'Large beast']] as const) {
+      await prisma.creatureTemplate.update({ where: { id: beasts.bear.id }, data: { size: { width: side, height: side }, creatureType } });
+      await with_({});
+      await turned();
+      await isSide(side);
+      await ask('gm', 'effect.apply', { targets: [{ tokenId: 'mage' }], effect: { name: 'Test Change', source: { kind: 'spell', name: 'Test Change' }, modifiers: [{ kind: 'size', steps }] } });
+      await isSide(1);
+      await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: 1, clockTokenId: 'mage' } });
+      if (how === 'a passing hour') await new Promise((resolve) => { sockets.gm.emit('time.pass', { minutes: 60 }, resolve); });
+      else await onTurnChange(getSocketInstance(), campaignId, { prev: null, next: 'mage', roundWrapped: true });
+      await until('both over', async () => (await rows()).length === 0 && !(await mage()).turned);
+      await new Promise((r) => setTimeout(r, 200));
+      isItself(await mage(), 40);
+    }
   });
 
   it('an enlarged one is copied with its map and exported at its own size, as the effect stays behind', async () => {

@@ -1534,7 +1534,10 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // of what was sent.
     // What the lock moved of the fog and of each player's explored ground, to tell the table once it is saved.
     const fogMoved: { fog: boolean; explored: Array<{ userId: string; memory: SentMemory }> } = { fog: false, explored: [] };
+    // The sheets whose form keeps a size for its end, rescaled with the map (services/effectSize.ts).
+    let inForms: Character[] = [];
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
+      inForms = [];
       fogMoved.fog = false;
       fogMoved.explored = [];
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
@@ -1588,7 +1591,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         let tokens = gridChanged
           ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
-        if (feetChanged) await rescaleSizes(tx, campaignId, tokens, current.feetPerSquare, feetNow);
+        if (feetChanged) inForms = await rescaleSizes(tx, campaignId, tokens, current.feetPerSquare, feetNow);
         if (feetChanged) tokens = tokens.map((t) => rescaledForm(rescaleTokenAround(t, current.feetPerSquare, feetNow, grid), current.feetPerSquare, feetNow));
         if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
@@ -1635,6 +1638,8 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         moved: { wallsBefore: current.wallSegments, walls, lightsBefore: current.lights, lights, drawingsScaled, areasScaled },
       };
     });
+
+    for (const sheet of inForms) await emitCharacterUpdated(campaignId, sheet, { characterId: sheet.id });
 
     // Open pages hold the walls and lights they loaded, and would go on
     // drawing them where they were, and send them back with their next bulk
