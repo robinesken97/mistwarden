@@ -40,6 +40,7 @@ import Actions from '../tab-sheet/Actions';
 import plainSword from '../tab-sheet/fight/sword.svg?url';
 import horns from '../tab-sheet/fight/bull-horns.svg?raw';
 import Attacks from '../tab-sheet/Attacks';
+import { useHidden } from '../tab-sheet/hiding';
 import Reactions from '../tab-sheet/Reactions';
 import { sheetCore } from '../model/core';
 import type { SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
@@ -48,7 +49,8 @@ import { bear, character } from './fixtures';
 
 const socket = vi.hoisted(() => ({
   takeStandardAction: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), startContest: vi.fn(async () => ({ ok: true })),
-  emitEffectEnd: vi.fn(), emitEffectApply: vi.fn(async () => ({ ok: true, applied: [], pending: [] })), emitEffectMark: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(),
+  emitEffectEnd: vi.fn(), emitEffectApply: vi.fn(async () => ({ ok: true, applied: [], pending: [] })), emitEffectMark: vi.fn(async () => ({ ok: true })),
+  askThrow: vi.fn(async () => ({ ok: true, expression: '1d20+1' })), rollStealth: vi.fn(async () => ({ ok: true, total: 15 })), on: vi.fn(), off: vi.fn(),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
 const showToast = vi.hoisted(() => vi.fn());
@@ -526,9 +528,75 @@ describe('Actions', () => {
     expect(screen.queryByRole('button', { name: 'Go on casting Slow Rite' })).toBeNull();
   });
 
-  it('dims the one line out of a fight too', () => {
+  it('dims the rows out of a fight too', async () => {
     draw({ start: sheetOf({ hp: { current: 0, maximum: 20, temporary: 0 } }), part: Actions });
-    expect(screen.getByText('Use an Object').closest('.text-ink-muted')).toBeTruthy();
+    await userEvent.click(button('Actions: what each one does'));
+    expect(screen.getByText('Use an Object').closest('.row')!.className).toContain('text-ink-muted');
+  });
+
+  it('gives every action its own row out of a fight, with the sheet’s number named, and its rule on a press', async () => {
+    draw({ start: fighter, part: Actions });
+    expect(document.querySelector('.row-title')).toBeNull();
+    await userEvent.click(button('Actions: what each one does'));
+    const titles = [...document.querySelectorAll('.row-title')].map((t) => t.textContent);
+    expect(titles).toEqual(['Dash', 'Disengage', 'Dodge', 'Help', 'Hide', 'Ready', 'Search', 'Use an Object', 'Grapple', 'Shove']);
+    const row = (title: string) => button(title).closest('[data-row-item]')!;
+    const value = (title: string) => row(title).querySelector('.row-trail')?.textContent;
+    expect(value('Dash')).toMatch(/^Speed\+\d+ ft$/);
+    expect(value('Hide')).toMatch(/^Stealth[+\u2212]\d+$/);
+    expect(value('Grapple')).toMatch(/^Athletics[+\u2212]\d+$/);
+    expect(value('Dodge')).toBeUndefined();
+    await userEvent.click(button('Grapple'));
+    expect(row('Grapple')).toHaveTextContent('Replaces one attack. Roll Athletics against its Athletics or Acrobatics.');
+    // Two skills can search: the opened row says both numbers.
+    await userEvent.click(button('Search'));
+    expect(row('Search').textContent).toMatch(/Roll Perception \([+\u2212]\d+\) or Investigation \([+\u2212]\d+\) to find something\./);
+    await userEvent.click(button('Actions: what each one does'));
+    expect(document.querySelector('.row-title')).toBeNull();
+  });
+
+  it('keeps Hide\'s number window and what is typed in it as the list opens or shuts by itself', async () => {
+    localStorage.setItem('sheet-view:c1', '{"realDice":true}');
+    let phone = false;
+    const told = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (media: string) => ({ media, get matches() { return media.includes('639px') && phone; }, addEventListener: (_: string, f: () => void) => told.add(f), removeEventListener: (_: string, f: () => void) => told.delete(f) }));
+    const turn = (to: boolean) => act(() => { phone = to; told.forEach((f) => f()); });
+    try {
+      table.campaign = { campaign: {}, viewedMap: { id: 'm1' } };
+      useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' } } as never });
+      draw({ start: fighter, part: Actions });
+      await userEvent.click(button('Use Hide'));
+      await userEvent.type(await screen.findByRole('textbox'), '14');
+      turn(true);
+      expect(button('Actions: what each one does').getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByRole('textbox')).toHaveValue('14');
+      turn(false);
+      expect(screen.getByRole('textbox')).toHaveValue('14');
+      await userEvent.keyboard('{Enter}');
+      expect(socket.rollStealth).toHaveBeenCalledWith({ tokenId: 't', typed: { total: 15 } });
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem('sheet-view:c1');
+      useHidden.setState({}, true);
+    }
+  });
+
+  it.each([
+    ['another token', () => act(() => useGameStore.setState({ tokens: { u: { id: 'u', characterId: 'c1' } } as never }))],
+    ['a fight', () => fight()],
+  ])('closes Hide\'s number window for %s', async (_, change) => {
+    localStorage.setItem('sheet-view:c1', '{"realDice":true}');
+    try {
+      table.campaign = { campaign: {}, viewedMap: { id: 'm1' } };
+      useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' } } as never });
+      draw({ start: fighter, part: Actions });
+      await userEvent.click(button('Use Hide'));
+      await screen.findByRole('textbox');
+      change();
+      expect(screen.queryByRole('textbox')).toBeNull();
+    } finally {
+      localStorage.removeItem('sheet-view:c1');
+    }
   });
 
   it('starts no contest without a creature selected', async () => {

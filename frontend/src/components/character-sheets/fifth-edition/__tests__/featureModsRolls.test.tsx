@@ -24,14 +24,14 @@ const bard = { class: 'Bard', level: 5, proficiencyBonus: 3, classes: [{ name: '
 describe('a skill row', () => {
   it('rolls and explains the half proficiency of Jack of All Trades by name', () => {
     view(bard);
-    const row = screen.getByText('Perception', { selector: 'span' }).closest('[data-roll]') as HTMLElement;
+    const row = screen.getByText('Perception', { selector: '[data-skill-row] span' }).closest('[data-roll]') as HTMLElement;
     expect(row).toHaveAttribute('data-roll', '1d20+1');
     expect(row.getAttribute('data-roll-parts')).toContain('Jack of All Trades');
   });
 
   it('shows no such term without the feature', () => {
     view({ ...bard, class: 'Fighter', classes: [{ name: 'Fighter', level: 5 }] });
-    const row = screen.getByText('Perception', { selector: 'span' }).closest('[data-roll]') as HTMLElement;
+    const row = screen.getByText('Perception', { selector: '[data-skill-row] span' }).closest('[data-roll]') as HTMLElement;
     expect(row).toHaveAttribute('data-roll', '1d20+0');
   });
 });
@@ -51,7 +51,7 @@ describe('the dice effects add to a d20 test', () => {
 
   it('an ability check and a skill roll a die on checks, a save does not', () => {
     const onRoll = view(charm(die('check.all')));
-    fireEvent.click(screen.getByText('Perception', { selector: 'span' }).closest('button')!);
+    fireEvent.click(screen.getByText('Perception', { selector: '[data-skill-row] span' }).closest('button')!);
     fireEvent.click(screen.getByRole('button', { name: /^Wisdom check/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Wisdom saving throw/ }));
     expect(onRoll.mock.calls.map((c) => /1d4/.test(c[0]))).toEqual([true, true, false]);
@@ -75,7 +75,7 @@ describe('a GM-only effect of the table', () => {
     const save = screen.getByRole('button', { name: /^Wisdom saving throw/ });
     fireEvent.click(screen.getByRole('button', { name: /^Wisdom check/ }));
     fireEvent.click(save);
-    fireEvent.click(screen.getByText('Perception', { selector: 'span' }).closest('button')!);
+    fireEvent.click(screen.getByText('Perception', { selector: '[data-skill-row] span' }).closest('button')!);
     fireEvent.click(screen.getByRole('button', { name: /^Init/ }));
     const said = JSON.parse(save.getAttribute('data-roll-parts')!).hints as string[];
     unmount();
@@ -201,7 +201,7 @@ describe('the dice effects add to an attack roll', () => {
 describe('the roll menu draws the numbers as parts', () => {
   it('a skill: its own symbol and name first, each term with its symbol, a feature with its class symbol', () => {
     view(bard);
-    const row = screen.getByText('Perception', { selector: 'span' }).closest('[data-roll]') as HTMLElement;
+    const row = screen.getByText('Perception', { selector: '[data-skill-row] span' }).closest('[data-roll]') as HTMLElement;
     fireEvent.contextMenu(row);
     const parts = document.querySelector('[data-roll-workings]') as HTMLElement;
     expect(parts).toBeTruthy();
