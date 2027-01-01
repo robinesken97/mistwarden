@@ -2,10 +2,10 @@
 // What the side panel's lists share (Handouts, Notes): the search line with its "+" and segments, the folder heads, a
 // row's "..." and the menu by right click, long press or the context menu key.
 
-import { useState, type InputHTMLAttributes, type ReactNode, useCallback, useRef } from 'react';
-import { ChevronDown, ChevronRight, Ellipsis, Search, X, type LucideIcon } from 'lucide-react';
+import { useState, type ReactNode, useCallback, useRef } from 'react';
+import { ChevronDown, ChevronRight, Ellipsis, type LucideIcon } from 'lucide-react';
 import { BlockHeader } from '@/components/ui/Block';
-import { Input } from '@/components/ui/Input';
+import { SearchBox } from '@/components/ui/SearchBox';
 import Tooltip from '@/components/ui/Tooltip';
 import { useLongPress } from '@/hooks/useLongPress';
 import { cn } from '@/utils/cn';
@@ -21,21 +21,6 @@ export const NONE = 'mx-6 mt-6 text-center text-sm leading-5 text-ink-muted';
 export const SEGMENTS = 'mt-3 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10 pointer-fine:[&_[role=radio]]:min-h-10';
 /** The sketch's scroll fade: over the 24 px under the head and the last 32 px; a row reached by Tab stands clear of it. */
 export const LIST_SCROLL = 'px-4 scroll-py-8 [mask-image:linear-gradient(transparent_var(--under-head,0px),#000_calc(var(--under-head,0px)_+_24px),#000_calc(100%_-_32px),transparent)]';
-
-/** The filled search field with its magnifier, and an X once something is typed. */
-export function SearchBox({ value, onChange, well = false, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange: (value: string) => void; /** On a page: the black well of every field. */ well?: boolean }) {
-  return (
-    <div className={cn('relative min-w-0 flex-1 rounded-ui', !well && 'bg-fill')}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-      <Input type="search" {...props} value={value} onChange={(e) => onChange(e.target.value)} className={cn('h-11 border-transparent pl-[37px] text-base [&::-webkit-search-cancel-button]:hidden', !well && 'bg-transparent', value && 'pr-11')} />
-      {value && (
-        <button type="button" aria-label="Clear the search" onClick={() => onChange('')} className="absolute right-0 top-0 grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-          <X className="size-5" aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  );
-}
 
 /** The line over a list: the search field with its X, what stands beside it, and the segments under it. */
 export function ListSearch({ label, value, onChange, buttons, children }: { label: string; value: string; onChange: (value: string) => void; buttons?: ReactNode; children?: ReactNode }) {
@@ -119,15 +104,18 @@ export function RowMore({ name, menuKey, open, onPress }: { name: string; menuKe
   );
 }
 
-/** A folder's group head: it folds; with a `menuKey` its menu opens by right click or long press. */
-export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, onToggle }: { title: string; icon?: LucideIcon; count: number; unit: string; open: boolean; menuKey?: string; menuOpen?: boolean; onToggle: () => void }) {
+/**
+ * A folder's group head: it folds; with a `menuKey` its menu opens by right click or long press, and with `onMenu` (useRowMenu's
+ * toggleMenu) by a "..." beside the name as well. A `count` in words of its own takes no `unit`.
+ */
+export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, onMenu, onToggle }: { title: string; icon?: LucideIcon; count?: number | string; unit?: string; open: boolean; menuKey?: string; menuOpen?: boolean; onMenu?: (from: HTMLElement) => void; onToggle: () => void }) {
   const Chevron = open ? ChevronDown : ChevronRight;
   const head = (
     <button
       type="button"
       data-menu={menuKey}
       // The count is set without a space, so the name read from the content would be "Act 12" for "Act 1" with 2.
-      aria-label={`${title}, ${count} ${unit}${count === 1 ? '' : 's'}`}
+      aria-label={[title, count !== undefined && (unit ? `${count} ${unit}${count === 1 ? '' : 's'}` : count)].filter(Boolean).join(', ')}
       aria-expanded={open}
       onClick={onToggle}
       // A long name wraps: the button is as tall as its lines, not the 44 px the finger rules give a head's button (hit-44 keeps
@@ -138,16 +126,18 @@ export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, 
       <span className={cn('block', CAP)}>
         {title}
         <span className="whitespace-nowrap">
-          <span className="ml-2 font-normal text-ink-muted">{count}</span>
+          {count !== undefined && <span className="ml-2 font-normal text-ink-muted">{count}</span>}
           {/* Centred on the capitals; one margin for both, as the sketch's closed head. */}
           <Chevron strokeWidth={2.75} className="ml-1.5 -mr-0.5 inline-block size-3.5 align-[calc(.5cap_-_.4375rem)]" aria-hidden="true" />
         </span>
       </span>
     </button>
   );
+  // Its 44 px take no height in the head.
+  const more = menuKey && onMenu ? <span className="-my-4 flex"><RowMore name={title} menuKey={menuKey} open={menuOpen ?? false} onPress={onMenu} /></span> : undefined;
   return (
-    <BlockHeader as="h3" tone="sub" size={16} icon={icon} className={cn(!open && 'mb-0!', menuOpen && 'relative isolate before:absolute before:-inset-x-2 before:top-1/2 before:-z-10 before:-mt-3 before:h-7 before:rounded-lg before:bg-fill')}>
-      {menuKey ? <Tooltip className="flex!" side="bottom" content="Right-click for more.">{head}</Tooltip> : head}
+    <BlockHeader as="h3" tone="sub" size={16} icon={icon} end={more} className={cn(!open && 'mb-0!', menuOpen && 'relative isolate before:absolute before:-inset-x-2 before:top-1/2 before:-z-10 before:-mt-3 before:h-7 before:rounded-lg before:bg-fill')}>
+      {menuKey && !onMenu ? <Tooltip className="flex!" side="bottom" content="Right-click for more.">{head}</Tooltip> : head}
     </BlockHeader>
   );
 }

@@ -33,15 +33,19 @@ export const UpdateCharacterSchema = z.object({
   gameSystem: GameSystemSchema.nullish(),
   // NPC sheet or player's character in its campaign: its GM's to change alone (routes/characters.ts).
   npc: z.boolean().optional(),
-  // This save is a rest: a lasting change that ends with it may be left out (utils/lastingChanges.ts). Nothing else reads it.
+  // This save is a rest: a lasting change that ends with it may be left out (utils/lastingChanges.ts), the card the DM's rest sent is closed and the log says who rested (services/restOffers.ts).
   rest: z.enum(['short', 'long']).optional(),
+  // With a long rest that restores hit points: the server fills them, a form's too, to the maximum it knows, in this save.
+  healHitPoints: z.literal(true).optional(),
+  // The card this rest answers (`rest.offer`): refused once it is closed. Only with `rest` and `updatedAt`.
+  restOffer: z.uuid({ error: 'restOffer must be the id of a rest card' }).optional(),
   // The character's `updatedAt` as the caller loaded it. When sent, the save
   // is refused with 409 if the character has changed since; left out, the
   // save goes ahead whatever happened in between.
   updatedAt: z.iso.datetime({ message: 'updatedAt must be the ISO timestamp the character was loaded with' }).optional(),
   // Picks of the sheet's choices a level-up brings, made on `data` and added to its entry, so that Undo takes them back.
   choiceChanges: z.array(ChoiceChangeSchema).min(1).max(CHOICE_PICKS_MAX).optional(),
-});
+}).refine((save) => save.restOffer === undefined || (save.rest !== undefined && save.updatedAt !== undefined && save.data !== undefined), { error: 'restOffer needs data, rest and updatedAt' });
 
 /** What `character.hp.temporary` answers a payload that is not a character's id and a number, and nothing else. */
 export const TEMPORARY_HP_PAYLOAD_REFUSAL = 'characterId (string) and temporary (number) are required';

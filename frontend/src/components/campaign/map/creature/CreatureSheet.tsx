@@ -241,7 +241,7 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
       <HeadTabs id={id} tabs={tabs} active={tab} onSelect={setTab} label={`${name} stat block`} />
       <div ref={panel} {...sheetTabPanel(id, tab)} className={cn('flex-1 px-4 pb-4', grip && cn('min-h-48 overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })))}>
         {tab === 'block' && (
-          <BlockTab statBlock={statBlock} creature={creature} onRoll={onOwnPage ? undefined : onRoll} aim={onOwnPage ? null : aim} running={onOwnPage ? [] : runningAttacks(effects, creature?.casting ?? [], statBlock)}
+          <BlockTab source={token.id} statBlock={statBlock} creature={creature} onRoll={onOwnPage ? undefined : onRoll} aim={onOwnPage ? null : aim} running={onOwnPage ? [] : runningAttacks(effects, creature?.casting ?? [], statBlock)}
             spells={!!(creature?.casting.length || creature?.unread) && <SpellGroups tokenId={token.id} statBlock={statBlock} creature={creature} onRoll={onRoll} />}
             // As the character sheet: buttons in a fight, else the one line to read.
             standard={!onOwnPage && combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />

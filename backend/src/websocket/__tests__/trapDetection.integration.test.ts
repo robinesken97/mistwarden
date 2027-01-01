@@ -542,7 +542,7 @@ describe('what a trap may be', () => {
     expect(await add(gm, { kind: 'trigger', dispelDc: 10 })).toMatchObject({ ok: false, error: 'Only a magical trap has a DC to dispel it' });
     for (const dc of [0, 31, 1.5]) expect(await add(gm, { kind: 'trigger', detectDc: dc })).toMatchObject({ ok: false, error: 'A trap\'s DC is a whole number from 1 to 30' });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: true } });
-    expect(await add(player, { kind: 'trigger', hiddenFromPlayers: true, detectDc: 15 })).toMatchObject({ ok: false, error: 'Only the DM can say how hard a trigger is to find and disarm' });
+    expect(await add(player, { kind: 'trigger', hiddenFromPlayers: true, detectDc: 15 })).toMatchObject({ ok: false, error: 'Only the DM can say how hard a trap is to find and disarm' });
     expect(await add(player, { kind: 'trigger', hiddenFromPlayers: true })).toMatchObject({ ok: true });
   });
 

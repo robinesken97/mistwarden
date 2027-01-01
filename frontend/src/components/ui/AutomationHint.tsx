@@ -3,7 +3,7 @@
 // AutomationHint: the line under anything the app does by itself (mock
 // `.auto`): a spark, what the app did ("Set by the app."), then the rule's
 // tile, "Automation, Opportunity attacks". For the DM the tile's name opens
-// campaign settings on the Rules tab, where the tile is; a player, who has no
+// campaign settings on the Rules tab, at that rule; a player, who has no
 // Rules tab, reads it as plain words. 13/18 muted, the spark on the first line.
 // ============================================
 
@@ -33,7 +33,7 @@ export interface AutomationHintProps {
 export function AutomationLink({ ruleKey }: { ruleKey: HintKey }) {
   const words = `Automation, ${tileLabel(ruleKey)}`;
   const routed = useInRouterContext();
-  return routed ? <RulesLink words={words} /> : <PlainWords words={words} />;
+  return routed ? <RulesLink words={words} ruleKey={ruleKey} /> : <PlainWords words={words} />;
 }
 
 /** The link's look as plain words. An inline block, as the button is: where it does not fit on the line it moves down whole, so the tile's name is not broken. */
@@ -53,7 +53,7 @@ export default function AutomationHint({ ruleKey, children = 'Set by the app.', 
   );
 }
 
-function RulesLink({ words }: { words: string }) {
+function RulesLink({ words, ruleKey }: { words: string; ruleKey: HintKey }) {
   const navigate = useNavigate();
   const ctx = useOptionalCampaign();
   const campaignId = ctx?.campaign?.id;
@@ -61,7 +61,7 @@ function RulesLink({ words }: { words: string }) {
   return (
     <button
       type="button"
-      onClick={() => navigate(`/campaigns/${campaignId}/settings`, { state: { fromTable: true, tab: 'rules' } })}
+      onClick={() => navigate(`/campaigns/${campaignId}/settings`, { state: { fromTable: true, tab: 'rules', rule: ruleKey } })}
       className="touch-hit text-left font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
     >
       {words}

@@ -99,6 +99,11 @@ describe('who is offered it', () => {
     expect(screen.getByText(/hand the DM seat to another member first/)).toBeInTheDocument();
   });
 
+  it('names the way that exists: no Members tab and no crown', () => {
+    renderAlone(CampaignRole.GM);
+    expect(screen.getByText(/hand the DM seat/)).toHaveTextContent('in Campaign settings, under Members, choose ⋯ › Make DM beside them.');
+  });
+
   it('the owner sitting as a player is told they cannot leave, and how to delete it', () => {
     me = 'owner-1';
     renderAlone(CampaignRole.PLAYER);

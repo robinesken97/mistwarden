@@ -40,6 +40,7 @@ vi.mock('@/services/api', () => {
 });
 
 import SessionControls from '../SessionControls';
+import { useGameStore } from '@/stores/gameStore';
 
 const open = { id: 'session-3', sessionNumber: 3, startedAt: '2026-10-18T18:00:00.000Z' };
 const button = (name: string) => screen.queryByRole('button', { name });
@@ -99,7 +100,7 @@ describe('SessionControls', () => {
     render(<SessionControls />);
     expect(screen.getByText('Session 3')).toBeInTheDocument();
     expect(screen.getByText('Paused')).toBeInTheDocument();
-    expect(screen.getByText(/Players can’t move tokens/)).toBeInTheDocument();
+    expect(screen.getByText(/^Players can’t move their tokens. Everyone can still roll dice.$/)).toBeInTheDocument();
   });
 
   it('shows a refused request in the panel', async () => {
@@ -120,15 +121,15 @@ describe('SessionControls', () => {
     fireEvent.click(button('End session')!);
     const dialog = screen.getByRole('dialog');
     const end = () => within(dialog).getByRole('button', { name: 'End session' });
-    fireEvent.change(within(dialog).getByLabelText(/Session notes/), { target: { value: 'The ford held.' } });
+    fireEvent.change(within(dialog).getByLabelText(/Recap for everyone/), { target: { value: 'The ford held.' } });
     fireEvent.click(end());
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(said);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    expect(within(dialog).getByLabelText(/Session notes/)).toHaveValue('The ford held.');
+    expect(within(dialog).getByLabelText(/Recap for everyone/)).toHaveValue('The ford held.');
     expect(end()).toBeEnabled();
     fireEvent.click(end());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(endSession).toHaveBeenLastCalledWith('campaign-1', 'session-3', true, 'The ford held.');
+    expect(endSession).toHaveBeenLastCalledWith('campaign-1', 'session-3', 'The ford held.');
     expect(screen.queryByText(said)).toBeNull();
   });
 
@@ -166,14 +167,18 @@ describe('reopening and the forgotten session', () => {
     expect(listSessions).not.toHaveBeenCalled();
   });
 
-  it('saves the hours after which a forgotten session ends', async () => {
+  it('leads to the past sessions, which are read in Notes', async () => {
     context = { status: CampaignStatus.INACTIVE, activeSession: null };
     render(<SessionControls />);
+    fireEvent.click(screen.getByRole('button', { name: 'Past sessions' }));
+    expect(useGameStore.getState()).toMatchObject({ sessionTab: 'notes', notesTab: 'sessions' });
+    await waitFor(() => expect(listSessions).toHaveBeenCalled());
+  });
 
-    fireEvent.change(document.querySelector('select')!, { target: { value: '48' } });
-
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('campaign-1', { endSessionAfterHours: 48 }));
-    await waitFor(() => expect(refreshCampaign).toHaveBeenCalled());
+  it('leaves when a forgotten one ends to Campaign settings', () => {
+    context = { status: CampaignStatus.INACTIVE, activeSession: null };
+    render(<SessionControls />);
+    expect(screen.queryByText('End a forgotten session')).toBeNull();
   });
 
   it('leaves the time a reopened session was closed out of its timer', () => {
@@ -189,8 +194,8 @@ describe('reopening and the forgotten session', () => {
     render(<SessionControls />);
     fireEvent.click(button('End session')!);
     const dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText(/Session notes/), { target: { value: '' } });
+    fireEvent.change(within(dialog).getByLabelText(/Recap for everyone/), { target: { value: '' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'End session' }));
-    await waitFor(() => expect(endSession).toHaveBeenCalledWith('campaign-1', 'session-3', true, ''));
+    await waitFor(() => expect(endSession).toHaveBeenCalledWith('campaign-1', 'session-3', ''));
   });
 });

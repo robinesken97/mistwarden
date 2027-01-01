@@ -15,7 +15,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { canReadAsset } from '../../services/permissions';
-import { MAX_PLAYER_TITLE, MAX_QUEUE_PER_PLAYER, readNowPlaying, type NowPlaying } from '../../services/nowPlaying';
+import { mayAddTrack, MAX_PLAYER_TITLE, MAX_QUEUE_PER_PLAYER, readNowPlaying, type NowPlaying } from '../../services/nowPlaying';
 
 jest.setTimeout(30000);
 
@@ -140,8 +140,12 @@ describe('who may add', () => {
   });
 });
 
+/** The DM shows players the titles, for a test that reads them as a player. */
+const showTitles = () => queue(gm, { action: 'titles', value: true });
+
 describe('the queue before the playlist', () => {
   it('waits for the playlist track to end, plays in order, opens only the playing and the next file, then goes on at the next track', async () => {
+    await showTitles();
     await act(gm, 'atmosphere.control', { action: 'play', playlistId });
     const second = await act(gm, 'atmosphere.control', { action: 'next' });
     expect(second.assetId).toBe(files.b);
@@ -279,6 +283,7 @@ describe('at the same time', () => {
   });
 
   it('counts an end reported at a version from before an add, and not one from an earlier play of the same file', async () => {
+    await showTitles();
     let s = await queue(gm, { action: 'add', assetId: files.q1 });
     const first = { version: s.version, assetId: s.assetId, videoId: s.videoId };
     // The same file twice in a row, then an add stored before the page's report comes in.
@@ -336,6 +341,98 @@ describe('working the queue', () => {
       await queue(p3, { action: 'remove', itemId: s.queue.find((x) => x.addedBy === userIds[3])!.id });
     }
     expect(await refused(p3, 'atmosphere.queue', { action: 'add', videoId: VIDEO[0] })).toBe('You are adding too fast. Wait a minute, then try again.');
+  });
+});
+
+describe('the titles players see', () => {
+  /** Send `event` from `from`; resolves with what the GM and a player were sent. */
+  async function both(from: ClientSocket, event: string, payload: unknown) {
+    const sent = Promise.all([gm, p1, p2, p3].map((c) => waitForEvent<Sent>(c, 'atmosphere.state')));
+    from.emit(event, payload);
+    const all = await sent;
+    return { dm: all[0].state, player: all[2].state };
+  }
+
+  it('is the DM\'s switch alone', async () => {
+    expect(await refused(p1, 'atmosphere.queue', { action: 'titles', value: true })).toBe('Only the DM can show players the titles');
+    expect(await refused(gm, 'atmosphere.queue', { action: 'titles', value: 'yes' })).toBe('value must be true or false');
+  });
+
+  it('turned on and off while music plays, changes the titles for players at once and nothing of what plays', async () => {
+    const before = await both(gm, 'atmosphere.control', { action: 'play', playlistId });
+    await both(gm, 'atmosphere.queue', { action: 'add', videoId: VIDEO[0], title: 'Storm' });
+    expect(before.dm).toMatchObject({ title: 'a', playlistName: 'Crypt' });
+    expect(before.player).toMatchObject({ title: null, playlistName: null, playersSeeTitles: false });
+
+    const plays = ({ assetId, videoId, startedAt, pausedAt, playSince, volume, trackId }: NowPlaying) => ({ assetId, videoId, startedAt, pausedAt, playSince, volume, trackId });
+    const on = await both(gm, 'atmosphere.queue', { action: 'titles', value: true });
+    expect(on.player).toEqual(on.dm);
+    expect(on.player).toMatchObject({ title: 'a', playlistName: 'Crypt', playersSeeTitles: true, queue: [{ title: 'Storm', videoId: VIDEO[0] }] });
+    expect(plays(on.player)).toEqual(plays(before.player));
+
+    const off = await both(gm, 'atmosphere.queue', { action: 'titles', value: false });
+    expect(off.player).toMatchObject({ title: null, playlistName: null, queue: [{ title: null, videoId: null, addedBy: userIds[0] }] });
+    expect(off.dm).toMatchObject({ title: 'a', playlistName: 'Crypt', queue: [{ title: 'Storm', videoId: VIDEO[0] }] });
+    expect(plays(off.player)).toEqual(plays(before.player));
+  });
+
+  it('keeps the switch through a playlist start and a stop', async () => {
+    await showTitles();
+    await act(gm, 'atmosphere.control', { action: 'play', playlistId });
+    await act(gm, 'atmosphere.audio.set', { assetId: null });
+    expect((await stored()).playersSeeTitles).toBe(true);
+  });
+
+  it('leaves a track a player added readable to everybody, queued, playing and paused by the DM, and hides the DM\'s after it', async () => {
+    await queue(gm, { action: 'players', value: true });
+    await queue(gm, { action: 'add', assetId: files.q1 });
+    // p1 adds and p2 reads; p2 and p3 have spent their adds of this minute in the tests above.
+    const added = await both(p1, 'atmosphere.queue', { action: 'add', assetId: files.mine });
+    expect(added.player).toMatchObject({ title: null, queue: [{ title: 'mine', addedBy: userIds[1] }] });
+    await queue(gm, { action: 'add', assetId: files.q2 });
+
+    expect((await both(gm, 'atmosphere.control', { action: 'next' })).player).toMatchObject({ assetId: files.mine, title: 'mine', queue: [{ title: null }] });
+    // A control of the DM's makes them the state's setBy; the track stays the player's.
+    expect((await both(gm, 'atmosphere.control', { action: 'pause' })).player).toMatchObject({ title: 'mine', setBy: userIds[0] });
+    expect((await both(gm, 'atmosphere.control', { action: 'next' })).player).toMatchObject({ assetId: files.q2, title: null });
+  });
+});
+
+describe('a track of the DM\'s whose title is kept from players', () => {
+  const add = (from: ClientSocket, assetId: string) => refused(from, 'atmosphere.queue', { action: 'add', assetId });
+
+  it('is not a player\'s to add, playing or next, so no name of it is stored or sent as theirs', async () => {
+    await queue(gm, { action: 'players', value: true });
+    await queue(gm, { action: 'add', assetId: files.q1 });
+    await queue(gm, { action: 'add', assetId: files.q2 });
+    // Both files are open to p1 now, for the sound.
+    expect([await mayRead(userIds[1], files.q1), await mayRead(userIds[1], files.q2)]).toEqual([true, true]);
+    const before = await stored();
+    for (const assetId of [files.q1, files.q2]) expect(await add(p1, assetId)).toBe('Audio asset not found');
+    expect(await stored()).toEqual(before);
+  });
+
+  it('is not theirs to play, queue or put in a playlist in a campaign of their own either; the server library is', async () => {
+    const shared = (await prisma.asset.create({
+      data: { type: 'AUDIO', scope: 'GLOBAL', filename: 's.ogg', originalName: 's.ogg', mimeType: 'audio/ogg', fileSize: 1, filePath: '/nonexistent/s.ogg', name: `shared ${runId}` },
+    })).id;
+    const own = (await prisma.campaign.create({ data: { name: `Own ${runId}`, ownerId: userIds[1], vibeSettings: {} } })).id;
+    await prisma.campaignMembership.create({ data: { userId: userIds[1], campaignId: own, role: 'GM', characterIds: [] } });
+    const dm = await server.connectAndAuth(await server.loginAs(userIds[1]), own);
+    try {
+      await queue(gm, { action: 'add', assetId: files.q1 });
+      await queue(gm, { action: 'add', assetId: shared });
+      expect(await add(dm, files.q1)).toBe('Audio asset not found');
+      expect(await refused(dm, 'atmosphere.audio.set', { assetId: files.q1 })).toBe('Audio asset not found');
+      expect(await mayAddTrack(own, await prisma.asset.findUnique({ where: { id: files.q1 } }), userIds[1], true)).toBe(false);
+      const plays = waitForEvent<Sent>(dm, 'atmosphere.state');
+      dm.emit('atmosphere.queue', { action: 'add', assetId: shared });
+      expect((await plays).state.title).toBe(`shared ${runId}`);
+    } finally {
+      dm.disconnect();
+      await prisma.campaign.delete({ where: { id: own } });
+      await prisma.asset.delete({ where: { id: shared } });
+    }
   });
 });
 

@@ -2573,6 +2573,10 @@ paths:
 
         `characters` lists the metadata of every character whose `campaignId`
         is this campaign and whose owner is still a member.
+
+        The music in `vibeSettings.atmosphereAudio` reaches a member who is
+        not the GM as the `atmosphere.state` socket event sends it: without
+        the titles of the GM's music while `playersSeeTitles` is off.
       operationId: getCampaignById
       security:
         - cookieAuth: []
@@ -2635,6 +2639,7 @@ paths:
                                 globalIllumination: { type: boolean }
                                 explorationEnabled: { type: boolean }
                                 difficultCells: { type: array, description: "Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double.", items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
+                                weather: { type: object, nullable: true, allOf: [{ $ref: '#/components/schemas/Weather' }], description: "The scene's weather, null where none was ever set." }
                                 isTemplate: { type: boolean, description: "A scene template (GM only: a player is never sent one)." }
                                 createdAt: { type: string, format: date-time }
                                 updatedAt: { type: string, format: date-time }
@@ -3896,9 +3901,9 @@ paths:
         list still has it, matched ignoring case, and takes the spelling it is
         saved with; otherwise (renamed or deleted) it is cleared. Other
         top-level fields are stored as sent, and unknown fields in a period
-        are dropped, except `atmosphereAudio` and `atmosphereEffect` (the
-        ambient track and the weather), which are ignored and kept as stored
-        at the moment of the save: a track or weather set meanwhile stands.
+        are dropped, except `atmosphereAudio` (the ambient track), which is
+        ignored and kept as stored at the moment of the save: a track set
+        meanwhile stands.
 
         Every connected member is then sent `vibe.settings.updated` with
         `campaignId`, the stored `vibeSettings`, the `currentVibe` the save
@@ -4044,9 +4049,11 @@ paths:
         - Campaigns
       summary: Set the weather over the map
       description: |
-        As the socket's `atmosphere.effect.set` does (GM only): every member is
-        sent `atmosphere.effect.updated`. null clears it. An unknown effect is
-        a 400 here, where the socket clears the weather instead.
+        GM only. Sets the kind of weather of the scene the table is on, null
+        clears it; its wind, direction and density stay (`weather` in
+        `PUT /api/campaigns/{campaignId}/maps/{id}` sets those). Everyone is
+        sent `weather:state`. `wind`, an effect of its own before 2.1.0, is
+        read as leaves in a gale to the east.
         Shares the GM's table-action limit with the other REST table actions:
         120 requests a minute per user (429 past it).
       operationId: setAtmosphereEffect
@@ -4062,7 +4069,7 @@ paths:
               type: object
               required: [effect]
               properties:
-                effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+                effect: { type: string, nullable: true, enum: [rain, storm, snow, mist, sand, ash, leaves, sparkles, wind, null] }
       responses:
         '200':
           description: Set.
@@ -4072,6 +4079,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: No scene is on the table, so there is nothing to set the weather of.
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -4129,9 +4138,11 @@ paths:
       summary: Read the music queue
       description: |
         What plays, the queue after it and the playlist the table goes back to
-        once it is empty (GM only), as every member is sent it in the
+        once it is empty (GM only), as the GM is sent it in the
         `atmosphere.state` socket event: queue items and the resume point
-        carry no file ids.
+        carry no file ids. The GM's switch `playersSeeTitles` (socket
+        `atmosphere.queue` `titles`) decides whether players are sent the
+        titles too.
       operationId: getMusicQueue
       security:
         - cookieAuth: []
@@ -7765,6 +7776,10 @@ paths:
       tags:
         - Notes
       summary: Rename a note, replace its body, or move it
+      description: >
+        When the GM shares a lore note or hides it again, the campaign's room
+        receives `documents.changed`, as it does when a shared one is created or
+        deleted. An edit of a shared note sends nothing.
       operationId: updatePersonalNote
       security:
         - cookieAuth: []
@@ -10084,7 +10099,10 @@ paths:
         A campaign asset with no campaign recorded is its uploader's and an
         admin's alone. `campaign` and `campaignId` name the asset's campaign
         only to that campaign's members and to admins; anyone else is sent
-        both as `null`.
+        both as `null`. A campaign's token picture or sound is named `Token`
+        or `Audio`, with no description or tags, to a caller who neither runs
+        the campaign nor uploaded it. So is any other track a GM plays, or has
+        next, to that campaign's other members while `playersSeeTitles` is off.
       operationId: getAssetById
       security:
         - cookieAuth: []
@@ -10692,9 +10710,10 @@ paths:
         uploader and for a document shared with the caller's campaign, so it
         can serve a file whose metadata `GET /api/assets/{id}` refuses.
         Served with `Content-Disposition: attachment` and the asset's
-        original filename. The content type is chosen from the stored file's
-        extension, which the upload forced to match the content. 404 also
-        when the row exists but the file is missing from disk.
+        original filename (`token` or `audio` and its extension for one whose
+        name is kept from the caller, see `GET /api/assets/{id}`).
+        The content type is chosen from the stored file's extension, which
+        the upload forced to match the content. 404 also when the row exists but the file is missing from disk.
       operationId: downloadAsset
       security:
         - cookieAuth: []
@@ -11406,6 +11425,7 @@ paths:
                         globalIllumination: { type: boolean }
                         explorationEnabled: { type: boolean }
                         difficultCells: { type: array, description: "Squares of difficult terrain the GM painted, as grid cells counted like token positions (x from the left, y from the bottom). A move into one costs double.", items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
+                        weather: { type: object, nullable: true, allOf: [{ $ref: '#/components/schemas/Weather' }], description: "The scene's weather, null where none was ever set." }
                         isTemplate: { type: boolean, description: "A scene template (GM only: a player is never sent one)." }
                         spiritLayerUrl:
                           type: string
@@ -11932,6 +11952,16 @@ paths:
                     properties:
                       x: { type: integer }
                       y: { type: integer }
+                weather:
+                  type: object
+                  nullable: true
+                  allOf: [{ $ref: '#/components/schemas/Weather' }]
+                  description: The scene's weather, whole; null for none. Everyone who may read the map is sent it as the socket's `weather:state`.
+                shelteredAreas:
+                  type: array
+                  maxItems: 100
+                  description: The boxes no weather falls inside, the whole list (replaces the stored one). A player is never sent it, only the sheltered ground they see or have seen, in `weather:state`.
+                  items: { $ref: '#/components/schemas/ShelteredArea' }
                 sceneConditions:
                   type: array
                   maxItems: 5
@@ -21210,13 +21240,34 @@ components:
               assetId: { type: string, format: uuid }
               name: { type: string, description: The audio asset's name. }
               durationSeconds: { type: number, nullable: true }
+    Weather:
+      type: object
+      description: A scene's weather. Wind, direction and density stay while the kind is none.
+      additionalProperties: false
+      required: [kind, wind, direction, density]
+      properties:
+        kind: { type: string, enum: [none, rain, storm, snow, mist, sand, ash, leaves, sparkles] }
+        wind: { type: number, minimum: 0, maximum: 1, description: '0 calm, 1 a gale.' }
+        direction: { type: number, minimum: 0, exclusiveMaximum: 360, description: 'Where it blows to, in degrees clockwise from the top of the map.' }
+        density: { type: number, minimum: 0, maximum: 1, description: '0 light, 1 heavy.' }
+    ShelteredArea:
+      type: object
+      description: A box in map pixels (from the top left) no weather falls inside.
+      additionalProperties: false
+      required: [id, x, y, width, height]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 64 }
+        x: { type: number }
+        y: { type: number }
+        width: { type: number, minimum: 1 }
+        height: { type: number, minimum: 1 }
     AtmosphereMood:
       type: object
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         hue: { type: string, description: 'The map''s tint, #RRGGBB.' }
-        effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+        effect: { type: string, nullable: true, enum: [rain, storm, snow, mist, sand, ash, leaves, sparkles, null] }
         playlistId: { type: string, format: uuid, nullable: true }
     AtmosphereMoodInput:
       type: object
@@ -21224,7 +21275,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 40 }
         hue: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
-        effect: { type: string, nullable: true, enum: [rain, mist, leaves, sparkles, snow, wind, null] }
+        effect: { type: string, nullable: true, enum: [rain, storm, snow, mist, sand, ash, leaves, sparkles, wind, null] }
         playlistId: { type: string, format: uuid, nullable: true }
     RandomTableRow:
       type: object
@@ -22593,6 +22644,15 @@ components:
             properties:
               x: { type: integer }
               y: { type: integer }
+        weather:
+          type: object
+          nullable: true
+          allOf: [{ $ref: '#/components/schemas/Weather' }]
+          description: The scene's weather, null where none was ever set.
+        shelteredAreas:
+          type: array
+          description: Boxes no weather falls inside. The GM's alone, anyone else is always sent an empty list.
+          items: { $ref: '#/components/schemas/ShelteredArea' }
         sceneConditions:
           type: array
           description: The scene's conditions, at most 5. A player is sent the shown ones, without the key `shown`.

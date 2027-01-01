@@ -92,7 +92,7 @@ describe('Edit Map, Align on map', () => {
   it('has no warning for a form whose grid is as it was', () => {
     render(<EditMapModal isOpen map={map} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
     expect(screen.queryByTestId('grid-change-notice')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText('Map name'), { target: { value: 'Crossing 2' } });
+    fireEvent.change(screen.getByPlaceholderText('Scene name'), { target: { value: 'Crossing 2' } });
     expect(screen.queryByTestId('grid-change-notice')).not.toBeInTheDocument();
   });
 
@@ -114,11 +114,12 @@ describe('Edit Map, Align on map', () => {
     expect(sent()).toEqual({ imageUrl: 'new-picture', pictureWidth: null, pictureHeight: null });
   });
 
-  it('says a map has its own grid, for everyone', async () => {
+  // The same name and the same way round as in the map's Grid card.
+  it('turns the grid lines off for everyone, for a picture with a grid of its own', async () => {
     render(<EditMapModal isOpen map={map} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
-    const own = screen.getByRole('switch', { name: 'Map has its own grid' });
-    expect(own).not.toBeChecked();
-    fireEvent.click(own);
+    const lines = screen.getByRole('switch', { name: 'Grid lines' });
+    expect(lines).toBeChecked();
+    fireEvent.click(lines);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
     expect(sent()).toEqual({ gridLinesHidden: true });

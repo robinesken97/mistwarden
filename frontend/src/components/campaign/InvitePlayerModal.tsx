@@ -10,12 +10,13 @@
  */
 
 import { useState, useEffect } from 'react';
-import { Loader2, Search, UserPlus } from 'lucide-react';
+import { Loader2, UserPlus } from 'lucide-react';
 import { api } from '@/services/api';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { useToast } from '@/contexts/ToastContext';
 import type { InvitableUser } from '@/types';
-import { Block, BlockStack, Button, Hint, Modal, SCROLL_TO_EDGE, Field, Input } from '@/components/ui';
+import { Block, BlockStack, Button, Hint, Modal, SCROLL_TO_EDGE, Field } from '@/components/ui';
+import { SearchBox } from '@/components/ui/SearchBox';
 import { RowGroup } from '@/components/ui/Row';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import RadioRow, { RadioList } from '@/components/character/RadioRow';
@@ -178,21 +179,17 @@ export default function InvitePlayerModal({
               hint="Type at least 2 letters of their display name, or the whole name if it is one letter long."
             >
               {(field) => (
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-                  <Input
-                    {...field}
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    maxLength={50}
-                    autoComplete="off"
-                    data-autofocus
-                    disabled={sending}
-                    placeholder="Display name"
-                    className="h-11 rounded-[10px]! bg-canvas! pl-10! text-base"
-                  />
-                </div>
+                <SearchBox
+                  {...field}
+                  well
+                  value={search}
+                  onChange={setSearch}
+                  maxLength={50}
+                  autoComplete="off"
+                  data-autofocus
+                  disabled={sending}
+                  placeholder="Display name"
+                />
               )}
             </Field>
 
