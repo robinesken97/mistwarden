@@ -11,7 +11,7 @@ const AREAS = { areas: [], mayErase: () => true, remove: nothing, clearMine: not
 const DOORS = [{ id: 'north', name: 'Door 1 at 6, 3' }, { id: 'cellar', name: 'Door 2 at 11, 8' }];
 const FILLED: TrapRules = {
   ...NO_TRAP_RULES, attacks: true, attack: { bonus: 8, count: 2, targets: 'trigger', rangeFt: 20 }, extraDice: '2d6', extraType: 'poison', extraOnSave: 'none',
-  condition: 'restrained', escapeAbility: 'str', escapeDc: 12, burstFt: 10,
+  condition: 'restrained', escapeAbility: 'str', escapeDc: 12, burstFt: 10, acts: true, turn: { initiative: 15, actions: 2 },
 };
 
 /** s=usual, card-filled, window, filled (the window with the rules set). */

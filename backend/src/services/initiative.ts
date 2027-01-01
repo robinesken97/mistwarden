@@ -102,6 +102,7 @@ import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 import { typedExpression, typedWords } from './typedRolls';
 // Cycles (both import this file), used at call time only.
 import { forgetEncounters } from './encounters';
+import { actTraps, trapsDue, trapsInOrder } from './trapTurns';
 import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
 import { skipCardsOpen, turnPassRefusal } from './combatEvents';
 import { cardsOfTurn } from './reactions';
@@ -1153,6 +1154,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   if (getCombatState(actor.campaignId).combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
   const skips = surpriseSkipsTurn((await campaignSettings(actor.campaignId)).rules);
   const lairs = await lairTokens(actor.campaignId, getCombatState(actor.campaignId));
+  const traps = await trapsInOrder(actor.campaignId, getCombatState(actor.campaignId));
   const secondTurns = await secondTurnCharacters(actor.campaignId, getCombatState(actor.campaignId));
 
   // Read again: the order may have changed while the rules were read.
@@ -1188,6 +1190,8 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   delete state.lairRound;
   if (startsBelow(state)) state.lairRound = 1;
   const lair = state.lairRound ? lairNotice(state, lairs, 1, false, null) : null;
+  delete state.trapRounds;
+  const trapsNow = trapsDue(state, traps, null, false);
   setCombatState(actor.campaignId, startTurn(state));
   await broadcastInitiativeState(io, actor.campaignId);
   // Whoever meets after this fight meets anew.
@@ -1199,6 +1203,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   await dropFlurryMarks(actor.campaignId, state.combatants);
   await promptSurprise(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
+  await actTraps(io, actor.campaignId, trapsNow);
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
   return { ok: true };
 }
@@ -1225,6 +1230,7 @@ interface TurnPass { turnId?: string; overRound?: boolean; /** Whose press it is
 async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const seen = getCombatState(actor.campaignId);
   const lairs = seen.active && seen.lairs ? await lairTokens(actor.campaignId, seen) : null;
+  const traps = seen.active ? await trapsInOrder(actor.campaignId, seen) : [];
   const ends = seen.combatants.findIndex((c) => c.tokenId === seen.currentTokenId) + 1 >= seen.combatants.length;
   // The dice that decided a stop at the round's end are the new round's.
   const kept = seen.lairStop && seen.lairRolls;
@@ -1262,6 +1268,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
       return { ok: true, advanced: true };
     }
   }
+  const trapsNow = trapsDue(state, traps, wraps ? newRoundOrder(order, rolls)[0] : order[nextIndex], wraps);
   const surprised = ending?.surprised === true;
   // Marked surprised since the start: no second turn.
   if (surprised && state.round === 1) delete ending.secondTurn;
@@ -1294,6 +1301,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   }
   await broadcastInitiativeState(io, actor.campaignId);
   if (lair) await sendLairNotice(io, actor.campaignId, lair);
+  await actTraps(io, actor.campaignId, trapsNow);
   await onTurnChange(io, actor.campaignId, { ...change, ...(pass.by && !surprised && { by: pass.by }) });
   if (!quiet && !leavesStop && change.prev !== null) await tellLegendary(io, actor.campaignId, prev);
   // A turn passed over still owes its death save (SRD 5.1: at the start of each of its turns); only the surprise line is left out.

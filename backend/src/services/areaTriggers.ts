@@ -46,6 +46,8 @@
  *   (services/mapAreas.ts playersGlyph); no player, its caster included, is
  *   sent it until it fires.
  *
+ * In the initiative order (`turnOrder`, services/trapTurns.ts): on its count, in every round, it acts on who is in it.
+ *
  * The open cards are rows of TriggerCard, read and answered there, so a
  * restart loses none: a DM page gets them again with `areas:request`.
  * Answering deletes the row first; a second answer finds nothing.
@@ -129,6 +131,8 @@ export interface TriggerFiredEvent {
    * turn of the fight (areaZones.ts turnKey): Resolve counts it as that turn's entry, Skip leaves the entry unused.
    */
   crossingTurn?: string;
+  /** The trap acted on its own place in the initiative order (services/trapTurns.ts): which of its actions this is. */
+  acts?: { action: number; of: number };
 }
 
 /** The spell a trigger holds (Glyph of Warding's spell glyph). */
@@ -368,7 +372,7 @@ export async function dropStaleCrossings(io: Server, campaignId: string, quiet =
 }
 
 /** A trigger that fires, and the creature that set it off (none: a door opened with nobody near, the GM's with nobody named). */
-type Firing = { area: MapArea; setter: Token | null };
+type Firing = { area: MapArea; setter: Token | null; acts?: TriggerFiredEvent['acts'] };
 
 /**
  * Set off the triggers `choose` picks from a map's, under the map's lock: a
@@ -397,10 +401,10 @@ export async function setOff(
     if (shown.length) await tx.mapArea.updateMany({ where: { id: { in: shown.map((a) => a.id) } }, data: { hiddenFromPlayers: false } });
     // A card for each creature each deals to, or one for nobody when none is there: written with the deletion, so a
     // glyph is never gone without its card, nor its card kept for a glyph still there.
-    const held = firings.flatMap(({ area, setter }) => {
+    const held = firings.flatMap(({ area, setter, acts }) => {
       // Attacks at random are one card, whoever is near: each picks its creature at Resolve. The card names who set it off.
       const targets: Array<Token | null> = isRandomAttack(area) ? [setter] : targetsOf(area, setter, tokens, frame);
-      return (targets.length ? targets : [null]).map((token) => ({ card: cardFor(area, token, mode), area, token }));
+      return (targets.length ? targets : [null]).map((token) => ({ card: { ...cardFor(area, token, mode), ...(acts && { acts }) }, area, token }));
     });
     await hold(tx, campaignId, held);
     return { firings, gone, shown, held };
@@ -514,7 +518,7 @@ export async function openTriggers(campaignId: string, mapId: string): Promise<T
 function areaOf(stored: Prisma.JsonValue): MapArea {
   const area = readJsonObject(stored) ?? {};
   // A card from before these fields has none of them.
-  const unsaid = { attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null };
+  const unsaid = { turnOrder: null, attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null };
   return { ...unsaid, ...area, createdAt: new Date(String(area.createdAt)) } as unknown as MapArea;
 }
 

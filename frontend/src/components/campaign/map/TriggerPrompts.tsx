@@ -250,6 +250,7 @@ function spellWords(spell: NonNullable<TriggerFiredEvent['storedSpell']>): strin
 function FiredLine({ fired }: { fired: TriggerFiredEvent }) {
   if (fired.crossingTurn !== undefined) return <><Who>{fired.tokenName}</Who> passed through it. Resolve if its way led through.</>;
   if (fired.tokenId === null) return <>The <What>{fired.name}</What> went off with nobody there to catch.</>;
+  if (fired.acts) return <><Who>{fired.tokenName}</Who> is in the <What>{fired.name}</What>, which acts now{fired.acts.of > 1 && ` (action ${fired.acts.action} of ${fired.acts.of})`}. Skip whom it is not aimed at.</>;
   if (fired.burstFt) return <><Who>{fired.tokenName}</Who> is caught in the <What>{fired.name}</What> burst ({fired.burstFt} ft).</>;
   if (fired.triggerOn === 'door') return <><Who>{fired.tokenName}</Who> opens the door the <What>{fired.name}</What> wards.</>;
   if (fired.triggerOn === 'manual') return <><Who>{fired.tokenName}</Who> sets off the <What>{fired.name}</What>.</>;

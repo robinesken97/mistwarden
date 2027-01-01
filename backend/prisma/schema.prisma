@@ -1146,6 +1146,8 @@ model MapArea {
   /// The check that frees a creature from conditionAlways, else from condition
   escapeDc            Int?
   escapeAbility       String?
+  /// A trap that acts in a fight by itself (services/trapTurns.ts): { initiative, actions }; null: only when it is set off. The GM's alone
+  turnOrder           Json?
   /// A trap's (services/trapDetection.ts): the DC to notice it, the DC to disable it, whether it is magical, and then the DC to dispel it. The GM's alone
   detectDc            Int?
   disableDc           Int?

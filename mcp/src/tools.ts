@@ -1344,6 +1344,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       targets: z.enum(['trigger', 'random']).describe('The creature that set it off, or one at random within rangeFt for each roll.'),
       rangeFt: feet.optional(),
     }).nullable().optional().describe('Attack rolls against Armor Class before the damage.'),
+    turnOrder: z.object({ initiative: z.number().int().min(-10).max(50), actions: z.number().int().min(1).max(5) }).nullable().optional().describe('It acts by itself on this initiative count in every round of a fight, on whoever is in it. Needs onceOnly false.'),
     fallFt: z.number().int().min(10).max(200).nullable().optional().describe('A pit: feet fallen. Not with attack.'),
     burstFt: feet.nullable().optional().describe('Everyone in this radius is dealt it, round corners too (Glyph of Warding\'s explosive runes: 20).'),
     storedSpellName: z.string().max(60).nullable().optional().describe('A spell glyph: the spell it holds, cast by the DM when it fires.'),
