@@ -279,9 +279,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const budgets = await budgetsOf(campaignId, state, tokens, campaign);
   const withForms = await formsIn(campaignId, state, recipients);
   if (overtaken()) return;
-  // A bound token's hit points are its sheet's: what it may still carry from before it was bound is out of date. By the map, as a recipient may not be told that it is bound.
-  const bound = new Set(tokens.flatMap((t) => (t.characterId ? [t.id] : [])));
-  const byId = (list: CombatantSource[]) => new Map(list.map((t) => [t.id, bound.has(t.id) ? { ...t, hp: null } : t]));
+  const byId = sourcesById(tokens);
 
   // That the acting creature's death save is made this turn is one of its sheet's death saves: a player hears it only where
   // they may read those (services/sheetHp.ts).
@@ -412,6 +410,12 @@ async function broadcastInitiativeState(io: Server, campaignId: string) {
   await resendInitiativeState(io, campaignId);
 }
 
+/** A bound token's hit points are its sheet's: what it may still carry from before it was bound is out of date. By `stored`, as a recipient may not be told that it is bound. */
+function sourcesById(stored: readonly CombatantSource[]) {
+  const bound = new Set(stored.flatMap((t) => (t.characterId ? [t.id] : [])));
+  return (list: readonly CombatantSource[]) => new Map(list.map((t) => [t.id, bound.has(t.id) ? { ...t, hp: null } : t]));
+}
+
 /**
  * The order as a GM sees it, with each combatant's token as it is now, for
  * REST to answer with. Built as sendInitiativeState builds the GM's copy,
@@ -428,7 +432,7 @@ export async function initiativeForGM(campaignId: string): Promise<CombatState> 
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } }),
   ]);
   const tokens = maps.flatMap((m) => readTokens(m.tokens));
-  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, (await budgetsOf(campaignId, state, tokens, campaign))?.gm, deathSavesOwedNow(campaignId));
+  return projectCombatState(state, sourcesById(tokens)(tokens), true, false, undefined, (await budgetsOf(campaignId, state, tokens, campaign))?.gm, deathSavesOwedNow(campaignId));
 }
 
 /** Add a token to the combatant list. */

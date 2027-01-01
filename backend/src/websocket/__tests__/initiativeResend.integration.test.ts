@@ -21,6 +21,7 @@ import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { clearState, getState } from '../initiativeState';
+import { initiativeForGM } from '../../services/initiative';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 
 jest.setTimeout(30000);
@@ -166,11 +167,26 @@ describe('the order is sent again when a member\'s view of it changes', () => {
       const hp = Object.fromEntries((await asked).combatants.map((c) => [c.tokenId, c.hp]));
       expect(hp).toEqual({ [HERO]: null, [SCOUT]: creature });
     }
+    expect((await initiativeForGM(campaignId)).combatants.find((c) => c.tokenId === HERO)).toMatchObject({ hp: null });
     // Nor in the copy the DM is sent once the token is gone.
     await prisma.map.update({ where: { id: mapA }, data: { tokens: [] } });
     const asked = waitForEvent<State>(gm, 'initiative.state');
     gm.emit('initiative.request_state');
     expect((await asked).combatants.find((c) => c.tokenId === HERO)).toMatchObject({ hp: null });
+    gm.disconnect();
+    player.disconnect();
+  });
+
+  it('and never as down by what a token kept from before it was bound', async () => {
+    const at0 = { current: 0, max: 7, temp: 0 };
+    await prisma.map.update({ where: { id: mapA }, data: { tokens: tokensA().map((t) => ({ ...t, hp: at0, controlledBy: null, showHpBar: false })) } });
+    const gm = await server.connectAndAuth(gmCookie, campaignId);
+    const player = await server.connectAndAuth(playerCookie, campaignId);
+    await addAll(gm, [HERO, SCOUT]);
+    const asked = waitForEvent<State>(player, 'initiative.state');
+    player.emit('initiative.request_state');
+    const down = Object.fromEntries((await asked).combatants.map((c) => [c.tokenId, (c as { down?: boolean }).down]));
+    expect(down).toEqual({ [HERO]: undefined, [SCOUT]: true });
     gm.disconnect();
     player.disconnect();
   });
