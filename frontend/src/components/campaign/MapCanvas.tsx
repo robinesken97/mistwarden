@@ -212,6 +212,7 @@ import { setTokenFlag } from '@/utils/tokenFlags';
 import WeatherLayer from '@/components/campaign/map/weather/WeatherLayer';
 import { areaOnScreen, ShelterControls, ShelterOutlines } from '@/components/campaign/ShelterControls';
 import { EDIT_SHELTERS_EVENT, useShelterTool } from './map/tools/useShelterTool';
+import { useSheltersFromWalls } from './map/tools/useSheltersFromWalls';
 import { useWeatherStore } from '@/stores/weatherStore';
 import { hasWeather, type Box } from '@/utils/weather';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
@@ -2646,6 +2647,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     on: isGM && gmTool?.kind === 'shelter', campaignId: campaign?.id, map: currentMap,
     onRefused: (message) => showToast(message, 'error'), onPutAway: () => setGmTool(null),
   });
+  const sheltersFromWalls = useSheltersFromWalls({ map: currentMap, walls: wallSegments, areas: shelterTool.areas, save: shelterTool.save });
   const difficultTool = useDifficultTool({ isGM, shown: toolsShown && gmTool === null && gmTab === 'terrain', campaignId: campaign?.id, map: currentMap, updateMap, onRefused: (message) => showToast(message, 'error'), socket });
   const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket, onWarning: (message) => showToast(message, 'warning') });
   // P8: Move on the tapped area's card, for an area its caster moves (Flaming Sphere, Moonbeam: area.move).
@@ -6270,7 +6272,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       case 'gm':
         if (gmTool?.kind === 'shelter') return (
           <RailCard title="Sheltered areas" line="No weather falls inside them." icon={House} onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }} strip={strip}>
-            <ShelterControls count={shelterTool.areas.length} onClearAll={shelterTool.clearAll} />
+            <ShelterControls count={shelterTool.areas.length} onClearAll={shelterTool.clearAll} fromWalls={sheltersFromWalls} allInSight={!currentMap?.fogEnabled && !currentMap?.lightingEnabled} />
           </RailCard>
         );
         return (
