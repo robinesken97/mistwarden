@@ -101,6 +101,33 @@ export const joinedSpells = (data: unknown): JoinedSpell[] => joined(data, listS
 /** The whole class lists the features add, the same way: `name` is the class whose list it is. */
 export const joinedLists = (data: unknown): JoinedSpell[] => joined(data, listClassesAt);
 
+/**
+ * The spells the sheet's class and subclass features keep always prepared (`alwaysSpells`, from the level each group comes at), with
+ * the class they are a spell of. SRD 5.1, Divine Domain: such a spell "is nonetheless a cleric spell for you". An option's (a land's
+ * Circle Spells) and a campaign's own are read off the sheet's rows, which name their class or the choice that wrote them.
+ */
+function alwaysOnList(data: unknown): Array<{ name: string; classes: string[] }> {
+  const sheetClasses = list(rec(data).classes).map(rec);
+  const names = sheetClassLevels(data).map((c) => c.name);
+  const owners: FeatureOrigin[] = [
+    ...sheetClasses.flatMap((c) => (lower(c.subclass) ? [{ kind: 'subclass' as const, owner: String(c.subclass) }] : [])),
+    ...names.map((owner) => ({ kind: 'class' as const, owner })),
+  ];
+  const groups = (origin: FeatureOrigin, name: string) => resolveMapping(origin, name, [])?.mapping.alwaysSpells;
+  const fromFeatures = collectSheetFeatures(data).flatMap((f) => {
+    const origin = f.origin ?? owners.find((o) => groups(o, f.name));
+    if (origin?.kind !== 'class' && origin?.kind !== 'subclass') return [];
+    const classes = origin.kind === 'class' ? names.filter((n) => same(n, origin.owner)) : sheetClasses.filter((c) => same(c.subclass, origin.owner)).map((c) => String(c.name).trim());
+    return (groups(origin, f.name) ?? []).filter((g) => g.option === undefined)
+      .flatMap((g) => g.spells.map((name) => ({ name, classes: classes.filter((c) => sheetClassLevel(data, c) >= g.level) })));
+  });
+  const fromRows = list(rec(rec(data).spellcasting).spells).map(rec).filter((row) => row.alwaysPrepared === true).flatMap((row) => {
+    const of = lower(row.class) ? row.class : choiceClass(data, rec(row.fromChoice).feature as string | undefined);
+    return [{ name: String(row.name ?? ''), classes: names.filter((n) => same(n, of)) }];
+  });
+  return [...fromFeatures, ...fromRows];
+}
+
 function joined(data: unknown, at_: (spells: readonly ListSpell[], level: number) => string[]): JoinedSpell[] {
   const sheetClasses = list(rec(data).classes).map(rec);
   const names = sheetClassLevels(data).map((c) => c.name);
@@ -130,12 +157,13 @@ function joined(data: unknown, at_: (spells: readonly ListSpell[], level: number
   });
 }
 
-/** The class lists a library spell is on for this character: its own (`classes`) and those a feature adds it to. */
+/** The class lists a library spell is on for this character: its own (`classes`), those a feature adds it to, and its class's where a feature keeps it always prepared. */
 export function spellLists(data: unknown, spell: { name: string; classes?: readonly string[] | null }): string[] {
   const own = spell.classes ?? [];
   const added = [
     ...joinedSpells(data).filter((j) => same(j.name, spell.name)),
     ...joinedLists(data).filter((j) => own.some((o) => same(o, j.name))),
+    ...alwaysOnList(data).filter((j) => same(j.name, spell.name)),
   ].flatMap((j) => j.classes);
   return [...own, ...new Set(added.filter((c) => !own.some((o) => same(o, c))))];
 }

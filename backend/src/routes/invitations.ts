@@ -19,7 +19,7 @@ import { endFormsLeaving, formsLeft, type LeftForm } from '../services/transform
 import { standingInvitation } from '../utils/invitationState';
 import { followTokensOnJoin } from './characters';
 import { nextMemberColor } from '../services/memberColor';
-import { announceJoined, joinByLink, openInviteLink } from '../services/inviteLinks';
+import { announceJoined, countJoined, joinByLink, openInviteLink } from '../services/inviteLinks';
 import { answeredBadLink, inviteLinkLimiter } from '../middleware/inviteLinkLimiter';
 
 const router = Router();
@@ -223,6 +223,8 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
             color: await nextMemberColor(tx, invitation.campaignId),
           },
         });
+        // The place it held is theirs now: they joined with the link.
+        if (invitation.viaLink) await countJoined(tx, invitation.campaignId, invitation.createdAt);
 
         // Assign characters to campaign. Each leaves any GM's Notes
         // behind: they belong to the GM of a campaign it was in before.

@@ -8,9 +8,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 // Its own tests: InvitationLink.test.tsx.
-vi.mock('../InvitationLink', () => ({ default: () => <p>The link part</p> }));
+vi.mock('../InvitationLink', () => ({ default: ({ onAccounts }: { onAccounts: (can: boolean) => void }) => <button type="button" onClick={() => onAccounts(false)}>The link part</button> }));
 import InvitePlayerModal from '../InvitePlayerModal';
 import { AuthContext } from '@/contexts/AuthContext';
 
@@ -197,6 +197,17 @@ describe('someone with no account yet', () => {
     openAs('USER');
     expect(screen.getByText('Send them the invitation link, or ask the administrator for an account.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create an account' })).toBeNull();
+  });
+
+  it('is not promised one by a link that creates none', () => {
+    openAs('USER');
+    fireEvent.click(screen.getByText('The link part'));
+    expect(screen.getByText('The invitation link creates no accounts on this server. Ask the administrator for one.')).toBeTruthy();
+    cleanup();
+    openAs('ADMIN');
+    fireEvent.click(screen.getByText('The link part'));
+    expect(screen.getByText(/creates no accounts on this server\. Make one for them here, or switch on "Invitation links may create accounts"/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create an account' })).toBeTruthy();
   });
 
   it('gets an account from an administrator without leaving the window, and is looked up at once', async () => {

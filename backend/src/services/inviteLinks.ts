@@ -39,29 +39,32 @@ export class BadInviteLinkError extends Error {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** What the GM sees of their link. */
-const LINK_SELECT = { createdAt: true, expiresAt: true, maxUses: true, uses: true } as const satisfies Prisma.CampaignInviteLinkSelect;
-export type InviteLinkState = Prisma.CampaignInviteLinkGetPayload<{ select: typeof LINK_SELECT }>;
+const LINK_SELECT = { createdAt: true, expiresAt: true, maxUses: true, uses: true, joined: true } as const satisfies Prisma.CampaignInviteLinkSelect;
+/** `held`: places kept for accounts made with the link and approved, whose people have not come in yet. */
+export type InviteLinkState = Prisma.CampaignInviteLinkGetPayload<{ select: typeof LINK_SELECT }> & { held: number };
 
 type LinkRow = { campaignId: string; tokenHash: string; expiresAt: Date; maxUses: number; uses: number };
 
 /**
  * The campaign's link while its time runs, used up or not; null without one.
- * `joined`: of those who used it, the ones in the campaign. Somebody who
- * created an account with it and has not come in since holds a place, which
- * counts as used, and has not joined.
+ * `joined` counts those who joined with it, also where they left since.
+ * Somebody who created an account with it and has not come in yet has taken a
+ * place and not joined; one who declines, or whose account is deleted, never does.
  */
-export async function readInviteLink(campaignId: string): Promise<(InviteLinkState & { joined: number }) | null> {
+export async function readInviteLink(campaignId: string): Promise<InviteLinkState | null> {
   const link = await prisma.campaignInviteLink.findFirst({ where: { campaignId, expiresAt: { gt: new Date() } }, select: LINK_SELECT });
   if (!link) return null;
-  const held = await prisma.campaignInvitation.count({ where: { campaignId, status: 'PENDING', viaLink: true, createdAt: { gte: link.createdAt } } });
-  return { ...link, joined: Math.max(0, link.uses - held) };
+  const held = await prisma.campaignInvitation.count({
+    where: { campaignId, status: 'PENDING', viaLink: true, createdAt: { gte: link.createdAt }, user: { isApproved: true } },
+  });
+  return { ...link, held };
 }
 
 /** Make the campaign's link, ending the one before. The address and its QR code are in this answer alone. */
 export async function createInviteLink(
   campaignId: string,
   { expiresInDays, maxUses }: { expiresInDays: number; maxUses: number }
-): Promise<{ link: InviteLinkState & { joined: number }; url: string; qrCode: string }> {
+): Promise<{ link: InviteLinkState; url: string; qrCode: string }> {
   const token = crypto.randomBytes(32).toString('base64url');
   const url = `${getAppUrl()}/join#${token}`;
   const qrCode = await qrcode.toDataURL(url, { width: 480, margin: 2 });
@@ -72,6 +75,7 @@ export async function createInviteLink(
     expiresAt: new Date(now + expiresInDays * DAY_MS),
     maxUses,
     uses: 0,
+    joined: 0,
   };
   const link = await prisma.campaignInviteLink.upsert({
     where: { campaignId },
@@ -79,7 +83,7 @@ export async function createInviteLink(
     update: fields,
     select: LINK_SELECT,
   });
-  return { link: { ...link, joined: 0 }, url, qrCode };
+  return { link: { ...link, held: 0 }, url, qrCode };
 }
 
 /** Turn the campaign's link off, if it has one. */
@@ -140,9 +144,9 @@ const isMember = async (db: Prisma.TransactionClient, campaignId: string, userId
 const wasRemoved = async (db: Prisma.TransactionClient, campaignId: string, userId: string) =>
   (await db.campaignRemoval.count({ where: { campaignId, userId } })) > 0;
 
-/** Whether they created their account through the link and have not joined since: the place it took is theirs. */
-const holdsPlace = async (db: Prisma.TransactionClient, campaignId: string, userId: string) =>
-  (await db.campaignInvitation.count({ where: { campaignId, userId, status: 'PENDING', viaLink: true } })) > 0;
+/** The invitation of somebody who created their account through the link and has not joined since: the place it took is theirs. */
+const heldPlace = (db: Prisma.TransactionClient, campaignId: string, userId: string) =>
+  db.campaignInvitation.findFirst({ where: { campaignId, userId, status: 'PENDING', viaLink: true }, select: { createdAt: true } });
 
 /** Whether somebody with a live link may create an account. */
 export function linkMayCreateAccount(settings: { allowRegistration: boolean; inviteLinksCreateAccounts: boolean }): boolean {
@@ -171,7 +175,7 @@ export async function openInviteLink(token: string, userId: string | null): Prom
   const member = userId !== null && (await isMember(prisma, row.campaignId, userId));
   if (!member) {
     if (userId !== null && (await wasRemoved(prisma, row.campaignId, userId))) throw new BadInviteLinkError();
-    if (!isLive(row) && !(userId !== null && (await holdsPlace(prisma, row.campaignId, userId)))) throw new BadInviteLinkError();
+    if (!isLive(row) && !(userId !== null && (await heldPlace(prisma, row.campaignId, userId)))) throw new BadInviteLinkError();
   }
 
   const [campaign, settings] = await Promise.all([
@@ -208,6 +212,13 @@ async function lockLink(tx: Prisma.TransactionClient, hash: string): Promise<Lin
 const takePlace = (tx: Prisma.TransactionClient, campaignId: string) =>
   tx.campaignInviteLink.update({ where: { campaignId }, data: { uses: { increment: 1 } } });
 
+/**
+ * Count somebody as joined with the campaign's link: the one that stood at
+ * `since`, when they took their place. A link made after it is not theirs.
+ */
+export const countJoined = (tx: Prisma.TransactionClient, campaignId: string, since: Date) =>
+  tx.campaignInviteLink.updateMany({ where: { campaignId, createdAt: { lte: since } }, data: { joined: { increment: 1 } } });
+
 const addPlayer = async (tx: Prisma.TransactionClient, campaignId: string, userId: string) =>
   tx.campaignMembership.create({
     data: { userId, campaignId, role: 'PLAYER', characterIds: [], color: await nextMemberColor(tx, campaignId) },
@@ -222,13 +233,15 @@ export async function joinByLink(token: string, userId: string): Promise<{ campa
     const { campaignId } = row;
     if (await isMember(tx, campaignId, userId)) return { campaignId, joined: false };
     if (await wasRemoved(tx, campaignId, userId)) throw new BadInviteLinkError();
-    if (!(await holdsPlace(tx, campaignId, userId))) {
+    const held = await heldPlace(tx, campaignId, userId);
+    if (!held) {
       if (!isLive(row)) throw new BadInviteLinkError();
       await takePlace(tx, campaignId);
     }
     // An invitation by name that was waiting is answered by this.
     await tx.campaignInvitation.updateMany({ where: { campaignId, userId, status: 'PENDING' }, data: { status: 'ACCEPTED' } });
     await addPlayer(tx, campaignId, userId);
+    await countJoined(tx, campaignId, held?.createdAt ?? new Date());
     return { campaignId, joined: true };
   });
 }
@@ -252,8 +265,10 @@ export async function registerByLink(token: string, prepared: PreparedRegistrati
     const { campaignId } = row;
     const user = await createRegisteredUser(tx, prepared, isApproved);
     await takePlace(tx, campaignId);
-    if (isApproved) await addPlayer(tx, campaignId, user.id);
-    else await tx.campaignInvitation.create({ data: { campaignId, userId: user.id, status: 'PENDING', viaLink: true } });
+    if (isApproved) {
+      await addPlayer(tx, campaignId, user.id);
+      await countJoined(tx, campaignId, new Date());
+    } else await tx.campaignInvitation.create({ data: { campaignId, userId: user.id, status: 'PENDING', viaLink: true, createdAt: new Date() } });
     return { user, campaignId };
   });
 }
