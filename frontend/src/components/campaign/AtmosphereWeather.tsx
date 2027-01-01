@@ -28,11 +28,17 @@ const DIRECTIONS = [
 // Its chevron's ink ends on its half's right edge, and its box does not set the row's height.
 const SELECT_IN_ROW = '-my-4! -mr-[calc(.5rem+var(--chevron-ink-in))] w-max';
 
-/** The kinds as tiles, None first: three to a row, each as wide as the next. */
-const KINDS = [['none', 'None', Ban] as const, ...WEATHER_KINDS.map((kind) => [kind, WEATHER_LABELS[kind], WEATHER_ICONS[kind]] as const)]
-  .map(([kind, name, Icon]) => [kind, (
-    <span className="flex items-center justify-center gap-1.5"><Icon className="size-4 shrink-0" aria-hidden="true" /><span className={CAP}>{name}</span></span>
-  )] as const);
+/** The kinds as tiles, None first: three to a row, each as wide as the next. In a column the symbols share one line and the words begin on one: each word's box is as wide as the column's widest (its other two words, drawn hidden). */
+const KIND_LIST = [['none', 'None', Ban] as const, ...WEATHER_KINDS.map((kind) => [kind, WEATHER_LABELS[kind], WEATHER_ICONS[kind]] as const)];
+const KINDS = KIND_LIST.map(([kind, name, Icon], i) => {
+  const [above, below] = KIND_LIST.filter((_, j) => j !== i && j % 3 === i % 3).map(([, other]) => other);
+  return [kind, (
+    <span className="flex items-center justify-center gap-1.5">
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      <span data-above={above} data-below={below} className="grid text-left before:invisible before:h-0 before:content-[attr(data-above)] after:invisible after:h-0 after:content-[attr(data-below)]"><span className={CAP}>{name}</span></span>
+    </span>
+  )] as const;
+});
 const KIND_LOOK = Object.fromEntries(KINDS.map(([kind]) => [kind, CHOSEN]));
 
 const STEPS = ['0', '0.5', '1'] as const;
