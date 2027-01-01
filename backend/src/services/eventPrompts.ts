@@ -53,6 +53,8 @@ export interface EventPromptCard extends Asks {
   entries?: Array<Asks & { label: string }>;
   /** On the card that counts the rest alone: how many cards were not made. */
   more?: number;
+  /** The creatures a feature of their summoner would change (services/companions.ts askBoons), which closing the card with `apply` does. */
+  boons?: { mapId: string; tokenIds: string[] };
 }
 
 // ── The list ──
@@ -144,6 +146,16 @@ async function remind(io: Server, campaignId: string, prompts: readonly EventPro
   const card = cardFor(campaignId, prompts, who);
   await toGms(io, campaignId, (s) => s.emit('event.prompt', card));
 }
+
+/** One card for creatures that arrived together. */
+export async function remindOfBoons(io: Server, campaignId: string, asked: Pick<EventPromptCard, 'labels' | 'who' | 'note' | 'boons'>): Promise<void> {
+  const card: EventPromptCard = { id: randomUUID(), ...asked };
+  held.set(campaignId, [...(held.get(campaignId) ?? []), card].slice(-CARDS_MAX));
+  await toGms(io, campaignId, (s) => s.emit('event.prompt', card));
+}
+
+/** What the open card `id` asks to give; undefined for another card, or none. */
+export const boonsAsked = (campaignId: string, id: string): EventPromptCard['boons'] => held.get(campaignId)?.find((c) => c.id === id)?.boons;
 
 /** A DM is done with a card: it goes from every DM's page, one no longer held here too. */
 export async function closeEventPrompt(io: Server, campaignId: string, id: string): Promise<void> {

@@ -7,26 +7,28 @@
  * `grownStatBlock` writes them into the stat block itself, numbers and text ("+5 to hit", "DC 13", "7 (1d8 + 3)"), so all that
  * reads a stat block (attacks, riders, the DM's card) needs to know nothing of it. Where a number adds or takes the higher one,
  * the printed number or text is kept beside the grown one (companionPrinted.ts), and growing always starts from it: doing it
- * again changes nothing. Pure; services/companions.ts finds the owner and stores the result.
+ * again changes nothing. What its summoner's features give the creature (rules/effects/summonBuff.ts) comes on top, the same way, and
+ * is named in `growth.boons`. Pure; services/companions.ts finds the owner and stores the result.
  */
 
 import { isDeepStrictEqual } from 'util';
 import { GROWN_FIELDS, GROWN_LISTS, printedStatBlock, withTextNumbers } from './companionPrinted';
 import { FORMULA_DEPTH_MAX, formulaValue } from './rules/effects/formula';
-import { ANY_CLASS } from './rules/fifthEdition';
+import { ABILITY_KEYS, ANY_CLASS, abilityModifier } from './rules/fifthEdition';
+import { boonsOn, type CreatureBoon } from './rules/effects/summonBuff';
 import { CLASS_ICONS } from './tokenIcons';
 import type { Formula } from './rules/effects/model';
 import { readGrowthFormula, type GrowthFormula } from './formulaText';
 
-export const GROWTH_KEYS = ['ac', 'hpMax', 'attack', 'saveDc', 'damage'] as const;
+export const GROWTH_KEYS = ['ac', 'hpMax', 'attack', 'saveDc', 'damage', 'saves'] as const;
 export type GrowthKey = (typeof GROWTH_KEYS)[number];
 /** The most [written, printed] pairs a block stored before 2026-12-26 holds of one number (companionPrinted.ts). */
 export const GROWTH_PRINTED_MAX = 500;
-/** `attack` is every "+N to hit", `saveDc` every "DC N … saving throw", `damage` the bonus of each hit's own damage. `owner`: the character it grows with, where the token does not say (services/companions.ts). `printed`: companionPrinted.ts. */
-export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: unknown };
+/** `attack` is every "+N to hit", `saveDc` every "DC N … saving throw", `damage` the bonus of each hit's own damage, `saves` the saving throws the block lists, all six where it lists none. `owner`: the character it grows with, where the token does not say (services/companions.ts). `printed`: companionPrinted.ts. */
+export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: unknown; boons?: CreatureBoon[] };
 
 /** The bounds of each number, as the stat block's own are (validators/statBlock.ts). */
-const BOUNDS: Record<GrowthKey, [number, number]> = { ac: [0, 99], hpMax: [1, 99_999], attack: [-20, 60], saveDc: [1, 40], damage: [-20, 99] };
+const BOUNDS: Record<GrowthKey, [number, number]> = { ac: [0, 99], hpMax: [1, 99_999], attack: [-20, 60], saveDc: [1, 40], damage: [-20, 99], saves: [-20, 50] };
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
@@ -54,20 +56,40 @@ function growers(growth: CompanionGrowth, owner: unknown): Partial<Record<Growth
   }));
 }
 
-/** The stat block as it stands with this owner's sheet; the same object where nothing changes. */
-export function grownStatBlock<T>(statBlock: T, owner: unknown): T {
-  const growth = growthOf(statBlock);
-  if (!growth) return statBlock;
+/** The saving throws with what grows and what was given (`more`): a listed one's number, else the ability's modifier. Undefined where none changes. */
+function grownSaves(block: Record<string, unknown>, grow: ((printed: number) => number) | undefined, more: number): Record<string, number> | undefined {
+  const listed = rec(block.savingThrows);
+  const next: Record<string, unknown> = { ...listed };
+  const none = !ABILITY_KEYS.some((key) => typeof listed[key] === 'number');
+  for (const key of ABILITY_KEYS) {
+    const score = rec(block.abilities)[key];
+    const from = typeof listed[key] === 'number' ? (listed[key] as number) : typeof score === 'number' ? abilityModifier(score) : null;
+    if (from === null) continue;
+    const to = Math.min(50, Math.max(-50, (grow && (none || listed[key] !== undefined) ? grow(from) : from) + more));
+    if (to !== from) next[key] = to;
+  }
+  return isDeepStrictEqual(next, listed) ? undefined : (next as Record<string, number>);
+}
+
+const sumOf = (boons: readonly CreatureBoon[], key: 'hp' | 'toHit' | 'damage' | 'saves'): number => boons.reduce((sum, b) => sum + (b[key] ?? 0), 0);
+
+/** The stat block as it stands with this owner's sheet and what its summoner gives it; the same object where nothing changes. */
+export function grownStatBlock<T>(statBlock: T, owner: unknown, boons: readonly CreatureBoon[] = []): T {
+  const growth = growthOf(statBlock) ?? {};
+  if (!growthOf(statBlock) && boons.length === 0) return boonsOn(statBlock).length > 0 ? printedStatBlock(statBlock) : statBlock;
   const grow = growers(growth, owner);
+  const given = { hpMax: sumOf(boons, 'hp'), toHit: sumOf(boons, 'toHit'), damage: sumOf(boons, 'damage') };
   const block = rec(printedStatBlock(statBlock));
   const next: Record<string, unknown> = { ...block };
-  const printed: Record<string, number | null> = {};
+  const printed: Record<string, unknown> = {};
   for (const key of GROWN_FIELDS) {
     const to = grow[key];
     const from = typeof block[key] === 'number' ? (block[key] as number) : null;
     // A number the stat block does not have (a sentence among its traits) has nothing to add to.
-    if (!to || (from === null && rec(growth[key]).add !== undefined)) continue;
-    next[key] = to(from ?? 0);
+    const more = key === 'hpMax' ? given.hpMax : 0;
+    const grown = to && (from !== null || rec(growth[key]).add === undefined) ? to(from ?? 0) : from;
+    if (grown === null) continue;
+    next[key] = more === 0 ? grown : Math.min(BOUNDS[key][1], Math.max(BOUNDS[key][0], grown + more));
     if (next[key] !== from) printed[key] = from;
   }
   for (const list of GROWN_LISTS) {
@@ -75,11 +97,18 @@ export function grownStatBlock<T>(statBlock: T, owner: unknown): T {
     next[list] = (block[list] as unknown[]).map((entry) => {
       const { description } = rec(entry);
       if (typeof description !== 'string') return entry;
-      const grown = withTextNumbers(description, grow);
+      const own = withTextNumbers(description, grow);
+      // A feature's bonus to damage is its attacks', never a breath's or a trait's.
+      const grown = boons.length === 0 ? own : withTextNumbers(own, { ...(given.toHit !== 0 && { attack: (n) => n + given.toHit }), ...(given.damage !== 0 && / to hit\b/.test(own) && /\bHit:/i.test(own) && { damage: (n) => n + given.damage }) });
       return grown === description ? entry : { ...rec(entry), description: grown, printed: description };
     });
   }
-  if (Object.keys(printed).length) next.growth = { ...rec(block.growth), printed };
+  const saves = grownSaves(block, grow.saves, sumOf(boons, 'saves'));
+  if (saves) {
+    next.savingThrows = saves;
+    printed.savingThrows = block.savingThrows ?? null;
+  }
+  if (Object.keys(printed).length || boons.length) next.growth = { ...rec(block.growth), ...(Object.keys(printed).length > 0 && { printed }), ...(boons.length > 0 && { boons: [...boons] }) };
   // Not by the text of it: the database orders keys its own way.
   return isDeepStrictEqual(next, statBlock) ? statBlock : (next as T);
 }
@@ -96,6 +125,24 @@ export function grownHitPoints<T extends { current: number; max: number; owed?: 
   const lost = Math.max(hp.max - hp.current, owed ? owed.lost + owed.at - hp.current : 0);
   const current = hp.current <= 0 ? hp.current : Math.max(1, Math.min(max, max - lost));
   return { ...rest, max, current, ...(lost > max - current && { owed: { at: current, lost } }) } as T;
+}
+
+type HitPointsKept = { current: number; max: number; temp?: number; owed?: { at: number; lost: number } };
+/** A token's hit points as its stat block goes from `before` to `after`: the numbers grown follow, a maximum typed by hand is never lowered, and what its summoner gives is counted apart. */
+export function hitPointsAfter<T extends HitPointsKept>(hp: T, before: unknown, after: unknown): T {
+  const [had, has] = [sumOf(boonsOn(before), 'hp'), sumOf(boonsOn(after), 'hp')];
+  const maxOf = (block: unknown, given: number) => { const { hpMax } = rec(block); return typeof hpMax === 'number' ? hpMax - given : null; };
+  const [was, is] = [maxOf(before, had), maxOf(after, has)];
+  const own = hp.max - had;
+  const next = is === null || is === was ? own : was === null || own === was ? is : Math.max(own, is);
+  return grownHitPoints(hp, Math.max(1, next + has));
+}
+
+/** A creature without what its summoner gave it: a copy, or one in another campaign. What grew with an owner is as printed until somebody owns it. */
+export function withoutBoons<T extends { statBlock?: unknown; hp?: HitPointsKept | null; boons?: unknown }>({ boons: _set, ...token }: T): Omit<T, 'boons'> {
+  if (boonsOn(token.statBlock).length === 0) return token;
+  const given = sumOf(boonsOn(token.statBlock), 'hp');
+  return { ...token, statBlock: printedStatBlock(token.statBlock), ...(token.hp && { hp: grownHitPoints(token.hp, Math.max(1, token.hp.max - given)) }) };
 }
 
 /** The twelve classes of the rules; a library may name more. */
@@ -124,7 +171,7 @@ export const noClassYetSentence = (name: string): string => `There is no class c
 export const GROWTH_TRAIT = /^grows with (?:its|their|the|your) owner$/i;
 const LABELS: Array<[RegExp, GrowthKey]> = [
   [/^(?:armor class|ac)\b:?\s*/i, 'ac'], [/^(?:hit points?(?: maximum)?|hp)\b:?\s*/i, 'hpMax'], [/^(?:attack(?: bonus| rolls?)?|to hit)\b:?\s*/i, 'attack'],
-  [/^(?:save|saving throw) dc\b:?\s*/i, 'saveDc'], [/^damage(?: bonus)?\b:?\s*/i, 'damage'],
+  [/^(?:save|saving throw) dc\b:?\s*/i, 'saveDc'], [/^sav(?:es|ing throws?)\b:?\s*/i, 'saves'], [/^damage(?: bonus)?\b:?\s*/i, 'damage'],
 ];
 
 /** The growth such a trait's text names, and what of it does not read. The trait stays in the stat block either way. */

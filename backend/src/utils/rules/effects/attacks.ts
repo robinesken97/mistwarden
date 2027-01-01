@@ -38,6 +38,7 @@ import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
 import { againstFoe } from './states';
 import { DICE_SIDES, WEAPON_MARKS, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget, type SweepReach, type WeaponMark, type When } from './model';
 import { readDamageType, weaponHitTraits, type HitTraits } from './res';
+import { boonsOn } from './summonBuff';
 
 // ---------------------------------------------------------------------------
 // The SRD 5.1 weapon table
@@ -715,6 +716,9 @@ function magicStrikeProperty(name: string, properties: readonly string[], mods: 
 
 /** The trait of a stat block that makes its weapon attacks magical ("Magic Weapons. The balor's weapon attacks are magical."), by name; undefined for none. */
 export function magicWeaponsTrait(statBlock: unknown): string | undefined {
+  // What its summoner's features give it (summonBuff.ts).
+  const given = boonsOn(statBlock).find((b) => b.magical);
+  if (given) return given.name;
   const trait = list(rec(statBlock).traits).map(rec).find((t) => /\bweapon attacks are magical\b/i.test(named(t.description)));
   return trait ? named(trait.name) || 'Magic Weapons' : undefined;
 }

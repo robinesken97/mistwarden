@@ -511,6 +511,11 @@ const modifierUnion = z.discriminatedUnion('kind', [
     ]),
     when: stateWhen,
   }),
+  // What a summoner gives its creatures (effects/summonBuff.ts).
+  z.object({
+    kind: z.literal('summonBuff'), hp: formulaSchema.optional(), hpPerHitDie: formulaSchema.optional(), toHit: formulaSchema.optional(), damage: formulaSchema.optional(), magical: z.literal(true).optional(),
+    saves: formulaSchema.optional(), tempHp: formulaSchema.optional(), spells: z.array(shortText.min(1).max(120)).min(1).max(20).optional(), types: z.array(z.enum(CREATURE_TYPES as [string, ...string[]])).min(1).max(CREATURE_TYPES.length).optional(),
+  }).strict().refine(({ kind: _kind, spells: _spells, types: _types, ...gives }) => Object.values(gives).some((v) => v !== undefined), { message: 'It gives the creatures something' }),
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
