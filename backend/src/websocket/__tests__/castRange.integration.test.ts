@@ -88,6 +88,16 @@ describe('a spell cast past its range', () => {
     expect(await cast(gm, 'far', { beyondRange: true })).toMatchObject({ ok: true, warning: FAR });
   });
 
+  it('goes by the longer range a feature gives that spell, and no other', async () => {
+    await effects('auto');
+    const reaching = (spell: string) => prisma.character.update({ where: { id: casterId }, data: { data: toJson({ characterName: 'Ysolde', featuresAndTraits: [{ name: 'Test Focus', description: '',
+      effects: [{ name: 'Test Focus', source: { kind: 'feature', name: 'Test Focus' }, modifiers: [{ kind: 'spellMod', mod: { do: 'range', spell, feet: 60 } }] }] }] }) } });
+    await reaching(BOLT.toLowerCase());
+    expect(await cast(alice, 'far')).toMatchObject({ ok: true });
+    await reaching('bless');
+    expect(await cast(alice, 'far')).toEqual({ ok: false, error: FAR });
+  });
+
   it('suggest: asks a player, who may cast anyway', async () => {
     await effects('suggest');
     expect(await cast(alice, 'far')).toEqual({ ok: false, error: FAR, anyway: true, range: true });

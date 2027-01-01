@@ -71,7 +71,7 @@ import { tokenPublicName } from '../utils/tokenDisplayName';
 import { readEffects, type OpportunityRule } from '../utils/rules/effects/model';
 import { wieldedWith } from '../utils/rules/effects/reactions';
 import { attackerModifiers } from './hitFollowUps';
-import { rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
+import { longerReach, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
 import { canControlToken } from './permissions';
 import { formSensed } from '../utils/visibilityRule';
@@ -416,11 +416,13 @@ export function weaponReachFt(sheet: unknown): number {
 interface ReactorBody { reachFt: number; senses: unknown }
 async function reactorBody(campaignId: string, token: Token): Promise<ReactorBody> {
   const sheet = await tokenSheet(campaignId, token);
+  // An opportunity attack is made on another's turn.
+  const longer = longerReach(await attackerModifiers(campaignId, token), false);
   if (sheet && formOf(sheet)) {
     const statBlock = (await formCreatureOf(sheet))?.statBlock as Token['statBlock'];
-    return { reachFt: reachFt({ statBlock }), senses: (statBlock as { senses?: unknown } | null | undefined)?.senses };
+    return { reachFt: reachFt({ statBlock }) + longer, senses: (statBlock as { senses?: unknown } | null | undefined)?.senses };
   }
-  return { reachFt: Math.max(reachFt(token), sheet ? weaponReachFt(sheet) : 0), senses: (token.statBlock as { senses?: unknown } | null | undefined)?.senses };
+  return { reachFt: Math.max(reachFt(token), sheet ? weaponReachFt(sheet) : 0) + longer, senses: (token.statBlock as { senses?: unknown } | null | undefined)?.senses };
 }
 
 const hasCondition = (token: Pick<Token, 'conditions'>, name: string): boolean =>
@@ -544,7 +546,8 @@ async function reachesEntered(event: TokenMovedEvent, mover: Token, before: Toke
     if (wanted.length === 0 || !mayStrike(foe, mover, sides)) continue;
     const sheet = await tokenSheet(event.campaignId, foe);
     if (!sheet || formOf(sheet)) continue;
-    const weapons = wanted.flatMap((wields) => wieldedWith(sheet, wields)).filter((w) => w.reachFt !== null && !withinReach(foe, before, w.reachFt, map) && withinReach(foe, mover, w.reachFt, map));
+    const longer = longerReach(await attackerModifiers(event.campaignId, foe), false);
+    const weapons = wanted.flatMap((wields) => wieldedWith(sheet, wields)).map((w) => ({ ...w, reachFt: w.reachFt === null ? null : w.reachFt + longer })).filter((w) => w.reachFt !== null && !withinReach(foe, before, w.reachFt, map) && withinReach(foe, mover, w.reachFt, map));
     if (weapons.length > 0) met.push({ foe, weapons: [...new Set(weapons.map((w) => w.name))] });
   }
   const noticing = met.length > 0 ? await whoNotices(event.campaignId, event.mapId, met.map((m) => m.foe), mover, at) : new Set<string>();

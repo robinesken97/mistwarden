@@ -119,16 +119,16 @@ import { extractCharacterHp } from '../utils/characterHp';
 import { rollsVisibleTo, unnamedTo, type StoredRollFacts } from '../utils/logVisibility';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { effectImmunities, heldEffectsOn, immuneConditions, immunityRefusal, type HeldEffect } from '../utils/sheetConditions';
-import { abilityTermOf, creatureTypeWord, fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel, type BreakdownTerm } from '../utils/rules/fifthEdition';
+import { abilityTermOf, creatureTypeWord, fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel, wearsAdamantine, type BreakdownTerm } from '../utils/rules/fifthEdition';
 import { formulaTerms } from '../utils/rules/effects/formula';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, hasKnack, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { allied, opposed } from '../utils/rules/effects/aura';
 import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
-import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
+import { cantripSaveHalf, castsFreely, withoutConcentration } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
-import { attackIgnores, spellIgnores, critDiceOf, critExpression, critRangeOf, isHeavy, srdWeaponByName } from '../utils/rules/effects/attacks';
+import { attackIgnores, spellIgnores, critDiceOf, critExpression, critRangeOf, isHeavy, longerReach, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
@@ -185,9 +185,10 @@ import { memberSent } from './forcedMove';
 import { againstSent, anyReads, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
-import { attackerModifiers, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, saveReaders, withPlainDamage } from './hitFollowUps';
+import { attackerModifiers, bluntingOf, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, saveReaders, tellBluntKept, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { transformable, transformLeftOut } from './castForms';
+import { hinderedBy } from './spellHinder';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack, type ExtraAttack } from './turnCosts';
 import { attackMade } from './idleTurn';
@@ -302,7 +303,7 @@ async function wholeByLibrary(campaignId: string, event: CombatEvent, tokens: re
     for (const { creature } of event.targets) {
       const token = tokens.find((t) => t.id === creature.tokenId);
       const sheet = token && (await sheetOf(campaignId, token));
-      if (!spellTakes(name, token ? knownTypeOf(token, !!sheet && (await sheetReadByAll(campaignId, sheet))) : null)) return false;
+      if (!spellTakes(name, token ? knownTypeOf(token, !!sheet && (await sheetReadByAll(campaignId, sheet)), sheet?.data) : null)) return false;
     }
   }
   if (against?.kind === 'ac') return !!row.attackType && !row.saveAbility;
@@ -642,7 +643,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
   const seen: Map<string, Seen> = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
   const sheets = (await prisma.character.findMany({
     where: { campaignId, id: { in: [...new Set(events.flatMap(eventSheetIds))] } },
-    select: { id: true, userId: true },
+    select: { id: true, userId: true, data: true },
   }));
   // One rule for a sheet (services/sheetHp.ts, L2/L3): its hit points, and whether it is read whole (an NPC sheet's save roll names its bonus).
   const sheetRule = await sheetReadRule(campaignId, sheets, [...players].map(([userId, role]) => ({ userId, role })));
@@ -656,7 +657,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
     const typeOf = (tokenId: string) => {
       const token = raw.get(tokenId);
       const sheet = token?.characterId ? sheets.find((s) => s.id === token.characterId) : undefined;
-      return token ? knownTypeOf(token, !!sheet && sheetRule.whole({}, sheet)) : null;
+      return token ? knownTypeOf(token, !!sheet && sheetRule.whole({}, sheet), sheet?.data) : null;
     };
     return (m) => {
       if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, seesDown: () => true, readsSave: () => true, readByAll: () => true, seeTargetNumbers: true, seeDefenses: true, namesSheet: () => true, knowsType: typeOf };
@@ -966,7 +967,7 @@ async function damageTarget(campaignId: string, event: CombatEvent, token: Token
   let hit = await defend(campaignId, token, taken.parts, traits, acts, attacker, ofHit);
   const oiled = acts && await withOil(campaignId, target, token, taken.parts, hit);
   if (oiled) hit = await defend(campaignId, token, oiled, traits, acts, attacker, ofHit);
-  if (acts) hit = spared(event, token, hit);
+  if (acts) hit = spared(event, token, hit, event.flask ? (await sheetOf(campaignId, token))?.data : undefined);
   target.damage = {
     amount: hit.amount, applied: false, ...(taken.half && { half: true }),
     defenses: acts ? defenseLevels(hit.parts) : [], parts: hit.parts,
@@ -1524,13 +1525,15 @@ async function entryTextOf(name: string, actor: Token | null, sheet: unknown): P
 }
 
 /** How far a melee attack reaches, in feet: as its request says, else its stat block entry's text ("reach 10 ft."), else the SRD's weapon of that name; 5 where nothing says. */
-async function meleeReachOf(request: CombatAttackRequest, actor: Token, sheet: unknown): Promise<number> {
+async function meleeReachOf(campaignId: string, request: CombatAttackRequest, actor: Token, sheet: unknown): Promise<number> {
   const { range, thrown } = request.weaponAttack ?? {};
-  if (typeof range === 'number' && !thrown) return range;
+  const fight = getCombatState(campaignId);
+  const longer = longerReach(await attackerModifiers(campaignId, actor), !fight.active || fight.currentTokenId === actor.id);
+  if (typeof range === 'number' && !thrown) return range + longer;
   const name = request.weapon?.name;
-  if (!name) return 5;
+  if (!name) return 5 + longer;
   const told = /\breach\s+(\d+)\s*(?:ft|feet)/i.exec(await entryTextOf(name, actor, sheet))?.[1];
-  return told ? Number(told) : srdWeaponByName(name)?.properties.includes('reach') ? 10 : 5;
+  return (told ? Number(told) : srdWeaponByName(name)?.properties.includes('reach') ? 10 : 5) + longer;
 }
 
 /**
@@ -1619,7 +1622,7 @@ async function rollHealing(io: Server, asked: Asked, event: CombatEvent, { expre
   event.heal = { rollId: roll.id, total: Math.max(0, roll.result) };
   for (const target of event.targets) {
     const token = asked.table.tokens.find((t) => t.id === target.creature.tokenId);
-    const type = token ? creatureTypeOf(token) : null;
+    const type = token ? creatureTypeOf(token, (await sheetOf(asked.member.campaignId, token))?.data) : null;
     target.heal = { amount: event.heal.total, applied: false, ...((type === 'undead' || type === 'construct') && { withheld: type }) };
   }
   await settle(io, asked.member.campaignId, event);
@@ -1708,11 +1711,16 @@ async function resolveAttack(
   const byState: CombatAutomatic[] = [...(request.autoCrit ? await autoCritOf(asked, token) : []), ...(surprised ? [{ result: 'critical' as const, reason: 'Surprised' }] : [])];
   const result = attackResult(event.roll, ac, critMin, byState.length > 0);
   target.outcome = result.outcome;
+  const blunted = result.critical && await bluntedBy(campaignId, event, token, audience.event);
+  if (blunted) {
+    result.critical = false;
+    target.byTraits = [...(target.byTraits ?? []), `${blunted}: the critical hit is a normal one`];
+  }
   if (result.critical) target.critical = true;
   // Named only where it decided: a natural 20 (or the attacker's crit range) is critical on its own.
   if (result.critical && !attackResult(event.roll, ac, critMin).critical) target.automatic = byState;
   // Asked for and not found, on a hit that is no critical: the GMs are told, for theirs to grant by hand.
-  else if (request.autoCrit && result.outcome === 'hit' && !result.critical) target.automatic = [{ result: 'critical', reason: NOT_CONFIRMED, hidden: true }];
+  else if (request.autoCrit && result.outcome === 'hit' && !result.critical && !blunted) target.automatic = [{ result: 'critical', reason: NOT_CONFIRMED, hidden: true }];
   // A miss its attacker may still turn into a hit keeps what it would deal (missToHit; dieOnAttack, whose die may be given after this).
   const mayHit = target.outcome === 'miss' && !!actorSheet;
   if (request.damage && mode !== 'manual' && (target.outcome !== 'miss' || mayHit)) {
@@ -1765,6 +1773,17 @@ async function rollsThird({ actor, member: { campaignId }, table }: Asked, reque
   if (!actor || !/^\s*2d20kh1(?!\w)/i.test(expression) || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return false;
   const ability = request.weaponAttack?.ability;
   return (!!request.spell || (!!ability && ability !== 'str')) && hasKnack(await attackerModifiers(campaignId, actor), 'bestOfThree');
+}
+
+/** What makes a critical hit against `token` a normal one: its feature (`noCriticals`) or the adamantine armor it wears; null for nothing. An effect hidden from the players counts in a roll the GMs alone read; of any other they are told. */
+async function bluntedBy(campaignId: string, event: CombatEvent, token: Token, audience?: CombatRoll['audience']): Promise<string | null> {
+  const { open, hidden } = await bluntingOf(campaignId, token);
+  if (open) return open;
+  const sheet = (await sheetOf(campaignId, token))?.data;
+  if (sheet && !formOf(sheet) && wearsAdamantine(sheet)) return 'Adamantine armor';
+  if (!hidden || !(await anyReads(campaignId, audience ?? (await audiences(campaignId, event)).event))) return hidden ?? null;
+  await tellBluntKept(campaignId, hidden, token, tokenDisplayName(token));
+  return null;
 }
 
 /** Whether a reaction can still change this hit before its damage is rolled: a new d20, a critical hit made a normal one, another creature hit. */
@@ -1897,7 +1916,7 @@ const OTHERWORLDLY: ReadonlySet<string> = new Set(['aberration', 'celestial', 'e
 async function wardedAgainst({ actor, member: { campaignId }, seen }: Asked, target: Token): Promise<boolean> {
   if (!actor) return false;
   const by = await sheetOf(campaignId, actor);
-  const type = knownTypeOf(actor, !!by && (await sheetReadByAll(campaignId, by)));
+  const type = knownTypeOf(actor, !!by && (await sheetReadByAll(campaignId, by)), by?.data);
   // An NPC sheet names no type: whether it counts is the DM's to say, and only the DM is told.
   if (type === null ? !by : !OTHERWORLDLY.has(type)) return false;
   const sheet = (await sheetOf(campaignId, target))?.data;
@@ -2086,14 +2105,15 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
   const tags = await saveTagsFor(campaignId, event, token, audience.actorTold, true);
+  const disadvantage = target.disadvantage ?? await spellHinder(campaignId, event, token, audience.actorTold, true);
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
-  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage, tags, answer?.roller?.role !== 'PLAYER' && !(await anyReads(campaignId, audience))) : event.against.ability;
+  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, disadvantage, tags, answer?.roller?.role !== 'PLAYER' && !(await anyReads(campaignId, audience))) : event.against.ability;
   if (abilities) target.ability = ability;
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none). So
   // does the spell where someone who reads the roll is not sent who cast it.
   const saved = await rollRowSave(io, campaignId, row, ability, (audience.actorTold && (event.spell?.name ?? event.feature?.name)) || 'Save', null, undefined, {
     ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }), ...(answer?.typed && { typed: answer.typed }),
-    ...(target.disadvantage && { disadvantage: target.disadvantage }),
+    ...(disadvantage && { disadvantage }),
     combat: { combatEventId: event.id, audience, ...(token.nameHidden && { tokenId: token.id }) }, tags,
   });
   delete target.pending;
@@ -2108,6 +2128,12 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
     if (saved.total === null && saved.passed === false && saved.named.length > 0) target.automatic = await autoFailOf(campaignId, event, token, saved.named);
   }
   await saveDamage(campaignId, event, target, token);
+}
+
+/** The caster's feature that gives this creature disadvantage on its save against the spell (services/spellHinder.ts). `told` and `tell` as casterTags has them. */
+async function spellHinder(campaignId: string, event: CombatEvent, token: Token, told: boolean, tell: boolean): Promise<string | undefined> {
+  const caster = event.spell && event.actor ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor!.tokenId) : undefined;
+  return caster && hinderedBy(campaignId, caster, token, { told, open: !event.secret, tell });
 }
 
 /** What a save's features can wait on about who cast the spell. */
@@ -2134,7 +2160,7 @@ async function casterTags(campaignId: string, event: CombatEvent, token: Token, 
   const caster = table?.tokens.find((t) => t.id === event.actor!.tokenId);
   if (!table || !caster) return {};
   const own = await sheetOf(campaignId, caster);
-  const type = knownTypeOf(caster, !!own && (await sheetReadByAll(campaignId, own)));
+  const type = knownTypeOf(caster, !!own && (await sheetReadByAll(campaignId, own)), own?.data);
   // A secret event's save is the GMs' to read, its prompt the player's.
   const counts = event.secret ? tell : told;
   const tags: SaveTags = {};
@@ -2194,9 +2220,12 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   // Real dice: the d20 as rollSave would make it for its player, nothing only the GMs know of. Only a sheet has that switch.
   const d20: NonNullable<CombatSavePrompt['d20']> = {};
   const dice: NonNullable<CombatSavePrompt['dice']> = {};
+  const told = known && (!!event.spell || !!token.characterId) && (await audiences(campaignId, event)).target(token.id).actorTold;
+  // A secret event's prompt is the player's all the same: nothing of the caster's feature there, as of its tags.
+  const disadvantage = target.disadvantage ?? (event.secret ? undefined : await spellHinder(campaignId, event, token, told, false));
   if (token.characterId) {
-    const tags = await saveTagsFor(campaignId, event, token, known && (await audiences(campaignId, event)).target(token.id).actorTold, false);
-    const more = target.disadvantage ? [{ label: target.disadvantage, effect: 'dis' as const }] : [];
+    const tags = await saveTagsFor(campaignId, event, token, told, false);
+    const more = disadvantage ? [{ label: disadvantage, effect: 'dis' as const }] : [];
     for (const ability of against?.abilities ?? [against?.ability ?? 'dex']) {
       const roller = await saveRoller(campaignId, { targetCharacterId: token.characterId, targetTokenId: token.id }, ability, more, false, tags);
       if (roller?.foeDice) dice[ability] = roller.foeDice;
@@ -2208,7 +2237,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
     eventId: event.id, tokenId: target.creature.tokenId, mapId: target.creature.mapId, name: target.creature.name,
     ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by: byFor(role), spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || (known && event.actor?.name !== UNKNOWN_CREATURE)) && event.action && { action: event.action.name }),
     // That the save has disadvantage is the player's to know: they may roll it at the table.
-    ...(target.disadvantage && { disadvantage: role === 'GM' || known ? target.disadvantage : UNKNOWN_CREATURE }),
+    ...(disadvantage && { disadvantage: role === 'GM' || known ? disadvantage : UNKNOWN_CREATURE }),
     ...(Object.keys(dice).length > 0 && { dice }),
     ...(Object.keys(d20).length > 0 && { d20 }),
   });
@@ -2643,7 +2672,8 @@ async function spellEffectOf(campaignId: string, event: CombatEvent): Promise<Ef
   }
   // `applyEffect` refuses a concentration effect for want of a source: a trap has none.
   if (!event.actor) delete effect.concentration;
-  return effect;
+  // A feature that casts this spell without concentration (rules/effects/spellMods.ts castsFreely).
+  return effect.concentration && castsFreely(await attackerOf(campaignId, event), event.spell.name) ? withoutConcentration(effect) : effect;
 }
 
 /**
@@ -2670,7 +2700,7 @@ async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promi
   const tokens = await eventTokens(campaignId, event);
   const caster = tokens.find((t) => t.id === event.actor?.tokenId);
   const by = caster && (await sheetOf(campaignId, caster));
-  const from = caster ? knownTypeOf(caster, !!by && (await sheetReadByAll(campaignId, by))) : null;
+  const from = caster ? knownTypeOf(caster, !!by && (await sheetReadByAll(campaignId, by)), by?.data) : null;
   for (const target of caught) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token) continue;
@@ -2926,7 +2956,7 @@ async function openMissedWindow(io: Server, asked: Asked, event: CombatEvent, re
   if (!option) return false;
   const sides = await sidesOf(campaignId, [actor, token]);
   if (!opposed(sides.get(actor.id), sides.get(token.id))) return false;
-  const others = await redirectTargets(campaignId, table.map, table.tokens, actor, token, await meleeReachOf(request, actor, (await sheetOf(campaignId, actor))?.data));
+  const others = await redirectTargets(campaignId, table.map, table.tokens, actor, token, await meleeReachOf(campaignId, request, actor, (await sheetOf(campaignId, actor))?.data));
   if (others.length === 0) return false;
   event.stage = 'awaitingReaction';
   event.redirect = { request, by: { userId: asked.member.userId, role: asked.member.role === 'GM' ? 'GM' : 'PLAYER' } };
@@ -3033,7 +3063,7 @@ async function divertPicks(campaignId: string, event: CombatEvent, token: Token,
   const dead = await Promise.all(others.map((t) => isDead(campaignId, t)));
   const standing = others.filter((_, i) => !dead[i]);
   if (to === 'cover') return standing.filter((t) => withinReach(token, t, 5, map) && (coverFrom({ token: attacker }, token, map, [], [t]) ?? 'none') !== 'none').slice(0, 20);
-  const reach = event.attackKind === 'melee' ? await meleeReachOf(event.announced!.request as CombatAttackRequest, attacker, (await sheetOf(campaignId, attacker))?.data) : Infinity;
+  const reach = event.attackKind === 'melee' ? await meleeReachOf(campaignId, event.announced!.request as CombatAttackRequest, attacker, (await sheetOf(campaignId, attacker))?.data) : Infinity;
   const [nearest] = standing.map((t) => ({ t, feet: tokenDistanceFt(attacker, t, map) })).sort((a, b) => a.feet - b.feet);
   return nearest && nearest.feet <= reach ? [nearest.t] : [];
 }
@@ -4103,7 +4133,7 @@ async function eventStandsBeside(campaignId: string, card: ReactionOffer, key: s
   const [attacker, reactor] = [event?.actor?.tokenId, card.reactorTokenId].map((id) => table?.tokens.find((t) => t.id === id));
   if (!event?.redirect || !table || !attacker || !reactor) return false;
   const { request } = event.redirect as { request: CombatAttackRequest };
-  return (await redirectTargets(campaignId, table.map, table.tokens, attacker, reactor, await meleeReachOf(request, attacker, (await sheetOf(campaignId, attacker))?.data))).some((t) => key.endsWith(`>${t.id}`));
+  return (await redirectTargets(campaignId, table.map, table.tokens, attacker, reactor, await meleeReachOf(campaignId, request, attacker, (await sheetOf(campaignId, attacker))?.data))).some((t) => key.endsWith(`>${t.id}`));
 }
 
 /** The reaction a card's answer names, checked against the creature as it is now: a slot spent or a spell unprepared since the card was offered counts. */
@@ -4224,7 +4254,7 @@ async function judgeAgain(campaignId: string, event: CombatEvent, target: Combat
   const judged = attackResult(event.roll!, typeof target.ac === 'number' ? target.ac : null, critMin, byState);
   const { outcome } = judged;
   // A hit a reaction made a normal one stays that, whatever is rolled again and whoever is hit then.
-  const critical = judged.critical && !target.reactions?.some((r) => r.normal);
+  const critical = judged.critical && !target.reactions?.some((r) => r.normal) && !(await bluntedBy(campaignId, event, token));
   if (critical) target.critical = true;
   else delete target.critical;
   if (event.hit) delete event.hit.critDice;
@@ -4622,8 +4652,8 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   delete event.awaitsDamage;
   delete event.hit;
   if (additions.length > 0) {
-    const sheet = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, npc: true } }) : null;
-    const known = knownTypeOf(token, !!sheet && (await sheetReadByAll(campaignId, sheet)));
+    const sheet = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, npc: true, data: true } }) : null;
+    const known = knownTypeOf(token, !!sheet && (await sheetReadByAll(campaignId, sheet)), sheet?.data);
     event.additions = additions.map(({ name, versus }) => ({
       name, ...(versus && { versus, ...(known && { known, ...(versus.types.some((t) => t.toLowerCase() === known) !== versus.answer && { differs: true as const }) }) }),
     }));

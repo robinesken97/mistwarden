@@ -91,6 +91,7 @@ import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 import { endRows, isSource, resendEffects, type EndedRow } from './effects';
 import { endConcentrationOfEffects } from './areaConcentration';
 // A cycle (creatureCombat.ts reaches this file), used at call time only.
+import { throughForm } from './effectSize';
 import { backFromCreature, intoCreature, isStatBlockCreature, mapOfToken, sendCreatureState } from './creatureCombat';
 import { campaignLibrary, type CampaignLibrary, type LibraryReader } from './librarySources';
 import { playsSheet } from '../utils/standIns';
@@ -484,7 +485,8 @@ export async function turnCharacter(io: Server, member: FormMember, character: {
       const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true, ...FOG_SELECT } });
       if (!map) continue;
       let touched = false;
-      const tokens = readTokens(map.tokens).map((t) => {
+      // The looks keep each token's size without the effects that change it (services/effectSize.ts).
+      const into = (own: Token[]) => own.map((t) => {
         if (t.characterId !== character.id) return t;
         touched = true;
         // Every token of the character senses as the form does; only the looks kept for its end are limited.
@@ -493,6 +495,7 @@ export async function turnCharacter(io: Server, member: FormMember, character: {
         looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size });
         return { ...sensed, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }) };
       });
+      const { tokens } = (await throughForm(tx, campaignId, { characterId: character.id }, map, readTokens(map.tokens), (own) => ({ tokens: into(own) })))!;
       if (touched) {
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
         changed.set(mapId, map);
@@ -544,11 +547,12 @@ export async function turnToken(io: Server, member: FormMember, { mapId, tokenId
     const { int, wis, cha } = rec(rec(token.statBlock).abilities);
     // shortcut: of its own mind (Shapechange) only the three scores stay; its proficiencies when a stat block casts it at a table.
     const abilities = { ...rec(block.abilities), ...((rule.ownScores || rule.mind === 'own') && { int, wis, cha }) };
-    const tokens = intoCreature(readTokens(map.tokens), tokenId, {
+    const into = (own: Token[]) => intoCreature(own, tokenId, {
       statBlock: { creatureType: creature.creatureType ?? undefined, challengeRating: creature.challengeRating ?? undefined, ...block, abilities },
       creatureTemplateId: creature.id, formSight: formSight(block.senses, map.feetPerSquare), hpMax: Math.trunc(block.hpMax as number),
       ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }),
     }, { effectId, name: creature.name, source, ...(spellLevel !== undefined && { spellLevel }), ...(rule.permanentAfterFull && { permanentAfterFull: true }) }, map);
+    const { tokens } = (await throughForm(tx, campaignId, { tokenId }, map, readTokens(map.tokens), (own) => ({ tokens: into(own) })))!;
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     await writeFormRow(tx, member, effectId, { tokenId }, creature.name, plan);
     return { ok: true, token: tokens.find((t) => t.id === tokenId)!, was: map };
@@ -570,14 +574,14 @@ async function endTokenForm(io: Server, campaignId: string, tokenId: string, eff
   const mapId = (await mapOfToken(campaignId, tokenId))?.mapId;
   if (!mapId) return;
   const done = await withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...FOG_SELECT } });
+    const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, feetPerSquare: true, ...FOG_SELECT } });
     const stored = readTokens(map?.tokens ?? null);
     const turned = stored.find((t) => t.id === tokenId)?.turned;
     if (!map || turned?.effectId !== effectId) return null;
     const lasts = reason === 'duration' && turned.permanentAfterFull && !turned.permanent;
     const tokens = lasts
       ? stored.map((t) => (t.id === tokenId ? { ...t, turned: { ...turned, effectId: randomUUID(), permanent: true as const } } : t))
-      : backFromCreature(stored, tokenId, map);
+      : (await throughForm(tx, campaignId, { tokenId }, map, stored, (own) => ({ tokens: backFromCreature(own, tokenId, map) })))!.tokens;
     const token = tokens.find((t) => t.id === tokenId)!;
     if (lasts) await tx.activeEffect.create({ data: { id: token.turned!.effectId, campaignId, targetTokenId: tokenId, hidden, effect: lastingEffect(turned) as unknown as Prisma.InputJsonValue } });
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
@@ -776,15 +780,17 @@ export async function formEnded(
     const mapIds = maps.filter((m) => readTokens(m.tokens).some((t) => back.has(t.id) || sensed(t))).map((m) => m.id);
     const changed = mapIds.length ? await withMapsLocked(mapIds, async (tx) => {
       const out: Before = new Map();
+      const sheet = (await tx.character.findUnique({ where: { id: characterId }, select: { data: true } }))?.data;
       for (const mapId of mapIds) {
-        const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, ...FOG_SELECT } });
+        const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true, ...FOG_SELECT } });
         if (!map) continue;
-        const tokens = readTokens(map.tokens).map((t) => {
-          const { formSight: _gone, ...own } = t;
-          const bare = sensed(t) ? own : t;
+        const itself = (own: Token[]) => own.map((t) => {
+          const { formSight: _gone, ...rest } = t;
+          const bare = sensed(t) ? rest : t;
           const look = back.get(t.id);
           return look ? { ...bare, imageUrl: look.imageUrl, size: look.size } : bare;
         });
+        const { tokens } = (await throughForm(tx, campaignId, { characterId }, map, readTokens(map.tokens), (own) => ({ tokens: itself(own) }), sheet))!;
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
         out.set(mapId, map);
       }

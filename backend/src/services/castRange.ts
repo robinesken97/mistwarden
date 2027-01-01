@@ -13,7 +13,7 @@
 
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
-import { attackSpellRange } from '../utils/rules/effects/spellMods';
+import { rangeFeet, spellRangeOf } from '../utils/rules/effects/spellMods';
 import { distantRange } from '../utils/rules/effects/castingOptions';
 import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
 import type { CombatRequest } from '../utils/rules/effects/combatEvent';
@@ -28,18 +28,10 @@ import { opportunityOf } from './reactions';
 
 /** SRD 5.1's spells that attack or ask a save from a thing the spell made, not from the caster. */
 const FROM_ELSEWHERE = new Set(['spiritual weapon', 'arcane sword', 'arcane hand', 'guardian of faith', 'faithful hound', 'flaming sphere', 'moonbeam', 'call lightning']);
+export { rangeFeet };
+
 /** Spells whose further targets are measured from the first one. */
 const FIRST_TARGET_ONLY = new Set(['chain lightning']);
-
-/** The feet a library range reaches from the caster; null where it names no distance. */
-export function rangeFeet(range: string | null | undefined): number | null {
-  const text = (range ?? '').trim();
-  if (/^touch$/i.test(text)) return 5;
-  const feet = /^(\d+)\s*(?:feet|foot|ft\.?)$/i.exec(text);
-  if (feet) return Number(feet[1]);
-  const miles = /^(\d+)\s*miles?$/i.exec(text);
-  return miles ? Number(miles[1]) * 5280 : null;
-}
 
 /** `range`: the question is this one, answered with `beyondRange`, so that no other yes answers it. */
 export type CastRange = { ok: true; warning?: string } | { ok: false; error: string; anyway?: true; range?: true };
@@ -73,8 +65,7 @@ export async function castRange(member: CombatMember, request: CombatRequest & T
   const row = await spellRowOf(campaignId, await askedByToken(campaignId, spell, gm, actor.characterId));
   // A spell with an area is aimed at a point within its range: its creatures may stand farther.
   if (!row || row.area) return pass;
-  let range: string | null = row.range;
-  if (row.attackType) range = attackSpellRange(range, await attackerModifiers(campaignId, actor)) ?? null;
+  let range: string | null = spellRangeOf({ name: spell.name, range: row.range, attackType: row.attackType }, await attackerModifiers(campaignId, actor)) ?? null;
   if (request.casting?.metamagic?.includes('Distant Spell')) range = distantRange(range) ?? range;
   const reaches = rangeFeet(range);
   if (reaches === null) return pass;

@@ -22,6 +22,7 @@ import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, em
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
 import { dropMootOpportunities } from '../services/reactions';
+import { rescaleSizes, throughForm, withoutSizes } from '../services/effectSize';
 import { allInTrueForm, backFromCreature, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
 import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
@@ -1535,7 +1536,10 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // of what was sent.
     // What the lock moved of the fog and of each player's explored ground, to tell the table once it is saved.
     const fogMoved: { fog: boolean; explored: Array<{ userId: string; memory: SentMemory }> } = { fog: false, explored: [] };
+    // The sheets whose form keeps a size for its end, rescaled with the map (services/effectSize.ts).
+    let inForms: Character[] = [];
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
+      inForms = [];
       fogMoved.fog = false;
       fogMoved.explored = [];
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
@@ -1589,6 +1593,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         let tokens = gridChanged
           ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
+        if (feetChanged) inForms = await rescaleSizes(tx, campaignId, tokens, current.feetPerSquare, feetNow);
         if (feetChanged) tokens = tokens.map((t) => rescaledForm(rescaleTokenAround(t, current.feetPerSquare, feetNow, grid), current.feetPerSquare, feetNow));
         if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
@@ -1635,6 +1640,8 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         moved: { wallsBefore: current.wallSegments, walls, lightsBefore: current.lights, lights, drawingsScaled, areasScaled },
       };
     });
+
+    for (const sheet of inForms) await emitCharacterUpdated(campaignId, sheet, { characterId: sheet.id });
 
     // Open pages hold the walls and lights they loaded, and would go on
     // drawing them where they were, and send them back with their next bulk
@@ -1824,7 +1831,8 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
  * names its mount's new id; one whose mount is not on the map rides nothing.
  * The initiative a token carries stays with the fight on the source map,
  * and what a stat block creature spent stays behind too: a copy's are fresh,
- * and in their true form at its size (services/creatureCombat.ts). XP awarded
+ * and in their true form at its size (services/creatureCombat.ts), which no
+ * effect has changed: effects stay with the source (services/effectSize.ts). XP awarded
  * for the source's creature was not awarded for the copy.
  * A summoned creature's copy is a plain token: the spell holds the one on the
  * source map, and its end must not reach into the copy (services/summons.ts).
@@ -1890,7 +1898,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
       // A plain copy is what its source is: a template's copy is a template.
       const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
-      const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(readTokens(source.tokens), kind === 'duplicate', source), source.feetPerSquare) : [];
+      const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, readTokens(source.tokens)), kind === 'duplicate', source), source.feetPerSquare) : [];
       const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
       const lights = Array.isArray(source.lights) ? source.lights : [];
       // A map stored over a cap before it existed is not copied past it.
@@ -2744,7 +2752,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; /** The map before, and the tokens that came under its fog or out of it. */ was: FoggedMap & { tokens: unknown }; across: string[]; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** The effect of a spell's form that ended at 0 hit points. */ broken: string | null; /** A concentration save. */ owes: boolean }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, lightingEnabled: true, wallSegments: true, campaign: { select: { rules: true } }, ...GRID_FRAME_SELECT, ...FOG_SELECT } });
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, lightingEnabled: true, wallSegments: true, campaign: { select: { rules: true } }, ...GRID_FRAME_SELECT, ...FOG_SELECT } });
       let tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
@@ -2834,7 +2842,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (broken) {
         const total = current.hp!.current + (current.hp!.temp || 0);
         const left = hpChange && 'delta' in hpChange ? Math.max(0, -hpChange.delta - total) : 0;
-        tokens = backFromCreature(tokens, tokenId, fresh);
+        tokens = (await throughForm(tx, campaignId, { tokenId }, fresh, tokens, (own) => ({ tokens: backFromCreature(own, tokenId, fresh) })))!.tokens;
         const own = tokens[index].hp;
         if (own) {
           tokens[index].hp = applyTokenHpChange(own, { delta: -left });
@@ -2850,10 +2858,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       else delete tokens[index].hiddenConditions;
       // Before what its hit points do: another stat block may not know the form (services/creatureCombat.ts).
       const resized = !!shapes.value.size && (shapes.value.size.width !== current.size?.width || shapes.value.size.height !== current.size?.height);
-      let next = formEndedByEdit(tokens, tokenId, fresh, resized);
+      const edit = (own: Token[]) => ({ tokens: formEndedByEdit(own, tokenId, fresh, resized) });
+      let next = (resized ? edit(tokens) : (await throughForm(tx, campaignId, { tokenId }, fresh, tokens, edit))!).tokens;
       // A creature's form ends at 0 hit points as it does by damage (services/creatureCombat.ts).
       const dropped = !current.characterId && droppedToZero(hpWas?.current, tokens[index].hp?.current ?? 1);
-      const atZero = dropped ? formEndedAtZero(next, tokenId, fresh) : null;
+      const atZero = dropped ? await throughForm(tx, campaignId, { tokenId }, fresh, next, (own) => formEndedAtZero(own, tokenId, fresh)) : null;
       if (atZero) next = atZero.tokens;
 
       // Coupling, judged on the list as it is here. The rider is this token,
