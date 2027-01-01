@@ -34,7 +34,7 @@ import SheetRow, { type SheetDetails, type SheetRowProps } from '@/components/sh
 import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
 import { markOf, type SpellsRow } from '@/components/sheet/tab-spells/model';
 import { useScrollMore } from '@/components/ui/ScrollCue';
-import { SearchBox } from '@/components/campaign/panelList';
+import { SearchBox } from '@/components/ui/SearchBox';
 import { itemDetailFacts, itemLine, itemSourceLine, ItemText } from '@/components/campaign/ItemLibrary';
 import { spellFacts, spellSourceLine, SpellText } from '@/components/campaign/SpellLibrary';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';

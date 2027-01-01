@@ -17,7 +17,8 @@
 // ============================================
 
 import { forwardRef, Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
-import { Check, Search } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { SearchBox } from '@/components/ui/SearchBox';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { MAX_REM, placeByAnchor } from '@/components/ui/anchorPanel';
 
@@ -325,12 +326,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       >
         {search && (
           <div className={cn('col-span-full', !inset && SEARCH_AIR[search.air])}>
-            <label className="grid h-11 grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 rounded-xl bg-fill px-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
-              <Search className="size-4" aria-hidden="true" />
-              <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); onActive(-1); }} onKeyDown={onSearchKey} placeholder={search.label} aria-label={search.label}
-                aria-controls={id} aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
-                className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
-            </label>
+            <SearchBox sync value={query} onChange={(next) => { setQuery(next); onActive(-1); }} onKeyDown={onSearchKey} placeholder={search.label} aria-label={search.label}
+              aria-controls={id} aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined} />
           </div>
         )}
         {items.map((it, i) => {
