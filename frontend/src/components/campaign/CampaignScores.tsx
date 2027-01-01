@@ -78,7 +78,7 @@ export default function CampaignScores() {
     if (!campaignId || !userRole) return;
     let live = true;
     // Within the chain, so a failure of any kind only leaves the block out.
-    Promise.resolve().then(() => api.getCampaignScores(campaignId)).then((read) => { if (live) setMembers(read.members); }).catch(() => undefined);
+    Promise.resolve().then(() => api.getCampaignScores(campaignId)).then((read) => { if (live) setMembers(read.members ?? []); }).catch(() => undefined);
     return () => { live = false; };
   }, [campaignId, userRole, players, version]);
 
