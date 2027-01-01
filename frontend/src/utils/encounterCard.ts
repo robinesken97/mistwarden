@@ -110,12 +110,13 @@ export function pressDoes(joining: Joining, open = false): string {
 export function stripNotes(s: Surprise, joining: Joining): string[] {
   const { open, surprised, nobody } = s;
   const shown = reveals(joining) && `Rolling reveals ${reveals(joining)}.`;
+  const many = joining.filter((c) => c.hidden && !c.underFog).length, count = many > 1 ? `Rolling reveals ${many} creatures.` : shown;
   const [full, short] = open.length > 0 ? [`${youDecide(open)} ${UNDECIDED}`, open.length > 1 ? 'You decide who is surprised.' : youDecide(open)]
-    : surprised.length > 0 ? [wouldBe(s), `${surprised.length > 2 ? surprised.length : whoOf(s)} would be surprised.`]
+    : surprised.length > 0 ? [wouldBe(s), `${s.all || surprised.length < 3 ? whoOf(s) : surprised.length} ${surprised.length === 1 ? 'is' : 'are'} unaware, so surprised.`]
     : [nobody, nobody.replace(/, so nobody is surprised\.$/, '.')];
   // With room for one: a decision asks for the card first, whom the press shows cannot be taken back.
   const last = open.length === 0 && shown ? shown : short;
-  return [...new Set([[full, pressReveals(joining)], [full, shown], [short, shown], [last]].map((parts) => parts.filter(Boolean).join(' ')))];
+  return [...new Set([[full, pressReveals(joining)], [full, shown], [short, shown], [short, count], [last], ...(last === shown ? [[count]] : [])].map((parts) => parts.filter(Boolean).join(' ')))];
 }
 
 /** Who met whom, in its three parts. */
