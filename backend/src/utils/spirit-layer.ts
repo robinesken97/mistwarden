@@ -921,7 +921,7 @@ export function lightChangeReachesPlayers(before: LightSource, after: LightSourc
   return lightReachesPlayers(before) || lightReachesPlayers(after);
 }
 
-/** Whether two lights match in every field a member is sent. */
+/** Whether two lights match in every field that shows: not in `reach`, which only a change of the map's scale reads. */
 function sameLight(a: LightSource, b: LightSource): boolean {
   return a.id === b.id && a.x === b.x && a.y === b.y && a.brightRadius === b.brightRadius
     && a.dimRadius === b.dimRadius && a.color === b.color && a.enabled === b.enabled && a.flicker === b.flicker;

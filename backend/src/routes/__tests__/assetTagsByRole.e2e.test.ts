@@ -138,8 +138,8 @@ describe('a single asset', () => {
     expect(await tagsOf('player', 'players')).toEqual([`${word}-hero`, shared]);
   });
 
-  it.each(['player', 'spectator', 'borrower'] as const)('has an empty list for a %s when it is the DM\'s', async (who) => {
-    expect(await tagsOf(who, 'dms')).toEqual([]);
+  it.each(['player', 'spectator', 'borrower'] as const)('is not there for a %s when it is the DM\'s', async (who) => {
+    expect((await agents[who].get(`/api/assets/${assets.dms}`)).status).toBe(404);
   });
 
   it('has an empty list for a DM whose map uses another member\'s personal picture', async () => {

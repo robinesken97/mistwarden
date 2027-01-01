@@ -578,7 +578,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         {!isObject && <SensesFold key={`senses-${token.id}`} token={current} feetPerSquare={viewedMap?.feetPerSquare ?? 5} save={(changes) => void saveUpdate(changes)} />}
         {isObject && !token.party && isTravelMap(viewedMap) && <PlaceFold key={`place-${token.id}`} token={current} hex={viewedMap?.gridType !== 'square'} save={(changes) => void saveUpdate(changes)} />}
         {isObject && !token.characterId && !isTravelMap(viewedMap) && <ObjectFold key={`object-${token.id}`} token={current} feetPerSquare={viewedMap?.feetPerSquare ?? 5} save={(changes) => void saveUpdate(changes)} />}
-        <LightFold key={`light-${token.id}`} token={current} save={(changes) => void saveUpdate(changes)} />
+        <LightFold key={`light-${token.id}`} token={current} feetPerSquare={viewedMap?.feetPerSquare ?? 5} save={(changes) => void saveUpdate(changes)} />
         <TokenFold
           key={`token-${token.id}`}
           icon={current.icon}

@@ -49,8 +49,8 @@ afterEach(() => {
 describe('downloadCampaignExport', () => {
   it('asks for the export with the session cookie and the audio choice', async () => {
     fetchMock.mockResolvedValue(archiveResponse());
-    await api.downloadCampaignExport('c1', { includeAudio: true }, 'Keep-export.mistwarden');
-    expect(fetchMock).toHaveBeenCalledWith('/api/campaigns/c1/export?includeAudio=true', { credentials: 'include' });
+    await api.downloadCampaignExport('c1', { includeAudio: true, includeNotes: false }, 'Keep-export.mistwarden');
+    expect(fetchMock).toHaveBeenCalledWith('/api/campaigns/c1/export?includeAudio=true&includeNotes=false', { credentials: 'include' });
   });
 
   it('streams the archive into the file the user picks, without building a Blob', async () => {
@@ -60,7 +60,7 @@ describe('downloadCampaignExport', () => {
     const picker = vi.fn().mockResolvedValue({ createWritable: async () => writable });
     (window as PickerWindow).showSaveFilePicker = picker;
 
-    expect(await api.downloadCampaignExport('c1', { includeAudio: false }, 'Keep-export.mistwarden')).toBe('saved');
+    expect(await api.downloadCampaignExport('c1', { includeAudio: false, includeNotes: true }, 'Keep-export.mistwarden')).toBe('saved');
 
     expect(picker).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: 'Keep-export.mistwarden' }));
     expect(written).toHaveLength(2);
@@ -72,7 +72,7 @@ describe('downloadCampaignExport', () => {
     fetchMock.mockResolvedValue(archiveResponse());
     (window as PickerWindow).showSaveFilePicker = vi.fn().mockRejectedValue(new DOMException('The user aborted a request.', 'AbortError'));
 
-    expect(await api.downloadCampaignExport('c1', { includeAudio: false }, 'Keep-export.mistwarden')).toBe('cancelled');
+    expect(await api.downloadCampaignExport('c1', { includeAudio: false, includeNotes: true }, 'Keep-export.mistwarden')).toBe('cancelled');
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 
@@ -80,7 +80,7 @@ describe('downloadCampaignExport', () => {
     fetchMock.mockResolvedValue(archiveResponse());
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
 
-    expect(await api.downloadCampaignExport('c1', { includeAudio: false }, 'Keep-export.mistwarden')).toBe('saved');
+    expect(await api.downloadCampaignExport('c1', { includeAudio: false, includeNotes: true }, 'Keep-export.mistwarden')).toBe('saved');
 
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(click).toHaveBeenCalledTimes(1);
@@ -91,7 +91,7 @@ describe('downloadCampaignExport', () => {
     (window as PickerWindow).showSaveFilePicker = vi.fn().mockRejectedValue(new DOMException('Must be handling a user gesture.', 'SecurityError'));
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
 
-    expect(await api.downloadCampaignExport('c1', { includeAudio: false }, 'Keep-export.mistwarden')).toBe('saved');
+    expect(await api.downloadCampaignExport('c1', { includeAudio: false, includeNotes: true }, 'Keep-export.mistwarden')).toBe('saved');
     expect(createObjectURL).toHaveBeenCalledTimes(1);
   });
 
@@ -101,7 +101,7 @@ describe('downloadCampaignExport', () => {
     const picker = vi.fn();
     (window as PickerWindow).showSaveFilePicker = picker;
 
-    const err = await api.downloadCampaignExport('c1', { includeAudio: false }, 'x.cozyvtt').catch((e: unknown) => e);
+    const err = await api.downloadCampaignExport('c1', { includeAudio: false, includeNotes: true }, 'x.cozyvtt').catch((e: unknown) => e);
 
     expect(apiErrorStatus(err)).toBe(422);
     expect(apiErrorMessage(err)).toBe("This campaign's files add up to 734 MB.");

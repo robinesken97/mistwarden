@@ -2810,6 +2810,13 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 300
+                showOlderMessages:
+                  type: boolean
+                  description: >-
+                    Show older messages to new players. Off, a member who is
+                    not the GM reads chat, rolls and combat events from when
+                    they joined on, and of the older ones what they wrote,
+                    rolled or were whispered.
                 endSessionAfterHours:
                   type: integer
                   enum: [0, 12, 24, 48]
@@ -6170,7 +6177,9 @@ paths:
         - Messages
       summary: Get message history
       description: >
-        Chat history for a campaign, newest first, for a campaign member.
+        Chat history for a campaign, newest first, for a campaign member. One
+        who is not the GM reads it from when they joined on, unless the
+        campaign's `showOlderMessages` is on.
 
         Paging is by keyset, not offset: take `pagination.nextCursor` from one
         response and send it back as `cursor` to get the page before it. Repeat
@@ -10652,10 +10661,12 @@ paths:
         A campaign asset with no campaign recorded is its uploader's and an
         admin's alone. `campaign` and `campaignId` name the asset's campaign
         only to that campaign's members and to admins; anyone else is sent
-        both as `null`. A campaign's token picture or sound is named `Token`
-        or `Audio`, with no description or tags, to a caller who neither runs
-        the campaign nor uploaded it. So is any other track a GM plays, or has
-        next, to that campaign's other members while `playersSeeTitles` is off.
+        both as `null`. A token picture or sound of a campaign, or of someone's
+        own library, is answered 404 to a caller who neither runs the campaign
+        nor uploaded it, though its file is served. A track of the server's
+        library that a GM plays, or has next, is named `Audio`, with no
+        description or tags, to that campaign's other members while
+        `playersSeeTitles` is off.
       operationId: getAssetById
       security:
         - cookieAuth: []
@@ -12514,6 +12525,11 @@ paths:
                   type: array
                   maxItems: 100
                   description: The boxes no weather falls inside, the whole list (replaces the stored one). A player is never sent it, only the sheltered ground they see or have seen, in `weather:state`. The app's From walls and the MCP server's `shelter_rooms` work out the rooms that walls close in themselves and send the longer list here; the server has no route of its own for it.
+                  items: { $ref: '#/components/schemas/ShelteredArea' }
+                shelteredAreasFrom:
+                  type: array
+                  maxItems: 100
+                  description: The list `shelteredAreas` was made from. With it only what the two differ in is changed in the stored list, so that an area another page added or removed meanwhile stays so; 409 where that makes more than 100. Without it the whole list is replaced. 400 without `shelteredAreas`.
                   items: { $ref: '#/components/schemas/ShelteredArea' }
                 sceneConditions:
                   type: array
@@ -18384,7 +18400,9 @@ paths:
       tags: [Campaign Export/Import]
       summary: Export campaign
       description: |
-        Export a campaign as a .mistwarden ZIP archive (GM only). The archive is
+        Export a campaign as a .mistwarden ZIP archive (GM only). It carries
+        the caller's own notes with the pictures their text shows, and nobody
+        else's. The archive is
         sent as it is made, with no `Content-Length`; asset files are stored
         in it uncompressed. Before anything is sent, the asset files' recorded
         sizes, the JSON files and the ZIP's own overhead are added up, and an
@@ -18436,6 +18454,12 @@ paths:
         - name: includeTokens
           in: query
           description: Map tokens are left out only for exactly `false`.
+          schema:
+            type: boolean
+            default: true
+        - name: includeNotes
+          in: query
+          description: The caller's own notes are left out only for exactly `false`.
           schema:
             type: boolean
             default: true
@@ -21058,7 +21082,9 @@ paths:
         Everything is filtered server-side for the caller: rolls and messages
         by the rules of their own routes, an event as the caller stands now
         and never saying more than when it was made. An event kept from the
-        caller takes no place on the page, and neither `hasMore` nor
+        caller takes no place on the page (nor does anything from before a
+        member who is not the GM joined, while the campaign's
+        `showOlderMessages` is off), and neither `hasMore` nor
         `nextCursor` tells of it. Only where more than about 900 events in a
         row are kept from the caller can `items` be shorter than `limit`, or
         empty, while `hasMore` is true.
@@ -21137,7 +21163,9 @@ paths:
         sent: a player receives public rolls plus their own secret ones, a GM
         receives everything. Initiative rolls that threw dice are included,
         as a secret roll when the token was not sent to every player. Rolls
-        older than the last history clear are omitted; the rows themselves
+        older than the last history clear are omitted, and for a member who is
+        not the GM those from before they joined while the campaign's
+        `showOlderMessages` is off; the rows themselves
         are kept, so a GM can still audit them. `realName` is in a GM's copy
         only; a player's has no such key.
       operationId: getCampaignDiceRolls
@@ -22820,6 +22848,10 @@ components:
           type: integer
           default: 5
           description: 1 to 300 when written.
+        showOlderMessages:
+          type: boolean
+          default: false
+          description: Whether members who are not the GM read chat, rolls and combat events from before they joined.
         playersMayDraw:
           type: boolean
           default: true
@@ -23890,6 +23922,14 @@ components:
           minimum: 0.5
           maximum: 100
           description: Dim-light radius in grid squares; at least brightRadius
+        reach:
+          type: object
+          description: The whole reach in feet, where a change of the map's scale cut the radii; it counts while the radii are still those in `bright` and `dim`.
+          properties:
+            brightFt: { type: number }
+            dimFt: { type: number }
+            bright: { type: number }
+            dim: { type: number }
         color:
           type: string
           pattern: '^#[0-9a-fA-F]{6}$'
@@ -24714,6 +24754,14 @@ components:
           maximum: 100
           description: Dim-light radius in grid squares (must be ≥ brightRadius)
           example: 8
+        reach:
+          type: object
+          description: The whole reach in feet, where a change of the map's scale cut the radii; it counts while the radii are still those in `bright` and `dim`.
+          properties:
+            brightFt: { type: number }
+            dimFt: { type: number }
+            bright: { type: number }
+            dim: { type: number }
         color:
           type: string
           pattern: '^#[0-9a-fA-F]{6}$'

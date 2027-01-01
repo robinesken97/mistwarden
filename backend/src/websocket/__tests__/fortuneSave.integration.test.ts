@@ -8,6 +8,7 @@ import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import * as fortuneSave from '../../services/fortuneSave';
 import { toJson } from '../../utils/prisma-json';
 
 jest.setTimeout(30000);
@@ -26,14 +27,15 @@ const down = (failures = 0) => toJson({
 });
 const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as { deathSaves: object; fortuneDice?: object };
 const reset = (failures = 0) => prisma.character.update({ where: { id: charId }, data: { data: down(failures) } });
-/** The save rolled by hand, waited for until the sheet holds it. */
+const noted = jest.spyOn(fortuneSave, 'noteDeathSave');
+/** The save rolled by hand, waited for until the server has noted it: its last step, well after the sheet holds the save. */
 async function rollSave(result: number, failures: number) {
+  noted.mockClear();
   player.emit('deathSave.roll', { characterId: charId, result });
-  for (let n = 0; n < 100; n++) {
-    await new Promise((r) => setTimeout(r, 50));
-    if (((await stored()).deathSaves as { failures: number }).failures === failures) break;
-  }
-  await new Promise((r) => setTimeout(r, 200));
+  for (let n = 0; n < 400 && noted.mock.results.length === 0; n++) await new Promise((r) => setTimeout(r, 25));
+  expect(noted).toHaveBeenCalledTimes(1);
+  await noted.mock.results[0].value;
+  expect((await stored()).deathSaves).toMatchObject({ failures });
 }
 const rules = (value: object) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson(value) } });
 

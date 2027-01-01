@@ -2323,11 +2323,11 @@ class ApiClient {
    */
   async downloadCampaignExport(
     campaignId: string,
-    params: { includeAudio: boolean },
+    params: { includeAudio: boolean; includeNotes: boolean },
     fileName: string
   ): Promise<'saved' | 'cancelled'> {
     const response = await fetch(
-      `${API_BASE_URL}/api/campaigns/${encodeURIComponent(campaignId)}/export?includeAudio=${params.includeAudio}`,
+      `${API_BASE_URL}/api/campaigns/${encodeURIComponent(campaignId)}/export?includeAudio=${params.includeAudio}&includeNotes=${params.includeNotes}`,
       { credentials: 'include' }
     );
     if (!response.ok) throw await refusalFrom(response);
