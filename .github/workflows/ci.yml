@@ -374,7 +374,7 @@ jobs:
       # read, and what the nginx check and the coverage summary read.
       - run: python3 -m unittest discover -s scripts/tests
 
-  # Known advisories, from both lockfiles. A high or critical advisory in the
+  # Known advisories, from the three lockfiles. A high or critical advisory in the
   # packages an instance runs (--omit=dev) fails the job. The developer
   # tools, which never reach an instance, are listed after it and fail
   # nothing: their advisories wait for the tools' next major versions. Each
@@ -394,6 +394,10 @@ jobs:
       - name: Frontend, what an instance runs
         if: always()
         working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+      - name: MCP server, what runs on the GM's computer
+        if: always()
+        working-directory: mcp
         run: npm audit --omit=dev --audit-level=high
       - name: Both projects with their developer tools (report only)
         if: always()

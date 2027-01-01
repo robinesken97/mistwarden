@@ -165,3 +165,17 @@ it('a key in the environment is shown as set, and no more', async () => {
   const help = await agents.player.get(`/api/campaigns/${campaignId}/ai/player-help`);
   expect(help.body).toMatchObject({ serverEnabled: true });
 });
+
+it('no address reaches a file of the server that is not an asset', async () => {
+  fs.mkdirSync(path.join(SCRATCH, 'uploads'), { recursive: true });
+  fs.writeFileSync(path.join(SCRATCH, 'uploads', '.env'), KEYS.AI_API_KEY);
+  for (const address of [
+    '/.env', '/.git/config', '/package.json', '/uploads/.env', '/backups/', '/logs/combined.log',
+    '/api/.env', '/api/assets/.env', '/api/assets/%2e%2e%2f.env/download', '/api/assets/tokens/..%2f.env', '/api/assets/avatars/..%2f..%2f.env',
+    '/api/assets/documents/%2e%2e%2f%2e%2e%2f.git%2fconfig', '/api/admin/backups/..%2f..%2f.env/download',
+  ]) {
+    const res = await fetchAll(agents.admin, address);
+    expect([address, res.status]).toEqual([address, address.includes('/backups/..') ? 400 : 404]);
+    expect(held((res.body as Buffer).toString('utf8'))).toEqual([]);
+  }
+});
