@@ -22,7 +22,7 @@ const rounds = Number(args.rounds);
 const vite = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 const load = (path) => vite.ssrLoadModule(path);
 const { createVisionCache } = await load('/src/components/campaign/map/vision.ts');
-const { isPointVisible, blocksSight } = await load('/src/utils/raycasting.ts');
+const { isPointVisible, insidePolygon = isPointVisible, blocksSight } = await load('/src/utils/raycasting.ts');
 const { isSeenToken, sensesOf } = await load('/src/utils/visibilityRule.ts');
 const { wallSteps } = await load('/src/utils/movementCost.ts');
 
@@ -51,7 +51,7 @@ for (const pieces of args.walls.split(',').map(Number)) {
     const vision = cache.compute(at(0), lights, walls, viewport);
     const viewers = vision.tokenSight.map((s) => ({ cx: s.cx, cy: s.cy, sight: s.poly, ...sensesOf(at(0)[0], 50), selfPx: 25 }));
     const lits = lights.map((l, i) => ({ cx: l.x, cy: l.y, reach: vision.lightVision[i].poly, brightPx: l.brightRadius * 50, dimPx: l.dimRadius * 50 }));
-    return walls.filter((w) => w.type.startsWith('door')).filter((w) => isSeenToken({ x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2 }, false, viewers, lits, false, (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly))).length;
+    return walls.filter((w) => w.type.startsWith('door')).filter((w) => isSeenToken({ x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2 }, false, viewers, lits, false, (p, poly) => poly.points.length >= 3 && insidePolygon(p, poly))).length;
   };
   const row = {
     walls: pieces,
