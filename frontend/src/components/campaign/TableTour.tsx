@@ -160,6 +160,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   // What a step points at, apart from its words: switching the way rewrites the card in place.
   const { id, targets: places, openers, folds } = step ?? {};
   const spot = practice ? step?.spot : undefined;
+  const brings = practice ? spot?.then ?? step?.brings : undefined;
   const targets = useMemo(() => (spot && places ? [...(spot.then ? [spot.then] : []), spot.anchor, ...places] : places), [spot, places]);
   const compact = useCompactLayout();
   const aims = usesCombatEvents(useOptionalCampaign()?.campaign?.automation, true);
@@ -237,8 +238,8 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     // Scrolled in once as it comes, not held there.
     let scrolled = false;
     const follow = () => {
-      const then = spot?.then ? pageDom.find(spot.then)[0] : undefined;
-      scrolled = !!then && (scrolled || pageDom.scrollIn(then));
+      const brought = brings ? pageDom.find(brings)[0] : undefined;
+      scrolled = !!brought && (scrolled || pageDom.scrollIn(brought));
       const el = findShown(compact && targets.includes('map') ? [COMBAT_CARD, ...targets] : targets, pageDom);
       // Its menu hangs where the card stood.
       const next = el && !el.matches('[aria-haspopup][aria-expanded="true"]') ? boxOf(el, compact) : null;
@@ -253,7 +254,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
       window.clearInterval(timer);
       window.removeEventListener('resize', follow);
     };
-  }, [id, targets, spot, revealed, compact]);
+  }, [id, targets, brings, revealed, compact]);
 
   // On the map too: a creature's open sheet leaves no room for the card, and the target to press lay under it.
   const choosing = useTargets((state) => state.choice !== null);

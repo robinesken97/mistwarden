@@ -162,7 +162,24 @@ describe('TableTour', () => {
     at(screen.getByRole('button', { name: 'Place area' }), 200, 500, 130, 44);
     await waitFor(() => expect(ring()).toBe('496px'));
     await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(scrolled).toHaveBeenCalledWith('area-button');
     expect(scrolled.mock.calls.filter(([anchor]) => anchor === 'area-button').length).toBeLessThanOrEqual(3);
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  it('scrolls in what the first step asks for on a sheet it has opened', async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled(this.getAttribute('data-tour')); };
+    saveTour('c1', 'fight', 0);
+    const page = (practice: boolean) => <LayoutProvider compact><div data-tour="map" /><div data-tour="entry-bite" /><TableTour campaignId="c1" kind="fight" practice={practice} live userId="u1" role="GM" /></LayoutProvider>;
+    const { rerender } = render(page(false));
+    at(document.querySelector('[data-tour="map"]')!, 0, 60, 390, 700);
+    at(document.querySelector('[data-tour="entry-bite"]')!, 0, 900, 390, 60);
+    const card = await screen.findByRole('dialog', { name: 'The Wolf’s Bite' });
+    await waitFor(() => expect(card.parentElement!.querySelector('.outline-brand')).not.toBeNull());
+    expect(scrolled).not.toHaveBeenCalledWith('entry-bite');
+    rerender(page(true));
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith('entry-bite'));
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 

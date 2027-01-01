@@ -62,6 +62,8 @@ export interface TourStep {
     /** What the task presses next, once the first press has brought it: scrolled into view and pointed at in its turn. */
     then?: string;
   };
+  /** In the practice campaign only: what the task presses on a sheet it has the user open, scrolled into view as it comes. */
+  brings?: string;
   /** In the practice campaign only: how its fight has to stand as the step opens. */
   moment?: PracticeMoment;
   /** In the practice campaign only: the step is about a player's view, or a scene being prepared. Any other step leaves both as it opens. */
@@ -417,6 +419,7 @@ export const FIGHT_TOUR: readonly TourStep[] = [
       table: { task: 'Roll at the table: d20 + 4 against the Scout’s Armor Class of 13. On a hit, press Done.' },
     },
     targets: ['map'],
+    brings: 'entry-bite',
   },
   {
     id: 'damage',
@@ -585,7 +588,7 @@ export function stepNote(step: TourStep, context: TourContext): { kind: 'task' |
   return context.practice && step.task ? { kind: 'task', text: step.task } : null;
 }
 
-/** The anchor of a row of the sheet by its name: `attack-shortbow`. */
+/** The anchor of a row of the sheet by its name: `attack-shortbow`, on a creature's `entry-bite`. */
 export const tourAnchor = (kind: string, name = ''): string => `${kind}-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
 // ── Finding a step's target ──
