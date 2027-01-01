@@ -36,18 +36,24 @@ const sourceOf = (event: CombatEventSent, sheet: string) => (event.awaitsForm
   : { key: event.id, name: event.weapon?.name ?? 'Attack', symbol: <Swords aria-hidden="true" className="size-5" />, sheet });
 export const askAgain = (event: CombatEventSent, sheet: string): void => raiseHit(event, sourceOf(event, sheet));
 
+/** Ask for an open hit's damage where its creature's questions are: a character's in its sheet, which opens, another creature's in its own bar. */
+export function openHit(event: CombatEventSent): void {
+  const actor = actorOf(event);
+  const token = actor && useGameStore.getState().tokens[actor.tokenId];
+  if (!isOpenHit(event) || !actor || !token) return;
+  const { characterId } = token;
+  if (characterId) openSheet({ characterId, tokenId: actor.tokenId, mapId: actor.mapId, quiet: true });
+  askAgain(event, characterId ?? actor.tokenId);
+}
+
 /** Under a log entry (LogList `under`): the way back to a hit whose damage nobody has rolled, or a cast whose form nobody has chosen: a character's in its sheet, another creature's in the creature's own bar. */
 export function OpenHitButton({ entryKey }: { entryKey: string }) {
   const event = useCombatEvents((s) => s.events[entryKey.replace(/^event:/, '')]);
   const actor = event ? actorOf(event) : null;
   const token = useGameStore((s) => (actor ? s.tokens[actor.tokenId] : undefined));
   if (!isOpenHit(event) || !actor || !token) return null;
-  const { characterId } = token;
   return (
-    <button type="button" className={LOG_BUTTON} onClick={() => {
-      if (characterId) openSheet({ characterId, tokenId: actor.tokenId, mapId: actor.mapId, quiet: true });
-      askAgain(event, characterId ?? actor.tokenId);
-    }}>
+    <button type="button" className={LOG_BUTTON} onClick={() => openHit(event)}>
       {event.awaitsForm ? <CastSymbol name={event.spell!.name} className="size-4" /> : <Swords aria-hidden="true" size={16} strokeWidth={1.6} absoluteStrokeWidth />}
       <span className={CAP}>{event.awaitsForm ? formWord(event) : 'Damage'}</span>
     </button>

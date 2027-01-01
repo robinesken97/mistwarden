@@ -633,3 +633,28 @@ describe('a feature that turns further creature types', () => {
     }
   });
 });
+
+describe('what an undead has against the cleric', () => {
+  const ward = { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true }, markTargetId: 'cleric' };
+  const dread = { name: 'Test Dread', source: { kind: 'area', name: 'Test Dread', id: 'aura:cleric:cleric:x' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'dis', when: ['vsAuraHolder'] }] };
+  const notices = () => of<{ text: string }>('gm', 'effect.hook').map((e) => e.text).join('\n');
+
+  it('counts in its save, and stays out where the player who reads it is not sent the cleric: the DM is told', async () => {
+    const save = async (shown: boolean) => {
+      clearTurnings();
+      for (const who of WHO) heard[who] = [];
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      // Bob's own undead: he reads its save.
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...cleric(), obscured: !shown }, undead('zombie', 'Zombie', 2, 0, { controlledBy: ids.bob })]) } });
+      await prisma.activeEffect.createMany({ data: [ward, dread].map((effect) => ({ campaignId, targetTokenId: 'zombie', appliedById: ids.gm, effect: toJson(effect) })) });
+      expect(await turn()).toMatchObject({ ok: true });
+      await told();
+      return (await saves())[0].expression;
+    };
+    expect(await save(true)).toMatch(/^2d20kl1.*1d6/);
+    expect(notices()).not.toContain('left out');
+    expect(await save(false)).toMatch(/^1d20(?!.*1d6)/);
+    await until(() => notices().includes('adds dice to this save') && notices().includes('disadvantage on this save'), 'the notices');
+  });
+});

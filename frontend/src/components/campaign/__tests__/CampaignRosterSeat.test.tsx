@@ -43,7 +43,7 @@ const heroMenu = async () => {
 
 it("stands over the red entry in a character's menu, and in the menu of a member with none", async () => {
   render(<CampaignRoster />);
-  expect((await heroMenu()).slice(-4)).toEqual(['---', '[crown] Make DM', '---', '[x] Remove from campaign (danger)']);
+  expect((await heroMenu()).slice(-4)).toEqual(['---', '[crown] Make DM', '---', '[x] Remove character from campaign (danger)']);
   fireEvent.click(screen.getByRole('button', { name: 'More for Kai' }));
   expect(characterMenuRows()).toEqual(['[crown] Make DM', '---', '[user-minus] Remove from campaign (danger)']);
   // The DM's own row has nothing to offer.

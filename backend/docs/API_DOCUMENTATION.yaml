@@ -3358,10 +3358,10 @@ paths:
       summary: Read the campaign's invitation link
       description: >-
         Until when the campaign's invitation link is valid, for how many people,
-        and how many have used it (GM only); `null` when there is none or its
+        and how many have joined with it (GM only); `null` when there is none or its
         time has run out. The link itself is not part of it: only a hash is
         stored, so it is sent once, by the POST that makes it. An account made
-        with the link that still waits for approval counts as a use.
+        with the link that still waits for approval takes a place (`uses`) and has not joined.
       operationId: getInviteLink
       security:
         - cookieAuth: []
@@ -3380,6 +3380,9 @@ paths:
                   waiting:
                     type: integer
                     description: How many accounts made with a link wait for an administrator's approval.
+                  canCreateAccount:
+                    type: boolean
+                    description: Whether somebody without an account can make one with a link (`allowRegistration` or `inviteLinksCreateAccounts`).
         '403':
           $ref: '#/components/responses/Forbidden'
     post:
@@ -21624,7 +21627,9 @@ components:
         expiresAt: { type: string, format: date-time }
         maxUses: { type: integer }
         uses: { type: integer, description: The places taken. }
-        joined: { type: integer, description: 'Those of `uses` who are in the campaign; the others created an account with the link and have not come in yet.' }
+        joined: { type: integer, description: 'Those who joined with the link, also where they left since.' }
+        held: { type: integer, description: 'Places kept for accounts made with the link and approved, whose people have not come in yet.' }
+        gone: { type: integer, description: 'Places taken by somebody who declined, or whose account was deleted, before they came in. They are not given back.' }
 
     AtmospherePlaylist:
       type: object
