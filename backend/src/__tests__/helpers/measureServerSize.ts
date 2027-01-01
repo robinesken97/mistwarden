@@ -40,7 +40,7 @@ interface Row { times: number; who: string; what: string; ms: number; kb: number
 async function measure(times: number): Promise<Row[]> {
   const run = randomUUID().slice(0, 8);
   const [dm, player] = await Promise.all(['dm', 'player'].map((n) => createTestUser({ email: `size-${n}-${run}@test.mistwarden.local`, displayName: `Size ${n}` })));
-  const campaign = await prisma.campaign.create({ data: { name: `Size ${run}`, ownerId: dm.id, vibeSettings: {}, status: 'ACTIVE' } });
+  const campaign = await prisma.campaign.create({ data: { name: `Size ${run}`, ownerId: dm.id, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } });
   await prisma.campaignMembership.createMany({ data: [{ userId: dm.id, campaignId: campaign.id, role: 'GM', characterIds: [] }, { userId: player.id, campaignId: campaign.id, role: 'PLAYER', characterIds: [] }] });
   const server = createTestApp().listen(0, '127.0.0.1');
   try {

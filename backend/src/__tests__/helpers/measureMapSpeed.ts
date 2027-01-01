@@ -165,7 +165,7 @@ async function measure(pieces: number, moves: number, top: number, { lights, tok
   const run = randomUUID().slice(0, 8);
   const users = await Promise.all(['dm', 'a', 'b', 'c', 'd', 'e'].map((n) => prisma.user.create({ data: { email: `speed-${n}-${run}@test.mistwarden.local`, passwordHash: 'x', displayName: `Speed ${n}` } })));
   const [dm, ...players] = users;
-  const campaign = await prisma.campaign.create({ data: { name: `Speed ${run}`, ownerId: dm.id, vibeSettings: {}, status: 'ACTIVE' } });
+  const campaign = await prisma.campaign.create({ data: { name: `Speed ${run}`, ownerId: dm.id, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } });
   const campaignId = campaign.id;
   const sheets = await Promise.all(players.map((p, i) => prisma.character.create({ data: {
     userId: p.id, campaignId, name: `Hero ${i}`, gameSystem: 'FIFTH_EDITION',
