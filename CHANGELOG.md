@@ -148,6 +148,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- Two pages that change the sheltered areas of one scene at once no longer undo each other.
+- Deleting an account at the moment it accepts an invitation or joins by a link no longer ends in a server error: whichever came first counts.
 - A player can no longer read the name of a token picture or a sound from the DM's own library by asking the server for it directly.
 - A token that grew to three or more squares a side beside a locked door moves in its own room and does not get past the door. Getting on a mount is stopped by walls and locked doors as a move is.
 - A rest from the DM's card counts once even where the server restarts between the save and its answer, and with nobody on the map the card goes to the character played last. Needs a database migration.

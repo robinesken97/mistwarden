@@ -1759,6 +1759,8 @@ export interface UpdateMapRequest {
   weather?: Partial<Weather> | null;
   /** The whole list, at most 100. */
   shelteredAreas?: ShelteredArea[];
+  /** The list `shelteredAreas` was made from: only what differs is changed, so that another DM's change stays. */
+  shelteredAreasFrom?: ShelteredArea[];
 }
 
 /** What POST /maps/:id/duplicate takes; each part is copied unless sent as false. */

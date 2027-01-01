@@ -97,7 +97,7 @@ import { DIFFICULT_CELLS_MAX, DifficultCellsSchema, type DifficultCells } from '
 import { echoedOpId } from '../websocket/opId';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES, SceneConditionsSchema, type SceneCondition } from '../validators/maps';
-import { ShelteredAreasSchema, WeatherChangeSchema, readShelteredAreas, readWeather, scaledShelteredAreas, type Weather } from '../utils/weather';
+import { MAX_SHELTERED_AREAS, ShelteredAreasSchema, WeatherChangeSchema, changedShelteredAreas, readShelteredAreas, readWeather, scaledShelteredAreas, type ShelteredArea, type Weather } from '../utils/weather';
 import { weatherChanged } from '../services/sceneWeather';
 import { fromZero, keptMinutes, readSceneConditions, sceneChangeReachesPlayers } from '../utils/sceneConditions';
 import { playsSheet } from '../utils/standIns';
@@ -248,6 +248,8 @@ async function tellMapReaders(campaignId: string, mapId: string, event: string, 
 export const PIN_LIMIT_MESSAGE = `At most ${MAX_PINNED_SCENES} scenes can be pinned. Unpin one first.`;
 export const TEMPLATE_NOT_PINNED_MESSAGE = 'A template cannot be pinned.';
 class PinLimitReached extends Error {}
+/** A change of the sheltered areas that with another DM's makes too many. */
+class ShelterLimitReached extends Error {}
 
 /**
  * A scene's pin time after `pinned`, inside the edit's transaction: kept when
@@ -1244,7 +1246,7 @@ const MAP_EDIT_LOCKED_READ = {
 router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id } = req.params;
-    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, gridLinesHidden, folder, position, pinned, difficultCells, sceneConditions, weather, shelteredAreas } = req.body;
+    const { name, width, height, gridSize, gridType, gridOffsetX, gridOffsetY, pictureWidth, pictureHeight, imageUrl, spiritLayerUrl, nightImageUrl, feetPerSquare, diagonalRule, lightingEnabled, fogEnabled, globalIllumination, explorationEnabled, snapTokens, gridColor, gridOpacity, gridLineWidth, gridLinesHidden, folder, position, pinned, difficultCells, sceneConditions, weather, shelteredAreas, shelteredAreasFrom } = req.body;
 
     // Fetch the map to verify it exists and belongs to campaign
     const existingMap = await prisma.map.findUnique({
@@ -1471,10 +1473,19 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       if (sky.data === null) updateData.weather = Prisma.DbNull;
       else skySent = sky.data;
     }
+    let shelterSent: ShelteredArea[] | undefined;
     if (shelteredAreas !== undefined) {
       const sheltered = ShelteredAreasSchema.safeParse(shelteredAreas);
       if (!sheltered.success) return res.status(400).json({ error: 'Validation Error', message: `shelteredAreas: ${sheltered.error.issues[0]?.message ?? 'invalid'}` });
+      shelterSent = sheltered.data;
       updateData.shelteredAreas = toJson(sheltered.data);
+    }
+    // The list the sender changed: with it only their change is made, so that of another DM meanwhile stays.
+    let shelterFrom: ShelteredArea[] | undefined;
+    if (shelteredAreasFrom !== undefined) {
+      const from = ShelteredAreasSchema.safeParse(shelteredAreasFrom);
+      if (!from.success || !shelterSent) return res.status(400).json({ error: 'Validation Error', message: `shelteredAreasFrom: ${from.success ? 'comes with shelteredAreas' : from.error.issues[0]?.message ?? 'invalid'}` });
+      shelterFrom = from.data;
     }
 
     if (snapTokens !== undefined) {
@@ -1544,6 +1555,11 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       const current = await tx.map.findUniqueOrThrow({ where: { id }, select: MAP_EDIT_LOCKED_READ });
       Object.assign(updateData, await placement(existingMap, place.data, (to) => mapSiblings(tx, existingMap, to)));
       if (skySent) updateData.weather = toJson({ ...readWeather(current.weather), ...skySent });
+      if (shelterFrom && shelterSent) {
+        const areas = changedShelteredAreas(readShelteredAreas(current.shelteredAreas), shelterFrom, shelterSent);
+        if (areas.length > MAX_SHELTERED_AREAS) throw new ShelterLimitReached(`shelteredAreas: at most ${MAX_SHELTERED_AREAS} on one map, those added meanwhile with them`);
+        updateData.shelteredAreas = toJson(areas);
+      }
       if (sceneSent) updateData.sceneConditions = toJson(keptMinutes(current.sceneConditions, sceneSent));
       if (pinned !== undefined) updateData.pinnedAt = await pinnedAtAfter(tx, campaignId, id, pinned);
       const size = (field: 'width' | 'height' | 'gridSize') =>
@@ -1713,7 +1729,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
 
     return res.status(200).json({ map: updatedMap });
   } catch (error) {
-    if (error instanceof PinLimitReached) return res.status(409).json({ error: 'Conflict', message: error.message });
+    if (error instanceof PinLimitReached || error instanceof ShelterLimitReached) return res.status(409).json({ error: 'Conflict', message: error.message });
     logger.error('Error updating map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
