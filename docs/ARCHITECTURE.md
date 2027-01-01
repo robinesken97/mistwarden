@@ -1704,6 +1704,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'knack', does: 'noCriticals' }`: a critical hit against the holder is a normal hit.
 - `{ kind: 'reach', feet: 5, ownTurn: true }`: melee attacks reach that much farther. Without `ownTurn` opportunity attacks do too.
 - `{ kind: 'spellMod', mod: { do: 'noConcentration', spell: 'bless' } }`: the holder casts that spell without concentration.
+- `{ kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } }`: that spell reaches so far where its own range is shorter.
 
 <!-- end of effect blocks -->
 

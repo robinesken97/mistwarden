@@ -86,6 +86,7 @@ describe('in words', () => {
     [{ kind: 'knack', does: 'noCriticals' }, 'Critical hits against you are normal hits', 'While in use'],
     [{ kind: 'reach', feet: 5, ownTurn: true }, 'Melee attacks reach 5 ft farther', 'While in use, on your own turn'],
     [{ kind: 'spellMod', mod: { do: 'noConcentration', spell: 'bless' } }, 'Casts bless without concentration', 'While in use'],
+    [{ kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } }, 'Range of eldritch blast 300 ft', 'While in use, if it is higher'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

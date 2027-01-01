@@ -5,7 +5,7 @@ import { appliesOnTarget, targetContext, type ContextEffect, type ContextToken }
 import { bonusActionMoves, bonusHooks } from '../effects/bonusAttacks';
 import { collectModifiers, grantedProficiencyTerms, sheetRollReasons, sheetTags } from '../effects/evaluate';
 import type { Effect, Modifier } from '../effects/model';
-import { attackSpellRange } from '../effects/spellMods';
+import { attackSpellRange, spellRangeOf } from '../effects/spellMods';
 import { fifthEditionArmorClassBreakdown, fifthEditionShieldBonus, readDamageRider, srdRider } from '../fifthEdition';
 import { defensesAgainst, hitAfterDefenses, leastDamageDie } from '../effects/res';
 import { rollDice } from '../../dice-parser';
@@ -249,4 +249,14 @@ describe('a weapon\'s damage of another type', () => {
     expect(modifierSchema.parse(radiant)).toEqual(radiant);
     expect(modifierSchema.safeParse({ ...radiant, type: 'holy' }).success).toBe(false);
   });
+});
+
+it('one named spell has a fixed longer range, never a shorter one, and no other spell has it', () => {
+  const far: Modifier = { kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } };
+  const mods = collectModifiers({ sheet: sheet([], far) });
+  const of = (name: string, range: string, attackType: string | null = 'ranged', more = mods) => spellRangeOf({ name, range, attackType }, more);
+  expect([of('Eldritch Blast', '120 feet'), of('Eldritch Blast', 'Touch', null), of('Eldritch Blast', '1 mile'), of('Eldritch Blast', 'Self')]).toEqual(['300 feet', '300 feet', '1 mile', 'Self']);
+  expect(of('Fire Bolt', '120 feet')).toBe('120 feet');
+  expect(of('Eldritch Blast', '120 feet', 'ranged', collectModifiers({ sheet: sheet([], far, { kind: 'spellMod', mod: { do: 'doubleRange' } }) }))).toBe('600 feet');
+  expect(modifierSchema.parse(far)).toEqual(far);
 });

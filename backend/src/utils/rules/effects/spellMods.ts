@@ -156,3 +156,21 @@ export const maximizeDice = (expression: string): string => expression.replace(/
 /** The range of a spell that makes an attack roll, in the library's words: twice as far where a feature says so; touch stays touch. */
 export const attackSpellRange = (range: string | null | undefined, mods: readonly SourcedModifier[]): string | null | undefined =>
   (/^\s*\d/.test(range ?? '') && spellModsOf(mods).some(({ mod }) => mod.do === 'doubleRange') && distantRange(range)) || range;
+
+/** The feet a library range reaches from the caster; null where it names no distance. */
+export function rangeFeet(range: string | null | undefined): number | null {
+  const text = (range ?? '').trim();
+  if (/^touch$/i.test(text)) return 5;
+  const feet = /^(\d+)\s*(?:feet|foot|ft\.?)$/i.exec(text);
+  if (feet) return Number(feet[1]);
+  const miles = /^(\d+)\s*miles?$/i.exec(text);
+  return miles ? Number(miles[1]) * 5280 : null;
+}
+
+/** A spell's range as its caster's features make it, in the library's words: a fixed longer one for the spell of that name, then the twofold one of an attack spell. */
+export function spellRangeOf(spell: { name: string; range?: string | null; attackType?: string | null }, mods: readonly SourcedModifier[]): string | null | undefined {
+  const own = rangeFeet(spell.range);
+  const fixed = own === null ? 0 : Math.max(0, ...spellModsOf(mods).flatMap(({ mod }) => (mod.do === 'range' && same(mod.spell, spell.name) ? [mod.feet] : [])));
+  const range = own !== null && fixed > own ? `${fixed} feet` : spell.range;
+  return spell.attackType ? attackSpellRange(range, mods) : range;
+}
