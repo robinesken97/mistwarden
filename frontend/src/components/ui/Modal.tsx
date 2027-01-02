@@ -33,6 +33,8 @@ export interface ModalProps {
   onClose: () => void;
   /** Dialog heading — wired to aria-labelledby. */
   title: string;
+  /** The id of the sentence read out with the title as the window opens. */
+  describedBy?: string;
   /** The title in full, where it is written short ("DEX Save"): its tooltip. Plain head only. */
   titleTip?: string;
   /** The lucide icon in the TitleTile before the title, at every width (one look with the panels' and prompt cards' heads, Robin 18.12.); or a drawn 20 px element (a class's symbol, SymbolGlyph). */
@@ -259,6 +261,7 @@ export default function Modal({
   open,
   onClose,
   title,
+  describedBy,
   titleTip,
   icon: Icon,
   iconInk,
@@ -381,6 +384,7 @@ export default function Modal({
               // Its footer's buttons fill the row at every screen size (DIALOG_ACTIONS). A panel that sets its own width is judged by that: the wide rule.
               data-narrow={!panelClassName && (size === 'sm' || size === 'md') ? '' : undefined}
               aria-labelledby={titleId}
+              aria-describedby={describedBy}
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={dialogExit}

@@ -109,6 +109,11 @@ describe('tokenSentTo', () => {
     ]);
     expect(tokenSentTo(captain, true)).not.toHaveProperty('statBlock');
     expect(tokenSentTo(captain, false)).not.toHaveProperty('statActions');
+    const bound = { ...token, statBlock: { ...statBlock, growth: { owner: 'c9', bond: { command: 'bonus' } } } };
+    expect(tokenSentTo(bound, true)).toMatchObject({ onCommand: true });
+    expect(JSON.stringify(tokenSentTo(bound, true))).not.toContain('c9');
+    expect(tokenSentTo(bound, false)).not.toHaveProperty('onCommand');
+    expect(tokenSentTo(captain, true)).not.toHaveProperty('onCommand');
     expect(tokenSentTo(token, true)).not.toHaveProperty('statActions');
   });
 

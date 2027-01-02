@@ -96,7 +96,7 @@ export function Ask({ ring, symbol, title, parts, line, onClose, closeLabel = 'D
         {/* The sketch's `.ask .hd`: a 44 px line, the glyph 20 px, 4 px from the card's edge; its 44 px overhang the 40 px ring's line, so the card's 16 stay. The wrapper takes the margin: the button's tooltip wraps it. */}
         {onClose && <span className={cn('-my-0.5 flex justify-center', inResultColumn ? '-mr-2 w-8' : '-mr-3 w-11')}><IconButton icon={X} label={closeLabel} size="hit" ghost className="[&>svg]:size-5" onClick={onClose} /></span>}
       </div>
-      <div className="grid grid-flow-col gap-2 [grid-auto-columns:minmax(0,1fr)] empty:hidden">{children}</div>
+      <div className="grid grid-flow-col gap-2 [grid-auto-columns:minmax(0,1fr)] empty:hidden [&:has(>:only-child>:only-child:empty)]:hidden">{children}</div>
     </div>
   );
 }

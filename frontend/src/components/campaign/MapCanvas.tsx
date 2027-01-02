@@ -201,6 +201,7 @@ import RemoveTokenDialog from '@/components/campaign/RemoveTokenDialog';
 import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
 import PushDialog from './map/PushDialog';
 import { useCreatureActions } from './map/useCreatureActions';
+import HideSymbol from './map/HideSymbol';
 import { useDoorNotices } from './map/DoorNotices';
 import { grapplesOf, slowedGrapplers } from './map/grapples';
 import type { ForcedMoveRequest } from '@/types/movement';
@@ -224,6 +225,7 @@ import { heldLightSquares, lightsFollowDrag, LIGHTS_FOLLOW_EVENT } from './map/l
 import { gmFogTint, gmHiddenTokensShown, gmLightingPreview, gmMarkersShown, GM_VIEW_EVENT, setGmFogTint, setGmHiddenTokensShown, setGmLightingPreview, setGmMarkersShown } from './map/gmView';
 import GmWallControls, { type WallToolMode } from '@/components/campaign/GmWallControls';
 import GmLightControls, { type LightToolMode } from '@/components/campaign/GmLightControls';
+import PartySneak from '@/components/campaign/PartySneak';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
 import DrawControls, { TOOLS, type DrawControlsProps, type MemberDrawings } from '@/components/campaign/DrawControls';
 import SpiritLayerControls from '@/components/campaign/SpiritLayerControls';
@@ -342,6 +344,7 @@ function readDeviceRatio(): number {
   return typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 }
 
+type GmTab = 'fog' | 'walls' | 'lights' | 'terrain' | 'spirit' | 'sneak';
 /** The GM's editing tool, from the wall, fog or light panel or the top bar's weather. */
 type GmTool =
   | { kind: 'wall'; mode: NonNullable<WallToolMode> }
@@ -598,7 +601,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /** On the compact layout: Tools is on, and the GM's tool stack shows. */
   const [toolsShown, setToolsShown] = useState(false);
   // GM tools' tab while no tool of theirs is armed (an armed tool shows its own).
-  const [gmTab, setGmTab] = useState<'fog' | 'walls' | 'lights' | 'terrain' | 'spirit'>('fog');
+  const [gmTab, setGmTab] = useState<GmTab>('fog');
   // Edit scene, opened at the grid from the grid popover's Grid settings.
   const [gridSettingsOpen, setGridSettingsOpen] = useState(false);
   const drawButtonRef = useRef<HTMLButtonElement>(null);
@@ -4183,8 +4186,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
 
   // First the action, then the target (map/useTargetTool.ts).
+  const targetMap = useMemo(() => currentMap && { ...currentMap, sides }, [currentMap, sides]);
   const targets = useTargetTool({
-    map: currentMap, tokens, drawn: drawnTokens, drawnIds, previewing, owns: inputOwner === 'target',
+    map: targetMap, tokens, drawn: drawnTokens, drawnIds, previewing, owns: inputOwner === 'target',
     resultEnds: `${currentTurnTokenId}|${joinedEpoch}`,
     mapControls, markDirty, tokenAt: getHoverTokenAt, setHoverToken, keepInView: (token) => keepInView(token), mapElement: () => layersRef.current,
     onOpen: ({ need }) => {
@@ -4884,7 +4888,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
 
   /** The DM's rare actions on a creature and a player's Height (map/useCreatureActions.tsx). */
-  const creatureActions = useCreatureActions({ campaign, mapId: currentMap?.id, isGM, socket, selected: () => selectedShownAll(), say: showToast });
+  const creatureActions = useCreatureActions({ campaign, mapId: currentMap?.id, map: currentMap, isGM, own: isOwnToken, socket, selected: () => selectedShownAll(), say: showToast });
 
   /**
    * This viewer, what they may do with `token`, and the table, as the token
@@ -4917,6 +4921,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     mayPush: token.type !== 'object' && (isGM || (tableRulesOf(campaign?.rules).playersPushFreely && campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
     creature: creatureActions.view(token),
+    mayWake: creatureActions.mayWake(token),
     spiritOffered: spiritToolsOffered(campaign, tokens, currentMap),
     mayRaise: isOwnToken(token) && canMoveToken(token),
     takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects, currentMap).length > 0 ? takenAlong(token).length > 0 : undefined,
@@ -5302,6 +5307,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const out: BarAction[] = [];
     // The bar's own words where they differ from the menu's: a button says what it does, the menu's check what is on.
     const words: Record<string, string> = { edit: 'Edit Token', visibility: token.visible ? 'Hide from Players' : 'Reveal to Players' };
+    // Hide stays in the menu: its mask beside the eye read as the same thing.
     const icons: Array<[string, LucideIcon, boolean?]> = [
       ['roll', Dices], ['roll-creature', Dices], ['edit', Pencil],
       ['visibility', token.visible ? EyeOff : Eye],
@@ -6233,8 +6239,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     wallCount: wallSegments.length, lightCount: lightSources.length,
     onLightingEnabledChange: setLighting('lightingEnabled'), onGlobalIlluminationChange: setLighting('globalIllumination'),
   };
-  const gmToolsBody = (tab: 'fog' | 'walls' | 'lights' | 'terrain' | 'spirit') => {
+  const gmToolsBody = (tab: GmTab) => {
     if (!currentMap) return null;
+    // The card's own 8 px over the first group head and the last row's 12 px under it, so 28 are left to the tabs and 16 to the card's edge.
+    if (tab === 'sneak') return socket && <div className="-mt-2 -mb-3"><PartySneak socket={socket} byHand={campaign?.automation?.standardActions === 'manual'} /></div>;
     if (tab === 'spirit') return <SpiritLayerControls spiritTokensShown={gmShowSpiritTokens} onSpiritTokensShownChange={setGmShowSpiritTokens} />;
     if (tab === 'terrain') return (
       <GmTerrainControls painting={difficultTool.painting} onPaintingChange={difficultTool.setPainting} count={difficultTool.count} onClearAll={difficultTool.clearAll} />
@@ -6412,8 +6420,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }) : null;
   // The Spirit tab: where the campaign asks for it, or so nothing is lost while the layer is shown or holds a token.
   const spiritOffered = spiritToolsOffered(campaign, tokens, currentMap);
+  const sneakOffered = playedGameSystem(campaign?.gameSystem) === 'FIFTH_EDITION';
   const gmTabShown = gmTool && gmTool.kind !== 'shelter' ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind]
-    : (gmTab === 'terrain' && !difficultTool.offered) || (gmTab === 'spirit' && !spiritOffered) ? 'fog' : gmTab;
+    : (gmTab === 'terrain' && !difficultTool.offered) || (gmTab === 'spirit' && !spiritOffered) || (gmTab === 'sneak' && !sneakOffered) ? 'fog' : gmTab;
   const measureBody = (
     <>
       <ColourGrid
@@ -6497,6 +6506,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                   ...(!onTravelMap || lightSources.length > 0 ? [{ value: 'lights' as const, label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: gmTool ? 'lights in-hand' : 'lights' }] : []),
                   ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', icon: Mountain, count: difficultTool.count }] : []),
                   ...(spiritOffered ? [{ value: 'spirit' as const, label: 'Spirit', icon: Ghost }] : []),
+                  ...(sneakOffered ? [{ value: 'sneak' as const, label: 'Sneak', icon: HideSymbol }] : []),
                 ]}
               />
             )}

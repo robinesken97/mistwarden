@@ -6,7 +6,9 @@
 // ============================================
 
 import { Fragment, memo, useCallback, useState, type ReactNode } from 'react';
-import { EyeOff, Heart } from 'lucide-react';
+import { EyeOff, Heart, Undo2 } from 'lucide-react';
+import { useRowMenu } from '@/components/campaign/panelList';
+import ScenesMenu from '@/components/campaign/ScenesMenu';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { useMinuteClock } from '@/hooks/useMinuteClock';
 import { cn } from '@/utils/cn';
@@ -16,6 +18,7 @@ import type { LogBlock, LogEntry, LogGroup, LogSum, LogTurnHead } from './model'
 import { CAP, Cut, Hidden, LogRing } from './parts';
 import { Said, SystemLine, type SaidActions } from './Said';
 import { sameData } from './sameData';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
 function RoundHead({ round }: { round: number | null }) {
   return (
@@ -50,6 +53,12 @@ function Sum({ sum }: { sum: LogSum }) {
   );
 }
 
+/** What is taken back, with the damage it did: an old entry's menu stands over the rows that say it. */
+function undoWords({ rows }: LogEntry): string {
+  const damage = rows.reduce((sum, { result }) => sum + (result?.kind === 'figure' && result.of === 'damage' && result.basis === 'taken' ? result.value : 0), 0);
+  return `Undo this${rows.some((r) => r.details?.kind === 'attack') ? ' hit' : ''}${damage > 0 ? `: ${damage} damage` : ''}`;
+}
+
 const hiddenWord = ({ own }: { own?: true }) => (own ? 'Secret' : 'DM only');
 
 function TurnHead({ head }: { head: LogTurnHead }) {
@@ -79,10 +88,14 @@ function TurnHead({ head }: { head: LogTurnHead }) {
 // Under several rows like a second line: 12 px of ink to them, on the text column.
 const STATUS = cn(CAP, '-mt-2 pr-2 pb-3 pl-14 text-sm leading-5 text-ink-muted [p+&]:mt-0 @max-[23.125rem]/log:pl-12');
 
+/** The menu of entries that have one: which stands open, and what a "..." does. */
+interface EntryMenu { open: string | null; onPress: (from: HTMLElement) => void }
+
 /** One box: an entry and those joined to it. Its head row where it has one, a row per target, and what became of the whole thing. */
-function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly LogEntry[]; open: ReadonlySet<string>; onToggle: (key: string) => void; headSaysDm: boolean }) {
+function EntryBox({ entries, open, onToggle, headSaysDm, menu }: { entries: readonly LogEntry[]; menu?: EntryMenu; open: ReadonlySet<string>; onToggle: (key: string) => void; headSaysDm: boolean }) {
   const [entry] = entries;
   const rows = entries.flatMap((e) => (e.head ? [e.head, ...e.rows] : e.rows));
+  const entryOf = new Map(entries.flatMap((e) => (e.head ? [e.head, ...e.rows] : e.rows).map((row) => [row.key, e] as const)));
   const isOpen = (i: number) => i >= 0 && rows[i].details !== null && open.has(rows[i].key);
   // A target's save is named by what the head over it asks for ("DEX save").
   const asked = new Map(entries.flatMap((e) => {
@@ -94,6 +107,10 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
     const row = e.head ?? (e.rows.length === 1 ? e.rows[0] : null);
     return e.status && row ? [[row.key, e.status] as const] : [];
   }));
+  const menuOf = (row: string) => {
+    const { key, undo } = entryOf.get(row)!;
+    return menu && undo ? { key, open: menu.open === key, onPress: menu.onPress } : undefined;
+  };
   const under = entries.filter((e) => e.status && !e.head && e.rows.length !== 1);
   return (
     <div data-log-entry={entry.key} data-dm-only={entry.dmOnly ? '' : undefined} className={cn('rounded-xl bg-fill', entry.dmOnly && 'outline-1 -outline-offset-1 outline-ink/40 outline-dashed')}>
@@ -107,6 +124,7 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
             status={third.get(row.key)}
             open={open.has(row.key)}
             onToggle={onToggle}
+            menu={menuOf(row.key)}
             ruled={i > 0 && !isOpen(i) && !isOpen(i - 1)}
             // The head over the box says it where all of it is the DM's; else the box's first row does.
             dmNote={i === 0 && entry.dmOnly && !headSaysDm ? hiddenWord(entry) : undefined}
@@ -128,7 +146,7 @@ type Under = (entryKey: string) => ReactNode;
 /** The space over a block of its own: none at the top, less under a round head. */
 const spaceOver = (first: boolean, afterRound: boolean) => (first ? '' : afterRound ? 'mt-4' : 'mt-6');
 
-function GroupOf({ group, open, onToggle, className, under }: { group: LogGroup; open: ReadonlySet<string>; onToggle: (key: string) => void; className: string; under?: Under }) {
+function GroupOf({ group, open, onToggle, className, under, menu }: { menu?: EntryMenu; group: LogGroup; open: ReadonlySet<string>; onToggle: (key: string) => void; className: string; under?: Under }) {
   const boxes: LogEntry[][] = [];
   for (const entry of group.entries) {
     if (entry.joined && boxes.length > 0) boxes[boxes.length - 1].push(entry);
@@ -139,7 +157,7 @@ function GroupOf({ group, open, onToggle, className, under }: { group: LogGroup;
       {group.head && <TurnHead head={group.head} />}
       {boxes.map((entries) => (
         <Fragment key={entries[0].key}>
-          <EntryBox entries={entries} open={open} onToggle={onToggle} headSaysDm={group.head?.dmOnly === true} />
+          <EntryBox entries={entries} open={open} onToggle={onToggle} headSaysDm={group.head?.dmOnly === true} menu={menu} />
           {under && <div className="flex justify-center gap-2 empty:hidden">{entries.map((entry) => <Fragment key={entry.key}>{under(entry.key)}</Fragment>)}</div>}
         </Fragment>
       ))}
@@ -156,9 +174,11 @@ interface LogStreamProps extends SaidActions {
   /** Row keys open at first. */
   defaultOpen?: readonly string[];
   under?: Under;
+  /** The DM's: opens the card that takes an applied event back. */
+  onUndo?: (event: CombatEventSent) => void;
 }
 
-export default function LogStream({ blocks, defaultOpen, under, onWhisperBack, onRetry, onDiscard }: LogStreamProps) {
+export default function LogStream({ blocks, defaultOpen, under, onUndo, onWhisperBack, onRetry, onDiscard }: LogStreamProps) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(defaultOpen));
   // The same function for good, so a row that did not change is not drawn again.
   const toggle = useCallback((key: string) => setOpen((before) => {
@@ -166,9 +186,12 @@ export default function LogStream({ blocks, defaultOpen, under, onWhisperBack, o
     if (!next.delete(key)) next.add(key);
     return next;
   }), []);
+  const { menu, setMenu, toggleMenu, handlers } = useRowMenu(!!onUndo);
+  const chosen = menu ? blocks.flatMap((b) => (b.kind === 'group' ? b.entries : [])).find((e) => e.key === menu.key) : undefined;
+  const title = chosen && ((chosen.head ?? chosen.rows[0])?.name.text ?? '');
   return (
     // Text as the approved sketch draws it: the browser's own smoothing, not the app's thinner one, and figures that are not tabular in formulas.
-    <div className="@container/log [-webkit-font-smoothing:auto] [&_[data-dice-term]]:[font-variant-numeric:lining-nums]!">
+    <div className="@container/log [-webkit-font-smoothing:auto] [&_[data-dice-term]]:[font-variant-numeric:lining-nums]!" {...handlers}>
       {blocks.map((block, i) => {
         if (block.kind === 'round') return <RoundHead key={block.key} round={block.round} />;
         const className = spaceOver(i === 0, blocks[i - 1]?.kind === 'round');
@@ -182,8 +205,20 @@ export default function LogStream({ blocks, defaultOpen, under, onWhisperBack, o
           );
         }
         if (block.kind === 'system') return <System key={block.key} block={block} className={className} />;
-        return <Group key={block.key} group={block} open={open} onToggle={toggle} className={className} under={under} />;
+        return <Group key={block.key} group={block} open={open} onToggle={toggle} className={className} under={under} menu={onUndo && { open: menu?.key ?? null, onPress: toggleMenu }} />;
       })}
+      {menu && chosen?.undo && onUndo && (
+        <ScenesMenu
+          key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+          label={`More for ${title}`}
+          sheetTitle={title}
+          asPanel
+          items={[{ kind: 'command', id: 'undo', icon: Undo2, label: undoWords(chosen), run: () => onUndo(chosen.undo!) }]}
+          opened={menu}
+          align={menu.align}
+          onClose={() => setMenu(null)}
+        />
+      )}
     </div>
   );
 }

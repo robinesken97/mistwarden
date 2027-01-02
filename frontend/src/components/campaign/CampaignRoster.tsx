@@ -918,8 +918,8 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
           <span className="parts-line flex flex-col">
             {facts(<PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine>, ...classFacts(character.classes))}
             {character.standIn && <span className="mt-3"><PresenceLine userName={character.standIn.name} online={character.standIn.online}>{character.standIn.name} stands in</PresenceLine></span>}
-            {/* In the colours and tiers of the map's bars, 12 px under the line's lowest ink: a class symbol hangs 3 px under the words. */}
-            {shownHp && <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className={cn('h-1.5 bg-fill!', character.classes?.length && !character.standIn ? 'mt-[.9375rem]' : 'mt-3')} />}
+            {/* In the colours and tiers of the map's bars, 12 px under the line's words, with a class symbol in it or not. */}
+            {shownHp && <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className="mt-3 h-1.5 bg-fill!" />}
           </span>
         )}
         trailing={trailing}

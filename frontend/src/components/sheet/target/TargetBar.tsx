@@ -33,7 +33,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import {
   actorOf, barOf, cancelTargets, closeTargetResult, isOpenHit, pickTargetLevel, pickTargetMode, pressTarget, rayWord, rollWithoutTarget, sendTargets, takeBackRay, targetAgain, targetsComplete, useTargets, warnResult,
-  type TargetNeed, type TargetResult,
+  type TargetChoice, type TargetNeed, type TargetResult,
 } from '@/stores/targetStore';
 import { damageWithAdditions, sentAdditions, type HitAddition } from '@/utils/combatCast';
 import type { RollMode } from '@/utils/rollModes';
@@ -80,7 +80,14 @@ const LINE: { [K in TargetNeed['kind']]: (need: Extract<TargetNeed, { kind: K }>
   rays: (need) => `Choose a target for each ${rayWord(need, 1)}.`,
   area: () => 'Place the area on the map.',
 };
-const lineOf = (need: TargetNeed) => (LINE[need.kind] as (n: TargetNeed) => string)(need);
+/** For one side alone it says whom, and within how far: those the map does not dim. */
+const SIDE = { ally: ['an ally', 'allies'], foe: ['an enemy', 'enemies'] } as const;
+const lineOf = ({ need, side, reachFt, self }: TargetChoice) => {
+  if (!side || (need.kind !== 'one' && need.kind !== 'several')) return (LINE[need.kind] as (n: TargetNeed) => string)(need);
+  const [one, many] = SIDE[side];
+  const whom = need.kind === 'several' ? `up to ${need.max} ${many}` : `${self && side === 'ally' ? 'yourself or ' : ''}${one}`;
+  return `Choose ${whom}${reachFt ? ` within ${reachFt.near} feet` : ''}.`;
+};
 
 /** The hit of this bar's owner (a character or a creature's token) whose damage is still to be rolled and that was not put away: one sent from here, or for a player any their token made (after a reload). */
 function useOpenHit(id: string): CombatEventSent | undefined {
@@ -160,7 +167,7 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
         </div>
       )}
       <Ask ring={choice.source.ring ?? PLAIN_RING} symbol={choice.source.symbol} title={choice.source.name}
-        line={refusal?.text ?? words?.line ?? lineOf(need)} onClose={cancelTargets} closeLabel="Cancel">
+        line={refusal?.text ?? words?.line ?? lineOf(choice)} onClose={cancelTargets} closeLabel="Cancel">
         <div className="flex flex-col gap-4">
           {choice.mode && <ChoiceSegments label="Roll mode" hideLabel value={picked ?? choice.mode} options={MODES} onChange={pickTargetMode} className="pointer-fine:[&_[role=radio]]:min-h-10 [&>[role=radiogroup]]:bg-surface [&>[role=radiogroup]]:[grid-template-columns:1.25fr_1fr_1.1fr]" />}
           {rays.length > 0 && (

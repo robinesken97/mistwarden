@@ -44,6 +44,7 @@ import { withoutMuted } from './antimagic';
 import { blinkHook } from './planes';
 import { countSave, passGeas } from './spellResults';
 import { dueSaves, passBurning, passWaking } from './timePassing';
+import type { Waiting } from './beforeFight';
 import { strainNight } from './nightWatch';
 import { clearPace } from './travelPace';
 import { sheetPlayers, standInOf, tokenPlayers } from '../utils/standIns';
@@ -1157,9 +1158,9 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
  * characters' lasting changes that end with either (lastingChanges.ts), and
  * every one a concentration holds (a long rest ends concentration, as the
  * sheet's own rest does). Answers how many ended; the state is sent. `part`: of a rest broken off in the night
- * (services/nightWatch.ts) these minutes alone pass, and only its last part (`over`) ends what a rest ends. Any other time that passes wears such a night down.
+ * (services/nightWatch.ts) these minutes alone pass, `waiting` among them since before (services/calendar.ts), and only its last part (`over`) ends what a rest ends. Any other time that passes wears such a night down.
  */
-export async function passTime(io: Server, campaignId: string, input: TimePass, part?: { minutes: number; over: boolean }): Promise<number> {
+export async function passTime(io: Server, campaignId: string, input: TimePass, part?: { minutes: number; over: boolean; waiting?: readonly Waiting[] }): Promise<number> {
   const rest = 'rest' in input && part?.over !== false ? input.rest : null;
   const minutes = part ? part.minutes : rest
     ? restMinutes(tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).restVariant, rest)
@@ -1208,7 +1209,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
   if (rest === 'long') await companionsReturn(io, campaignId, byHand);
   if (rest) await dropFlurryMarks(campaignId);
   // Torches burn down, and who is stable long enough wakes (services/timePassing.ts).
-  await passBurning(io, campaignId, minutes);
+  await passBurning(io, campaignId, minutes, part?.waiting);
   await passPotions(campaignId, minutes);
   await passGeas(campaignId, minutes);
   // A day at once has a dawn in it, whether or not a calendar is kept (services/calendar.ts has those of shorter times).

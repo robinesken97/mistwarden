@@ -21,7 +21,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import Unfold from '@/components/ui/Unfold';
 import OpenRow from '@/components/common/OpenRow';
 import { useCampaignSave } from './useCampaignSave';
-import { AutomationPresetControl, AutomationRuleRow, EncountersRow, PlayerResultsRow, ReactionTimeoutRow } from '@/components/campaign/AutomationTiles';
+import { AutomationPresetControl, AutomationRuleRow, EncountersNearRow, EncountersRow, PlayerResultsRow, ReactionTimeoutRow } from '@/components/campaign/AutomationTiles';
 import EventPrompts from '@/components/campaign/EventPrompts';
 import { OPTIONAL_TABLE_RULE_ROWS } from './optionalTableRules';
 import { FolderHead, NONE } from './panelList';
@@ -551,7 +551,10 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
   const automationChanged = (key: AutomationKey | 'reactionTimeout') => !AUTOMATION_ALWAYS.has(key as AutomationKey) && automation[key] !== AUTOMATION_DEFAULTS[key];
   for (const { title, rules } of AUTOMATION_GROUPS) {
     // The fight's own first row: what starts it.
-    if (title === 'Combat' && is5e) add('encounters', 'automation', 'Encounters come into sight prepares the fight', <EncountersRow values={automation} onChange={saveAutomation} />, { sub: title, changed: automation.encounters === 'off' });
+    if (title === 'Combat' && is5e) {
+      add('encounters', 'automation', 'Encounters come into sight prepares combat', <EncountersRow values={automation} onChange={saveAutomation} />, { sub: title, changed: automation.encounters === 'off' });
+      add('encountersNear', 'automation', 'Creatures near before sight encounter sneak Stealth', <EncountersNearRow values={automation} onChange={saveAutomation} />, { sub: title, changed: automation.encountersNear === 'off' });
+    }
     for (const { key, label, note } of rules) {
       add(key, 'automation', `${label} ${note}`, <AutomationRuleRow ruleKey={key} label={label} note={note} values={automation} onChange={saveAutomation} />, { sub: title, changed: automationChanged(key) });
       if (key === 'opportunityAttacks') add('reactionTimeout', 'automation', 'Time to react reaction card limit', <ReactionTimeoutRow values={automation} onChange={saveAutomation} />, { sub: title, changed: automationChanged('reactionTimeout') });

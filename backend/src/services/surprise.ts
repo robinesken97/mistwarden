@@ -17,10 +17,11 @@ import type { Server } from 'socket.io';
 import { getState, setState } from '../websocket/initiativeState';
 import { bestEffort } from '../websocket/utils';
 import { collectModifiers, switchableStates } from '../utils/rules/effects/evaluate';
+import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { campaignSettings, emitToTokenPeople, mapTokens, surpriseSkipsTurn, tokenSheet } from './turnEconomy';
 
 /** The line a surprised combatant's turn says. */
-export const SURPRISED_TEXT = 'Surprised: no move, no action and no reaction this turn. Pass the turn when it is done.';
+const surprisedText = (name: string) => `${name} is surprised: no move, no action and no reaction this turn.`;
 
 /** The turn of `prevTokenId` has ended: its surprise is over. Changes the stored state; true where it took a mark off. */
 export function clearSurpriseAfterTurn(campaignId: string, prevTokenId: string | null): boolean {
@@ -44,8 +45,10 @@ export async function promptSurprise(io: Server, campaignId: string): Promise<vo
     // What ends it, where a feature of its own does (services/featureStates.ts).
     const sheet = token && (await tokenSheet(campaignId, token));
     const wakes = sheet ? collectModifiers({ sheet }).flatMap(({ source, modifier: m }) => (m.kind === 'actSurprised' ? [`${source.name}: use ${switchableStates(sheet).find((s) => s.key === m.state)?.name ?? m.state} first, then it can act.`] : [])) : [];
+    // The DM and who plays the token read its name whole, also one kept from the others (utils/tokenMask.ts).
+    const name = token ? tokenDisplayName(token) : UNKNOWN_CREATURE;
     await emitToTokenPeople(io, campaignId, [token], 'effect.hook', {
-      effect: 'Surprised', text: [SURPRISED_TEXT, ...wakes].join(' '), tokenId: entry.tokenId, ...(entry.characterId && { characterId: entry.characterId }),
+      effect: 'Surprised', text: [surprisedText(name), ...wakes].join(' '), tokenId: entry.tokenId, ...(entry.characterId && { characterId: entry.characterId }),
     });
   });
 }

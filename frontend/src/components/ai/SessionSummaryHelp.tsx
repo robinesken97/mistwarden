@@ -6,13 +6,13 @@
 import { useId, useState } from 'react';
 import { FileText, MessagesSquare, Sparkles } from 'lucide-react';
 import api from '@/services/api';
-import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import { Row } from '@/components/ui/Row';
 import { RingSymbol } from '@/components/common/ChangeList';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { AiHelpPanel, AiOffNotice, unavailableReason, useAiHelpStatus } from './AiHelp';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 interface Props {
   campaignId: string;
@@ -30,9 +30,8 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
   const [useLog, setUseLog] = useState(true);
   // A draft stands in the window: Escape, the X or the backdrop asks before it is lost.
   const [drafted, setDrafted] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const close = () => { setOpen(false); setDrafted(false); setAsking(false); };
-  const askClose = () => (drafted ? setAsking(true) : close());
+  const close = () => { setOpen(false); setDrafted(false); };
+  const unsaved = useUnsaved(drafted, close, { message: 'It has not been added to your notes. If you close now, it is lost.' });
   const offId = useId();
   if (failed) return null;
   const off = unavailableReason(status);
@@ -44,7 +43,7 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
       </Button>
       <AiOffNotice status={status} id={offId} />
       {status && status.serverEnabled && status.allowed && (
-        <Modal open={open} onClose={askClose} title="Summarize session" icon={Sparkles} size="sm">
+        <Modal open={open} onClose={unsaved.close} title="Summarize session" icon={Sparkles} size="sm">
           <AiHelpPanel
             inline
             title="Summarize session"
@@ -56,7 +55,7 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
             useLabel="Add to notes"
             useHint="Add to notes puts the summary at the end of this note. Nothing is saved until you press it."
             onUse={(text) => { onAdd(text); close(); }}
-            onClose={askClose}
+            onClose={unsaved.close}
             privacy="the text of your notes for this session and the chat and dice log lines you could see, as switched on above. Nothing else."
           >
             <Row lead={<RingSymbol><FileText aria-hidden="true" /></RingSymbol>} title="Your notes for this session" line="What you wrote in this note."
@@ -66,14 +65,7 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
           </AiHelpPanel>
         </Modal>
       )}
-      {asking && (
-        <UnsavedDialog
-          isOpen
-          message="It has not been added to your notes. If you close now, it is lost."
-          onConfirm={close}
-          onCancel={() => setAsking(false)}
-        />
-      )}
+      {unsaved.dialog}
     </div>
   );
 }

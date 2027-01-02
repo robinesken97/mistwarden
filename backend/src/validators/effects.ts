@@ -956,9 +956,10 @@ export const TimePassSchema = z.union([
 ]);
 export type TimePass = z.infer<typeof TimePassSchema>;
 
-/** `rest.wake`: one sleeper, or for the DM everyone; `tokenId` is the creature that wakes it with its action. */
-export const RestWakeSchema = z.object({ characterId: id.optional(), tokenId: id.optional() }).strict()
-  .refine((d) => d.characterId !== undefined || d.tokenId === undefined, { message: 'characterId is required with tokenId' });
+/** `rest.wake`: one sleeper, or for the DM everyone; `tokenId` is the creature that wakes it with its action; `end`: the broken rest is given up too. */
+export const RestWakeSchema = z.object({ characterId: id.optional(), tokenId: id.optional(), end: z.literal(true).optional() }).strict()
+  .refine((d) => d.characterId !== undefined || d.tokenId === undefined, { message: 'characterId is required with tokenId' })
+  .refine((d) => !d.end || d.characterId === undefined, { message: 'end wakes everyone' });
 export type RestWake = z.infer<typeof RestWakeSchema>;
 
 // ── A lasting change on a character (services/lastingChanges.ts) ──

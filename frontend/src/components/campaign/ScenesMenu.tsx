@@ -208,7 +208,8 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                   {item.note
                     ? <MenuNote label={item.label} note={item.note} />
                     : <span className={WORDS}>{busy ? item.busy?.label : item.label}</span>}
-                  {item.checked && <Check className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />}
+                  {/* The mark's slot stays when it is off, so that the row shows it can be on. */}
+                  {item.checked !== undefined && <span className="size-4 shrink-0">{item.checked && <Check className="size-4 text-brand-ink" aria-hidden="true" />}</span>}
                   {item.children && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
                 </button>
               );

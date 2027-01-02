@@ -20,7 +20,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import type { EffectView } from '@/types/effects';
 import { CampaignRole, type Token } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import { effectLeft, timeSpan } from '@/utils/effectView';
+import { effectLeft, timeSpan, wardLeft } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { afflictionStep } from '@/constants/afflictions';
@@ -146,7 +146,7 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
               parts={zone && !view.pending
                 ? zoneRowParts(view.effect, by, areas.find((a) => a.id === areaId))
                 : view.control && !view.pending ? controlParts(view, controllerName(view.control.controlledBy))
-                : [view.effect.escape && !view.pending && <DcPart key="escape" dc={view.effect.escape.dc} ability={view.effect.escape.ability && ABILITY_NAME[view.effect.escape.ability]} />, view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter(Boolean)}
+                : [view.effect.escape && !view.pending && <DcPart key="escape" dc={view.effect.escape.dc} ability={view.effect.escape.ability && ABILITY_NAME[view.effect.escape.ability]} />, !view.pending && wardLeft(view.effect), view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter(Boolean)}
               chips={view.hidden ? <HiddenMark /> : undefined}
               under={interactive && escapes && mayEscape(view) ? <EscapeButton view={view} tokenId={token.id} say={(words) => setSaid({ ...words, tokenId: token.id })} /> : step && <AfflictionSteps id={view.id} name={view.effect.name} step={step} say={(words) => setSaid(words && { ...words, tokenId: token.id })} />}
               actions={actionsOf(view)}

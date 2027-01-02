@@ -124,8 +124,8 @@ describe('active effects', () => {
     expect(takeRest(added, 'long').sheet.activeEffects!.map((e) => e.id)).toEqual(['e3']);
   });
   it('says what it lasts until', () => {
-    expect(effectUntil({ until: 'short' })).toBe('until a short rest');
-    expect(effectUntil({})).toBe('until ended');
+    expect(effectUntil({ until: 'short' })).toBe('Until a short rest');
+    expect(effectUntil({})).toBe('Until ended');
   });
 });
 

@@ -773,8 +773,8 @@ function adminChangesTo(before: LoggedAccountFields, after: LoggedAccountFields,
 /** The changes in words, for the activity log's message. */
 function describeAdminChanges(changes: AccountChanges): string[] {
   const words: string[] = [];
-  if (changes.globalAssetManager) words.push(`Global Assets ${changes.globalAssetManager.to ? 'granted' : 'taken away'}`);
-  if (changes.templateEditor) words.push(`template editing ${changes.templateEditor.to ? 'granted' : 'taken away'}`);
+  if (changes.globalAssetManager) words.push(`Manage global assets ${changes.globalAssetManager.to ? 'granted' : 'taken away'}`);
+  if (changes.templateEditor) words.push(`Edit all templates ${changes.templateEditor.to ? 'granted' : 'taken away'}`);
   if (changes.email) words.push(`email address changed from ${changes.email.from} to ${changes.email.to}`);
   if (changes.displayName) words.push(`display name changed from "${changes.displayName.from}" to "${changes.displayName.to}"`);
   if (changes.avatarUrl) words.push(changes.avatarUrl.to ? 'avatar changed' : 'avatar removed');

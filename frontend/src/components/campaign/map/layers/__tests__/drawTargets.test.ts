@@ -25,6 +25,15 @@ describe('what the map marks for a choice', () => {
     expect(look({ need: { kind: 'several', max: 3 } })!.shade).toBe(false);
   });
 
+  it('dims who a feature is not for, and says why; a side this page does not know is left as it is', () => {
+    const party = { ...at('ally', 1), type: 'player', disposition: 'friendly' } as unknown as Token, foe = { ...at('foe', 1), type: 'enemy', disposition: 'hostile' } as unknown as Token;
+    const hero = { ...pc, type: 'player', disposition: 'friendly' } as unknown as Token;
+    const of = (side: 'ally' | 'foe') => targetLook(choice({ side, self: true }), [], [hero, party, foe], hero, map)!;
+    expect([...of('ally').marks]).toEqual([['pc', 'can'], ['ally', 'can'], ['foe', 'dim']]);
+    expect([...of('ally').barred]).toEqual([['foe', 'Not an ally']]);
+    expect([...of('foe').barred]).toEqual([['ally', 'Not an enemy']]);
+  });
+
   it('marks what is picked, the own token where it may be, and counts rays', () => {
     const bless = look({ need: { kind: 'several', max: 3 }, self: true }, ['pc', 'far'])!;
     expect(bless.marks.get('pc')).toBe('picked');

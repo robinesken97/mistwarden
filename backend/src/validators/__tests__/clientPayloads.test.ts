@@ -15,7 +15,8 @@ import { InitiativeEndTurnSchema, InitiativeLairSetSchema, LairRegionalGetSchema
 import { BreathOutSchema } from '../suffocating';
 import { UndeadWeaknessSchema } from '../turnUndead';
 import { AfflictionAdvanceSchema, AfflictionApplySchema } from '../afflictions';
-import { ConditionSourceSchema, EffectEndSchema } from '../effects';
+import { ConditionSourceSchema, EffectEndSchema, RestWakeSchema, TimePassSchema } from '../effects';
+import { EncounterStartSchema, NothingSchema } from '../encounters';
 import { FormCharacterSchema, FormOptionsSchema, FormStartSchema } from '../transform';
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
 import { DoorNoticeSchema } from '../traps';
@@ -23,7 +24,7 @@ import { AreaMoveSchema } from '../movement';
 import { TokenFallSchema, TokenUnseatSchema } from '../falls';
 import { DiceRollSchema } from '../dice';
 import { CheckRequestSchema } from '../rollRequests';
-import { PerceptionSchema, StealthClearSchema } from '../stealth';
+import { PerceptionSchema, StealthAskPartySchema, StealthClearSchema, StealthRollGroupSchema } from '../stealth';
 
 const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/services/__tests__/fixtures/clientPayloads.json'), 'utf8')) as Record<string, unknown>;
 
@@ -46,6 +47,12 @@ const SCHEMAS: Record<string, ZodType> = {
   'check.request': CheckRequestSchema,
   'stealth.compare': PerceptionSchema,
   'stealth.clear': StealthClearSchema,
+  'stealth.ask.party': StealthAskPartySchema,
+  'stealth.roll.group': StealthRollGroupSchema,
+  'travel.pace.clear': NothingSchema,
+  'rest.wake': RestWakeSchema,
+  'encounter.join': EncounterStartSchema,
+  'time.pass': TimePassSchema,
   'surprise.suggest': PerceptionSchema,
   'initiative.rollGroup': InitiativeRollGroupSchema,
   'initiative.lair.set': InitiativeLairSetSchema,

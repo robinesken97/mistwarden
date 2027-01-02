@@ -104,6 +104,8 @@ describe('the window', () => {
     const { onDone, onClose } = show();
     await userEvent.click(screen.getByRole('radio', { name: 'None' }));
     await press('Cancel');
+    expect(onClose).not.toHaveBeenCalled();
+    await press('Discard');
     expect(onDone).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });

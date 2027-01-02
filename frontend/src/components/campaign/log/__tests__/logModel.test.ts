@@ -37,6 +37,17 @@ function roll(id: string, expression: string, faces: Array<[number, number]>, mo
   const breakdown = withDamageParts(rollDice(expression, () => { const [value, sides] = faces[at++]; return (value - 0.5) / sides; }), parts);
   return { id, userId: 'u', userName: 'Dana', characterName: 'Brann', expression, result: breakdown.total, breakdown, purpose: null, timestamp: AT, ...more };
 }
+/** Only the DM's entry of what was applied and can still be taken back carries its event, for the menu's Undo. */
+it('an entry offers Undo to the DM alone, where there is something to take back and for a day', () => {
+  const now = new Date().toISOString();
+  const offers = (more: Partial<CombatEventSent>, viewer = DM) => eventEntry('k', event({ createdAt: now, undoable: true, ...more }), [], viewer).undo !== undefined;
+  expect(offers({})).toBe(true);
+  expect(offers({}, PLAYER)).toBe(false);
+  expect(offers({ undoable: undefined })).toBe(false);
+  expect(offers({ stage: 'resolved' })).toBe(false);
+  expect(offers({ createdAt: new Date(Date.now() - 25 * 3600_000).toISOString() })).toBe(false);
+});
+
 const one = (e: CombatEventSent, rolls: DiceRolledEvent[] = [], viewer = DM): LogRow => {
   const entry = eventEntry('k', e, rolls, viewer);
   expect(entry.rows).toHaveLength(1);
