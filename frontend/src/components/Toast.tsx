@@ -31,9 +31,9 @@ export function ToastFace({ type, message, action, onClose, closeLabel }: { type
     <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-[3px] pr-[3px] pl-4 text-ink')}>
       <Icon data-tone={type} className={cn('size-5 shrink-0', tone)} aria-hidden="true" />
       {action ? (
-        // Beside the words where they keep 11 rem, else under them (a phone).
+        // Beside the words where they keep 8 rem, else under them (a phone).
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2.5 py-0.5">
-          <p className="min-w-44 flex-1 text-sm wrap-break-word">{message}</p>
+          <p className="min-w-32 flex-1 text-sm wrap-break-word">{message}</p>
           <Button variant="soft" className="-my-0.5 shrink-0" onClick={() => { onClose(); action.onClick(); }}>{action.label}</Button>
         </div>
       ) : <p className="min-w-0 flex-1 text-sm wrap-break-word">{message}</p>}
