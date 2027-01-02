@@ -29,6 +29,7 @@ import type { CombatAttackRequest, CombatDamageThrow } from '../utils/rules/effe
 import { damageByType } from '../utils/rules/effects/damageParts';
 import type { DamageType } from '../utils/rules/effects/model';
 import { objectHit, structureArmorClass, structureOf, type WallStructure } from '../utils/rules/worldRules';
+import { playsSheet } from '../utils/standIns';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import type { WallAttack } from '../validators/walls';
@@ -38,21 +39,26 @@ import { triggersAfterDoorOpened } from './areaTriggers';
 import { takeClaim, turnClaim } from './combatCosts';
 import { sheetOf, type CombatMember, type CombatOutcomeOf } from './combatEvents';
 import { rollForMember, rolledToken, type RollSent } from './dice';
-import { announceDoors, brokenWall, isDoor, openedDoors, storedWalls } from './doorLocks';
+import { announceWalls, brokenWall, isDoor, openedDoors, storedWalls } from './doorLocks';
+import { seesWall } from './doorSight';
 import { campaignEffectsMode } from './effects';
 import { toGms } from './falls';
 import { playersSeeing, sightAudience } from './forcedMove';
 import { resendInitiativeState } from './initiative';
+import { fireShot, giveThrownBack, offerShot } from './itemUse';
 import { canControlToken } from './permissions';
 import { campaignSettings, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
 import { damageThrows, typedDamage } from './typedRolls';
 import { getState } from '../websocket/initiativeState';
+import { bestEffort } from '../websocket/utils';
 
 const refuse = (error: string) => ({ ok: false as const, error });
 
 export const NO_SUCH_WALL = 'Wall segment not found';
-/** Said of a plain wall and, to a player, of a secret door alike. */
 export const WALL_HAS_NO_HP = 'That wall cannot be damaged: the DM has given it no hit points';
+export const BROKEN_ALREADY = 'That is broken already';
+/** All a player is told of what they cannot attack: a wall without hit points, a secret door, one they do not see, one that is not there. */
+export const NOTHING_TO_HIT = 'You see nothing there that you can attack';
 export const WALL_TOO_FAR = 'That is out of reach';
 const STRIKE_OVER = 'That hit is over: deal the damage by hand';
 
@@ -67,56 +73,68 @@ export function hittable(wall: WallSegment, role: string | undefined): WallStruc
   return structureOf(wall);
 }
 
-/** One hit on a door or wall piece: written, and the table told where it broke. With the campaign's effects by hand it takes the damage as sent. */
-export async function damageStructure(io: Server, campaignId: string, mapId: string, wallId: string, parts: Parts, userId: string | null): Promise<StructureDamaged | { error: string }> {
+/** Why this member may not attack this wall, or null: a player only one they see, by the rule their hand on a door follows (doorSight.ts). */
+export async function strikeProblem(member: CombatMember, mapId: string, wall: WallSegment | undefined): Promise<string | null> {
+  const gm = member.role === 'GM';
+  if (!wall) return gm ? NO_SUCH_WALL : NOTHING_TO_HIT;
+  if (!(await seesWall(member, mapId, wall))) return NOTHING_TO_HIT;
+  if (wall.broken) return BROKEN_ALREADY;
+  return hittable(wall, member.role) ? null : gm ? WALL_HAS_NO_HP : NOTHING_TO_HIT;
+}
+
+/** One hit on doors or wall pieces, an area's on all it touches: written and sent at once, and the table told where one broke. With the campaign's effects by hand each takes the damage as sent. */
+export async function damageStructures(io: Server, campaignId: string, mapId: string, wallIds: readonly string[], parts: Parts, userId: string | null): Promise<Array<StructureDamaged | { error: string }>> {
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
   const written = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { wallSegments: true } });
-    const walls = storedWalls(map?.wallSegments);
-    const at = walls.findIndex((w) => w.id === wallId);
-    if (at === -1) return { error: NO_SUCH_WALL };
-    const before = walls[at];
-    const structure = structureOf(before);
-    if (!structure) return { error: before.broken ? 'That is broken already' : WALL_HAS_NO_HP };
-    const met = objectHit(parts, structure.damageThreshold);
-    const amount = acts ? met.amount : parts.reduce((sum, p) => sum + p.amount, 0);
-    const current = Math.max(0, structure.hp.current - amount);
-    const after = current === 0 ? brokenWall({ ...before, structure }) : amount > 0 ? { ...before, structure: { ...structure, hp: { ...structure.hp, current } } } : before;
-    if (after !== before) {
-      walls[at] = after;
-      await tx.map.update({ where: { id: mapId }, data: { wallSegments: toJson(walls) } });
-    }
-    return { before, after, hp: { ...structure.hp, current }, amount, lost: structure.hp.current - current, reason: acts ? met.reason : null };
+    const before = storedWalls(map?.wallSegments);
+    const after = [...before];
+    const done = wallIds.map((id): StructureDamaged | { error: string } => {
+      const at = before.findIndex((w) => w.id === id);
+      if (at === -1) return { error: NO_SUCH_WALL };
+      const wall = after[at];
+      const structure = structureOf(wall);
+      if (!structure) return { error: wall.broken ? BROKEN_ALREADY : WALL_HAS_NO_HP };
+      const met = objectHit(parts, structure.damageThreshold);
+      const amount = acts ? met.amount : parts.reduce((sum, p) => sum + p.amount, 0);
+      const current = Math.max(0, structure.hp.current - amount);
+      if (amount > 0 || current === 0) after[at] = current === 0 ? brokenWall({ ...wall, structure }) : { ...wall, structure: { ...structure, hp: { ...structure.hp, current } } };
+      return { hp: { ...structure.hp, current }, amount, broken: after[at].broken === true, reason: acts ? met.reason : null, change: { id, lost: structure.hp.current - current, before: wall } };
+    });
+    if (after.some((w, i) => w !== before[i])) await tx.map.update({ where: { id: mapId }, data: { wallSegments: toJson(after) } });
+    return { before, after, done };
   });
-  if ('error' in written) return { error: written.error! };
-  const { before, after, hp, amount, lost, reason } = written;
-  if (after !== before) {
-    await announceDoors(io, campaignId, mapId, [{ before, after }]);
-    // A glyph on a door that is broken open goes off, as on one that is forced. A wall is no door, though what is left of it stands open.
-    if (isDoor(before)) await triggersAfterDoorOpened(io, campaignId, mapId, openedDoors([before], [after]), userId);
-  }
-  return { hp, amount, broken: after.broken === true, reason, change: { id: wallId, lost, before } };
+  const { before, after, done } = written;
+  await announceWalls(io, campaignId, mapId, before, after);
+  // A glyph on a door that is broken open goes off, as on one that is forced. A wall is no door, though what is left of it stands open.
+  const doors = before.filter(isDoor);
+  const opened = openedDoors(doors, after);
+  if (opened.length > 0) await triggersAfterDoorOpened(io, campaignId, mapId, opened, userId);
+  return done;
 }
 
-/** Give back what a wall lost: whole again in its old type where that hit broke it. Nothing where it is gone. */
-export async function restoreStructure(io: Server, campaignId: string, mapId: string, { id, lost, before }: WallChange): Promise<void> {
-  const changed = await withMapsLocked([mapId], async (tx) => {
+/** Give back what walls lost to one hit: whole again in its old type where that hit broke it. Nothing for one that is gone. */
+export async function restoreStructures(io: Server, campaignId: string, mapId: string, changes: readonly WallChange[]): Promise<void> {
+  if (changes.length === 0) return;
+  const written = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { wallSegments: true } });
-    const walls = storedWalls(map?.wallSegments);
-    const at = walls.findIndex((w) => w.id === id);
-    const now = walls[at];
-    if (!now?.structure || lost <= 0) return null;
-    const { was: _was, ...structure } = now.structure;
-    const { broken, ...rest } = now;
-    const mended = broken ? { type: before.type, ...(before.stuck && { stuck: true as const }) } : {};
-    const after: WallSegment = { ...rest, ...mended, structure: { ...structure, hp: { ...structure.hp, current: Math.min(structure.hp.max, structure.hp.current + lost) } } };
-    // A door nobody had described is nobody's business again once it is whole.
-    if (!before.structure && after.structure!.hp.current === after.structure!.hp.max) delete after.structure;
-    walls[at] = after;
-    await tx.map.update({ where: { id: mapId }, data: { wallSegments: toJson(walls) } });
-    return { before: now, after };
+    const stood = storedWalls(map?.wallSegments);
+    const after = stood.map((now) => {
+      const change = changes.find((c) => c.id === now.id);
+      if (!change || !now.structure || change.lost <= 0) return now;
+      const { before, lost } = change;
+      const { was: _was, ...structure } = now.structure;
+      const { broken, ...rest } = now;
+      const mended = broken ? { type: before.type, ...(before.stuck && { stuck: true as const }) } : {};
+      const back: WallSegment = { ...rest, ...mended, structure: { ...structure, hp: { ...structure.hp, current: Math.min(structure.hp.max, structure.hp.current + lost) } } };
+      // A door nobody had described is nobody's business again once it is whole.
+      if (!before.structure && back.structure!.hp.current === back.structure!.hp.max) delete back.structure;
+      return back;
+    });
+    if (after.some((w, i) => w !== stood[i])) await tx.map.update({ where: { id: mapId }, data: { wallSegments: toJson(after) } });
+    return { stood, after };
   });
-  if (changed) await announceDoors(io, campaignId, mapId, [changed]);
+  await announceWalls(io, campaignId, mapId, written.stood, written.after);
 }
 
 /** The point of a wall nearest to another, a hair short of it where asked, and how far it is from there in map pixels. */
@@ -140,11 +158,12 @@ export function wallBetween(from: { x: number; y: number }, to: { x: number; y: 
   return sightLineBlocked(from, short, walls.filter((w) => w.id !== but && blocksSight(w)));
 }
 
-/** Whether a member's hit goes on at once, by the campaign's automation; else it waits for the DM. */
-export async function landsAtOnce(campaignId: string, role: string | undefined): Promise<boolean> {
+/** Whether a member's hit on this wall goes on at once, by the campaign's automation; else it waits for the DM, as a player's on a door the DM gave no hit points always does. */
+async function landsAtOnce(campaignId: string, role: string | undefined): Promise<(wall: WallSegment) => boolean> {
   const mode = await campaignEffectsMode(campaignId);
-  if (role === 'GM') return mode === 'auto';
-  return mode !== 'manual' && (await campaignSettings(campaignId)).automation.playerResults === 'apply';
+  if (role === 'GM') return () => mode === 'auto';
+  const applies = mode !== 'manual' && (await campaignSettings(campaignId)).automation.playerResults === 'apply';
+  return (wall) => applies && !!wall.structure;
 }
 
 /** What is rolled for a creature at a wall, sent to who is sent that creature: nobody but the DMs for a hidden one. */
@@ -169,7 +188,7 @@ interface Strike {
   damage?: NonNullable<CombatAttackRequest['damage']>;
   /** The siege weapon's step it belongs to (services/siege.ts), and what to do with the damage as it lands. */
   step?: string;
-  landed?: (change: WallChange) => Promise<void>;
+  landed?: (changes: WallChange[]) => Promise<void>;
 }
 /** A hit whose damage is not on yet: `throws` waits for the dice of who threw the d20, `parts` for the DM. */
 interface Waiting extends Strike { member: CombatMember; critical: boolean; throws?: CombatDamageThrow[]; parts?: Parts }
@@ -185,25 +204,34 @@ export interface Struck {
   broken?: true;
 }
 
-const waiting = new Map<string, Waiting>();
-const WAITING_MAX = 500;
+/** The hits that wait, by campaign, each with the timer that ends it. */
+const waiting = new Map<string, Map<string, { strike: Waiting; timer: NodeJS.Timeout }>>();
+/** The most a campaign keeps: past it its oldest is over. */
+export const WAITING_MAX = 50;
 const WAITING_MS = 24 * 3_600_000;
-function wait(strike: Waiting): string {
-  const id = randomUUID();
-  if (waiting.size >= WAITING_MAX) waiting.delete(waiting.keys().next().value!);
-  waiting.set(id, strike);
-  setTimeout(() => waiting.delete(id), WAITING_MS).unref();
+function forget(campaignId: string, id: string): void {
+  const own = waiting.get(campaignId);
+  clearTimeout(own?.get(id)?.timer);
+  own?.delete(id);
+  if (own?.size === 0) waiting.delete(campaignId);
+}
+function wait(strike: Waiting, id: string = randomUUID()): string {
+  const { campaignId } = strike.member;
+  const own = waiting.get(campaignId) ?? new Map<string, { strike: Waiting; timer: NodeJS.Timeout }>();
+  if (own.size >= WAITING_MAX) forget(campaignId, own.keys().next().value!);
+  waiting.set(campaignId, own.set(id, { strike, timer: setTimeout(() => forget(campaignId, id), WAITING_MS).unref() }));
   return id;
 }
+const waitingStrike = (campaignId: string, id: string): Waiting | undefined => waiting.get(campaignId)?.get(id)?.strike;
 /** The hits of a siege weapon's step taken back are over. */
-export function dropStrikes(step: string): void {
-  for (const [id, strike] of waiting) if (strike.step === step) waiting.delete(id);
+export function dropStrikes(campaignId: string, step: string): void {
+  for (const [id, { strike }] of [...waiting.get(campaignId) ?? []]) if (strike.step === step) forget(campaignId, id);
 }
 
 /** An attack roll against a door or wall piece, and its damage by the campaign's automation. */
 export async function strikeWall(io: Server, member: CombatMember, strike: Strike): Promise<CombatOutcomeOf<Struck>> {
-  const structure = hittable(strike.wall, member.role);
-  if (!structure) return refuse(strike.wall.broken ? 'That is broken already' : WALL_HAS_NO_HP);
+  const structure = structureOf(strike.wall);
+  if (!structure) return refuse(BROKEN_ALREADY);
   const expression = strike.typed ? typedD20(strike.expression, strike.typed) : strike.expression;
   const roll = await rollSeen(io, member, strike, { expression, kind: 'attack', purpose: `${strike.name} Attack${strike.typed ? ' (typed)' : ''}`, label: strike.name });
   if (typeof roll === 'string') return refuse(roll);
@@ -249,19 +277,29 @@ async function rollOn(io: Server, strike: Waiting, damage: { expression: string;
 export const damagePartsOf = (roll: Pick<RollSent, 'result' | 'breakdown'>): Parts =>
   (damageByType({ result: roll.result, kind: 'damage', breakdown: roll.breakdown }) ?? [{ amount: roll.result, type: null }]).map((p) => ({ amount: Math.max(0, p.amount), type: p.type ?? null }));
 
-/** Damage for one wall, by who deals it: on at once, or offered to the DM. Also an area's, which has no attack roll (services/siege.ts). */
-export async function putOn(io: Server, strike: Omit<Waiting, 'expression' | 'critical'> & Partial<Pick<Waiting, 'expression' | 'critical'>>, parts: Parts): Promise<CombatOutcomeOf<Pick<Struck, 'applied' | 'broken'>>> {
-  const { member, mapId, wall } = strike;
-  if (!(await landsAtOnce(member.campaignId, member.role))) {
-    const strikeId = wait({ expression: '', critical: false, ...strike, parts });
-    await tellStruck(member.campaignId, strike, { applied: false, strikeId, parts });
-    return { ok: true };
+type Blow = Omit<Waiting, 'wall' | 'expression' | 'critical'> & Partial<Pick<Waiting, 'expression' | 'critical'>>;
+/** Damage for one wall, by who deals it: on at once, or offered to the DM. */
+async function putOn(io: Server, { wall, ...blow }: Blow & { wall: WallSegment }, parts: Parts): Promise<CombatOutcomeOf<Pick<Struck, 'applied' | 'broken'>>> {
+  const [done] = await putOnWalls(io, blow, [wall], parts);
+  if (!done) return { ok: true };
+  return 'error' in done ? refuse(done.error) : { ok: true, applied: true, ...(done.broken && { broken: true as const }) };
+}
+
+/** One damage roll for several walls, an area's (services/siege.ts): those it goes on at once are written together. Answers what came of those. */
+export async function putOnWalls(io: Server, blow: Blow, walls: readonly WallSegment[], parts: Parts): Promise<Array<StructureDamaged | { error: string }>> {
+  const { member, mapId } = blow;
+  const lands = await landsAtOnce(member.campaignId, member.role);
+  const now = walls.filter(lands);
+  for (const wall of walls.filter((w) => !now.includes(w))) {
+    const strikeId = wait({ expression: '', critical: false, ...blow, wall, parts });
+    await tellStruck(member.campaignId, { ...blow, wall }, { applied: false, strikeId, parts });
   }
-  const done = await damageStructure(io, member.campaignId, mapId, wall.id, parts, member.userId);
-  if ('error' in done) return refuse(done.error);
-  await strike.landed?.(done.change);
-  await tellStruck(member.campaignId, strike, { applied: true, parts, ...toldGm(done) });
-  return { ok: true, applied: true, ...(done.broken && { broken: true as const }) };
+  if (now.length === 0) return [];
+  const done = await damageStructures(io, member.campaignId, mapId, now.map((w) => w.id), parts, member.userId);
+  const hit = done.flatMap((d, i) => ('error' in d ? [] : [{ wall: now[i], d }]));
+  if (hit.length > 0) await blow.landed?.(hit.map(({ d }) => d.change));
+  for (const { wall, d } of hit) await tellStruck(member.campaignId, { ...blow, wall }, { applied: true, parts, ...toldGm(d) });
+  return done;
 }
 
 const toldGm = ({ hp, amount, broken, reason }: StructureDamaged) => ({ hp, amount, broken, ...(reason && { reason }) });
@@ -271,36 +309,38 @@ export const tellStruck = (campaignId: string, { mapId, wall, token, name }: Pic
 
 /** `wall.attack.damage`: what the dice of a hit showed, by who threw its d20 or the DM. */
 export async function typedStrikeDamage(io: Server, member: CombatMember, { strikeId, typed }: { strikeId: string; typed: number[] }): Promise<CombatOutcomeOf<Pick<Struck, 'applied' | 'broken'>>> {
-  const strike = waiting.get(strikeId);
-  if (!strike?.throws || strike.member.campaignId !== member.campaignId || (member.role !== 'GM' && strike.member.userId !== member.userId)) return refuse(STRIKE_OVER);
+  const strike = waitingStrike(member.campaignId, strikeId);
+  if (!strike?.throws || (member.role !== 'GM' && strike.member.userId !== member.userId)) return refuse(STRIKE_OVER);
   const damage = typedDamage(strike.throws, typed);
   if (typeof damage === 'string') return refuse(damage);
-  waiting.delete(strikeId);
+  forget(member.campaignId, strikeId);
   const done = await rollOn(io, strike, damage);
-  if (!done.ok) waiting.set(strikeId, strike);
+  if (!done.ok) wait(strike, strikeId);
   return done;
 }
 
 /** `wall.damage`, the DM's: damage by hand, or a hit that waits for them put on. */
 export async function dealWallDamage(io: Server, member: CombatMember, data: { mapId: string; wallId: string; parts?: Array<{ amount: number; type?: DamageType }>; strikeId?: string }): Promise<CombatOutcomeOf<object>> {
-  const strike = data.strikeId ? waiting.get(data.strikeId) : undefined;
-  if (data.strikeId && (!strike || strike.member.campaignId !== member.campaignId || strike.mapId !== data.mapId || strike.wall.id !== data.wallId)) return refuse(STRIKE_OVER);
+  const strike = data.strikeId ? waitingStrike(member.campaignId, data.strikeId) : undefined;
+  if (data.strikeId && (!strike || strike.mapId !== data.mapId || strike.wall.id !== data.wallId)) return refuse(STRIKE_OVER);
   const parts = data.parts?.map((p) => ({ amount: p.amount, type: p.type ?? null })) ?? strike?.parts;
   if (!parts) return refuse('Say how much damage it takes');
   // Gone before the write, so that two presses put it on once.
-  if (data.strikeId) waiting.delete(data.strikeId);
-  const done = await damageStructure(io, member.campaignId, data.mapId, data.wallId, parts, member.userId);
+  if (data.strikeId) forget(member.campaignId, data.strikeId);
+  const [done] = await damageStructures(io, member.campaignId, data.mapId, [data.wallId], parts, member.userId);
   if ('error' in done) return refuse(done.error);
-  await strike?.landed?.(done.change);
+  await strike?.landed?.([done.change]);
   return { ok: true, ...toldGm(done) };
 }
 
-const once = answeredOnce<CombatOutcomeOf<Struck & { warning?: string }>>();
+/** `ammo`: the piece the shot takes, offered as combat.request's answer offers it. */
+type WallAttacked = CombatOutcomeOf<Struck & { warning?: string; ammo?: unknown }>;
+const once = answeredOnce<WallAttacked>();
 /** `wall.attack`: a creature's own attack on a door or wall piece. Sent again with its `requestId`, the first answer stands. */
-export const attackWall = (io: Server, member: CombatMember, data: WallAttack): Promise<CombatOutcomeOf<Struck & { warning?: string }> & Repeated> =>
+export const attackWall = (io: Server, member: CombatMember, data: WallAttack): Promise<WallAttacked & Repeated> =>
   once(member, data.requestId, () => attackWallNow(io, member, data));
 
-async function attackWallNow(io: Server, member: CombatMember, data: WallAttack): Promise<CombatOutcomeOf<Struck & { warning?: string }>> {
+async function attackWallNow(io: Server, member: CombatMember, data: WallAttack): Promise<WallAttacked> {
   const { campaignId, role, userId } = member;
   const { wallId, ...rest } = data;
   const request: CombatAttackRequest & Omit<WallAttack, 'wallId'> = { ...rest, targetTokenId: wallId };
@@ -310,8 +350,8 @@ async function attackWallNow(io: Server, member: CombatMember, data: WallAttack)
   const map = await prisma.map.findFirst({ where: { id: request.mapId, campaignId }, select: { ...GRID_FRAME_SELECT, feetPerSquare: true, wallSegments: true, campaign: { select: { gameSystem: true } } } });
   const walls = storedWalls(map?.wallSegments);
   const wall = walls.find((w) => w.id === wallId);
-  if (!map || !wall) return refuse(NO_SUCH_WALL);
-  if (!hittable(wall, role)) return refuse(wall.broken ? 'That is broken already' : WALL_HAS_NO_HP);
+  const problem = await strikeProblem(member, request.mapId, wall);
+  if (!map || !wall || problem) return refuse(problem ?? NO_SUCH_WALL);
   if (request.typed && request.typed.length !== d20sOf(request.roll.expression)) return refuse('Type each d20 of the roll');
 
   // The reach is the asker's word, as on a creature; the DM's stands whatever it is.
@@ -326,19 +366,33 @@ async function attackWallNow(io: Server, member: CombatMember, data: WallAttack)
   if (surprised) return refuse(surprised);
   const { refusal, warning } = await incapacitatedRefusal(campaignId, role, token);
   if (refusal) return refuse(refusal);
+  const sheet = await sheetOf(campaignId, token);
   const claim = await turnClaim({ campaignId, role, gameSystem: map.campaign.gameSystem }, request, token, {
-    sheet: (await sheetOf(campaignId, token))?.data ?? null, spellRow: async () => null, groupId: null, rayOfThisTurn: false, settings, sent: null,
+    sheet: sheet?.data ?? null, spellRow: async () => null, groupId: null, rayOfThisTurn: false, settings, sent: null,
   });
   // Nothing an attack on a wall sets off: a feature that answers a hit is about creatures.
   if (claim) { claim.hooks = []; claim.frenzy = false; }
   const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, token.id, randomUUID(), claim) : { ok: true, warnings: [], undo: null };
   if (!counted.ok) return refuse(counted.error);
+  // A weapon that fires ammunition fires it at a door too, by the same rule (itemUse.ts fireShot).
+  const shot = sheet && request.weapon && !request.weaponAttack?.thrown ? await fireShot(member, sheet.id, request.weapon.name, request.weaponAttack?.properties) : null;
+  if (shot && !shot.ok) {
+    counted.undo?.();
+    return refuse(shot.error);
+  }
   const struck = await strikeWall(io, member, {
     mapId: request.mapId, wall, token, name: request.weapon?.name ?? 'Attack', expression: request.roll.expression,
     ...(request.typed && { typed: request.typed }), ...(request.damage && { damage: request.damage }), ...(role === 'GM' && request.secret && { secret: true }),
   });
-  if (!struck.ok) counted.undo?.();
+  if (!struck.ok) {
+    counted.undo?.();
+    if (shot?.piece) await bestEffort('wall.ammo', () => giveThrownBack(member, shot.piece!));
+  }
   if (counted.undo) await resendInitiativeState(io, campaignId);
-  const said = [warning, ...counted.warnings].filter(Boolean);
-  return struck.ok && said.length > 0 ? { ...struck, warning: said.join('. ') } : struck;
+  if (!struck.ok) return struck;
+  // Who does not read the sheet learns nothing of its ammunition (as combat.request).
+  const reads = role === 'GM' || playsSheet(userId, sheet);
+  if (shot?.offer && !reads) void bestEffort('ammo.offer', () => offerShot(io, campaignId, shot.offer!));
+  const said = [warning, ...counted.warnings, reads ? shot?.warning : undefined].filter(Boolean);
+  return { ...struck, ...(shot?.offer && reads && { ammo: shot.offer }), ...(said.length > 0 && { warning: said.join('. ') }) };
 }

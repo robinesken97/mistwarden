@@ -94,7 +94,7 @@ import { forgetQueuedReveals, lockMemories, resetExploration } from '../websocke
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
-import { siegeActions } from '../utils/rules/siegeWeapons';
+import { siegeActionsKept } from '../utils/rules/siegeWeapons';
 import { arcaneLockApplied, arcaneLocksApplied, freed, openedDoors, playerMoveRefused, storedWalls, structureSettled } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
@@ -2939,7 +2939,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         // The steps taken before the DM changed it are no longer there to take back, and its stat block says the new numbers.
         delete tokens[index].siegeLog;
         const { siege, statBlock } = tokens[index];
-        if (siege && statBlock && updates.statBlock === undefined) tokens[index].statBlock = { ...statBlock, actions: siegeActions(siege) };
+        if (siege && statBlock && updates.statBlock === undefined) tokens[index].statBlock = { ...statBlock, actions: siegeActionsKept(statBlock.actions, current.siege, siege) };
       }
       // The change goes on the hit points as stored now, under the lock.
       if (hpChange) {

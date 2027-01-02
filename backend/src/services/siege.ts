@@ -44,11 +44,12 @@ import { slotClaim, takeClaim } from './combatCosts';
 import { hitPointsOf, readEvent, requestSiegeShot, tableMap, type CombatMember, type CombatOutcomeOf } from './combatEvents';
 import { rolledToken } from './dice';
 import { storedWalls } from './doorLocks';
+import { seesWall } from './doorSight';
 import { seenBy } from './effects';
 import { playersSeeing } from './forcedMove';
 import { resendInitiativeState } from './initiative';
 import { canControlToken } from './permissions';
-import { d20sOf, damagePartsOf, dropStrikes, feetToPoint, hittable, nearestOnWall, NO_SUCH_WALL, putOn, restoreStructure, rollSeen, strikeWall, tellStruck, WALL_HAS_NO_HP, wallBetween, type Parts, type Struck, type WallChange } from './structures';
+import { d20sOf, damagePartsOf, dropStrikes, feetToPoint, hittable, nearestOnWall, NO_SUCH_WALL, putOnWalls, restoreStructures, rollSeen, strikeProblem, strikeWall, tellStruck, wallBetween, type Parts, type Struck, type WallChange } from './structures';
 import { giveBack } from './turnCosts';
 import { campaignSettings, changeEconomy, incapacitatedRefusal, modeOf, surpriseRefusal } from './turnEconomy';
 import { damageThrows, typedDamage } from './typedRolls';
@@ -87,6 +88,9 @@ export interface SiegeStepped {
 
 type Table = NonNullable<Awaited<ReturnType<typeof tableMap>>>;
 interface Shooting { io: Server; member: CombatMember; table: Table; weapon: Token; siege: TokenSiege; shot: SiegeShot; /** Who the shot is by: the crew, or the weapon itself. */ actor: Token; logId: string; data: SiegeStepRequest }
+
+/** The shots on their way, by their step: nothing says yet what they did. */
+const firing = new Set<string>();
 
 const once = answeredOnce<CombatOutcomeOf<SiegeStepped | SiegeAsked>>();
 
@@ -146,9 +150,9 @@ async function stepNow(io: Server, member: CombatMember, data: SiegeStepRequest)
   if (aimed) warnings.push(...aimed.warnings);
 
   // ── What it takes ──
-  // One who works it alone goes on with the action their last step of this turn took.
+  // One who works it alone goes on with the action their last step of this turn took, up to the shot: loading again is a new one.
   const last = weapon.siegeLog?.at(-1);
-  const goesOn = siege.solo && !!entry && last?.crewTokenId === crew!.id && last.turnId === state.turnId;
+  const goesOn = siege.solo && !!entry && last?.crewTokenId === crew!.id && last.turnId === state.turnId && !last.shot;
   const claim = entry && !goesOn ? slotClaim(role, table.map.campaign.gameSystem, settings, 'action', data.spend) : null;
   const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, crew!.id, logId, claim) : { ok: true, warnings: [], undo: null };
   if (!counted.ok) return refuse(counted.error);
@@ -172,11 +176,14 @@ async function stepNow(io: Server, member: CombatMember, data: SiegeStepRequest)
     if (counted.undo?.()) await resendInitiativeState(io, campaignId);
   };
   if (shooting && aimed) {
+    firing.add(logId);
     try {
       fired = await aimed.fire();
     } catch (error) {
       await giveUp();
       throw error;
+    } finally {
+      firing.delete(logId);
     }
     if (!fired.ok) {
       await giveUp();
@@ -234,9 +241,13 @@ async function aimAt(s: Shooting): Promise<Aimed | { ok: false; error: string }>
   const token = 'tokenId' in target ? (await rolledToken(member, target.tokenId, data.mapId))?.token : undefined;
   const wall = 'wallId' in target ? walls.find((w) => w.id === target.wallId) : undefined;
   if ('tokenId' in target && (!token || token.id === weapon.id)) return refuse('Token not found');
-  if ('wallId' in target && !wall) return refuse(NO_SUCH_WALL);
+  if ('wallId' in target) {
+    const problem = await strikeProblem(member, data.mapId, wall);
+    // What lands on an area may be aimed at any wall they see, though it does nothing to that one.
+    const aimable = !!wall && !!shot.area && (await seesWall(member, data.mapId, wall));
+    if (!wall || (problem && !aimable)) return refuse(problem ?? NO_SUCH_WALL);
+  }
   if ('point' in target && !shot.area) return refuse('That weapon is fired at a creature, an object, a door or a wall');
-  if (wall && !shot.area && !hittable(wall, member.role)) return refuse(wall.broken ? 'That is broken already' : WALL_HAS_NO_HP);
   if (token && shot.only && token.type !== 'object') return refuse('That weapon strikes doors, walls and objects alone');
 
   const near = wall && nearestOnWall(wall, from);
@@ -266,8 +277,8 @@ async function aimAt(s: Shooting): Promise<Aimed | { ok: false; error: string }>
     damage = { expression: typed.expression, parts: typed.parts };
   }
   const base = { mapId: data.mapId, actorTokenId: actor.id, ...(secret && { secret: true }) };
-  const landed = async (change: WallChange) => {
-    await noteShot(member.campaignId, data.mapId, weapon.id, s.logId, (e) => ({ ...e, walls: [...e.walls ?? [], change] }));
+  const landed = async (changes: WallChange[]) => {
+    await noteShot(member.campaignId, data.mapId, weapon.id, s.logId, (e) => ({ ...e, walls: [...e.walls ?? [], ...changes] }));
   };
   const byWeapon = { member, mapId: data.mapId, token: actor, name: name ?? 'Attack', ...(secret && { secret: true }), step: s.logId, landed };
 
@@ -308,7 +319,7 @@ async function noteEvent({ member, weapon, data, logId }: Shooting, asked: { eve
 /** A shot that asks for saves: of everyone in its area, or of the one creature it is aimed at. */
 async function fireSave(s: Shooting, { at, token, walls, wall, damage, name, base, byWeapon }: {
   at: { x: number; y: number }; token: Token | undefined; walls: WallSegment[]; wall: WallSegment | undefined; damage: { expression: string; parts: DamageRollPart[] }; name: string | null;
-  base: { mapId: string; actorTokenId: string; secret?: boolean }; byWeapon: Omit<Parameters<typeof putOn>[1], 'wall'>;
+  base: { mapId: string; actorTokenId: string; secret?: boolean }; byWeapon: Parameters<typeof putOnWalls>[1];
 }): Promise<CombatOutcomeOf<Pick<SiegeStepped, 'eventId' | 'warning'>>> {
   const { io, member, table, weapon, shot } = s;
   const save = shot.save!;
@@ -350,10 +361,8 @@ async function fireSave(s: Shooting, { at, token, walls, wall, damage, name, bas
       if (typeof roll !== 'string') parts = damagePartsOf(roll);
     }
   }
-  for (const w of hit) {
-    if (parts) await putOn(io, { ...byWeapon, wall: w }, parts);
-    else await tellStruck(member.campaignId, { ...byWeapon, wall: w }, { applied: false });
-  }
+  if (parts) await putOnWalls(io, byWeapon, hit, parts);
+  else for (const w of hit) await tellStruck(member.campaignId, { ...byWeapon, wall: w }, { applied: false });
   return noted;
 }
 
@@ -378,6 +387,7 @@ function wallsIn(walls: readonly WallSegment[], { shape, sizeFt, anchorX, anchor
 // ── Taking a step back ──
 
 export const NOTHING_TO_UNDO = 'There is no step to take back';
+export const STILL_FLYING = 'That shot has no result yet: wait a moment';
 export const DM_TAKES_BACK = 'Only the DM can take that back now';
 
 /** `siege.undo`: the weapon's last step undone, with its action and all a shot did that can be given back. */
@@ -392,6 +402,7 @@ export async function undoSiege(io: Server, member: CombatMember, { mapId, token
   const state = getState(campaignId);
   // A shot is the DM's to take back whatever came of it: an answer that hung on that would tell a player what they hit unseen.
   if (!gm && (last.userId !== userId || last.shot || (last.turnId !== undefined && last.turnId !== state.turnId))) return refuse(DM_TAKES_BACK);
+  if (firing.has(last.id)) return refuse(STILL_FLYING);
   const row = last.eventId ? await prisma.combatEvent.findFirst({ where: { id: last.eventId, campaignId }, select: { data: true } }) : null;
   const read = row ? CombatEventSchema.safeParse(row.data) : null;
   const event: CombatEvent | null = read?.success ? read.data : null;
@@ -404,7 +415,7 @@ export async function undoSiege(io: Server, member: CombatMember, { mapId, token
     return taken?.id === last.id ? { ...now, siege: { ...now.siege!, done: last.done }, siegeLog: now.siegeLog!.slice(0, -1) } : null;
   });
   if (!written) return refuse(NOTHING_TO_UNDO);
-  dropStrikes(last.id);
+  dropStrikes(campaignId, last.id);
   if (event) {
     if (event.stage !== 'applied') await closeEvent(io, campaignId, event.id);
     // Read again: what landed before it closed.
@@ -419,7 +430,7 @@ export async function undoSiege(io: Server, member: CombatMember, { mapId, token
       else await healToken(io, campaignId, creature.tokenId, lost);
     }
   }
-  for (const change of taken?.walls ?? []) await restoreStructure(io, campaignId, mapId, change as WallChange);
+  await restoreStructures(io, campaignId, mapId, (taken?.walls ?? []) as WallChange[]);
   if (last.claimId && last.crewTokenId && last.turnId === state.turnId
     && changeEconomy(campaignId, last.crewTokenId, (e) => giveBack(e, last.claimId!)).ok) await resendInitiativeState(io, campaignId);
   await sendMap(io, campaignId, mapId);

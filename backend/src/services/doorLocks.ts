@@ -35,7 +35,7 @@ import type { WallSegment } from '../types/walls';
 import { DOOR_LOCK_LIMITS } from '../validators/walls';
 import { toJson } from '../utils/prisma-json';
 import { clampTokenPosition, withMapsLocked } from '../utils/mapTokens';
-import { wallChangeReachesPlayers, wallChangeSentTo } from '../utils/spirit-layer';
+import { wallChangeReachesPlayers, wallChangeSentTo, wallsReplacedSentTo } from '../utils/spirit-layer';
 import { bestEffort, emitToMapReadersAs } from '../websocket/utils';
 import { resendSightAfterChange, type Token } from '../websocket/shared';
 import { zonesAfterWalls } from './areaZones';
@@ -343,6 +343,15 @@ export async function announceDoors(io: Server, campaignId: string, mapId: strin
   }
   void zonesAfterWalls(io, campaignId, mapId);
   if (changes.some(({ before, after }) => wallChangeReachesPlayers(before, after))) resendSightAfterChange(io, campaignId, mapId);
+}
+
+/** announceDoors for changes written together: several go as one list (`walls:replaced`), `before` and `after` all the map's walls. */
+export async function announceWalls(io: Server, campaignId: string, mapId: string, before: readonly WallSegment[], after: readonly WallSegment[]): Promise<void> {
+  const changes = after.flatMap((w, i) => (w !== before[i] ? [{ before: before[i], after: w }] : []));
+  if (changes.length <= 1) return changes.length ? announceDoors(io, campaignId, mapId, changes) : undefined;
+  await emitToMapReadersAs(io, campaignId, mapId, 'walls:replaced', (role) => wallsReplacedSentTo(role, mapId, before, after));
+  void zonesAfterWalls(io, campaignId, mapId);
+  if (changes.some((c) => wallChangeReachesPlayers(c.before, c.after))) resendSightAfterChange(io, campaignId, mapId);
 }
 
 /**

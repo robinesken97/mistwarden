@@ -17,6 +17,8 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { siegeTokenBody, SIEGE_WEAPONS, type SiegeShot, type TokenSiege } from '../../utils/rules/siegeWeapons';
 import { ImportTokenSchema } from '../../validators/campaignImport';
 import { WallSegmentSchema } from '../../validators/walls';
+import * as structures from '../../services/structures';
+import { putOnWalls } from '../../services/structures';
 import type { WallSegment } from '../../types/walls';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
@@ -66,6 +68,7 @@ const walls = () => [
   at(DOOR, 2000, 'door-locked', { lockDc: 15, stuck: true }), at(WALL, 2100, 'wall', { structure: { substance: 'stone', hp: { current: 30, max: 30 }, damageThreshold: 8 } }),
   at(PLAIN, 2200, 'wall'), at(SECRET, 2300, 'door-closed', { secret: true }),
 ];
+const OAK = { substance: 'wood', hp: { current: 18, max: 18 } };
 const mapRow = () => prisma.map.findUniqueOrThrow({ where: { id: mapId } });
 const token = async (id: string): Promise<Token> => readTokens((await mapRow()).tokens).find((t) => t.id === id)!;
 const wall = async (id: string): Promise<WallSegment> => ((await mapRow()).wallSegments as unknown as WallSegment[]).find((w) => w.id === id)!;
@@ -135,6 +138,17 @@ describe('the weapons the app ships with', () => {
     expect(made.status).toBe(201);
     expect(made.body.token).toMatchObject({ type: 'object', siege: { kind, done: 0 }, object: SIEGE_WEAPONS[kind].object, hp: { max: SIEGE_WEAPONS[kind].hp }, statBlock: { damageImmunities: 'poison, psychic', creatureType: `${SIEGE_WEAPONS[kind].size} object` } });
     expect(made.body.token.statBlock.actions).toHaveLength(SIEGE_WEAPONS[kind].siege.steps.length);
+  });
+
+  it('keeps the actions the DM wrote, whatever becomes of its steps', async () => {
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}/tokens/engine`;
+    const body = siegeTokenBody('ballista');
+    const own = [{ name: 'Fire', description: 'Shoots a harpoon with a rope.' }, { name: 'Ring the bell', description: 'Everyone hears it.' }];
+    expect((await agent.put(url).send({ statBlock: { ...body.statBlock, actions: [body.statBlock.actions[0], ...own] } })).status).toBe(200);
+    expect((await agent.put(url).send({ siege: { ...body.siege, shot: { ...body.siege.shot, bonus: 3 } } })).status).toBe(200);
+    expect(((await token('engine')).statBlock as { actions: unknown }).actions).toEqual([...body.statBlock.actions.slice(0, 2), ...own]);
+    expect((await agent.put(url).send({ siege: { kind: 'tower', steps: [], done: 0, cover: 'half' } })).status).toBe(200);
+    expect(((await token('engine')).statBlock as { actions: unknown }).actions).toEqual(own);
   });
 
   it('has its size in the squares of the map', () => {
@@ -211,6 +225,15 @@ describe('in a fight', () => {
     // Not where the action went to something else first.
     await put('ballista', { solo: true });
     expect(await step(0)).toMatchObject({ ok: false });
+  });
+
+  it('after the shot of one person who does all, loading again is a new action', async () => {
+    await put('ballista', { solo: true, done: 2 }, { damage: '1' });
+    fight();
+    await applied(await step(2, { target: { tokenId: 'brigand' }, typed: [15] }));
+    expect(await step(0)).toMatchObject({ ok: false });
+    fight();
+    expect(await step(0)).toMatchObject({ ok: true, done: 1 });
   });
 
   it('count nothing where the campaign counts by hand', async () => {
@@ -342,12 +365,17 @@ describe('a shot at an area', () => {
 
   it('breaks the door and the walls that have hit points, over no creature too, and no other wall', async () => {
     await put('catapult', { done: 2 }, { ...boom, damage: '40', area: { shape: 'sphere', sizeFt: 40 } });
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson(walls().map((w) => (w.id === DOOR ? { ...w, structure: OAK } : w))) } });
+    heard = [];
     expect(await step(2, { target: { point: { x: 2050, y: 700 } } })).toMatchObject({ ok: true });
+    // Two walls of one blast are sent as one list.
+    await until(() => heard.some(([e]) => e === 'walls:replaced'), 'the walls');
+    expect(heard.filter(([e]) => e.startsWith('wall')).map(([e]) => e)).toEqual(['walls:replaced']);
     expect(await wall(DOOR)).toMatchObject({ type: 'door-open', broken: true });
     expect(await wall(WALL)).toMatchObject({ type: 'door-open', broken: true, structure: { was: 'wall', hp: { current: 0 } } });
     expect(await wall(PLAIN)).toEqual(at(PLAIN, 2200, 'wall'));
     expect(await undo()).toMatchObject({ ok: true, done: 2 });
-    expect(await wall(DOOR)).toEqual(at(DOOR, 2000, 'door-locked', { lockDc: 15, stuck: true }));
+    expect(await wall(DOOR)).toEqual(at(DOOR, 2000, 'door-locked', { lockDc: 15, stuck: true, structure: OAK }));
     expect(await wall(WALL)).toMatchObject({ type: 'wall', structure: { hp: { current: 30 } } });
   });
 });
@@ -408,11 +436,85 @@ describe('doors and wall pieces', () => {
     expect(await step(2, { target: { wallId: SECRET } })).toEqual(await step(2, { target: { wallId: PLAIN } }));
   });
 
+  it('a player attacks a door only where they see it, with one answer for all they cannot', async () => {
+    await put('ballista', { done: 2 }, { rangeFt: 450 });
+    const lit = (on: boolean) => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: on, globalIllumination: true, wallSegments: toJson([at(PLAIN, 1000, 'wall', { y1: 0, y2: 1000 }), at(DOOR, 50, 'door-closed', { structure: OAK }), at(WALL, 1500, 'door-closed', { structure: OAK })]) } });
+    const swing = (wallId: string, socket = player) => call('wall.attack', { kind: 'attack', actorTokenId: 'vex', wallId, roll: { expression: '1d20' }, weapon: { name: 'Pike' }, weaponAttack: { range: 400 } }, socket);
+    const nothing = { ok: false, error: 'You see nothing there that you can attack' };
+    await lit(true);
+    for (const wallId of [WALL, PLAIN, randomUUID()]) {
+      expect(await swing(wallId)).toEqual(nothing);
+      expect(await step(2, { target: { wallId } })).toEqual(nothing);
+    }
+    expect(await swing(DOOR)).toMatchObject({ ok: true });
+    await lit(false);
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
+    expect(await swing(DOOR)).toEqual(nothing);
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+  });
+
+  it('a player\'s hit on a door without hit points of its own waits for the DM in every mode', async () => {
+    await put('ram', { done: 1 }, { damage: '20' });
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([at(DOOR, 200, 'door-closed')]) } });
+    const shot = await step(1, { target: { wallId: DOOR }, typed: [15] });
+    expect(shot).toMatchObject({ wall: { outcome: 'hit' } });
+    expect(shot.wall).not.toHaveProperty('applied');
+    expect(await wall(DOOR)).toEqual(at(DOOR, 200, 'door-closed'));
+    await until(() => struck.length > 0, 'the hit told to the DM');
+    expect(await call('wall.damage', { wallId: DOOR, strikeId: struck[0].strikeId })).toMatchObject({ ok: true, broken: true });
+  });
+
+  it('a shot at a door takes its ammunition', async () => {
+    const data = (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as object;
+    const bow = { name: 'Light Crossbow', quantity: 1, equipped: true, kind: 'weapon', subtype: 'Simple ranged weapon', damage: '1d8 piercing', properties: ['Ammunition (range 80/320)', 'Loading', 'Two-handed'] };
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...data, inventory: [bow, { name: 'Crossbow Bolts', quantity: 5, subtype: 'Ammunition' }] }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([at(DOOR, 300, 'door-closed', { structure: OAK })]) } });
+    await automation({ ammoCharges: 'auto' });
+    const shoot = (more: object = {}) => call('wall.attack', { kind: 'attack', actorTokenId: 'vex', wallId: DOOR, roll: { expression: '1d20+2' }, weapon: { name: 'Light Crossbow' }, weaponAttack: { range: 80, properties: bow.properties }, ...more }, player);
+    const bolts = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as { inventory: Array<{ quantity: number }> }).inventory[1].quantity;
+    expect(await shoot()).toMatchObject({ ok: true });
+    expect(await bolts()).toBe(4);
+    // Refused, it is not fired.
+    expect(await shoot({ roll: { expression: 'nonsense' } })).toMatchObject({ ok: false });
+    expect(await bolts()).toBe(4);
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson(data) } });
+  });
+
+  it('the hits that wait are counted for each campaign, its oldest the first to go', async () => {
+    await automation({ playerResults: 'wait' });
+    await wallAlone();
+    await put('ballista', { done: 2 }, { damage: '12', rangeFt: 450 });
+    await wallAlone();
+    await step(2, { target: { wallId: WALL }, typed: [15] });
+    await until(() => struck.length > 0, 'the hit told to the DM');
+    const other = await prisma.campaign.create({ data: { name: `Other ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } });
+    const many = Array.from({ length: 600 }, (_, i) => ({ ...at(randomUUID(), 10 * i, 'wall'), structure: OAK })) as unknown as WallSegment[];
+    await putOnWalls(server.io, { member: { campaignId: other.id, userId: playerId, role: 'PLAYER' }, mapId, token: await token('vex'), name: 'Ballista' }, many, [{ amount: 1, type: 'fire' }]);
+    await prisma.campaign.delete({ where: { id: other.id } });
+    expect(await call('wall.damage', { wallId: WALL, strikeId: struck[0].strikeId })).toMatchObject({ ok: true, amount: 12 });
+  });
+
+  it('a shot on its way is not taken back', async () => {
+    await put('ballista', { done: 2 }, { damage: '12', rangeFt: 450 });
+    await wallAlone();
+    let arrive = () => {};
+    const real = structures.strikeWall;
+    const slow = jest.spyOn(structures, 'strikeWall').mockImplementationOnce(async (...args) => { await new Promise<void>((resolve) => { arrive = resolve; }); return real(...args); });
+    const shot = step(2, { target: { wallId: WALL }, typed: [15] });
+    await until(async () => (await token('engine')).siege?.done === 0, 'the shot');
+    expect(await undo()).toEqual({ ok: false, error: 'That shot has no result yet: wait a moment' });
+    await until(() => slow.mock.calls.length > 0, 'the shot on its way');
+    arrive();
+    expect(await shot).toMatchObject({ ok: true, wall: { outcome: 'hit' } });
+    slow.mockRestore();
+    expect(await undo()).toMatchObject({ ok: true, done: 2 });
+  });
+
   it('a ram strikes only what is beside it, and no creature', async () => {
     await put('ram', { done: 1 }, { damage: '20' });
     expect(await step(1, { target: { tokenId: 'guard' } })).toMatchObject({ ok: false, error: 'That weapon strikes doors, walls and objects alone' });
     expect(await step(1, { target: { wallId: DOOR } })).toMatchObject({ ok: false, error: 'That is beyond the 5 ft of the weapon' });
-    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([at(DOOR, 200, 'door-closed')]) } });
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([at(DOOR, 200, 'door-closed', { structure: OAK })]) } });
     expect(await step(1, { target: { wallId: DOOR }, typed: [15] })).toMatchObject({ wall: { outcome: 'hit', broken: true } });
   });
 
@@ -435,7 +537,7 @@ describe('doors and wall pieces', () => {
   it('a creature attacks one with its own weapon: reach, action and real dice', async () => {
     const attack = (wallId: string, more: object = {}) => call('wall.attack', { kind: 'attack', actorTokenId: 'vex', wallId, roll: { expression: '1d20+5' }, damage: { expression: '1d8+3', parts: [{ expression: '1d8+3', type: 'slashing' }] }, weapon: { name: 'Longsword' }, typed: [15], ...more }, player);
     expect(await attack(DOOR)).toMatchObject({ ok: false, error: 'That is out of reach' });
-    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([at(DOOR, 50, 'door-closed')]) } });
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([at(DOOR, 50, 'door-closed', { structure: OAK })]) } });
     fight();
     const swing = await attack(DOOR);
     expect(swing).toMatchObject({ ok: true, outcome: 'hit', total: 20, throws: [{ dice: '1d8', low: 1, high: 8 }] });
@@ -469,13 +571,20 @@ it('a siege tower adds its cover to a Dexterity save, and to no other', async ()
   await put('tower');
   const tokens = readTokens((await mapRow()).tokens).map((t) => (t.id === 'guard' ? { ...t, position: { x: 3, y: 6 } } : t));
   await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-  const bonus = async (ability: string) => {
-    const asked = await call('combat.request', { kind: 'save', actorTokenId: 'brigand', targetTokenIds: ['guard'], ability, dc: 10 });
+  const bonus = async (ability: string, more: object = {}) => {
+    const asked = await call('combat.request', { kind: 'save', actorTokenId: 'brigand', targetTokenIds: ['guard'], ability, dc: 10, ...more });
+    if (!asked.ok) throw new Error(asked.error);
     const event = await applied(asked);
-    const { total, face } = event.targets[0].roll!;
+    const { total, face } = event.targets.find((t) => t.creature.tokenId === 'guard')!.roll!;
     return total - face!;
   };
   expect([await bonus('dex'), await bonus('con')]).toEqual([5, 0]);
+  // An area counts from its centre, a spell may say that cover does not help.
+  const blast = (x: number) => bonus('dex', { secret: true, area: { shape: 'sphere', anchorX: x, anchorY: 675, sizeFt: 30 } });
+  expect([await blast(400), await blast(200)]).toEqual([5, 0]);
+  const spell = await prisma.spellTemplate.create({ data: { campaignId, name: 'Falling Star', source: 'custom', level: 0, school: 'Evocation', castingTime: '1 action', range: '600 feet', duration: 'Instantaneous', components: 'V', description: 'The target gains no benefit from cover for this saving throw.', classes: [] } });
+  expect(await bonus('dex', { spell: { id: spell.id, name: spell.name } })).toBe(0);
+  await prisma.spellTemplate.delete({ where: { id: spell.id } });
 });
 
 describe('a hidden weapon', () => {

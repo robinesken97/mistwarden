@@ -149,6 +149,16 @@ export const siegeActions = ({ steps, shot }: Pick<TokenSiege, 'steps' | 'shot'>
     description: step.do === 'fire' && shot ? shotText(shot) : 'A creature beside it takes an action to do this.',
   }));
 
+/**
+ * A stat block's actions once the weapon changed from `before` to `after`: its steps with the new numbers, then whatever else
+ * stood there. An action that is not word for word what a step gave is the DM's own, and stays in place of a step of its name.
+ */
+export function siegeActionsKept(actions: unknown, before: Pick<TokenSiege, 'steps' | 'shot'> | null | undefined, after: Pick<TokenSiege, 'steps' | 'shot'>): Array<{ name: string; description: string }> {
+  const gave = before ? siegeActions(before) : [];
+  const own = (Array.isArray(actions) ? actions as Array<{ name: string; description: string }> : []).filter((a) => !gave.some((g) => g.name === a.name && g.description === a.description));
+  return [...siegeActions(after).filter((a) => !own.some((o) => o.name === a.name)), ...own];
+}
+
 /** A shipped weapon as the body of a new token (POST .../maps/:id/tokens), without its place: `feetPerSquare` is the map's. */
 export function siegeTokenBody(kind: Exclude<SiegeKind, 'custom'>, feetPerSquare = 5) {
   const { name, size, hp, object, siege, text } = SIEGE_WEAPONS[kind];

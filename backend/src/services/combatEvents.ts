@@ -138,7 +138,8 @@ import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/ru
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
 import { ABOUT_TARGET, allyNearTarget, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt } from '../utils/rules/targetContext';
 import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
-import { siegeCover } from '../utils/siegeCover';
+import { GRID_FRAME_SELECT } from '../validators/maps';
+import { insideWeapon, siegeCover } from '../utils/siegeCover';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
 import { spellcastingOf } from '../utils/creatureSpells';
@@ -1714,13 +1715,13 @@ async function resolveAttack(
   if (added.length > 0) event.roll.dice = dice.map((d, i) => ({ ...d, total: (added[i].total ?? 0) * (d.dice.startsWith('-') ? -1 : 1) }));
   await rollExtraD20(io, asked, event, token);
   const base = await armorClassOf(campaignId, token);
-  // A siege tower covers who is inside, where that is more than the cover the request names.
-  const inside = siegeCover(asked.table.tokens, token, asked.actor);
+  const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
+  const ignores = request.spell ? spellIgnores(mods) : attackIgnores(request.weaponAttack ?? {}, mods).map((i) => i.ignore);
+  // A siege tower covers who is inside, where that is more than the cover the request names and the attack does not ignore it.
+  const inside = ignores.includes('cover') ? null : siegeCover(asked.table.tokens, token, asked.actor && ((t) => insideWeapon(asked.actor!, t)));
   const level = inside && COVER_BONUS[inside] > COVER_BONUS[request.cover ?? 'none'] ? inside : request.cover;
   const cover = level ? { label: coverLabel(level), amount: COVER_BONUS[level] } : undefined;
-  const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
   // Half cover an effect on the target gives (`cover`), where the attack's own is less: a part of its Armor Class, so the attacker is not told of it.
-  const ignores = request.spell ? spellIgnores(mods) : attackIgnores(request.weaponAttack ?? {}, mods).map((i) => i.ignore);
   const given = !cover && !ignores.includes('cover') && (await coverGiven(campaignId, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, token)) ? COVER_BONUS.half : 0;
   const guard = base !== null && !!asked.actor && hitBefore(campaignId, asked.actor.id, token.id) && hasKnack(await attackerModifiers(campaignId, token), 'guardAfterHit') ? GUARD_AFTER_HIT : 0;
   if (guard) target.byTraits = [...(target.byTraits ?? []), `+${guard} Armor Class: this attacker hit it earlier this turn`];
@@ -2097,7 +2098,7 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
       target.outcome = 'success';
       await saveDamage(campaignId, event, target, token);
     } else if (token.controlledBy && players.has(token.controlledBy) && !event.secret && !objectOf(token)) target.pending = true;
-    else await rollSave(io, campaignId, event, target, token, undefined, audience.target(token.id));
+    else await rollSave(io, campaignId, event, target, token, undefined, audience.target(token.id), asked.table.tokens);
   }
   await storeEvent(campaignId, event);
   for (const target of event.targets.filter((t) => t.pending)) await promptSave(io, campaignId, event, target, asked.table.tokens);
@@ -2124,16 +2125,28 @@ const saveTagsFor = async (campaignId: string, event: CombatEvent, token: Token,
 });
 const eventSaveTags = async (campaignId: string, event: CombatEvent) => saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await spellRowsInPlay(campaignId, event.spell)) : readEffects([event.feature?.effect])?.[0] });
 
-/** What a siege tower the creature is in adds to its Dexterity save (SRD 5.1, Cover); undefined for none. */
-async function siegeSaveCover(campaignId: string, event: CombatEvent, token: Token, ability: AbilityKey): Promise<{ label: string; amount: number } | undefined> {
-  if (ability !== 'dex' || objectOf(token)) return undefined;
-  const tokens = (await tableMap(campaignId, event.targets[0].creature.mapId))?.tokens ?? [];
-  const level = siegeCover(tokens, token, tokens.find((t) => t.id === event.actor?.tokenId) ?? null);
-  return level ? { label: coverLabel(level, 'Dex save'), amount: COVER_BONUS[level] } : undefined;
+/**
+ * What a siege tower the creature is in adds to its Dexterity save (SRD 5.1, Cover), of the map's `tokens` the caller holds;
+ * undefined for none. Against an area it counts from its centre, else from the actor. Not where the spell's text says that
+ * cover does not help (Sacred Flame).
+ */
+async function siegeSaveCover(campaignId: string, event: CombatEvent, token: Token, ability: AbilityKey, tokens: readonly Token[]): Promise<{ label: string; amount: number } | undefined> {
+  if (ability !== 'dex' || objectOf(token) || !siegeCover(tokens, token, null)) return undefined;
+  const { area } = event;
+  const actor = tokens.find((t) => t.id === event.actor?.tokenId);
+  const frame = area && await prisma.map.findUnique({ where: { id: area.mapId }, select: GRID_FRAME_SELECT });
+  const level = siegeCover(tokens, token, area && frame ? (t) => {
+    const middle = tokenCentre(t, frame);
+    return Math.abs(area.anchorX - middle.x) < (t.size.width * frame.gridSize) / 2 && Math.abs(area.anchorY - middle.y) < (t.size.height * frame.gridSize) / 2;
+  } : actor ? (t) => insideWeapon(actor, t) : null);
+  if (!level) return undefined;
+  const row = event.spell && await spellRowOf(campaignId, { name: event.spell.name, ...(event.spell.id && { id: event.spell.id }) });
+  if (/\bno benefit from cover\b/i.test(row?.description ?? '')) return undefined;
+  return { label: coverLabel(level, 'Dex save'), amount: COVER_BONUS[level] };
 }
 
 /** Roll one target's save (the server, or its player as `asked` says) and fill its outcome and damage. */
-async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number; typed?: TypedRoll; ability?: AbilityKey } | undefined, audience: SaveAudience): Promise<void> {
+async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number; typed?: TypedRoll; ability?: AbilityKey } | undefined, audience: SaveAudience, /** The map's. */ tokens: readonly Token[]): Promise<void> {
   if (event.against?.kind !== 'dc') return;
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
@@ -2144,7 +2157,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   if (abilities) target.ability = ability;
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none). So
   // does the spell where someone who reads the roll is not sent who cast it.
-  const saved = await rollRowSave(io, campaignId, row, ability, (audience.actorTold && (event.spell?.name ?? event.feature?.name)) || 'Save', null, await siegeSaveCover(campaignId, event, token, ability), {
+  const saved = await rollRowSave(io, campaignId, row, ability, (audience.actorTold && (event.spell?.name ?? event.feature?.name)) || 'Save', null, await siegeSaveCover(campaignId, event, token, ability, tokens), {
     ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }), ...(answer?.typed && { typed: answer.typed }),
     ...(disadvantage && { disadvantage }),
     combat: { combatEventId: event.id, audience, ...(token.nameHidden && { tokenId: token.id }) }, tags,
@@ -4705,7 +4718,7 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
       await saveDamage(member.campaignId, event, target, token);
     } else {
       const audience = (await audiences(member.campaignId, event)).target(token.id);
-      await rollSave(io, member.campaignId, event, target, token, { roller: member, ...(answer.choice === 'face' && { face: answer.face }), ...(answer.choice === 'typed' && { typed: { total: answer.total, natural: answer.natural } }), ...(answer.ability && { ability: answer.ability }) }, audience);
+      await rollSave(io, member.campaignId, event, target, token, { roller: member, ...(answer.choice === 'face' && { face: answer.face }), ...(answer.choice === 'typed' && { typed: { total: answer.total, natural: answer.natural } }), ...(answer.ability && { ability: answer.ability }) }, audience, tokens);
     }
     await afterAnswer(io, member.campaignId, event);
     return { ok: true };
@@ -4952,7 +4965,7 @@ export async function resolveNow(io: Server, member: CombatMember, eventId: stri
     const audience = await audiences(member.campaignId, event);
     for (const target of event.targets.filter((t) => t.pending)) {
       const token = tokens.find((t) => t.id === target.creature.tokenId);
-      if (token) await rollSave(io, member.campaignId, event, target, token, undefined, audience.target(token.id));
+      if (token) await rollSave(io, member.campaignId, event, target, token, undefined, audience.target(token.id), tokens);
       else { delete target.pending; target.outcome = null; }
     }
     await afterAnswer(io, member.campaignId, event, true);
