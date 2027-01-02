@@ -5,7 +5,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { AuthenticatedRequest, NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
-import { authenticated, campaignMember, campaignGM, adminOnly } from '../middleware/compose';
+import { authenticated, campaignMember, campaignGM, adminOnly, campaignCreator } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permissions';
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
@@ -295,7 +295,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
  * Requires: Authentication
  * Note: Creator automatically becomes campaign owner and GM
  */
-router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/', campaignCreator, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
 
@@ -3418,7 +3418,7 @@ async function answerAfterRemovingArchive(
  * Requires: Authentication. Per user: CAMPAIGN_ARCHIVE_RATE_LIMIT an hour
  * (20 by default), and one archive operation at a time.
  */
-router.post('/import/preview', authenticated, oneCampaignArchiveAtATime, campaignPreviewLimiter, takeImportUpload, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/import/preview', campaignCreator, oneCampaignArchiveAtATime, campaignPreviewLimiter, takeImportUpload, async (req: AuthenticatedRequest, res: Response) => {
   await answerAfterRemovingArchive(req, res, async (archivePath) => {
     try {
       const preview = await previewCampaignImport(archivePath);
@@ -3444,7 +3444,7 @@ router.post('/import/preview', authenticated, oneCampaignArchiveAtATime, campaig
  * Requires: Authentication. Per user: CAMPAIGN_ARCHIVE_RATE_LIMIT an hour
  * (20 by default), and one archive operation at a time.
  */
-router.post('/import', authenticated, oneCampaignArchiveAtATime, campaignImportLimiter, takeImportUpload, refuseNulCharacters, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/import', campaignCreator, oneCampaignArchiveAtATime, campaignImportLimiter, takeImportUpload, refuseNulCharacters, async (req: AuthenticatedRequest, res: Response) => {
   await answerAfterRemovingArchive(req, res, async (archivePath) => {
     try {
       const userId = req.session.userId!;

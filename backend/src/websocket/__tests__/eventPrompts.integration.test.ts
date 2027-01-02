@@ -311,6 +311,30 @@ describe('the house rules\' cards', () => {
     expect(await ask('item.drunk', { characterId: npcId, itemName: 'Potion of Speed' }, 'alice')).toMatchObject({ ok: false });
   });
 
+  it('come for who is given a potion, not for who gives it', async () => {
+    await rules({ potionMixing: true });
+    await startingTables(campaignId, { potionMixing: true });
+    const stored = (await prisma.character.findUniqueOrThrow({ where: { id: npcId } })).data as object;
+    await place();
+    await prisma.character.update({ where: { id: heroId }, data: { data: toJson({ ...(sheetData() as object), inventory: [{ name: 'Potion of Healing', quantity: 2 }] }) } });
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false, tokens: toJson([...(map.tokens as object[]), { ...base, id: 'npc', name: 'Npc', position: { x: 3, y: 2 }, characterId: npcId }]) } });
+    await sheet({ current: 5 }, npcId);
+    try {
+      for (const [characterId, itemName] of [[npcId, 'Potion of Flying'], [heroId, 'Potion of Speed']]) expect(await ask('item.drunk', { characterId, itemName }, 'gm')).toEqual({ ok: true });
+      heard.gm = []; heard.alice = [];
+      expect(await ask('item.use', { characterId: heroId, itemIndex: 0, targetTokenId: 'npc', typed: { total: 6 } }, 'alice')).toEqual({ ok: true, item: 'healingPotion', done: true, spent: true, left: 1, rolled: 6 });
+      expect(await cards()).toMatchObject([{ labels: ['Potions mixed'], who: { characterId: npcId }, note: 'Potion of Healing was drunk while Potion of Flying may still work.' }]);
+      expect(JSON.stringify(heard.alice)).not.toMatch(/Flying|Potions mixed|event\.prompt/);
+    } finally {
+      await prisma.character.update({ where: { id: npcId }, data: { data: toJson(stored) } });
+      await prisma.timeClock.deleteMany({ where: { campaignId } });
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: map.fogEnabled } });
+      await place();
+      await sheet();
+    }
+  });
+
   it('come as a Spell Scroll fails, and not as one is cast', async () => {
     await rules({ scrollMishaps: true });
     const read = async (face: number) => {

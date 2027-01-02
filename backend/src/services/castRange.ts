@@ -20,6 +20,7 @@ import type { CombatRequest } from '../utils/rules/effects/combatEvent';
 import type { TurnFields } from '../validators/combatEvent';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { spellRowOf, type CombatMember } from './combatEvents';
+import { askedByToken } from './heldEntries';
 import { campaignEffectsMode, seenBy } from './effects';
 import { attackerModifiers } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
@@ -61,7 +62,7 @@ export async function castRange(member: CombatMember, request: CombatRequest & T
   const targets = ids.flatMap((id) => (gm || sent?.has(id) ? tokens.find((t) => t.id === id) ?? [] : []));
   if (targets.length !== ids.length) return pass;
 
-  const row = await spellRowOf(campaignId, spell);
+  const row = await spellRowOf(campaignId, await askedByToken(campaignId, spell, gm, actor.characterId));
   // A spell with an area is aimed at a point within its range: its creatures may stand farther.
   if (!row || row.area) return pass;
   let range: string | null = spellRangeOf({ name: spell.name, range: row.range, attackType: row.attackType }, await attackerModifiers(campaignId, actor)) ?? null;

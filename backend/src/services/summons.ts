@@ -32,6 +32,7 @@
  * A token no player at the table is sent changes on the GM's pages alone.
  */
 
+import { dmOnlyRule, type LibraryReader } from './librarySources';
 import { randomUUID } from 'crypto';
 import type { Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
@@ -171,7 +172,7 @@ const crText = (cr: number): string => (cr > 0 && cr < 1 ? `1/${1 / cr}` : Strin
  * The mark each creature of this cast gets, or why the spell does not bring these: judged by the library rows the tokens name,
  * never by what a token says of itself. Whether the caster holds the spell is planSummon's to say, under the lock.
  */
-export async function castSummons(campaignId: string, { casterCharacterId, casterTokenId, spell, slotLevel, option, tokens }: SummonCast): Promise<{ refused: string } | { summon: SummonInput }> {
+export async function castSummons(campaignId: string, reader: LibraryReader, { casterCharacterId, casterTokenId, spell, slotLevel, option, tokens }: SummonCast): Promise<{ refused: string } | { summon: SummonInput }> {
   const refuse = (refused: string) => ({ refused });
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { gameSystem: true } });
   if (campaign?.gameSystem !== 'FIFTH_EDITION') return refuse('Only a 5E campaign has these spells');
@@ -183,7 +184,7 @@ export async function castSummons(campaignId: string, { casterCharacterId, caste
   const ids = tokens.map((t) => t.creatureTemplateId);
   if (!ids.every((id): id is string => typeof id === 'string')) return refuse('Each creature must name its row of the library with creatureTemplateId');
   const rows = await prisma.creatureTemplate.findMany({
-    where: { id: { in: ids }, OR: [{ campaignId: null }, { campaignId }] }, select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
+    where: { AND: [{ id: { in: ids }, OR: [{ campaignId: null }, { campaignId }] }, (await dmOnlyRule(campaignId, reader)).where] }, select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
   });
   if (rows.length < new Set(ids).size) return refuse('A creature is not in this campaign\'s library');
   for (const row of rows) {

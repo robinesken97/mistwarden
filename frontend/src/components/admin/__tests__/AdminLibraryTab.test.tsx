@@ -89,6 +89,10 @@ describe('the library helpers', () => {
 
   it('group shared names per kind and count what the lists show after them', () => {
     expect(afterDuplicates(totalCounts(LIBRARY.sources), LIBRARY.duplicates)).toMatchObject({ classes: 2, species: 1 });
+    // A DM only row stands beside the one players get, so it counts.
+    const shared = { kind: 'feats' as const, name: 'Tide Reader', sources: ['srd', 'custom:hog'], shown: ['srd'] };
+    const total = { ...totalCounts([]), feats: 2 };
+    expect([afterDuplicates(total, [shared]).feats, afterDuplicates(total, [{ ...shared, dmOnly: ['custom:hog'] }]).feats]).toEqual([1, 2]);
   });
 });
 
@@ -264,6 +268,28 @@ describe('Administration › Library', () => {
     expect(stored[0][1].markdown).toBe('# feats');
     expect(api.importSpellMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ markdown: '# spells', dryRun: false }));
     expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
+  });
+
+  it('can keep the book from players with the import, from its first entry on', async () => {
+    const report = (n: number) => ({ dryRun: true, counts: { imported: n, updated: 0, skipped: 0, errors: 0 } });
+    api.importCreatureMarkdown.mockResolvedValue(report(0));
+    api.importSpellMarkdown.mockResolvedValue(report(3));
+    api.importItemMarkdown.mockResolvedValue(report(0));
+    api.importOptionMarkdown.mockResolvedValue(report(0));
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import book' });
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(['# Roads'], 'roads.md', { type: 'text/markdown' }));
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
+    await userEvent.click(within(dialog).getByRole('radio', { name: '2014' }));
+    expect(within(dialog).queryByRole('switch', { name: 'DM only' })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+    const dmOnly = await within(dialog).findByRole('switch', { name: 'DM only' });
+    expect(dmOnly).not.toBeChecked();
+    expect(api.importSpellMarkdown.mock.lastCall![0]).not.toHaveProperty('dmOnly');
+    await userEvent.click(dmOnly);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(api.importSpellMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: false, dmOnly: true })));
   });
 
   it('lists the check\'s warnings, counts entries kept as stored, and replaces them only when asked', async () => {

@@ -23,8 +23,8 @@ import { tokenDisplayName } from '../utils/tokenDisplayName';
 import type { CreatureSpeeds, Flight } from './creatureSpeeds';
 
 /** A line to the campaign's GMs alone, as a turn hook's notice reaches them. Best-effort. */
-export const tellGms = (campaignId: string, effect: string, text: string, tokenId?: string): Promise<void> =>
-  toGms(campaignId, 'effect.hook', (s) => s.emit('effect.hook', { effect, text, ...(tokenId && { tokenId }) }));
+export const tellGms = (campaignId: string, effect: string, text: string, tokenId?: string, /** What a screen needs besides the words. */ more?: object): Promise<void> =>
+  toGms(campaignId, 'effect.hook', (s) => s.emit('effect.hook', { effect, text, ...(tokenId && { tokenId }), ...more }));
 
 /** `send` for each of the DMs' sockets and no other; `what` names it where it fails. */
 export async function toGms(campaignId: string, what: string, send: (socket: Awaited<ReturnType<typeof campaignSockets>>[number]) => void): Promise<void> {

@@ -285,6 +285,8 @@ export interface FifthEditionInventoryItem {
   shotsFired?: number;
   /** The spells an item not in SRD_ITEM_SPELLS casts, and whose save DC they use (utils/rules/itemUse.ts). */
   itemSpells?: ItemSpellList;
+  /** The DM only spells of the library it casts, linked by the server; kept as sent. */
+  itemSpellIds?: string[];
   /** The option of a feature that is in the item (rules/effects/imbue.ts); the server puts it in and takes it out. */
   imbued?: Imbued;
   /** The warlock's pact weapon, the paladin's Sacred Weapon, the one weapon chosen for a feature: one row each (utils/sheetMechanics.ts markWeapon). */

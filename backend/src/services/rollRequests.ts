@@ -18,6 +18,11 @@
  * A check that needs sight (`check.sight`; SRD 5.1, Blinded) fails without a roll for a blinded creature where the campaign's
  * `conditionsOnRolls` is `auto`. With `suggest`, and where only the DM knows of the blindness, it is rolled and the DM is told.
  *
+ * - A `purpose` (services/checkPurposes.ts) says what the check is for: it brings the DC, or a second creature with a check of its own
+ *   (`against`), and each answer its `outcome`. Both are the DMs' alone. Such a request has no group verdict.
+ * - `helped` on a creature asked: advantage on that check by the DM's word, whatever `conditionsOnRolls` says.
+ * - An answer may name a die the character holds (`die`): rolled with it and used up. With a typed total it is only used up.
+ *
  * Requests are kept in memory, as open contests are (services/turnEconomy.ts): one is gone with a server restart.
  */
 
@@ -25,10 +30,11 @@ import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
-import { spendRefusal } from '../utils/featureSpend';
+import { inBackground } from '../utils/backgroundWork';
+import { spendRefusal, takeGrantedDie } from '../utils/featureSpend';
 import { firstDieIs } from '../utils/foretold';
 import {
-  ABILITY_LABELS, abilityModifier, abilityTermOf, breakdown, conditionsOnRollsMode, FIFTH_EDITION_ABILITY_NAMES, ABILITY_KEYS, fifthEditionSkillBreakdown, findSkill, formatModifier, ruledTerms, sheetAbilityModifier,
+  ABILITY_LABELS, abilityModifier, abilityTermOf, breakdown, conditionsOnRollsMode, FIFTH_EDITION_ABILITY_NAMES, ABILITY_KEYS, fifthEditionCustomSkillBreakdown, fifthEditionSkillBreakdown, findSkill, grantedDieFits, readGrantedDice, sameGrantedDie, formatModifier, ruledTerms, sheetAbilityModifier,
   sheetAbilityScore, sheetProficiencyBonus, totalLevel, type Breakdown,
 } from '../utils/rules/fifthEdition';
 import { checkTerms, collectModifiers, grantedProficiencyTerms, statTerms } from '../utils/rules/effects/evaluate';
@@ -38,7 +44,10 @@ import type { AbilityKey, StatTarget } from '../utils/rules/effects/model';
 import type { AskedCheck, CheckAnswer, CheckClose, CheckRequest } from '../validators/rollRequests';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
-import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
+import { bestEffort, campaignSockets, emitCharacterUpdated, stillInCampaign } from '../websocket/utils';
+import { isThievesTools } from '../validators/rollRequests';
+import { contestOutcome, outcomeFor, settlePurpose, standardMode, tellOutcome, type CheckOutcome, type HeldPurpose } from './checkPurposes';
+import { carries, toolSkill } from './toolChecks';
 import { typedExpression, typedRefusal, typedWords } from './typedRolls';
 import { rollForMember } from './dice';
 import { tellGms } from './falls';
@@ -62,13 +71,25 @@ export const REQUEST_TTL_MS = 30 * 60 * 1000;
 /** What a creature rolled. `total` is null where a condition decided a save without a roll (`automatic`); `success` where there is no DC. */
 export interface CheckResult { total: number | null; success: boolean | null; automatic?: true; /** The DM's alone: the automatic success rule decided, whatever was rolled. */ byRule?: true }
 
-interface AskedCreature { creatureId: string; characterId: string | null; tokenId: string | null; name: string; result: CheckResult | null }
+/** A check as asked, its ability settled. */
+type SettledCheck = Required<Pick<AskedCheck, 'kind' | 'ability'>> & { skill?: string; tool?: string; sight?: true };
+
+interface AskedCreature {
+  creatureId: string; characterId: string | null; tokenId: string | null; name: string; result: CheckResult | null;
+  /** The DM says another helps it. */
+  helped?: true;
+  /** The other side of a contest, with its own check. */
+  against?: true; check?: SettledCheck; label?: string;
+  outcome?: CheckOutcome;
+}
 
 interface HeldRequest {
-  id: string; campaignId: string; check: Required<Pick<AskedCheck, 'kind' | 'ability'>> & { skill?: string; sight?: true }; label: string;
+  id: string; campaignId: string; check: SettledCheck; label: string; purpose: HeldPurpose | null;
   dc: number | null; showDc: boolean; creatures: AskedCreature[]; startedAt: number;
   /** Who was sent each creature's prompt, by its id: told of its end too where they are no longer its player (its token hidden since). */
   prompted: Map<string, Set<string>>;
+  /** What the answers so far bring about, one after the other. */
+  settling: Promise<void>;
 }
 
 /** The request as the GMs are sent it (`check.state`). */
@@ -85,10 +106,12 @@ export interface CheckState {
   /** The `creatureId` of each that has not rolled. */
   missing: string[];
   verdict: Verdict | null;
+  /** What the check is for; left out for none. Each creature's `outcome` says what came of it. */
+  purpose?: CheckRequest['purpose'];
 }
 
 /** One creature's prompt, as its players are sent it (`check.prompt`). `dc` only where the DM shows it. */
-export interface CheckPrompt { requestId: string; creatureId: string; characterId: string | null; tokenId: string | null; name: string; check: HeldRequest['check']; label: string; dc?: number; /** For real dice. */ d20?: D20Ruling }
+export interface CheckPrompt { requestId: string; creatureId: string; characterId: string | null; tokenId: string | null; name: string; check: HeldRequest['check']; label: string; dc?: number; /** The DM set advantage by another's help. */ helped?: true; /** For real dice. */ d20?: D20Ruling }
 
 export type Verdict = 'success' | 'failure';
 
@@ -96,28 +119,30 @@ export type Verdict = 'success' | 'failure';
 export const groupVerdict = (asked: number, successes: number): Verdict => (successes * 2 >= asked ? 'success' : 'failure');
 
 const requests = new Map<string, HeldRequest>();
+/** Rolled out, with a disarm that waits for a DM to send it: kept for their pages to have again, until it is sent, put away or past REQUEST_TTL_MS. */
+const waitingDisarms = new Map<string, HeldRequest>();
 /** The creatures a roll is being made for now, so that two answers at once are one roll. */
 const rolling = new WeakSet<AskedCreature>();
 
-/** The open requests of a campaign; those past REQUEST_TTL_MS are dropped here. */
-function campaignRequests(campaignId: string): HeldRequest[] {
+/** The open requests of a campaign, or its `waitingDisarms`; those past REQUEST_TTL_MS are dropped here. */
+function campaignRequests(campaignId: string, kept = requests): HeldRequest[] {
   const now = Date.now();
-  return [...requests.values()].filter((r) => {
+  return [...kept.values()].filter((r) => {
     if (r.campaignId !== campaignId) return false;
     if (now - r.startedAt <= REQUEST_TTL_MS) return true;
-    requests.delete(r.id);
+    kept.delete(r.id);
     return false;
   });
 }
 
 /** Forget a campaign's open requests (it is deleted), or every campaign's (a restore replaces them all). */
 export function clearRollRequests(campaignId?: string): void {
-  for (const r of requests.values()) if (campaignId === undefined || r.campaignId === campaignId) requests.delete(r.id);
+  for (const kept of [requests, waitingDisarms]) for (const r of kept.values()) if (campaignId === undefined || r.campaignId === campaignId) kept.delete(r.id);
 }
 
 /** What the roll is called: "Strength (Intimidation) Check", "Wisdom Check", "Dexterity Save". */
-export function checkLabel({ kind, ability, skill }: HeldRequest['check']): string {
-  return `${ABILITY_LABELS[ability]}${skill ? ` (${findSkill(skill)?.label ?? skill})` : ''} ${kind === 'save' ? 'Save' : 'Check'}`;
+export function checkLabel({ kind, ability, skill, tool }: SettledCheck): string {
+  return `${ABILITY_LABELS[ability]}${skill ? ` (${findSkill(skill)?.label ?? skill})` : tool ? ` (${tool})` : ''} ${kind === 'save' ? 'Save' : 'Check'}`;
 }
 
 // ── A creature's bonus ──
@@ -142,12 +167,13 @@ export function blockCheckBonus(statBlock: unknown, ability: AbilityKey, skill?:
 }
 
 /** A creature's bonus to a check with its effects' numbers, by its terms, or null where nothing gives one. `hiddenToo` false leaves out the effects only the GM knows of. */
-export async function checkBonus(campaignId: string, sheet: unknown, token: Token | null, row: { targetCharacterId: string | null; targetTokenId: string | null }, { ability, skill }: HeldRequest['check'], hiddenToo: boolean): Promise<Breakdown | null> {
+export async function checkBonus(campaignId: string, sheet: unknown, token: Token | null, row: { targetCharacterId: string | null; targetTokenId: string | null }, { ability, skill, tool }: SettledCheck, hiddenToo: boolean): Promise<Breakdown | null> {
   const applied = await effectsOn(campaignId, row, hiddenToo);
   const form = formOf(sheet);
   const mods = collectModifiers({ sheet, applied, mind: form?.mind });
   if (row.targetCharacterId && !form) {
     if (!sheetHas(sheet, nameOf(ability), skill && findSkill(skill)?.ability === ability ? skill : '')) return null;
+    if (tool) return fifthEditionCustomSkillBreakdown(sheet, toolSkill(sheet, tool, nameOf(ability)) ?? { name: tool, ability: nameOf(ability) }, mods);
     return skill
       ? fifthEditionSkillBreakdown(sheet, skill, mods, ability)
       : breakdown([abilityTermOf(nameOf(ability), sheetAbilityModifier(sheet, nameOf(ability))), ...checkTerms(sheet, ability, mods)]);
@@ -177,7 +203,7 @@ const checkRules = async (campaignId: string): Promise<TableRules> =>
  * Whether the automatic success rule passes this check: from a sheet's score and proficiency (`terms`, its breakdown), or
  * a stat block's score and listed skills. A creature in a form rolls.
  */
-function passesByRule(sheet: unknown, statBlock: unknown, { kind, ability, skill }: HeldRequest['check'], dc: number, terms: readonly RollTerm[] | undefined): boolean {
+function passesByRule(sheet: unknown, statBlock: unknown, { kind, ability, skill }: SettledCheck, dc: number, terms: readonly RollTerm[] | undefined): boolean {
   if (kind === 'save' || (sheet && formOf(sheet))) return false;
   if (sheet) {
     const name = nameOf(ability);
@@ -222,29 +248,37 @@ async function playersOf(campaignId: string, creatures: readonly AskedCreature[]
 }
 
 const successesOf = (r: HeldRequest) => r.creatures.filter((c) => c.result?.success).length;
+/** What this creature is asked for: a contest's other side its own check. */
+const checkOf = (r: HeldRequest, c: AskedCreature): SettledCheck => c.check ?? r.check;
 /** The verdict of a request that has ended: a group check's with a DC, else none. */
-const verdictOf = (r: HeldRequest): Verdict | null => (r.dc === null || r.check.kind === 'save' ? null : groupVerdict(r.creatures.length, successesOf(r)));
+const verdictOf = (r: HeldRequest): Verdict | null => (r.purpose || r.dc === null || r.check.kind === 'save' ? null : groupVerdict(r.creatures.length, successesOf(r)));
 
 const stateOf = (r: HeldRequest, status: CheckState['status']): CheckState => ({
   requestId: r.id, check: r.check, label: r.label, dc: r.dc, showDc: r.showDc, status,
   creatures: r.creatures.map((c) => ({ ...c })), successes: r.dc === null ? null : successesOf(r),
   missing: r.creatures.filter((c) => !c.result).map((c) => c.creatureId),
   verdict: status === 'done' || status === 'closed' ? verdictOf(r) : null,
+  ...(r.purpose && { purpose: r.purpose.asked }),
 });
+
+/** Advantage the DM gives a creature that another helps. */
+const HELPED_BY_DM = { label: 'Helped', effect: 'adv' } as const;
 
 /** By creature, the d20 the server would roll for each prompt still to answer: a player with real dice throws it by hand. Only a sheet has that switch. */
 const rulingsOf = async (r: HeldRequest): Promise<Map<string, D20Ruling | undefined>> => new Map(await Promise.all(r.creatures.filter((c) => !c.result && c.characterId).map(async (c) => {
   // As rollFor makes the roll of a creature its player answers for: nothing only the GMs know of.
-  const ruled = r.check.kind === 'save'
-    ? (await saveRoller(r.campaignId, { targetCharacterId: c.characterId, targetTokenId: null }, r.check.ability, [], false))?.mode
-    : (await skillCheck(r.campaignId, { id: '', characterId: c.characterId, conditions: [] }, r.check.skill ?? '', r.check.ability, '1d20', false, [], false)).ruled;
-  return [c.creatureId, d20Ruling(ruled)] as const;
+  const check = checkOf(r, c);
+  const ruled = check.kind === 'save'
+    ? (await saveRoller(r.campaignId, { targetCharacterId: c.characterId, targetTokenId: null }, check.ability, [], false))?.mode
+    : (await skillCheck(r.campaignId, { id: '', characterId: c.characterId, conditions: [] }, check.skill ?? '', check.ability, '1d20', false, c.helped ? [HELPED_BY_DM] : [], false)).ruled;
+  return [c.creatureId, d20Ruling(ruled) ?? (c.helped && !ruled ? { mode: 'advantage' as const } : undefined)] as const;
 })));
 
 /** The prompts a player has still to answer, kept as sent to them; each names its token only where they are sent it. */
-const promptsFor = (r: HeldRequest, { of, seen }: Players, userId: string, d20: Awaited<ReturnType<typeof rulingsOf>>): CheckPrompt[] => r.creatures.filter((c) => !c.result && of.get(c.creatureId)!.includes(userId)).map(({ creatureId, characterId, tokenId, name }) => {
+const promptsFor = (r: HeldRequest, { of, seen }: Players, userId: string, d20: Awaited<ReturnType<typeof rulingsOf>>): CheckPrompt[] => r.creatures.filter((c) => !c.result && of.get(c.creatureId)!.includes(userId)).map((c) => {
+  const { creatureId, characterId, tokenId, name, helped } = c;
   r.prompted.set(creatureId, (r.prompted.get(creatureId) ?? new Set()).add(userId));
-  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: r.check, label: r.label, ...(r.showDc && { dc: r.dc! }), ...(d20.get(creatureId) && { d20: d20.get(creatureId) }) };
+  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: checkOf(r, c), label: c.label ?? r.label, ...(helped && { helped }), ...(r.showDc && { dc: r.dc! }), ...(d20.get(creatureId) && { d20: d20.get(creatureId) }) };
 });
 
 /** Whether a creature's prompt is this member's to see end: they are its player now, or were sent it. */
@@ -256,8 +290,8 @@ const resultFor = (r: HeldRequest, { total, success, automatic }: CheckResult) =
 /** What a player is sent of a change: prompts of their creatures, the answer of one, that the request is over for them. */
 interface ToPlayer { prompts?: CheckPrompt[]; answered?: object | false; over?: object | false }
 
-/** Send the GMs the state and each player what `toPlayer` gives them; after the change is made, so a failure is only logged. */
-async function send(io: Server, r: HeldRequest, status: CheckState['status'], toPlayer: (userId: string) => ToPlayer): Promise<void> {
+/** Send the GMs the state and each player what `toPlayer` gives them (`only`: one of the two); after the change is made, so a failure is only logged. */
+async function send(io: Server, r: HeldRequest, status: CheckState['status'], toPlayer: (userId: string) => ToPlayer, only?: 'GM' | 'PLAYER'): Promise<void> {
   await bestEffort('check.state', async () => {
     const sockets = stillInCampaign(await campaignSockets(io, r.campaignId), r.campaignId);
     // Ended while this was on its way: the end is sent by who ended it, and an "open" after it would reopen the card.
@@ -265,8 +299,8 @@ async function send(io: Server, r: HeldRequest, status: CheckState['status'], to
     const state = stateOf(r, status);
     for (const s of sockets) {
       const { role, userId } = s as unknown as AuthenticatedFields;
-      if (role === 'GM' && !overtaken) s.emit('check.state', state);
-      if (role !== 'PLAYER' || !userId) continue;
+      if (role === 'GM' && !overtaken && only !== 'PLAYER') s.emit('check.state', state);
+      if (role !== 'PLAYER' || !userId || only === 'GM') continue;
       const { prompts, answered, over } = toPlayer(userId);
       for (const prompt of overtaken ? [] : prompts ?? []) s.emit('check.prompt', prompt);
       if (answered) s.emit('check.answered', answered);
@@ -278,15 +312,17 @@ async function send(io: Server, r: HeldRequest, status: CheckState['status'], to
 // ── The events ──
 
 /** Ask for a check. The DM's alone (the handler refuses anyone else). */
-export async function requestCheck(io: Server, actor: EconomyActor, data: CheckRequest): Promise<Outcome<{ request: CheckState }>> {
+export async function requestCheck(io: Server, actor: EconomyActor, data: CheckRequest): Promise<Outcome<{ request: CheckState; warning?: string }>> {
   if (actor.role !== 'GM') return refuse('Only the DM can ask for a check');
   const { campaignId } = actor;
-  const tokens = await tokensById(campaignId, data.targets.flatMap((t) => ('tokenId' in t ? t.tokenId : [])));
-  const characterIds = data.targets.flatMap((t) => ('characterId' in t ? t.characterId : tokens.get(t.tokenId)?.token.characterId ?? []));
-  const characters = new Map((await prisma.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, name: true, gameSystem: true } })).map((c) => [c.id, c]));
+  const contest = data.purpose?.kind === 'contest' ? data.purpose : null;
+  const asked = contest ? [...data.targets, contest.against] : data.targets;
+  const tokens = await tokensById(campaignId, asked.flatMap((t) => ('tokenId' in t ? t.tokenId : [])));
+  const characterIds = asked.flatMap((t) => ('characterId' in t ? t.characterId : tokens.get(t.tokenId)?.token.characterId ?? []));
+  const characters = new Map((await prisma.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, name: true, gameSystem: true, data: true } })).map((c) => [c.id, c]));
   // One entry a creature: a character named by its sheet and by its token counts once.
   const creatures = new Map<string, AskedCreature>();
-  for (const target of data.targets) {
+  for (const [at, target] of asked.entries()) {
     const token = 'tokenId' in target ? tokens.get(target.tokenId)?.token : undefined;
     if ('tokenId' in target && !token) return refuse('Token not found');
     if (token?.type === 'object') return refuse('An object makes no check');
@@ -296,15 +332,26 @@ export async function requestCheck(io: Server, actor: EconomyActor, data: CheckR
     if (character && character.gameSystem !== 'FIFTH_EDITION') return refuse('Checks are asked of 5E characters only');
     const creatureId = characterId ?? token!.id;
     const known = creatures.get(creatureId);
-    if (known) known.tokenId ??= token?.id ?? null;
-    else creatures.set(creatureId, { creatureId, characterId, tokenId: token?.id ?? null, name: character?.name ?? token!.name ?? 'Creature', result: null });
+    const other = contest && at === data.targets.length ? settled(contest.check) : null;
+    if (known && other) return refuse('A contest is between two creatures');
+    if (known) { known.tokenId ??= token?.id ?? null; if (target.helped) known.helped = true; }
+    else {
+      creatures.set(creatureId, {
+        creatureId, characterId, tokenId: token?.id ?? null, name: character?.name ?? token!.name ?? 'Creature', result: null,
+        ...(target.helped && { helped: true as const }), ...(other && { against: true as const, check: other, label: checkLabel(other) }),
+      });
+    }
   }
-  const check = { ...data.check, ability: data.check.ability ?? findSkill((data.check as { skill: string }).skill)!.ability };
-  if (check.kind === 'skill' && check.ability !== findSkill(check.skill)?.ability && !(await checkRules(campaignId)).skillOtherAbility) {
-    return refuse('This campaign asks a skill only with its own ability');
-  }
+  const check = settled(data.check);
+  const unlike = [check, ...(contest ? [settled(contest.check)] : [])].some((c) => c.kind === 'skill' && c.ability !== findSkill(c.skill!)?.ability);
+  if (unlike && !(await checkRules(campaignId)).skillOtherAbility) return refuse('This campaign asks a skill only with its own ability');
+  const purpose = await settlePurpose(campaignId, data, [...creatures.values()]);
+  if (!purpose.ok) return purpose;
+  // A tool that is not in the inventory is said to the DM, who may have it lent; a creature without a sheet has none to read.
+  const without = check.tool ? [...creatures.values()].filter((c) => !c.against && c.characterId && !carries(characters.get(c.characterId)!.data, check.tool!)).map((c) => c.name) : [];
+  const warning = without.length ? `${without.join(', ')} ${without.length > 1 ? 'carry' : 'carries'} no ${isThievesTools(check.tool!) ? "thieves' tools" : check.tool}` : undefined;
   const held: HeldRequest = {
-    id: randomUUID(), campaignId, check, label: checkLabel(check), dc: data.dc ?? null, showDc: data.showDc === true, creatures: [...creatures.values()], startedAt: Date.now(), prompted: new Map(),
+    id: randomUUID(), campaignId, check, label: checkLabel(check), purpose: purpose.purpose, dc: purpose.purpose?.dc ?? data.dc ?? null, showDc: data.showDc === true, creatures: [...creatures.values()], startedAt: Date.now(), prompted: new Map(), settling: Promise.resolve(),
   };
   const players = await playersOf(campaignId, held.creatures);
   // Nothing is awaited between the count and the request being kept.
@@ -312,8 +359,14 @@ export async function requestCheck(io: Server, actor: EconomyActor, data: CheckR
   requests.set(held.id, held);
   const d20 = await rulingsOf(held);
   await send(io, held, 'open', (userId) => ({ prompts: promptsFor(held, players, userId, d20) }));
-  return { ok: true, request: stateOf(held, 'open') };
+  // The other side of a contest that no player has: by itself where the table is automatic, else, or where nothing gives its bonus, the DM's to roll.
+  const other = held.creatures.find((c) => c.against && !players.of.get(c.creatureId)!.length);
+  if (other && (await standardMode(campaignId)) === 'auto') await answerCheck(io, actor, { requestId: held.id, creatureId: other.creatureId });
+  return { ok: true, request: stateOf(held, 'open'), ...(warning && { warning }) };
 }
+
+/** The check with its ability: the skill's own where none is named, Dexterity for thieves' tools. */
+const settled = (check: AskedCheck): SettledCheck => ({ ...check, ability: check.ability ?? (check.kind === 'skill' ? findSkill(check.skill)!.ability : 'dex') });
 
 /** One answer whether the request is over, never was, is answered already, or is of a creature that is not theirs: it tells a player nothing of others asked. */
 export const NOT_ASKED = 'No check is asked of that creature of yours now';
@@ -346,7 +399,7 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
   // Closed while the dice fell: the roll stands in the log, the request does not wait for it.
   if (!requests.has(held.id)) return refuse('The request was closed before the roll was in');
   const { total, passes, byRule, rollId } = rolled;
-  const result: CheckResult = { total, success: byRule || (passes ?? (held.dc === null || total === null ? null : total >= held.dc)), ...(passes !== undefined && { automatic: true }), ...(byRule && { byRule }) };
+  const result: CheckResult = { total, success: byRule || (passes ?? (held.dc === null || creature.against || total === null ? null : total >= held.dc)), ...(passes !== undefined && { automatic: true }), ...(byRule && { byRule }) };
   creature.result = result;
 
   const done = held.creatures.every((c) => c.result);
@@ -359,9 +412,35 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
     // Who is no longer its player hears that the prompt has ended, not what was rolled.
     answered: { requestId, creatureId, ...(players.includes(userId) && resultFor(held, result)) },
     over: !waiting.some((c) => isAsked(c, userId)) && { requestId },
-  } : {}));
+  } : {}), held.purpose ? 'PLAYER' : undefined);
+  // What the check was for is worked out after the player has their answer, whose time would tell of it. The DMs' state goes out with it.
+  if (held.purpose) {
+    held.settling = held.settling.then(async () => {
+      const outcomes = await settleOutcomes(io, actor, held, creature);
+      if (outcomes.some((c) => c.outcome?.kind === 'disarm' && c.outcome.disarm)) waitingDisarms.set(held.id, held);
+      await send(io, held, done ? 'done' : 'open', () => ({}), 'GM');
+      for (const c of outcomes) await tellOutcome(held.campaignId, held.label, c, c.result!.total, c.outcome!);
+    });
+    inBackground('what an asked check brought about', () => held.settling);
+  }
   return { ok: true, creatureId: creature.creatureId, ...(actor.role === 'GM' ? result : resultFor(held, result)), ...(rollId && { rollId }) };
 }
+
+/** What this answer settles of the request's purpose: its creature's own outcome, or a contest's for each whose other side has rolled too. */
+async function settleOutcomes(io: Server, actor: EconomyActor, held: HeldRequest, creature: AskedCreature): Promise<AskedCreature[]> {
+  if (!held.purpose) return [];
+  if (held.purpose.asked.kind !== 'contest') {
+    // The roll stands whatever comes of this.
+    await bestEffort('check.outcome', async () => { creature.outcome = await outcomeFor(io, actor, held.purpose!, creature, held.id, creature.result!); });
+    return creature.outcome ? [creature] : [];
+  }
+  const other = held.creatures.find((c) => c.against);
+  if (!other?.result) return [];
+  const ready = held.creatures.filter((c) => !c.against && c.result && !c.outcome);
+  for (const c of ready) c.outcome = contestOutcome(c.result!.total, { creatureId: other.creatureId, name: other.name, total: other.result.total });
+  return ready;
+}
+
 type CheckResultSent = { creatureId: string; total: number | null; success?: boolean | null; automatic?: true; byRule?: true; rollId?: string };
 type Rolled = { total: number | null; passes?: boolean; byRule?: true; rollId?: string };
 
@@ -382,8 +461,10 @@ async function blindedFor(campaignId: string, sheet: unknown, token: Token | nul
 /** The dice of one answer: made by its roller, logged as any roll is. `passes` where a condition decides a save with no dice. */
 async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creature: AskedCreature, players: readonly string[], data: CheckAnswer): Promise<Outcome<Rolled>> {
   const { campaignId } = actor;
-  const { check } = held;
+  const check = checkOf(held, creature);
+  const label = creature.label ?? held.label;
   const { characterId } = creature;
+  if (data.die && !characterId) return refuse('Only a character sheet holds a given die');
   const [character, found] = await Promise.all([
     characterId ? prisma.character.findFirst({ where: { id: characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, userId: true, npc: true, name: true, data: true } }) : null,
     characterId ? null : tokensById(campaignId, [creature.tokenId!]).then((t) => t.get(creature.tokenId!) ?? null),
@@ -407,7 +488,7 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
   let terms: RollTerm[] | undefined;
   const sightless = check.kind !== 'save' && check.sight ? await blindedFor(campaignId, character?.data, found?.token ?? null, row, hiddenToo) : null;
   if (sightless === 'fails') return { ok: true, total: null, passes: false };
-  if (sightless === 'tell') await tellGms(campaignId, held.label, `${creature.name} is blinded: a check that needs sight fails.`, creature.tokenId ?? undefined);
+  if (sightless === 'tell') await tellGms(campaignId, label, `${creature.name} is blinded: a check that needs sight fails.`, creature.tokenId ?? undefined);
   if (check.kind === 'save') {
     const roller = await saveRoller(campaignId, row, check.ability, data.mode ? [{ label: 'Chosen', effect: data.mode === 'advantage' ? 'adv' : 'dis' }] : [], hiddenToo);
     if (roller?.mode.autoFail || roller?.mode.autoSuccess) return { ok: true, total: null, passes: !roller.mode.autoFail };
@@ -441,9 +522,20 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
     }
     const die = worked ? proficiencyDice<RollTerm>(worked.terms, dieFor) : null;
     // The skill's name alone picks what a feature gives it; a plain ability check names none.
-    const made = await skillCheck(campaignId, found?.token ?? { id: '', characterId, conditions: [] }, check.skill ?? '', check.ability, `${d20}${die?.dice ?? ''}${formatModifier(bonus - (die?.removed ?? 0))}`, hiddenToo);
+    const made = await skillCheck(campaignId, found?.token ?? { id: '', characterId, conditions: [] }, check.skill ?? '', check.ability, `${d20}${die?.dice ?? ''}${formatModifier(bonus - (die?.removed ?? 0))}`, hiddenToo, creature.helped ? [HELPED_BY_DM] : []);
     ({ expression, floor } = made);
+    // The DM's word counts also where the table keeps conditions off its rolls.
+    if (creature.helped && !made.ruled) expression = expression.replace(/^(1d20|2d20k[hl]1)/, (rolled) => (rolled === '2d20kl1' ? '1d20' : '2d20kh1'));
     if (die) terms = [...die.terms, ...(made.terms ?? [])];
+  }
+  // A typed total holds the die already: it is looked up before the roll and taken off after it.
+  const given = data.die && { characterId: characterId!, ...data.die };
+  if (given && typed) {
+    const refused = await spendRefusal(actor, given.characterId, 'granted dice');
+    if (refused) return refuse(refused.error);
+    const at = readGrantedDice(character!.data)[given.index];
+    if (!at || !sameGrantedDie(at, given)) return refuse(`The sheet holds no d${given.die} ${given.featureName} die from ${given.from} there`);
+    if (!grantedDieFits(at, check.kind === 'save' ? 'save' : 'check')) return refuse(`The ${at.featureName} die is not for this roll`);
   }
   // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
   if (data.face !== undefined) expression = expression.replace(/^2d20k[hl]1/, '1d20');
@@ -454,11 +546,16 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
     expression,
     terms: await termsReadBy(campaignId, actor, row, terms),
     characterName: character?.name ?? found!.token.name,
-    purpose: `${held.label}${/^2d20kh/.test(expression) ? ' (Advantage)' : /^2d20kl/.test(expression) ? ' (Disadvantage)' : ''}${typed ? typedWords(typed) : ''}`,
+    purpose: `${label}${/^2d20kh/.test(expression) ? ' (Advantage)' : /^2d20kl/.test(expression) ? ' (Disadvantage)' : ''}${typed ? typedWords(typed) : ''}`,
     kind: check.kind === 'save' ? 'save' : 'check',
     ...(character ? { sheetId: character.id, ...(ownRules && { characterId: character.id }) } : { tokenId: found!.token.id, mapId: found!.mapId }),
+    ...(given && !typed && { grantedDie: given }),
     ...(!open && { secret: true }),
   }, undefined, data.face !== undefined ? firstDieIs(data.face) : undefined, undefined, !open && readers.length ? { sentTo: readers, shapeOnly: [] } : undefined, floor);
+  if (rolled.ok && given && typed) {
+    const taken = await prisma.$transaction((tx) => takeGrantedDie(tx, given.characterId, given.index, given));
+    if (taken.ok) await emitCharacterUpdated(campaignId, taken.character, { characterId: given.characterId, userId: actor.userId, tokensChanged: false });
+  }
   return rolled.ok ? { ok: true, total: rolled.roll.result, rollId: rolled.roll.id, ...(byRule && { byRule }) } : refuse(rolled.error);
 }
 
@@ -466,21 +563,37 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
 export async function closeCheck(io: Server, actor: EconomyActor, data: CheckClose): Promise<Outcome<{ request: CheckState }>> {
   if (actor.role !== 'GM') return refuse('Only the DM can close a request');
   const held = campaignRequests(actor.campaignId).find((r) => r.id === data.requestId);
+  // Rolled out already, its disarm put away: nobody is told, as nothing changes.
+  const waits = held ? undefined : campaignRequests(actor.campaignId, waitingDisarms).find((r) => r.id === data.requestId);
+  if (waits) {
+    waitingDisarms.delete(waits.id);
+    return { ok: true, request: stateOf(waits, 'done') };
+  }
   if (!held) return refuse('That request is over');
   requests.delete(held.id);
   const status = data.withdraw ? 'withdrawn' : 'closed';
   const all = await playersOf(actor.campaignId, held.creatures);
   // For everyone else it was over with their own answer: another message would tell them that somebody had not rolled.
   const waiting = held.creatures.filter((c) => !c.result);
+  await held.settling;
   await send(io, held, status, (userId) => ({
     over: waiting.some((c) => askedOf(held, all, c.creatureId, userId)) && { requestId: held.id, ...(data.withdraw && { withdrawn: true }) },
   }));
   return { ok: true, request: stateOf(held, status) };
 }
 
+/** A DM sent the disarm an asked check came to (`trap.disarm` with its `requestId`): the DMs' cards say what it did, and it waits no longer. */
+export async function disarmSent(io: Server, campaignId: string, requestId: string | undefined, { disabled, setOff }: { disabled: boolean; setOff: boolean }): Promise<void> {
+  const held = requestId ? campaignRequests(campaignId, waitingDisarms).find((r) => r.id === requestId) : undefined;
+  if (!held) return;
+  waitingDisarms.delete(held.id);
+  for (const c of held.creatures) if (c.outcome?.kind === 'disarm') c.outcome = { kind: 'disarm', success: disabled, applied: true, areaId: c.outcome.areaId, setOff };
+  await send(io, held, 'done', () => ({}), 'GM');
+}
+
 /** What is open for a member after a reconnect: every request for the GM, the prompts still to answer for a player. */
 export async function openRollRequests(campaignId: string, role: string | undefined, userId: string | undefined): Promise<{ states: CheckState[]; prompts: CheckPrompt[] }> {
-  if (role === 'GM') return { states: campaignRequests(campaignId).map((r) => stateOf(r, 'open')), prompts: [] };
+  if (role === 'GM') return { states: [...campaignRequests(campaignId, waitingDisarms).map((r) => stateOf(r, 'done')), ...campaignRequests(campaignId).map((r) => stateOf(r, 'open'))], prompts: [] };
   if (role !== 'PLAYER' || !userId) return { states: [], prompts: [] };
   const mine = await Promise.all(campaignRequests(campaignId).map(async (r) => ({ r, players: await playersOf(campaignId, r.creatures), d20: await rulingsOf(r) })));
   // Read after the wait: what was answered or closed meanwhile asks nothing any more.

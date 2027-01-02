@@ -24,7 +24,8 @@
  * the unidentified row; keeping it apart would tell the player. The list shows `givenQuantity` beside each row's own.
  */
 
-import type { Character, ItemSecret, ItemTemplate, Prisma } from '@prisma/client';
+import type { Character, ItemSecret, Prisma } from '@prisma/client';
+import type { LibraryItem } from './itemLinks';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
@@ -119,7 +120,7 @@ export async function listItemSecrets(campaignId: string, characterId: string) {
 // ── Giving ──
 
 /** The non-magic library item the row is to look like; null where the DM named none. */
-async function plainItem(campaignId: string, looksLike: string | undefined): Promise<{ plain: ItemTemplate | null } | Refusal> {
+async function plainItem(campaignId: string, looksLike: string | undefined): Promise<{ plain: LibraryItem | null } | Refusal> {
   if (!looksLike) return { plain: null };
   const plain = await gmItem(campaignId, looksLike);
   if (!plain) return outcome(404, 'Not Found', 'The item it looks like was not found');
@@ -130,7 +131,7 @@ async function plainItem(campaignId: string, looksLike: string | undefined): Pro
 }
 
 /** What stands on the sheet instead of the true row: the DM's words on the plain item it looks like, or on nothing but a weight. */
-function visibleRow({ name, notes }: Unidentified, plain: ItemTemplate | null, trueRow: Row, mappings: readonly MappingRow[]): Row {
+function visibleRow({ name, notes }: Unidentified, plain: LibraryItem | null, trueRow: Row, mappings: readonly MappingRow[]): Row {
   const { quantity: _one, ...looks } = plain
     ? inventoryRowFrom(plain, 1) as Row
     : { ...kept(trueRow, ['weight']), equippable: trueRow.equippable === true, equipped: false } as Row;

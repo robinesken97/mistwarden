@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-06.
 /** The character options as their route sends them (backend routes/campaignCharacterOptions.ts, validators/characterOptions.ts). */
 
+import type { DmOnlyMark } from '@/types/dmOnly';
 import type { Ability } from '@/utils/levelUp';
 import type { FeatureRecharge } from '@/utils/featureEntries';
 import type { OnePerName } from '@/utils/onePerName';
@@ -57,7 +58,7 @@ export interface FeatData {
   abilityBonus?: { value: number; from: Ability[] };
 }
 
-export interface CharacterOptionRow<T> {
+export interface CharacterOptionRow<T> extends DmOnlyMark {
   id: string;
   name: string;
   /** "srd", "custom", or "custom:<tag>" for an imported book's. */

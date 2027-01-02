@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { requireAuth, requireAdmin } from '../middleware/auth';
-import { passwordCheckLimiter, accountLoginLimiter, accountLoginKey, signInLockedUntil, asksForPassword } from '../middleware/authLimiters';
+import { passwordCheckLimiter, forgetWrongPasswords, signInLockedUntil, asksForPassword } from '../middleware/authLimiters';
 import { hashingPerAddress, hashingPerAddressWhen } from '../middleware/hashingPerAddress';
 import { takeEmailChangeTurn, EMAIL_CHANGE_LIMIT_MESSAGE } from '../middleware/emailChangeLimiter';
 import { prisma } from '../config/database';
@@ -664,7 +664,7 @@ router.post('/:id/reset-password', requireAuth, requireAdmin, hashingPerAddress,
 
     // The wrong passwords counted against the account were guesses at the
     // old one; a locked account opens with the temporary password.
-    accountLoginLimiter.forget(accountLoginKey(user.email));
+    forgetWrongPasswords(user);
 
     // End any sessions the user already has open — otherwise they keep full
     // access on the old session and the forced-change gate would only take

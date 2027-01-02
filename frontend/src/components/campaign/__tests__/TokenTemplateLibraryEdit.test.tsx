@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import userEvent from '@testing-library/user-event';
 import type { TokenTemplate } from '@/types';
@@ -192,6 +192,23 @@ describe('a library of more saved tokens than the list asks for', () => {
     await waitFor(() => expect(screen.queryByText('Loading saved tokens.')).toBeNull());
     expect(screen.queryByText(/Showing the first/)).toBeNull();
   });
+});
+
+it("keeps the newest list when an older answer comes last", async () => {
+  let late: (v: unknown) => void = () => {};
+  api.listTokenTemplates.mockImplementation((_c: string, p?: { type?: string }) => (p?.type === 'npc'
+    ? new Promise((done) => { late = done; })
+    : Promise.resolve({ templates: [template({ id: p?.type ?? 'all', name: p?.type === 'object' ? 'Newest' : 'First' })], total: 1 })));
+  render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
+  await screen.findByText('First');
+  const type = screen.getByRole('combobox', { name: 'Token type' });
+  chooseOption(type, 'npc');
+  await waitFor(() => expect((api.listTokenTemplates.mock.lastCall![1] as { type?: string }).type).toBe('npc'));
+  chooseOption(type, 'object');
+  expect(await screen.findByText('Newest')).toBeInTheDocument();
+  await act(async () => late({ templates: [template({ id: 'stale', name: 'Stale' })], total: 1 }));
+  expect(screen.queryByText('Stale')).toBeNull();
+  expect(screen.getByText('Newest')).toBeInTheDocument();
 });
 
 it('offers the display mode Round, with what it does', async () => {

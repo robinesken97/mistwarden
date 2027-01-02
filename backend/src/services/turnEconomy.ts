@@ -18,8 +18,10 @@
  *   (attacks against it at advantage; the ally it is meant for is the effect's
  *   `source.id`), or "Helped" on the ally (ability checks at advantage).
  *   "Helped against" is over once that ally has attacked it (services/combatCosts.ts endHelp).
- *   "Helped" is over once its creature has rolled an ability check (services/combatCosts.ts endHelped).
  *   Until then it serves that ally alone (utils/rules/targetContext.ts helpsAnother).
+ *   "Helped" is over once its creature has rolled an ability check (services/combatCosts.ts endHelped). Outside a fight Help with a
+ *   task takes nothing and gives the same (helpOutsideFight).
+ *   Search rolls Perception against who hides, or asks the DM to (services/checkPurposes.ts searchAction).
  *   Ready with a `spell` casts it to be let go later, `castLong` and `castOn` are a casting time of a minute or more (services/heldSpells.ts).
  *   With `slot` bonus also what a feature alone gives as a bonus action (Fast Hands: a Sleight of Hand check, thieves' tools): the
  *   slot is marked, the check is rolled as any other.
@@ -92,7 +94,7 @@ import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { byHand, spentElsewhere, stirred } from './idleTurn';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
+import { targetContext, tokenDistanceFt, type ContextEffect, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { applyEffect, endRows, mayName, seenBy, sendEffectsState, termsReadBy, type EffectMember } from './effects';
 import { checkBonus } from './rollRequests';
@@ -125,6 +127,8 @@ import { actionEvent, attackActionCount, effectsKnownOn, FRENZY, lacksBonusActio
 import { sizeEffectsOn } from './effectSize';
 // A cycle (heldSpells.ts reads this file), used at call time only.
 import { castLong, readySpell, settleHeldSpell } from './heldSpells';
+// A cycle (checkPurposes.ts reads this file's settings), used at call time only.
+import { searchAction, type Searched } from './checkPurposes';
 import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
 
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
@@ -319,7 +323,8 @@ async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string):
 const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.campaignId, userId: actor.userId, role: 'GM' });
 
 /** Take a standard action (the file's head says what each does). */
-export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy; warning?: string; spent?: boolean }>> {
+export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy; warning?: string; spent?: boolean; search?: Searched } | { helped: string; warning?: string }>> {
+  if (data.help === 'check' && !getState(actor.campaignId).active) return helpOutsideFight(io, actor, data);
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
   if (actor.role !== 'GM' && data.dice === 'hand') byHand(actor.campaignId, { tokenId: data.tokenId });
@@ -339,6 +344,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const slot = data.slot ?? 'action';
   const barred = data.action === 'sleightOfHand' || data.action === 'thievesTools' ? await lacksBonusAction(actor.campaignId, found.token, data.action) : null;
   if (barred && actor.role !== 'GM') return refuse(barred);
+  if (data.typed && mode !== 'auto') return refuse('The DM asks for that roll here: take Search without a total');
   const spend = spendsSlot(mode, data.spend);
   const dashed = data.action === 'dash' && slot === 'action' ? await actionEvent(actor.campaignId, found.token, await tokenSheet(actor.campaignId, found.token), 'dash') : null;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
@@ -375,8 +381,28 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     });
     if (!applied.ok) return refuse(`The action is marked, but ${help.effect.name} was not set: ${applied.error}`);
   }
+  const search = data.action === 'search' ? await searchAction(io, actor, found.token, mode, data) : null;
   const told = [warning, barred].filter(Boolean).join('. ');
-  return { ...changed, ...(told && { warning: told }) };
+  return { ...changed, ...(search && { search }), ...(told && { warning: told }) };
+}
+
+/** How long Help with a task waits for its check outside a fight, where no turn ends it: a minute, counted as the table lets time pass or a fight begins. A value of ours. */
+export const HELP_WAITS_ROUNDS = 10;
+
+/** Help with a task where nobody has a turn to spend (SRD 5.1, Working Together): "Helped" on the ally until its next ability check. */
+async function helpOutsideFight(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ helped: string; warning?: string }>> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: actor.campaignId }, select: { currentMapId: true } });
+  const mapId = campaign?.currentMapId;
+  const helper = mapId ? (await mapTokens(actor.campaignId, mapId))?.tokens.find((t) => t.id === data.tokenId) : undefined;
+  const nameable = await mayName(actor, data.tokenId);
+  if (!mapId || !helper || !nameable) return refuse('Token not found');
+  if (!canControlToken(actor.role, helper, actor.userId)) return refuse('You can only act for your own token');
+  const { refusal, warning } = await incapacitatedRefusal(actor.campaignId, actor.role, helper);
+  if (refusal) return refuse(refusal);
+  const help = await helpEffect(actor, data, mapId);
+  if (!help.ok) return help;
+  const applied = await applyEffect(io, asRules(actor), { targets: [{ tokenId: help.targetTokenId }], effect: { ...help.effect, duration: { rounds: HELP_WAITS_ROUNDS } }, sourceTokenId: data.tokenId });
+  return applied.ok ? { ok: true, helped: help.targetTokenId, ...(warning && { warning: `${warning}.` }) } : refuse(applied.error);
 }
 
 /** Mark a foe (the head of this file). Nothing of the turn is taken. */
@@ -738,9 +764,9 @@ export const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', '
 export async function sizeOf(campaignId: string, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
   return sizeBySheet(campaignId, await tokenSheet(campaignId, token), token, other, map);
 }
-/** The same where the token's sheet (null without one) is read already. */
-export async function sizeBySheet(campaignId: string, sheet: unknown, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
-  const effects = await sizeEffectsOn(campaignId, token);
+/** The same where the token's sheet (null without one) is read already, and where they are (`known`) what changes its size (sizeEffectsOnAll). */
+export async function sizeBySheet(campaignId: string, sheet: unknown, token: Token, other: Token, map: TableMap, known?: ContextEffect[]): Promise<CreatureSize | null> {
+  const effects = known ?? await sizeEffectsOn(campaignId, token);
   if (sheet && formOf(sheet)) {
     const form = await formCreatureOf(sheet);
     const line = form?.creatureType ?? (form?.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
