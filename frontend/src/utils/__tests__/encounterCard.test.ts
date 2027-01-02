@@ -52,11 +52,11 @@ describe('encounterCard', () => {
   });
 
   it('has shorter words for a strip with less room, the decision and whom the press shows last to go', () => {
-    const shown = [{ name: 'Archer', hidden: true, underFog: false }], none = { open: [], surprised: [], nobody: 'Nobody rolled Stealth, so nobody is surprised.' };
+    const shown = [{ name: 'Archer', hidden: true, underFog: false, met: [] }], none = { open: [], surprised: [], nobody: 'Nobody rolled Stealth, so nobody is surprised.' };
     expect(stripNotes({ ...none, surprised: ['Wolf'] }, shown)).toEqual([
       'Wolf notices no opponent and would be surprised. Rolling initiative reveals Archer to the players.', 'Wolf notices no opponent and would be surprised. Rolling reveals Archer.', 'Wolf is unaware, so surprised. Rolling reveals Archer.', 'Rolling reveals Archer.',
     ]);
-    expect(stripNotes({ ...none, surprised: ['Wolf', 'Spy', 'Archer'], all: true }, [...shown, { name: 'Spy', hidden: true, underFog: false }]).slice(2)).toEqual([
+    expect(stripNotes({ ...none, surprised: ['Wolf', 'Spy', 'Archer'], all: true }, [...shown, { name: 'Spy', hidden: true, underFog: false, met: [] }]).slice(2)).toEqual([
       'All 3 are unaware, so surprised. Rolling reveals Archer and Spy.', 'All 3 are unaware, so surprised. Rolling reveals 2 creatures.', 'Rolling reveals Archer and Spy.', 'Rolling reveals 2 creatures.',
     ]);
     expect(stripNotes({ ...none, open: ['Wolf'], surprised: ['Ogre'] }, shown).slice(-2)).toEqual(['Wolf: you decide on surprise. Rolling reveals Archer.', 'Wolf: you decide on surprise.']);
@@ -70,10 +70,12 @@ describe('encounterCard', () => {
   });
 
   it('names whom the press shows to the players and who stays under the fog', () => {
-    const c = (name: string, hidden = true, underFog = false) => ({ name, hidden, underFog });
+    const c = (name: string, hidden = true, underFog = false, characterSees = true) => ({ name, hidden, underFog, met: [pair(name, 'aria', 5, { characterSees })] });
     expect([[c('Wolf', false)], [c('Archer')], ['Archer', 'Spy', 'Ogre', 'Wolf'].map((n) => c(n))].map((all) => pressDoes(all).split(' to the players')[0])).toEqual([
       'Roll initiative asks the players to roll.', 'Rolling initiative reveals Archer', 'Rolling initiative reveals Archer, Spy and 2 more',
     ]);
+    // One in the dark or behind a wall is no secret of the DM's, but no player knows of it: the order would name it.
+    expect(pressDoes([c('Wolf', false, false, false), c('Ogre', false, true, false)])).toBe('Rolling initiative reveals Wolf to the players. Ogre stays under the fog.');
     expect(pressDoes([c('Ogre', false, true), c('Spy', true, true)])).toBe('Roll initiative asks the players to roll. Ogre and Spy stay under the fog.');
     expect(pressDoes([c('Wolf', false)], true)).toBe('Roll initiative asks the players to roll. Anyone still undecided is not surprised.');
   });

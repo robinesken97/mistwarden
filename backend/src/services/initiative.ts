@@ -83,6 +83,7 @@ import {
 } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import type { InitiativeEnd } from '../validators/initiative';
 import type { TypedRoll } from '../validators/typedRoll';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
@@ -526,7 +527,7 @@ export async function askInitiative(io: Server, campaignId: string, tokenIds?: r
   }
   return { ok: true, asked, unasked };
 }
-export const FIGHT_RUNS = 'The fight has started already';
+export const FIGHT_RUNS = 'Combat has started already';
 
 /** Remove a token from the combatant list; `removed` is false when it was not in it. */
 export async function removeCombatant(io: Server, actor: InitiativeActor, data: { tokenId: string }): Promise<InitiativeOutcome<{ removed: boolean }>> {
@@ -1444,9 +1445,10 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
   return passTurn(io, actor, { turnId: data.turnId, by: isGM ? 'dm' : 'player' });
 }
 
-/** End combat and clear the order. */
-export async function endCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
+/** End combat and clear the order. `beforeStart`: refused once the fight runs, which another DM may have started meanwhile. */
+export async function endCombat(io: Server, actor: InitiativeActor, data: InitiativeEnd = {}): Promise<InitiativeOutcome> {
   const { active, combatants } = getCombatState(actor.campaignId);
+  if (data.beforeStart && active) return refuse(409, FIGHT_RUNS);
   // What waits for an open card (a cast, its effect) would wait until somebody asked again: closed while the fight still stands.
   if (active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
   clearCombatState(actor.campaignId);

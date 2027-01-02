@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip } from '@/components/campaign/combat/EncounterCards';
 import type { EncounterSpottedEvent, EncounterStartAck, SpottedPair, SurpriseWhy } from '@/types/encounters';
-import { nobodySurprised } from '@/utils/encounterCard';
+import { NO_CHANGES, nobodySurprised } from '@/utils/encounterCard';
 
 type Creature = [id: string, name: string, x: number, y: number];
 /** Where each creature of the sample stands, a free square between any two: ThemesTable puts them on the map. */
@@ -67,12 +67,13 @@ export default function EncounterSample({ state, player, strip }: { state: strin
   // The player beside the DM's failed start has rolled and is told nothing of it.
   const [at, setAt] = useState(player && state === 'failed' ? 'rolled' : state);
   const [looked, setLooked] = useState(!strip);
+  const [changes, setChanges] = useState(NO_CHANGES);
   const wait = (ids: string[], rolled: typeof ROLLED, failed: typeof FAILED = []) => (
     <InitiativeWaitCard missing={missing(ids)} rolled={rolled} creatures={CREATURES} failed={failed} surprised={['gob3']} nameOf={(id) => NAMES[id]} playerOf={(id) => PLAYERS[id]} onRoll={() => setAt('ready')} onRetry={() => setAt('waiting')} onCallOff={() => setAt('')} onStart={() => setAt('')} />
   );
   const spot = SPOTTED[at] && { event: SPOTTED[at], nobody: nobodySurprised(SPOTTED[at]), onStart: () => setAt('waiting'), onDismiss: () => setAt('') };
   if (spot && !looked) return <SpottedStrip {...spot} onLook={() => setLooked(true)} />;
-  const card = spot ? <SpottedCard key={at} {...spot} />
+  const card = spot ? <SpottedCard key={at} {...spot} changes={changes} onChange={setChanges} />
     : at === 'waiting' ? wait(['borin', 'cael'], ROLLED)
     : at === 'failed' ? wait(['borin', 'cael'], ROLLED, FAILED)
     : at === 'ready' ? wait([], [...ROLLED, { tokenId: 'borin', name: 'Borin', userIds: ['p2'], value: 11 }, { tokenId: 'cael', name: 'Cael', userIds: ['p3'], value: 8 }])

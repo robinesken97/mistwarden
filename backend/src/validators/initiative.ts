@@ -14,6 +14,10 @@ export const InitiativeStartSchema = z.object({
 }).strict();
 export type InitiativeStart = z.infer<typeof InitiativeStartSchema>;
 
+/** `initiative.end`: with `beforeStart`, only an order whose fight has not begun is called off. */
+export const InitiativeEndSchema = z.object({ beforeStart: z.boolean().optional() }).strict();
+export type InitiativeEnd = z.infer<typeof InitiativeEndSchema>;
+
 /** `initiative.next`, `initiative.previous` and `initiative.nextRound`: with `turnId`, only while that turn is the one now. */
 export const InitiativePassSchema = z.object({
   turnId: id.optional(),

@@ -1281,6 +1281,16 @@ class SocketClient {
   onInitiativeAsk(callback: EventCallback<InitiativeAskEvent>) { this.addListener('initiative.ask', callback); }
   onInitiativeMissing(callback: EventCallback<InitiativeMissingEvent>) { this.addListener('initiative.missing', callback); }
 
+  /** Start combat from the card that waits for the rolls, answered so that it is busy meanwhile. */
+  startPreparedCombat(): Promise<EncounterResetAck> {
+    return this.askFor<EncounterResetAck>('initiative.start', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Its Call it off: empties the order, refused once the fight runs. */
+  callOffInitiative(): Promise<EncounterResetAck> {
+    return this.askFor<EncounterResetAck>('initiative.end', { beforeStart: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Make the fight ready: show, add, mark, roll and ask in one step; what did not work is in `failed`. */
   startEncounter(data: EncounterStartEvent): Promise<EncounterStartAck> {
     return this.askFor<EncounterStartAck>('encounter.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');

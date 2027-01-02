@@ -1,9 +1,11 @@
 // Added for Mistwarden on 2027-01-01.
+import { useState, type ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { SpottedPair } from '@/types/encounters';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { NO_CHANGES } from '@/utils/encounterCard';
 import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip } from '../EncounterCards';
 import { wholeRowsClip, wholeRowsHeight, wholeRowsLine, wholeRowsPad } from '../WholeRowsList';
 
@@ -11,10 +13,15 @@ const pair = (creature: string, character: string, hidden = false): SpottedPair 
   creature: { tokenId: creature, name: creature, hidden }, character: { tokenId: character, name: character }, creatureSees: true, characterSees: true, distanceFt: 30, isNew: false,
 });
 
+function Card(props: Omit<ComponentProps<typeof SpottedCard>, 'changes' | 'onChange'>) {
+  const [changes, setChanges] = useState(NO_CHANGES);
+  return <SpottedCard {...props} changes={changes} onChange={setChanges} />;
+}
+
 describe('SpottedCard', () => {
   it('sends what the DM left in, with the marks as they stand', () => {
     const onStart = vi.fn();
-    render(<SpottedCard event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] }, surpriseWhy: [] }} nobody="" onStart={onStart} onDismiss={vi.fn()} />);
+    render(<Card event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] }, surpriseWhy: [] }} nobody="" onStart={onStart} onDismiss={vi.fn()} />);
     expect(screen.queryByRole('switch', { name: 'Ogre surprised' })).toBeNull();
     fireEvent.click(screen.getByText('Add someone surprised'));
     expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Wolf surprised', 'Ogre surprised']);

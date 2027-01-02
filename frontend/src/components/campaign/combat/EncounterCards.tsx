@@ -35,7 +35,7 @@ import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeMissingEvent } from '@/types/encounters';
 import { cn } from '@/utils/cn';
-import { areSurprised, encounterStart, failedWords, inQuestion, meetWords, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative, type MetCreature } from '@/utils/encounterCard';
+import { areSurprised, encounterStart, failedWords, inQuestion, meetWords, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative, type EncounterChanges, type MetCreature } from '@/utils/encounterCard';
 import { listed } from '@/utils/listed';
 
 /** A row's second line as whole parts, short hairlines between them. All of it quiet (data-plain): a symbol stands for a creature here, not for a value. */
@@ -124,27 +124,26 @@ export function SpottedStrip({ event, nobody, busy = false, onStart, onDismiss, 
   );
 }
 
-/** The pressed answer is gone: the keyboard goes on at the switch that took its place. */
-const focusSwitch = (el: HTMLElement | null) => el?.querySelector('button')?.focus({ preventScroll: true });
-
-/** Keyed by `encounterId`: what the DM changed stays while the encounter grows. */
-export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, onDismiss }: SpottedProps & { takesFocus?: boolean }) {
-  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
-  const [byHand, setByHand] = useState<Readonly<Record<string, boolean>>>({});
+/** `changes` are the caller's, so that they outlive the card (a look as a player, a reconnect). */
+export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, onDismiss, changes, onChange }: SpottedProps & { takesFocus?: boolean; changes: EncounterChanges; onChange: (changes: EncounterChanges) => void }) {
+  const { leftOut, byHand } = changes;
+  // The pressed answer is gone: the keyboard goes on at the switch that took its place.
+  const answered = useRef(false);
+  const focusSwitch = (el: HTMLElement | null) => { if (el && answered.current) { answered.current = false; el.querySelector('button')?.focus({ preventScroll: true }); } };
   const [everyone, setEveryone] = useState(false);
   const { surprise } = event;
   const creatures = metCreatures(event.pairs);
   const characters = metCharacters(event.pairs);
   const joining = creatures.filter((c) => !leftOut.has(c.tokenId));
   const isSurprised = (tokenId: string) => byHand[tokenId] ?? surprise.surprised.includes(tokenId);
-  const toggle = (tokenId: string) => setLeftOut((was) => { const next = new Set(was); if (!next.delete(tokenId)) next.add(tokenId); return next; });
+  const toggle = (tokenId: string) => { const next = new Set(leftOut); if (!next.delete(tokenId)) next.add(tokenId); onChange({ leftOut: next, byHand }); };
   const candidates = [...characters, ...joining];
   // What the server cannot say stands on top and stays there once answered; those the DM adds come last, so no row moves under the pointer.
   const undecided = candidates.filter((c) => surprise.unknown.includes(c.tokenId));
   const open = undecided.filter((c) => byHand[c.tokenId] === undefined);
   const told = candidates.filter((c) => !undecided.includes(c) && inQuestion(surprise, c.tokenId));
   const named = [...told, ...candidates.filter((c) => !inQuestion(surprise, c.tokenId) && (everyone || byHand[c.tokenId] !== undefined))];
-  const mark = (tokenId: string) => (on: boolean) => setByHand((was) => ({ ...was, [tokenId]: on }));
+  const mark = (tokenId: string) => (on: boolean) => onChange({ leftOut, byHand: { ...byHand, [tokenId]: on } });
   const surprisedNow = candidates.filter((c) => isSurprised(c.tokenId));
   const surprised = (
     <RowGroup as="div" title="Surprised">
@@ -179,7 +178,7 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
                     trailing={!asked && <span ref={focusSwitch} className="contents"><OnOff label={`${c.name} surprised`} checked={answer} disabled={busy} onChange={mark(c.tokenId)} /></span>}>
                     {asked && (
                       // Yes or no, nothing chosen yet: the accent asks for it. Then it is the switch every other row has.
-                      <ChoiceSegments label={`Is ${c.name} surprised?`} hideLabel value={null} options={[['yes', 'Surprised'], ['no', 'Not surprised']]} disabled={busy} onChange={(v) => mark(c.tokenId)(v === 'yes')}
+                      <ChoiceSegments label={`Is ${c.name} surprised?`} hideLabel value={null} options={[['yes', 'Surprised'], ['no', 'Not surprised']]} disabled={busy} onChange={(v) => { answered.current = true; mark(c.tokenId)(v === 'yes'); }}
                         className="col-span-2 col-start-2 mt-3 mb-1 relative rounded-[10px] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-brand [&_button]:text-brand-ink [&_button+button]:rounded-l-none [&_button+button]:shadow-[-1px_0_0_var(--color-brand)]" />
                     )}
                   </Row>

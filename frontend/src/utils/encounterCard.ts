@@ -89,9 +89,11 @@ export function spottedNote(s: Surprise & { fresh: number; byHand?: boolean }): 
   ].filter(Boolean).join(' ');
 }
 
-type Joining = ReadonlyArray<Pick<MetCreature, 'name' | 'hidden' | 'underFog'>>;
-/** Whom the press shows to the players; '' where nobody. */
-const reveals = (joining: Joining) => few(joining.filter((c) => c.hidden && !c.underFog).map((c) => c.name));
+type Joining = ReadonlyArray<Pick<MetCreature, 'name' | 'hidden' | 'underFog' | 'met'>>;
+/** Whom the press shows to the players: the order names it and has its picture, so one that stands in the dark or behind a wall too. */
+const shownTo = (joining: Joining) => joining.filter((c) => !c.underFog && (c.hidden || !c.met.some((p) => p.characterSees)));
+/** Their names; '' where nobody. */
+const reveals = (joining: Joining) => few(shownTo(joining).map((c) => c.name));
 const pressReveals = (joining: Joining) => reveals(joining) && `Rolling initiative reveals ${reveals(joining)} to the players.`;
 /** What becomes of a surprise nobody decided. */
 const UNDECIDED = 'Anyone still undecided is not surprised.';
@@ -110,7 +112,7 @@ export function pressDoes(joining: Joining, open = false): string {
 export function stripNotes(s: Surprise, joining: Joining): string[] {
   const { open, surprised, nobody } = s;
   const shown = reveals(joining) && `Rolling reveals ${reveals(joining)}.`;
-  const many = joining.filter((c) => c.hidden && !c.underFog).length, count = many > 1 ? `Rolling reveals ${many} creatures.` : shown;
+  const many = shownTo(joining).length, count = many > 1 ? `Rolling reveals ${many} creatures.` : shown;
   const [full, short] = open.length > 0 ? [`${youDecide(open)} ${UNDECIDED}`, open.length > 1 ? 'You decide who is surprised.' : youDecide(open)]
     : surprised.length > 0 ? [wouldBe(s), `${s.all || surprised.length < 3 ? whoOf(s) : surprised.length} ${surprised.length === 1 ? 'is' : 'are'} unaware, so surprised.`]
     : [nobody, nobody.replace(/, so nobody is surprised\.$/, '.')];
@@ -154,6 +156,10 @@ export function surpriseReason({ surprise, surpriseWhy }: Pick<EncounterSpottedE
   const reason = surpriseWhy?.find((w) => w.tokenId === tokenId)?.reason ?? (surprise.surprised.includes(tokenId) ? 'noneNoticed' : surprise.unknown.includes(tokenId) ? 'unknown' : undefined);
   return reason && WHY[reason];
 }
+
+/** What the DM changed on an encounter's card before the press: who stays out, and the surprise marks. */
+export interface EncounterChanges { leftOut: ReadonlySet<string>; byHand: Readonly<Record<string, boolean>> }
+export const NO_CHANGES: EncounterChanges = { leftOut: new Set(), byHand: {} };
 
 /** What one press sends: the creatures left in and every character, the hidden ones shown, the marks of those that join. */
 export function encounterStart(event: EncounterSpottedEvent, leftOut: ReadonlySet<string>, isSurprised: (tokenId: string) => boolean): EncounterStartEvent {

@@ -43,7 +43,7 @@ import { markLairAction, setInLair } from '../../services/lairTurn';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 import { ackFrom, refuseRequest } from '../ack';
 import { TypedRollSchema } from '../../validators/typedRoll';
-import { InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeLairUseSchema, InitiativePassSchema, InitiativeRollGroupSchema, InitiativeStartSchema } from '../../validators/initiative';
+import { InitiativeEndSchema, InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeLairUseSchema, InitiativePassSchema, InitiativeRollGroupSchema, InitiativeStartSchema } from '../../validators/initiative';
 
 // Routes and tests import the senders from here.
 export { sendInitiativeState, resendInitiativeState, resendInitiative } from '../../services/initiative';
@@ -366,17 +366,22 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   });
 
   /**
-   * INITIATIVE.END — GM ends combat and clears all state.
+   * INITIATIVE.END — GM ends combat and clears all state; with `beforeStart`, only an order whose fight has not begun.
    */
-  socket.on('initiative.end', async () => {
+  socket.on('initiative.end', async (raw?: unknown, ackArg?: unknown) => {
+    const { data, ack } = payload(raw, ackArg);
     try {
-      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
-      if (!withinCeiling(socket, 'initiative.end')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can end combat' }); return; }
-      answer(await endCombat(io, actor()));
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.end', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can end combat'); return; }
+      const parsed = InitiativeEndSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await endCombat(io, actor(), parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.({ ok: true });
     } catch (error) {
       logger.error('initiative.end failed', { err: error });
-      socket.emit('error', { message: 'Failed to end combat.' });
+      refuseRequest(socket, ack, 'Failed to end combat.');
     }
   });
 

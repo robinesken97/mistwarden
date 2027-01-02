@@ -19,7 +19,7 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, CombatantEntry } from '@/types';
 import type { HiddenCreature } from '@/types/initiativeTools';
 import type { EncounterClosedEvent, EncounterSpottedEvent, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
-import { initiativeBonus, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised } from '@/utils/encounterCard';
+import { initiativeBonus, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
 import { focusTheMap } from '@/utils/focusTheMap';
 import { listed } from '@/utils/listed';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
@@ -57,6 +57,8 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   const [hidden, setHidden] = useState<HiddenCreature[]>();
   /** The encounter whose card is open instead of its strip. */
   const [looked, setLooked] = useState<string | null>(null);
+  /** What was changed on that card. */
+  const [changed, setChanged] = useState<EncounterChanges & { of: string | null }>({ of: null, ...NO_CHANGES });
   /** A press here opened the card that comes next, so the keyboard goes on in it. */
   const [pressed, setPressed] = useState(false);
   const [missing, setMissing] = useState<InitiativeMissingEvent['tokens']>([]);
@@ -134,8 +136,8 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
           // Rolled meanwhile by its player or another DM: that total stays.
           onRoll={(tokenId) => void ask(socket.rollInitiativeGroup({ mapId: byId.get(tokenId)!.mapId, tokenIds: [tokenId], unsetOnly: true }))}
           onRetry={(_step, id) => void again(id)}
-          onCallOff={() => socket.emitInitiativeEnd()}
-          onStart={() => socket.emitInitiativeStart()}
+          onCallOff={() => void ask(socket.callOffInitiative())}
+          onStart={() => void ask(socket.startPreparedCombat())}
         />
       </TableNotice></Told>
     );
@@ -148,7 +150,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   return (
     <Told said={`Encounter: ${meetWords(metCreatures(spotted.pairs), metCharacters(spotted.pairs)).join(' ')}.`}>
       {looked === spotted.encounterId
-        ? <TableNotice><SpottedCard key={spotted.encounterId} {...card} takesFocus={pressed} /></TableNotice>
+        ? <TableNotice><SpottedCard key={spotted.encounterId} {...card} takesFocus={pressed} changes={changed.of === spotted.encounterId ? changed : NO_CHANGES} onChange={(changes) => setChanged({ of: spotted.encounterId, ...changes })} /></TableNotice>
         : <SpottedStrip {...card} onLook={() => { setLooked(spotted.encounterId); setPressed(true); }} />}
     </Told>
   );

@@ -18,7 +18,7 @@ const socket = vi.hoisted(() => {
   return {
     onEncounterSpotted: on('encounter.spotted'), onEncounterClosed: on('encounter.closed'), onInitiativeMissing: on('initiative.missing'), onInitiativeAsk: on('initiative.ask'), off: vi.fn(),
     onServerRefusal: on('error'), emitInitiativeRequestState: vi.fn(), rollInitiativeGroup: vi.fn(),
-    compareStealth: vi.fn(), startEncounter: vi.fn(), dismissEncounter: vi.fn(), resetEncounters: vi.fn(), emitInitiativeRoll: vi.fn(), emitInitiativeStart: vi.fn(), emitInitiativeEnd: vi.fn(),
+    compareStealth: vi.fn(), startEncounter: vi.fn(), dismissEncounter: vi.fn(), resetEncounters: vi.fn(), emitInitiativeRoll: vi.fn(), startPreparedCombat: vi.fn(), callOffInitiative: vi.fn(),
   };
 });
 const join = vi.hoisted(() => ({ epoch: 1 }));
@@ -100,10 +100,40 @@ describe('the DM', () => {
     expect(socket.rollInitiativeGroup).toHaveBeenCalledWith({ mapId: 'm1', tokenIds: ['aria'], unsetOnly: true });
     order([{ ...ARIA, initiative: 9 }, entry('spy', 'Spy', { initiative: 12 })]);
     expect(screen.getByText('Everyone has rolled.')).toBeTruthy();
+    // Each is pressed once: both wait for the answer.
+    const busy = () => ['Start combat', 'Call it off'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled);
+    let answer = (_: unknown) => {};
+    socket.startPreparedCombat.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await press('Start combat');
+    expect([busy(), socket.startPreparedCombat.mock.calls.length]).toEqual([[true, true], 1]);
+    await act(async () => answer({ ok: false, error: 'No answer from the server.' }));
+    socket.callOffInitiative.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
     await press('Call it off');
-    expect(socket.emitInitiativeEnd).toHaveBeenCalled();
+    expect(busy()).toEqual([true, true]);
+    await act(async () => answer({ ok: true }));
     order([]);
     expect(screen.queryByText('Everyone has rolled.')).toBeNull();
+  });
+
+  it('keeps who was left out and marked through a look as a player and a reconnect, not for another encounter', async () => {
+    const { rerender } = at(true);
+    const two = { ...event, pairs: [...event.pairs, { ...event.pairs[0], creature: { tokenId: 'rat', name: 'Rat', hidden: false } }], surprise: { surprised: ['aria'], unknown: [] } };
+    const marks = () => [screen.getByRole('checkbox', { name: /Rat/ }), screen.getByRole('switch', { name: 'Aria surprised' })].map((el) => el.getAttribute('aria-checked') ?? String((el as HTMLInputElement).checked));
+    await tell('encounter.spotted', two);
+    await press('Look');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Rat/ }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Aria surprised' }));
+    expect(marks()).toEqual(['false', 'false']);
+    act(() => useTableChrome.setState({ playerPreview: true }));
+    act(() => useTableChrome.setState({ playerPreview: false }));
+    expect(marks()).toEqual(['false', 'false']);
+    join.epoch = 2;
+    rerender(page(true));
+    await tell('encounter.spotted', two);
+    expect(marks()).toEqual(['false', 'false']);
+    await tell('encounter.spotted', { ...two, encounterId: 'e2' });
+    await press('Look');
+    expect(marks()).toEqual(['true', 'true']);
   });
 
   it('takes its reason from the event where the server gives it, and reads no log', async () => {
