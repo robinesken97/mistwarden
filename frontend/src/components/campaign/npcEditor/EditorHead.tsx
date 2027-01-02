@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Image as ImageIcon, X } from 'lucide-react';
 import TokenSymbol, { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import IconButton from '@/components/ui/IconButton';
+import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
 import { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
 import { cn } from '@/utils/cn';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
@@ -66,7 +66,9 @@ export default function EditorHead({ token, type, icon, disposition, name, onNam
         )}
         <div className="parts-line text-sm text-ink-muted"><div className="library-row-parts">{words.map((w) => <span key={w}>{w}</span>)}</div></div>
       </div>
-      <IconButton icon={X} label="Close" ghost size="box" onClick={onClose} />
+      <button type="button" onClick={onClose} aria-label="Close" className={cn(CLOSE_BUTTON_IN_ROW, '-my-0.5')}>
+        <X aria-hidden="true" />
+      </button>
     </>
   );
 }

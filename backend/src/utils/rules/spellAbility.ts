@@ -19,8 +19,8 @@ import {
   type AbilityKey, type FifthEditionAbilityName,
 } from './fifthEdition';
 import { innateSpells } from './effects/innate';
-import { mappingName, resolveMapping, type MappingRow } from './effects/resync';
-import { mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
+import { mappingName, resolveMapping, type MappingRow, type ResolvedMapping } from './effects/resync';
+import { baseFeatureName, mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
 import { collectSheetFeatures, listClassesAt, listSpellsAt, type ListSpell } from '../featureEntries';
 
 /** SRD 5.1, "Spellcasting Ability" of each class. */
@@ -101,6 +101,27 @@ export const joinedSpells = (data: unknown): JoinedSpell[] => joined(data, listS
 /** The whole class lists the features add, the same way: `name` is the class whose list it is. */
 export const joinedLists = (data: unknown): JoinedSpell[] => joined(data, listClassesAt);
 
+/** Whether two names are one subclass: a sheet may say more in brackets ("Circle of the Land (Forest)"). */
+export const sameSubclass = (a: unknown, b: unknown): boolean => lower(a) !== '' && typeof a === 'string' && typeof b === 'string' && baseFeatureName(a) === baseFeatureName(b);
+
+/**
+ * resolveMapping for a subclass as the sheet writes it: a mapping is stored with the name's brackets ("Circle of Moss (UA)"), so the
+ * whole name goes first; only where nothing is mapped to it, the name without them ("Circle of the Land (Forest)").
+ */
+export function resolveOwned(origin: FeatureOrigin, name: string, rows: readonly MappingRow[]): ResolvedMapping | undefined {
+  const whole = resolveMapping(origin, name, rows);
+  if (origin.kind !== 'subclass' || (whole && !whole.key.startsWith('subclass:*:'))) return whole;
+  const plain = baseFeatureName(origin.owner);
+  return (plain && plain !== lower(origin.owner) ? resolveMapping({ ...origin, owner: plain }, name, rows) : undefined) ?? whole;
+}
+
+/** The classes of the sheet with this subclass. A sheet that keeps no list of classes says none: then its only class. */
+export function classesOfSubclass(data: unknown, subclass: string): string[] {
+  const held = list(rec(data).classes).map(rec);
+  const names = sheetClassLevels(data).map((c) => c.name);
+  return held.length || names.length !== 1 ? held.filter((c) => sameSubclass(c.subclass, subclass)).map((c) => String(c.name).trim()) : names;
+}
+
 /** A spell a class or subclass feature of the sheet keeps always prepared. */
 export interface AlwaysSpell {
   name: string;
@@ -132,13 +153,13 @@ export function alwaysFromFeatures(data: unknown, rows: readonly MappingRow[] = 
   // An instance maps a thousand features and more: only those of a name the sheet has are looked through for each.
   const wanted = new Set(features.map((f) => mappingName(f.name)));
   const mine = rows.filter((r) => wanted.has(lower(r.name)));
-  const resolved = (origin: FeatureOrigin, name: string) => resolveMapping(origin, name, mine);
+  const resolved = (origin: FeatureOrigin, name: string) => resolveOwned(origin, name, mine);
   return features.flatMap((f) => {
     const origin = f.origin ?? owners.find((o) => resolved(o, f.name)?.mapping.alwaysSpells);
     if (origin?.kind !== 'class' && origin?.kind !== 'subclass') return [];
     const found = resolved(origin, f.name);
     if (!found?.mapping.alwaysSpells) return [];
-    const classes = origin.kind === 'class' ? names.filter((n) => same(n, origin.owner)) : sheetClasses.filter((c) => same(c.subclass, origin.owner)).map((c) => String(c.name).trim());
+    const classes = origin.kind === 'class' ? names.filter((n) => same(n, origin.owner)) : classesOfSubclass(data, origin.owner);
     const named = (/\(([^()]*)\)\W*$/.exec(f.name)?.[1] ?? '').split(',').map(lower);
     const picked = list(rec(data).choices).map(rec).filter((p) => lower(p.feature) === lower(found.key)).map((p) => lower(p.option));
     return found.mapping.alwaysSpells.filter((g) => g.option === undefined || named.includes(lower(g.option)) || picked.includes(lower(g.option)))

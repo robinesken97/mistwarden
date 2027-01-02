@@ -28,15 +28,20 @@ const EFFECT_WORDS: Record<SceneCondition['effects'][number], string> = {
 export const sceneSentence = ({ label, effects }: Pick<SceneCondition, 'label' | 'effects'>): string =>
   `${label}${effects.length > 0 ? `: ${effects.map((e) => EFFECT_WORDS[e]).join(', ')}` : ''}.`;
 
-export default function SceneLine({ conditions, narrowHidden = false }: { conditions: CampaignMap['sceneConditions']; /** Away where the card has no room beside the title (the DM's, whose card is the narrowest). */ narrowHidden?: boolean }) {
+export default function SceneLine({ conditions, narrowHidden = false, parts = false }: { conditions: CampaignMap['sceneConditions']; /** Away where the card has no room beside the title (the DM's, whose card is the narrowest). */ narrowHidden?: boolean; /** Each condition's words as a part of its own, which a crowded card takes away whole (CampaignName). */ parts?: boolean }) {
   const shown = (conditions ?? []).filter((c) => c.shown !== false);
   if (shown.length === 0) return null;
+  const names = shown.map((c) => c.label).join(', ');
   return (
     <Tooltip content={shown.map(sceneSentence).join(' ')} side="bottom" tap>
       <span className={cn('ml-1 inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold text-ink-secondary', narrowHidden && '@max-[15.5rem]:hidden')}>
         <CloudSun className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-        <span className="sr-only">Scene: </span>
-        <span className="max-w-40 truncate @max-[24rem]:sr-only">{shown.map((c) => c.label).join(', ')}</span>
+        <span className="sr-only">Scene: {parts && names}</span>
+        {parts ? (
+          <span aria-hidden="true" className="whitespace-pre [&:not(:has(>:not([hidden])))]:hidden [&>:not([hidden])~:not([hidden])]:before:content-[',_']">
+            {shown.map((c) => <span key={c.id} data-scene-part="">{c.label}</span>)}
+          </span>
+        ) : <span className="max-w-40 truncate @max-[24rem]:sr-only">{names}</span>}
       </span>
     </Tooltip>
   );

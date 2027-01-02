@@ -455,6 +455,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const videoRoom = useTableChrome((st) => st.videoRoom);
   const sheetHeadRoom = useTableChrome((st) => st.sheetHead?.height ?? 0);
   const toastRoom = useTableChrome((st) => st.toastRoom);
+  const toastLeft = useTableChrome((st) => st.toastLeft);
   const sheetUp = useTableChrome((st) => st.sheetUp);
   const toolbarFoot = useTableChrome((st) => st.toolbarFoot);
   // Three stacked canvases. `canvasRef` is the TOP canvas — it
@@ -7005,7 +7006,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // which is the whole map again where they leave too little of it: then the bar has no room and hides.
             // An upright phone's video stands on the cards, and the bar above it.
             // shortcut: a card dragged elsewhere is not followed; measure the cards once one is in the way.
-            bounds={{ left: openArea.x, top: Math.max(mapCover.top + (tableLayout === 'phone' ? toastRoom : 0), stackFoot), width: openArea.x + openArea.width - besideRailPx(tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices || stackFoot ? 1 : 0)), height: canvasSize.height - Math.max(mapCover.bottom + underNotices, videoRoom && notices && notices + sheetHeadRoom + videoRoom) }}
+            bounds={{ left: openArea.x, top: Math.max(mapCover.top, tableLayout === 'phone' ? stackFoot : 0), width: openArea.x + openArea.width - besideRailPx(tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices || stackFoot ? 1 : 0)), height: canvasSize.height - Math.max(mapCover.bottom + underNotices, videoRoom && notices && notices + sheetHeadRoom + videoRoom) }}
+            notices={toastRoom ? { left: toastLeft, foot: mapCover.top + toastRoom } : undefined}
           />
         );
       })()}
