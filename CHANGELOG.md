@@ -162,6 +162,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The card of a saving throw and its combat result show a player the DC of their own save only where **Players see AC and DC** is on.
+- **Use** at a legendary action counts it and starts the attack or save it stands for. Called off or refused, the action comes back.
+- A household signs in at once: up to ten more people of one internet address wait a moment for their turn, where the third was refused. Wrong passwords count as before, for the address and for the account.
 - **Add combatant** stays open until **Done** and marks who is in the order, so that a whole group is added at once.
 - Damage by hand, in the tracker and on a token's card, takes one press: type the number, press **Damage**. Where the creature resists, is immune or is vulnerable to something, or has a trait that goes by the type of damage, such as Regeneration, it still asks for the type and the weapon first, and **Damage by type or weapon** in **⋯** always does.
 - The short rest's window has the character's Hit Dice, each with **Use**, also with real dice.
@@ -212,6 +215,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- With **Roll real dice** on, or in a campaign on **Hybrid**, the app no longer rolls a player's saves without asking: the one in a creature's hit, in an area or beside a creature with an aura, at a turn's start or end, against a ward, at 0 hit points, in extreme weather, on a march, between adventures and against a sentient item. The player types the number, and what the save decides waits for it. The DM can have the app roll it, skip the save of a hit, or settle another by hand.
+- A creature that comes back from another plane no longer lands on an invisible player character whose token names neither its player nor its side. Where two creatures stand on one place after a return, the DM is told which.
 - On a phone the map takes the free room between the top bar and the target bar while a target is chosen, with whoever can be taken in sight. It stayed at the top of the screen, its far creatures under the bar.
 - The first step of the character builder is marked done once something is chosen on it, and the menus of tokens and doors on the map are menus for screen readers too.
 - The **Party** tab shows a character's new level, class and name at once. It kept the old ones until the page was loaded again.

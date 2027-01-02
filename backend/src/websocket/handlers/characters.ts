@@ -23,7 +23,7 @@ import { currentHpInPlay, extractCharacterHp, hpInPlay } from '../../utils/chara
 import { sheetAsRead } from '../../legacy/sheetConversion';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { withinCeiling } from '../shared';
-import { campaignSockets, emitCharacterUpdated, notifyCharacterChanged, stillInCampaign } from '../utils';
+import { campaignSockets, emitCharacterUpdated, notifyCharacterChanged, stillInCampaign, bestEffort } from '../utils';
 import type { AuthenticatedFields } from '../auth';
 import { characterInCampaign } from '../../utils/characterCampaign';
 import { revivedSheet } from '../../utils/rules/effects/revival';
@@ -64,6 +64,7 @@ import { afterWards, readWards, writeWards } from '../../services/pointWards';
 import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
 import { tellDeath } from '../../services/deathNotice';
 import { deathSaveRoller, rollRowSave, saveRoller } from '../../services/effectClock';
+import { throwsRealDice } from '../../services/realDice';
 import { typedExpression, typedWords } from '../../services/typedRolls';
 import type { TypedRoll } from '../../validators/typedRoll';
 import { promptCharacterHit } from '../../services/eventPrompts';
@@ -163,8 +164,31 @@ async function withZeroHpSave<T extends object>(io: Server, campaignId: string, 
   const owed = (first as Pick<HpApplied, 'owedZeroSave'>).owedZeroSave;
   if (!owed) return first as Done;
   const { name, ability, dc, hidden } = owed;
+  if (!hidden && (await throwsRealDice(campaignId, { targetCharacterId: characterId }))) {
+    // What dealt the damage does not wait for the number: it falls to 0, and stands again once the save is made.
+    void bestEffort('character.zeroSave', () => askZeroSave(io, campaignId, characterId, owed));
+    return await attempt('byHand') as Done;
+  }
   const saved = await rollRowSave(io, campaignId, { targetCharacterId: characterId, targetTokenId: null, hidden }, ability, name, dc);
   return await attempt(saved && saved.passed !== null ? { total: saved.total, passed: saved.passed } : 'byHand') as Done;
+}
+
+/** The save that keeps a character from 0 hit points asked of its player: made, it is counted, and one that passes brings it to 1 where it still lies at 0. */
+async function askZeroSave(io: Server, campaignId: string, characterId: string, { name, ability, dc, counted, features }: ZeroHpSave): Promise<void> {
+  const saved = await rollRowSave(io, campaignId, { targetCharacterId: characterId, targetTokenId: null, hidden: false }, ability, name, dc, undefined, { mayAsk: true });
+  if (!saved || saved.passed === null) return;
+  const lies = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const row = await tx.character.findUnique({ where: { id: characterId }, select: { data: true, gameSystem: true } });
+    const sheet = row && sheetAsRead(row.gameSystem, row.data) as CharacterHpData | null;
+    if (!sheet) return false;
+    if (counted) await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, zeroHpSaves: zeroHpSaveCounted(sheet, name) }) } });
+    return !sheetIsDead(sheet) && (hpCurrentOf(sheet) ?? 1) <= 0;
+  });
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true } });
+  if (!saved.passed || !lies || !character) return;
+  await changeCharacterHitPoints(io, campaignId, characterId, 1);
+  await say(io, campaignId, character, name, `1 hit point instead of 0. What ended as it fell goes on: put it back by hand${features ? ', and mark the use' : ''}`);
 }
 
 /** The modifiers that keep a creature from 0 hit points, by a save or without: the sheet's with the table's effects on it (a rage). None are read where nothing is lost. `noDamage`: it drops to 0 without taking damage, so no save against damage helps. */

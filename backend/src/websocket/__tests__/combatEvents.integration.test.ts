@@ -1045,7 +1045,7 @@ describe('a save with an area', () => {
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
   });
 
-  it('waits for the players\' creatures, rolls the others, adds a hidden one for the GM alone, and keeps the DC to whose save it is', async () => {
+  it('waits for the players\' creatures, rolls the others, adds a hidden one for the GM alone, and keeps the DC from whose save it is too', async () => {
     const answer = await ask('gm', 'combat.request', {
       kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc', 'bob'], ability: 'dex', dc: 39,
       area: { shape: 'sphere', anchorX: 250, anchorY: 250, sizeFt: 500 },
@@ -1064,9 +1064,9 @@ describe('a save with an area', () => {
     expect(byId(gm, 'orc')).toMatchObject({ outcome: 'fail', added: true, damage: { amount: 10 } });
     expect(byId(gm, 'lurker')).toMatchObject({ outcome: 'fail', added: true });
 
-    // The prompt, with the DC: it is their own save.
+    // The prompt, without the DC: the campaign shows its players no target numbers.
     await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt'), 'Alice\'s prompt');
-    expect(heard.alice.find(([e]) => e === 'combat.save.prompt')?.[1]).toMatchObject({ eventId: id, tokenId: 'pc', dc: 39, ability: 'dex', spell: 'Fireball' });
+    expect(heard.alice.find(([e]) => e === 'combat.save.prompt')?.[1]).toMatchObject({ eventId: id, tokenId: 'pc', dc: null, ability: 'dex', spell: 'Fireball' });
     expect(heard.carl.some(([e]) => e === 'combat.save.prompt')).toBe(false);
     // A reload sends it again.
     const before = heard.alice.filter(([e]) => e === 'combat.save.prompt').length;
@@ -1076,7 +1076,7 @@ describe('a save with an area', () => {
     const carl = last('carl', id)!;
     expect(carl.against).toEqual({ kind: 'dc', ability: 'dex' });
     expect(carl.targets.map((t) => ('tokenId' in t.creature ? t.creature.tokenId : 'masked')).sort()).toEqual(['bob', 'golem', 'orc', 'pc', 'warden']);
-    expect(last('alice', id)?.against).toEqual({ kind: 'dc', dc: 39, ability: 'dex' });
+    expect(last('alice', id)?.against).toEqual({ kind: 'dc', ability: 'dex' });
 
     // Only the creature's player answers it.
     expect(await ask('carl', 'combat.save', { eventId: id, tokenId: 'pc', choice: 'fail' })).toMatchObject({ ok: false });

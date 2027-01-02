@@ -137,6 +137,8 @@ export interface SheetActionsOptions {
   rollTotal?: (expression: string, purpose: string, damageParts?: DamageRollPart[], castEventId?: string) => Promise<number | null>;
   /** Real dice: the player's own total for a roll the sheet acts on; null where they cancel. */
   askTotal?: (expression: string, purpose: string, look: AskLook) => Promise<number | null>;
+  /** The same for the saves the table asks alone: a campaign that rolls at the table. */
+  askSaves?: (expression: string, purpose: string, look: AskLook) => Promise<number | null>;
   /** Real dice, for a roll the server takes as typed (useAskRoll `typedRoll`). */
   askTyped?: (expression: string, purpose: string, look: AskLook) => Promise<TypedRoll | null>;
   /**
@@ -256,7 +258,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, askTotal, askTyped, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, viewerId, onCharacterChanged, socket, rollContext, rollName, onRoll, shown }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, askTotal, askSaves = askTotal, askTyped, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, viewerId, onCharacterChanged, socket, rollContext, rollName, onRoll, shown }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [levelUp, setLevelUp] = useState<{ className?: string } | null>(null);
   const [origin, setOrigin] = useState<{ what: OriginChange['what']; of?: string } | null>(null);
@@ -800,11 +802,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // page rolls it in its own log and saves the change itself.
   const concentrationSave = useConcentrationSave({
     // With real dice the save is the player's own roll: typed, saved with the sheet, never rolled by itself.
-    socket: askTotal ? null : socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter: !!ownsCharacter, shown, mode: askTotal ? 'suggest' : concentrationRule, rollMode, rollContext,
+    socket: askSaves ? null : socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter: !!ownsCharacter, shown, mode: askSaves ? 'suggest' : concentrationRule, rollMode, rollContext,
     local: {
-      roll: (rollTotal || askTotal) && (async (save) => {
+      roll: (rollTotal || askSaves) && (async (save) => {
         const inMode = concentrationSaveRoll(sheetNow, rollMode, character.gameSystem, { automation, rules });
-        const total = await needed(inMode.expression, inMode.purpose, { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> });
+        const look = { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> };
+        const total = await (askSaves ? askSaves(inMode.expression, inMode.purpose, look) : needed(inMode.expression, inMode.purpose, look));
         if (total === null) return null;
         const passed = total >= save.dc;
         // A held spell goes with its failed save in Suggest too (backend concentration.roll).
@@ -1049,7 +1052,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       due: deathSaves.due && ownsCharacter,
       own: ownsCharacter,
       // With real dice the d20 is typed (rollByHand).
-      roll: askTotal ? undefined : deathSaves.roll,
+      roll: askSaves ? undefined : deathSaves.roll,
       rollByHand: deathSaves.rollByHand,
       pending: deathSaves.pending,
       dismiss: deathSaves.dismiss,

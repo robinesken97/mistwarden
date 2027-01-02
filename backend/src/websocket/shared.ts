@@ -337,6 +337,10 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 50, windowMs: SECOND }, { limit: 200, windowMs: MINUTE }],
     refusal: 'Rate limit exceeded: too many dice rolls at once. Wait a few seconds, then roll again.',
   },
+  'dice.hand': {
+    windows: [{ limit: 20, windowMs: SECOND }],
+    refusal: 'Too many changes at once. Wait a moment, then try again.',
+  },
   'character.hp.update': {
     windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many hit point changes at once. Wait a moment, then try again.',

@@ -360,6 +360,18 @@ it('says so when the character was changed meanwhile, and keeps the choices', as
   expect(now().class).toBe('Wizard');
 });
 
+it.each([['', 1], [' and chose a subclass too', 5]])('saves nothing and gives no Undo where somebody made the same change meanwhile%s', async (_what, level) => {
+  open('class', made('Fighter', level));
+  await pick(/^Wizard/);
+  await toLastPage();
+  stored = { ...stored, updatedAt: 'theirs', data: made('Wizard', level) as never };
+  await apply('Wizard');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mocks.updateCharacter).not.toHaveBeenCalled();
+  expect(mocks.showToast.mock.calls.map((told) => told[0])).toEqual(['Mira is already a Wizard.']);
+  expect(toasts()).toHaveLength(0);
+});
+
 it('opens and closes a sheet without records unchanged', async () => {
   const { originPicks: _picks, ...old } = made('Fighter', 5);
   open('species', old as Sheet);
@@ -370,7 +382,7 @@ it('opens and closes a sheet without records unchanged', async () => {
 });
 
 describe('a try whose answer was lost is settled before anything else', () => {
-  const FAILED = 'The new class could not be saved. Try again.';
+  const FAILED = 'No answer from the server, so it is not known whether the change was saved. Try again, or reload the page to see.';
   /** `got`: the server stored it all the same. */
   const lost = async (got = true) => {
     const before = made('Fighter', 5);
@@ -439,6 +451,27 @@ describe('a try whose answer was lost is settled before anything else', () => {
     expect(now().level).toBe(6);
     await undo();
     expect(question()).toHaveTextContent('Level');
+  });
+  it('the read is refused, as for a deleted character: the try is over and the window can be closed', async () => {
+    await lost();
+    mocks.getCharacter.mockRejectedValue(Object.assign(new Error('gone'), { response: { status: 404, data: { message: 'Character not found' } } }));
+    await act(async () => LEAVE[0][1]());
+    expect(await within(dialog()).findByText('Character not found')).toBeInTheDocument();
+    await act(async () => LEAVE[0][1]());
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await closed();
+    expect(mocks.showToast).not.toHaveBeenCalled();
+  });
+  it('a 409 because the try itself had arrived late: the next press finds it done', async () => {
+    const before = made('Fighter', 5);
+    open('class', before);
+    await pick(/^Wizard/);
+    await toLastPage();
+    mocks.updateCharacter.mockImplementationOnce(async (_id: string, sent: { data: unknown }) => { stored = { ...stored, updatedAt: 'got', data: sent.data as never }; throw Object.assign(new Error('stale'), { response: { status: 409 } }); });
+    fireEvent.click(button('Change to Wizard'));
+    expect(await within(dialog()).findByText(/was changed while you saved/)).toBeInTheDocument();
+    await apply('Wizard');
+    await done(before);
   });
   it('not stored: a press goes on as a first one on the sheet as it is now, and Cancel asks as ever', async () => {
     await lost(false);

@@ -2035,6 +2035,23 @@ describe('a save asked of the caster, or the spell fails', () => {
     expect(last('gm', eventId!)!.reactions).toMatchObject([{ failed: true }]);
   });
 
+  it('a caster who throws real dice is asked nothing: the app rolls, and the reaction is answered at once', async () => {
+    await automation({ effects: 'auto', dice: 'table' });
+    // Held by a foe of his: nobody answers an ally's spell.
+    await prisma.character.update({ where: { id: aliceId }, data: { npc: true } });
+    try {
+      await setSheet(aliceId, words());
+      await setTokens(at('pc', 1, 1, { controlledBy: null, type: 'npc', disposition: 'hostile' }));
+      const { eventId } = await fireball({ ...atAldra, actorTokenId: 'bob' });
+      await until(() => offersTo('gm').length === 1, 'the card');
+      expect(await use('gm')).toEqual({ ok: true });
+      await until(() => !!last('gm', eventId!)?.reactions?.length, 'the save');
+      expect(heard.bob.filter(([e]) => e === 'check.prompt')).toEqual([]);
+    } finally {
+      await prisma.character.update({ where: { id: aliceId }, data: { npc: false } });
+    }
+  });
+
   it('is refused before anything is spent where the server rolls no such save', async () => {
     await setSheet(aliceId, words());
     const { eventId } = await fireball(atAldra);
@@ -2534,6 +2551,16 @@ describe('an attack made on another creature before its roll', () => {
     expect(last('gm', eventId!)!.targets).toMatchObject([{ creature: { tokenId: 'knight' }, ac: 18, outcome: 'hit' }]);
     expect(await hpOf(aliceId)).toBe(300);
     expect(await marks()).toEqual([]);
+  });
+
+  it('an attacker who throws real dice is asked nothing either', async () => {
+    await automation({ effects: 'auto', dice: 'table' });
+    await setSheet(aliceId, charm);
+    const { eventId } = await orcAttack('pc', { actorTokenId: 'bob' });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice')).toEqual({ ok: true });
+    await until(() => !!last('gm', eventId!)?.targets[0].reactions?.length || last('gm', eventId!)?.stage === 'applied', 'the save');
+    expect(heard.bob.filter(([e]) => e === 'check.prompt')).toEqual([]);
   });
 
   it('goes on after a save made, or by one that cannot be charmed, and is not offered against that attacker again', async () => {
