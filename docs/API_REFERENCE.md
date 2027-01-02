@@ -354,7 +354,7 @@ shortened; the OpenAPI file has the full shapes.
 
 ### `POST /api/campaigns`
 
-Create a new campaign. The authenticated user becomes the GM.
+Create a new campaign. The authenticated user becomes the GM. `403` where the server lets only administrators create campaigns (`usersCreateCampaigns` in the admin settings; `mayCreateCampaigns` of `GET /api/auth/me` says so beforehand). `POST /api/campaigns/practice` is open to everyone.
 
 **Request:**
 ```json
@@ -2363,7 +2363,7 @@ authentication is set up on the account, and then has to send a code at every si
 | Login, per account (from every address) | 10 wrong passwords | 1 hour | Wrong passwords only; each lock is noted in the admins' activity log |
 | Two-factor code at sign-in | 5 wrong codes per address, and 5 per account | 15 minutes | Wrong codes and backup codes only |
 | Checking the code when turning two-factor on | 5 failures | 15 minutes | Every answer that is not a success |
-| Change password, delete account, change own email (per account) | 10 wrong passwords | 15 minutes | Wrong current passwords only |
+| Change password, delete account, change own email, MFA changes (per account, all together) | 10 wrong passwords | 15 minutes | Wrong current passwords, and wrong codes when turning two-factor off |
 | Change own email (per account) | 5 attempts | 1 hour | Every attempt to change your own address, whatever its answer; a refusal is not counted |
 | Register | 10 requests | 1 hour | Every request |
 | Forgot password | 5 requests | 15 minutes | Every request |
@@ -2389,7 +2389,9 @@ answered the same, and a new password (a reset link, an administrator's temporar
 password or a password change) clears the account's count at once. That covers the password step of a sign-in only: the two-factor code step
 (`POST /api/auth/mfa/verify-login`) keeps its own limit of 5 wrong codes per 15
 minutes per address, and 5 per 15 minutes per account from any address, and it
-too counts only wrong codes. Where every request counts, the success
+too counts only wrong codes. A wrong code when turning two-factor off counts there as well.
+A new password clears the account's wrong passwords from a session too, and an
+administrator clearing the sign-in lock clears them all; the wrong codes stay after a new password. Where every request counts, the success
 is the thing being limited: sending a password-reset email, or creating an
 account.
 

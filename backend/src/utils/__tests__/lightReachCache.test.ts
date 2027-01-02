@@ -124,7 +124,8 @@ describe('what is kept of the lights\' reach', () => {
   const raycastAt = (x: number) => reaches.mock.calls.filter((call) => call[0].x === x && (call[4] ?? 0) > 0).length;
 
   it('lets the oldest go once the points kept pass the bound', () => {
-    const half = LIGHT_REACH_POINTS_KEPT / 2;
+    // The player's own line of sight is kept under the same bound, and has a few points of its own.
+    const half = LIGHT_REACH_POINTS_KEPT / 2 - 500;
     sizes.set(501, half).set(502, half).set(503, half);
     sent([], [light('a', 501)]);
     sent([], [light('b', 502)]);

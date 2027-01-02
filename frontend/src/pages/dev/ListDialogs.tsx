@@ -175,7 +175,7 @@ function BookImport() {
   // ?form: the filled form stays, for the README's picture.
   const check = new URLSearchParams(window.location.search).has('form') ? [] : [{ press: 'Check import' }];
   useSteps([{ file: 'lantern-tales.md' }, { type: ['import-book-name', 'Lantern Tales'] }, { type: ['import-book-tag', 'lantern-tales'] }, { press: '2014' }, ...check]);
-  return <ImportBookDialog open onClose={noop} onImported={noop} />;
+  return <ImportBookDialog sources={[]} open onClose={noop} onImported={noop} />;
 }
 
 function BookDelete() {

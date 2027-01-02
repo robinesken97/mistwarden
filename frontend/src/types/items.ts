@@ -3,6 +3,7 @@
 // and services/itemLinks.ts).
 // ============================================
 
+import type { DmOnlyMark } from '@/types/dmOnly';
 import type { GameSystem } from '@/types';
 import type { Effect } from '@/utils/rules/effects/model';
 import type { ItemStructure } from '@/utils/rules/effects/itemFields';
@@ -12,7 +13,7 @@ import type { ItemStructure } from '@/utils/rules/effects/itemFields';
  * item editor's structured fields (ItemStructure: material, weapon, armor and
  * shield) come with the text fields the server writes from them.
  */
-export interface ItemSummary extends ItemStructure {
+export interface ItemSummary extends ItemStructure, DmOnlyMark {
   id: string;
   name: string;
   /** "custom:<tag>" for one imported from Markdown (and an override of one), "custom" for every other. */

@@ -15,7 +15,7 @@ import {
   createSpell, updateSpell, deleteSpell, listSpells, readSpell, SPELL_NOT_FOUND,
 } from '../services/spellLibrary';
 import { sendSpellOutcome } from './spells';
-import { readsSpellText } from '../services/libraryText';
+import { libraryReader, readsSpellText } from '../services/libraryText';
 import logger from '../utils/logger';
 
 const router = Router({ mergeParams: true });
@@ -24,7 +24,7 @@ const router = Router({ mergeParams: true });
 // library's search, the AoE tool's and a sheet's "Place area" work from it.
 router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json({ spells: await listSpells(req.params.campaignId) });
+    return res.json({ spells: await listSpells(req.params.campaignId, libraryReader(req)) });
   } catch (error) {
     logger.error('Error listing spells:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list spells.' });
@@ -33,7 +33,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
 
 router.get('/:spellId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const spell = await readSpell(req.params.campaignId, req.params.spellId, () => readsSpellText(req));
+    const spell = await readSpell(req.params.campaignId, req.params.spellId, libraryReader(req), () => readsSpellText(req));
     if (!spell) return res.status(404).json({ error: 'Not Found', message: SPELL_NOT_FOUND });
     return res.json(spell);
   } catch (error) {

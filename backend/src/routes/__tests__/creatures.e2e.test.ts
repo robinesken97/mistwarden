@@ -479,6 +479,16 @@ describe('Creature template routes', () => {
       expect(importedSources).toEqual(expect.arrayContaining([tagA, tagB]));
       expect(importedSources.every((s) => s.startsWith('custom:'))).toBe(true);
     });
+
+    it('leaves the filter menus\' entries out when asked to, the creatures the same', async () => {
+      const ask = async (query: Record<string, string>) => (await gmAgent.get(`/api/campaigns/${campaignId}/creatures`).query({ search: 'Source Test ', limit: 100, ...query })).body;
+      for (const query of [{}, { source: tagA }, { type: 'Humanoid' }, { sort: 'cr' }] as Array<Record<string, string>>) {
+        const { importedSources, creatureKinds, ...rest } = await ask(query);
+        expect(importedSources.filter((s: string) => s === tagA)).toEqual([tagA]);
+        expect(Array.isArray(creatureKinds)).toBe(true);
+        expect(await ask({ ...query, menus: '0' })).toEqual(rest);
+      }
+    });
   });
 
   describe('GET / — type filter', () => {

@@ -11,7 +11,9 @@
 import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
-import { campaignLibrary } from './librarySources';
+import { heldOnReadableSheet } from './heldEntries';
+import { sheetSpellLinks } from './itemLinks';
+import { campaignLibrary, dmOnlyRule, type LibraryReader } from './librarySources';
 import { CreateSpellSchema, UpdateSpellSchema } from '../validators/spells';
 import { issueMessages } from '../validators/issueMessages';
 import { spellAreaJson } from './spellSeed';
@@ -45,19 +47,27 @@ export const visibleFrom = (campaignId: string | null): Prisma.SpellTemplateWher
   campaignId ? { OR: [{ campaignId: null }, { campaignId }] } : { campaignId: null }
 );
 
-/** Every spell of a campaign (the sources it lists only, services/librarySources.ts) or of the instance alone (campaignId null), without descriptions, by name. */
-export const listSpells = async (campaignId: string | null) => prisma.spellTemplate.findMany({
-  where: campaignId ? { AND: [visibleFrom(campaignId), (await campaignLibrary(campaignId)).hidden] } : visibleFrom(campaignId),
-  select: SPELL_LIST_SELECT,
-  // Same names together in the order a name picks them by (resolveSpellByName): source, then id.
-  orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
-});
+/** Every spell of a campaign (the sources it lists only, services/librarySources.ts) or of the instance alone (campaignId null), without descriptions, by name; no DM only one the reader may not see. */
+export async function listSpells(campaignId: string | null, reader: LibraryReader) {
+  const library = campaignId ? await campaignLibrary(campaignId, reader) : null;
+  const rule = library?.dmOnly ?? await dmOnlyRule(null, reader);
+  const rows = await prisma.spellTemplate.findMany({
+    where: { AND: [visibleFrom(campaignId), library?.hidden ?? rule.where] },
+    select: { ...SPELL_LIST_SELECT, dmOnly: true },
+    // Same names together in the order a name picks them by (resolveSpellByName): source, then id.
+    orderBy: [{ name: 'asc' }, { source: 'asc' }, { id: 'asc' }],
+  });
+  return rows.map(rule.told);
+}
 
-/** One spell as this reader may read it, or null for one not in the scope. */
-export async function readSpell(campaignId: string | null, spellId: string, readsText: () => Promise<boolean>) {
-  const spell = await prisma.spellTemplate.findFirst({ where: { id: spellId, ...visibleFrom(campaignId) } });
+/** One spell as this reader may read it, or null for one not in the scope, or a DM only one on no sheet they may read. */
+export async function readSpell(campaignId: string | null, spellId: string, reader: LibraryReader, readsText: () => Promise<boolean>) {
+  const spell = await prisma.spellTemplate.findFirst({ where: { id: spellId, ...visibleFrom(campaignId) }, omit: { dmOnly: false } });
+  if (!spell) return null;
+  const rule = await dmOnlyRule(campaignId, reader);
+  if (!rule.sees && rule.kept(spell) && !(await heldOnReadableSheet(campaignId, reader, (sheet) => sheetSpellLinks(sheet).includes(spellId)))) return null;
   // An imported book's text is the GM's to read, unless the GM lets the players (services/libraryText.ts).
-  return spell && libraryRowForReader(spell, await readsText());
+  return libraryRowForReader(rule.told(spell), await readsText());
 }
 
 const notFound = (): SpellOutcome => ({ status: 404, body: { error: 'Not Found', message: SPELL_NOT_FOUND } });

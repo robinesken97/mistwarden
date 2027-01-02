@@ -17,6 +17,7 @@ const FIELD_LABELS: Record<string, string> = {
   allowRegistration: 'Allow Public Registration',
   requireAdminApproval: 'Require Admin Approval',
   inviteLinksCreateAccounts: 'Invitation links may create accounts',
+  usersCreateCampaigns: 'Everyone can create campaigns',
   usersReadImportedTexts: 'Users read imported texts',
   themeId: 'Theme',
   fontId: 'Font',

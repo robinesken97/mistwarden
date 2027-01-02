@@ -2,6 +2,7 @@
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 // Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 
+import type { DmOnlyMark } from '@/types/dmOnly';
 import type { FormSight } from '@/utils/visibilityRule';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TokenIcon } from '@/utils/tokenIcons';
@@ -232,7 +233,7 @@ export interface NpcStatBlock {
 }
 
 /** Creature template from the library (DB model). */
-export interface CreatureTemplate {
+export interface CreatureTemplate extends DmOnlyMark {
   id: string;
   name: string;
   gameSystem: GameSystem | null;
@@ -331,6 +332,8 @@ export interface User {
    * or absent for everyone else.
    */
   adminMfaDeadline?: string | null;
+  /** Whether the server lets this account create a campaign (Administration, Settings); absent counts as yes. */
+  mayCreateCampaigns?: boolean;
   /** How many MFA backup codes are left; null with MFA off. */
   mfaBackupCodesRemaining?: number | null;
 }
@@ -446,6 +449,8 @@ export interface AdminSystemSettings {
   requireAdminApproval: boolean;
   /** Whether a campaign's invitation link may create an account while registration is closed (Mistwarden). */
   inviteLinksCreateAccounts: boolean;
+  /** Whether everyone may create a campaign, and so be a DM; off, administrators only (Mistwarden). */
+  usersCreateCampaigns: boolean;
   /** Whether every signed-in user reads imported texts in the instance library outside a campaign (Mistwarden). */
   usersReadImportedTexts: boolean;
   themeId: string;

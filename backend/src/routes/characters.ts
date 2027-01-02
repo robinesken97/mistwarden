@@ -6,8 +6,11 @@ import { prisma } from '../config/database';
 import { ownerStillIn, mayReadCharacter } from '../utils/characterCampaign';
 import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie, passInspiration } from '../utils/featureSpend';
-import { syncAccess, syncFeatures } from '../services/featureMappings';
+import { choiceRowsFor, mappingRowsFor, syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
+import { sheetForReader, withoutForeignSources } from '../services/heldEntries';
+import { libraryReader, readsInstanceText } from '../services/libraryText';
+import type { LibraryReader } from '../services/librarySources';
 import { FeatureSyncSchema } from '../validators/featureMappings';
 import { ChoiceRequestSchema, ChoicesQuerySchema, ImbueSchema, type ChoiceRequest } from '../validators/characterChoices';
 import { changeChoice, choicesOnSave, imbue, listChoices } from '../services/characterChoices';
@@ -31,7 +34,7 @@ import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/char
 import { effectsLeft, endEffectsLeaving } from '../services/characterLeaving';
 import { syncStandIns } from '../services/standIn';
 import { afterLifecycle, clearEffectConditions, endRows, type EndedRow } from '../services/effects';
-import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
+import { dropLinksOnMove, dropUnknownLinks, linkItemSpells, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { effectsOn } from '../services/effectClock';
 import { dropItemSecretsOfOthers, tellSecretsChanged } from '../services/itemSecrets';
 import { tellDeath } from '../services/deathNotice';
@@ -77,7 +80,8 @@ import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
 import { hiddenSheetConditions, reconcileSheetConditions, sameConditions, sheetConditions, sheetKeepingHiddenConditions, sheetWithoutHiddenConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { classMinimums, longRestHeals, tableRulesOf } from '../utils/rules/tableRules';
-import { listClasses } from './campaignClasses';
+import { heldOptions } from './campaignCharacterOptions';
+import { heldClasses, listClasses } from './campaignClasses';
 import { addedLevelUps, addsLevelUpOrClass, changesLevels, levelUpRefusal, optionalFeatureRefusal, sheetLevel } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
@@ -93,6 +97,15 @@ const router = Router();
 /** Whether the incoming sheet has a level-up entry the stored one lacks. */
 const addsLevelUp = (stored: unknown, next: unknown): boolean =>
   addedLevelUps(readJsonObject(stored as Prisma.JsonValue), readJsonObject(next as Prisma.JsonValue)).length > 0;
+
+/** Who asks, for the library's DM only entries, where the route knows their place in the character's campaign. */
+const libraryReaderOf = (req: AuthenticatedRequest, isGm: boolean): LibraryReader => ({ ...libraryReader(req), isGm });
+
+/** A sheet as its DM saves it: the items they added that cast a DM only spell, linked to it (services/itemLinks.ts). Anybody else's as it is. */
+async function withItemSpellLinks(campaignId: string | null, editor: LibraryReader, stored: unknown, sheet: unknown): Promise<unknown> {
+  const rows = (data: unknown) => { const list = (data as { inventory?: unknown } | null | undefined)?.inventory; return Array.isArray(list) ? list : []; };
+  return rows(sheet).length > 0 ? { ...(sheet as object), inventory: await linkItemSpells(campaignId, editor, rows(stored), rows(sheet)) } : sheet;
+}
 
 /** How many levels the incoming sheet adds over the stored one (a new levelUps entry counts as 1). */
 function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknown): number {
@@ -120,7 +133,7 @@ async function levelUpRuleRefusal(campaignId: string, storedData: Prisma.JsonVal
   const next = readJsonObject(nextData as Prisma.JsonValue);
   const judgesMinimums = multiclassing && rules.multiclassMinimums;
   // What a class of the campaign's library states itself (its minimums, its optional features), read from the list the level-up offers.
-  const rows = judgesMinimums || !optionalFeatures ? (await listClasses(campaignId)).classes : [];
+  const rows = judgesMinimums || !optionalFeatures ? (await listClasses(campaignId, { userId: '', isGm: false }, false, next)).classes : [];
   return levelUpRefusal(rules, multiclassing, stored, next, judgesMinimums ? classMinimums(rows) : undefined)
     ?? (optionalFeatures ? null : optionalFeatureRefusal(stored, next, rows));
 }
@@ -357,7 +370,11 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       // A form is the server's to write (services/transform.ts): a created or imported sheet brings none along.
       sheetData = droppedForm(validationResult.data);
       if (finalGameSystem === 'FIFTH_EDITION') {
-        sheetData = await withEffectsOnSave(null, sheetData);
+        sheetData = await withEffectsOnSave(null, sheetData, () => mappingRowsFor(campaignId ?? null, libraryReaderOf(req, membershipToJoin?.role === 'GM'), async () => []));
+        // Before anything is worked out from the sheet: it names no DM only entry's book its maker may not see.
+        const maker = libraryReaderOf(req, membershipToJoin?.role === 'GM');
+        sheetData = await withoutForeignSources(campaignId ?? null, maker, null, sheetData);
+        sheetData = await withItemSpellLinks(campaignId ?? null, maker, null, sheetData);
         // Its own lasting changes and items: an imported file is held to the maximum they leave, as a save is.
         sheetData = withinMaximum(sheetData, hpMaxBonus(sheetData));
       }
@@ -377,7 +394,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // The builder's picks (a Fighting Style, invocations), held to the rules the sheet's picker holds them to.
     if (choiceChanges) {
       if (finalGameSystem !== 'FIFTH_EDITION' || data === undefined) return res.status(400).json({ error: 'Validation Error', message: 'Choices go with a 5E sheet.' });
-      const made = await choicesOnSave(campaignId || null, sheetData, choiceChanges);
+      const made = await choicesOnSave(campaignId || null, libraryReaderOf(req, await isGmOf(userId, campaignId || null)), sheetData, choiceChanges);
       if (!made.ok) return res.status(made.status).json({ error: 'Validation Error', message: made.error });
       sheetData = made.sheet;
     }
@@ -414,7 +431,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     if (!isGm) sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
     // Library links only to rows the creator is shown where the character goes;
     // others (a character file from elsewhere) are dropped, the rows kept.
-    sheetData = await dropUnknownLinks(finalGameSystem ?? null, campaignId || null, { userId, isGm }, sheetData) as typeof sheetData;
+    sheetData = await dropUnknownLinks(finalGameSystem ?? null, campaignId || null, libraryReaderOf(req, isGm), sheetData) as typeof sheetData;
 
     // Both halves in one transaction. Written separately, a failure between
     // them would produce exactly the state this fixes: a character carrying a
@@ -851,7 +868,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       sheetData = validationResult.data;
-      if (sheetSystem === 'FIFTH_EDITION') sheetData = await withEffectsOnSave(character.data, sheetData);
+      if (sheetSystem === 'FIFTH_EDITION') {
+        const editor = libraryReaderOf(req, isGm);
+        sheetData = await withEffectsOnSave(character.data, sheetData, () => mappingRowsFor(character.campaignId, editor, async () => [character.data]));
+        // Before anything is worked out from the sheet, its choices first: a player's save names no DM only entry's book the stored sheet does not.
+        sheetData = await withoutForeignSources(character.campaignId, editor, character.data, sheetData);
+        sheetData = await withItemSpellLinks(character.campaignId, editor, character.data, sheetData);
+      }
     } else if (data !== undefined) {
       const flexible = validateFlexibleSheet(data);
       if (!flexible.success) {
@@ -940,7 +963,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (choiceChanges) {
       // Written into the level's own entry: without a new one they would go to the level before, and Undo take back the wrong one.
       if (!isLevelUp || !addsLevelUp(character.data, sheetData)) return res.status(400).json({ error: 'Validation Error', message: 'Choices are saved with a level-up, or through the choices route.' });
-      const made = await choicesOnSave(character.campaignId, sheetData, choiceChanges, true);
+      const made = await choicesOnSave(character.campaignId, libraryReaderOf(req, isGm), sheetData, choiceChanges, true);
       if (!made.ok) return res.status(made.status).json({ error: 'Validation Error', message: made.error });
       sheetData = made.sheet;
     }
@@ -1139,7 +1162,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A library link the stored sheet does not have must be to a row the editor
     // is shown, or a player could read a hidden item by linking to it.
     if (data !== undefined) {
-      const linkRefusal = await refuseUnknownLinks(sheetSystem, character.campaignId, { userId, isGm }, sheetData, character.data);
+      const linkRefusal = await refuseUnknownLinks(sheetSystem, character.campaignId, libraryReaderOf(req, isGm), sheetData, character.data);
       if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
     }
 
@@ -1759,7 +1782,7 @@ router.post('/:id/feature-sync', authenticated, async (req: AuthenticatedRequest
     const access = await syncAccess(req.params.id, userId);
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
     const dryRun = parsed.data.dryRun === true;
-    const outcome = await syncFeatures(req.params.id, dryRun);
+    const outcome = await syncFeatures(req.params.id, libraryReaderOf(req, access.isGm), dryRun);
     if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.status === 404 ? 'Not Found' : 'Validation Error', message: outcome.error });
     const updated = outcome.character;
     if (updated?.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
@@ -1770,6 +1793,39 @@ router.post('/:id/feature-sync', authenticated, async (req: AuthenticatedRequest
   } catch (error) {
     logger.error('Error re-syncing features', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to re-sync the features.' });
+  }
+});
+
+/**
+ * GET /api/characters/:id/library
+ * What the sheet has of the library's DM only entries (services/heldEntries.ts): its classes, subclasses, species,
+ * backgrounds and feats as the library's lists carry them, and the feature mappings of what it has. The lists leave these
+ * out for everyone but the campaign's DM and an administrator. Nearly always empty.
+ * Authorization: whoever may read the sheet whole, as GET /:id; a sheet of another system has none.
+ */
+router.get('/:id/library', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const reader = libraryReader(req);
+    const sheet = await sheetForReader(req.params.id, reader);
+    if (!sheet) return res.status(404).json({ error: 'Not Found', message: 'Character not found' });
+    if (sheet.gameSystem !== 'FIFTH_EDITION') return res.json({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] });
+    const { data, campaignId } = sheet;
+    const here: LibraryReader = { ...reader, isGm: sheet.isGm };
+    const readsText = here.isGm || here.isAdmin === true || (campaignId
+      ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersReadImportedTexts: true } }))?.playersReadImportedTexts === true
+      : await readsInstanceText(req));
+    const player: LibraryReader = { userId: reader.userId, isGm: false };
+    const [classes, options, all, open] = await Promise.all([
+      heldClasses(campaignId, here, data),
+      heldOptions(campaignId, here, readsText, data),
+      choiceRowsFor(campaignId, player, data),
+      mappingRowsFor(campaignId, player, async () => []),
+    ]);
+    const openKeys = new Set(open.map((m) => `${m.kind}:${m.owner}:${m.name}`));
+    return res.json({ ...classes, ...options, mappings: all.filter((m) => !openKeys.has(`${m.kind}:${m.owner}:${m.name}`)) });
+  } catch (error) {
+    logger.error('Error reading the library entries of a sheet', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the library entries of the sheet.' });
   }
 });
 
@@ -1787,7 +1843,7 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
     const access = await syncAccess(req.params.id, req.session.userId!, 'Choices');
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
     const { class: className, level } = query.data;
-    const listed = await listChoices(req.params.id, className && level ? { className, level } : undefined);
+    const listed = await listChoices(req.params.id, libraryReaderOf(req, access.isGm), className && level ? { className, level } : undefined);
     if (!listed.ok) return res.status(listed.status).json({ error: 'Not Found', message: listed.error });
     const { ok: _ok, ...body } = listed;
     return res.status(200).json(body);
@@ -1817,7 +1873,7 @@ router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res
     if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick', 'swap', 'learn' or 'forget'), feature and option are required; a swap names out too, learn a spellId, forget a spell; or changes: a list of these of one choice" });
     const access = await syncAccess(req.params.id, userId, 'Choices');
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
-    const outcome = into.success ? await imbue(req.params.id, into.data) : await changeChoice(req.params.id, parsed.data as ChoiceRequest);
+    const outcome = into.success ? await imbue(req.params.id, libraryReaderOf(req, access.isGm), into.data) : await changeChoice(req.params.id, libraryReaderOf(req, access.isGm), parsed.data as ChoiceRequest);
     if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.status === 404 ? 'Not Found' : 'Validation Error', message: outcome.error });
     const updated = outcome.character;
     if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {

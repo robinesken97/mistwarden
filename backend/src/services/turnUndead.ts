@@ -57,7 +57,7 @@ import { broadcastMapData, type Token } from '../websocket/shared';
 import { ChangedOnly } from '../websocket/changedOnly';
 import { bestEffort, campaignSockets, emitCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
-import { mappingRows, mappingsOnSheet } from './featureMappings';
+import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 import { rollRowSave, saveTags } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { replacedFeatures, sheetCreatureType } from '../utils/rules/effects/evaluate';
@@ -237,7 +237,7 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   const own = cleric.characterId ? turningOf(sheet, data.feature ?? TURN_UNDEAD) : TURNINGS[TURN_UNDEAD];
   if (!own) return answer(refuse(`${data.feature} turns nobody`));
   // A feature of the holder's may widen whom its turnings reach (srdFeatures.ts `turnsAlso`).
-  const also = mappingsOnSheet(sheet, await mappingRows(), (m) => !!m.turnsAlso).flatMap((m) => m.mapping.turnsAlso!);
+  const also = mappingsOnSheet(sheet, await rowsInPlay(campaignId, sheet), (m) => !!m.turnsAlso).flatMap((m) => m.mapping.turnsAlso!);
   const feature = also.length ? { ...own, types: [...new Set([...own.types, ...also])] } : own;
   const level = sheetClassLevel(sheet, feature.class.toLowerCase());
   const replaced = replacedFeatures(sheet);

@@ -45,6 +45,7 @@ NOT_ONE_LIST = {
     ('flexible', 'FIFTH_EDITION', 'FANTASY_D20', 'HORROR_D100'): 'SUPPORTED_GAME_SYSTEMS, and sheets of none',
     ('unidentified', 'curse'): 'services/itemSecrets.ts writes each by itself',
     ('stats', 'list', 'text', 'table'): 'validators/game-systems/flexible.schema.ts, a schema for each type',
+    ('creatures', 'spells', 'classes', 'subclasses', 'species', 'backgrounds', 'feats'): 'ENTRY_KINDS in services/librarySources.ts without the items',
     ('reveal', 'hide'): 'the fog operations that name cells',
     ('reveal_all', 'hide_all'): 'the fog operations that name none',
 }

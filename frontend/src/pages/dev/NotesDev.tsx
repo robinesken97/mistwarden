@@ -8,7 +8,7 @@
 //
 // Notes tab (GM; add ?player for Ilse's view, Drafts is the GM's):
 //   (none)      folders (one nested), notes in no folder, Notes segment
-//   ?empty      no notes     ?long  60 notes in 3 folders, long names
+//   ?empty      no notes     ?long  60 notes in 3 folders, long names (?long=306: that many)
 //   ?sessions   the Sessions segment     ?folded  the folders folded
 //   ?search=pier    the search typed
 //   ?open       the first note opened (rendered)    &edit  in the editor, the formatting bar under the field
@@ -43,7 +43,7 @@ const NOTES: PersonalNoteSummary[] = [
   note('s2', 'Session 2 — 9 Dec 2026', null, 60 * 24 * 5, { kind: 'session' }),
 ];
 const LONG_FOLDERS = ['Harbor Town', 'Harbor Town/Docks', 'The Sunken Library of the Seven Lantern Keepers'];
-const LONG_NOTES: PersonalNoteSummary[] = Array.from({ length: 60 }, (_, i) => note(`l${i}`, i % 4 === 0 ? `${LONG_TITLE} (${i + 1})` : `Note number ${i + 1}`, i % 5 === 4 ? null : LONG_FOLDERS[i % 3], 60 * (i + 1)));
+const LONG_NOTES: PersonalNoteSummary[] = Array.from({ length: Number(new URLSearchParams(window.location.search).get('long')) || 60 }, (_, i) => note(`l${i}`, i % 4 === 0 ? `${LONG_TITLE} (${i + 1})` : `Note number ${i + 1}`, i % 5 === 4 ? null : LONG_FOLDERS[i % 3], 60 * (i + 1)));
 
 const BODY = '## What I know\n\n- The harbormaster **owes** Tamsin a favor.\n- The third pier is [watched](https://example.com) at night.\n\nA longer paragraph that has to wrap over a few lines of the narrow column so the rendered note shows its measure and its line height.\n';
 

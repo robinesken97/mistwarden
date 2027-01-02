@@ -45,13 +45,15 @@ import { schoolIcon } from './schoolIcon';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText, joinComponents, splitComponents, withoutHigherLevels } from '@/utils/spells';
-import { fromSources, itemSourceTitle, rangeInBrief, sortLibrary } from '@/utils/libraryRowContent';
+import { dmOnlyNote, fromSources, itemSourceTitle, rangeInBrief, sortLibrary } from '@/utils/libraryRowContent';
 import { FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
 import { LibraryScroll } from './LibraryScroll';
+import { shownCommand, useShownEntry } from './useShownEntry';
 import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
 import type { MenuAction } from '@/components/ui/menu';
 import type { SpellInput, SpellSummary } from '@/types/spells';
 import { useAutofocusMark } from '@/hooks/useFocusTrap';
+import { useRowsNear } from '@/hooks/useRowsNear';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
 
@@ -154,6 +156,7 @@ function SpellLibraryContent() {
       && fromSources(s, sources)
       && (range === '' || spellRangeKind(s.range) === range)), sort, (s) => s.level);
   }, [spells, search, level, sources, range, sort]);
+  const near = useRowsNear(shown.length, JSON.stringify([search, level, sources, range, sort]));
   const mayListSrd = spells.some((s) => s.source === 'srd') || (status.data?.srdCount ?? 0) > 0;
 
   // The search row's "+" and import: the GM's own spells, or an administrator's for the server; the imports an administrator's.
@@ -164,7 +167,9 @@ function SpellLibraryContent() {
 
   const mayEdit = (s: SpellSummary) => (spellScope(s) === 'campaign' ? isGM : spellScope(s) === 'instance' && isAdmin);
   // The menu also opens by right click, long press and key, on rows that show no "...".
-  const menuSpell = menu ? spells.find((s) => s.id === menu.key && mayEdit(s)) : undefined;
+  const hasMenu = (s: SpellSummary) => mayEdit(s) || (isGM && !!s.dmOnly);
+  const menuSpell = menu ? spells.find((s) => s.id === menu.key && hasMenu(s)) : undefined;
+  const { toggle: toggleShown } = useShownEntry(campaignId);
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignSpells(campaignId) });
 
   async function run(action: () => Promise<string>) {
@@ -269,19 +274,20 @@ function SpellLibraryContent() {
         {spellsQuery.isSuccess && spells.length > 0 && shown.length === 0 && <p className={NONE}>No spells match.</p>}
         {shown.length > 0 && (
           <RowGroup as="div" title={search.trim() ? 'Results' : 'All spells'} count={shown.length} end={<LibrarySortSelect sort={sort} onPick={pickSort} value="Level" />}>
-            {shown.map((s) => (
+            {shown.slice(0, near.drawn).map((s) => (
               <SpellEntry
                 key={s.id}
                 campaignId={campaignId}
                 spell={s}
                 open={openId === s.id}
                 onToggle={toggleRow}
-                onMore={mayEdit(s) ? toggleMenu : undefined}
+                onMore={hasMenu(s) ? toggleMenu : undefined}
                 menuOpen={menu?.key === s.id}
               />
             ))}
           </RowGroup>
         )}
+        {near.drawn < shown.length && <div ref={near.end} />}
         </div>
       {mayListSrd && (
         // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown: under the list it credits.
@@ -302,9 +308,12 @@ function SpellLibraryContent() {
           align={menu.align}
           onClose={() => setMenu(null)}
           items={[
-            { kind: 'command', id: 'edit', label: 'Edit', icon: Pencil, run: () => void edit(menuSpell) },
-            { kind: 'separator', id: 'sep' },
-            { kind: 'command', id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger', disabled: busy, run: () => setDeleting(menuSpell) },
+            ...(mayEdit(menuSpell) ? [{ kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => void edit(menuSpell) }] : []),
+            ...(isGM ? shownCommand(menuSpell, () => void run(() => toggleShown('spells', menuSpell)), busy) : []),
+            ...(mayEdit(menuSpell) ? [
+              { kind: 'separator' as const, id: 'sep' },
+              { kind: 'command' as const, id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger' as const, disabled: busy, run: () => setDeleting(menuSpell) },
+            ] : []),
           ]}
         />
       )}
@@ -382,6 +391,7 @@ const SpellEntry = memo(function SpellEntry({ campaignId, spell, open, onToggle,
         facts,
         actions: <SpellText campaignId={campaignId} spell={spell} />,
         source: spellSourceLine(spell, titles),
+        note: dmOnlyNote(spell),
       }}
     />
   );

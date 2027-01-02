@@ -29,7 +29,7 @@ import logger from '../utils/logger';
 import { campaignEffectsMode } from './effects';
 import { ImportSourceFields, importSource, type ImportOutcome } from './creatureImport';
 import { campaignItems } from './itemLinks';
-import { campaignLibrary, forgetEmptySource, recordLibrarySource } from './librarySources';
+import { campaignLibrary, forgetEmptySource, recordLibrarySource, SERVER } from './librarySources';
 import {
   libraryRefs, MAX_TABLE_DEPTH, prepareRows, refKey, rollFrom, tableIds, totalRange, type StoredTable, type TableResult, type TableRow,
 } from './randomTables';
@@ -112,9 +112,9 @@ const heading = (t: Pick<LibraryTable, 'source' | 'key' | 'name' | 'die'>) => {
 
 /** The tables of the sources the campaign lists, without their rows. */
 export async function listLibraryTables(campaignId: string) {
-  const { hidden } = await campaignLibrary(campaignId);
+  const { off } = await campaignLibrary(campaignId, SERVER);
   const tables = await prisma.libraryTable.findMany({
-    where: { source: { notIn: hidden.NOT.source.in } }, select: { source: true, key: true, name: true, die: true }, orderBy: [{ source: 'asc' }, { name: 'asc' }, { key: 'asc' }],
+    where: { source: { notIn: off } }, select: { source: true, key: true, name: true, die: true }, orderBy: [{ source: 'asc' }, { name: 'asc' }, { key: 'asc' }],
   });
   return tables.map(heading);
 }
@@ -157,7 +157,7 @@ async function withLinks(campaignId: string, userId: string, result: TableResult
   const creatures = names.length === 0 ? null : byName(await prisma.creatureTemplate.findMany({
     where: { AND: [
       { OR: [{ campaignId: null }, { campaignId }] },
-      (await campaignLibrary(campaignId)).hidden,
+      (await campaignLibrary(campaignId, { userId, isGm: true })).hidden,
       { OR: names.map((name) => ({ name: { equals: escapeLikePattern(name), mode: 'insensitive' as const } })) },
     ] },
     select: { id: true, name: true, campaignId: true, challengeRating: true },
