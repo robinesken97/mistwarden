@@ -378,7 +378,7 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
   const other = onto && 'tokenId' in onto ? (await mapTokens(campaignId, mapId!))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
   const named = other ? ` on ${tokenPublicName(other)}` : '';
   await offerReaction(io, campaignId, token, {
-    kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null,
+    kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null, title: plan.name,
     text: `${plan.name}${named}: ${plan.does}?`, mode: 'suggest', options: among ? among.map((t) => ({ key: t.id, name: `${plan.name}: ${tokenPublicName(t)}` })) : [{ key: plan.name, name: `${plan.name}${price}` }],
   }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto, about), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
 }
@@ -416,7 +416,7 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
 // ── What happens ──
 
 /** What a roll is called to who is not told the feature. */
-const UNNAMED = { heal: 'Healing', damage: 'Damage', custom: 'Roll' } as const;
+export const UNNAMED = { heal: 'Healing', damage: 'Damage', custom: 'Roll' } as const;
 
 /** Dice of the holder's, in the log as its own to who is sent it (ownDiceReaders); a number as it is. Null where nobody can roll them. */
 export async function rolled(io: Server, campaignId: string, { token, mapId }: MomentHolder, parts: readonly DamageRollPart[], kind: 'heal' | 'damage' | 'custom', name: string): Promise<HitPart[] | null> {
