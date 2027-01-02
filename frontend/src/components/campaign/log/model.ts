@@ -74,7 +74,7 @@ export interface LogTurnHead {
 }
 
 /** What the turn's rows say their targets took and got back. `type` null: several types. DM-only entries count only where all are. */
-export interface LogSum { damage: { total: number; type: DamageType | null } | null; heal: number | null }
+export interface LogSum { damage: { total: number; type: DamageType | null } | null; heal: number | null; /** As on a row. */ late?: true }
 
 /** An attack, a spell with its targets, a roll: a box of its own unless `joined`. */
 export interface LogEntry {
@@ -120,6 +120,8 @@ export interface LogRow {
   tint: 'critical' | 'fumble' | null;
   /** Null: the row does not open. */
   details: LogDetails | null;
+  /** Its dice still roll over the map: what they say stands here already, unseen. `result`: the damage or healing alone, the d20 is known. */
+  late?: 'all' | 'result';
 }
 
 /** `hidden`: the DM's own name for a creature the players know by another: "(hidden)" follows it. `term`: the name is a formula ("2d6 + 3"), drawn as dice terms. */

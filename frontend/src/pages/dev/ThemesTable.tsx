@@ -8,7 +8,10 @@
 //   ?theme=<id>      a preset theme, set with applyThemeColors (all of it)
 //   ?ground=dungeon|meadow
 //   ?tab=<rail word>  which tab is open on the left (default party); handouts has the sketch's own content
+//   ?quiet           no combat events in the log and no cards of them (dice-motion)
+//   ?dice            the app's dice over the map (dice-motion)
 //   ?scene=fight|night         the README's scenes (themes/readmeScenes.ts): their cast, map, areas and lights
+//                    (the tavern stays dry; &sheltered=0: without its sheltered areas, so that the weather card offers them)
 //   ?scene=travel&s=empty|route|stopped|arrived   a day's journey on a travel map (themes/travelScene.ts)
 //   ?player          the table as a player sees it
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
@@ -62,6 +65,7 @@ import MapCanvas from '@/components/campaign/MapCanvas';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import PreparingBanner from '@/components/campaign/PreparingBanner';
 import AtmosphereYouTube from '@/components/campaign/AtmosphereYouTube';
+import DiceOverlay from '@/components/campaign/DiceOverlay';
 import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { useToast } from '@/contexts/ToastContext';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
@@ -86,7 +90,7 @@ import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
 import { CAPTAIN_BLOCK, tokenArt } from './tokenArt/captain';
-import { castSheet, INN_DOOR, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
+import { castSheet, INN_DOOR, INN_SHELTERED, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 import { answerTravel, campaignScenes, sceneOf, sceneSwitch, seenOnTheWay, startOnScene, TRAVEL_SCENE, travelMap, useJourney } from './themes/travelScene';
 
 const Q = new URLSearchParams(window.location.search);
@@ -164,6 +168,8 @@ const handlers: Record<string, Array<(data: unknown) => void>> = {};
 const listen = (key: string, cb: (data: unknown) => void) => { (handlers[key] ??= []).push(cb); };
 const unlisten = (key: string, cb?: (data: unknown) => void) => { handlers[key] = cb ? (handlers[key] ?? []).filter((f) => f !== cb) : []; };
 const fire = (key: string, data: unknown) => (handlers[key] ?? []).forEach((f) => f(data));
+// /dev/dice-motion sends its rolls through the same bus.
+Object.assign(window, { tableFire: fire });
 
 const FOG_PX = TRAVEL ? CELL : 32, FOG_COLS = Math.ceil((COLUMNS * CELL) / FOG_PX), FOG_ROWS = Math.ceil((ROWS * CELL) / FOG_PX);
 /** The lower right corner and the edge are still hidden. */
@@ -204,7 +210,7 @@ stub.listDiceMacros = async () => ({ macros: [] });
 // The Log's history: the same rolls and events, newest first, and two messages.
 stub.getCampaignLog = async () => {
   const rolls = sampleRolls('gm');
-  const events = Object.values(sampleEvents('gm'));
+  const events = Q.has('quiet') ? [] : Object.values(sampleEvents('gm'));
   const said = (id: string, userId: string, name: string, type: string, minutes: number, content: string) =>
     ({ kind: 'message', message: { id, campaignId: CAMPAIGN_ID, userId, user: { id: userId, displayName: name }, type, content, metadata: null, createdAt: new Date(Date.now() - minutes * 60_000).toISOString() } });
   const items = [
@@ -348,7 +354,7 @@ if (SCENE) Object.assign(window, {
 
 const seed = () => {
   // ?weather=rain: what falls on the map; ?mood=m3: the mood in force.
-  useWeatherStore.setState({ scene: { mapId: 'keep', weather: { kind: (Q.get('weather') ?? 'none') as WeatherKind | 'none', wind: 0.5, direction: 135, density: 0.5 }, sheltered: [] } });
+  useWeatherStore.setState({ scene: { mapId: 'keep', weather: { kind: (Q.get('weather') ?? 'none') as WeatherKind | 'none', wind: 0.5, direction: 135, density: 0.5 }, sheltered: SCENE && !TRAVEL && Q.get('sheltered') !== '0' ? INN_SHELTERED : [] } });
   if (Q.get('mood')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, source: null, pausedAt: null, mood: { id: Q.get('mood'), hue: SAMPLE_MOODS.find((m) => m.id === Q.get('mood'))?.hue } } as never, Date.now());
   if (Q.has('video')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, videoId: 'sample', title: 'Tavern night', source: 'youtube', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   // ?track=name plays a track, for the top bar's widest look.
@@ -367,7 +373,7 @@ const seed = () => {
     // In a scene the cast has one effect: Bless, which Corvin concentrates on.
     ...(SHEET && { effects: [...new Map(EFFECTS.filter((e) => !SCENE || e.id === 'Bless').map((e) => [e.id, SCENE ? { ...e, targetCharacterId: SHEET_OF, concentration: true, sourceCharacterId: SHEET_OF } : e])).values()] }),
   } as never);
-  useCombatEvents.setState({ events: TAB === 'log' ? sampleEvents('gm') : {}, offers: ENCOUNTER || Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
+  useCombatEvents.setState({ events: TAB === 'log' && !Q.has('quiet') ? sampleEvents('gm') : {}, offers: ENCOUNTER || Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
 };
 
 /** ?target=: what the sheet hands over when an action is pressed, answered as sent. */
@@ -416,7 +422,8 @@ function Inner() {
     }, 1200) : 0;
     // The sample rolls (as the server sends them) and the areas, once the panels listen.
     const id = TRAVEL ? 0 : window.setTimeout(() => {
-      for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
+      // With ?dice they would all be thrown: the log's history has them.
+      if (!Q.has('dice')) for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
       fire('onAreasState', { mapId: 'keep', areas: AREAS });
       // Selecting an own token brings its sheet forward: another player's stays only without that.
       if (SHEET !== 'reader' && !ENCOUNTER) useGameStore.getState().selectToken(TURN);
@@ -471,6 +478,7 @@ function Inner() {
       {Q.has('conc') && <WebSocketContext.Provider value={bus as never}><TableCharacterNotices userId="p1" mine={new Set(['char-aria'])} isGm={false} /></WebSocketContext.Provider>}
       <TableTurnPrompts userId={PLAYER ? 'p1' : 'dm'} isGm={!PLAYER} automation={campaign.automation} />
       {ENCOUNTER && <EncounterSample state={ENCOUNTER} player={PLAYER} strip={Q.has('strip')} />}
+      {Q.has('dice') && <WebSocketContext.Provider value={bus as never}><DiceOverlay /></WebSocketContext.Provider>}
       {Q.has('video') && <WebSocketContext.Provider value={bus as never}><AtmosphereYouTube fromGM={false} /></WebSocketContext.Provider>}
     </div>
   );

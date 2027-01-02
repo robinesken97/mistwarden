@@ -28,14 +28,14 @@ function RoundHead({ round }: { round: number | null }) {
   );
 }
 
-const SUM = 'flex items-center gap-[0.3125rem] text-sm font-semibold text-ink-secondary lining-nums';
+const SUM = 'flex transition-opacity duration-180 ease-out items-center gap-[0.3125rem] text-sm font-semibold text-ink-secondary lining-nums';
 
 /** What the turn's targets took and got back, healing without a plus. */
 function Sum({ sum }: { sum: LogSum }) {
   return (
     <>
       {sum.damage && (
-        <span data-log-sum="damage" className={cn(SUM, 'ml-1')}>
+        <span data-log-sum="damage" className={cn(SUM, 'ml-1', sum.late && 'opacity-0')}>
           {sum.damage.type
             ? <><span className={CAP}>{sum.damage.total}</span><Cut size={16}><DamageTypeIcon type={sum.damage.type} size={16} /></Cut><Hidden> {damageTypeName(sum.damage.type)} damage</Hidden></>
             // Words alone stand a word space apart, not the symbol's 5 px.
@@ -43,7 +43,7 @@ function Sum({ sum }: { sum: LogSum }) {
         </span>
       )}
       {sum.heal !== null && (
-        <span data-log-sum="heal" className={cn(SUM, 'ml-1 text-success-ink')}>
+        <span data-log-sum="heal" className={cn(SUM, 'ml-1 text-success-ink', sum.late && 'opacity-0')}>
           <span className={CAP}>{sum.heal}</span>
           <Cut size={16}><Heart aria-hidden="true" size={16} strokeWidth={1.6} fill="currentColor" /></Cut>
           <Hidden> healing</Hidden>
