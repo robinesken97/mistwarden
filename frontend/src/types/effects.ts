@@ -160,7 +160,7 @@ export type EffectGiveBackAck = { ok: true } | { ok: false; error: string };
 /** An area where no magic works, and what pauses for who is in it (`antimagic.state`, the GM's alone). `byHand`: what the app cannot pause. */
 export interface AntimagicField {
   areaId: string; mapId: string; label: string; /** False with the campaign's effects by hand: this is what would pause. */ paused: boolean;
-  creatures: Array<{ tokenId: string; name: string; characterId: string | null; effects: Array<{ id: string; name: string }>; items: string[]; gone: boolean; byHand: string[] }>;
+  creatures: Array<{ tokenId: string; name: string; characterId: string | null; effects: Array<{ id: string; name: string }>; items: string[]; gone: boolean; /** On another plane, over the field. */ away?: true; byHand: string[] }>;
 }
 export type AntimagicListAck = { ok: true; fields: AntimagicField[] } | { ok: false; error: string };
 export type EffectDefiedAck = { ok: true; damage: number; applied: boolean } | { ok: false; error: string };

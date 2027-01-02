@@ -16,7 +16,11 @@ import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { GameSystem } from '../../game-systems';
 import { toJson } from '../../utils/prisma-json';
 import { collectModifiers } from '../../utils/rules/effects/evaluate';
+import { Prisma } from '@prisma/client';
 import { restMinds } from '../../services/itemLore';
+import { passCalendar } from '../../services/calendar';
+import { passTime } from '../../services/effectClock';
+import { getSocketInstance } from '../utils';
 
 jest.setTimeout(30000);
 
@@ -134,7 +138,7 @@ describe('a mind the DM keeps', () => {
 describe('the contest', () => {
   it('is rolled, the item\'s side and that of an owner who knows of no mind in secret', async () => {
     const id = await kept();
-    const res = await lore('contest', { secretId: id, demand: 'purpose' });
+    const res = await lore('contest', { secretId: id, demand: 'Guard the ford' });
     expect(res.status).toBe(200);
     const { totals, winner, bonus } = res.body;
     expect(bonus).toEqual({ item: 3, owner: expect.any(Number) });
@@ -174,7 +178,12 @@ describe('the control', () => {
     expect(rolled.body).toMatchObject({ passed: false, applied: false });
     expect(await charms()).toEqual([]);
     expect((await lore('control', { secretId: id, result: { passed: false, hours: rolled.body.hours } })).body).toMatchObject({ applied: true, hours: rolled.body.hours });
-    expect(await charms()).toHaveLength(1);
+    const [stands] = await charms();
+    // The same result again, and without its hours: the row that stands, not a second one.
+    for (const result of [{ passed: false, hours: rolled.body.hours }, { passed: false }]) {
+      expect((await lore('control', { secretId: id, result })).body).toMatchObject({ applied: true, hours: rolled.body.hours, effectId: stands.id });
+    }
+    expect((await charms()).map((c) => c.id)).toEqual([stands.id]);
     await automate('manual');
     expect((await lore('control', { secretId: id, repeat: true })).body).toEqual({ dc: 22, rolled: false });
   });
@@ -186,32 +195,53 @@ describe('the control', () => {
   });
 });
 
-describe('an artifact', () => {
-  const DRAW = { minorGood: 2, minorBad: 1, majorBad: 1 };
-  const rolled = async () => (await lore('roll', { inventoryIndex: 0, expectedName: SWORD, draw: DRAW })).body.lore as { id: string; artifact: Array<{ id: string; kind: string; text: string }> };
+describe('the next dawn', () => {
+  const tried = async () => { const id = await kept(); await lore('control', { secretId: id, result: { passed: true } }); };
+  const used = async () => 'controlUsed' in ((await list())[0].mind as object);
 
-  it('gets properties from the tables, none twice, beside its mind and without writing the sheet', async () => {
+  it('comes with a day the calendar moves on, not with an hour of the same day', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { calendar: { day: 10, minute: 600 } } });
+    await tried();
+    await passCalendar(campaignId, 60);
+    expect(await used()).toBe(true);
+    await passCalendar(campaignId, 1000);
+    expect(await used()).toBe(false);
+  });
+
+  it('comes with a later date the DM sets', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { calendar: { day: 10, minute: 600 } } });
+    await tried();
+    expect((await gm.put(`/api/campaigns/${campaignId}`).send({ calendar: { day: 9, minute: 0 } })).status).toBe(200);
+    expect(await used()).toBe(true);
+    expect((await gm.put(`/api/campaigns/${campaignId}`).send({ calendar: { day: 10, minute: 0 } })).status).toBe(200);
+    expect(await used()).toBe(false);
+  });
+
+  it('comes with a day that passes where no calendar is kept', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { calendar: Prisma.DbNull } });
+    await tried();
+    await passTime(getSocketInstance(), campaignId, { minutes: 1440 });
+    expect(await used()).toBe(false);
+  });
+});
+
+describe('an artifact', () => {
+  const TWO = [{ kind: 'minorGood', text: 'Warm to the touch' }, { kind: 'majorBad', text: 'It hungers' }];
+  const written = async () => (await keep({ inventoryIndex: 0, expectedName: SWORD, artifact: TWO })).body.lore as { id: string; artifact: Array<{ id: string; kind: string; text: string }> };
+
+  it('has the properties the DM writes, beside its mind and without writing the sheet; none is rolled', async () => {
     const before = await hero();
     const id = await kept();
-    const first = await rolled();
-    expect(first.id).toBe(id);
-    expect(first.artifact.map((p) => p.kind)).toEqual(['minorGood', 'minorGood', 'minorBad', 'majorBad']);
-    await lore('roll', { secretId: id, draw: { minorGood: 10 } });
-    const [entry] = await list();
-    const texts = (entry.artifact as Array<{ text: string }>).map((p) => p.text);
-    expect(texts).toHaveLength(12);
-    expect(new Set(texts).size).toBe(12);
-    expect(entry.mind).toEqual(MIND);
-    expect((await keep({ secretId: id, mind: null })).body.lore.artifact).toHaveLength(12);
+    expect(await written()).toMatchObject({ id, mind: MIND, artifact: TWO });
+    expect((await keep({ secretId: id, mind: null })).body.lore.artifact).toHaveLength(2);
+    expect((await lore('roll', { secretId: id, draw: { minorGood: 1 } })).status).toBe(404);
     expect((await keep({ secretId: id, artifact: null })).status).toBe(200);
     expect(await list()).toEqual([]);
     expect(await hero()).toEqual(before);
-    expect((await lore('roll', { inventoryIndex: 0, expectedName: SWORD, draw: {} })).status).toBe(400);
-    expect((await player.agent.post(`${base()}/item-lore/roll`).send({ secretId: id, draw: DRAW })).status).toBe(403);
   });
 
   it('is edited by the DM, and a property counts once the row shows it', async () => {
-    const { id, artifact } = await rolled();
+    const { id, artifact } = await written();
     const own = { kind: 'majorGood', text: 'Tougher', modifiers: [{ kind: 'bonus', target: 'save.all', amount: 1 }] };
     const edited = (await keep({ secretId: id, artifact: [{ ...artifact[0], text: 'Changed' }, own] })).body.lore.artifact;
     expect(edited).toEqual([{ ...artifact[0], text: 'Changed' }, { id: expect.any(String), ...own }]);

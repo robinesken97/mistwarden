@@ -11,7 +11,8 @@ import { prisma } from '../../config/database';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { onTurnChange } from '../../services/effectClock';
 import { afterTokenMoved } from '../../services/tokenMoved';
-import { syncZones } from '../../services/areaZones';
+import { settleAntimagic, withoutMuted } from '../../services/antimagic';
+import { syncZones, zoneDamage } from '../../services/areaZones';
 import { setEffectConditions } from '../../services/effectConditions';
 import type { Effect } from '../../utils/rules/effects/model';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
@@ -227,4 +228,75 @@ it('by hand pauses nothing and lists what would', async () => {
   await walk('orc', 7, 7);
   expect(await conditions('orc')).toHaveLength(1);
   expect(await list()).toMatchObject([{ paused: false, creatures: [{ tokenId: 'orc', effects: [{ name: 'Hold Person' }] }] }]);
+});
+
+describe('whose label counts', () => {
+  const quiet = async () => (await rows()).some((r) => JSON.stringify(r.effect).includes('noMagic'));
+
+  it('a player\'s drawing with the name mutes nothing and is not on the list; a DM\'s and nobody\'s does', async () => {
+    await walk('orc', 7, 7);
+    await field({ authorId: ids.alice });
+    expect(await quiet()).toBe(false);
+    expect(await list()).toEqual([]);
+    for (const authorId of [ids.gm, null]) {
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await field({ authorId });
+      expect(await quiet()).toBe(true);
+    }
+  });
+
+  it('a player\'s area cast from the spell counts', async () => {
+    const spell = await prisma.spellTemplate.create({ data: { campaignId, name: 'Antimagic Field', level: 8, school: 'abjuration' } as never });
+    await walk('orc', 7, 7);
+    await field({ authorId: ids.alice, spellId: spell.id, label: 'Mine' });
+    expect(await quiet()).toBe(true);
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await prisma.spellTemplate.delete({ where: { id: spell.id } });
+  });
+});
+
+describe('a creature on another plane over the field', () => {
+  const away = () => ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect: srdSpellEffect('etherealness') }) as Promise<Answer & { applied: string[] }>;
+  const zoned = async () => (await rows()).filter((r) => (r.effect as { source: { kind: string } }).source.kind === 'area').length;
+
+  it('is in none of the world\'s zones, is listed as away, and is in them once it is back', async () => {
+    await field({ label: 'Spirit Guardians', effect: 'slowed' });
+    await walk('orc', 7, 7);
+    expect(await zoned()).toBe(1);
+    const { applied } = await away();
+    expect(await zoned()).toBe(0);
+    await field();
+    expect(await zoned()).toBe(0);
+    expect(await list()).toMatchObject([{ creatures: [{ tokenId: 'orc', away: true, effects: [{ name: 'Etherealness' }] }] }]);
+    await ask('gm', 'effect.end', { id: applied[0] });
+    expect(await token('orc')).toMatchObject({ layer: 'token' });
+    expect(await zoned()).toBe(1);
+  });
+
+  it('is not hurt by a zone of the world', async () => {
+    const area = await field({ label: 'Moonbeam', effect: 'damage', damage: '2d10', damageType: 'radiant' });
+    await walk('orc', 7, 7);
+    await away();
+    await change('orc', { hp: { current: 90, max: 90, temp: 0 } });
+    const row = { id: 'x', targetCharacterId: null, targetTokenId: 'orc', sourceCharacterId: null, sourceTokenId: null, hidden: false };
+    heard.gm.length = 0;
+    await zoneDamage(io(), campaignId, area, row as never, await token('orc'), undefined, 'turnStart' as never);
+    expect(heard.gm.filter(([e]) => e.startsWith('dice.rolled'))).toEqual([]);
+    expect((await token('orc')).hp).toMatchObject({ current: 90 });
+  });
+
+  it('the hook that brings it back runs in a field, and the one that takes it away does not', () => {
+    const on = (effect: unknown, id: string) => ({ id, targetCharacterId: aldra, targetTokenId: null, effect }) as never;
+    const noMagic = { name: 'Antimagic Field', source: { kind: 'area', name: 'x', id: 'a' }, modifiers: [{ kind: 'knack', does: 'noMagic' }] };
+    const left = withoutMuted([on(noMagic, 'f'), on(srdSpellEffect('blink'), 'b'), on(srdSpellEffect('hold person'), 'h')]) as Array<{ id: string; effect: Effect }>;
+    expect(left.map((r) => r.id)).toEqual(['f', 'b']);
+    expect(left[1].effect.hooks).toEqual([{ at: 'turnStart', of: 'target', action: { blink: 'back' } }]);
+  });
+});
+
+it('reads no more than it has to where no field and nobody away is there', async () => {
+  const find = jest.spyOn(prisma.map, 'findUnique');
+  await settleAntimagic(io(), campaignId, mapId, new Set(), false, readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens));
+  expect(find).not.toHaveBeenCalled();
+  find.mockRestore();
 });

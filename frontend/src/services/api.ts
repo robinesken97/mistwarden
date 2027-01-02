@@ -6,7 +6,7 @@ import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRe
 import type { CreatureRef } from '@/types/effects';
 import type { AppliedTo, ApplyResultRequest, CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
 import type { MapTravelRequest, TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest, TravelSceneRequest } from '@/types/travel';
-import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemLoreEntry, ItemSecretEntry, LoreRequest, MindContestRequest, MindContestResult, MindControlRequest, MindControlResult, RollArtifactRequest, RowRef, ShowLoreRequest } from '@/types/itemSecrets';
+import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemLoreEntry, ItemSecretEntry, LoreRequest, MindContestRequest, MindContestResult, MindControlRequest, MindControlResult, RowRef, ShowLoreRequest } from '@/types/itemSecrets';
 import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
@@ -2074,11 +2074,6 @@ class ApiClient {
   /** GM: keep, change or take away an item's mind, or an artifact's properties. */
   async setItemLore(campaignId: string, characterId: string, request: LoreRequest): Promise<void> {
     await this.client.put(`/api/campaigns/${campaignId}/characters/${characterId}/item-lore`, request);
-  }
-
-  /** GM: properties of an artifact rolled on the tables, put with those it has. */
-  async rollArtifact(campaignId: string, characterId: string, request: RollArtifactRequest): Promise<void> {
-    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/item-lore/roll`, request);
   }
 
   /** GM: what the row shows of it from now on, and no more. */

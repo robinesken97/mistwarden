@@ -1876,7 +1876,7 @@ The ring uses a gold band edged in black so it stays visible over any map image,
 
 ### A Zone Without Magic
 
-In a 5E campaign, place the area of the spell Antimagic Field, or any area with that name as its label, and let it follow its caster.
+In a 5E campaign, place the area of the spell Antimagic Field, or any area of your own with that name as its label, and let it follow its caster.
 
 - Spells on the creatures in it and their magic items pause, artifacts aside. Conditions a spell gave go off and come back when the creature leaves, and the time of the spells runs on.
 - Nobody casts a spell in it, into it or out of it. As elsewhere, you are warned where a player is refused.
@@ -1897,7 +1897,7 @@ To deal with it later, open the character's sheet and its **Inventory** tab. A r
 - **Reveal** shows a hidden curse on the sheet. **Lift** is for Remove Curse: the attunement ends and the item can be given up, the curse stays with it.
 - **Forget** drops what an item truly is and leaves the sheet as the player knows it. An item its player renamed, gave away or used up stands at the end of the tab under **DM only, not on the sheet**, where you can still identify it as a new row.
 
-**Items with a mind.** The server can keep the scores, senses, languages and purpose of a sentient item for you, show the player the parts you choose, and roll the contest when its owner acts against its will. It does the same for an artifact: good and bad properties from the app's own tables, or yours, each counting from when you show it. The screens for both are still to come.
+**Items with a mind.** The server can keep the scores, senses, languages and purpose of a sentient item for you, show the player the parts you choose, and roll the contest when its owner acts against its will. It does the same for an artifact: good and bad properties in your own words, each counting from when you show it. The screens for both are still to come.
 
 ### Cards the Table Asks You
 
@@ -2582,7 +2582,7 @@ In a 5E campaign, Blink and Etherealness take a creature to the spirit layer by 
 
 - While it is away, the other players do not see it on the map or in the turn order, and attacks and spells do not reach it from the ordinary plane, nor the other way round. You can still press **anyway**.
 - Its player sees the spirit layer, and the ordinary plane up to 60 feet around their token.
-- **Blink** rolls the d20 at the end of each of its turns and brings the creature back as its next turn starts, within 10 feet of where it vanished. Its player can move the token first to choose the place.
+- **Blink** rolls the d20 at the end of each of its turns and brings the creature back as its next turn starts, or as the fight ends, within 10 feet of where it vanished. Its player can move the token first to choose the place.
 - **Etherealness** lasts until you or its player end the effect, or its 8 hours are over. If the place it comes back to is taken, it is moved to the nearest free one and takes 2 force damage for each foot.
 
 With **Effects on others** on **By hand**, the app only tells you, and you move the token to the spirit layer and back. On **Suggest**, Blink rolls and leaves the move to you.

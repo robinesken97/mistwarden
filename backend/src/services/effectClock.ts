@@ -1000,8 +1000,8 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
     const so = `${said}, a ${passed ? 'success' : 'failure'} (${passed ? count.tallied.passed : count.tallied.failed} of ${a.tally})`;
     if (count.held) await tellIt(`${so}. It stays for the rest of its time, without more saves.`);
     else if (!count.over) await tellIt(`${so}.`);
-    if (!count.over) return sendEffectsState(io, campaignId);
-    if (mode === 'suggest') return tellIt(`${so}: the DM may end it.`);
+    else if (mode === 'suggest') await tellIt(`${so}: the DM may end it.`);
+    if (!count.over || mode === 'suggest') return sendEffectsState(io, campaignId);
   }
   if (!passed) return tellIt(`${said}, a failure.`);
   if (a.onSuccess !== 'end') return tellIt(`${said}, a success.`);
@@ -1185,6 +1185,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
   await passBurning(io, campaignId, minutes);
   await passPotions(campaignId, minutes);
   await passGeas(campaignId, minutes);
+  // A day at once has a dawn in it, whether or not a calendar is kept (services/calendar.ts has those of shorter times).
+  if (!rest && minutes >= 1440) await restMinds(campaignId);
   await passWaking(io, campaignId, minutes);
   // The saves diseases and poisons ask for by the day or the long rest: said to the DM.
   await dueSaves(campaignId, { minutes, longRest: rest === 'long' });

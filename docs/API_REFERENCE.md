@@ -977,10 +977,9 @@ An artifact's properties stand beside the mind as `artifact: [{ id, kind, text, 
 | Route | Body | Answers |
 |-------|------|---------|
 | `PUT …/item-lore` | `{ mind?, artifact? }`, each whole, with `{ inventoryIndex, expectedName }` or `{ secretId }`; `scores: "roll"` has the server roll them, `null` takes one away, and one left out stays | `200 { message, lore }`; the sheet is not written |
-| `POST …/item-lore/roll` | `{ draw: { minorGood?, majorGood?, minorBad?, majorBad? } }`, how many of each, with a row or an entry as above | `200 { message, lore }`; put with those it has, none twice, 20 at most |
 | `POST …/item-lore/show` | `{ secretId, inventoryIndex, expectedName, mind?: [fields], artifact?: [ids] }`: what the row shows from now on, and no more; one left out stays as it is | `200 { message, inventoryIndex, lore, character }` |
-| `POST …/item-lore/contest` | `{ secretId, demand?, typed?: { item, owner } }`; `demand` is `carried`, `discard`, `purpose`, `handOver` or the DM's words, `typed` both totals from the table | `200 { rolled, bonus, totals?, winner?, demand? }`; `winner` is `item`, `owner` or `tie` |
-| `POST …/item-lore/control` | `{ secretId, result?: { passed, hours? } }`, and `repeat: true` for the save again after damage | `200 { dc, rolled, total, passed, hours?, applied?, ended? }` or `{ dc, immune: true }`; `409` once it has tried since the last long rest |
+| `POST …/item-lore/contest` | `{ secretId, demand?, typed?: { item, owner } }`; `demand` is what it asks for, in the DM's words, `typed` both totals from the table | `200 { rolled, bonus, totals?, winner?, demand? }`; `winner` is `item`, `owner` or `tie` |
+| `POST …/item-lore/control` | `{ secretId, result?: { passed, hours? } }`, and `repeat: true` for the save again after damage | `200 { dc, rolled, total, passed, hours?, applied?, effectId?, ended? }` or `{ dc, immune: true }`; the same failed `result` again answers with the charm that stands; `409` once it has tried since the last dawn (a long rest, or a new day) |
 
 With `automation.effects` on `manual` nothing is rolled and the answer holds the bonuses or the DC. On `suggest` the control's save is rolled and nothing is put on (`applied: false`): send it back as `result`. While the row shows nothing of the mind, the owner's rolls are secret and the charm is hidden. The DMs read each outcome as `effect.hook`.
 

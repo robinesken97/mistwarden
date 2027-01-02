@@ -4,8 +4,8 @@
 // itemCurses.ts): what an unidentified item truly is, and the curses their players do not know of.
 // ============================================
 
-import type { ArtifactKind, ArtifactProperty } from '@/utils/rules/effects/artifacts';
-import type { ItemMind, KeptMind, MindDemand, MindField } from '@/utils/rules/itemLore';
+import type { ArtifactProperty } from '@/utils/rules/effects/artifacts';
+import type { ItemMind, KeptMind, MindField } from '@/utils/rules/itemLore';
 
 /** A curse as the DM writes it. `revealOn`: what shows it to the player. */
 export interface ItemCurse { text: string; bindsAttunement: boolean; bindsWearing: boolean; revealOn: 'attune' | 'equip' | 'dm' }
@@ -57,11 +57,9 @@ export interface ItemLoreEntry {
 /** `scores: 'roll'`: the server rolls them. null takes the mind away. `artifact`: all its properties, a new one without an id. What is left out stays. */
 export type LoreRequest = CurseRef & { artifact?: Array<Omit<ArtifactProperty, 'id'> & { id?: string }> | null; mind?: (Omit<KeptMind, 'scores'> & { scores?: KeptMind['scores'] | 'roll' }) | null };
 export type ShowLoreRequest = RowRef & { secretId: string; mind?: MindField[]; /** Ids of properties. */ artifact?: string[] };
-/** How many properties of each kind are rolled on the tables. */
-export type RollArtifactRequest = CurseRef & { draw: Partial<Record<ArtifactKind, number>> };
-export interface MindContestRequest { secretId: string; demand?: MindDemand | (string & {}); typed?: { item: number; owner: number } }
+export interface MindContestRequest { secretId: string; demand?: string; typed?: { item: number; owner: number } }
 /** Without `totals` nothing was rolled: both are rolled by hand with these bonuses. */
 export interface MindContestResult { rolled: boolean; bonus: { item: number; owner: number | null }; totals?: { item: number; owner: number }; winner?: 'item' | 'owner' | 'tie'; demand?: string }
 export interface MindControlRequest { secretId: string; repeat?: true; result?: { passed: boolean; hours?: number } }
 /** `applied` false: what was rolled waits for the DM, who sends it back as `result`. */
-export interface MindControlResult { dc: number; immune?: true; rolled?: boolean; total?: number | null; passed?: boolean; hours?: number; applied?: boolean; ended?: boolean }
+export interface MindControlResult { dc: number; immune?: true; rolled?: boolean; total?: number | null; passed?: boolean; hours?: number; applied?: boolean; /** The charm's effect, the one that stands where the same result was sent again. */ effectId?: string; ended?: boolean }

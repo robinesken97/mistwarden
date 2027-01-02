@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { GiveItemSchema } from './items';
 import { artifactPropertySchema, itemMindSchema } from './game-systems/fifthEdition.schema';
 import { SHEET_SHORT_TEXT_MAX } from './game-systems/sheetLimits';
-import { MIND_DEMANDS, MIND_FIELDS, type MindDemand } from '../utils/rules/itemLore';
+import { MIND_FIELDS } from '../utils/rules/itemLore';
 import { ARTIFACT_PROPERTIES_MAX } from '../utils/rules/effects/artifacts';
 
 const place = z.number().int().min(0).max(10_000);
@@ -92,16 +92,13 @@ const keptProperties = z.array(artifactPropertySchema.extend({ id: artifactPrope
 /** What is left out stays as it is. */
 export const SetLoreSchema = z.union(eitherRef({ mind: keptMindSchema.nullable().optional(), artifact: keptProperties.nullable().optional() }), { error: 'Send mind or artifact, with inventoryIndex and expectedName or with secretId' })
   .refine((d) => d.mind !== undefined || d.artifact !== undefined, { message: 'Send mind or artifact' });
-const draws = z.number().int().min(0).max(10).default(0);
-/** Roll on the tables (effects/artifacts.ts): how many of each kind, put with those it has. */
-export const RollArtifactSchema = z.union(eitherRef({ draw: z.object({ minorGood: draws, majorGood: draws, minorBad: draws, majorBad: draws }).strict() }), { error: 'Send draw, with inventoryIndex and expectedName or with secretId' })
-  .refine(({ draw }) => Object.values(draw).some((n) => n > 0), { path: ['draw'], message: 'Say how many to roll' });
 /** What the row at a place shows from now on: of a mind and of an artifact each all that is named and no more; the one of the two left out stays as it is. */
 export const ShowLoreSchema = z.object({ secretId: z.uuid(), ...theRow, mind: z.array(z.enum(MIND_FIELDS)).max(MIND_FIELDS.length).optional(), artifact: z.array(z.string().min(1).max(100)).max(ARTIFACT_PROPERTIES_MAX).optional() }).strict()
   .refine((d) => d.mind !== undefined || d.artifact !== undefined, { message: 'Send mind or artifact' });
 
 const total = z.number().int().min(-50).max(100);
-const demand = z.union([z.enum(Object.keys(MIND_DEMANDS) as [MindDemand, ...MindDemand[]]), z.string().trim().min(1).max(500)]);
+/** What the item asks for, in the DM's words. */
+const demand = z.string().trim().min(1).max(500);
 /** The contest of a thwarted item with its owner. `typed`: both totals as they were rolled at the table. */
 export const MindContestSchema = z.object({ secretId: z.uuid(), demand: demand.optional(), typed: z.object({ item: total, owner: total }).strict().optional() }).strict();
 /** It tries to take control. `result`: how the save went, by hand, with the hours a failure lasts; `repeat`: the save again, after damage. */

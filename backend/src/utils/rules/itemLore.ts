@@ -50,15 +50,6 @@ export const controlDc = (mind: ItemMind): number => 12 + mindModifier(mind, 'ch
 /** Who wins the contest of Charisma checks; on a tie things stay as they were. */
 export const contestWinner = (item: number, owner: number): 'item' | 'owner' | 'tie' => (item > owner ? 'item' : owner > item ? 'owner' : 'tie');
 
-/** What an item that won may ask for. The DM may ask for something else. */
-export const MIND_DEMANDS = {
-  carried: 'It wants to be carried or worn at all times.',
-  discard: 'It wants its owner to get rid of what it finds repugnant.',
-  purpose: 'It wants its owner to follow its purpose and nothing else.',
-  handOver: 'It wants to be handed to somebody else.',
-} as const;
-export type MindDemand = keyof typeof MIND_DEMANDS;
-
 /** "Intelligence 14, Wisdom 10, Charisma 16", for a line of text. */
 export const mindScoresText = (scores: Record<MindAbility, number>): string => MIND_ABILITIES.map((a) => `${ABILITY_LABELS[a]} ${scores[a]}`).join(', ');
 

@@ -1,7 +1,7 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 import { AT_ZERO } from '../services/bindingConditions';
 import { ASLEEP } from '../services/nightWatch';
-import { sendCalendar } from '../services/calendar';
+import { dawnAfter, sendCalendar } from '../services/calendar';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -931,6 +931,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (spiritLayerStyle !== undefined) updateData.spiritLayerStyle = spiritLayerStyle;
     if (spiritLayerTool !== undefined) updateData.spiritLayerTool = spiritLayerTool;
     if (calendar !== undefined) updateData.calendar = calendar ?? Prisma.DbNull;
+    const dateBefore = calendar ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { calendar: true } }))?.calendar : null;
     if (chatCooldownEnabled !== undefined) updateData.chatCooldownEnabled = chatCooldownEnabled;
     if (chatCooldownSeconds !== undefined) updateData.chatCooldownSeconds = chatCooldownSeconds;
     if (playersMayDraw !== undefined) updateData.playersMayDraw = playersMayDraw;
@@ -1020,7 +1021,10 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
       }
     }
 
-    if (calendar !== undefined) sendCalendar(campaignId, campaign.calendar);
+    if (calendar !== undefined) {
+      sendCalendar(campaignId, campaign.calendar);
+      await dawnAfter(campaignId, dateBefore, campaign.calendar);
+    }
 
     // Death saves rolled under "propose" wait for no answer under another rule; the order sent below has their turns' marks given back.
     if (automation !== undefined && deathSavesMode(automation) !== 'suggest') await closeRollProposals(campaignId, { again: true });

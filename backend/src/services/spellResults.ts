@@ -51,7 +51,7 @@ export const MINDLESS = 'The caster cannot cast spells now';
 
 type Tally = { passed: number; failed: number };
 
-/** The count of a hook's saves after this one, and what it came to: `over` ends the effect, `held` ends its saves. */
+/** The count of a hook's saves after this one, and what it came to: `over` ends the effect, `held` keeps it; either ends its saves. */
 export function tallyOf(effect: Pick<Effect, 'tallied'>, of: number, passed: boolean): { tallied: Tally; over: boolean; held: boolean } {
   const was = effect.tallied ?? { passed: 0, failed: 0 };
   const tallied = { passed: was.passed + (passed ? 1 : 0), failed: was.failed + (passed ? 0 : 1) };
@@ -68,7 +68,7 @@ export async function countSave(campaignId: string, rowId: string, of: number, p
     const effect = row && readEffects([row.effect])?.[0];
     if (!effect?.hooks?.some((h) => tallies(h.action))) return null;
     const count = tallyOf(effect, of, passed);
-    const next: Effect = { ...effect, tallied: count.tallied, ...(count.held && { hooks: effect.hooks.filter((h) => !tallies(h.action)) }) };
+    const next: Effect = { ...effect, tallied: count.tallied, ...((count.held || count.over) && { hooks: effect.hooks.filter((h) => !tallies(h.action)) }) };
     await tx.activeEffect.update({ where: { id: rowId }, data: { effect: next as object } });
     return count;
   });

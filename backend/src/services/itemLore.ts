@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-02.
 /**
  * Sentient items and artifacts on a 5E character's sheet (SRD 5.1, Sentient Magic Items and Artifacts; the rules are in
- * utils/rules/itemLore.ts, an artifact's tables in utils/rules/effects/artifacts.ts).
+ * utils/rules/itemLore.ts, an artifact's properties in utils/rules/effects/artifacts.ts).
  *
  * The whole mind, and all the properties of an artifact, lie in an ItemSecret of the kind `lore`, for the DM alone, one to an item: found by its row's name and library
  * link, as a curse is, whether or not the item is identified, and moved with a name that Identify or the DM changes (`followLore`).
@@ -17,7 +17,7 @@
  * secret; the owner's are secret too, and the charm hidden, while the row shows nothing of a mind, as either would tell of it.
  */
 
-import { randomInt, randomUUID } from 'crypto';
+import { randomUUID } from 'crypto';
 import type { Character, ItemSecret, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -26,10 +26,10 @@ import { toJson } from '../utils/prisma-json';
 import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
 import { ABILITY_LABELS, formatModifier } from '../utils/rules/fifthEdition';
 import type { Effect } from '../utils/rules/effects/model';
-import { ARTIFACT_KINDS, ARTIFACT_PROPERTIES_MAX, drawProperties, type ArtifactProperty } from '../utils/rules/effects/artifacts';
-import { LORE_FIELDS, MIND_ABILITIES, MIND_DEMANDS, contestWinner, controlDc, loreOn, mindModifier, shownMind, type KeptMind, type MindDemand } from '../utils/rules/itemLore';
+import type { ArtifactProperty } from '../utils/rules/effects/artifacts';
+import { LORE_FIELDS, MIND_ABILITIES, contestWinner, controlDc, loreOn, mindModifier, shownMind, type KeptMind } from '../utils/rules/itemLore';
 import { itemKey } from '../utils/rules/itemUse';
-import { MindContestSchema, MindControlSchema, RollArtifactSchema, SetLoreSchema, ShowLoreSchema, type SentMind } from '../validators/itemSecrets';
+import { MindContestSchema, MindControlSchema, SetLoreSchema, ShowLoreSchema, type SentMind } from '../validators/itemSecrets';
 import { issueMessages } from '../validators/issueMessages';
 import { getSocketInstance } from '../websocket/utils';
 import { gmRoller, rollForMember } from './dice';
@@ -132,19 +132,6 @@ export async function setLore(campaignId: string, characterId: string, input: un
   ));
 }
 
-/** Properties rolled on the tables, put with those the item has; none is rolled twice. */
-export async function rollArtifact(campaignId: string, characterId: string, input: unknown) {
-  const parsed = RollArtifactSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
-  const { draw, ...ref } = parsed.data;
-  return changeLore(campaignId, characterId, ref, (entry) => {
-    const has = propertiesOf(entry);
-    const random = () => randomInt(1_000_000) / 1_000_000;
-    const drawn = ARTIFACT_KINDS.flatMap((kind) => drawProperties(kind, draw[kind], new Set(has.map((p) => p.text)), random).map((line) => ({ id: randomUUID(), kind, ...line })));
-    return loreWith(entry && mindOf(entry), [...has, ...drawn].slice(0, ARTIFACT_PROPERTIES_MAX));
-  });
-}
-
 /** What the row at a place shows of it from now on, and no more: an empty list takes all of it back. */
 export async function showLore(campaignId: string, characterId: string, input: unknown) {
   const parsed = ShowLoreSchema.safeParse(input);
@@ -181,8 +168,6 @@ async function bearerOf(campaignId: string, characterId: string, secretId: strin
   return { character, sheet: sheetAsRead(character.gameSystem, character.data), secret, mind, hidden: rows.every((row) => row.mind === undefined) };
 }
 
-const demandText = (demand: string | undefined): string => (demand === undefined ? '' : demand in MIND_DEMANDS ? MIND_DEMANDS[demand as MindDemand] : demand);
-
 /** An item whose owner acts against its will: both roll a Charisma check. The DMs are told who won, and what it asks for where it did. */
 export async function contestMind(campaignId: string, characterId: string, input: unknown) {
   const parsed = MindContestSchema.safeParse(input);
@@ -209,7 +194,7 @@ export async function contestMind(campaignId: string, characterId: string, input
     if (!owners.ok || !items.ok) return outcome(409, 'Conflict', 'The checks could not be rolled: send the totals in typed');
     totals = { item: items.roll.result, owner: owners.roll.result };
   }
-  const demand = demandText(parsed.data.demand);
+  const { demand } = parsed.data;
   if (!totals) {
     const owner = bonus.owner === null ? 'a Charisma check' : formatModifier(bonus.owner);
     await tellGms(campaignId, name, `${name} against ${character.name}: both make a Charisma check, ${formatModifier(bonus.item)} against ${owner}. Roll them by hand.`);
@@ -253,8 +238,10 @@ export async function controlOwner(campaignId: string, characterId: string, inpu
   const dc = controlDc(mind);
   const name = secret.visibleName;
   const tell = (text: string) => tellGms(campaignId, name, `${name}: ${text}`);
-  const held = repeat ? await prisma.activeEffect.findFirst({ where: { campaignId, targetCharacterId: character.id, pending: false, effect: { path: ['source', 'id'], equals: controlId(secret) } } }) : null;
+  const held = await prisma.activeEffect.findFirst({ where: { campaignId, targetCharacterId: character.id, pending: false, effect: { path: ['source', 'id'], equals: controlId(secret) } } });
   if (repeat && !held) return outcome(409, 'Conflict', NOT_CONTROLLED);
+  // The same failure sent again: the charm that stands is the answer, never a second one or a new time for it.
+  if (!repeat && held && result && !result.passed) return { status: 200, body: { dc, rolled: false, total: null, passed: false, hours: Math.ceil((held.remainingRounds ?? 0) / 600), applied: true, effectId: held.id } } as const;
   if (!repeat) {
     const immune = immuneConditions(['charmed'], { sheet, applied: await heldEffectsOn(prisma, campaignId, { characterId }) });
     if (immune.length > 0) {
@@ -295,7 +282,7 @@ export async function controlOwner(campaignId: string, characterId: string, inpu
   }
   const put = await applyEffect(io, { ...gm, role: 'GM' }, { targets: [{ characterId: character.id }], effect: charm(secret, hours), ...(hidden && { hidden: true }) });
   await tell(`${character.name} ${rolledText ? `fails the save${rolledText} and ` : ''}is charmed for ${hours} hours${put.ok ? '' : ` (${put.error}: put it on by hand)`}.`);
-  return { status: 200, body: { ...said, hours, applied: put.ok } } as const;
+  return { status: 200, body: { ...said, hours, applied: put.ok, ...(put.ok && put.applied[0] && { effectId: put.applied[0] }) } } as const;
 }
 
 /** The dawn after a long rest: every item may try again. */

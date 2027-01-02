@@ -10,11 +10,13 @@ import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/w
 import { prisma } from '../../config/database';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { passTime, runHook } from '../../services/effectClock';
+import { seesAfterMove } from '../../services/planes';
+import { afterTokenMoved } from '../../services/tokenMoved';
 import * as diceParser from '../../utils/dice-parser';
 import type { Effect } from '../../utils/rules/effects/model';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { getSocketInstance } from '../utils';
-import { clearState } from '../initiativeState';
+import { clearState, setState } from '../initiativeState';
 
 jest.setTimeout(40000);
 
@@ -202,5 +204,41 @@ describe('Blink', () => {
     await hook('turnEnd');
     expect(await token('pc')).toMatchObject({ layer: 'token' });
     await until(() => gmLines().some((t) => t.includes('the DM may move the token')));
+  });
+
+  it('comes back as the fight ends; who is away by Etherealness stays', async () => {
+    await blinking();
+    die(15);
+    await hook('turnEnd');
+    await apply('etherealness', 'orc');
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: [{ tokenId: 'pc', mapId, name: 'pc', imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId: null }] });
+    expect(await ask('gm', 'initiative.end', {})).toMatchObject({ ok: true });
+    expect(await token('pc')).toMatchObject({ layer: 'token' });
+    expect(await token('orc')).toMatchObject({ layer: 'spirit' });
+  });
+});
+
+describe('what a move costs', () => {
+  const moved = (more: object = {}) => afterTokenMoved({ campaignId, mapId, tokenId: 'bob', from: { x: 1, y: 1 }, to: { x: 2, y: 1 }, kind: 'move', ...more });
+  const maps = () => heard.alice.filter(([e]) => e === 'map.changed').length;
+
+  it('sends no map where nobody is away, nor reads one where the tokens are passed along', async () => {
+    const tokensNow = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    const unhookOthers = jest.spyOn(prisma.map, 'findUnique');
+    await seesAfterMove({ campaignId, mapId, tokenId: 'bob', from: { x: 1, y: 1 }, to: { x: 2, y: 1 }, kind: 'move', tokens: tokensNow });
+    expect(unhookOthers).not.toHaveBeenCalled();
+    unhookOthers.mockRestore();
+    await moved();
+    expect(maps()).toBe(0);
+  });
+
+  it('sends it once for a group that moves where somebody is away', async () => {
+    await apply('etherealness', 'pc');
+    await until(() => maps() > 0);
+    heard.alice.length = 0;
+    await moved({ group: ['bob', 'orc'] });
+    await moved({ tokenId: 'orc', group: ['bob', 'orc'] });
+    await until(() => maps() > 0);
+    expect(maps()).toBe(1);
   });
 });

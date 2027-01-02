@@ -140,6 +140,7 @@ import { viewerIdFor } from '../utils/spirit-layer';
 import { clockWritesSheets } from './featureTurn';
 import { setEffectConditions } from './effectConditions';
 import { ANTIMAGIC, antimagicAreas, settleAntimagic } from './antimagic';
+import { isAway } from './planes';
 import { inAntimagic } from '../utils/rules/effects/antimagic';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { auraSaveOnEntry, entrySave, playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
@@ -235,6 +236,8 @@ export function zoneTargets(
     const hit = areaHitFor(area, frame);
     const follow = area.followTokenId ? byId.get(area.followTokenId) : undefined;
     for (const token of tokens) {
+      // On another plane it is in none of the world's zones (services/planes.ts).
+      if (isAway(token)) continue;
       if (!zoneTouches(area, token, follow, sides) || !areaHitsToken(outline, frame, token, hit)) continue;
       const target = token.characterId && characters.has(token.characterId) ? { characterId: token.characterId } : { tokenId: token.id };
       const key = `${area.id}|${targetKey(target)}`;
@@ -459,13 +462,14 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
   const ended: EndedRow[] = [];
   const result = await withMapsLocked([mapId], async (tx) => {
     const open = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { ...MAP_FRAME, wallSegments: false } });
-    if (!open) return { entered: [] as ZoneTarget[], changed: false, silenced: [] as string[], quiet: new Set<string>() };
+    if (!open) return { entered: [] as ZoneTarget[], changed: false, silenced: [] as string[], quiet: new Set<string>(), stand: [] as Token[] };
     const areas = await tx.mapArea.findMany({ where: { mapId, kind: 'area' } });
     // Walls stop a spell's area alone (areaGeometry.ts areaPath): with none here the thousands of a large map are not read, after every move.
     const walled = areas.some((a) => a.spellId) ? await tx.map.findUnique({ where: { id: mapId }, select: { wallSegments: true } }) : null;
     const map = { ...open, wallSegments: walled?.wallSegments ?? [] };
     // An aura's holder that no player is sent for the fog is unnamed, as one hidden.
-    const tokens = await asHidden(campaignId, map, readTokens(map.tokens), tx);
+    const stand = readTokens(map.tokens);
+    const tokens = await asHidden(campaignId, map, stand, tx);
     const campaignAreas = new Set((await tx.mapArea.findMany({ where: { map: { campaignId } }, select: { id: true } })).map((a) => a.id));
     const here = new Set(areas.map((a) => a.id));
     // A feature aura's rows belong to the map in their id: another map's are left alone.
@@ -596,14 +600,14 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
         return heldOf(w) === 'no' || spares(w) ? null : { effect: effects.get(area.id)!, hidden: hiddenOf(w), targetCharacterId: characterId ?? null, targetTokenId: characterId ? null : token.id };
       },
     };
-    return { entered, changed: count > 0 || ended.length > 0 || entered.length > 0 || renamed, seen, silenced, quiet: new Set(wanted.filter((w) => quiet.has(w.areaId)).map((w) => w.via)) };
+    return { entered, changed: count > 0 || ended.length > 0 || entered.length > 0 || renamed, seen, silenced, quiet: new Set(wanted.filter((w) => quiet.has(w.areaId)).map((w) => w.via)), stand };
   });
   if (result.changed) {
     await resendEffects(campaignId, io);
     await clearEffectConditions(ended);
     await setEffectConditions(io, campaignId, result.silenced);
   }
-  await settleAntimagic(io, campaignId, mapId, result.quiet, result.silenced.length > 0 || ended.some((r) => inAntimagic(readEffects([r.effect]))));
+  await settleAntimagic(io, campaignId, mapId, result.quiet, result.silenced.length > 0 || ended.some((r) => inAntimagic(readEffects([r.effect]))), result.stand);
   return result;
 }
 
@@ -822,7 +826,7 @@ type ZoneDamage = Parameters<typeof landZone> extends [unknown, ...infer Rest] ?
 /** zoneDamage, but for the damage dealt back, left in `back`. */
 async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false, judged?: (passed: boolean | null) => void): Promise<void> {
   // A dead creature is asked for no save and takes nothing (a character at 0 hit points still does).
-  if (await isDead(campaignId, token)) return;
+  if (isAway(token) || await isDead(campaignId, token)) return;
   if (areaIsMagical(area) && inAntimagic((await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id })).map((h) => h.effect))) return;
   if (objectOf(token) && (area.condition || area.conditionAlways)) return landZone(back, io, campaignId, { ...area, condition: null, conditionAlways: null }, row, token, follow, when, given, dice, critical, judged);
   token = await asHiddenOn(campaignId, area.mapId, token);

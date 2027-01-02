@@ -27,9 +27,9 @@ import type { WallSegment } from '../types/walls';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import { tellGms } from './falls';
-import { onTokenMoved } from './tokenMoved';
+import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 // Cycles (each reaches this file), used at call time only.
-import { frameOf } from './areaZones';
+import { frameOf, syncZones } from './areaZones';
 import { campaignEffectsMode, resendEffects } from './effects';
 import { resendInitiativeState } from './initiative';
 import { dealTo } from './spellResults';
@@ -43,6 +43,9 @@ type Row = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targe
 const effectOf = (row: Pick<ActiveEffect, 'effect'>): Effect | undefined => readEffects([row.effect])?.[0];
 const ethereal = (effect: Effect | undefined): boolean => !!effect && !effect.off && effect.modifiers.some((m) => m.kind === 'knack' && m.does === 'ethereal');
 const blinks = (effect: Effect | undefined): boolean => !!effect?.hooks?.some((h) => 'blink' in h.action);
+/** Whether an effect took a token to another plane: it is in the world no more. Not one a field without magic hides (antimagic.ts). */
+export const isAway = (token: Pick<Token, 'layer' | 'away'>): boolean => token.layer === 'spirit' && !!token.away;
+
 /** Whether an effect takes its creature to another plane, now or at a turn. */
 export const crosses = (row: Pick<ActiveEffect, 'effect'>): boolean => { const effect = effectOf(row); return ethereal(effect) || blinks(effect); };
 
@@ -50,7 +53,11 @@ const isOf = (row: Row) => (t: Token): boolean => (row.targetCharacterId ? t.cha
 
 /** Everyone gets the map, the order and the effects as they may see them now. */
 async function tellAll(io: Server, campaignId: string, mapIds: readonly string[]): Promise<void> {
-  for (const id of mapIds) await broadcastMapData(io, campaignId, { id });
+  for (const id of mapIds) {
+    await broadcastMapData(io, campaignId, { id });
+    // Who is away is in none of the world's zones, and who is back is in those it stands in.
+    await syncZones(io, campaignId, id);
+  }
   await resendInitiativeState(io, campaignId);
   await resendEffects(campaignId, io);
 }
@@ -142,6 +149,11 @@ export const endPlanes = (rows: ReadonlyArray<Row & { pending: boolean }>): Prom
   }
 });
 
+/** The fight is over, and with it the turns: who is away by a `blink` hook has no next turn to come back at, and comes back now. */
+export const endBlinks = (io: Server, campaignId: string): Promise<void> => bestEffort('planes.fightOver', async () => {
+  for (const row of (await prisma.activeEffect.findMany({ where: { campaignId, pending: false } })).filter((r) => blinks(effectOf(r)))) await comeBack(io, row, true);
+});
+
 /** What a `blink` hook does, in words for who is told of the effect (services/effectClock.ts runHook). */
 export async function blinkHook(io: Server, row: Row, way: 'away' | 'back', d20: () => number): Promise<string | null> {
   if (way === 'back') {
@@ -162,12 +174,15 @@ export const withoutAway = (tokens: readonly Token[]): Token[] => tokens.map(({ 
 /** Whether an attack or a spell of `actor` cannot reach `target`, as one of the two is away and the other is not. */
 export const planesApart = (actor: Token | null | undefined, target: Token): boolean => !!actor && (actor.layer === 'spirit') !== (target.layer === 'spirit') && !!(actor.away ?? target.away);
 
-/** What a creature away sees of the world changes with every step near it, and with its own: the map is sent again to whose it changes. */
+/** What a creature away sees of the world changes with every step near it, and with its own: the map is sent again, once for a group. Most maps have nobody away: then the tokens the mover read are all that is looked at. */
+export async function seesAfterMove({ campaignId, mapId, tokenId, group, tokens }: TokenMovedEvent): Promise<void> {
+  if (group && group[0] !== tokenId) return;
+  const now = tokens ?? readTokens((await prisma.map.findUnique({ where: { id: mapId }, select: { tokens: true } }))?.tokens);
+  if (now.some(isAway)) await broadcastMapData(getSocketInstance(), campaignId, { id: mapId }, 'players');
+}
+
 let unhook: (() => void) | null = null;
 export function registerPlanes(): () => void {
-  unhook ??= onTokenMoved(async ({ campaignId, mapId }) => {
-    const map = await prisma.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
-    if (readTokens(map?.tokens).some((t) => t.away && t.layer === 'spirit')) await broadcastMapData(getSocketInstance(), campaignId, { id: mapId }, 'players');
-  });
+  unhook ??= onTokenMoved(seesAfterMove);
   return () => { unhook?.(); unhook = null; };
 }

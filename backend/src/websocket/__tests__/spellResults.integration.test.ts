@@ -181,7 +181,7 @@ describe('Contagion', () => {
     expect((await effect())?.tallied).toEqual({ passed: 0, failed: 3 });
   });
 
-  it('three successes end it; on suggest the DM ends it', async () => {
+  it('on suggest the third success ends the saves, and the DM ends it', async () => {
     fight();
     await put(withDc('contagion (seizure)', 1), { targetTokenId: 'orc', remainingRounds: 100800 });
     await turn();
@@ -191,8 +191,20 @@ describe('Contagion', () => {
     await turn();
     expect(await rows()).toHaveLength(1);
     expect(gmLines().at(-1)).toContain('the DM may end it');
+    // The count is over: no fourth save, whatever the mode is by then.
+    const told = gmLines().length;
+    await turn();
     await mode('auto');
     await turn();
+    expect(gmLines()).toHaveLength(told);
+    expect((await effect())?.tallied).toEqual({ passed: 3, failed: 0 });
+    expect((await effect())?.hooks ?? []).toEqual([]);
+  });
+
+  it('three successes end it on auto', async () => {
+    fight();
+    await put(withDc('contagion (seizure)', 1), { targetTokenId: 'orc', remainingRounds: 100800 });
+    for (let i = 0; i < 3; i++) await turn();
     expect(await rows()).toHaveLength(0);
   });
 
