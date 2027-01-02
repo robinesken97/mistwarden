@@ -221,6 +221,37 @@ describe('migrate:characters', () => {
     await prisma.campaign.deleteMany({ where: { id: { in: [flexible.id, fifthEditionCampaign.id] } } });
   });
 
+  it('starts, type-checked, and ends by the command the docs name', () => {
+    const result = spawnSync('npm', ['run', '-s', 'migrate:characters'], { cwd: path.resolve(__dirname, '../../..'), env: process.env, encoding: 'utf8', timeout: 60_000 });
+    expect([result.status, result.stderr]).toEqual([0, '']);
+    expect(result.stdout).toContain('DRY RUN COMPLETE');
+  }, 70_000);
+
+  // A Flexible sheet is saved as it is sent; a 5E one says what its player has of the DM only entries.
+  it('gives a 5E sheet no DM only entry it names or links', async () => {
+    const source = `custom:m${userId.slice(0, 8)}`;
+    await prisma.librarySource.create({ data: { tag: source, edition: '2014', name: 'Kept back', dmOnly: true } });
+    try {
+      const item = await prisma.itemTemplate.create({ data: { name: 'Veiled Ring', source, gameSystem: 'FIFTH_EDITION', kind: 'wondrous' } });
+      await prisma.backgroundTemplate.create({ data: { name: 'Veiled Past', source, gameSystem: 'FIFTH_EDITION', data: {} } });
+      await prisma.featTemplate.create({ data: { name: 'Veiled Gift', source, gameSystem: 'FIFTH_EDITION', data: {} } });
+      const gift = { name: 'A gift', description: 'mine', origin: { kind: 'feat', owner: 'Veiled Gift', source } };
+      const { id } = await character(null, { ...blankFifthEdition(), background: 'Veiled Past', featuresAndTraits: [gift], inventory: [{ name: 'My ring', quantity: 1, libraryItemId: item.id }] });
+
+      await migrateCharacters(prisma, { dryRun: false, where: mine() });
+
+      const { data, gameSystem } = await prisma.character.findUniqueOrThrow({ where: { id } });
+      expect(gameSystem).toBe('FIFTH_EDITION');
+      expect(data).toMatchObject({ background: 'Veiled Past', featuresAndTraits: [{ name: 'A gift', description: 'mine' }], inventory: [{ name: 'My ring', quantity: 1 }] });
+      expect((data as { typedNames: string[] }).typedNames).toEqual(expect.arrayContaining(['backgrounds|veiled past', 'feats|veiled gift']));
+      expect(JSON.stringify(data)).not.toContain(source);
+      expect(JSON.stringify(data)).not.toContain(item.id);
+    } finally {
+      for (const table of [prisma.itemTemplate, prisma.backgroundTemplate, prisma.featTemplate] as const) await (table.deleteMany as (a: object) => Promise<unknown>)({ where: { source } });
+      await prisma.librarySource.delete({ where: { tag: source } });
+    }
+  });
+
   // A guess is only ever a guess: the rebuilt sheet and a loose old one are
   // reported and left for a person, and the old sheet's own characteristics
   // (each a value with its half and fifth) are the one confident sign.
