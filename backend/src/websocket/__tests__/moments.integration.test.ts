@@ -397,6 +397,7 @@ describe('a hit that reaches a second creature', () => {
     await strike();
     const [card] = await eventually(() => offers, (o) => o.length === 1);
     expect(card.options?.map((o) => o.key).sort()).toEqual(['ogre', 'rat']);
+    expect(card.free).toBe(true);
     expect(await call(player, 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: false });
     expect(await call(player, 'reaction.resolve', { id: card.id, choice: 'use', option: 'rat' })).toMatchObject({ ok: true });
     expect(await hps('ogre', 'rat')).toEqual([30, 26]);

@@ -11,7 +11,7 @@
 // ============================================
 
 import { withSymbol } from '@/components/ui/nameSymbol';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Dices, Redo2, ShieldCheck, Sparkles, Sword, Undo2, WandSparkles } from 'lucide-react';
 import { EventTargets, abilityOf } from '@/components/campaign/combat/EventLog';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
@@ -261,9 +261,15 @@ function followUpDoes({ does, save }: CombatFollowUp): string {
 }
 const FOLLOW_UP_SAID: Partial<Record<CombatFollowUp['result'], string>> = { saved: 'Passed the save', immune: 'Immune', notFor: 'Does nothing to it' };
 
-/** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
-export function TargetList({ children }: { children: ReactNode }) {
+/** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. `results`: the keys of the rows with a result (`data-result` on the row): a new one is scrolled to, over the fade. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
+export function TargetList({ results, children }: { results?: readonly string[]; children: ReactNode }) {
   const own = useRef<HTMLLIElement | null>(null);
+  const seen = useRef(results);
+  useEffect(() => {
+    const newest = results?.find((key) => !seen.current?.includes(key));
+    seen.current = results;
+    if (newest !== undefined) [...own.current!.querySelectorAll<HTMLElement>('[data-result]')].find((row) => row.dataset.result === newest)?.scrollIntoView({ block: 'nearest' });
+  }, [results]);
   const { ref, more } = useScrollMore<HTMLLIElement>(own, 'y');
   // A list that scrolls ends in the middle of a row, never on a row's edge: that, with the fade, says it goes on. Measured again with every render and resize.
   useLayoutEffect(() => {

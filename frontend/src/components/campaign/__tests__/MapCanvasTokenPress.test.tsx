@@ -316,6 +316,20 @@ describe('a press on a token', () => {
     rect.mockRestore();
   });
 
+  it('leaves another creature alone that the moved map brought under a double click', () => {
+    const rect = vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
+    render(<MapCanvas />);
+    const first = { ...wolf, position: { x: 12, y: 10 } } as Token;
+    // Wherever the map goes, one of the row lies under the pointer then.
+    const row = Array.from({ length: 12 }, (_, x) => ({ ...wolf, id: `row-${x}`, name: `Wolf ${x}`, position: { x, y: 10 } }) as Token);
+    show(first, ...row);
+    click({}, at(12, 10));
+    expect(useGameStore.getState().selectedTokenId).toBe('tok');
+    click({}, at(12, 10));
+    expect(useGameStore.getState().selectedTokenId).toBe('tok');
+    rect.mockRestore();
+  });
+
   it('opens once for two quick clicks', () => {
     render(<MapCanvas />);
     show(wolf);

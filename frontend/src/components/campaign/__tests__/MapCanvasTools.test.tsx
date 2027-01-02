@@ -1456,7 +1456,7 @@ describe("the token menu's Hide, Obscure and Spirit layer actions", () => {
     fireEvent.contextMenu(surface(), square(0, 19));
     fireEvent.click(menuRow(item));
 
-    expect(await screen.findByText('The map is being changed by someone else')).toBeInTheDocument();
+    expect(await screen.findByText('The map is being changed by someone else.')).toBeInTheDocument();
   });
 
   it('say so in plain words when the server gives no reason', async () => {
@@ -1484,7 +1484,7 @@ describe('a character dropped from the roster', () => {
 
     drop();
 
-    expect(await screen.findByText('This map already has the most tokens it can hold')).toBeInTheDocument();
+    expect(await screen.findByText('This map already has the most tokens it can hold.')).toBeInTheDocument();
   });
 
   it('says so in plain words when the server gives no reason', async () => {
@@ -1493,7 +1493,7 @@ describe('a character dropped from the roster', () => {
 
     drop();
 
-    expect(await screen.findByText('Could not place Aria on the map')).toBeInTheDocument();
+    expect(await screen.findByText('Could not place Aria on the map.')).toBeInTheDocument();
   });
 });
 
@@ -1894,7 +1894,7 @@ describe('the Global Illumination switch', () => {
     openGmTab('Lights');
     await act(async () => { turn('Global light', false); });
 
-    expect(await screen.findByText('Too many requests, please slow down')).toBeTruthy();
+    expect(await screen.findByText('Too many requests, please slow down.')).toBeTruthy();
     expect(switchOf('Global light')).toBeChecked();
   });
 });
