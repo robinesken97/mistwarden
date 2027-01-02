@@ -2034,15 +2034,22 @@ If the connection is lost on the way, close the window, reload the page or not: 
 
 ### A Travel Map
 
-A map whose **Grid scale** is set to **Miles** is a travel map. The whole party is one token there, which the app puts in the middle; drag it to where they start. In a 5E campaign you draw their way from it and press **Travel**.
+A map whose **Grid scale** is set to **Miles** is a travel map. The whole party is one token there, which the app puts in the middle. In a 5E campaign:
+
+1. Close the **Travel** card and drag the party to where they start.
+2. Open the card again with **Travel** in the toolbar, and draw from the party along the road. Or tap where the road bends.
+3. Press **Travel** in the card. **Travel time** opens the day first, for the pace, the food and who comes along.
+
+- **Drawn wrong?** A drag from any point of the route draws it anew from there. **Undo** takes back the last stroke.
+- **By hand:** dragging the party costs no time and no food, and the route you had drawn is gone. With a printed map on the table, draw and press **Travel** all the same, and the app keeps the time, the food and the place.
 
 - The party walks until the day's eight hours are over, until something comes, or until the way ends. Time passes with every walk, and the fog opens a mile and a half round their trail. Players see the trail, the party and the fog. The way ahead, the stops and the places you keep hidden are yours alone.
 - **Random encounters:** a random table of this name is rolled for each four hours begun, before they walk. A row that gives creatures always stops them. A row without creatures stops them too, unless it is empty or begins with "No", "None", "Nothing" or "Quiet".
-- **Food and water** count once a calendar day, however often they stop. Hours past eight are a forced march, counted over the whole day. Without a calendar, a day ends only with **Rest, go on**.
-- **Rest, go on** lets the night pass. The party sets out at eight the next morning, and each player gets the card for a long rest.
+- **Food and water** count once a calendar day, however often they stop. Hours past eight are a forced march, counted over the whole day. Without a calendar, a day ends only with the long rest.
+- **At the day's end.** The card offers two ways. **Long rest, then on in the morning** lets the night pass. The party sets out at eight the next morning, and each player gets the card for a long rest. **March on, forced march** opens the day again, and each hour past eight asks for a Constitution save.
 - **Who travels:** the players' characters. An NPC sheet of yours comes along once you pick it under **Travelers**. In a scene it is hidden until you show it, unless the players saw its token elsewhere.
 - **Fight** puts the characters into the scene you choose and the creatures there hidden. Only you see it until you bring everyone. When the table comes back from that scene to the travel map, the encounter counts as fought.
-- **Places** are object tokens. A hidden one keeps the ground round it under the fog, one to three squares as you set it, because its name may be printed on the picture. Players can see that the fog stays there. Showing, moving or deleting the place opens that ground as far as the party has seen it.
+- **Places** are object tokens. A hidden one keeps the ground round it under the fog, one to three squares as you set it, because its name may be printed on the picture. The ground seen along the trail narrows gently towards it, without a sharp edge, but attentive players may notice the dark spot. Showing, moving or deleting the place opens that ground as far as the party has seen it.
 - **Take back the last walk** puts back the party, the trail, the fog, the date, the sheets and the effects that ran out. It works as long as nothing else has happened since. If someone changed a sheet or an effect while the party walked, you are told that this walk cannot be taken back. Lines in the log stay.
 - **Back to feet:** set **Grid scale** to feet again and the party's token and its trail go. Other tokens and their lights are as they were.
 
