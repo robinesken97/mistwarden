@@ -120,6 +120,9 @@ async function trackerMenu(item: RegExp): Promise<void> {
 async function accept(): Promise<void> {
   const { gm } = pages;
   const apply = button(gm, /^Apply (?!again)/);
+  // A press in the moment the cards moved is held back (stackSettle), and a script is that quick.
+  await apply.first().waitFor();
+  await gm.waitForTimeout(700);
   await apply.first().click();
   await expect(apply).toHaveCount(0);
   await putAway();
