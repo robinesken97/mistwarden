@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-18 (table rules).
-import { addedLevelUps, addsLevelUpOrClass, changesLevels, levelUpRefusal, optionalFeatureRefusal } from '../levelUpRules';
+import { addedLevelUps, sheetLevel, addsLevelUpOrClass, changesLevels, levelUpRefusal, optionalFeatureRefusal } from '../levelUpRules';
 import { TABLE_RULE_DEFAULTS, classMinimums, tableRulesOf } from '../rules/tableRules';
 
 const sheet = (more: Record<string, unknown> = {}) => ({
@@ -205,5 +205,29 @@ describe('the level-up entries a save adds', () => {
     expect(addedLevelUps(sheet(full), sheet(full))).toEqual([]);
     expect(addedLevelUps(sheet(full), sheet(full.slice(0, -1)))).toEqual([]);
     expect(addedLevelUps(null, sheet([entry(1)]))).toEqual([entry(1)]);
+  });
+});
+
+describe('a class changed for another', () => {
+  const entry = (className: string, classLevel: number, level: number) => ({ at: `2027-01-0${level}`, className, classLevel, level, choices: { hp: 'average' } });
+  const fighter = sheet({ stats: { strength: { score: 15 }, intelligence: { score: 8 }, wisdom: { score: 14 } }, levelUps: [entry('Fighter', 2, 2), entry('Fighter', 3, 3)] });
+  const wizard = { ...fighter, classes: [{ name: 'Wizard', level: 3 }], levelUps: [entry('Wizard', 2, 2), entry('Wizard', 3, 3)] };
+
+  it('is no level-up: its levels on record are the same ones under another name', () => {
+    expect(addedLevelUps(fighter, wizard)).toEqual([]);
+    expect(sheetLevel(wizard)).toBe(sheetLevel(fighter));
+  });
+
+  it('asks for no minimums alone, and for them beside another class', () => {
+    expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, fighter, wizard)).toBeNull();
+    const two = (first: string) => ({ ...fighter, classes: [{ name: first, level: 2 }, { name: 'Cleric', level: 1 }] });
+    expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, two('Fighter'), two('Wizard'))).toMatchObject({ code: 'MULTICLASS_MINIMUMS' });
+    // Both changed, or a class more beside the changed one: each is judged beside the other.
+    expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, fighter, two('Wizard'))).toMatchObject({ code: 'MULTICLASS_MINIMUMS' });
+  });
+
+  it('with a level more is a level-up all the same', () => {
+    expect(addedLevelUps(fighter, { ...wizard, level: 4, levelUps: [...wizard.levelUps, entry('Wizard', 4, 4)] })).toHaveLength(1);
+    expect(sheetLevel({ ...wizard, classes: [{ name: 'Wizard', level: 4 }] })).toBe(4);
   });
 });

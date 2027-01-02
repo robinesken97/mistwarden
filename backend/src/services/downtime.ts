@@ -44,6 +44,7 @@ import type { StoredTable, TableRow } from './randomTables';
 import { checkBonus } from './rollRequests';
 import { passControlTime } from './effectControl';
 import { passLongRests } from './longRest';
+import { clearPace } from './travelPace';
 import { passCalendar } from './calendar';
 import { passSceneTime } from './sceneSaves';
 
@@ -100,6 +101,8 @@ async function passDays(campaignId: string, userId: string, days: number): Promi
     await passControlTime(campaignId, minutes);
     await passLongRests(campaignId, userId, rules, minutes, false);
     await passCalendar(campaignId, minutes);
+    // Also where the days are too few for a long rest (slower rests).
+    await clearPace(campaignId);
     return true;
   } catch (error) {
     // The sheets are written: the answer says that the time did not pass, and the DM lets it pass by time.pass.

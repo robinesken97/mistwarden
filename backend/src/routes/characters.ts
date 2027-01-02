@@ -55,10 +55,13 @@ import {
 import { sheetKeepingDowntime, sheetKeepingTravelFields } from '../utils/travelFields';
 import { keepLasting } from '../utils/lastingChanges';
 import { keepScoreParts } from '../utils/scoreParts';
+import { changesOrigin, classReplaced, withOriginBonuses } from '../utils/originBonuses';
+import { characterOptions } from './campaignCharacterOptions';
 import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
 import { forgetLevelTraining } from '../services/levelTraining';
 import { tellSecondLongRest } from '../services/longRest';
+import { endNight, wakeOnDamage } from '../services/nightWatch';
 import { cardState, closeForRest, restTaken, storeForRest, type HeldOffer } from '../services/restOffers';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -895,7 +898,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const stored = migrateLegacySheetFields(sheetSystem, sheetAsRead(sheetSystem, character.data)) as Record<string, unknown> | null;
       const sheetName = sheetNameFor(sheetSystem, sheetData as Record<string, unknown>);
       const renames = sheetName !== sheetNameFor(sheetSystem, stored) && sheetName !== character.name.trim();
-      if (renames || (sheetPortrait(sheetData) || null) !== (sheetPortrait(stored) || null) || changesLevels(stored, sheetData)) return ownersAlone();
+      if (renames || (sheetPortrait(sheetData) || null) !== (sheetPortrait(stored) || null) || changesLevels(stored, sheetData) || changesOrigin(stored, sheetData)) return ownersAlone();
     }
 
     // Build update data
@@ -1071,10 +1074,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     const restores = healHitPoints === true && rest === 'long' && settlesHitPoints && character.campaignId !== null && (isGm || (currentHpInPlay(hpOf(character.data)) ?? 1) > 0)
       && longRestHeals(tableRulesOf((await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { rules: true } }))?.rules).longRestHealing);
     let scoreBonusesKept: string[] = [];
+    // Another species or class brings other bonuses: what a player may have of them is the library's to say (utils/originBonuses.ts).
+    const originRows = settlesHitPoints && !isGm && character.campaignId !== null && (changesOrigin(character.data, sheetData) || classReplaced(character.data, sheetData))
+      // As the player may read it: a DM only species or class is none they can choose. The class the character has is there all the same.
+      ? { species: (await characterOptions(character.campaignId, { userId, isGm: false }, false)).species, classes: (await listClasses(character.campaignId, { userId, isGm: false }, false, character.data)).classes } : null;
     const holdHitPoints = async (tx: Prisma.TransactionClient, storedData: Prisma.JsonValue) => {
       if (!settlesHitPoints) return;
       // What the ability scores are made of (utils/scoreParts.ts): a player in a campaign changes the base, the DM the bonuses too.
-      const scores = keepScoreParts(storedData, sheetData, isGm || character.campaignId === null);
+      const scores = keepScoreParts(originRows ? withOriginBonuses(storedData, sheetData, originRows) : storedData, sheetData, isGm || character.campaignId === null);
       sheetData = scores.sheet;
       scoreBonusesKept = scores.putBack;
       // Only the DM gives or removes a lasting change (utils/lastingChanges.ts); in no campaign all of the sheet is its owner's.
@@ -1275,6 +1282,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (rests) {
       closeForRest(rests.campaignId, id, rests.kind, restCard);
       await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
+      // A long rest of a player's character: the night that waited is over. Not by a card: a broken night sends none, so it is an earlier one's.
+      if (rests.kind === 'long' && restOffer === undefined && updatedCharacter.npc !== true) await endNight(rests.campaignId);
     }
 
     // A second long rest within 24 hours is told to the DM (services/longRest.ts); of one the DM passed, they were asked.
@@ -1303,7 +1312,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     // Hit points a save lowered are damage (services/idleTurn.ts).
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
-      if (hitPointsFell(character.data, updatedCharacter.data)) stirred(updatedCharacter.campaignId, { characterId: id });
+      if (hitPointsFell(character.data, updatedCharacter.data)) {
+        stirred(updatedCharacter.campaignId, { characterId: id });
+        // Awake (services/nightWatch.ts), and the answer holds the sheet as it is then.
+        if (await wakeOnDamage(updatedCharacter.campaignId, id)) updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
+      }
     }
 
     // To 0 hit points, or up from it: unconscious or awake (services/bindingConditions.ts), and the answer holds the sheet as it is then.

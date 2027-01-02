@@ -49,6 +49,7 @@ import { endConcentrationOf } from './concentration';
 import { concentrationMode } from './creatureConcentration';
 import { endStates, endStatesOfUnconscious } from './unconsciousStates';
 import { dropMootOpportunities } from './reactions';
+import { ASLEEP } from './nightWatch';
 
 /** The row that keeps a character unconscious at 0 hit points. Not named after the condition, which the sheet lists on its own. */
 export const AT_ZERO = {
@@ -139,12 +140,37 @@ async function fall(campaignId: string, character: { id: string; userId: string;
     await tell(io, campaignId, noticeRow(character.id, null), AT_ZERO, 'At 0 hit points: unconscious and prone. Set both by hand if the players may know.', null);
     return;
   }
+  await lay(campaignId, character.id, AT_ZERO, (sheet) => sheetAtZero(sheet) && !sheetIsDead(sheet));
+}
+
+/** A character unconscious and prone by this effect of the server's own (services/nightWatch.ts), until `endUnconsciousBy`. False for one whose sheet not every member reads: the DM's to set. */
+export async function layUnconscious(campaignId: string, character: { id: string; userId: string; npc: boolean | null }, effect: Effect): Promise<boolean> {
+  if (!(await sheetReadByAll(campaignId, character))) return false;
+  await lay(campaignId, character.id, effect, (sheet) => !sheetIsDead(sheet));
+  return true;
+}
+
+/** That effect ends on these characters, or on everyone, and the Unconscious it set with it; who had it. `onlyAsked`: nothing ends. */
+export async function endUnconsciousBy(campaignId: string, characterIds: readonly string[] | null, { source }: Pick<Effect, 'source'>, onlyAsked = false): Promise<string[]> {
+  const where = { ...rowsBy(campaignId, source), ...(characterIds && { targetCharacterId: { in: [...characterIds] } }) };
+  const rows = await prisma.activeEffect.findMany({ where, select: { targetCharacterId: true } });
+  if (rows.length > 0 && !onlyAsked) {
+    const ended: EndedRow[] = [];
+    await endRows(prisma, where, ended);
+    await resendEffects(campaignId, getSocketInstance());
+    await clearEffectConditions(ended);
+  }
+  return rows.flatMap((r) => r.targetCharacterId ?? []);
+}
+
+/** Put the effect and its conditions on a character, `may` allowing it of the sheet as it is then. */
+async function lay(campaignId: string, characterId: string, effect: Effect, may: (sheet: unknown) => boolean): Promise<void> {
   let made = false;
-  await onCharacter(campaignId, character.id, async (tx, have, _applied, { sheet }) => {
+  await onCharacter(campaignId, characterId, async (tx, have, _applied, { sheet }) => {
     const none = { next: [...have] };
-    if (!sheetAtZero(sheet) || sheetIsDead(sheet)) return none;
+    if (!may(sheet)) return none;
     // Healed and down again before the healing was settled: its row still stands, and goes on.
-    const standing = await tx.activeEffect.findFirst({ where: atZeroRows(campaignId, character.id), select: { id: true } });
+    const standing = await tx.activeEffect.findFirst({ where: { ...rowsBy(campaignId, effect.source), targetCharacterId: characterId }, select: { id: true } });
     const missing = ['Unconscious', 'Prone'].filter((c) => !have.includes(c));
     const setConditions = missing.includes('Unconscious') ? ['unconscious'] : [];
     made = !standing;
@@ -153,25 +179,27 @@ async function fall(campaignId: string, character: { id: string; userId: string;
       // Everyone sees it fall, whatever a hidden effect gave it before.
       shown: ['Unconscious', 'Prone'],
       after: async (t) => {
-        if (!standing) await t.activeEffect.create({ data: { campaignId, targetCharacterId: character.id, effect: AT_ZERO as unknown as Prisma.InputJsonValue, setConditions } });
+        if (!standing) await t.activeEffect.create({ data: { campaignId, targetCharacterId: characterId, effect: effect as unknown as Prisma.InputJsonValue, setConditions } });
         else if (setConditions.length > 0) await t.activeEffect.update({ where: { id: standing.id }, data: { setConditions } });
       },
     };
   });
-  if (made) await resendEffects(campaignId, io);
+  if (made) await resendEffects(campaignId, getSocketInstance());
 }
 
-const atZeroRows = (campaignId: string, characterId: string): Prisma.ActiveEffectWhereInput => ({
-  ...inForce(campaignId), targetCharacterId: characterId, sourceCharacterId: null, sourceTokenId: null,
-  AND: [{ effect: { path: ['source', 'kind'], equals: AT_ZERO.source.kind } }, { effect: { path: ['source', 'name'], equals: AT_ZERO.source.name } }],
+/** The rows of an effect the server puts on by itself. */
+const rowsBy = (campaignId: string, source: Effect['source']): Prisma.ActiveEffectWhereInput => ({
+  ...inForce(campaignId), sourceCharacterId: null, sourceTokenId: null,
+  AND: [{ effect: { path: ['source', 'kind'], equals: source.kind } }, { effect: { path: ['source', 'name'], equals: source.name } }],
 });
+const atZeroRows = (campaignId: string, characterId: string): Prisma.ActiveEffectWhereInput => ({ ...rowsBy(campaignId, AT_ZERO.source), targetCharacterId: characterId });
 
 /**
- * The sheet without the conditions its AT_ZERO row set, for a copy or a character leaving the campaign: neither takes the
+ * The sheet without the conditions its AT_ZERO row set, or the one that keeps it asleep, for a copy or a character leaving the campaign: neither takes the
  * row along, so no healing would take them off. As it was where it has none. `ended`: it leaves, and the row ends here.
  */
 export async function sheetOffAtZero<T>(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, characterId: string, sheet: T, ended?: EndedRow[]): Promise<T> {
-  const where = atZeroRows(campaignId, characterId);
+  const where: Prisma.ActiveEffectWhereInput = { targetCharacterId: characterId, OR: [rowsBy(campaignId, AT_ZERO.source), rowsBy(campaignId, ASLEEP.source)] };
   const set = new Set((await tx.activeEffect.findMany({ where, select: { setConditions: true } })).flatMap((r) => r.setConditions));
   if (ended) await endRows(tx, where, ended);
   const { conditions } = (sheet ?? {}) as { conditions?: unknown };

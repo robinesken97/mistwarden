@@ -134,6 +134,7 @@ const ROWS: EventRow[] = [
   { event: 'deathSave.accept', may: OWN, unanswered: true, payload: async () => ({ characterId: heroId, proposalId: await proposal() }) },
   { event: 'deathSave.dismiss', may: OWN, unanswered: true, payload: async () => ({ characterId: heroId, proposalId: await proposal() }) },
   { event: 'deathSave.turn', may: OWN, takenIn: 'fortuneSave.integration.test.ts', payload: async () => { await heroSheet(DOWN); return { characterId: heroId }; } },
+  { event: 'rest.wake', may: OWN, takenIn: 'beforeFight.integration.test.ts', payload: async () => ({ characterId: heroId }) },
   { event: 'rest.decline', may: ['player'], payload: async () => {
     await offerRests(getSocketInstance(), campaignId, 'short');
     return { offerId: (await openRestOffers(campaignId, 'PLAYER', ids.player))[0].offerId };
