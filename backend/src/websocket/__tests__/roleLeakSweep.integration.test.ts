@@ -33,6 +33,7 @@
  * Requires PostgreSQL at DATABASE_URL.
  */
 
+import { siegeTokenBody } from '../../utils/rules/siegeWeapons';
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import os from 'os';
@@ -3756,6 +3757,72 @@ describe('a locked door a player forces', () => {
 
   it.each(MEMBERS)('%s is told nothing of the lock or its DC', (who) => {
     expect(JSON.stringify(got[who])).not.toMatch(/lockDc|breakDc|DC 2[78]|door-locked/);
+  });
+});
+
+describe('a siege weapon in sight and a hidden one, a door and a secret door with hit points', () => {
+  const WALL = randomUUID();
+  const DOOR = randomUUID();
+  const SECRETS: Forms = {
+    hidden: /Night Engine|nightEngine/, numbers: /"shot"|"bonus":17|9d7/, log: /siegeLog|crewTokenId/, structure: /"structure"|mithral|"damageThreshold"/, struck: /wall\.struck/, dc: /"findDc"|lockDc/, stat: /to hit, range/,
+  };
+  const weapon = (id: string, name: string, more: object) => {
+    const body = siegeTokenBody('ballista');
+    return { ...base, ...body, id, name, controlledBy: null, siege: { ...body.siege, shot: { ...body.siege.shot!, bonus: 17, damage: '9d7' } }, ...more };
+  };
+  const told = {} as Record<Who, Array<[string, unknown]>>;
+  let before: unknown;
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    const structure = { substance: 'mithral', hp: { current: 44, max: 44 }, damageThreshold: 3 };
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, fogEnabled: false, tokens: toJson([
+      ...tokens(), weapon('engine', 'Ballista', { position: { x: 2, y: 2 } }), weapon('nightEngine', 'Night Engine', { position: { x: 4, y: 4 }, visible: false }),
+    ]), wallSegments: toJson([
+      { id: WALL, x1: 300, y1: 100, x2: 300, y2: 200, type: 'wall', structure }, { id: DOOR, x1: 350, y1: 100, x2: 350, y2: 200, type: 'door-closed', secret: true, findDc: 17, structure },
+    ]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto', standardActions: 'manual' } } });
+    const fight = getState(campaignId);
+    const running = fight.active;
+    fight.active = false;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await sendMap();
+    for (const tokenId of ['engine', 'nightEngine']) {
+      for (const step of [0, 1]) expect(await ask('gm', 'siege.step', { mapId, tokenId, step })).toMatchObject({ ok: true });
+    }
+    const shot = await ask('gm', 'siege.step', { mapId, tokenId: 'nightEngine', step: 2, target: { wallId: WALL }, typed: [15] }) as Reply & { wall?: { strikeId?: string } };
+    expect(await ask('gm', 'wall.attack.damage', { strikeId: shot.wall?.strikeId, typed: [30] })).toMatchObject({ ok: true, applied: true });
+    expect(await ask('gm', 'siege.undo', { mapId, tokenId: 'nightEngine' })).toMatchObject({ ok: true });
+    for (const wallId of [WALL, DOOR]) expect(await ask('gm', 'wall.damage', { mapId, wallId, parts: [{ amount: 9, type: 'fire' }] })).toMatchObject({ ok: true });
+    await ask('alice', 'siege.step', { mapId, tokenId: 'nightEngine', crewTokenId: 'pc', step: 2 });
+    await ask('alice', 'siege.step', { mapId, tokenId: 'engine', crewTokenId: 'pc', step: 2, ask: true, target: { wallId: DOOR } });
+    await ask('alice', 'siege.undo', { mapId, tokenId: 'nightEngine' });
+    await barrier();
+    fight.active = running;
+    for (const who of WHO) told[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, wallSegments: toJson([]), tokens: toJson(before) } });
+  });
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    expect(found(JSON.stringify(told.gm), { ...SECRETS, dc: /./ })).toEqual(Object.keys(SECRETS));
+  });
+
+  it.each(MEMBERS)('%s is sent how far the weapon in sight is, and nothing else of any of them', async (who) => {
+    const engines = told[who].filter(([e]) => e === 'map.changed').flatMap(([, p]) => (p as { mapData: { tokens: Array<{ id: string; siege?: unknown }> } }).mapData.tokens.filter((t) => t.id === 'engine'));
+    expect(engines.at(-1)?.siege).toEqual({ kind: 'ballista', steps: siegeTokenBody('ballista').siege.steps, done: 2 });
+    // What the wizard's player asked of the weapon she works is hers: no damage but in that answer.
+    const unasked = told[who].filter(([e]) => e !== 'ack:siege.step');
+    expect(found(JSON.stringify(unasked), SECRETS)).toEqual([]);
+    // The barrier's own roll aside.
+    expect(unasked.filter(([e, p]) => e.startsWith('wall') || (e.startsWith('dice') && !JSON.stringify(p).includes('"1d1"')) || e === 'combat.event')).toEqual([]);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    expect(found(JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/maps/${mapId}`).expect(200)).body), SECRETS)).toEqual([]);
   });
 });
 

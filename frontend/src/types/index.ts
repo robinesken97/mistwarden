@@ -1843,6 +1843,9 @@ export interface CreateTokenRequest {
   visionEnabled?: boolean;
   /** GM only: players who see this obscured token unmasked. */
   revealedTo?: string[];
+  /** GM only, on a token of type `object`: what it is made of, and the siege weapon it is (utils/rules/siegeWeapons.ts siegeTokenBody). */
+  object?: import('@/utils/rules/worldRules').TokenObject | null;
+  siege?: import('@/utils/rules/siegeWeapons').TokenSiege | null;
 }
 
 /** Mistwarden, 2026-12-25: a cast's creatures (POST .../maps/:id/summons). `option` is the place of the choice in the spell's list for the slot (utils/summoning.ts summonOptions). */

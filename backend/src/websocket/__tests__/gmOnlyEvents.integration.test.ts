@@ -185,6 +185,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'wall:add': () => ({ mapId, segment: { ...wall, id: randomUUID(), x2: 250 } }),
   'wall:remove': () => ({ mapId, segmentId: wallId }),
   'walls:replace': () => ({ mapId, segments: [] }),
+  'wall.damage': () => ({ mapId, wallId: lockedDoorId, parts: [{ amount: 3, type: 'bludgeoning' }] }),
 };
 
 /**
@@ -252,7 +253,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts), and the pace the group travelled at (services/travelPace.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
+const GM_ALONE = ['wall.damage', 'breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {

@@ -806,7 +806,7 @@ function sameWall(a: WallSegment, b: WallSegment): boolean {
   return a.id === b.id && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2 && a.type === b.type
     && a.lockDc === b.lockDc && a.arcaneLock === b.arcaneLock && a.lockPasses === b.lockPasses && a.lockSuppressedRounds === b.lockSuppressedRounds
     && a.secret === b.secret && a.findDc === b.findDc && a.breakDc === b.breakDc && a.stuck === b.stuck
-    && a.broken === b.broken && JSON.stringify(a.structure) === JSON.stringify(b.structure);
+    && a.broken === b.broken && a.structure === b.structure;
 }
 
 /**

@@ -24437,6 +24437,14 @@ components:
         sightRadius:
           type: number
           nullable: true
+        object:
+          type: object
+          nullable: true
+          description: What an object is made of (substance, sturdiness, ac, damageThreshold, breakDc, takesAreas).
+        siege:
+          type: object
+          nullable: true
+          description: The siege weapon an object is (kind, steps, done, shot, cover, solo); see the WebSocket guide.
         campaignId:
           type: string
         createdById:

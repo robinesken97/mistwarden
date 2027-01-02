@@ -134,7 +134,9 @@ export function structureSettled<D extends Door>(wall: D): D {
   const { broken: _broken, ...rest } = wall;
   if (!structure) return rest as D;
   const { was, ...kept } = structure;
-  return { ...rest, type: wall.type === 'door-open' ? was ?? wall.type : wall.type, structure: { ...kept, hp: { ...kept.hp, current: kept.hp.current || kept.hp.max } } } as D;
+  // What was no door is none again, though the door menu shut the gap that stood open.
+  const type = wall.type === 'door-open' || (was && !was.startsWith('door-') && wall.type.startsWith('door-')) ? was ?? wall.type : wall.type;
+  return { ...rest, type, structure: { ...kept, hp: { ...kept.hp, current: kept.hp.current || kept.hp.max } } } as D;
 }
 
 /**
