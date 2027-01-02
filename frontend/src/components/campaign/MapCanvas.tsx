@@ -6252,8 +6252,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   const gmToolsBody = (tab: GmTab) => {
     if (!currentMap) return null;
-    // -mb-3: the last row's own air, so 16 px are left to the card's edge.
-    if (tab === 'sneak') return socket && <div className="-mb-3"><PartySneak socket={socket} byHand={campaign?.automation?.standardActions === 'manual'} /></div>;
+    // The card's own 8 px over the first group head and the last row's 12 px under it, so 28 are left to the tabs and 16 to the card's edge.
+    if (tab === 'sneak') return socket && <div className="-mt-2 -mb-3"><PartySneak socket={socket} byHand={campaign?.automation?.standardActions === 'manual'} /></div>;
     if (tab === 'spirit') return <SpiritLayerControls spiritTokensShown={gmShowSpiritTokens} onSpiritTokensShownChange={setGmShowSpiritTokens} />;
     if (tab === 'terrain') return (
       <GmTerrainControls painting={difficultTool.painting} onPaintingChange={difficultTool.setPainting} count={difficultTool.count} onClearAll={difficultTool.clearAll} />
