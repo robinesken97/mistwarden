@@ -269,7 +269,7 @@ function StudyBlock(props: Kind<'showsDefenses'>) {
           <Fact label="Studied">{studied.name}</Fact>
           {SHOWN.map(([label, symbol, list]) => (
             <Fact key={label} label={label} icon={<ElementIcon name={symbol} size={14} className={FACT_ICON} />}>
-              {studied.shown[list].length > 0 ? <DamageWords text={studied.shown[list].map(capital).join(', ')} /> : 'Nothing'}
+              {studied.shown[list].length > 0 ? <DamageWords text={studied.shown[list].join(', ').split(', ').map(capital).join(', ')} /> : 'Nothing'}
             </Fact>
           ))}
           <Fact label="Conditions" icon={<ElementIcon name="immune" size={14} className={FACT_ICON} />}>{studied.shown.conditions.length > 0

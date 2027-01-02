@@ -249,12 +249,12 @@ describe('a command, a place and a study', () => {
   });
 
   it('shows what the studied creature is, by the name the viewer is sent', async () => {
-    socket.useFeature.mockResolvedValue({ ok: true, shown: { immunities: ['poison'], resistances: [], vulnerabilities: ['fire'], conditions: ['charmed'] } });
+    socket.useFeature.mockResolvedValue({ ok: true, shown: { immunities: ['poison'], resistances: [], vulnerabilities: ['cold, fire'], conditions: ['charmed'] } });
     await open(sheetOf([gift({ kind: 'showsDefenses', feet: 30 })]));
     await press('Study');
     await onMap('o');
     const list = document.querySelector('[data-fact-list][aria-label="What Ogre is"]')!;
-    expect([...list.querySelectorAll('[data-fact]')].map((f) => f.textContent)).toEqual(['StudiedOgre', expect.stringMatching(/^Immune.*Poison/), 'ResistantNothing', expect.stringMatching(/^Vulnerable.*Fire/), 'ConditionsImmune to Charmed']);
+    expect([...list.querySelectorAll('[data-fact]')].map((f) => f.textContent)).toEqual(['StudiedOgre', expect.stringMatching(/^Immune.*Poison/), 'ResistantNothing', expect.stringMatching(/^Vulnerable.*Cold, .*Fire/), 'ConditionsImmune to Charmed']);
   });
 });
 
