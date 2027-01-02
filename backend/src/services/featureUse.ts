@@ -391,7 +391,8 @@ async function make(using: Using, { which }: FeatureUseOf<'make'>): Promise<Feat
   if (!block) return refuse(`${entry.name} makes no item`);
   const id = randomUUID();
   const feature = entry.name.slice(0, 100);
-  const row = await rowToMake(campaignId, { userId, isGm: gm }, block);
+  // As the sheet's own player reads the library, whoever presses: what the DM hides is not written onto it.
+  const row = await rowToMake(campaignId, { userId: character.userId, isGm: gm && character.userId === userId }, block);
   const made: { written: Character[]; gone: string[] } = { written: [], gone: [] };
   const ended: EndedRow[] = [];
   const write = async (tx: Prisma.TransactionClient): Promise<Character | null> => {

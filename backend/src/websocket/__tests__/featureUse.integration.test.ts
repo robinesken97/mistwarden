@@ -674,6 +674,15 @@ describe('an item a feature makes', () => {
     expect((await read()).inventory).toMatchObject([{ name: 'Test Blade', damage: '1d8 slashing' }, { name: 'Test Relic' }]);
     expect(JSON.stringify((await read()).inventory)).not.toContain('3d12');
   });
+
+  it('is read as its player may read the library also where the DM uses the feature for them', async () => {
+    await prisma.itemTemplate.create({ data: { id: randomUUID(), campaignId, name: 'Test Idol', kind: 'weapon', damage: '5d12 force', properties: [], source: 'custom', createdById: gmId, hidden: true } });
+    await craft({ item: { name: 'Test Idol' } });
+    expect(await use({ do: 'make' }, name, 0, gm)).toMatchObject({ ok: true });
+    const { inventory } = await read();
+    expect(inventory).toMatchObject([{ name: 'Test Idol' }]);
+    expect(JSON.stringify(inventory)).not.toMatch(/5d12|libraryItemId/);
+  });
 });
 
 describe('a creature\'s defenses shown to who asks', () => {
