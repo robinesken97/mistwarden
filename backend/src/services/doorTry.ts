@@ -191,6 +191,9 @@ async function tryDoorNow(io: Server, actor: EconomyActor, data: DoorTry, contex
     return rolled;
   }
   const opened = rolled.total >= dc;
+  const tried = { ok: true as const, opened, how: data.how, total: rolled.total, ...(warning && { warning: `${warning}.` }) };
+  // The action and the roll stand; the door is as it was until it is written below.
+  once.acted({ ...tried, opened: false });
   if (opened) {
     const change = await withMapsLocked([mapId], async (tx) => {
       const fresh = await tx.map.findUnique({ where: { id: mapId }, select: { wallSegments: true } });
@@ -205,7 +208,8 @@ async function tryDoorNow(io: Server, actor: EconomyActor, data: DoorTry, contex
       await tx.map.update({ where: { id: mapId }, data: { wallSegments: toJson(now) } });
       return { before, after };
     });
+    once.acted(tried);
     if (change) await context.changed(mapId, change.before, change.after);
   }
-  return { ok: true, opened, how: data.how, total: rolled.total, ...(warning && { warning: `${warning}.` }) };
+  return tried;
 }

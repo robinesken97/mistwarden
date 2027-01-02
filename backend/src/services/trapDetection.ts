@@ -345,6 +345,7 @@ async function disarmNow(io: Server, actor: EconomyActor, data: TrapDisarm): Pro
   let refused: string | null = TRAP_NOT_FOUND;
   let disabled = false;
   let checks: string[] = [];
+  const answer = (count: number) => ({ ok: true as const, areaId: data.areaId, disabled, setOff: count > 0, checks });
   // Decided under the lock the trap is set off in, so of two answers at once the second reads what the first left.
   const fired = await setOff(io, actor.campaignId, mapId, async (triggers, tokens, _frame, tx) => {
     const area = triggers.find((a) => a.id === data.areaId && !isBurningSide(a));
@@ -360,10 +361,10 @@ async function disarmNow(io: Server, actor: EconomyActor, data: TrapDisarm): Pro
     disabled = meetsDc(data.total, dc);
     if (disabled) await tx.mapArea.update({ where: { id: area.id }, data: { disabled: true } });
     return !disabled && data.setsOff ? [{ area, setter }] : [];
-  });
+  }, (count) => { if (!refused) once.acted(answer(count)); });
   if (refused) return refuse(refused);
   if (disabled) await resendAreas(actor.campaignId, mapId, 'gm');
-  return { ok: true, areaId: data.areaId, disabled, setOff: fired > 0, checks };
+  return answer(fired);
 }
 
 // ── Find Traps ──

@@ -32,7 +32,7 @@ export interface PageFrameProps {
   actions?: ReactNode;
   /** A button at the right of the board's head (a page's Refresh). */
   headActions?: ReactNode;
-  /** A tab band under the head (sheet-head/HeadTabs); the head then has no line of its own. */
+  /** A tab bar under the head (sheet-head/HeadTabs); the head then has no line of its own. */
   tabs?: ReactNode;
   /** The page ends with a list's row: on the board its 12 px and 4 more, so the last ink stands 16 px from the edge. */
   rowsEnd?: boolean;
@@ -103,7 +103,7 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
       >
         {/* A phone has no board: the words scroll on the canvas, which fades into the scene where they end. */}
         <div className="md:contents max-md:shrink-0 max-md:bg-linear-to-b max-md:from-canvas max-md:from-[calc(100%_-_1.5rem)] max-md:to-transparent max-md:pt-7 max-md:pb-6">
-        <PanelHeader page icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className={cn('max-md:mx-4 max-md:px-0 max-md:pt-2', !!tabs && 'max-md:border-b max-md:border-hairline')} />
+        <PanelHeader page icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className="max-md:mx-4 max-md:px-0 max-md:pt-2" />
         {tabs}
         <div ref={body.ref} data-page-scroll=""
           className={cn('px-4 md:min-h-0 md:flex-1 md:overflow-y-auto', rowsEnd && 'md:pb-1', scrollFade(body.more, { axis: 'y' }))}>

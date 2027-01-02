@@ -531,6 +531,30 @@ describe('a shot (SRD 5.1, Ammunition)', () => {
     expect(await arrows()).toMatchObject({ quantity: 0, ammoSpent: 2 });
   });
 
+  it('gives the arrow back with its request where the attack could not be stored, and counts one that was rolled', async () => {
+    const real = prisma.combatEvent.upsert.bind(prisma.combatEvent);
+    let writes = 0;
+    let failsAt = 1;
+    const store = jest.spyOn(prisma.combatEvent, 'upsert').mockImplementation(((args: Parameters<typeof real>[0]) => { if (++writes === failsAt) throw new Error('the database is gone'); return real(args); }) as never);
+    try {
+      const requestId = randomUUID();
+      expect(await shoot({ requestId })).toEqual({ ok: false, error: 'That did not work. Try again.' });
+      expect(await arrows()).toMatchObject({ quantity: 2 });
+      // The same press again is an attack of its own, with an arrow of its own.
+      const again = await shoot({ requestId });
+      expect(again).toMatchObject({ ok: true });
+      expect(again).not.toHaveProperty('repeated');
+      expect(await arrows()).toMatchObject({ quantity: 1 });
+      // The next one fails once its die lies: it counts, and the DM has it.
+      [writes, failsAt] = [0, 2];
+      const late = { requestId: randomUUID() };
+      const rolled = await shoot(late);
+      expect(rolled).toMatchObject({ ok: true, eventId: expect.any(String) });
+      expect(await shoot(late)).toMatchObject({ ok: true, eventId: rolled.eventId, repeated: true });
+      expect(await arrows()).toMatchObject({ quantity: 0 });
+    } finally { store.mockRestore(); }
+  });
+
   it('takes a bolt for the off-hand crossbow, nothing for a melee attack or a dagger thrown', async () => {
     expect((await shoot({ weapon: { name: 'Hand Crossbow (Off-hand)' }, bonus: 'offHand' })).ok).toBe(true);
     expect(await inventory()).toMatchObject({ 'Crossbow bolts': 4, Arrows: 2 });
