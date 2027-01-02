@@ -17,6 +17,7 @@ import { switchableStates } from '../../utils/rules/effects/evaluate';
 import { effectSchema } from '../../validators/effects';
 import type { Effect, Modifier, Trigger } from '../../utils/rules/effects/model';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import { momentsTakenBack } from '../../services/moments';
 import { clearState, getState, setState } from '../initiativeState';
 
 jest.setTimeout(40000);
@@ -29,6 +30,8 @@ let gmId: string, playerId: string, campaignId: string, mapId: string, heroId: s
 let gm: ClientSocket, player: ClientSocket;
 const said: { gm: string[]; player: string[] } = { gm: [], player: [] };
 const offers: ReactionOffer[] = [];
+/** The events whose save the player was asked for. */
+const savesAsked: string[] = [];
 const sentToPlayer: string[] = [];
 
 const blank = getBlankCharacterTemplate('FIFTH_EDITION' as never) as Extra;
@@ -87,6 +90,7 @@ beforeAll(async () => {
   player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
   gm.on('effect.hook', (e: { text: string }) => { said.gm.push(e.text); });
   player.on('effect.hook', (e: { text: string }) => { said.player.push(e.text); });
+  player.on('combat.save.prompt', (p: { eventId: string }) => { savesAsked.push(p.eventId); });
   player.on('reaction.offer', (o: ReactionOffer) => { offers.push(o); });
   player.onAny((event: string, payload: unknown) => { sentToPlayer.push(JSON.stringify([event, payload])); });
 });
@@ -100,6 +104,7 @@ beforeEach(async () => {
   said.gm.length = 0;
   said.player.length = 0;
   offers.length = 0;
+  savesAsked.length = 0;
   sentToPlayer.length = 0;
 });
 
@@ -682,7 +687,7 @@ describe('a hit taken back', () => {
   const undo = (event: string) => call(player, 'economy.set', { tokenId: 'hero', patch: { undo: { event } } });
   /** A fight on the hero's turn, and the orc struck down. */
   const felled = async (features: unknown[]) => {
-    await place(foe('orc', 2), foe('ogre', 0));
+    await place(foe('orc', 2), foe('ogre', 0), foe('imp', 2, { position: { x: 2, y: 2 } }));
     await store(features, { classes: [{ name: 'Fighter', level: 5 }], class: 'Fighter' });
     fight('hero', 'orc', 'ogre');
     const { eventId, ...rest } = await strike('orc');
@@ -690,6 +695,24 @@ describe('a hit taken back', () => {
     await eventually(() => tokenHp('orc'), (n) => n === 0);
     return eventId!;
   };
+
+  /** Two hits, the effect of the second in place of the first's. */
+  const both = async () => {
+    const first = await felled([glory()]);
+    const [earlier] = await eventually(rows, (r) => r.length === 1);
+    const { eventId: second = '' } = await strike('ogre');
+    await eventually(rows, (r) => r.length === 1 && r[0].id !== earlier.id);
+    return { first, second, earlier };
+  };
+  /** A third one after them, in place of the second's. */
+  const thirdHit = async () => {
+    const [before] = await rows();
+    const { eventId = '' } = await strike('imp');
+    await eventually(rows, (r) => r.length === 1 && r[0].id !== before.id);
+    return eventId;
+  };
+  /** What the server keeps in memory of what was taken back, gone, as by a restart. */
+  const forget = async () => { for (let i = 0; i < 500; i += 1) await momentsTakenBack(null as never, campaignId, randomUUID()); };
 
   it('takes the effect its moment set with it, and the damage stands', async () => {
     const eventId = await felled([glory()]);
@@ -724,6 +747,39 @@ describe('a hit taken back', () => {
     expect(await rows()).toHaveLength(0);
   });
 
+  it('of three, the second and then the third: the first returns, the rounds of both gone by', async () => {
+    const { second, earlier } = await both();
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: 7 } });
+    const third = await thirdHit();
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: 8 } });
+    expect(await undo(second)).toMatchObject({ ok: true });
+    expect(await undo(third)).toMatchObject({ ok: true });
+    const [back, ...others] = await eventually(rows, (r) => r.length === 1 && r[0].id === earlier.id);
+    expect([back.remainingRounds, others]).toEqual([earlier.remainingRounds! - 5, []]);
+  });
+
+  it('a save its moment asked for that is answered only then sets no effect', async () => {
+    const dread = { name: 'Test Dread', source: { kind: 'feature', name: 'Test Dread' }, modifiers: [], trigger: { on: 'diesNear', feet: 30, foesWithin: 30, save: { ability: 'wis', dc: 13 }, action: spend([{ kind: 'bonus', target: 'ac', amount: -1 }]), duration: { rounds: 10 } } };
+    const onHero = async () => (await rows()).filter((r) => r.targetCharacterId === heroId);
+    /** The ogre's, as the orc dies beside it: the hero's player is asked for the save. */
+    const asked = async () => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'ogre', effect: toJson(dread) } });
+      savesAsked.length = 0;
+      const eventId = await felled([]);
+      const [id] = await eventually(() => savesAsked, (p) => p.length === 1);
+      return { eventId, answer: () => call(player, 'combat.save', { eventId: id, tokenId: 'hero', choice: 'fail' }) };
+    };
+    const first = await asked();
+    expect(await first.answer()).toMatchObject({ ok: true });
+    await eventually(onHero, (r) => r.length === 1);
+    const second = await asked();
+    expect(await undo(second.eventId)).toMatchObject({ ok: true });
+    expect(await second.answer()).toMatchObject({ ok: true });
+    await settled();
+    expect(await onHero()).toEqual([]);
+  });
+
   it('leaves its open card nothing to use: no effect, no price', async () => {
     const eventId = await felled([glory({ cost: { from: 'Test Glory' } }, { uses: { max: 1, used: 0, recharge: 'long' } })]);
     const [card] = await eventually(() => offers, (o) => o.length === 1);
@@ -735,15 +791,6 @@ describe('a hit taken back', () => {
 
   describe('beside the DM\'s Undo of the applied event', () => {
     const undoApplied = async (eventId: string, how: Extra = {}) => { await settled(); expect(await call(gm, 'combat.undo', { eventId, ...how })).toEqual({ ok: true }); };
-    /** Two hits, the effect of the second in place of the first's. */
-    const both = async () => {
-      const first = await felled([glory()]);
-      const [earlier] = await eventually(rows, (r) => r.length === 1);
-      const { eventId: second = '' } = await strike('ogre');
-      await eventually(rows, (r) => r.length === 1 && r[0].id !== earlier.id);
-      return { first, second, earlier };
-    };
-
     it('that takes the effect too and brings it back; the use of the turn taken back ends it then', async () => {
       const eventId = await felled([glory()]);
       const [set] = await eventually(rows, (r) => r.length === 1);
@@ -770,6 +817,37 @@ describe('a hit taken back', () => {
       expect(await undo(first)).toMatchObject({ ok: true });
       await undoApplied(second);
       expect(await rows()).toHaveLength(0);
+    });
+
+    it('nor after the server has forgotten all but what is stored', async () => {
+      const { first, second } = await both();
+      expect(await undo(first)).toMatchObject({ ok: true });
+      await forget();
+      await undoApplied(second);
+      expect(await rows()).toHaveLength(0);
+    });
+
+    it('applied again after its use was taken back, it leaves the effect that stood before it', async () => {
+      const { second, earlier } = await both();
+      await undoApplied(second);
+      expect(await undo(second)).toMatchObject({ ok: true });
+      await undoApplied(second, { again: true });
+      expect((await rows()).map((r) => r.id)).toEqual([earlier.id]);
+      await undoApplied(second);
+      expect((await rows()).map((r) => r.id)).toEqual([earlier.id]);
+    });
+
+    it('of three, the use of the second taken back: the first returns with the DM\'s Undo of the third, and goes as that is applied again', async () => {
+      const { second, earlier } = await both();
+      const third = await thirdHit();
+      expect(await undo(second)).toMatchObject({ ok: true });
+      await undoApplied(third);
+      expect((await rows()).map((r) => r.id)).toEqual([earlier.id]);
+      await undoApplied(third, { again: true });
+      const [again, ...others] = await rows();
+      expect([again.id === earlier.id, others]).toEqual([false, []]);
+      await undoApplied(third);
+      expect((await rows()).map((r) => r.id)).toEqual([earlier.id]);
     });
   });
 

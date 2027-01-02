@@ -27,7 +27,7 @@ import type { PendingConcentrationSave } from '../utils/concentrationSaves';
 import { withMapsLocked } from '../utils/mapTokens';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { readEffects } from '../utils/rules/effects/model';
+import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { deathSavesMode, effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import type { CombatEvent, CombatLeftAsIs, CombatTarget } from '../utils/rules/effects/combatEvent';
 import { replay, savesOwed, turnBack, withEarlier, type Difference, type HpLink, type Link, type Pools, type WardLeft } from '../utils/takeBack';
@@ -133,6 +133,12 @@ async function closedEvent(campaignId: string, id: string): Promise<CombatEvent 
   const row = await prisma.combatEvent.findFirst({ where: { id, campaignId }, select: { data: true } });
   const read = row && CombatEventSchema.safeParse(row.data);
   return read?.success ? read.data : null;
+}
+
+/** Whether the effect row `now` takes the place of `old`: by name, kind, user and creature (services/moments.ts put). */
+function inPlace(now: Plain, old: Plain | null): boolean {
+  const key = (row: Plain) => { const effect = row.effect as Partial<Effect> | null; return JSON.stringify([effect?.name, effect?.source?.kind, row.targetCharacterId, row.targetTokenId, row.sourceCharacterId, row.sourceTokenId]); };
+  return !!old && now.id !== old.id && key(now) === key(old);
 }
 
 /** One press of Undo, or of the same again. */
@@ -491,6 +497,16 @@ class Turn {
       return this.store(tx, c, change);
     }
     const wanted = this.again ? change.is : change.was;
+    if (isEffect && change.is === null) {
+      // Its own moment ended it, and the use of the turn behind that was taken back (services/moments.ts): this one stands, applied again or not.
+      if (this.again && c.eventId === this.event.id && (await this.endedForNothing(tx, c, change.was!))) return;
+      // It came with a hit or cast whose use was taken back, and is over with it: what it took the place of comes and goes in its stead.
+      const event = await fromTakenBack(tx, this.campaignId, change.was!.effect);
+      if (event) {
+        for (const e of await this.changesOf(tx, event)) if ((e.change as unknown as Whole).is === null && inPlace(change.was!, (e.change as unknown as Whole).was)) await this.row(tx, e);
+        return this.store(tx, c, change);
+      }
+    }
     if (isEffect) await this.inOrder(tx, c, change);
     if (live && !wanted) {
       // As it is now: that is what comes back with the next press.
@@ -500,8 +516,7 @@ class Turn {
       const fight = getState(this.campaignId);
       return this.store(tx, c, { ...(this.again ? { ...change, was: now } : { ...change, is: now }), ...(fight.active && { round: fight.round }) });
     }
-    // One that came with a hit or cast whose use of the turn was taken back is over with it (services/moments.ts momentsTakenBack).
-    if (!live && wanted && !(isEffect && fromTakenBack(wanted.effect)) && (await this.standsNow(tx, c))) {
+    if (!live && wanted && !(isEffect && (await fromTakenBack(tx, this.campaignId, wanted.effect))) && (await this.standsNow(tx, c))) {
       if (!this.again && typeof wanted.concentrationOf === 'string' && this.lost.has(wanted.concentrationOf)) {
         // Not turned: it comes with the concentration, where the DM takes that back too.
         return this.say(c, `${this.labelOf(c, wanted)} hung on a concentration that is not back.`);
@@ -513,6 +528,17 @@ class Turn {
       }
     }
     return this.store(tx, c, change);
+  }
+
+  /** The effects that came, went or went on with that event. */
+  private changesOf = (tx: Tx, eventId: string) => tx.appliedChange.findMany({ where: { campaignId: this.campaignId, eventId, kind: 'effect' }, orderBy: { id: 'asc' } });
+  /** Whether what took the place of this row in the event came with a use of the turn that was taken back. */
+  private async endedForNothing(tx: Tx, c: AppliedChange, was: Plain): Promise<boolean> {
+    for (const { change } of await this.changesOf(tx, c.eventId)) {
+      const { was: before, is } = change as unknown as Partial<Whole>;
+      if (before === null && is && inPlace(is, was) && (await fromTakenBack(tx, this.campaignId, is.effect))) return true;
+    }
+    return false;
   }
 
   /**
