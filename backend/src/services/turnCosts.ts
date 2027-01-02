@@ -126,6 +126,13 @@ export function sweepTargets(e: TurnEconomy | undefined, feature: string): strin
   return made.length > 0 ? made : null;
 }
 
+/** The feet a creature that stands `at` has walked straight toward `target`, right before what it does now; 0 where an attack or a cast came since, or the walk led elsewhere. Both places are middles of tokens' spaces but for `at`'s own corner, `corner`. */
+export function ranStraight(e: TurnEconomy | undefined, { corner, at, target }: Record<'corner' | 'at' | 'target', { x: number; y: number }>): number {
+  const walk = e?.straight;
+  if (!walk || walk.acts !== (e!.counted?.length ?? 0) || walk.at.x !== corner.x || walk.at.y !== corner.y) return 0;
+  return walk.step.x * (target.x - at.x) + walk.step.y * (target.y - at.y) > 0 ? walk.feet : 0;
+}
+
 const walkedStraight = (walk: StraightWalk | undefined, e: TurnEconomy, at: UnlockedWish['at']): boolean =>
   !!walk && walk.feet >= STRAIGHT_FT && walk.acts === (e.counted?.length ?? 0) && (!at || (at.x === walk.at.x && at.y === walk.at.y));
 

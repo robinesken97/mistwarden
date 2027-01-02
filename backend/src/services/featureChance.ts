@@ -34,6 +34,7 @@ import { featureUser, oneUseAtATime, type HealMember } from './featureHeal';
 import { NotPaid } from './featureSave';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
+import { afterUse } from './moments';
 import { sheetReadByAll } from './sheetHp';
 import { formOf } from './transform';
 
@@ -136,5 +137,6 @@ async function roll(io: Server, member: HealMember, character: Character, data: 
     }, undefined, () => thrown.shift() ?? Math.random());
   }
   if (success) await say(io, campaignId, character, name, `succeeds. The DM says what happens${byHand ? `. It cannot be used again for ${daysText(chance.restDays!)}` : ''}`);
+  afterUse(io, campaignId, own ?? { characterId: character.id }, [entry.name], { secret: own?.token.visible === false });
   return answer;
 }

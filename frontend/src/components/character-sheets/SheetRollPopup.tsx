@@ -57,6 +57,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { CampaignRole } from '@/types';
 import { OPTIONAL_RULE_DEFAULTS, type CoverLevel } from '@/utils/rules/optionalRules';
 import type { AttackReach } from '@/utils/rules/effects/attacks';
+import { withTold, type SituationOffer } from '@/utils/rules/effects/evaluate';
 import RollSituationRows, { SituationRow } from './RollSituationRows';
 import { RollAppliesBlock, RollTargetBlock, targetOptions, useHeldTarget, useRollTable, type RollTable } from './RollTarget';
 import { RollWorkingsView, type RollWorkings } from './RollWorkings';
@@ -74,6 +75,8 @@ export interface RollRules {
   frightened: boolean;
   /** The roller's features wait on direct sunlight (Sunlight Sensitivity-style): "In direct sunlight" is offered. */
   sunlight?: boolean;
+  /** What the roller's features do in a situation the app cannot know: a switch each (rules/effects/evaluate.ts situationOffers). */
+  offers?: readonly SituationOffer[];
   /** The roll in `mode` with the table's situation and the map's target counted (rollModes.ts applyRollMode). */
   roll: (mode: RollMode, situation: RollSituation, target?: AttackTarget) => RolledInMode;
   /** The roller's sheet and character, for the target and the class features it triggers. */
@@ -303,6 +306,9 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
       ...(placed?.reasons.length && { situation: placed.reasons }),
     }
     : undefined;
+  // The roll with what the switches of its features add (rules/effects/evaluate.ts withTold), whatever mode it is made in.
+  const on = counting ? (rules.offers ?? []).filter((o) => told.told?.includes(o.key)) : [];
+  const own = withTold(expression, purpose, on);
   const ruled = rules ? rules.roll(base, situation, attackTarget) : null;
   const appMode: RollMode = (counting && ruled?.mode) || base;
   // A tap on any segment overrules a miss by itself (under water), Normal too.
@@ -315,13 +321,13 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
   const withCover = (said: string) => (cover?.label && said.startsWith(purpose) ? `${purpose} (${cover.label})${said.slice(purpose.length)}` : said);
   const roll = () => {
     if (inspired && onInspiredAdvantage) {
-      const inMode = applyRollMode(expression, purpose, 'advantage', gameSystem);
+      const inMode = applyRollMode(own.expression, own.purpose, 'advantage', gameSystem);
       onInspiredAdvantage(inMode.expression, withCover(inMode.purpose));
     } else if (ruled && (picked === null || (picked === ruled.mode && !missOverruled))) {
       // The app's mode: rolled as the rules make it, so the log names why.
       onRoll(ruled.expression, withCover(ruled.purpose));
     } else {
-      const inMode = applyRollMode(expression, purpose, mode, gameSystem);
+      const inMode = applyRollMode(own.expression, own.purpose, mode, gameSystem);
       onRoll(inMode.expression, withCover(inMode.purpose));
     }
     onDone();
@@ -330,7 +336,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
   const blocked = !!impossible && auto;
 
   const two = modes && mode !== 'normal' && /^\s*1d20(?!\d)/i.test(expression);
-  const formula = two ? formatFormula(expression).replace(/^1d20/i, '2d20') : formatFormula(expression);
+  const formula = two ? formatFormula(own.expression).replace(/^1d20/i, '2d20') : formatFormula(own.expression);
 
   // The line under the segments: why the app set a mode, marked one, or would.
   const why = ruled?.reasons ?? [];
@@ -354,7 +360,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
 
   const frightened = counting && rules.frightened;
   const sunlight = counting && rules.sunlight === true;
-  const situationRows = counting && (frightened || attack || sunlight);
+  const situationRows = counting && (frightened || attack || sunlight || !!rules.offers?.length);
   // Without `onDie` nothing is rolled for the table (conditions on rolls by hand): the rows only give a held die up.
   const dieRows = dice && dice.length > 0 && (onDie || onDropDie) ? dice : [];
   const DieTag = onDie ? 'button' : 'div';
@@ -367,11 +373,11 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
       {/* The roll (mock ctx 2 and 8): the die that rolls it in the selected mode, left of the formula; the modes under it. */}
       <Block className="px-4 pt-4 last:pb-4">
         <RollEntry
-          expression={expression}
+          expression={own.expression}
           headline={formula}
           at={two ? (mode === 'advantage' ? 'higher counts' : 'lower counts') : undefined}
           mode={two ? (mode === 'advantage' ? 'adv' : 'dis') : undefined}
-          label={`Roll ${formatFormula(expression)}${two ? ` with ${mode}` : ''}`}
+          label={`Roll ${formatFormula(own.expression)}${two ? ` with ${mode}` : ''}`}
           onRoll={blocked ? undefined : roll}
         >
           {workings ? (
@@ -438,10 +444,11 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
               const prone = next.targetProne !== situation.targetProne;
               if (prone) setProneTouched(true);
               const sunlit = next.context?.includes('inSunlight');
-              setTold({ fearSourceInSight: next.fearSourceInSight, ...((prone || proneTouched) && { targetProne: next.targetProne }), ...(sunlit && { context: ['inSunlight'] }) });
+              setTold({ fearSourceInSight: next.fearSourceInSight, ...((prone || proneTouched) && { targetProne: next.targetProne }), ...(sunlit && { context: ['inSunlight'] }), ...(next.told?.length && { told: next.told }) });
             }}
             frightened={frightened}
             sunlight={sunlight}
+            offers={counting ? rules.offers : undefined}
             attack={!!situationRows && attack}
             setByApp={appProne}
           >

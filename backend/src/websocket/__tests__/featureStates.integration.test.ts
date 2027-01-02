@@ -17,6 +17,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { toJson } from '../../utils/prisma-json';
 import { switchableStates } from '../../utils/rules/effects/evaluate';
+import { modifierSchema } from '../../validators/effects';
 import { clearOffers } from '../../services/reactions';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState } from '../initiativeState';
@@ -132,6 +133,44 @@ const automation = (value: Extra) => prisma.campaign.update({ where: { id: campa
 const begin = async (data: Extra = rager()) => { await store(data); await place(hero(), foe('orc', 2), foe('pal', 3, { disposition: 'friendly' })); fightOf('hero', 'orc', 'pal'); };
 const attack = (targetTokenId: string, more: Extra = {}) => call(player, 'combat.request', {
   kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId, weapon: { name: 'Greataxe' }, weaponAttack: { range: 5, properties: [], ability: 'str' }, roll: { expression: '1d20+5' }, ...more,
+});
+
+describe('a rage of a surprised barbarian (Feral Instinct)', () => {
+  const startle = () => { const s = getState(campaignId); s.combatants.find((c) => c.tokenId === 'hero')!.surprised = true; setState(campaignId, s); };
+  const surprised = () => getState(campaignId).combatants.find((c) => c.tokenId === 'hero')?.surprised === true;
+
+  it('from 7th level it can rage first, and then act; taken back, it is surprised again', async () => {
+    const data = rager({}, 7);
+    await begin(data);
+    startle();
+    expect((await attack('orc')).error).toMatch(/^Surprised/);
+    const { applied } = await use(data, 'rage');
+    expect([surprised(), await used()]).toEqual([false, 1]);
+    expect(await undo(applied![0])).toMatchObject({ ok: true });
+    expect([surprised(), await used()]).toEqual([true, 0]);
+    expect((await attack('orc')).error).toMatch(/^Surprised/);
+    expect((await use(data, 'rage')).ok).toBe(true);
+    expect((await attack('orc')).ok).toBe(true);
+  });
+
+  it('not below 7th level, and not before its own turn', async () => {
+    await begin(rager({}, 6));
+    startle();
+    expect((await use(rager({}, 6), 'rage')).error).toMatch(/^Surprised/);
+    await begin(rager({}, 7));
+    fightOf('orc', 'hero');
+    startle();
+    expect((await use(rager({}, 7), 'rage')).ok).toBe(false);
+    expect([surprised(), await used()]).toEqual([true, 0]);
+  });
+
+  it('by hand the mark stays, and whoever rages is told', async () => {
+    await automation({ effects: 'manual' });
+    await begin(rager({}, 7));
+    startle();
+    expect(await use(rager({}, 7), 'rage')).toMatchObject({ ok: true, warning: expect.stringContaining('take the Surprised mark off by hand') });
+    expect(surprised()).toBe(true);
+  });
 });
 
 describe('Rage', () => {
@@ -469,6 +508,61 @@ describe('the other features, the same way', () => {
     await call(gm, 'economy.set', { tokenId: 'hero', patch: { bonus: false } });
     expect(await give()).toMatchObject({ ok: false });
     expect([await used(), economy()?.bonus]).toEqual([1, false]);
+  });
+});
+
+describe('more with a die granted to another', () => {
+  const singer = (more: Extra, of = 'Bardic Inspiration', when?: string[]) => sheet('Bard', 5, { featuresAndTraits: [
+    { name: 'Bardic Inspiration', description: '', uses: { max: 4, used: 0, recharge: 'long' }, grant: { die: 8 } },
+    { name: 'Test Chorus', description: '', effects: [{ name: 'Test Chorus', source: { kind: 'feature', name: 'Test Chorus' }, modifiers: [modifierSchema.parse({ kind: 'grantMore', of, ...more, ...(when && { when }) })] }] },
+  ] });
+  const give = () => call(player, 'character.die.grant', { fromCharacterId: heroId, featureIndex: 0, featureName: 'Bardic Inspiration', toCharacterId: friendId });
+  const friend = async () => (await prisma.character.findUniqueOrThrow({ where: { id: friendId } })).data as { grantedDice?: unknown[]; hp: { temporary: number } };
+  const said: string[] = [];
+  beforeAll(() => { player.on('effect.hook', (e: { text: string }) => { said.push(e.text); }); });
+  beforeEach(() => { said.length = 0; });
+
+  it('its number is kept with the die, and rolled with it', async () => {
+    await begin(singer({ plus: { ability: 'cha' } }));
+    expect(await give()).toMatchObject({ ok: true });
+    expect((await friend()).grantedDice).toEqual([{ die: 8, from: 'Vela', featureName: 'Bardic Inspiration', plus: 4 }]);
+    const die = { characterId: friendId, index: 0, die: 8, from: 'Vela', featureName: 'Bardic Inspiration' };
+    await call(player, 'dice.roll', { expression: '1d20+1', kind: 'check', grantedDie: die });
+    expect((await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } })).expression).toBe('1d20+1+1d8+4');
+    expect((await friend()).grantedDice ?? []).toEqual([]);
+  });
+
+  it('temporary hit points and an effect come to who got it as it is granted', async () => {
+    await begin(singer({ tempHp: 5, gives: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }], duration: { rounds: 1 } } }));
+    await give();
+    await eventually(friend, (f) => f.hp.temporary === 5);
+    await eventually(() => rowsOn({ targetCharacterId: friendId }), (r) => r.length === 1 && (r[0].effect as { name?: string }).name === 'Test Chorus');
+  });
+
+  it('not with another feature\'s die, nor while its state is off', async () => {
+    for (const data of [singer({ plus: 2, tempHp: 5 }, 'Cutting Words'), singer({ plus: 2, tempHp: 5 }, 'Bardic Inspiration', ['state:test-stance'])]) {
+      await store(sheet('Fighter', 3), friendId);
+      await begin(data);
+      await give();
+      await new Promise((r) => setTimeout(r, 300));
+      expect(await friend()).toMatchObject({ grantedDice: [{ die: 8, from: 'Vela', featureName: 'Bardic Inspiration' }], hp: { temporary: 0 } });
+      expect((await friend()).grantedDice![0]).not.toHaveProperty('plus');
+    }
+  });
+
+  it('by hand it is said, and asked on suggest', async () => {
+    await automation({ effects: 'manual' });
+    await begin(singer({ tempHp: 5 }));
+    await give();
+    await eventually(() => said, (s) => s.includes('Test Chorus: gains 5 temporary hit points (apply it by hand)'));
+    await automation({ effects: 'suggest' });
+    await store(sheet('Fighter', 3), friendId);
+    await begin(singer({ tempHp: 5 }));
+    await give();
+    const [card] = await eventually(() => seenByPlayer.flatMap((s) => { const [event, offer] = JSON.parse(s) as [string, { id: string; text: string }]; return event === 'reaction.offer' ? [offer] : []; }), (o) => o.length === 1);
+    expect([card.text, (await friend()).hp.temporary]).toEqual(['Test Chorus: Tam gains 5 temporary hit points?', 0]);
+    expect(await call(player, 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: true });
+    expect((await friend()).hp.temporary).toBe(5);
   });
 });
 

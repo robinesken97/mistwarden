@@ -19,6 +19,7 @@ import {
   extraD20Expression,
   grantDieSides,
   grantedDieFits,
+  grantedDieText,
   poolMaximum,
   poolRemaining,
   readFeaturePool,
@@ -196,7 +197,7 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
     return [{ key: `die-${c.index}`, label: `${text} (${c.name}${left(c.left)})`, use: { type: 'die', index: c.index, name: c.name, do: c.action.do, sides: c.sides } }];
   });
   const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d): DieRow => ({
-    key: `granted-${d.index}`, label: `Add d${d.die} (${d.featureName} from ${d.from})`, use: { type: 'granted', die: d }, drop: `Remove the d${d.die} (${d.featureName} from ${d.from})`,
+    key: `granted-${d.index}`, label: `Add ${grantedDieText(d)} (${d.featureName} from ${d.from})`, use: { type: 'granted', die: d }, drop: `Remove the ${grantedDieText(d)} (${d.featureName} from ${d.from})`,
   }));
   const extra = extraD20Expression(expression) !== null && kind !== 'damage'
     ? extraD20Options(sheet, kind).map((o): DieRow => ({ key: `extra-${o.index}`, label: `Extra d20 (${o.name}, ${o.usesLeft} left)`, use: { type: 'extraD20', index: o.index, name: o.name } }))
@@ -211,7 +212,7 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
 export function dieHints(sheet: Sheet, kind: RerollRollKind | null): string[] {
   if (!kind) return [];
   const actions = dieChoices(sheet, kind, 'own').flatMap((c) => (c.problem ? [] : [`${c.name}: ${dieChoiceText(c)}${c.left === undefined ? '' : ` (${c.left} left)`}`]));
-  const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d) => `${d.featureName} from ${d.from}: Add d${d.die} to the roll`);
+  const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d) => `${d.featureName} from ${d.from}: Add ${grantedDieText(d)} to the roll`);
   const extra = kind === 'damage' ? [] : extraD20Options(sheet, kind).map((o) => `${o.name}: Roll an extra d20 (${o.usesLeft} left)`);
   return [...actions, ...granted, ...extra];
 }
