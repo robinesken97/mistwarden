@@ -4262,9 +4262,9 @@ async function payReaction(io: Server, campaignId: string, card: ReactionOffer, 
   const payer = option.hook.onMiss ? undefined : option.payer;
   // What a target pays against the event comes back with the event's Undo.
   const against = card.eventId ? await readEvent(campaignId, card.eventId) : null;
-  const paid = <T>(pay: () => Promise<T>) => recordSpent(campaignId, against, token.id, pay);
+  const spend = <T>(pay: () => Promise<T>) => recordSpent(campaignId, against, token.id, pay);
   if (sheet && (payer || (slotLevel !== undefined && slotsOnCastMode(automation) === 'auto'))) {
-    const taken = await paid(() => prisma.$transaction((tx) => (payer ? takeNamedCost(tx, sheet.id, { from: payer }) : takeSpellSlot(tx, sheet.id, slotLevel!))));
+    const taken = await spend(() => prisma.$transaction((tx) => (payer ? takeNamedCost(tx, sheet.id, { from: payer }) : takeSpellSlot(tx, sheet.id, slotLevel!))));
     if (!taken.ok) {
       if (!late) changeEconomy(campaignId, token.id, (e) => ({ ...e, reaction: false }));
       return refuse(taken.error);

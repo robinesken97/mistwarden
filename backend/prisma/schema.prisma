@@ -1449,7 +1449,7 @@ model AppliedChange {
   mapId      String?
   /// services/appliedChanges.ts Change
   change     Json
-  /// Paid by the target before the event was applied (a reaction's spell slot): alone it is nothing to take back
+  /// Spent by the target before the event was applied (a reaction's spell slot): alone it is nothing to take back
   spent      Boolean     @default(false)
   undone     Boolean     @default(false)
   createdAt  DateTime    @default(now())

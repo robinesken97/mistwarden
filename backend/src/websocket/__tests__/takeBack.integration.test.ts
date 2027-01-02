@@ -309,7 +309,7 @@ describe('what hangs on it', () => {
   };
   const reacted = (id: string) => getState(campaignId).combatants.find((c) => c.tokenId === id)!.economy?.reaction === true;
 
-  it('what the target spent against it: its reaction, and a slot it paid with', async () => {
+  it('what the target spent against it: its reaction and a slot', async () => {
     await sheet(rogueId, rogue({ classes: [{ name: 'Rogue', level: 5 }], spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [] } }));
     const id = await hit('bob', 8);
     await react('bob');
