@@ -415,7 +415,7 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
 // ── What happens ──
 
 /** What a roll is called to who is not told the feature. */
-const UNNAMED = { heal: 'Healing', damage: 'Damage', custom: 'Roll' } as const;
+export const UNNAMED = { heal: 'Healing', damage: 'Damage', custom: 'Roll' } as const;
 
 /** Dice of the holder's, in the log as its own to who is sent it (ownDiceReaders); a number as it is. Null where nobody can roll them. */
 export async function rolled(io: Server, campaignId: string, { token, mapId }: MomentHolder, parts: readonly DamageRollPart[], kind: 'heal' | 'damage' | 'custom', name: string): Promise<HitPart[] | null> {

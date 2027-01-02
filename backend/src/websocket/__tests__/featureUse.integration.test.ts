@@ -238,6 +238,20 @@ describe('a price that is chosen, and what grows with it', () => {
     expect(await pay(1, { typed: { total: 4 } })).toMatchObject({ ok: false, error: expect.stringContaining('no dice') });
   });
 
+  it('tells a typed total only to who is sent the creature that used it', async () => {
+    await surge({ does: { damage: { count: 1, sides: 4 }, type: 'fire' }, to: 'one', feet: 30, each: { dice: 1 } });
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
+    try {
+      sent.other.length = 0;
+      expect(await pay(3, { target: { tokenId: 'orc' }, typed: { total: 9 } }, gm)).toMatchObject({ ok: true });
+      await settled();
+      expect(await prisma.diceRoll.findFirst({ where: { campaignId }, orderBy: { rolledAt: 'desc' } })).toMatchObject({ expression: '9', secret: true });
+      expect(sent.other.filter((line) => line.includes(name))).toEqual([]);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
+  });
+
   it('refuses more than it allows or has, fewer than the least, and a creature too far off, and takes nothing', async () => {
     await surge({ least: 2, does: { tempHp: 4 }, each: { amount: 2 }, to: 'one', feet: 5 }, 4);
     await place(foe('orc', 2), foe('far', 20));

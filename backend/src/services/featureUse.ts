@@ -38,7 +38,7 @@ import { GRID_FRAME_SELECT } from '../validators/maps';
 import type { FeatureUseOf, FeatureUseRequest } from '../validators/featureUse';
 import { economyOf, getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
-import { emitCharacterUpdated } from '../websocket/utils';
+import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { slotClaim, takeClaim } from './combatCosts';
 import { oneAtATime, sheetOf } from './combatEvents';
@@ -46,6 +46,7 @@ import { rollForMember, TURN_HAD_ITS_DICE } from './dice';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { applyEffect, campaignEffectsMode, endRows, resendEffects, resolveTargets } from './effects';
 import { tellGms } from './falls';
+import { ownDiceReaders } from './forcedMove';
 import { featureUser, oneUseAtATime, type HealMember } from './featureHeal';
 import { NotPaid } from './featureSave';
 import { say } from './featureTurn';
@@ -53,7 +54,7 @@ import { resendInitiativeState } from './initiative';
 import { addMade, madeSource, rowToMake } from './madeItems';
 import { addArea } from './mapAreas';
 import { placedSource, placers } from './placedAuras';
-import { afterUse, carryUse, holderOfCharacter, tellsOf, type MomentHolder } from './moments';
+import { afterUse, carryUse, holderOfCharacter, tellsOf, UNNAMED, type MomentHolder } from './moments';
 import { endOffer, giveFreeMove, isDown, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type EventCardClose } from './reactions';
 import { typedExpression, typedWords } from './typedRolls';
 import { defensesShown, defensesText, type ShownDefenses } from './shownDefenses';
@@ -233,9 +234,14 @@ async function spend(using: Using, { points, target, which, typed }: FeatureUseO
     if (there?.ok === false) return there;
     const taken = await take();
     // No dice are left to roll in it, so nothing else puts the total in the log: said once the price is taken, on a card later than it was asked.
-    if (taken.ok && typed) await rollForMember(io, member, {
-      expression: typedExpression(typed), kind: 'damage' in does.action ? 'damage' : 'heal', purpose: `${name}${typedWords(typed)}`, label: name, characterName: character.name,
-      ...(holder.mapId ? { tokenId: holder.token.id, mapId: holder.mapId } : { sheetId: character.id }), ...(holder.token.visible === false && { secret: true }),
+    if (taken.ok && typed) await bestEffort('feature.use typed', async () => {
+      const { secret, audience, named } = await ownDiceReaders(member.campaignId, holder.token);
+      const kind = 'damage' in does.action ? 'damage' : 'heal';
+      const words = named ? name : UNNAMED[kind];
+      await rollForMember(io, member, {
+        expression: typedExpression(typed), kind, purpose: `${words}${typedWords(typed)}`, label: words, characterName: character.name,
+        ...(holder.mapId ? { tokenId: holder.token.id, mapId: holder.mapId } : { sheetId: character.id }), ...(secret && { secret: true }),
+      }, undefined, undefined, undefined, audience);
     });
     return taken;
   };
