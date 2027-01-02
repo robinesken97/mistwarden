@@ -845,11 +845,11 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `character.form.view` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `character.form.options` | 5 a second and 20 a minute | `error` once; through the acknowledgement when there is one |
 | `effect.apply`, `effect.end`, `effect.accept`, `effect.hide`, `condition.source` | 50 a second, each | `error` once; through the acknowledgement when there is one |
-| `economy.use`, `economy.set`, `economy.equip`, `contest.start`, `contest.roll`, `stealth.roll.group`, `stealth.ask.party`, `stealth.clear`, `stealth.compare`, `surprise.suggest`, `encounter.start`, `encounter.join`, `encounter.dismiss`, `encounter.reset`, `initiative.ask.all`, `rest.wake`, `travel.pace.clear`, `reaction.resolve`, `ready.fire`, `token.teleport`, `token.push`, `area.move` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `economy.use`, `economy.set`, `economy.equip`, `contest.start`, `contest.roll`, `stealth.roll.group`, `stealth.ask.party`, `stealth.clear`, `stealth.compare`, `surprise.suggest`, `encounter.start`, `encounter.join`, `encounter.dismiss`, `encounter.reset`, `initiative.ask.all`, `chase.start`, `chase.add`, `chase.remove`, `chase.edit`, `chase.complication`, `chase.escape`, `chase.settle`, `chase.end`, `chase.move`, `chase.endTurn`, `chase.undo`, `rest.wake`, `travel.pace.clear`, `reaction.resolve`, `ready.fire`, `token.teleport`, `token.push`, `area.move` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `item.ammo.spend`, `item.ammo.recover`, `item.charges.cast`, `item.scroll.read`, `item.use`, `item.drunk`, `item.burning` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `item.identify.ask` | 5 every ten seconds | `error` once; through the acknowledgement when there is one |
 | `effect.escape` | 5 a second | `error` once; through the acknowledgement when there is one |
-| `check.roll`, `stealth.roll` | 50 a second and 200 a minute, each | `error` once; through the acknowledgement when there is one |
+| `check.roll`, `stealth.roll`, `chase.search`, `chase.initiative` | 50 a second and 200 a minute, each | `error` once; through the acknowledgement when there is one |
 | `feature.heal`, `feature.chance`, `feature.use` | 10 a second, each | `error` once; through the acknowledgement when there is one |
 | `effect.mark` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.dispel` | 10 a second | `error` once; through the acknowledgement when there is one |
@@ -898,7 +898,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `atmosphere.listening` | 10 every ten seconds; a page reports on joining and when its sound is turned on | `error` once |
 | `atmosphere.state.request` | 10 every ten seconds; a page asks on joining and when it is shown again | `error` once |
 | `drawing:preview` (preview frames and the laser pointer) | 60 a second, every stroke and socket together; the draw tool sends at most 20 | dropped silently |
-| The requests a client makes when it opens a map or reconnects (`walls:request`, `lights:request`, `fog:request_state`, `exploration:request`, `drawings:request`, `presence.request`, `initiative.request_state`, `effects.request_state`, `weather:request`) | 5 a second, each; a client sends each once per load | dropped silently |
+| The requests a client makes when it opens a map or reconnects (`walls:request`, `lights:request`, `fog:request_state`, `exploration:request`, `drawings:request`, `presence.request`, `initiative.request_state`, `effects.request_state`, `chase.request_state`, `weather:request`) | 5 a second, each; a client sends each once per load | dropped silently |
 
 An `initiative.request_state` while nothing is in the order is answered from memory without any database work.
 
@@ -1210,6 +1210,61 @@ A pair is told once, and again only after neither saw the other when the server 
 - `encounter.start { mapId, tokenIds, show?, surprised? }` (GM only) makes the fight ready; `initiative.start` then begins it. `tokenIds` (1 to 100) are the creatures and characters that join, `show` those of them shown to the players first, `surprised` those marked, which `initiative.start` keeps when it is sent without a `surprised` of its own. In this order: the hidden tokens are shown in one write, all join the order, the players of those that have one are asked (`initiative.ask`), and the others without a value are rolled for as `initiative.rollGroup` does, a hidden creature's roll in secret. Nobody who has a value is rolled for again.
 
 It answers `{ ok: true, mapId, shown, added, surprised, rolls, asked, failed }`: `shown`, `added`, `surprised` and `asked` are token ids, `added` without those in the order before, `rolls` is `[{ tokenIds, value }]`, and `failed` is `[{ step, tokenIds, error }]`, empty when all went well. `step` is `show`, `add`, `surprise`, `ask` or `roll`; a part that failed did not happen for the tokens named, and the others did. So a token gone from the map is named under `add`, one still under the painted fog under `show`, and marks under the 2024 surprise rule under `surprise`. Nothing at all is done where the request is refused (`{ ok: false, error }`): a fight runs, the map is not the one the table is on, none of the tokens is there, some are gone and no opponent is left among the others and the order, or another start is under way. Where nobody came into the order (the `add` part failed, or the fight was started meanwhile) the parts after it are left out and the encounter stays open. A value the GM sets while the group is rolled stands, and that creature is in no `rolls`.
+
+**Chases (5E).** Some flee, others follow. The server keeps the distance of each pair, whose turn it is and what sprinting costs (`services/chase.ts`; one chase a campaign, stored in `Campaign.chase`, so it outlives a reload and a restart). `chase.state { chase }` carries the whole of it after every change and answers `chase.request_state`, which a page sends as it joins; `chase` is null for none.
+
+| Field of `chase` | To | |
+|---|---|---|
+| `id`, `round` | all | |
+| `linked` | all | `true` while the initiative tracker's fight gives the turns |
+| `currentId` | all | the participant whose turn it is; null while somebody acts whom the reader does not know of, or who has no part in the chase |
+| `turnId` | the GMs; a player on the turn of a creature of theirs | what `chase.move`, `chase.search` and `chase.endTurn` name |
+| `participants[]` | all, as far as they know of them | in their order: `{ id, side, name, state }` with `side` `flees` or `follows` and `state` `in`, `escaped`, `caught`, `gaveUp`, `split` or `out`; `tokenId` where the reader is sent the token, `complication` while something is in its way |
+| `participants[].speed`, `speeds`, `turn`, `freeSprints`, `sprints`, `exhaustion`, `initiative` | the GMs; a player of their own creatures (`mine`), with `feetLeft` and `owed` | `speed` is `{ kind, feet, byHand? }`, `speeds` what the sheet or stat block gives by kind, `turn` `{ moved, sprints, lost, acted? }`, `exhaustion` the levels this chase brought, `owed` how many Constitution checks the turn owes as it ends |
+| `participants[].characterId`, `shown`, `knownTo`, `sight`, `edge`, `searched`, `note` | the GMs | the DM's words (below); of a player's own hunter `searched` is `true` |
+| `distances[]` | all, between two the reader sees | `{ flees, follows, feet }`, by participant ids |
+| `undo` | the GMs `{ what, stepsLeft }` or null; a player `true` | the step `chase.undo` takes back |
+| `steps[]`, `tableId`, `note`, `over`, `owed` | the GMs | what waits (below), the table of complications, the DM's note, whether nobody flees or nobody follows any more |
+
+*Who is known.* The DM's word (`shown`) decides where there is one. Without it a player knows a player's character, and a creature from when they are first sent its token until the GM hides it; any other sheet without a token is the GMs' alone. A distance needs both creatures in sight. A player who knows of nobody in a chase is told of none, and no one but a GM is sent a state that says what they have already.
+
+*A turn.* `chase.move` goes `feet`, or all that is left. `sprint` adds the speed once more and uses the action (`bonus`: the bonus action); beside a fight it is the Dash of `economy.use`, with its refusals. 3 + the Constitution modifier sprints are free, at least 1. Each one after that asks for a DC 10 Constitution check as the turn ends: a failure is a level of exhaustion, on the sheet too (`chaseExhaustion` counts those, and a rest takes them off), and a creature at level 5 is `out`. A creature immune to exhaustion makes none. One that flees moves away from every hunter, a hunter nearer to everyone that flees, never below 0. Tokens moved on the map change no distance: `chase.edit { fromMap: true }` measures anew. Two in the same chase are offered no opportunity attack on each other.
+
+*Something in the way.* As a turn ends, the die of the chase's table is rolled for the next in order. It is a random table of the campaign's whose rows may have `gives.hindrance: { check?, feet? }`; the row's `damage` and `effects` are then a failure's too, and a row without a check costs them at once. `town` and `wild` are the app's two, added to the campaign as they are first chosen and the DM's to change.
+
+*Getting away.* As a round ends, each that flees and is out of sight of every hunter rolls Stealth and gets away with more than their highest passive Perception, or the total of one that searched (`chase.search`). Out of sight is what the DM says (`sight`), else what a map with dynamic lighting shows where it has all of them; without either a creature is in sight. `edge` is the DM's advantage or disadvantage on that roll.
+
+*How far the app goes* is `automation.standardActions`. `auto` rolls and applies all of it; where the campaign's dice are rolled at the table, it asks for each. `suggest` asks the creature's player by a `check.prompt` of its own (`check.answer` takes real dice as ever), and everything that comes of a roll waits for the DM. `manual` keeps the order, the distances and the count of the sprints, and asks for nothing. What waits is a step, `{ id, kind, for, … }`:
+
+| `kind` | Waits for |
+|---|---|
+| `sprint`, `escape` | the check, asked by request `requestId` with `dc`; `against` says what each hunter notices by |
+| `complication` | the DM's `chase.complication` for `for` |
+| `hazard` | with `coming`, the DM to let it be met (`chase.settle { ask: true }`); then its `check` |
+| `outcome` | the DM's `chase.settle` with `apply` or `skip`: `cost` is `{ exhaustion?, feet?, damage?, effects?, end? }` |
+
+| Client event | By | Payload | Answer beside `ok` |
+|---|---|---|---|
+| `chase.start` | GM | `{ participants, distance?, distances?, table?, note? }`, a participant being `{ tokenId \| characterId, side, speed?, initiative?, shown? }` | `id` |
+| `chase.add` | GM | `{ participants, distance?, distances? }` | |
+| `chase.remove`, `chase.escape` | GM | `{ participantId }` | |
+| `chase.edit` | GM | `{ participantId?, patch?, distances?, fromMap?, table?, note? }`; `patch` is `{ state?, speed?, initiative?, freeSprints?, sprints?, lost?, shown?, sight?, edge?, note? }`, null taking back `speed`, `shown`, `sight` or `edge` | |
+| `chase.complication` | GM | `{ participantId?, total? }`, `total` what the table's die showed | `text`, `roll`, `stepId` |
+| `chase.settle` | GM | `{ stepId }` and one of `skip`, `ask`, `passed`, `total`, `apply: { exhaustion?, feet?, damage?, effects? }` | |
+| `chase.end` | GM | `{ fight? }` | `started`, `without` |
+| `chase.move` | GM, its player | `{ participantId, turnId, feet?, sprint?, bonus? }` | `feet`, `feetLeft`, `warning?` |
+| `chase.endTurn` | GM, its player | `{ turnId, typed?, skipCards? }`, `typed` the Constitution total of real dice | `advanced` |
+| `chase.search` | GM, its player | `{ participantId, turnId, typed? }` | `total` |
+| `chase.initiative` | GM, its player once | `{ participantId, typed? }` | `total` |
+| `chase.undo` | GM; a player for a move of theirs that nothing followed | `{ stepsLeft? }` | `undone`, `warning?` |
+
+`distances` name each creature by the token or sheet it joins with, or by its participant id once it runs. A pair without one is measured where both stand on one map, and takes `distance` elsewhere; with neither the request is refused and names the pair.
+
+*Beside a fight.* Started while a fight runs, the chase takes its order, and everybody in it must be in that order. A turn passed in the tracker passes here, and **Previous turn** takes back what happened in the chase since; `chase.endTurn` and `chase.undo` do the same there. Once the fight ends the chase goes on by itself. `chase.end { fight: true }` without a fight puts those still in it, or caught, into the initiative order as they stood and starts the fight; `started` is false where somebody has no initiative yet, and `without` names those with no token.
+
+*Back.* The last 30 steps can be taken back, with the exhaustion, hit points and effects they brought. Rolls stay in the log.
+
+The campaign's `rules` change each part: `chaseSprintLimit`, `chaseSprintSave`, `chaseComplications` (`turn`, `round`, `off`), `chaseExhaustionRest` (`short`, `long`) and `chaseOpportunityAttacks`. An archive carries a running chase by its tokens; sheets, accounts, waiting steps and the way back stay behind.
 
 **Movement and flight (5E).** While `automation.movement` is on, `initiative.state` carries each combatant's `economy.budgetFt` (the feet it may move this turn) and `economy.walkFt` (its walking speed before Dash, half of which standing up costs), and `economy.strides: true` for a creature whom nonmagical difficult terrain costs no extra movement (Land's Stride), `economy.nimble: true` for one that may pass through the space of any larger creature (Halfling Nimbleness), to the GM and the token's player alone; null for an unknown speed. A creature with a flying speed and an elevation above 0 that falls prone, has speed 0, cannot move or loses that speed is told to the GMs once as `effect.hook` (`{ effect: 'Falling', text, tokenId }`, the height in the text), unless its speed line says it hovers or a spell or an item holds it up. Nothing is applied.
 

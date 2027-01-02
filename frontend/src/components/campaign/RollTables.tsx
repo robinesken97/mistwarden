@@ -29,6 +29,7 @@ import { cn } from '@/utils/cn';
 import { downloadTextFile } from '@/utils/download';
 import { apiErrorMessage } from '@/utils/errors';
 import { fromSources, itemSourceTitle } from '@/utils/libraryRowContent';
+import { ABILITY_LABELS, findSkill } from '@/utils/rules/fifthEdition';
 import { LibraryStatus } from './LibraryControls';
 import { NONE, useRowMenu } from './panelList';
 import { sending } from '@/components/sheet/target/keptIds';
@@ -49,10 +50,13 @@ export function rangeWords({ from, to }: Pick<TableRow, 'from' | 'to'>, { min, m
 
 /** What a row gives: items, coins, creatures, what happens to a creature, then the rolls on further tables. */
 export function givesWords(row: TableRow, nameOf: (table: { tableId?: string; libraryTable?: TableRef }) => string): string {
-  const { items = [], coins = [], creatures = [], rolls = [], damage = [], healing = [], effects = [] } = row.gives ?? {};
+  const { items = [], coins = [], creatures = [], rolls = [], damage = [], healing = [], effects = [], hindrance } = row.gives ?? {};
   const counted = ({ name, count }: { name: string; count?: string | number }) => (count === undefined || count === 1 ? name : `${name} × ${count}`);
   const further = [...rolls, ...(row.tableId || row.libraryTable ? [{ count: 1, tableId: row.tableId, libraryTable: row.libraryTable }] : [])];
+  const check = hindrance?.check;
   return [
+    ...(check ? [`${check.kind === 'skill' ? findSkill(check.skill)?.label ?? check.skill : `${ABILITY_LABELS[check.ability]} ${check.kind === 'save' ? 'save' : 'check'}`} DC ${check.dc}`] : []),
+    ...(hindrance?.feet ? [`${hindrance.feet} feet lost`] : []),
     ...items.map(counted),
     ...coins.map((c) => `${c.dice}${c.times && c.times > 1 ? ` × ${c.times}` : ''} ${c.coin}`),
     ...creatures.map(counted),
