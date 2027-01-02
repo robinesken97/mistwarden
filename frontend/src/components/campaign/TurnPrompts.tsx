@@ -129,9 +129,9 @@ const ATTACK_OPTION = 'attack';
 const TIMEOUT_SECONDS: Record<string, number> = { '30s': 30, '60s': 60 };
 
 /** The server's sentence: its rule words carry their symbols, a creature's name ("Frightened Villager") never. */
-function ToldOf({ text, names }: { text: string; names: string[] }) {
+function ToldOf({ text, names }: { text: string; names: (string | null)[] }) {
   const tokens = useGameStore((s) => s.tokens);
-  const known = [...new Set([...names, ...Object.values(tokens).map((t) => t.name)].filter(Boolean).flatMap((n) => [n, n.charAt(0).toUpperCase() + n.slice(1)]))]
+  const known = [...new Set([...names, ...Object.values(tokens).map((t) => t.name)].filter((n): n is string => !!n).flatMap((n) => [n, n.charAt(0).toUpperCase() + n.slice(1)]))]
     .sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   // Every second part is a name.
   const parts = known.length > 0 ? text.split(new RegExp(`(?<![\\p{L}\\p{N}])(${known.join('|')})(?![\\p{L}\\p{N}])`, 'u')) : [text];

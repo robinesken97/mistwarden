@@ -151,7 +151,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     control = { node: <SheetRowButton disabled={spentOut} aria-label={`Give ${feature.name}`} onClick={() => setDialog('give')}>Give</SheetRowButton>, part: spentOut ? 'No uses left' : undefined };
   } else if (shape?.held) {
     // Nothing to use in a form: its Revert stands under the name (states/FormSwitch.tsx).
-    control = { part: ['In a form', 'Revert under the name ends it'] };
+    control = { part: shape.canEnd ? ['In a form', 'Revert under the name ends it'] : 'In a form' };
   } else if (shape) {
     control = { node: <SheetRowButton disabled={!!noShape || shape.busy} aria-label={`Use ${feature.name}`} onClick={() => setDialog('shape')}>Use</SheetRowButton>, part: noShape };
   } else if (aimed) {

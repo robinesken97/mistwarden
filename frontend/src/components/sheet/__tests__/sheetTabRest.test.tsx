@@ -106,10 +106,15 @@ describe('the controls of a feature', () => {
     await userEvent.click(await within(screen.getByRole('dialog')).findByRole('button', { name: /Wolf/ }));
     expect(shape.take).toHaveBeenCalledWith('wolf');
     view.unmount();
-    withPools(druid, pools({ shape: { ...shape, held: true } }));
+    const held = withPools(druid, pools({ shape: { ...shape, held: true, canEnd: true } }));
     expect(tab().queryByRole('button', { name: 'Use Wild Shape' })).toBeNull();
     expect(tab().getByText('In a form')).toBeTruthy();
     expect(tab().getByText('Revert under the name ends it')).toBeTruthy();
+    held.unmount();
+    // Another's Polymorph: nothing here ends it.
+    withPools(druid, pools({ shape: { ...shape, held: true } }));
+    expect(tab().getByText('In a form')).toBeTruthy();
+    expect(tab().queryByText(/Revert/)).toBeNull();
   });
 
   it.each([
