@@ -13,6 +13,8 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { setSocketInstance } from '../../websocket/utils';
 import { MAX_TABLES, MAX_TABLE_ROWS } from '../../validators/randomTables';
+import * as chat from '../../services/chat';
+import * as damage from '../../websocket/handlers/damage';
 
 jest.setTimeout(30000);
 
@@ -323,6 +325,31 @@ describe('what a result does to creatures', () => {
       await roll(gm, 'card:1');
       expect(await sheetHp()).toBe(6);
     } finally { await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids[1] }, data: { role: 'PLAYER' } }); }
+  });
+
+  it('stays done once where the message beside it fails', async () => {
+    await mode('auto');
+    const { id } = await make(spores);
+    const roll = () => gm.post(url(`/${id}/roll`)).send({ requestId: 'card:chat', share: true, targets: [{ characterId }] });
+    const failing = jest.spyOn(chat, 'sendChatMessage').mockRejectedValueOnce(new Error('no connection'));
+    try {
+      const first = await roll();
+      expect([first.status, first.body]).toEqual([200, expect.objectContaining({ shared: false, shareError: 'The message could not be sent', applied: [expect.objectContaining({ name: 'Mira' })] })]);
+      expect((await roll()).body.rollId).toBe(first.body.rollId);
+      expect(await sheetHp()).toBe(13);
+    } finally { failing.mockRestore(); }
+  });
+
+  it('names the creature it failed at, goes on with the others, and is not done twice', async () => {
+    const body = { requestId: 'r-half', targets: [{ characterId }, { tokenId: 'ogre' }], damage: [{ amount: 7, type: 'fire' }] };
+    const before = await ogreHp();
+    const failing = jest.spyOn(damage, 'damageToken').mockRejectedValueOnce(new Error('no connection'));
+    try {
+      const first = await gm.post(url('/apply')).send(body);
+      expect(first.body.applied).toEqual([{ name: 'Mira', done: ['7 fire damage'], problems: [] }, { name: 'Ogre', done: [], problems: [expect.stringMatching(/^Something went wrong/)] }]);
+      expect((await gm.post(url('/apply')).send(body)).body).toEqual(first.body);
+      expect([await sheetHp(), await ogreHp()]).toEqual([13, before]);
+    } finally { failing.mockRestore(); }
   });
 
   it('is refused to everybody else, for another campaign\'s creature and with nothing in it', async () => {

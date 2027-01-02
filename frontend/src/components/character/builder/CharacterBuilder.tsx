@@ -30,11 +30,12 @@ import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
-import { dropDraft, keepDraft, readDraft, settleDraft, stillGone, stillMoved, type BuilderDraft, type Gone, type Moved } from '@/utils/builderDraft';
+import { dropDraft, keepDraft, readDraft, settleDraft, settleSpells, creationId, stillGone, stillMoved, type BuilderDraft, type Gone, type Moved } from '@/utils/builderDraft';
 import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, previewBuild, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
-import { pickedRow } from '@/utils/onePerName';
+import { pickedRow, sameName } from '@/utils/onePerName';
+import { randomId } from '@/utils/uuid';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -115,6 +116,15 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const [gone, setGone] = useState<Gone[] | null>(kept ? null : []);
   /** What the draft had from a book that is gone, and has from another now. */
   const [moved, setMoved] = useState<Moved[]>([]);
+  /** The class is another book's now, and the chosen spells are not compared with its list yet. Kept in the draft, so that a reload goes on with it. */
+  const [spellsUnread, setSpellsUnread] = useState(!!kept?.spellsUnread);
+  /** Nothing to compare without a class of the library, or without spells. */
+  const spellsOpen = spellsUnread && !!state.cls?.id && state.spells.length > 0;
+  /** The chosen spells its list did not hold. */
+  const [spellsLeft, setSpellsLeft] = useState<string[]>([]);
+  const [draftId] = useState(() => kept?.id ?? randomId());
+  /** Set from the press on, before the page shows it: a second press in the same moment creates nothing. */
+  const creating = useRef(false);
   /** Whether this device took the choices. */
   const [keeps, setKeeps] = useState(false);
   /** Sent to the server before, here or by the tab the draft is from, without an answer. */
@@ -141,6 +151,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
     setState(settled.state);
     setGone(settled.gone);
     setMoved(settled.moved);
+    if (settled.state.cls && settled.state.cls.source !== state.cls?.source) setSpellsUnread(true);
   }, [gone, state, classRows, optionsQuery.data, classesQuery.data]);
   const speciesRow = pickedRow(speciesRows, state.species?.id ? state.species : null);
   const backgroundRow = pickedRow(optionsQuery.data?.backgrounds, state.background?.id ? state.background : null);
@@ -164,6 +175,17 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const mappingList = mappingsQuery.data ?? [];
   const made = withPicks(preview.sheet, mappingList, state.choicePicks ?? {});
   const choices = made.sheet ? sheetChoices(made.sheet, mappingList) : [];
+  const spellRows = spellQuery.data;
+  useEffect(() => {
+    // A species, a feat or a mapping may add a spell to the class's list, so they come first; mappings that cannot be read hold nothing up.
+    if (!spellsOpen || !gone || mappingsQuery.isLoading || !spellRows || !detail || !made.sheet || !state.cls) return;
+    const { spells, left } = settleSpells(state.spells, spellRows, state.cls.name, made.sheet);
+    setSpellsUnread(false);
+    setSpellsLeft(left);
+    setState((s) => ({ ...s, spells }));
+  }, [spellsOpen, gone, mappingsQuery.isLoading, spellRows, detail, made.sheet, state.cls, state.spells]);
+  // Once the class or its spells are gone the question is, too: what is chosen next comes from the new list.
+  useEffect(() => { if (gone && spellsUnread && !spellsOpen) setSpellsUnread(false); }, [gone, spellsUnread, spellsOpen]);
   const featFacts = { sheet: preview.sheet, species: speciesNamesOf(optionsQuery.data?.species ?? []), holdsChoice: true };
 
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
@@ -187,6 +209,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   };
 
   const create = async () => {
+    if (creating.current) return;
     // A draft sent off before, or gone since: another tab or the page before the reload may have made the character.
     const stored = draft && keeps ? readDraft(draft) : undefined;
     if (!sure && (maybe || stored === null || stored?.creating)) {
@@ -194,6 +217,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
       setProblem(`${MAYBE} Press again to create it anyway.`);
       return;
     }
+    creating.current = true;
     setSaving(true);
     setProblem(null);
     let sent = false;
@@ -201,6 +225,10 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
       // A draft's choices are compared with the library first, so that none is written without its row.
       if (!gone) {
         await Promise.all([optionsQuery.refetch({ throwOnError: true }), classesQuery.refetch({ throwOnError: true })]);
+        throw new Error('Your choices were still loading. Look them over and try again.');
+      }
+      if (spellsOpen) {
+        await Promise.all([spellQuery.refetch({ throwOnError: true }), detailQuery.refetch({ throwOnError: true })]);
         throw new Error('Your choices were still loading. Look them over and try again.');
       }
       const starter = (await api.getStarterSheet(GameSystem.FIFTH_EDITION, 'blank')).data as unknown as FifthEditionCharacterData;
@@ -218,7 +246,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
       const data = buildCharacter(starter, { ...state, portraitUrl }, { ...context, spellLibrary });
       if (draft && keeps) keepDraft(draft, { ...current, creating: true });
       sent = true;
-      const { character } = await api.createCharacter({ name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData, ...(changes.length && { choiceChanges: changes }) });
+      const { character } = await api.createCharacter({ requestId: creationId(draftId, current), name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData, ...(changes.length && { choiceChanges: changes }) });
       if (draft) dropDraft(draft);
       onCreated(character);
     } catch (err) {
@@ -232,6 +260,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
       }
       setProblem(lost ? `The server did not answer. ${MAYBE} Press again to create it anyway.` : apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'The character could not be created. Try again.'));
     } finally {
+      creating.current = false;
       setSaving(false);
     }
   };
@@ -267,7 +296,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   // The free feat's empty slot, which the Abilities step adds by itself, is nothing chosen.
   const picked = rolls.length > 0 || JSON.stringify({ ...state, extraFeats: state.extraFeats.filter(Boolean) }) !== JSON.stringify(start);
   const chosen = () => !!pictureFile || writing.current || picked;
-  const current = useMemo<BuilderDraft>(() => ({ state, step: index, rolls, skipped: [...skipped], join }), [state, index, rolls, skipped, join]);
+  const current = useMemo<BuilderDraft>(() => ({ state, step: index, rolls, skipped: [...skipped], id: draftId, join, ...(spellsOpen && { spellsUnread: true }) }), [state, index, rolls, skipped, draftId, join, spellsOpen]);
   useEffect(() => {
     if (!draft) return;
     if (picked) setKeeps(keepDraft(draft, { ...current, creating: maybe }));
@@ -283,11 +312,12 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
     <BooksOf.Provider value={campaignId}>
       <StepFrame title="New character" icon={User} steps={named} index={index} marks={marks}
         open={{ 4: open.skills, 5: open.gear, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
-        finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, elsewhere && `Now from another book, check the choices: ${elsewhere}.`, leftOutNote(made.leftOut)].filter(Boolean).join(' ') || undefined}>
+        finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, elsewhere && `Now from another book, check the choices: ${elsewhere}.`, leftOutNote([...made.leftOut, ...spellsLeft.filter((name) => !state.spells.some((s) => sameName(s.name, name))).map((name) => `${name} is left out.`)])].filter(Boolean).join(' ') || undefined}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
             : (
-              <>
+              // What is sent is what stood here at the press: nothing changes while it is under way.
+              <fieldset disabled={saving} className="contents">
                 {step.id === 'species' && <SpeciesStep state={state} set={set} species={speciesRows ?? []} />}
                 {step.id === 'class' && <ClassStep state={state} set={set} classes={classRows} subclasses={classesQuery.data?.subclasses ?? []} detail={detail} />}
                 {step.id === 'background' && <BackgroundStep state={state} set={set} backgrounds={optionsQuery.data?.backgrounds ?? []} numbers={numbers} />}
@@ -300,7 +330,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
                 {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} showWeight={showsItemWeight(campaign)} />}
                 {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} lessons={preview.lessons} sheet={made.sheet} />}
                 {step.id === 'details' && <DetailsStep state={state} set={set} campaignId={campaignId} picture={picture} onPicture={setPictureFile} summary={summary} onWritten={onWritten} />}
-              </>
+              </fieldset>
             )}
         {problem && <p role="alert" className="shrink-0 pb-2 text-sm text-danger-ink">{problem}</p>}
       </StepFrame>

@@ -10,6 +10,7 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { Prisma } from '@prisma/client';
+import * as nowPlaying from '../../services/nowPlaying';
 import * as sceneWeather from '../../services/sceneWeather';
 import { readWeather } from '../../utils/weather';
 import { prisma } from '../../config/database';
@@ -45,6 +46,20 @@ const stored = async () => {
 /** The weather stored with the scene the table is on. */
 const weather = async () => readWeather((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).weather).kind;
 
+/** Every mood put in force, until its weather is written too. */
+const activating = jest.spyOn(nowPlaying, 'activateMood');
+/** Waits until something has been called so often. */
+async function called(spy: { mock: { calls: unknown[] } }, times: number): Promise<void> {
+  for (const until = Date.now() + 5000; spy.mock.calls.length < times; await new Promise((r) => setImmediate(r))) {
+    if (Date.now() > until) throw new Error(`called ${spy.mock.calls.length} times, not ${times}`);
+  }
+}
+/** So many moods were asked for since the test began, and each is done: its state, its weather and its word to the DM. */
+async function settled(times: number): Promise<void> {
+  await called(activating, times);
+  await Promise.all(activating.mock.results.map((r) => r.value as Promise<unknown>));
+}
+
 /** The GM puts a mood in force; resolves with the state the GM was sent. */
 async function activate(moodId: string | null): Promise<{ state: NowPlaying }> {
   const heard = Promise.all([
@@ -55,7 +70,7 @@ async function activate(moodId: string | null): Promise<{ state: NowPlaying }> {
   gm.emit('atmosphere.control', { action: 'mood', moodId });
   const { state } = (await heard)[2];
   // The scene's weather is written right after the music.
-  await new Promise((r) => setTimeout(r, 100));
+  await settled(0);
   return { state };
 }
 
@@ -107,6 +122,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  activating.mockClear();
   await prisma.campaign.update({ where: { id: campaignId }, data: { vibeSettings: PERIODS, currentVibe: 'night' } });
   await prisma.map.update({ where: { id: mapId }, data: { weather: Prisma.DbNull } });
 });
@@ -144,7 +160,7 @@ describe('putting a mood in force', () => {
   it('leaves tint and weather of one mood together when two are put in force at once', async () => {
     gm.emit('atmosphere.control', { action: 'mood', moodId: moods.crypt });
     gm.emit('atmosphere.control', { action: 'mood', moodId: moods.storm });
-    await new Promise((r) => setTimeout(r, 600));
+    await settled(2);
     const after = await stored();
     expect(after.atmosphereAudio?.version).toBe(2);
     const effectOf: Record<string, string | null> = { [moods.crypt]: 'mist', [moods.storm]: 'rain' };
@@ -153,16 +169,16 @@ describe('putting a mood in force', () => {
 
   it('leaves the weather to the newer mood when the older one\'s comes late', async () => {
     const real = sceneWeather.setSceneWeather;
-    let late: Promise<unknown> = Promise.resolve();
-    const spy = jest.spyOn(sceneWeather, 'setSceneWeather').mockImplementationOnce((...args) => {
-      late = new Promise((r) => setTimeout(r, 500)).then(() => real(...args));
-      return late as Promise<boolean>;
-    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const spy = jest.spyOn(sceneWeather, 'setSceneWeather').mockImplementationOnce((...args) => held.then(() => real(...args)));
     gm.emit('atmosphere.control', { action: 'mood', moodId: moods.crypt });
-    await new Promise((r) => setTimeout(r, 200));
+    await called(spy, 1);
     gm.emit('atmosphere.control', { action: 'mood', moodId: moods.storm });
-    await new Promise((r) => setTimeout(r, 600));
-    await late;
+    await called(activating, 2);
+    await activating.mock.results[1].value;
+    release();
+    await settled(2);
     spy.mockRestore();
     expect((await stored()).atmosphereAudio?.mood?.id).toBe(moods.storm);
     expect(await weather()).toBe('rain');

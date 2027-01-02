@@ -211,6 +211,21 @@ describe('healing by a feature', () => {
     expect(button('Use Draconic Presence (Awe)')).toBeDisabled();
   });
 
+  // The server's answer to a use that failed after it was written (backend services/answeredOnce.ts COUNTED_ALL_THE_SAME).
+  it('takes a use that counted and failed after it as done: says so, and the next press is a use of its own', async () => {
+    const warning = 'It counted, but something after it failed. Look at the sheet and the map before you do it again';
+    socket.healByFeature.mockResolvedValue({ ok: false, error: 'No answer from the server.', local: true });
+    show(fighter);
+    await userEvent.click(button('Use Second Wind'));
+    socket.healByFeature.mockResolvedValue({ ok: true, total: 7, healed: [], warning });
+    await userEvent.click(button('Use Second Wind'));
+    expect(showToast.mock.calls.slice(1)).toEqual([[`${warning}.`, expect.not.stringMatching(/^error$/)]]);
+    await userEvent.click(button('Use Second Wind'));
+    const ids = socket.healByFeature.mock.calls.map(([r]) => r.requestId);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
   it('says a refusal, and sends the same id again where no answer came', async () => {
     socket.healByFeature.mockResolvedValue({ ok: false, error: 'No answer from the server.', local: true });
     show(fighter);

@@ -24,7 +24,7 @@ export function setMemberColors(memberships: ReadonlyArray<{ userId: string; col
  * spreads short similar strings (UUIDs sharing a prefix) well enough that two
  * ids rarely collide on the same hue.
  */
-function hash(value: string): number {
+export function hash(value: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < value.length; i++) {
     h ^= value.charCodeAt(i);

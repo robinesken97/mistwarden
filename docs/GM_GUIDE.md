@@ -211,15 +211,15 @@ For a player without an account, or several at once, make a link:
 2. Press **Copy** and send it to your players, or let them scan the QR code
 3. Whoever opens it sees the campaign's name and yours, signs in or creates an account on the same page, and is in the campaign as a player. Choosing or making a character comes next
 
-The window says how many have joined with the link, which counts those who left again. Beside that it says how many accounts wait for approval ("1 waits") and how many places are held for people who are approved and have not come in yet ("1 place held"). With every place taken it says "no place left". A place stays taken when somebody declines or their account is deleted. Somebody who leaves and comes back by the same link takes no second one.
+The window says how many have joined with the link, which counts those who left again. Beside that it says how many accounts wait for approval ("1 waits") and how many places are held for people who are approved and have not come in yet ("1 place held"). With every place taken it says "no place left". A place stays taken when somebody declines or their account is deleted. Somebody who leaves and comes back by the same link takes no second one, but the link still needs a free place.
 
 A campaign has one link at a time. **New link** ends the one before, and **Turn off** ends the link at once. **Campaign settings → Invitations** lists a link that is on, and pressing it opens this window. The link is shown only when you make it, so copy it then. Later you can only turn it off or make a new one.
 
-Treat the link like a key: anyone who has it can join until it runs out or is used up. When you remove a player, the link goes off by itself and the app says so; make a new one for the others. The player you removed cannot come back with that one either, only by an invitation by name. Somebody who left on their own can.
+Treat the link like a key: anyone who has it can join until its time is over, every place is taken or you turn it off. When you remove a player, the link goes off by itself and the app says so; make a new one for the others. The player you removed cannot come back with that one either, only by an invitation by name. Somebody who left on their own can, as long as the link has time and a place left.
 
 Creating an account this way works even when registration is closed on your server, unless the administrator switched that off. The window then says that the link creates no accounts, and the player needs one first.
 
-If the administrator approves new accounts, the player waits for that first. Their place is kept, and the invitation is on their dashboard when they can sign in. Once approved they can also open your link again. That takes no second place. If you are an administrator too, **Open Users** in the window leads to where you approve them. To turn them away, withdraw their invitation under **Campaign settings → Invitations**, before or after the approval. That turns the link off as well.
+If the administrator approves new accounts, the player waits for that first. Their place is kept, and the invitation is on their dashboard when they can sign in. Once approved they can also open your link again, even with every place taken or its time over, unless you turned it off or made a new one. That takes no second place. If you are an administrator too, **Open Users** in the window leads to where you approve them. To turn them away, withdraw their invitation under **Campaign settings → Invitations**, before or after the approval. That turns the link off as well.
 
 #### By name
 
@@ -1476,7 +1476,8 @@ what removing does, but the invitation link stays on: their characters leave wit
 rolls stay theirs, their page says "You left this campaign.", and the rest of
 the table sees them go as after a removal. Their tokens stay where they are on
 the map, and their entries in the initiative order stay, for you to keep or
-remove. To have them back, invite them again, by name or with the invitation link.
+remove. To have them back, invite them again, by name or with an invitation link
+that has time and a place left.
 
 Two people cannot be removed: whoever is currently the DM, and whoever owns the
 campaign. If you were handed the DM seat by the owner, they stay at the table as
@@ -2446,7 +2447,7 @@ Two practical consequences when you are building a map:
 2. Click **Place**, then click on the map to drop a light
 3. Choose a **Preset** (**Candle**, **Torch**, **Lamp**, **Lantern**, **Lantern, hooded** or **Campfire**) or dial in custom bright and dim radii
 4. Pick a color from the palette, or type a hex colour such as `#ff9933` (the `#` is optional); it applies once all six digits are in
-5. **Undo** and **Redo** at the foot of the tab take back your last light change, **Clear all** included, and make it again. What someone else changed stays, and another scene starts with nothing to undo. **Ctrl+Z** and **Ctrl+Y** do the same while the tab is open
+5. **Undo** and **Redo** at the foot of the tab take back your last light change, **Clear all** included, and make it again. What someone else changed stays, and another scene starts with nothing to undo. So does this one, walls included, once its scale, its grid size or the size of its picture is changed. **Ctrl+Z** and **Ctrl+Y** do the same while the tab is open
 
 Players see the result straight away: a creature a new light shows appears on their screens, and one left in the dark when a light is moved, switched off or removed disappears. Opening or closing a door works the same way. With dynamic lighting on, a player can open or close only a door one of their characters can see, and with fog of war on only a door beside a square you have revealed to them; spectators cannot open or close doors at all.
 

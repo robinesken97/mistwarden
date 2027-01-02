@@ -14,6 +14,7 @@ import type { Server } from 'socket.io';
 import type { Character } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
+import { bestEffort } from '../websocket/utils';
 import { getState } from '../websocket/initiativeState';
 import type { ItemUse } from '../validators/itemUse';
 import { SPRAY_DC, SPRAY_FEET, SPRAY_SHOTS, spraysFire, countShots, reloadSize, shotsFired } from '../utils/firearms';
@@ -74,7 +75,7 @@ async function reload(io: Server, actor: ItemActor, character: Character, data: 
     return { ok: true, inventory: loaded, item: 'firearm', done: true, spent: false, left: size };
   });
   if (!done.ok) taken.undo?.();
-  if (taken.undo) await resendInitiativeState(io, actor.campaignId);
+  if (taken.undo) await bestEffort('firearm.initiative', () => resendInitiativeState(io, actor.campaignId));
   const said = [...able.warnings, ...taken.warnings];
   return done.ok && said.length > 0 ? { ...done, warning: said.join('. ') } : done;
 }
@@ -176,7 +177,7 @@ async function spray(io: Server, actor: ItemActor, character: Character, data: I
     await giveBack();
     return refuse(asked.error);
   }
-  if (claim.undo) await resendInitiativeState(io, actor.campaignId);
+  if (claim.undo) await bestEffort('firearm.initiative', () => resendInitiativeState(io, actor.campaignId));
   const said = [...new Set([...able.warnings, ...claim.warnings, ...('warning' in asked && asked.warning ? [asked.warning] : [])])];
   return said.length > 0 ? { ...took, warning: said.join('. ') } : took;
 }

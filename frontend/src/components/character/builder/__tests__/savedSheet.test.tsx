@@ -87,7 +87,10 @@ const type = (dialog: HTMLElement, label: string | RegExp, text: string) => user
 const pick = (dialog: HTMLElement, label: string, value: string) => chooseOption(within(dialog).getByLabelText(label), value);
 const saved = async () => {
   await vi.waitFor(() => expect(api.createCharacter).toHaveBeenCalledTimes(1));
-  return api.createCharacter.mock.calls[0][0];
+  // The id of the creation is another one each time.
+  const { requestId, ...body } = api.createCharacter.mock.calls[0][0];
+  expect(requestId).toEqual(expect.any(String));
+  return body;
 };
 
 afterEach(() => vi.restoreAllMocks());

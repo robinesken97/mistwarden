@@ -169,6 +169,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- **Days of downtime** sent again after a lost answer say whether the time passed, and can always be sent again.
+- A random table's result, an attack, an item or a healing feature counts once even if something fails right after it. The app says that it counted in place of "Try again".
+- The character builder makes one character of two presses or two open tabs, and names the spells a class from another book does not have.
+- **Undo** in the **Lights** tab changes only the lights it is about, so what another DM changed at the same moment stays.
+- A spell such as Bless keeps its number of targets when the connection is bad.
 - A player is told what a hidden trap did to their creature, such as falling prone in a pit, once the trap itself is shown. It stayed DM only even after the DM accepted it.
 - An opportunity attack hits a creature that steps into the dark or behind a wall as it leaves the player's reach. It was offered and then refused with "Token not found".
 - **Help** against a creature gives its advantage to the ally it names, no longer to whoever attacks first. A magic weapon of the SRD whose name has no bonus, such as Flame Tongue, counts as magical against resistances when it is a typed attack too.
