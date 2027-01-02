@@ -9,7 +9,7 @@ import { Dices, Heart, Star, UserPen } from 'lucide-react';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { ChoicePart, GrantPicker, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
 import StepFrame, { StepColumns, type FrameStep } from '@/components/character/StepFrame';
-import { FlexibleBonus, FreeBonus } from '@/components/character/builder/abilitySkillSteps';
+import { FlexibleBonus, FreeBonus, ScoreTiles } from '@/components/character/builder/abilitySkillSteps';
 import { LessonCard, SpellsStep, StartingLine } from '@/components/character/builder/gearSteps';
 import { ImprovementsCard } from '@/components/character/builder/improvements';
 import { Entry } from '@/components/character/builder/libraryEntries';
@@ -30,12 +30,12 @@ import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { BuilderState } from '@/utils/characterBuilder';
-import { speciesNumbers } from '@/utils/characterBuilder';
+import { ABILITIES, speciesNumbers } from '@/utils/characterBuilder';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { addPicks, leftOutNote } from '@/utils/featureChoices';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
-import { averageHitDie, withSubclassCasting } from '@/utils/levelUp';
+import { averageHitDie, withSubclassCasting, type Ability } from '@/utils/levelUp';
 import { pickedRow, sameName } from '@/utils/onePerName';
 import { OriginChangeError, addedPick, changeBack, hitDieLevels, planChange, storedState, withHitDieRolls, type OpenChoice, type OriginChange } from '@/utils/originChange';
 import { originWords } from '@/utils/originWords';
@@ -201,13 +201,13 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       const feats = open.some((o) => o.kind === 'feats');
       const bonus = open.find((o) => o.kind === 'abilities');
       return (
-        <StepColumns>
-          {bonus?.kind === 'abilities' && (
-            <RowGroup title={`Bonuses of ${now}`} count={`${bonus.chosen.length} of ${bonus.values.length}`} icon={<AbilitiesSymbol />} as="div">
-              {numbers.flexibleAbilities ? <FlexibleBonus state={shown} set={set} />
-                : <div className="fields-mid field-row grid grid-cols-2 gap-2">{bonus.values.map((_, i) => <FreeBonus key={i} state={shown} set={set} at={i} />)}</div>}
-            </RowGroup>
-          )}
+        <StepColumns wide aside={bonus?.kind === 'abilities' && (
+          <RowGroup title={`Bonuses of ${now}`} count={`${bonus.chosen.length} of ${bonus.values.length}`} icon={<AbilitiesSymbol />} as="div">
+            {numbers.flexibleAbilities ? <FlexibleBonus state={shown} set={set} />
+              : <div className="fields-mid field-row grid grid-cols-2 gap-2">{bonus.values.map((_, i) => <FreeBonus key={i} state={shown} set={set} at={i} />)}</div>}
+          </RowGroup>
+        )}>
+          <RowGroup title="Ability scores" count={`As ${now}`} as="div"><ScoreTiles totals={Object.fromEntries(ABILITIES.map((a) => [a, plan.preview.stats?.[a]?.score ?? 10])) as Record<Ability, number>} /></RowGroup>
           {(improvements.length > 0 || feats) && (
             <ImprovementsCard state={shown} set={set} numbers={numbers} prog={classRow?.progression} feats={[...library.feats ?? []]} only={{ levels: improvements, speciesFeats: feats }}
               facts={{ sheet: plan.preview, species: speciesNamesOf([...library.species]), holdsChoice: true }} featsAllowed={optionalRulesOf(optional).feats} />

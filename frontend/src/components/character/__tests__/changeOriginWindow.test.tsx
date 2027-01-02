@@ -87,6 +87,17 @@ const undo = async () => {
 // The first to render loads every step of the creator.
 vi.setConfig({ testTimeout: 20_000 });
 
+it('shows the scores as the new species has them, a placed bonus counted at once', async () => {
+  const before = made('Fighter', 5);
+  open('species', before);
+  await pick(/^Half-Elf/);
+  fireEvent.click(button(/^Abilities/));
+  const strength = before.stats!.strength!.score!;
+  expect(await within(dialog()).findByRole('img', { name: new RegExp(`^Strength ${strength},`) })).toBeInTheDocument();
+  chooseOption(within(dialog()).getByRole('combobox', { name: 'Free +1, number 1' }), '+1 STR');
+  expect(await within(dialog()).findByRole('img', { name: new RegExp(`^Strength ${strength + 1},`) })).toBeInTheDocument();
+});
+
 describe.each([['a player', false], ['the DM', true]])('%s', (_who, isGm) => {
   it('gives another class, told before it is saved, and Undo brings the sheet back whole', async () => {
     const before = made('Fighter', 5);

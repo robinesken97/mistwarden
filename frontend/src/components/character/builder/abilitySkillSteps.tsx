@@ -65,24 +65,34 @@ export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
     : m === 'pointBuy' ? { method: m, base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 } }
       : { method: m };
 
+/** Six scores as on the sheet: the modifier large, the score under it. With `onPress` each is a button. */
+export function ScoreTiles({ totals, pressed, onPress }: { totals: Record<Ability, number>; pressed?: Ability | null; onPress?: (ability: Ability) => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-2 lg:grid-cols-6">
+      {ABILITIES.map((a) => {
+        const Tile = onPress ? 'button' : 'div';
+        return (
+          // 20 px of ink between all.
+          <Tile key={a} {...(onPress ? { type: 'button' as const, 'aria-pressed': pressed === a, onClick: () => onPress(a) } : { role: 'img' })} aria-label={`${capital(a)} ${totals[a]}, modifier ${signed(abilityModifier(totals[a]))}`}
+            className={cn('flex min-w-0 flex-col items-center gap-5 rounded-xl py-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand short:gap-4 short:py-4',
+              pressed === a ? 'bg-fill-on shadow-[inset_0_0_0_1px_var(--color-brand-ink)]' : cn('bg-fill', onPress && 'hover:bg-fill-on'))}>
+            <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
+            <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
+            <span className={cn(CAP, 'font-bold text-ink-secondary')}>{totals[a]}</span>
+          </Tile>
+        );
+      })}
+    </div>
+  );
+}
+
 /** The scores of a character that is edited, as they stand: each opens what it is made of (`details`) beside them. Nothing is worked out here. */
 export function StoredAbilities({ totals, details }: { totals: Record<Ability, number>; details: (ability: Ability) => ReactNode }) {
   const [shown, setShown] = useState<Ability | null>(null);
   return (
     <StepColumns wide aside={shown ? details(shown) : undefined}>
       <p className={PROSE}>Press a score to see what it is made of.</p>
-      <div className="mt-6 grid grid-cols-3 gap-2 lg:grid-cols-6">
-        {ABILITIES.map((a) => (
-          // As on the sheet: the modifier large, the score under it; 20 px of ink between all.
-          <button key={a} type="button" aria-pressed={shown === a} aria-label={`${capital(a)} ${totals[a]}, modifier ${signed(abilityModifier(totals[a]))}`} onClick={() => setShown(shown === a ? null : a)}
-            className={cn('flex min-w-0 flex-col items-center gap-5 rounded-xl py-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand short:gap-4 short:py-4',
-              shown === a ? 'bg-fill-on shadow-[inset_0_0_0_1px_var(--color-brand-ink)]' : 'bg-fill hover:bg-fill-on')}>
-            <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
-            <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
-            <span className={cn(CAP, 'font-bold text-ink-secondary')}>{totals[a]}</span>
-          </button>
-        ))}
-      </div>
+      <div className="mt-6"><ScoreTiles totals={totals} pressed={shown} onPress={(a) => setShown(shown === a ? null : a)} /></div>
     </StepColumns>
   );
 }
