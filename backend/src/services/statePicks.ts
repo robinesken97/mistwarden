@@ -49,7 +49,7 @@ export async function askPicks(io: Server, member: EffectMember, character: Pick
       }
       await offerReaction(io, campaignId, token, {
         kind: 'event', reactorTokenId: token.id, mapId: holder!.mapId!, reactorName: tokenDisplayName(token), triggerTokenId: null, triggerName: null,
-        title: name, text: `${name}: which one?`, mode: 'auto', options: offered.map((s) => ({ key: s.key, name: optionName(s.name) })), free: true,
+        title: name, text: `${name}: which ${offered.every((s) => s.effect.modifiers.some((m) => m.kind === 'attack')) ? 'weapon' : 'one'}?`, mode: 'auto', options: offered.map((s) => ({ key: s.key, name: optionName(s.name) })), free: true,
       }, reactionTimeoutMs((await campaignSettings(campaignId)).automation), (server, card, choice, by, answer) => oneAtATime(card.id, async () => {
         if (!offerOpen(card.id)) return { ok: false, error: 'That is over' };
         if (choice === 'use') {

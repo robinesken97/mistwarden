@@ -22,9 +22,9 @@ describe('what the effects list says', () => {
   });
 
   it('says what a clockless effect lasts until', () => {
-    expect(effectLeft(view({}, { duration: { until: 'long' } }))).toBe('until a long rest');
-    expect(effectLeft(view({}, { duration: { until: 'concentration' } }))).toBe('while concentrating');
-    expect(effectLeft(view())).toBe('until ended');
+    expect(effectLeft(view({}, { duration: { until: 'long' } }))).toBe('Until a long rest');
+    expect(effectLeft(view({}, { duration: { until: 'concentration' } }))).toBe('While concentrating');
+    expect(effectLeft(view())).toBe('Until ended');
   });
 
   it('names the source only where it differs from the effect, and says a proposal waits', () => {

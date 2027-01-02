@@ -38,15 +38,26 @@ describe('the log rows', () => {
     fireEvent.contextMenu(row(container, 'brann-critical'));
     expect(screen.queryByRole('menuitem')).toBeNull();
     fireEvent.contextMenu(row(container, 'brann-longsword'), { button: 2, clientX: 40, clientY: 40 });
-    fireEvent.click(screen.getByText('Undo'));
+    fireEvent.click(screen.getByText('Undo this hit'));
     expect(onUndo).toHaveBeenLastCalledWith(event);
-    expect(screen.queryByText('Undo')).toBeNull();
+    expect(screen.queryByText('Undo this hit')).toBeNull();
     fireEvent.click(row(container, 'brann-longsword').querySelector('button')!);
+    expect(row(container, 'brann-longsword').querySelector('[data-ledger="damage"]')).toContainElement(screen.getByRole('button', { name: 'More for Bandit' }));
     fireEvent.click(screen.getByRole('button', { name: 'More for Bandit' }));
-    fireEvent.click(screen.getByText('Undo'));
+    fireEvent.click(screen.getByText('Undo this hit'));
     expect(onUndo).toHaveBeenCalledTimes(2);
     rerender(<LogStream blocks={blocks} />);
     expect(screen.queryByRole('button', { name: 'More for Bandit' })).toBeNull();
+  });
+
+  it('has "..." on an undoable entry with nothing to open, so a keyboard reaches its menu', () => {
+    const event = { id: 'e2' } as CombatEventSent;
+    const blocks = EVENING.map((b) => (b.kind === 'group' ? { ...b, entries: b.entries.map((e) => (e.rows.some((r) => r.key === 'misty') ? { ...e, undo: event } : e)) } : b));
+    const onUndo = vi.fn();
+    const { container } = render(<LogStream blocks={blocks} onUndo={onUndo} />);
+    fireEvent.click(row(container, 'misty').querySelector('button')!);
+    fireEvent.click(screen.getByText('Undo this'));
+    expect(onUndo).toHaveBeenCalledWith(event);
   });
 
   it('names a row by its whole content', () => {

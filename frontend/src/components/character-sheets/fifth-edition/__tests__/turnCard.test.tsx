@@ -348,6 +348,13 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     expect(screen.getByRole('button', { name: 'Use' })).toBeEnabled();
   });
 
+  it('asks which weapon by the question alone', () => {
+    const offer = { id: 'r8', kind: 'event', reactorTokenId: 'reactor', reactorName: 'Wren', triggerTokenId: null, triggerName: null, mapId: 'm', title: 'Test Maw', text: 'Test Maw: which weapon?', mode: 'auto', expiresAt: null, free: true, options: [{ key: 'a', name: 'Fangs' }, { key: 'b', name: 'Claws' }] } as ReactionOffer;
+    wrap(<ReactionCard offer={offer} isGm={false} />);
+    expect(screen.getByText('Which weapon?')).toBeInTheDocument();
+    expect(screen.getByText('It costs no reaction.')).toBeInTheDocument();
+  });
+
   it('sends the typed total of a grapple, with the sheet\'s bonus added', async () => {
     wrap(<ContestCard contest={contest} isGm={false} userId="u1" onDone={vi.fn()} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Roll Athletics for Brann' }));

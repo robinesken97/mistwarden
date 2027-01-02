@@ -7,6 +7,7 @@
  */
 
 import { Fragment, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { DamageWords, Fact, FactList, FACT_ICON, PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
@@ -17,7 +18,7 @@ import { gridFrame } from '@/components/campaign/map/layers/types';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Hint } from '@/components/ui/Block';
-import Button from '@/components/ui/Button';
+import Button, { type ButtonProps } from '@/components/ui/Button';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { Input } from '@/components/ui/Input';
 import { nameSymbol } from '@/components/ui/nameSymbol';
@@ -37,10 +38,11 @@ import { aheadCount, aheadOf, BLOCK_KINDS, blocksOf, blockWord, canPay, placedDi
 import { modifierTitle } from '@/utils/itemEffects';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { diceSpan, typedDice } from '@/utils/typedTotal';
+import { SheetRowButton } from '../SheetRow';
 import { EARLIER_COUNTED, sending } from '../target/keptIds';
 import { sentence, useAsked, type FeatureTable } from './FeatureUse';
 
-interface BlockProps { table: FeatureTable; sheet: FifthEditionCharacterData; feature: FeatureEntry; index: number; icon: ReactElement; /** The player throws real dice. */ byHand: boolean; /** Stands after the block's buttons: what is pressed seldom. */ more?: ReactNode; /** Opened by the head's "Use": its button takes the focus that one had. */ focus?: boolean }
+interface BlockProps { table: FeatureTable; sheet: FifthEditionCharacterData; feature: FeatureEntry; index: number; icon: ReactElement; /** The player throws real dice. */ byHand: boolean; /** Stands after the block's buttons: what is pressed seldom. */ more?: ReactNode; /** Opened by the head's "Use": its button takes the focus that one had. */ focus?: boolean; /** The row's end, where a feature's one button stands open and closed; null until it is drawn. Absent: the buttons stand here. */ slot?: HTMLElement | null }
 interface Kind<K extends BlockKind> extends BlockProps { block: Of<K>; which?: number }
 
 type Without<T> = T extends unknown ? Omit<T, 'requestId' | 'characterId' | 'featureIndex' | 'featureName'> : never;
@@ -118,14 +120,22 @@ function useBlock({ table, feature, index, icon, block, which }: BlockProps & { 
 
 const Problem = ({ text }: { text: string }) => (text ? <p role="alert" className="text-sm text-danger-ink">{text}</p> : null);
 
-/** A block: its button or buttons, what it costs and does under them, a refusal last. */
-const Shown = ({ buttons, more, lines, problem }: { buttons: ReactNode; more?: ReactNode; lines: (string | undefined | false)[]; problem: string }) => (
-  <div className="flex flex-col gap-3">
-    <div className="flex flex-wrap gap-2">{buttons}{more}</div>
-    <Hint>{lines.filter(Boolean).join(' ')}</Hint>
-    <Problem text={problem} />
-  </div>
-);
+/** A block's button: at the row's end (`slot`) under the word it has there closed, else here. */
+const BlockButton = ({ of: { slot }, block, children, ...rest }: Omit<ButtonProps, 'children'> & { of: BlockProps; block: Of<BlockKind>; /** What it says among others. */ children?: string }) => (slot === undefined
+  ? <Button variant="soft" {...rest}>{children ?? blockWord(block)}</Button>
+  : slot && createPortal(<SheetRowButton {...rest}>{blockWord(block)}</SheetRowButton>, slot));
+
+/** A block: its button or buttons, what it costs and does under them, a refusal last. With its button at the row's end, "..." stands beside the lines. */
+const Shown = ({ buttons, of: { more, slot }, lines, problem }: { buttons: ReactNode; of: BlockProps; lines: (string | undefined | false)[]; problem: string }) => {
+  const said = <Hint>{lines.filter(Boolean).join(' ')}</Hint>;
+  return (
+    <div className="flex flex-col gap-3">
+      {slot === undefined ? <><div className="flex flex-wrap gap-2">{buttons}{more}</div>{said}</>
+        : <>{buttons}{more ? <div className="flex items-center justify-between gap-3">{said}<span className="-my-3 flex shrink-0">{more}</span></div> : said}</>}
+      <Problem text={problem} />
+    </div>
+  );
+};
 
 /** The question in the button's place. Its first field takes the focus, and Escape or Cancel leaves it with nothing sent. */
 const Question = ({ label, verb, busy, off, problem, onBack, onSend, children }: { label: string; verb: string; busy: boolean; off: boolean; problem: string; onBack: () => void; onSend: () => void; children: ReactNode }) => (
@@ -165,7 +175,7 @@ const titled = (block: Of<BlockKind>, feature: FeatureEntry) => !feature.descrip
 const worthOf = ({ worth, unit }: TradeLevel) => `${worth} ${unit}${worth === 1 ? '' : 's'}`;
 
 function TradeBlock(props: Kind<'slotTrade'>) {
-  const { sheet, feature, block, which, more, focus } = props;
+  const { sheet, feature, block, which, focus } = props;
   const { busy, problem, leave, press } = useBlock(props);
   const { open: way, back, show } = useOpen<'slot' | 'points'>(focus);
   const [level, setLevel] = useState<number | null>(null);
@@ -194,8 +204,8 @@ function TradeBlock(props: Kind<'slotTrade'>) {
   }
   const cost = block.slot && slotPrice(sheet, feature, block);
   return (
-    <Shown problem={problem} more={more}
-      buttons={ways.map(({ w, levels }, i) => <Button key={w} variant="soft" autoFocus={back && i === 0} disabled={levels.every((l) => l.no)} onClick={() => go(w)}>{word(w)}</Button>)}
+    <Shown problem={problem} of={props}
+      buttons={ways.map(({ w, levels }, i) => <BlockButton key={w} of={props} block={block} autoFocus={back && i === 0} disabled={levels.every((l) => l.no)} onClick={() => go(w)}>{word(w)}</BlockButton>)}
       lines={[cost?.text && (ways.length > 1 ? `A slot ${cost.text.charAt(0).toLowerCase()}${cost.text.slice(1)}` : cost.text), ways.length > 0 && ways.every(({ levels }) => levels.every((l) => l.no === levels[0].no)) && !cost?.short && ways[0].levels[0].no && `${ways[0].levels[0].no}.`]} />
   );
 }
@@ -211,7 +221,7 @@ const ThrownTotal = ({ dice, value, onChange, onEnter, byHand, disabled, autoFoc
 };
 
 function SpendBlock(props: Kind<'chosenCost'>) {
-  const { table, sheet, feature, block, which, byHand, more, focus } = props;
+  const { table, sheet, feature, block, which, byHand, focus } = props;
   const { busy, problem, leave, press, creature, waiting } = useBlock(props);
   const { open, back, show } = useOpen<true>(focus);
   const [picked, setPicked] = useState<number | null>(null);
@@ -223,7 +233,7 @@ function SpendBlock(props: Kind<'chosenCost'>) {
   const reset = (to: true | null) => { setTotal(''); setPicked(null); show(to); };
   const go = (to: true | null) => { leave(); reset(to); };
   if (!open) {
-    return <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={<Button variant="soft" autoFocus={back} disabled={!canPay(price, table.isGm)} onClick={() => go(true)}>{verb}</Button>} />;
+    return <Shown problem={problem} of={props} lines={[price.text, titled(block, feature)]} buttons={<BlockButton of={props} block={block} autoFocus={back} disabled={!canPay(price, table.isGm)} onClick={() => go(true)}/>} />;
   }
   const at = steps.find((s) => s.points === picked) ?? steps.find((s) => !s.price.short) ?? steps[0];
   const typed = at.dice && total ? typedDice(total, at.dice) : undefined;
@@ -255,16 +265,16 @@ function SpendBlock(props: Kind<'chosenCost'>) {
 }
 
 function OrderBlock(props: Kind<'allyActs'>) {
-  const { table, sheet, feature, block, which, more, focus } = props;
+  const { table, sheet, feature, block, which, focus } = props;
   const { busy, problem, creature } = useBlock(props);
   const price = priceOf(sheet, feature, block);
-  return <Shown problem={problem} more={more} lines={[price.text, sentence(modifierTitle(block) ?? '')]} buttons={
-    <Button variant="soft" autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)}
-      onClick={() => creature(block.feet, false, 'ally', (tokenId) => [{ do: 'order', target: { tokenId }, ...(which && { which }) }, (a) => (a.asked ? `${nameOf(tokenId)}'s player is asked.` : `${nameOf(tokenId)} has its order.`), price.payer])}>{blockWord(block)}</Button>} />;
+  return <Shown problem={problem} of={props} lines={[price.text, sentence(modifierTitle(block) ?? '')]} buttons={
+    <BlockButton of={props} block={block} autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)}
+      onClick={() => creature(block.feet, false, 'ally', (tokenId) => [{ do: 'order', target: { tokenId }, ...(which && { which }) }, (a) => (a.asked ? `${nameOf(tokenId)}'s player is asked.` : `${nameOf(tokenId)} has its order.`), price.payer])}/>} />;
 }
 
 function PlaceBlock(props: Kind<'placesArea'>) {
-  const { table, sheet, feature, block, which, byHand, more, focus } = props;
+  const { table, sheet, feature, block, which, byHand, focus } = props;
   const { busy, problem, leave, point, waiting } = useBlock(props);
   const { open, back, show } = useOpen<true>(focus);
   const [total, setTotal] = useState('');
@@ -285,15 +295,15 @@ function PlaceBlock(props: Kind<'placesArea'>) {
       </Question>
     );
   }
-  return <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={
-    <Button variant="soft" autoFocus={back} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => (dice ? go(true) : place())}>{blockWord(block)}</Button>} />;
+  return <Shown problem={problem} of={props} lines={[price.text, titled(block, feature)]} buttons={
+    <BlockButton of={props} block={block} autoFocus={back} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => (dice ? go(true) : place())}/>} />;
 }
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const SHOWN = [['Immune', 'immune', 'immunities'], ['Resistant', 'resisted', 'resistances'], ['Vulnerable', 'vulnerable', 'vulnerabilities']] as const;
 
 function StudyBlock(props: Kind<'showsDefenses'>) {
-  const { table, sheet, feature, block, which, more, focus } = props;
+  const { table, sheet, feature, block, which, focus } = props;
   const { busy, problem, creature, key: own } = useBlock(props);
   const key = `${table.characterId}:${own}`;
   const studied = useStudied((s) => s[key]);
@@ -307,7 +317,7 @@ function StudyBlock(props: Kind<'showsDefenses'>) {
   };
   return (
     <div className="flex flex-col gap-4">
-      <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={<Button variant="soft" autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => creature(block.feet, false, 'foe', study)}>{blockWord(block)}</Button>} />
+      <Shown problem={problem} of={props} lines={[price.text, titled(block, feature)]} buttons={<BlockButton of={props} block={block} autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => creature(block.feet, false, 'foe', study)}/>} />
       {studied && (
         <FactList ruled="closed" aria-label={`What ${nameOf(studied.tokenId)} is`}>
           <Fact label="Studied"><CreatureName tokenId={studied.tokenId} /></Fact>
@@ -325,16 +335,16 @@ function StudyBlock(props: Kind<'showsDefenses'>) {
 }
 
 function MakeBlock(props: Kind<'makesItem'>) {
-  const { table, sheet, feature, block, which, more, focus } = props;
+  const { table, sheet, feature, block, which, focus } = props;
   const { busy, problem, press } = useBlock(props);
   const price = priceOf(sheet, feature, block);
-  return <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={
-    <Button variant="soft" autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)}
-      onClick={() => void press({ do: 'make', ...(which && { which }) }, () => `${block.item.name} is in the inventory.`, price.payer)}>{blockWord(block)}</Button>} />;
+  return <Shown problem={problem} of={props} lines={[price.text, titled(block, feature)]} buttons={
+    <BlockButton of={props} block={block} autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)}
+      onClick={() => void press({ do: 'make', ...(which && { which }) }, () => `${block.item.name} is in the inventory.`, price.payer)}/>} />;
 }
 
 function AheadBlock(props: Kind<'rollAhead'>) {
-  const { table, sheet, feature, block, which, byHand, more, focus } = props;
+  const { table, sheet, feature, block, which, byHand, focus } = props;
   const { busy, problem, leave, press } = useBlock(props);
   const { open, back, show } = useOpen<true>(focus);
   const [faces, setFaces] = useState<string[]>([]);
@@ -364,8 +374,8 @@ function AheadBlock(props: Kind<'rollAhead'>) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <Shown problem={problem} more={more} lines={[price.text, titled(block, feature), held.length > 0 && (held.length === 1 ? 'The die left is replaced.' : `The ${held.length} dice left are replaced.`)]}
-        buttons={<Button variant="soft" autoFocus={back} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => (byHand ? go(true) : void roll())}>{blockWord(block)}</Button>} />
+      <Shown problem={problem} of={props} lines={[price.text, titled(block, feature), held.length > 0 && (held.length === 1 ? 'The die left is replaced.' : `The ${held.length} dice left are replaced.`)]}
+        buttons={<BlockButton of={props} block={block} autoFocus={back} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => (byHand ? go(true) : void roll())}/>} />
       {held.length > 0 && (
         <ForetoldRolls name={feature.name} ahead={block} values={held.map((d) => d.value)}
           actions={{ spend: (value) => void press({ do: 'spendAhead', die: held.find((d) => d.value === value)!.id }, () => `The ${value} is used.`) }} />

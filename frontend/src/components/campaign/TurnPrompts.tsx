@@ -305,7 +305,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       icon={own ?? (offer.free ? Sparkles : <ElementIcon name="reaction" size={20} />)}
       countdown={left !== null && total > 0 ? { left } : undefined}
       lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? question.charAt(0).toUpperCase() + question.slice(1) : offer.text}
-      note={offer.free ? `${options.length > 1 && !/which one\?$/i.test(question) ? 'Pick one. ' : ''}It costs no reaction.` : attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
+      note={offer.free ? `${options.length > 1 && !/which [^?]+\?$/i.test(question) ? 'Pick one. ' : ''}It costs no reaction.` : attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
       row={(shown || options.length > 1 || weapons.length > 1) && (
         <>
           {options.length > 1 && (

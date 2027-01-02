@@ -17,7 +17,7 @@ export function timeSpan(rounds: number): string {
   return `${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
-/** "10 rounds left", "1 round left"; what a clockless effect lasts until ("until a long rest", "while concentrating"); "until ended" for none. */
+/** "10 rounds left", "1 round left"; what a clockless effect lasts until ("Until a long rest", "While concentrating"); "Until ended" for none. */
 export function effectLeft(view: Pick<EffectView, 'remainingRounds' | 'effect'>): string {
   if (view.remainingRounds !== null) return `${timeSpan(view.remainingRounds)} left`;
   const duration = view.effect.duration;

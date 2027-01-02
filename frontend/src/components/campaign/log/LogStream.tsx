@@ -207,7 +207,7 @@ export default function LogStream({ blocks, defaultOpen, under, onUndo, onWhispe
           label={`More for ${title}`}
           sheetTitle={title}
           asPanel
-          items={[{ kind: 'command', id: 'undo', icon: Undo2, label: 'Undo', run: () => onUndo(chosen.undo!) }]}
+          items={[{ kind: 'command', id: 'undo', icon: Undo2, label: chosen.rows.some((r) => r.details?.kind === 'attack') ? 'Undo this hit' : 'Undo this', run: () => onUndo(chosen.undo!) }]}
           opened={menu}
           align={menu.align}
           onClose={() => setMenu(null)}

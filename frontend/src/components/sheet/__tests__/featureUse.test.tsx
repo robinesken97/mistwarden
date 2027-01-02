@@ -589,6 +589,16 @@ describe('the states of features', () => {
     expect(button('End Test Form (Cup)')).toHaveTextContent('End');
   });
 
+  it('five forms or more wrap into as many columns as fit, up to four stand in one row', async () => {
+    const form = (name: string) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [], state: { key: name.toLowerCase(), duration: { rounds: 100 }, group: 'form' } });
+    for (const [names, wraps] of [[['Bow', 'Cup', 'Serpent', 'Crown'], false], [['Bow', 'Cup', 'Serpent', 'Crown', 'Key'], true]] as const) {
+      show(of('Druid', 10, [{ name: 'Test Form', effects: names.map(form) }]));
+      await userEvent.click(button('Open Test Form'));
+      expect(button('Use Test Form (Cup)').closest('.grid')!.className.includes('auto-fit')).toBe(wraps);
+      cleanup();
+    }
+  });
+
   it('Use starts it at the table and leaves the use to the server; a refusal and what the rules say are told', async () => {
     socket.emitEffectApply.mockResolvedValueOnce({ ok: false, error: 'Too many effects' });
     show(holy());

@@ -271,7 +271,7 @@ describe('natural weapons picked as a state begins', () => {
     await begin();
     expect(await switchTo(WILD, 'fury')).toMatchObject({ ok: true });
     const asked = await card();
-    expect([asked.text, asked.options!.map((o) => o.name)]).toEqual(['Test Maw: which one?', ['Fangs', 'Claws']]);
+    expect([asked.text, asked.options!.map((o) => o.name)]).toEqual(['Test Maw: which weapon?', ['Fangs', 'Claws']]);
     expect(await answer(asked.id, 'fangs')).toMatchObject({ ok: true });
     expect(await keys()).toEqual(['fury', 'fangs']);
     const applied = (await rows()).map((r) => r.effect as unknown as Effect);

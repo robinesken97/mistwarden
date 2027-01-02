@@ -115,7 +115,7 @@ export default function SheetRow({ symbol, bare, slim, tone, mark, title, titleL
   const shown = opens && !!open;
   const Chevron = shown ? ChevronDown : ChevronRight;
   // The 2 px round a disc on the ring, in the card's colour (sketch .am).
-  const discRing = shown ? 'shadow-[0_0_0_2px_var(--color-fill)]' : 'shadow-[0_0_0_2px_var(--color-surface)]';
+  const discRing = shown ? 'shadow-[0_0_0_2px_var(--color-fill-on)]' : 'shadow-[0_0_0_2px_var(--color-surface)]';
   return (
     <div
       data-row-item=""
@@ -151,7 +151,7 @@ export default function SheetRow({ symbol, bare, slim, tone, mark, title, titleL
               <span className="absolute -right-[4.5px] -bottom-[4.5px] z-10 flex">
                 <Tooltip content={`${MARK_LABEL[mark]}.`}>
                   <span role="img" aria-label={MARK_LABEL[mark]}
-                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', SKETCH_LINE, dim && '[&_svg]:opacity-[.42]', shown ? 'bg-fill' : 'bg-surface', discRing)}>
+                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', SKETCH_LINE, dim && '[&_svg]:opacity-[.42]', shown ? 'bg-fill-on' : 'bg-surface', discRing)}>
                     {mark === 'long' ? <Hourglass aria-hidden="true" /> : <TurnSymbol slot={mark} size={16} />}
                   </span>
                 </Tooltip>

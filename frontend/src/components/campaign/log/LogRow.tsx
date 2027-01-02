@@ -334,7 +334,7 @@ interface LogRowProps {
   label?: string;
   /** A third line under the second: the ring, die and result stand on the middle of all three. */
   status?: LogEntry['status'];
-  /** Its entry has a menu (LogStream): right click, a long press, and "..." where the row stands open. */
+  /** Its entry has a menu (LogStream): right click, a long press, and "...": on the row itself, or in its details where it opens. */
   menu?: { key: string; open: boolean; onPress: (from: HTMLElement) => void };
   className?: string;
 }
@@ -357,6 +357,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, men
   // A row that waits for its roll has a word alone: its lines stay as tall as in a full row (the row's height less its padding).
   const waits = result?.kind === 'word' && !middle?.show;
   const line = cn(LINE_DOWN, through && 'my-[0.03125rem]', waits && 'min-h-13');
+  const more = menu && <RowMore name={name.text} menuKey={menu.key} open={menu.open} onPress={menu.onPress} />;
   return (
     <div
       role="listitem"
@@ -383,12 +384,13 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, men
         className={cn(GRID, through ? 'content-stretch' : 'content-center', opens && 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink')}
       >
         <span className="flex h-0 items-center justify-center"><LogRing ring={ring} name={name.text} /></span>
-        <span ref={beside.ref} className={cn('mr-3 ml-2 flex min-w-0 flex-col @max-[23.125rem]/log:mr-1.5', bare && 'col-span-5')}>
+        <span ref={beside.ref} className={cn('mr-3 ml-2 flex min-w-0 flex-col @max-[23.125rem]/log:mr-1.5', bare && 'col-span-5', !opens && menu && 'relative pr-11')}>
           <span data-log-name="" className="text-base leading-5 font-bold [overflow-wrap:anywhere] text-ink">
             <Title name={name} states={states} below={beside.below} />
           </span>
           {(parts.length > 0 || moved.length > 0 || dmNote) && <Second parts={parts} states={moved} dmNote={dmNote} />}
           {status && <span data-log-status={status.kind} className={cn(CAP, 'mt-3 block text-sm leading-5 text-ink-muted')}>{PAUSE}<Status status={status} /></span>}
+          {!opens && more && <span className="absolute top-1/2 right-0 -translate-y-1/2">{more}</span>}
         </span>
         {!bare && <>
           <span aria-hidden="true" className={line} />
@@ -399,7 +401,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, men
           <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', COMES, result?.kind === 'word' && result.word !== ONE_LINE && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
         </>}
       </Tag>
-      {details && <Unfold open={open}><div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} />{menu && <div className="flex justify-end px-1 pb-1"><RowMore name={name.text} menuKey={menu.key} open={menu.open} onPress={menu.onPress} /></div>}</div></Unfold>}
+      {details && <Unfold open={open}><div id={detailsId} data-log-details=""><LogDetails details={details} more={more} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div></Unfold>}
     </div>
   );
 }

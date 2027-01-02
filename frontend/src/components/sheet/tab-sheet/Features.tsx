@@ -28,7 +28,7 @@ import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '@/utils/f
 import { kindWord, groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
 import { grantOptions, sheetPools, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { cancelTargets, useTargets } from '@/stores/targetStore';
-import { aheadOf, aheadRule, blocksWait, canUseBlocks, givenBack, rowWord } from '@/utils/featureUseBlocks';
+import { aheadOf, aheadRule, blocksWait, bonusBlocks, canUseBlocks, givenBack, rowWord } from '@/utils/featureUseBlocks';
 import { foretoldRolls } from '@/utils/foretold';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { mappingName } from '@/utils/rules/effects';
@@ -105,6 +105,7 @@ function OpenedBlocks({ counter, elsewhere, pooled, ...blocks }: Parameters<type
 function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, onHealByHand, choices, spellcasting, openRow, onChoose, rules, data, table, views, place, aim, realDice }: RowProps) {
   const [dialog, setDialog] = useState<'give' | 'shape' | null>(null);
   const [byUse, setByUse] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const key = `feature:${index}`;
   const pointer = parseFeaturePointer(feature.description);
   const count = featureCount(feature, pool, foretoldValues, pooledAbove);
@@ -153,25 +154,26 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     const off = !aimed.atWill && spentOut;
     control = { node: <SheetRowButton disabled={off} aria-label={`Use ${feature.name}`} onClick={() => aimed.start(spend ?? null)}>Use</SheetRowButton>, part: off ? 'No uses left' : undefined };
   } else if (table && onSetUses) {
-    control = featureUse({ table, place, views, sheet: data, index, feature, icon: glyphOf(group), onSetUses });
+    control = featureUse({ table, place, views, sheet: data, index, feature, icon: glyph, onSetUses });
   }
   // The sorcery row has its slots in the menu above.
   const blocks = table && onSetUses && !isSorcery(feature.name) ? { table, sheet: data, feature, index, icon: glyph, byHand: realDice, focus: byUse } : null;
   const hasBlocks = !!blocks && !!featureBlocks(blocks);
   const open = openRow.key === key;
   // What is asked first stands in the opened row, and this button says what the one there does.
-  /** A press that closes the row whose question waits for the map takes the question with it. The sheet making room for the map on a phone presses nothing. */
+  /** A press that closes the row whose question waits for the map, or opens another over it, takes the question with it. The sheet making room for the map on a phone presses nothing. */
   const leaveAim = () => {
     const from = useTargets.getState().choice?.source;
-    if (from?.key.startsWith('block:') && from.sheet === table?.characterId) cancelTargets();
+    if (from && /^(block|state):/.test(from.key) && from.sheet === table?.characterId) cancelTargets();
   };
   const forms = control?.forms;
-  const opens = hasBlocks ? rowWord(data, feature) : forms ? 'Open' : 'Use';
+  // A feature's one button keeps its place and its word while the row stands open (FeatureBlocks.tsx draws it there).
+  const sole = hasBlocks ? rowWord(data, feature) : undefined;
+  const opens = sole ?? (hasBlocks || forms ? 'Open' : 'Use');
   if (!control?.node && ((amount && poolActions) || hasBlocks || forms)) {
     control = { ...control, part: control?.part ?? (hasBlocks && !open ? blocksWait(data, feature) : undefined), node: (hasBlocks || forms) && open
-      // Its own button stands right below.
-      ? <span aria-hidden="true" className={`block h-11 ${ROW_SLOT}`} />
-      : <SheetRowButton disabled={hasBlocks && !canUseBlocks(data, feature, table!.isGm)} aria-label={`${opens} ${feature.name}`} onClick={() => { if (!open) { setByUse(true); openRow.toggle(key); } }}>{opens}</SheetRowButton> };
+      ? sole ? <span ref={setSlot} className={`flex h-11 ${ROW_SLOT}`} /> : <span aria-hidden="true" className={`block h-11 ${ROW_SLOT}`} />
+      : <SheetRowButton disabled={hasBlocks && !canUseBlocks(data, feature, table!.isGm)} aria-label={`${opens} ${feature.name}`} onClick={() => { if (!open) { setByUse(true); leaveAim(); openRow.toggle(key); } }}>{opens}</SheetRowButton> };
   }
   const trailing = control?.node ?? (spend && <SheetRowButton disabled={count.left <= 0} aria-label={`Use ${feature.name}`} onClick={spend}>Use</SheetRowButton>);
 
@@ -187,7 +189,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const spentSome = count.left < count.max;
   // Where the row's control is something else, spending stays here; giving one back always does.
   const spendHere = control && spend;
-  const fromHere = table && onSetUses ? paidUses({ table, place, views, sheet: data, index, feature, icon: glyphOf(group), onSetUses }) : [];
+  const fromHere = table && onSetUses ? paidUses({ table, place, views, sheet: data, index, feature, icon: glyph, onSetUses }) : [];
   // Beside a block's button its counter is put right by hand seldom: behind the "...".
   const counter: FlatMenuItem[] = !hasBlocks ? [] : [
     ...(spendHere ? [{ kind: 'command' as const, id: 'use', label: 'Use one', disabled: count.left <= 0, run: spendHere }] : []),
@@ -218,12 +220,12 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
       {held.length > 0 && <ForetoldRolls name={feature.name} ahead={aheadRule(data, held[0]) ?? { does: 'add', sides: held[0].sides }} values={held.map((d) => d.value)} />}
     </div>
   ) : undefined;
-  const details = body || facts.length || hasBlocks || forms ? { first: hasBlocks ? <OpenedBlocks {...blocks!} counter={counter} elsewhere={elsewhere} pooled={pooled} /> : forms, facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
+  const details = body || facts.length || hasBlocks || forms ? { first: hasBlocks ? <OpenedBlocks {...blocks!} {...(sole && { slot })} counter={counter} elsewhere={elsewhere} pooled={pooled} /> : forms, facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
   // Open, its facts say when it comes back.
   const parts = [...rules(feature.name), count.text, !open && count.recharge, control?.part].filter((part): part is string => !!part);
   return (
     <>
-      <SheetRow symbol={glyph} tone={featureHelps(feature) ? 'helps' : undefined} title={feature.name} parts={parts}
+      <SheetRow symbol={glyph} tone={featureHelps(feature) ? 'helps' : undefined} mark={hasBlocks && bonusBlocks(data, feature) ? 'bonus' : undefined} title={feature.name} parts={parts}
         trailing={trailing || undefined} details={details} open={open} onToggle={details ? () => { setByUse(false); leaveAim(); openRow.toggle(key); } : undefined} />
       {dialog === 'give' && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} die={gift?.die} uses={feature.uses} icon={glyphOf(group)} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setDialog(null)} />}
       {dialog === 'shape' && shape && <FormPicker title={feature.name} icon={glyphOf(group)} shape={shape} onClose={() => setDialog(null)} />}

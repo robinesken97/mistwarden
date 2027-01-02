@@ -38,6 +38,7 @@ import { baseFeatureName } from '@/utils/rules/effects';
 import { dieChoices, namedCostAfter, namedLeft, type DieChoice } from '@/utils/rules/effects/dice';
 import { replacedFeatures, sheetStates, switchableStates } from '@/utils/rules/effects/evaluate';
 import { effectLeft } from '@/utils/effectView';
+import { cn } from '@/utils/cn';
 import type { CreatureRef, EffectView } from '@/types/effects';
 import { featureChanceOf } from '@/utils/rules/effects/chance';
 import { costsNothing, featureHealOf, healAtMost, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
@@ -182,7 +183,7 @@ export function featureUse(props: UseProps): { node?: ReactElement; part?: strin
     const many = shown.length > 2;
     return {
       node: !many ? <>{shown.map((state) => offer(state))}</> : on.length > 0 ? <>{on.map((state) => offer(state))}</> : undefined,
-      forms: many ? <EditorField label={on.length > 0 ? 'Change to' : 'Choose one'}><div className="grid auto-cols-fr grid-flow-col gap-2">{(on.length > 0 ? changes : states).map((state) => offer(state, true))}</div></EditorField> : undefined,
+      forms: many ? <EditorField label={on.length > 0 ? 'Change to' : 'Choose one'}><div className={cn('grid gap-2', (on.length > 0 ? changes : states).length > 4 ? 'grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]' : 'auto-cols-fr grid-flow-col')}>{(on.length > 0 ? changes : states).map((state) => offer(state, true))}</div></EditorField> : undefined,
       part: on.length > 0 ? onText(props, on[0], states.length > 1) : short ? 'Too few points left' : undefined,
     };
   }
@@ -199,7 +200,8 @@ function stateNow({ sheet, views }: Pick<UseProps, 'sheet' | 'views'>, { key }: 
 const onText = (props: Pick<UseProps, 'sheet' | 'views'>, state: StateOffer, several: boolean): string => {
   const now = stateNow(props, state);
   // Of several forms the one that is on is named: "Cup, 87 rounds left".
-  return [(several && choiceOf(state)) || 'On', now && now !== 'hand' ? effectLeft(now) : undefined].filter(Boolean).join(', ');
+  const left = now && now !== 'hand' ? effectLeft(now) : '';
+  return [(several && choiceOf(state)) || 'On', left.charAt(0).toLowerCase() + left.slice(1)].filter(Boolean).join(', ');
 };
 /** Whether the feature that pays for it has too little left. Not counted on the sheet is not none left: the server answers then. */
 const tooLittle = (sheet: FifthEditionCharacterData, { cost }: StateOffer): boolean =>

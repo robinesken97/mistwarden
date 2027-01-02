@@ -92,7 +92,7 @@ describe('a trade with the spell slots', () => {
 
   it('has nothing to press where the points are full and the slots too dear', async () => {
     await openSpent(sheetOf([pool(0), gift({ ...trade, slot: undefined }, {})], slots([4, 1])));
-    expect(button('Make points')).toBeDisabled();
+    expect(button('Make')).toBeDisabled();
     expect(screen.getByText('Nothing is spent.')).toBeInTheDocument();
   });
 });
@@ -160,12 +160,15 @@ describe('a price that is chosen', () => {
   it('is off with no slot left, and outside another shape of a feature where it asks for one', async () => {
     const mend = { kind: 'chosenCost', slot: true, inForm: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 } };
     const shaped = (kind: string) => ({ hp: { ...aldric.hp, form: { creatureId: 'wolf', name: 'Wolf', current: 3, maximum: 11, source: { kind, name: 'Test Shape' }, mind: 'own' } } });
+    const wild = sheetOf([gift(mend, {}), { name: 'Wild Shape' }], slots([4, 0]));
+    expect(blocksWait(wild as never, wild.featuresAndTraits[0] as never)).toBe('Only in Wild Shape');
     for (const [data, why] of [
+      [wild, 'Used only in Wild Shape.'],
       [sheetOf([gift(mend, {})], slots([4, 0])), 'Used only in another shape.'],
       [sheetOf([gift(mend, {})], { ...slots([4, 0]), ...shaped('spell') }), 'Used only in another shape.'],
       [sheetOf([gift(mend, {})], { ...slots([4, 4]), ...shaped('feature') }), 'No spell slot left.'],
     ] as const) {
-      expect(blocksWait(data as never, data.featuresAndTraits[0] as never)).toBe(why.startsWith('Used only') ? 'Only in another shape' : undefined);
+      expect(blocksWait(data as never, data.featuresAndTraits[0] as never)).toBe(why.startsWith('Used only') ? why.replace(/^Used only(.*)\.$/, 'Only$1') : undefined);
       await openSpent(data);
       expect(button('Heal')).toBeDisabled();
       expect(screen.getByText(new RegExp(why))).toBeInTheDocument();
@@ -236,14 +239,46 @@ describe('a price that is chosen', () => {
 
   it('keeps its button off for the DM too where its own uses are gone, which the server refuses', async () => {
     table.role = 'GM';
-    await openSpent(sheetOf([pool(0), gift(heal, { uses: { max: 1, used: 1, recharge: 'long' } })]));
+    await openSpent(sheetOf([pool(2), gift(heal, { uses: { max: 1, used: 1, recharge: 'long' } })]));
     expect(button('Heal')).toBeDisabled();
     expect(screen.getByText(/Needs 1 use, 0 left\./)).toBeInTheDocument();
+    // What it took of the pool is given back all the same.
+    await press(`More for ${NAME}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Give back 1 point' }));
+    expect(featurePools.shift).toHaveBeenCalledWith(0, 'Test Pool', 1);
   });
 });
 
 describe('the one button of an opened row', () => {
   const sign = gift({ kind: 'allyActs', does: ['attack'], feet: 60 });
+
+  it('stands at the row\'s end closed and open; of several each has its place under the row', async () => {
+    await open(sheetOf([sign]));
+    expect(button('Order').closest('.row-trail')).not.toBeNull();
+    cleanup();
+    await open(sheetOf([{ ...sign, effects: [{ name: NAME, source: { kind: 'feature', name: NAME }, modifiers: [{ kind: 'allyActs', does: ['attack'], feet: 60 }, { kind: 'showsDefenses', feet: 30 }] }] }]));
+    expect(button('Order').closest('.row-trail')).toBeNull();
+    expect(button('Study')).toBeInTheDocument();
+  });
+
+  it('has the mark of a bonus action on its ring, closed and open', async () => {
+    const row = () => screen.getByText(NAME, { selector: '.row-title, .row-title *' }).closest<HTMLElement>('[data-row-item]')!;
+    show(sheetOf([gift({ kind: 'allyActs', does: ['attack'], feet: 60, action: 'bonus' })]));
+    expect(within(row()).getByRole('img', { name: 'Bonus action' })).toBeInTheDocument();
+    await press(CLOSED);
+    expect(within(row()).getByRole('img', { name: 'Bonus action' })).toBeInTheDocument();
+    cleanup();
+    show(sheetOf([sign]));
+    expect(within(row()).queryByRole('img', { name: 'Bonus action' })).toBeNull();
+  });
+
+  it.each(['block', 'state'])('takes the question of another feature\'s %s from the map as it opens its row', async (kind) => {
+    const taken = vi.fn();
+    show(sheetOf([sign]));
+    act(() => { useTargets.setState({ choice: { mapId: 'm1', source: { key: `${kind}:1:other`, name: 'Other', sheet: 'c1' }, need: { kind: 'one' }, send: taken } } as never); });
+    await press(CLOSED);
+    expect(useTargets.getState().choice).toBeNull();
+  });
 
   it('takes the place of the "Use" that opened it, and the focus', async () => {
     await open(sheetOf([sign]));

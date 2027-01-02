@@ -57,7 +57,7 @@ function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], am
   // A feature that counts uses of its own and costs another's points has those uses as its limit.
   const own = feature.uses && !names.some(same(feature.name)) ? feature.uses.max - feature.uses.used : undefined;
   const counter = left !== undefined ? payer!.name : own !== undefined ? feature.name : undefined;
-  if (own === 0) return { text: 'Needs 1 use, 0 left.', short: true, limit: true, payer: counter, unit };
+  if (own === 0) return { text: 'Needs 1 use, 0 left.', short: true, limit: true, payer: counter, unit, ...from };
   if (names.length > 0 && (left ?? 0) < amount) {
     return { text: left === undefined ? `Needs ${amount} of ${payer?.name ?? names[0]}, which the sheet does not count.` : `Needs ${amount} ${word(amount)}${of}, ${left} left.`, short: true, payer: counter, unit, ...from };
   }
@@ -124,7 +124,7 @@ export const SLOTS = 'the spell slots';
 function chosenPrice(sheet: Sheet, feature: FeatureEntry, block: ChosenCost, points?: number): Price {
   const { from, slot, least = 1, action } = block;
   const most = Math.max(least, formulaValue(block.most, sheet));
-  const shaped = (cost: Price): Price => (!cost.limit && needsShape(sheet, block) ? { ...cost, text: 'Used only in another shape.', short: true } : cost);
+  const shaped = (cost: Price): Price => (!cost.limit && needsShape(sheet, block) ? { ...cost, text: `Used only in ${shapeWord(sheet)}.`, short: true } : cost);
   if (!slot) return shaped(price(sheet, feature, named(from, feature), points ?? least, action, points ?? most));
   const own = price(sheet, feature, [], 0, action, 0, points ? `a level ${points} slot` : 'a spell slot');
   const cost = { ...own, payer: own.payer ? `${SLOTS} and ${own.payer}` : SLOTS };
@@ -208,18 +208,28 @@ export const blockWord = (block: Of<BlockKind>): string => {
     case 'slotTrade': return block.slot?.spent ? 'Regain' : 'Make';
   }
 };
-/** The closed row's button opens the row alone: it says what the button there says, or that it opens where there are several. */
-export function rowWord(sheet: Sheet, feature: FeatureEntry): string {
-  const words = new Set(BLOCK_KINDS.flatMap((kind) => blocksOf(sheet, feature, kind).map(blockWord)));
-  return words.size === 1 ? [...words][0] : 'Open';
+
+/** What a feature's one button says, which keeps its place at the row's end while the row stands open; undefined where there are several. */
+export function rowWord(sheet: Sheet, feature: FeatureEntry): string | undefined {
+  const [block, ...others] = BLOCK_KINDS.flatMap((kind): Of<BlockKind>[] => blocksOf(sheet, feature, kind));
+  return !block || others.length > 0 || (block.kind === 'slotTrade' && block.slot && block.points) ? undefined : blockWord(block);
 }
+
+/** Whether all a feature's blocks take a bonus action: the mark on its ring. */
+export function bonusBlocks(sheet: Sheet, feature: FeatureEntry): boolean {
+  const blocks = BLOCK_KINDS.flatMap((kind): Of<BlockKind>[] => blocksOf(sheet, feature, kind));
+  return blocks.length > 0 && blocks.every((block) => 'action' in block && block.action === 'bonus');
+}
+
+/** What the shape a feature gives is called: a Druid's is Wild Shape. */
+const shapeWord = (sheet: Sheet): string => (collectSheetFeatures(sheet).some((f) => baseFeatureName(f.name) === 'wild shape') ? 'Wild Shape' : 'another shape');
 
 /** Whether a block waits for its user to be in another shape by a feature. */
 const needsShape = (sheet: Sheet, { inForm }: Pick<ChosenCost, 'inForm'>): boolean => !!inForm && sheet.hp?.form?.source.kind !== 'feature';
 
 /** Why a feature's closed row is off, where its counter does not say it. */
 export const blocksWait = (sheet: Sheet, feature: FeatureEntry): string | undefined =>
-  blocksOf(sheet, feature, 'chosenCost').some((block) => needsShape(sheet, block)) ? 'Only in another shape' : undefined;
+  blocksOf(sheet, feature, 'chosenCost').some((block) => needsShape(sheet, block)) ? `Only in ${shapeWord(sheet)}` : undefined;
 
 /** Whether any of a feature's blocks can be used now, or a die it rolled ahead is left: else its row's "Use" is off. */
 export function canUseBlocks(sheet: Sheet, feature: FeatureEntry, dm: boolean): boolean {

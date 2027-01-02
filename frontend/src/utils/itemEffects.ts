@@ -16,6 +16,7 @@ import { readFormulaText } from './formulaText';
 import { formulaText } from './growthDrafts';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
 import { INITIATIVE_ROLL } from './rules/initiative';
+import { levelName } from './sheetMechanics';
 import type { SpellKind } from './spellKinds';
 import { rollHelps } from './tokenStates';
 
@@ -390,8 +391,10 @@ export function modifierTitle(m: Modifier): string | null {
     case 'slotTrade': return m.slot ? `${m.slot.spent ? 'Regain' : 'Make'} a spell slot of up to level ${m.slot.costs.length}` : 'Turn a spell slot into points';
     case 'chosenCost': {
       const does = triggerTitle({ on: 'used', action: m.does, ...(m.save && { save: m.save }) });
-      const more = [m.each.dice && `${m.each.dice} more ${m.each.dice === 1 ? 'die' : 'dice'}`, m.each.amount && `${m.each.amount} more`, m.each.rounds && `${m.each.rounds} more ${m.each.rounds === 1 ? 'round' : 'rounds'}`].filter(Boolean).join(' and ');
-      return does && `${does}, ${more} for each ${m.slot ? `${m.per ? `${m.per} levels` : 'level'} of the slot` : m.per ? `${m.per} points` : 'point'} ${m.slot ? 'above the least' : 'more'}`;
+      const number = 'heal' in m.does ? m.does.heal : 'tempHp' in m.does ? m.does.tempHp : 'damage' in m.does ? m.does.damage : undefined;
+      const die = typeof number === 'object' && 'sides' in number ? `d${number.sides}` : undefined;
+      const more = [m.each.dice && `${m.each.dice} more ${die ? `${die}${m.each.dice === 1 ? '' : 's'}` : m.each.dice === 1 ? 'die' : 'dice'}`, m.each.amount && `${m.each.amount} more`, m.each.rounds && `${m.each.rounds} more ${m.each.rounds === 1 ? 'round' : 'rounds'}`].filter(Boolean).join(' and ');
+      return does && `${does}, ${more} for each ${m.slot ? `${m.per ? `${m.per} slot levels` : 'slot level'} above ${levelName(m.least ?? 1).split(' ')[0]}` : m.per ? `${m.per} points more` : 'point more'}`;
     }
     case 'absorb': return m.points === undefined ? 'Takes damage before you do' : `A ward that takes ${formulaText(m.points) ?? 'some'} damage first`;
     case 'rollAhead': return `Roll ${typeof m.count === 'number' ? m.count : 'some '}d${m.sides} ahead of time`;
