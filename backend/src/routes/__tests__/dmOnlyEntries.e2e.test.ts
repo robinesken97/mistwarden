@@ -25,6 +25,7 @@ import { addArea } from '../../services/mapAreas';
 import { requestAsked, spellRowOf, spellSaveEffect } from '../../services/combatEvents';
 import { readSpellScroll } from '../../services/itemUse';
 import { askedByMember, askedByToken } from '../../services/heldEntries';
+import { openSpells, prepareSpell, type LibrarySpell } from '../../utils/rules/classSpells';
 import { rowsInPlay, spellRowsInPlay } from '../../services/featureMappings';
 import { listClasses } from '../campaignClasses';
 import { setSocketInstance } from '../../websocket/utils';
@@ -349,6 +350,37 @@ describe('one entry by its id', () => {
     // An open class is read without a DM only subclass of it.
     const cls = await agents[who].get(`${base}/classes/${rows[OPEN].class}`);
     expect(mine(cls.body.subclasses).filter((n) => n !== SHARED)).toEqual(who === 'dm' ? openOnly(ALL('subclass')) : [nameOf(OPEN, 'subclass')]);
+  });
+});
+
+describe('the spells open to a class (rules/classSpells.ts)', () => {
+  const cleric = { ...wholeSheet, class: 'Cleric', level: 1, classes: [{ name: 'Cleric', level: 1 }] };
+  beforeAll(() => prisma.spellTemplate.updateMany({ where: { id: { in: [takenOut, singled, rows[SECRET].spell] } }, data: { classes: ['Cleric'] } }));
+  const offered = async (who: Who) => {
+    const { spells } = (await agents[who].get(`/api/campaigns/${table}/spells`)).body as { spells: LibrarySpell[] };
+    return openSpells(cleric, spells).classes[0].levels.flatMap((l) => l.spells);
+  };
+
+  it('are for a player those the library shows them, and for the DM the others too', async () => {
+    const ids = async (who: Who) => (await offered(who)).flatMap((s) => (s.spell && [takenOut, singled, rows[SECRET].spell].includes(s.spell.id) ? [s.spell.id] : [])).sort();
+    expect(await ids('player')).toEqual([takenOut]);
+    expect(await ids('dm')).toEqual([takenOut, singled, rows[SECRET].spell].sort());
+  });
+
+  it('are prepared by a player with a row the server stores, but for one they may not see', async () => {
+    const made = await prisma.character.create({ data: { userId: ids.player, campaignId: table, name: 'Edda', gameSystem: 'FIFTH_EDITION', data: cleric as never } });
+    const way = { name: 'Cleric', way: 'list' as const };
+    const save = (data: unknown) => agents.player.put(`/api/characters/${made.id}`).send({ data });
+    const shown = (await offered('player')).find((s) => s.spell?.id === takenOut)!;
+    expect((await save(prepareSpell(cleric, way, shown, true))).status).toBe(200);
+    const stored = (await prisma.character.findUniqueOrThrow({ where: { id: made.id } })).data as unknown as typeof cleric;
+    expect(openSpells(stored, [shown.spell!]).classes[0].levels[0].spells).toMatchObject([{ state: 'prepared', spell: { id: takenOut } }]);
+    expect(prepareSpell(stored, way, shown, false)).toMatchObject({ spellcasting: { spells: [] } });
+    const hidden = (await offered('dm')).find((s) => s.spell?.id === singled)!;
+    const answer = await save(prepareSpell(cleric, way, hidden, true));
+    const after = JSON.stringify((await prisma.character.findUniqueOrThrow({ where: { id: made.id } })).data);
+    expect([answer.status === 200, after.includes(singled)]).not.toEqual([true, true]);
+    await prisma.character.delete({ where: { id: made.id } });
   });
 });
 
