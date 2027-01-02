@@ -371,6 +371,12 @@
     "applied": [
       "fixture-downtime"
     ],
+    "passed": [
+      "fixture-downtime-passed"
+    ],
+    "stood": [
+      "fixture-downtime-stood"
+    ],
     "projects": [
       {
         "kind": "training",

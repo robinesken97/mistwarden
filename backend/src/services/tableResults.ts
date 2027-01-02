@@ -10,6 +10,7 @@
 
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
+import logger from '../utils/logger';
 import { readTokens } from '../utils/prisma-json';
 import type { Effect } from '../utils/rules/effects/model';
 import type { ApplyResult, TableEffect } from '../validators/randomTables';
@@ -46,23 +47,29 @@ async function applyNow(io: Server, { campaignId, userId }: { campaignId: string
     const map = 'tokenId' in target ? maps.find((m) => m.tokens.some((t) => t.id === target.tokenId)) : undefined;
     const to: AppliedTo = { name: 'characterId' in target ? names.get(target.characterId) ?? 'A character' : map?.tokens.find((t) => t.id === target.tokenId)?.name ?? 'A creature', done: [], problems: [] };
     applied.push(to);
-    if (hurts.length > 0) {
-      let hurt: boolean;
-      if ('characterId' in target) {
-        hurt = true;
-        // No attack deals it, and nothing says that it is magical.
-        // shortcut: each type is a hit of its own on a sheet, with its own concentration save; give it all at once once changeCharacterHitPoints takes parts.
-        for (const { amount, type } of hurts) hurt = (await changeCharacterHitPoints(io, campaignId, target.characterId, -amount, type ? { type, magical: false, attack: false } : undefined)) && hurt;
-      } else hurt = !!map && !('error' in await damageToken(io, campaignId, { mapId: map.id, tokenId: target.tokenId, parts: hurts, traits: { magical: false, attack: false } }));
-      if (hurt) to.done.push(...hurtWords); else to.problems.push('It keeps no hit points');
-    }
-    if (healing > 0) {
-      const healed = 'characterId' in target ? await changeCharacterHitPoints(io, campaignId, target.characterId, healing) : !!(await healToken(io, campaignId, target.tokenId, healing));
-      if (healed) to.done.push(`${healing} hit points back`); else to.problems.push('It keeps no hit points to heal');
-    }
-    for (const effect of effects) {
-      const put = await applyEffect(io, member, { targets: ['characterId' in target ? { characterId: target.characterId } : { tokenId: target.tokenId }], effect: asEffect(effect) });
-      if (put.ok) to.done.push(effect.name); else to.problems.push(put.error);
+    try {
+      if (hurts.length > 0) {
+        let hurt: boolean;
+        if ('characterId' in target) {
+          hurt = true;
+          // No attack deals it, and nothing says that it is magical.
+          // shortcut: each type is a hit of its own on a sheet, with its own concentration save; give it all at once once changeCharacterHitPoints takes parts.
+          for (const { amount, type } of hurts) hurt = (await changeCharacterHitPoints(io, campaignId, target.characterId, -amount, type ? { type, magical: false, attack: false } : undefined)) && hurt;
+        } else hurt = !!map && !('error' in await damageToken(io, campaignId, { mapId: map.id, tokenId: target.tokenId, parts: hurts, traits: { magical: false, attack: false } }));
+        if (hurt) to.done.push(...hurtWords); else to.problems.push('It keeps no hit points');
+      }
+      if (healing > 0) {
+        const healed = 'characterId' in target ? await changeCharacterHitPoints(io, campaignId, target.characterId, healing) : !!(await healToken(io, campaignId, target.tokenId, healing));
+        if (healed) to.done.push(`${healing} hit points back`); else to.problems.push('It keeps no hit points to heal');
+      }
+      for (const effect of effects) {
+        const put = await applyEffect(io, member, { targets: ['characterId' in target ? { characterId: target.characterId } : { tokenId: target.tokenId }], effect: asEffect(effect) });
+        if (put.ok) to.done.push(effect.name); else to.problems.push(put.error);
+      }
+    } catch (error) {
+      // What was done so far stands, so the answer names it and the others get theirs.
+      logger.error('A table\'s result could not be applied to one creature', { err: error, campaignId });
+      to.problems.push('Something went wrong here: look at the creature, and do the rest by hand');
     }
   }
   return { ok: true, applied };

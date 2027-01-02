@@ -126,6 +126,8 @@ async function carryOut(using: Using, action: 'action' | 'bonus' | undefined, wr
     if (error instanceof NotPaid) return refuse(error.message);
     throw error;
   }
+  // Paid and written: whatever follows, it is not to be pressed again.
+  once.acted({ ok: true });
   if (written) await emitCharacterUpdated(campaignId, written, { characterId: character.id, userId: member.userId, tokensChanged: false });
   if (turn.undo) await resendInitiativeState(io, campaignId);
   if (own && payers.length > 0 && action === 'action') await noteSpent(io, campaignId, own.token, payers);
