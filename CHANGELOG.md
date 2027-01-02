@@ -162,7 +162,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
-- The initiative order shows who is **Surprised** first of the symbols behind a name, and **Encounters** and **Creatures near** in the campaign's **Rules** are switches, on or off.
+- The initiative order shows who is **Surprised** first of the symbols behind a name, and **Encounters** and **Creatures near** in the campaign's **Rules** are switches, on or off. **Start combat** stands out once everyone has rolled, and **Long rest** says that it asks who is on watch.
 - Dice in rules text, in the library, notes, handouts, the sheet and the character builder, carry their die's symbol, and **Charmed** has a handshake heart in place of the heart of hit points, on the map too. In a table there a word or a die no longer breaks in the middle, a first column of dice or numbers is narrow and as wide in each table, and a table wider than the text scrolls on its own.
 - In **Administration › Users** the roles stand under each other, and the two switches in a user's menu say what they allow: **Manage global assets** and **Edit all templates**, here, in the activity log and in the guide.
 - The card of a saving throw and its combat result show a player the DC of their own save only where **Players see AC and DC** is on.
