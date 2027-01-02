@@ -14,7 +14,7 @@ import { EditionSchema } from './librarySources';
 import { DAY_MAX, MINUTES_PER_DAY } from '../utils/calendar';
 import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
-import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, INITIATIVE_VARIANTS, OPTIONAL_TABLE_RULES, REST_VARIANTS, TABLE_RULE_DEFAULTS, type OptionalTableRule } from '../utils/rules/tableRules';
+import { AREA_HITS, CHASE_COMPLICATIONS, CHASE_EXHAUSTION_RESTS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, INITIATIVE_VARIANTS, OPTIONAL_TABLE_RULES, REST_VARIANTS, TABLE_RULE_DEFAULTS, type OptionalTableRule } from '../utils/rules/tableRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -76,6 +76,11 @@ export const RulesSchema = z.object({
   skillOtherAbility: z.boolean({ error: 'skillOtherAbility must be true or false' }).optional(),
   containerCapacity: z.boolean({ error: 'containerCapacity must be true or false' }).optional(),
   moralePrompts: z.boolean({ error: 'moralePrompts must be true or false' }).optional(),
+  chaseSprintLimit: z.boolean({ error: 'chaseSprintLimit must be true or false' }).optional(),
+  chaseSprintSave: z.boolean({ error: 'chaseSprintSave must be true or false' }).optional(),
+  chaseComplications: z.enum(CHASE_COMPLICATIONS, { error: 'chaseComplications must be turn, round or off' }).optional(),
+  chaseExhaustionRest: z.enum(CHASE_EXHAUSTION_RESTS, { error: 'chaseExhaustionRest must be short or long' }).optional(),
+  chaseOpportunityAttacks: z.boolean({ error: 'chaseOpportunityAttacks must be true or false' }).optional(),
   ...(Object.fromEntries(OPTIONAL_TABLE_RULES.map((key) => [key, z.boolean({ error: `${key} must be true or false` }).optional()])) as Record<OptionalTableRule, z.ZodOptional<z.ZodBoolean>>),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;

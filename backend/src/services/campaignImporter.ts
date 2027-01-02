@@ -39,6 +39,7 @@ import { mapRef } from './travelArchive';
 import { forgetSceneIn } from './travelScenes';
 import { MAX_TABLES } from '../validators/randomTables';
 import { MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
+import { importedChase } from '../utils/chase';
 import { importedEventPrompts } from './eventPrompts';
 import { toJson } from '../utils/prisma-json';
 import type { CardFraming } from '../validators/assetFraming';
@@ -964,6 +965,7 @@ export async function importCampaign(
           // Each map's id beforehand: a place of a travel map may open a scene that comes after it.
           const mapIds = Array.from({ length: manifestData.mapCount }, () => randomUUID());
           const written = new Set<string>();
+          const tokenIds = new Map<string, string>();
           const sceneOf = (file: string | null | undefined) => mapIds.find((_, i) => file === mapRef(i)) ?? null;
           for (let i = 0; i < manifestData.mapCount; i++) {
             const mapEntry = directory.files.find((f) => f.path === `maps/map-${i}.json`);
@@ -986,7 +988,7 @@ export async function importCampaign(
               report.skip('map', `Map ${i + 1}`, NESTED_TOO_DEEP_REASON);
               continue;
             }
-            const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, sceneOf, report });
+            const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, sceneOf, tokenIds, report });
             if (!prepared) continue;
             // At most MAX_PINNED_SCENES pins, as the Scenes panel allows: the first ones the archive holds.
             if (prepared.data.pinnedAt && ++pinCount > MAX_PINNED_SCENES) prepared.data.pinnedAt = null;
@@ -1083,6 +1085,11 @@ export async function importCampaign(
           if (campaignSettings.eventPrompts?.length) {
             await tx.campaign.update({ where: { id: newCampaignId }, data: { eventPrompts: toJson(importedEventPrompts(campaignSettings.eventPrompts, newTableIds, (text) => report.warn(text))) }, select: { id: true } });
           }
+
+          // A chase goes on where it stood, by the import's own tokens and table.
+          const chase = importedChase(campaignSettings.chase, randomUUID, (id) => tokenIds.get(id), (id) => newTableIds.get(id));
+          if (chase) await tx.campaign.update({ where: { id: newCampaignId }, data: { chase: toJson({ now: chase, back: [] }) }, select: { id: true } });
+          else if (campaignSettings.chase) report.warn('The chase of the archive could not be read, so it was left out.');
 
           // Which books of this server's library it uses, and the DM only entries its players are shown.
           if (campaignSettings.library) {

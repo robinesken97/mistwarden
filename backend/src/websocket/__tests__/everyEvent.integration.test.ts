@@ -95,6 +95,18 @@ const proposal = async () => {
 };
 const automation = (value: object) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(value) } });
 
+/** A chase (services/chase.ts) at the turn of the hero, who flees from the bandit, or hunts them as `side` says. */
+const chaseTurn = randomUUID();
+const [heroIn, foeIn] = [randomUUID(), randomUUID()];
+async function chase(side: 'flees' | 'follows' = 'flees', moved?: true): Promise<void> {
+  const taking = (id: string, tokenId: string, characterId: string | null, on: string) => ({ id, side: on, tokenId, characterId, name: tokenId, state: 'in', initiative: null, speeds: {}, speed: { kind: 'walk', feet: 30, byHand: true }, freeSprints: 3, sprints: 0, turn: { moved: 0, sprints: 0, lost: 0 }, exhaustion: 0 });
+  const now = {
+    id: randomUUID(), round: 1, participants: [taking(heroIn, 'hero', heroId, side), taking(foeIn, 'foe', null, side === 'flees' ? 'follows' : 'flees')],
+    distances: [side === 'flees' ? { flees: heroIn, follows: foeIn, feet: 60 } : { flees: foeIn, follows: heroIn, feet: 60 }], currentId: heroIn, turnId: chaseTurn, steps: [], tableId: null,
+  };
+  await prisma.campaign.update({ where: { id: campaignId }, data: { chase: toJson({ now, back: moved ? [{ chase: now, what: 'move', by: ids.player, did: [] }] : [] }) } });
+}
+
 interface EventRow {
   event: string;
   what?: string;
@@ -173,6 +185,13 @@ const ROWS: EventRow[] = [
   } },
   { event: 'undead.turn', may: OWN, payload: () => ({ mapId, tokenId: 'hero' }) },
 
+  // A chase
+  { event: 'chase.move', may: OWN, payload: async () => { await chase(); return { participantId: heroIn, turnId: chaseTurn }; } },
+  { event: 'chase.endTurn', may: OWN, payload: async () => { await chase(); return { turnId: chaseTurn }; } },
+  { event: 'chase.search', may: OWN, payload: async () => { await chase('follows'); return { participantId: heroIn, turnId: chaseTurn }; } },
+  { event: 'chase.initiative', may: OWN, payload: async () => { await chase(); return { participantId: heroIn }; } },
+  { event: 'chase.undo', may: OWN, payload: async () => { await chase('flees', true); return {}; } },
+
   // The map
   { event: 'token.move.start', may: OWN, unanswered: true, payload: () => ({ tokenId: 'hero', mapId }) },
   { event: 'token.move', may: OWN, unanswered: true, silentTo: ['nobody', 'stranger', 'spectator', 'otherPlayer'], payload: () => ({ tokenId: 'hero', mapId, x: 6, y: 5 }) },
@@ -200,6 +219,7 @@ const ROWS: EventRow[] = [
 const REQUESTS: Record<string, { payload: () => unknown; answer: string | null }> = {
   'areas:request': { payload: () => ({ mapId }), answer: 'areas:state' },
   'atmosphere.state.request': { payload: () => undefined, answer: null },
+  'chase.request_state': { payload: () => undefined, answer: 'chase.state' },
   'deathSave.proposals.request': { payload: () => ({ characterId: heroId }), answer: 'deathSave.proposals' },
   'drawings:request': { payload: () => ({ mapId }), answer: 'drawings:state' },
   'effects.request_state': { payload: () => undefined, answer: 'effects.state' },
@@ -221,6 +241,7 @@ async function stored(): Promise<string> {
   const of = { where: { campaignId }, orderBy: { id: 'asc' as const } };
   return JSON.stringify(await Promise.all([
     prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } }),
+    prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { chase: true } }),
     prisma.map.findUniqueOrThrow({ where: { id: mapId } }),
     prisma.character.findMany(of),
     prisma.activeEffect.findMany(of),
@@ -320,6 +341,7 @@ beforeEach(async () => {
   // Under the map's lock: a write of the row before, still on its way, would put its own copy back.
   await withMapsLocked([mapId], (tx) => tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), wallSegments: toJson([door]) } }));
   await automation({});
+  await prisma.$executeRaw`UPDATE "Campaign" SET "chase" = NULL WHERE id = ${campaignId}`;
   for (const [id, name] of [[heroId, 'Fern'], [allyId, 'Wren']]) await prisma.character.update({ where: { id }, data: { data: toJson(sheet(name)) } });
   forgetSentOrders();
   setState(campaignId, { active: true, round: 1, currentTokenId: 'hero', turnId: 't1', combatants: [entry('hero', heroId), entry('ally', allyId), entry('foe', null)] });

@@ -557,6 +557,20 @@ export const SOCKET_CEILINGS = {
   'encounter.dismiss': gmEvent('encounters dismissed'),
   'encounter.reset': gmEvent('encounters reset'),
   'initiative.ask.all': gmEvent('requests for initiative'),
+  // A chase (services/chase.ts).
+  'chase.start': gmEvent('chases started'),
+  'chase.add': gmEvent('creatures joining the chase'),
+  'chase.remove': gmEvent('creatures taken out of the chase'),
+  'chase.edit': gmEvent('changes to the chase'),
+  'chase.complication': gmEvent('rolls for a complication'),
+  'chase.escape': gmEvent('tries to get away'),
+  'chase.settle': gmEvent('answers in the chase'),
+  'chase.end': gmEvent('chases ended'),
+  'chase.undo': gmEvent('steps taken back'),
+  'chase.move': gmEvent('moves in the chase'),
+  'chase.endTurn': gmEvent('turns ended'),
+  'chase.search': rolls('searches'),
+  'chase.initiative': rolls('initiative rolls'),
   // The DM's roll requests (services/rollRequests.ts).
   'check.request': gmEvent('checks asked for'),
   'check.answer': gmEvent('checks rolled'),
@@ -635,7 +649,7 @@ export const SOCKET_EVENTS_PER_SECOND = 500;
  */
 export const REJOIN_EVENTS: ReadonlySet<string> = new Set([
   'authenticate', 'walls:request', 'lights:request', 'fog:request_state', 'exploration:request', 'weather:request', 'drawings:request', 'areas:request',
-  'presence.request', 'initiative.request_state', 'effects.request_state', 'reactions.request_state',
+  'presence.request', 'initiative.request_state', 'effects.request_state', 'reactions.request_state', 'chase.request_state',
 ]);
 /** What a socket past it is told, once in REFUSAL_NOTICE_MS. */
 export const TOO_MANY_SOCKET_EVENTS =

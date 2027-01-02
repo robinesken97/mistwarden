@@ -171,6 +171,8 @@ export interface MapContext {
   isTokenPicture: (ref: string) => boolean;
   /** The id the scene in this file of the archive gets (`map-3`), or null for no scene of it. Left out, none is known. */
   sceneOf?: ArchiveIds['sceneOf'];
+  /** Filled with the new id of each token, by the one it had in the archive. */
+  tokenIds?: Map<string, string>;
   report: ImportReport;
 }
 
@@ -227,7 +229,7 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
   // Absent in archives from before snapping could be turned off: snapped, as those maps were.
   const snapTokens = map.snapTokens !== false || isHexGrid(grid);
   // The ids the tokens had in the archive: a journey names the place it has reached by one.
-  const tokenIds = new Map<string, string>();
+  const tokenIds = ctx.tokenIds ?? new Map<string, string>();
   const tokens = ctx.importTokens ? prepareTokens(map.tokens, grid, snapTokens, name, ctx, tokenIds) : [];
   const ids: ArchiveIds = { sceneOf: ctx.sceneOf ?? (() => null), tokenOf: (id) => tokenIds.get(id) };
   const travel = importedTravel(map.travel, tokens.find((t) => t.party)?.position, grid, ids);

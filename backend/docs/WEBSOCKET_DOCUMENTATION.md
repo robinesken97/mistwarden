@@ -1764,6 +1764,20 @@ _Who may send it is read from the shared permission predicates each handler call
 | `character.hp.update` | Any member | — |
 | `character.lasting.end` | GM only | the GM ends lasting changes on a character. |
 | `character.lasting.give` | GM only | the GM gives a 5E character a lasting change: a drain, a curse, a boon (services/lastingChanges.ts). |
+| `chase.add` | GM only | the GM takes more creatures into the chase (ChaseAddSchema). |
+| `chase.complication` | GM only | the GM rolls on the chase's table for the next creature, or types the die; answered with `text`, `roll` and the `stepId` that waits (ChaseComplicationSchema). |
+| `chase.edit` | GM only | the GM sets a creature's numbers, its way out, who knows of it, what helps it, the distances, the table or the note by hand (ChaseEditSchema). |
+| `chase.end` | GM only | the GM ends the chase; with `fight` those still in it go into a fight in the same order (ChaseEndSchema). |
+| `chase.endTurn` | Any member | a creature's turn ends: its sprint's check, what is in the way of the next one and, at the round's end, who gets away (ChaseEndTurnSchema). |
+| `chase.escape` | GM only | the GM has one that flees try to get away now (ChaseOneSchema). |
+| `chase.initiative` | Any member | a creature's initiative for a chase without a fight, rolled or typed (ChaseInitiativeSchema). |
+| `chase.move` | Any member | a creature goes on its turn, with `sprint` its speed once more; answered with the `feet` it went and has left (ChaseMoveSchema). |
+| `chase.remove` | GM only | the GM takes a creature off the list (ChaseOneSchema). |
+| `chase.request_state` | Any member | a member asks for the chase as it is, on load and after a reconnect; answered with chase.state. |
+| `chase.search` | Any member | one that follows uses its action to look for who flees; answered with its Perception `total` (ChaseSearchSchema). |
+| `chase.settle` | GM only | the GM's word on a step that waits: dropped, asked, decided or applied (ChaseSettleSchema). |
+| `chase.start` | GM only | the GM starts a chase from tokens or sheets: who flees, who follows, the distances, speeds and the table of complications (ChaseStartSchema). |
+| `chase.undo` | Any member | the last step is taken back: any by the GM, by a player their own move while nothing came after it (ChaseUndoSchema). |
 | `chat.message` | Any member | User sends chat message. |
 | `check.answer` | GM and players | a creature's one roll for a request, made on the server or with the d20 rolled at the table (`face`), by its player or the DM (CheckAnswerSchema); answered with `total` and `rollId`, and `success` where the DM shows the DC. |
 | `check.close` | GM only | the DM ends a request with what was rolled, or withdraws it (CheckCloseSchema); answered with the `request` as it ended. |
@@ -1924,6 +1938,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `character.lasting.closed` | Members the handler picks | `lastingChanges.ts` |
 | `character.lasting.offer` | Members the handler picks | `lastingChanges.ts` |
 | `character.updated` | Members the handler picks | `utils.ts` |
+| `chase.state` | One socket | `chaseView.ts` |
 | `chat.message` | Members the handler picks | `chat.ts` |
 | `chat.system` | Members the handler picks; the campaign | `utils.ts` |
 | `check.answered` | Members the handler picks | `rollRequests.ts` |

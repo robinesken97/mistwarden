@@ -172,6 +172,11 @@ export interface RuleParams {
   skillOtherAbility?: boolean;
   containerCapacity?: boolean;
   moralePrompts?: boolean;
+  chaseSprintLimit?: boolean;
+  chaseSprintSave?: boolean;
+  chaseComplications?: 'turn' | 'round' | 'off';
+  chaseExhaustionRest?: 'short' | 'long';
+  chaseOpportunityAttacks?: boolean;
   /** The house rules that are off by default (utils/rules/tableRules.ts OPTIONAL_TABLE_RULES). */
   lastingInjuries?: boolean;
   potionMixing?: boolean;
