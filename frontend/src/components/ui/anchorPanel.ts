@@ -25,9 +25,9 @@ export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, ta
   const r = a.getBoundingClientRect();
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  // Kept inside the panel the trigger sits in (its nearest clipping box) and the screen less EDGE a side.
+  // Kept inside the panel the trigger sits in (its nearest clipping box) and the screen less EDGE a side, or to where the trigger itself ends.
   let left = EDGE;
-  let right = vw - EDGE;
+  let right = Math.max(vw - EDGE, Math.min(r.right, vw));
   for (let e = a.parentElement; e && e !== document.body; e = e.parentElement) {
     const cs = getComputedStyle(e);
     if (/auto|scroll|hidden|clip/.test(cs.overflowX + cs.overflowY)) {

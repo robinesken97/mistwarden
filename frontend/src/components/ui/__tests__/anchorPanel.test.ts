@@ -45,9 +45,9 @@ describe('placeByAnchor where the menu does not fit from the left edge of its tr
 });
 
 describe('placeByAnchor from the right edge of its trigger', () => {
-  /** A 240 px menu on a 44 px button whose left edge is at `x`, on a 1180 px screen. */
-  const left = (x: number) => {
-    Object.defineProperty(window, 'innerWidth', { value: 1180, configurable: true });
+  /** A 240 px menu on a 44 px button whose left edge is at `x`, on a `screen` px wide screen. */
+  const left = (x: number, screen = 1180) => {
+    Object.defineProperty(window, 'innerWidth', { value: screen, configurable: true });
     const anchor = document.createElement('button');
     anchor.getBoundingClientRect = () => ({ top: 20, bottom: 64, left: x, right: x + 44, width: 44, height: 44 }) as DOMRect;
     const panel = document.createElement('div');
@@ -56,5 +56,6 @@ describe('placeByAnchor from the right edge of its trigger', () => {
     return panel.style.left;
   };
   it('ends with a button at the right', () => expect(left(1100)).toBe('904px'));
+  it('ends with a button that stands less than 16 px from the screen\'s edge', () => expect(left(304, 360)).toBe('108px'));
   it('starts with a button near the left edge, where it does not fit from the right one', () => expect(left(120)).toBe('120px'));
 });
