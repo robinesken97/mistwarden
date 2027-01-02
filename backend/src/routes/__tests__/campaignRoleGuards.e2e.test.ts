@@ -687,6 +687,8 @@ describe('a route that decides inside who may', () => {
         data: {
           type, scope: campaign ? 'CAMPAIGN' : 'USER', campaignId: campaign, uploadedById: seat.holder.id,
           filename: name, originalName: name, mimeType, fileSize: bytes.length, filePath, name,
+          // As an upload stores it. Left unread, a test file running beside this one may read it: the list of an asset's uses reads anyone's.
+          ...(type === 'DOCUMENT' ? { picturesReadAt: new Date() } : {}),
         },
       });
     };
