@@ -111,6 +111,7 @@ import {
 import type { UvttImportDecision } from '@/utils/uvttImport';
 import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { lightsDecidingPeriod } from '@/utils/lightsDecide';
+import { tourAnchor } from './tour/tourSteps';
 
 // The sketch's row button: as wide as its word, 40 px with a mouse.
 const ROW_BUTTON = 'w-auto! px-3! h-10! pointer-coarse:h-11!';
@@ -612,6 +613,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         <Row
           data-menu={map.id}
           data-scene-row
+          data-tour={tourAnchor('scene', map.name)}
           lead={<SceneThumb map={map} className="size-10 rounded-lg" />}
           title={map.name}
           // The flat list and a search have no Live or Preparing group, so the row says it.

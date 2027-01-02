@@ -222,7 +222,7 @@ export const MAP_TOUR: readonly TourStep[] = [
     task: 'A fight is under way: press Next turn through a round, then add the Merchant.',
     moment: 'fight',
     targets: ['panel-initiative'],
-    parts: ['turn-foot', 'turn-add'],
+    parts: ['turn-wolf', 'turn-scout', 'turn-foot', 'turn-add'],
     openers: RAIL('initiative'),
   },
   {
@@ -313,7 +313,8 @@ export const BUILD_TOUR: readonly TourStep[] = [
     body: 'Scenes holds the campaign’s maps: a tab, or on a phone a tile in the More menu. Show to players, on a scene’s row, moves everyone there. A press on the row opens it for you alone.',
     task: 'Open the Practice wilds to prepare, then go Back to the table.',
     keeps: 'scene',
-    targets: ['tool-maps', 'tab-scenes'],
+    // What is pressed next: the way back, the row in the open list, then the list's own button.
+    targets: ['back-to-table', 'scene-practice-wilds', 'tool-maps', 'tab-scenes'],
     openers: MORE_MENU,
     folds: true,
   },
@@ -399,6 +400,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     body: 'A spell with an area has a Place area button on the sheet. It shows the shape on the map and spends nothing.',
     task: 'Press Burning Hands, then Place area, then a spot on the map.',
     spot: BURNING_HANDS,
+    tokens: ['Scout'],
     ...PANEL_SHEET,
   },
   {
@@ -461,7 +463,7 @@ export const FIGHT_TOUR: readonly TourStep[] = [
       table: { task: 'Roll 2d4 + 2. Press the hit points, type it in and press Damage.', ...SHEET_HP },
     },
     targets: ['map'],
-    tokens: ['Scout'],
+    tokens: ['Wolf', 'Scout'],
   },
   {
     id: 'save',
@@ -606,6 +608,7 @@ export const SIDE_TOUR: readonly TourStep[] = [
     task: 'Press Burning Hands, then Place area, then a spot on the map.',
     moment: 'start',
     spot: BURNING_HANDS,
+    tokens: ['Scout'],
     ...PANEL_SHEET,
   },
 ];
@@ -794,9 +797,6 @@ export function loadTour(campaignId: string, kind: TourKind): number | null {
     return null;
   }
 }
-
-/** Whether this device is in one of this campaign's tours, its card on screen or about to be. */
-export const tourRuns = (campaignId: string): boolean => (Object.keys(TOURS) as TourKind[]).some((kind) => loadTour(campaignId, kind) !== null);
 
 const TOUR_OFFERED_KEY = 'mistwarden.tourOffered';
 

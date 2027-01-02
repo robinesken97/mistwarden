@@ -81,13 +81,19 @@ interface Box {
   covered: boolean;
 }
 
-/** Taken for the folded card until it is measured. */
-const TASK_SIZE: Size = { width: 352, height: 100 };
+/** Taken for the card folded by itself until it is measured. */
+const TASK_SIZES = { task: { width: 352, height: 100 }, slim: { width: 224, height: 160 } };
+
+/** How far the ring and its line reach past what they stand round. */
+const RING = 7;
 
 /** What lies on the map: the table's cards (the rail, a creature's sheet, a notice), a folded rail and a picked token's card. */
 const ON_MAP = '[data-table-card], [data-rail-columns], [data-token-card]';
-/** What a press brings and the reader now needs: a notice, a creature's sheet, a tool's card, the bar of a choice, a menu or a dialog. */
-const BROUGHT = '[data-notice-host] [data-table-card], [data-stat-id], [data-rail-card]:not(body), [data-target-bar], [role="menu"], [role="listbox"], [role="dialog"]:not([data-tour-card])';
+/** What a press brings and the reader now needs: a notice, a creature's sheet, a tool's card, the bar of a choice, a menu, a dialog or the note of a save. */
+const BROUGHT = '[data-notice-host] [data-table-card], [data-stat-id], [data-rail-card]:not(body), [data-target-bar], [role="menu"], [role="listbox"], [role="dialog"]:not([data-tour-card]), [data-tour~="con-save"]';
+
+/** A tool whose next press draws or places something on the map. */
+const DRAWS = '[data-tour~="in-hand"], [data-tour~="aoe"][aria-pressed="true"]';
 
 /** A menu of the top bar, open; brought too, unless the target is one of its tiles. */
 const BAR_MENU = '[aria-haspopup="true"][aria-expanded="true"] ~ [role="group"]';
@@ -109,8 +115,8 @@ function boxOf(el: Element, compact: boolean): Box {
   return { top, left, width, height: top < foot ? Math.min(height, foot - top) : height, from: Math.min(left, column.left), to: Math.max(left + width, column.right), column: { top: column.top, height: column.height }, map: false, covered: compact && el.matches('[aria-pressed="true"], [data-tour~="in-hand"], [data-tour="display-panel"]') };
 }
 
-/** The card whole; folded by itself to its title and its task, or to the title line alone where that has no room either. */
-type Shape = 'open' | 'task' | 'line';
+/** The card whole; folded by itself to its title and its task, narrower where that has no room either; folded by hand to the title line. */
+type Shape = 'open' | 'task' | 'slim' | 'line';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -142,10 +148,11 @@ function keepClear(el: Element | null, box: Box | null, step: TourStep, practice
     .filter((b) => { const hit = document.elementsFromPoint?.(b.x + b.width / 2, b.y + b.height / 2).find((over) => !over.closest('[data-tour-card]')); return !document.elementsFromPoint || (!!hit && map.contains(hit)); });
   // A step on the map has a character's sheet opened by a press on its token.
   const brought = [...drawn(BROUGHT), ...drawn(BAR_MENU, el), ...(box?.map ? drawn('[data-tour~="panel-sheet"]') : []), ...creatures];
-  const whole = !el || box?.map ? [] : [asBox(el), ...(box ? [{ x: box.from, y: box.column.top, width: box.to - box.from, height: box.column.height }] : [])];
+  const ringed = (at: Element): RoomBox => { const { x, y, width, height } = asBox(at); return { x: x - RING, y: y - RING, width: width + 2 * RING, height: height + 2 * RING }; };
+  const whole = !el || box?.map ? [] : [ringed(el), ...(box ? [{ x: box.from, y: box.column.top, width: box.to - box.from, height: box.column.height }] : [])];
   const parts = !compact || !el || box?.map ? []
     : el.matches('[data-tour^="panel-"]') ? (step.parts ?? []).map((anchor) => findShown([anchor], pageDom)).filter((part) => part !== null).map(asBox)
-      : [asBox(el)];
+      : [ringed(el)];
   return [[...whole, ...brought, ...drawn(ON_MAP, el)], [...whole, ...brought], ...(parts.length > 0 ? [[...parts, ...brought]] : [])];
 }
 
@@ -211,7 +218,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   const [box, setBox] = useState<Box | null>(null);
   // Where the card stands, and the largest shape there is a free place for.
   const [stand, setStand] = useState<{ at: Spot | null; shape: Shape }>({ at: null, shape: 'open' });
-  const sizes = useRef<Record<Shape, Size>>({ open: { width: 352, height: 220 }, task: TASK_SIZE, line: { width: 220, height: 52 } });
+  const sizes = useRef<Record<Shape, Size>>({ open: { width: 352, height: 220 }, ...TASK_SIZES, line: { width: 220, height: 52 } });
   const cardRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const bodyId = useId();
@@ -247,7 +254,8 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   const shape: Shape = hand === null ? stand.shape : hand ? 'line' : 'open';
   const folded = shape !== 'open';
   const found = useRef(false);
-  useLayoutEffect(() => { setHand(null); setStand((was) => ({ ...was, shape: 'open' })); sizes.current.task = TASK_SIZE; }, [index, way]);
+  const drew = useRef(false);
+  useLayoutEffect(() => { setHand(null); setStand((was) => ({ ...was, shape: 'open' })); Object.assign(sizes.current, TASK_SIZES); }, [index, way]);
   const ended = useEffectEvent(() => onEnd?.());
   useEffect(() => {
     if (running) return;
@@ -300,7 +308,9 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   const follow = useEffectEvent(() => {
     const card = cardRef.current;
     if (!targets || !step || !card) return;
-    const el = findShown(targets.includes('map') ? [COMBAT_CARD, ...(brings && !used ? [brings] : []), ...targets] : targets, pageDom);
+    // The shot or the spell's area is in hand: the map is pressed next.
+    const drawing = document.querySelector(DRAWS) !== null;
+    const el = findShown(spot && (choosing || drawing) ? ['map'] : targets.includes('map') ? [COMBAT_CARD, ...(brings && !used ? [brings] : []), ...targets] : targets, pageDom);
     // While its menu is open no ring runs round it, and the card leaves its side.
     const next = el && !el.matches('[aria-haspopup][aria-expanded="true"]') ? boxOf(el, compact) : null;
     if (next) found.current = true;
@@ -313,20 +323,23 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     const room = roomBox();
     const levels = keepClear(el, next, step, practice, compact);
     const all = levels[levels.length - 1];
-    const stay = moved ? null : stand.at;
-    const wish = cardPlace(next, sizes.current.open.height, sizes.current.open.width, compact);
+    const stay = moved || drawing !== drew.current ? null : stand.at;
+    drew.current = drawing;
+    // While something is drawn the card stands in the map's corner, not between the tool and the map.
+    const map = drawing && !compact && !next?.map ? document.querySelector('[data-tour~="map"]') : null;
+    const wish = cardPlace(map ? boxOf(map, compact) : next, sizes.current.open.height, sizes.current.open.width, compact);
     // On a small screen: a tool in hand, a target being chosen and a dialog over the target need all the room there is.
     const busy = compact && (!!next?.covered || (!!next?.map && choosing) || (!next && found.current));
     const corner = { x: next?.map ? next.left + GAP : GAP, y: compact || next?.map ? useTableChrome.getState().mapTop + useTableChrome.getState().mapCover.top + GAP : window.innerHeight / 2 - sizes.current.line.height / 2 };
     const free = (as: Shape, within = room) => freePlace(as === 'open' ? wish : corner, sizes.current[as], within, levels, as === 'open' && as === shape ? stay : null);
     const opens = busy ? null : free('open');
     if (opens && hand === false) setHand(null);
-    const task = opens || !asks ? null : free('task');
-    const fits: Shape = opens ? 'open' : task ? 'task' : 'line';
-    const at = hand === false ? opens ?? leastPlace(wish, sizes.current.open, room, all)
-      : (hand ? null : opens ?? task)
-        // Over the tabs at the screen's foot rather than over what it asks to press.
-        ?? free('line') ?? free('line', { ...room, height: window.innerHeight - 2 * GAP }) ?? leastPlace(corner, sizes.current.line, room, all);
+    // Over the tabs at the screen's foot rather than over what it asks to press.
+    const tall = { ...room, height: window.innerHeight - 2 * GAP };
+    // Folded by itself it keeps its task, whatever it then covers.
+    const fits: Shape = opens ? 'open' : free('task') ? 'task' : free('slim') ? 'slim' : free('task', tall) ? 'task' : 'slim';
+    const as = hand === null ? fits : hand ? 'line' : 'open';
+    const at = as === 'open' ? opens ?? leastPlace(wish, sizes.current.open, room, all) : free(as) ?? free(as, tall) ?? leastPlace(corner, sizes.current[as], room, all);
     if (!same(stand, { at, shape: fits })) setStand({ at, shape: fits });
   });
   // Before the browser draws: the card's size and what it holds may have changed. A few rounds between two looks at the
@@ -400,7 +413,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
         aria-describedby={bodyId}
         tabIndex={-1}
         className={cn('pointer-events-auto absolute max-h-[calc(100%-1rem)] overflow-y-auto bg-surface outline-hidden focus-visible:ring-2 focus-visible:ring-brand', DIALOG_CARD,
-          folded ? 'w-max max-w-[min(22rem,calc(100vw-1rem))] rounded-[12px] p-u4' : 'w-[min(22rem,calc(100vw-1rem))] p-u16', !place && 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2')}
+          folded ? cn('rounded-[12px] p-u4', shape === 'slim' ? 'w-56' : 'w-max max-w-[min(22rem,calc(100vw-1rem))]') : 'w-[min(22rem,calc(100vw-1rem))] p-u16', !place && 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2')}
         style={place ? { left: place.x, top: place.y } : undefined}
       >
         <div className={folded ? 'flex items-center gap-u4' : cn('flex items-center gap-u12', DIALOG_HEAD_LINE)}>
@@ -421,7 +434,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
             <X className="size-5" aria-hidden="true" />
           </button>
         </div>
-        {shape === 'task' && <p className="-mt-u4 px-u12 pb-u12 text-sm text-ink-secondary [text-box:trim-both_cap_alphabetic]">{note?.text}</p>}
+        {(shape === 'task' || shape === 'slim') && <p className="-mt-u4 px-u12 pb-u12 text-sm text-ink-secondary [text-box:trim-both_cap_alphabetic]">{note?.text ?? step.body}</p>}
         <div id={bodyId} hidden={folded} className="mt-u16 text-sm text-ink">
           {step.body && <p className="[text-box:trim-both_cap_alphabetic]">{step.body}</p>}
           {extra?.(last)}
