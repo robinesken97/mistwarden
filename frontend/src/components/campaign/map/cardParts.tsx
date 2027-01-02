@@ -459,9 +459,11 @@ function useBesideRail(align: 'top' | 'bottom') {
   return { ref, box };
 }
 
-/** How much of `boxes` lies under a card, or less than 8 px from it. */
-const coveredBy = (card: Box, boxes: readonly Box[]) => boxes.reduce((sum, b) =>
-  sum + Math.max(0, Math.min(card.x + card.width, b.x + b.width) - Math.max(card.x, b.x) + 8) * Math.max(0, Math.min(card.y + card.height, b.y + b.height) - Math.max(card.y, b.y) + 8), 0);
+/** The air a card on the map keeps to the next one, in pixels. */
+export const AIR = 8;
+/** How much of `boxes` lies under a card, or nearer to it than its air. */
+export const coveredBy = (card: Box, boxes: readonly Box[]) => boxes.reduce((sum, b) =>
+  sum + Math.max(0, Math.min(card.x + card.width, b.x + b.width) - Math.max(card.x, b.x) + AIR) * Math.max(0, Math.min(card.y + card.height, b.y + b.height) - Math.max(card.y, b.y) + AIR), 0);
 
 /** How far apart the places are that a card tries, in pixels. */
 const STEP = 16;
@@ -518,7 +520,7 @@ export function BesideRail({ align = 'bottom', clearOf, keepFree, children }: { 
       style={box ? { ...box.style, translate: moved.x || moved.y ? `${moved.x}px ${moved.y}px` : undefined } : { visibility: 'hidden', top: 0, right: 0 }}
     >
       <div className="min-h-0" style={{ flex: align === 'top' ? `0 1 ${box?.before ?? 0}px` : '1 1 0' }} />
-      <div className="pointer-events-auto flex max-h-full min-h-0 shrink-0 flex-col">{children}</div>
+      <div data-rail-card="" className="pointer-events-auto flex max-h-full min-h-0 shrink-0 flex-col">{children}</div>
       <div className="min-h-0" style={{ flex: align === 'bottom' ? `0 1 ${box?.after ?? 0}px` : '1 1 0' }} />
     </div>
   );
@@ -535,8 +537,6 @@ export interface RailCardProps {
   onClose: () => void;
   /** The close button's name. */
   closeLabel?: string;
-  /** The tour's anchor on the close button. */
-  closeTour?: string;
   /** Under the header, fixed with it (GM tools' tabs). */
   tabs?: ReactNode;
   children: ReactNode;
@@ -557,11 +557,12 @@ export const RAIL_CARD_REM = 21;
  * with a fade where there is more. As a strip on a phone it is at most half
  * the map's height (the dock is its size container).
  */
-export function RailCard({ title, line, label = title, icon: Icon, onClose, closeLabel = 'Close', closeTour, tabs, children, strip = false, foot, headProps, className }: RailCardProps) {
+export function RailCard({ title, line, label = title, icon: Icon, onClose, closeLabel = 'Close', tabs, children, strip = false, foot, headProps, className }: RailCardProps) {
   // Its last 1rem is padding or the air under the last row (.row-list's margins): hidden alone, that is no more to show.
   const { ref: bodyCue, more } = useScrollMore<HTMLDivElement>(undefined, 'y', parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
   return (
     <section
+      data-rail-card=""
       aria-label={label}
       className={cn(
         'pointer-events-auto flex min-h-0 flex-col text-ink',
@@ -581,7 +582,7 @@ export function RailCard({ title, line, label = title, icon: Icon, onClose, clos
               <p className="text-sm leading-5 text-ink-muted">{line}</p>
             </div>
           ) : <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>{title}</h3>}
-          <button type="button" data-tour={closeTour} onClick={onClose} aria-label={closeLabel} title={closeLabel} className={cn(CLOSE_BUTTON, '-my-0.5 -ml-u8')}>
+          <button type="button" data-tour={strip ? 'fold-panel close-tools' : 'close-tools'} onClick={onClose} aria-label={closeLabel} title={closeLabel} className={cn(CLOSE_BUTTON, '-my-0.5 -ml-u8')}>
             <X className="size-[1.125rem]" aria-hidden="true" />
           </button>
         </div>

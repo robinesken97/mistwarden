@@ -2100,11 +2100,13 @@ describe('a torch Alice lit, as time passes', () => {
     for (const who of ['gm', 'alice'] as const) expect(said(who).map((h) => h.text)).toEqual([expect.stringMatching(/the torch goes out in 8 minutes\.$/), expect.stringMatching(/the torch has burned out\.$/)]);
     expect(said('gm').every((h) => !!h.tokenId)).toBe(true);
     expect(said('alice').some((h) => 'tokenId' in h)).toBe(false);
+    for (const who of ['gm', 'alice'] as const) expect(live[who].filter(([e]) => e === 'item.burning')).toHaveLength(2);
   });
 
   it.each(MEMBERS.filter((who) => who !== 'alice'))('%s is sent no line', (who) => {
     expect(said(who)).toEqual([]);
     expect(JSON.stringify(live[who])).not.toMatch(/burned out|goes out in|minutesLeft/);
+    expect(live[who].filter(([e]) => e === 'item.burning')).toEqual([]);
   });
 });
 

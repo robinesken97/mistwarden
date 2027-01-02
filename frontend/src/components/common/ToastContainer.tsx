@@ -51,6 +51,7 @@ export default function ToastContainer() {
   const { toasts, dismissToast } = useToastStack();
   // What covers the map from the top: 0 away from the table.
   const table = useTableChrome((s) => s.mapCover.top);
+  const mapTop = useTableChrome((s) => s.mapTop);
   const coverLeft = useTableChrome((s) => s.mapCover.left);
   const coverRight = useTableChrome((s) => s.mapCover.right);
   const rail = useTableChrome((s) => s.rail);
@@ -86,10 +87,11 @@ export default function ToastContainer() {
     return () => { added.disconnect(); sized?.disconnect(); useTableChrome.setState({ toastRoom: 0 }); };
   }, [table, header, phone, inRow, toasts]);
 
-  const under = table + 8;
+  const under = mapTop + table + 8;
   const place = inRow && header
     ? { top: header.top, left: (header.left + header.right) / 2, maxWidth: header.right - header.left - 16 }
-    : phone
+    // One that waits for an answer leaves a phone's map tools free too.
+    : phone && !(rail && toasts.some((t) => t.duration === 0))
       ? { top: under, left: 8, right: 8 }
       // Left of the rail, where the column stands (TableNoticeHost, StatBlockCards), and never over an open panel's side.
       : { top: under, right: coverRight + (rail ? rail + 16 : 8), width: `min(${CARD_COLUMN.rem}rem, calc(100vw - ${coverLeft + coverRight + (rail ? rail + 16 : 8) + 8}px))` };

@@ -132,7 +132,7 @@ vi.mock('@/services/api', () => {
 
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
-import { GM_TOUR, pageDom, revealStep } from '../tour/tourSteps';
+import { MAP_TOUR, pageDom, revealStep } from '../tour/tourSteps';
 import MapCanvas from '../MapCanvas';
 import mapService from '@/services/map.service';
 import { choose, radio, switchOf, turn } from '@/test/railCards';
@@ -612,7 +612,7 @@ describe('the rail', () => {
   it('is opened by the tour for a step that points at one of its cells', async () => {
     localStorage.setItem('mistwarden.railFolded', '1');
     render(<MapCanvas />);
-    await act(() => revealStep(GM_TOUR.find((step) => step.id === 'grid')!, {
+    await act(() => revealStep(MAP_TOUR.find((step) => step.id === 'grid')!, {
       ...pageDom, shown: (el) => !el.closest('[inert]'), press: (el) => { fireEvent.click(el); },
     }, () => false));
     expect(within(rail()).getByRole('button', { name: 'Grid' })).toBeInTheDocument();

@@ -64,7 +64,7 @@ export default function HeadAbilities({ abilities, saves, creature, quiet, flat 
   return (
     <>
       {abilities && (
-        <div data-head-abilities className={flat ? 'flex' : creature ? 'mt-[1.03125rem]' : 'mt-3.5'}>
+        <div data-head-abilities data-tour="sheet-abilities" className={flat ? 'flex' : creature ? 'mt-[1.03125rem]' : 'mt-3.5'}>
           {/* The room of the word "Saves" under it. */}
           {flat && <span aria-hidden="true" className="w-16 shrink-0" />}
           {!flat && <LinedHead icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>}>

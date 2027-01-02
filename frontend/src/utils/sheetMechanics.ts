@@ -21,7 +21,7 @@ import { deathSavesAfterHitPoints, deathSavesMode, stabilize, type DeathSaveChan
 import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX, SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { listChangeAllowed, listFullMessage } from '@/components/character-sheets/ListLimitNote';
-import { applyHitPointChange, DEAD_NOT_HEALED, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
+import { applyHitPointChange, DEAD_NOT_HEALED, diedOfExhaustion, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { collectModifiers, defendedDamage, hpMaxBonus, innateSpells, metamagicTotal, sheetModifiers, sorceryPayer, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
 import { sheetAfterCost, spendInnate } from '@/utils/innateSpells';
@@ -29,6 +29,7 @@ import type { CastRequest } from '@/components/character-sheets/fifth-edition/sh
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import { attunementFullReason, curseBroken, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '@/utils/rules/itemUse';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
+import { INCAPACITATED } from '@/utils/rules/effects/states';
 import { switchableStates } from '@/utils/rules/effects/evaluate';
 import type { WeaponMark } from '@/utils/rules/effects/model';
 import { isRaging } from '@/utils/rules/effects/turn';
@@ -362,6 +363,11 @@ export const ammoChargesMode = (automation: { ammoCharges?: SlotAutomation } | n
  * Spend charges die: auto spends them (`spend`), suggest asks first (`ask`: Spend or Just roll), manual only rolls (`roll`).
  */
 export const chargeSpendChoice = (mode: SlotAutomation): 'spend' | 'ask' | 'roll' => (mode === 'auto' ? 'spend' : mode === 'suggest' ? 'ask' : 'roll');
+
+/** Why this sheet's creature can take no action now, as the server refuses it (turnEconomy.ts incapacitatedRefusal), or undefined. */
+export const unableToAct = (data: { hp?: { current?: unknown }; exhaustionLevel?: unknown; conditions?: string[] }): string | undefined =>
+  (typeof data.hp?.current === 'number' && data.hp.current <= 0 ? 'At 0 hit points' : diedOfExhaustion(data.exhaustionLevel) ? 'Dead'
+    : data.conditions?.find((c) => INCAPACITATED.includes(c.toLowerCase())));
 
 /** The line under a charged item's use, with the rule's tile (AutomationHint ammoCharges). */
 export const chargesHint = (mode: SlotAutomation): string =>

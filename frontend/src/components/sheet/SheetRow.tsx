@@ -84,7 +84,7 @@ export interface SheetRowProps {
   /** The key of its list's menu (useRowMenu): right click, long press and the context menu key on the row open it. */
   menuKey?: string;
   /** For the row's outer box: a mark on it, or the hold that opens a row whose name starts an action. */
-  rowProps?: HTMLAttributes<HTMLDivElement>;
+  rowProps?: HTMLAttributes<HTMLDivElement> & { 'data-tour'?: string };
 }
 
 const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction: 'Reaction', long: 'Longer casting time' };

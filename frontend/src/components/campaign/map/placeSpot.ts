@@ -10,7 +10,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { CampaignMap, Position } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
-import { cellCentre, cellOnMap, isHexGrid, nearestHexOnMap } from '@/utils/tokenCentre';
+import { cellCentre, cellOnMap, isHexGrid, nearestHexOnMap, tokenCentre } from '@/utils/tokenCentre';
 import { mapPxToGridPoint } from './coords';
 import { gridFrame, type MapGrid } from './layers/types';
 
@@ -62,13 +62,16 @@ export function spotOnScreen(map: Pick<CampaignMap, 'id'> & MapGrid, size: Size)
   return freeSpot(map, tokensMapId === map.id ? Object.values(tokens) : [], size, useTableChrome.getState().mapCentre?.() ?? null);
 }
 
-/** MapCanvas: the middle of the uncovered part of the map, in map pixels, for `spotOnScreen`. */
+/** MapCanvas: the middle of the uncovered part of the map, in map pixels, for `spotOnScreen`; and where tokens stand on screen, for the tour's card. */
 export function useMapCentre(
   openArea: { x: number; y: number; width: number; height: number },
   view: RefObject<{ zoom: number; pan: { x: number; y: number } }>,
+  map: MapGrid | null | undefined,
 ) {
   const area = useRef(openArea);
   area.current = openArea;
+  const grid = useRef(map);
+  grid.current = map;
   useLayoutEffect(() => {
     const mapCentre = () => {
       const { x, y, width, height } = area.current;
@@ -76,7 +79,15 @@ export function useMapCentre(
       const { zoom, pan } = view.current;
       return { x: (x + width / 2 - pan.x) / zoom, y: (y + height / 2 - pan.y) / zoom };
     };
-    useTableChrome.setState({ mapCentre });
-    return () => useTableChrome.setState({ mapCentre: null });
+    const tokenBoxes = (names: readonly string[]) => {
+      const frame = grid.current && gridFrame(grid.current);
+      const { zoom, pan } = view.current;
+      return !frame ? [] : Object.values(useGameStore.getState().tokens).filter((t) => names.includes(t.name)).map((t) => {
+        const c = tokenCentre(t, frame), width = (t.size?.width ?? 1) * frame.gridSize * zoom, height = (t.size?.height ?? 1) * frame.gridSize * zoom;
+        return { x: c.x * zoom + pan.x - width / 2, y: c.y * zoom + pan.y - height / 2, width, height };
+      });
+    };
+    useTableChrome.setState({ mapCentre, tokenBoxes });
+    return () => useTableChrome.setState({ mapCentre: null, tokenBoxes: null });
   }, [view]);
 }

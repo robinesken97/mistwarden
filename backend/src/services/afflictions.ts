@@ -296,5 +296,6 @@ export async function advanceAffliction(io: Server, member: EffectMember, data: 
     : step.blinded ? blindnessLeft(affliction.name) : null;
   const made = await replaceRow(io, campaignId, row.id, next?.effect ?? null);
   if (!made) return refuse('Effect not found');
-  return { ok: true, recovered: !step.state, ...(made.id && { id: made.id }), ...(save && { save }), text: [...text, ...(next?.text ?? [])] };
+  // What changed may be what the new row says first (Sewer Plague's exhaustion).
+  return { ok: true, recovered: !step.state, ...(made.id && { id: made.id }), ...(save && { save }), text: [...new Set([...text, ...(next?.text ?? [])])] };
 }

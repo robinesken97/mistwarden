@@ -73,7 +73,6 @@ export function LastingOfferCard({ offer, socket, onDone }: { offer: LastingOffe
         ? <><Who>{name}</Who> bears <What>{changes.map((c) => c.name).join(', ')}</What>.</>
         : <><Who>{name}</Who> has {changes.length} changes this spell can end. Choose one.</>}
       note={single ? `From ${changes[0].source}.` : all ? 'It ends all of them.' : undefined}
-      leadAir={!single && !all}
       // The box brings a row's own air with it, so it stands 16 px from the buttons.
       row={!single && !all ? (
         <li className="pb-3">

@@ -12,10 +12,10 @@ import {
 } from '@/constants/automation';
 import type { AutomationKey, AutomationPreset, AutomationValues } from '@/constants/automation';
 
-const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
+export const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
 const TWO_STATE_MODES = AUTOMATION_MODES.filter(([mode]) => mode !== 'suggest');
 const ENCOUNTER_OPTIONS = [['suggest', 'Suggest'], ['off', 'By hand']] as const;
-const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
+export const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
 
 
 /** Nothing has been chosen yet: what a new campaign starts with matches no preset, but is no mix of the DM's own either. */

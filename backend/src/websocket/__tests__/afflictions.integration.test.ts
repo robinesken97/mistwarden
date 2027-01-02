@@ -279,6 +279,8 @@ describe('affliction.advance', () => {
     const id = await afflict(gm, 'sewer-plague');
     const answers = await Promise.all([1, 2].map(() => call(gm.socket, 'affliction.advance', { id, result: 'failure' })));
     expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
+    const { text } = answers.find((a) => a.ok) as unknown as { text: string[] };
+    expect(text.filter((t) => t.startsWith('Exhaustion level 2'))).toHaveLength(1);
     expect(await sourceIds()).toEqual(['aff:sewer-plague;x=2']);
   });
 

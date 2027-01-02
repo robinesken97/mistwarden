@@ -287,6 +287,7 @@ import { CLIMB_SETTLED_MS, clearClimb, clearOwnClimbs, FIRST_LEVEL, hasLevels, h
 import { useTokenImages } from './map/useTokenImages';
 import { useAssetFramings, framingFor } from '@/hooks/useAssetFraming';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
+import { TOUR_OWN_VIEW_EVENT } from './tour/tourSteps';
 import { boundsOf, openBeside, openRect, partFit } from './map/mapCover';
 import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN, TABLE_CARD } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
@@ -890,6 +891,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Opening a map to prepare turns it off, so Back to the table comes back
   // to the GM's own view.
   useEffect(() => {
+    const own = () => setGmPreviewPlayerView(false);
+    window.addEventListener(TOUR_OWN_VIEW_EVENT, own);
+    return () => window.removeEventListener(TOUR_OWN_VIEW_EVENT, own);
+  }, []);
+  useEffect(() => {
     if (isPreparing) setGmPreviewPlayerView(false);
   }, [isPreparing]);
   // Follow my selection looks through the selected token, and with nothing
@@ -1044,7 +1050,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     maxZoom: 3,
     onMove: markDirty,
   });
-  useMapCentre(openArea, mapControls.viewRef);
+  useMapCentre(openArea, mapControls.viewRef, currentMap);
   // Whether something of the page stands at a point of the map: set below, once all of it is known.
   const anchoredRef = useRef(false);
 
@@ -1154,6 +1160,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   });
   // The token card reads them (tokenCard/EffectsSection.tsx): what a zone does to the token.
   useEffect(() => useAreasOnScreen.setState({ areas: mapAreas.areas }), [mapAreas.areas]);
+  useEffect(() => useAreasOnScreen.setState({ walls: wallSegments, map: currentMap ?? null }), [wallSegments, currentMap]);
   const coneRule = campaign?.gameSystem === GameSystem.FANTASY_D20 ? 'quarter-circle' as const : 'width-equals-distance' as const;
   // Who is in an area, by the campaign's table rule (utils/rules/tableRules.ts areaHit), as the server reads it.
   const { areaHit, lineHit, wallsStopAreas } = tableRulesOf(campaign?.rules);
@@ -5051,6 +5058,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     return pan;
   };
 
+  // On a phone the bar for choosing a target comes up over the map's foot, in place of a sheet or on free map: the creature that
+  // acts, and who stands near it, stay in sight over it and its stat block's head. A view moved away by hand before stays.
+  const aimedFrom = useTargets((s) => (s.choice?.mapId === currentMap?.id ? s.choice?.actorTokenId : undefined));
+  const aimFoot = openArea.y + openArea.height - (tableLayout === 'phone' ? Math.max(0, notices - mapCover.bottom) : 0);
+  const followAim = useEffectEvent(() => {
+    // Once it is sent, the attack's own card may cover the place.
+    const actor = tableLayout === 'phone' && aimedFrom && !useTargets.getState().sending ? tokens.find((t) => t.id === aimedFrom) : undefined;
+    if (!actor || !currentMap) return;
+    const view = mapControls.viewRef.current;
+    const at = tokenCentre(actor, gridFrame(currentMap)).y * view.zoom + view.pan.y;
+    // Two more squares under it: whoever it fights may stand there.
+    const free = aimFoot - openArea.y;
+    if (at >= openArea.y && at <= canvasSize.height) keepInView(actor, { ...openArea, height: Math.max(free / 2, free - 2 * currentMap.gridSize * view.zoom) });
+  });
+  useEffect(() => followAim(), [aimFoot]);
+
   /**
    * Select the next token along (`.`) or the one before (`,`): for the GM
    * any token the map draws, and while following the selection in a preview
@@ -6422,7 +6445,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return <RailCard title="Measure" icon={Ruler} onClose={putRulerAway} strip={strip}>{measureBody}</RailCard>;
       case 'aoe':
         return (
-          <RailCard title="Spell area" icon={Target} onClose={handleToggleAoE} closeTour={strip ? 'fold-panel' : undefined} strip={strip}>
+          <RailCard title="Spell area" icon={Target} onClose={handleToggleAoE} strip={strip}>
             <SpellAreaCard
               campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id} tokens={tokens}
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
@@ -6449,8 +6472,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           <RailCard
             title="DM tools"
             icon={Layers}
-            // A phone's strip lies over the map: the tour closes it before a step about the map.
-            closeTour={strip ? 'fold-panel' : undefined}
             onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }}
             strip={strip}
             tabs={(
@@ -6459,10 +6480,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 value={gmTabShown}
                 onChange={(tab) => { if (tab !== gmTabShown) { putGmToolAway(); setGmTab(tab); } }}
                 tabs={[
-                  { value: 'fog', label: 'Fog', icon: CloudFog, tour: 'fog' },
+                  { value: 'fog', label: 'Fog', icon: CloudFog, tour: gmTool ? 'fog in-hand' : 'fog' },
                   // Nobody stands behind a wall or beside a torch in a hex that is miles wide; what the map already holds stays in reach.
                   ...(!onTravelMap || wallPanel.wallCount > 0 ? [{ value: 'walls' as const, label: 'Walls', icon: BrickWall, count: wallPanel.wallCount, tour: 'walls' }] : []),
-                  ...(!onTravelMap || lightSources.length > 0 ? [{ value: 'lights' as const, label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: 'lights' }] : []),
+                  ...(!onTravelMap || lightSources.length > 0 ? [{ value: 'lights' as const, label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: gmTool ? 'lights in-hand' : 'lights' }] : []),
                   // Difficult terrain is counted on square grids only (terrain mock 4).
                   ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', icon: Mountain, count: difficultTool.count }] : []),
                   ...(spiritOffered ? [{ value: 'spirit' as const, label: 'Spirit', icon: Ghost }] : []),
@@ -6536,18 +6557,18 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
     </RailCell>,
     ...(compact ? [
-      <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
+      <RailCell key="fit" label="Fit map" icon={Maximize2} tour="fit-map" onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ] : [
       <RailCell key="zoom-out" label="Zoom out" icon={ZoomOut} onNameHeld={railHint.dismiss}
         onClick={() => mapControls.zoomOut(zoomCenter)} disabled={mapControls.zoom <= mapControls.minZoom} />,
       <RailCell key="zoom-in" label="Zoom in" icon={ZoomIn} onNameHeld={railHint.dismiss}
         onClick={() => mapControls.zoomIn(zoomCenter)} disabled={mapControls.zoom >= mapControls.maxZoom} />,
-      <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
+      <RailCell key="fit" label="Fit map" icon={Maximize2} tour="fit-map" onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ]),
   ];
   const railTools = [
     ...(mapToolsShown ? [
-      <RailCell key="ruler" label="Measure" shortcut={keyOf('measure')} icon={Ruler} pressed={showRuler} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleRuler}>
+      <RailCell key="ruler" label="Measure" shortcut={keyOf('measure')} icon={Ruler} tour="measure" pressed={showRuler} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleRuler}>
         {/* The Teleport card (p08) stands beside Measure: it has no cell of its own. One child, so the cell's name still shows when neither is up. */}
         {besideCell('measure') || besideCell('teleport')}
       </RailCell>,
