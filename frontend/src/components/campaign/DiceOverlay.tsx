@@ -43,7 +43,8 @@ export default function DiceOverlay() {
       if (!mayDisplayRoll(roll, user?.id, userRole === 'GM')) return;
       playDiceSound();
       const plan = planRoll(roll.breakdown?.rolls ?? [], roll.id ?? `${roll.timestamp}${roll.expression}`);
-      if (plan) void layer.play(plan, roll.userId && roll.userId === user?.id ? OWN : OTHERS);
+      // A page in the background draws nothing, and a roll made meanwhile stands in the log.
+      if (plan && document.visibilityState !== 'hidden') void layer.play(plan, roll.userId && roll.userId === user?.id ? OWN : OTHERS);
     };
     socket.onDiceRolled(onRolled);
     // Mistwarden, 2026-12-05: the dice sound's AudioContext may only start from a gesture (iOS).

@@ -7,8 +7,6 @@
  * megabyte with each change of scene that way.
  */
 
-import v8 from 'node:v8';
-import vm from 'node:vm';
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
@@ -76,12 +74,7 @@ vi.mock('@/services/api', () => { const client = new Proxy({}, { get: () => asyn
 
 import MapCanvas from '../MapCanvas';
 import { useGameStore } from '@/stores/gameStore';
-
-v8.setFlagsFromString('--expose_gc');
-const collect = vm.runInNewContext('gc') as () => void;
-// The page's own code is not compiled for WeakRef; Node has it.
-interface Weak { deref(): object | undefined }
-const weak = (it: object): Weak => new (globalThis as unknown as { WeakRef: new (it: object) => Weak }).WeakRef(it);
+import { collect, weak, type Weak } from '@/test/memory';
 
 const scene = (n: number) => {
   const tokens = [{ id: `t${n}`, name: `t${n}`, position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], metadata: {}, controlledBy: 'me' }] as unknown as Token[];
@@ -126,7 +119,7 @@ describe.each(['GM', 'PLAYER'])('a table that goes through scene after scene (%s
     h.set({ userRole: role, currentMap: scene(0).map });
     const { container } = render(<MapCanvas />);
     for (let n = 1; n <= 12; n++) await show(n, held);
-    for (let i = 0; i < 4; i++) { await new Promise((r) => { setTimeout(r, 30); }); collect(); }
+    await collect();
 
     expect(container.querySelector('canvas')).not.toBeNull();
     // The scene on screen and the one or two React still has the work of; before, it was all twelve.
