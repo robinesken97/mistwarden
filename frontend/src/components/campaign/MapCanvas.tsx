@@ -3749,6 +3749,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * click's second, whose first may have moved the map from under it.
    */
   const groundPressRef = useRef<{ x: number; y: number; panned: boolean; clears: boolean; again?: boolean; mapPx?: { x: number; y: number }; token?: { token: Token; toggles: boolean; detail: number } } | null>(null);
+  /** The press before opened a creature's block and may have moved the map. */
+  const movedMapRef = useRef(false);
   /**
    * A mouse button pressed on a token this viewer may move, not yet moved:
    * a click if it lifts (select, and open what openPressed says), a carry
@@ -3770,6 +3772,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     else if (opens === 'block') {
       useStatBlockCards.getState().open(token.id);
       // Out from under its own block, where its bar and the creatures beside it can be pressed.
+      movedMapRef.current = !compact;
       if (!compact) keepInView(token, { ...openArea, width: openArea.width - besideRailPx(useStatBlockCards.getState().cards.length) });
     }
   };
@@ -4045,7 +4048,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             selectByPress(seen, e);
             setSelectionDetailsClosedFor(null);
           }
-          groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: via !== 'drag' && !seen, again: e.detail >= 2, mapPx, token: seen ? { token: seen, toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail } : undefined };
+          groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: via !== 'drag' && !seen, again: e.detail >= 2 && movedMapRef.current, mapPx, token: seen ? { token: seen, toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail } : undefined };
+          movedMapRef.current = false;
           // Only start panning if we're not holding a token
           mapControls.startDrag(e);
         }
