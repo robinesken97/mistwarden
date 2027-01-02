@@ -26,6 +26,9 @@
  * - `helped` on a creature asked: advantage on that check by the DM's word, whatever `conditionsOnRolls` says.
  * - An answer may name a die the character holds (`die`): rolled with it and used up. With a typed total it is only used up.
  *
+ * A save the app would roll for a creature whose player throws the dice by hand is asked with the same cards (`askRoll`): a zone's, a
+ * turn's, a ward's, and the few checks it rolls so. It is `byApp` to the DMs, stays open for a day, and whoever rolls it goes on with the answer.
+ *
  * Requests are kept in memory, as open contests are (services/turnEconomy.ts): one is gone with a server restart.
  */
 
@@ -70,6 +73,8 @@ const refuse = (error: string) => ({ ok: false as const, error });
 export const OPEN_REQUESTS_MAX = 20;
 /** A request not rolled out within this long is dropped (when next read), as a contest is. */
 export const REQUEST_TTL_MS = 30 * 60 * 1000;
+/** One of the app's own stays for a day: what it decides waits for it. */
+const ASK_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** What a creature rolled. `total` is null where a condition decided a save without a roll (`automatic`); `success` where there is no DC. */
 export interface CheckResult { total: number | null; success: boolean | null; automatic?: true; /** The DM's alone: the automatic success rule decided, whatever was rolled. */ byRule?: true; /** The DM's alone: the token whose Stealth total this is now; absent for a creature not on the map the table is on. */ kept?: string }
@@ -95,7 +100,11 @@ interface HeldRequest {
   partyOn?: string;
   /** What the answers so far bring about, one after the other. */
   settling: Promise<void>;
+  /** A roll the app asks for itself (askRoll): how it is made with the answer, and who waits for it. */
+  ask?: { d20?: D20Ruling; roll: (by: EconomyActor, given: RollGiven) => Promise<RollMade | null>; done: (made: RollMade | null) => void; /** The combat event that waits for it. */ eventId?: string };
 }
+export type RollGiven = Pick<CheckAnswer, 'typed' | 'face'>;
+interface RollMade { total: number | null; passed: boolean | null; rollId?: string }
 
 /** The request as the GMs are sent it (`check.state`). */
 export interface CheckState {
@@ -113,6 +122,8 @@ export interface CheckState {
   /** Of those, whom no player has been sent the prompt of: the DM's to roll. */
   unasked: string[];
   verdict: Verdict | null;
+  /** The app asks for it, as the player throws the dice by hand: nothing follows where it is ended without an answer. */
+  byApp?: true;
   /** What the check is for; left out for none. Each creature's `outcome` says what came of it. */
   purpose?: CheckRequest['purpose'];
 }
@@ -136,8 +147,9 @@ function campaignRequests(campaignId: string, kept = requests): HeldRequest[] {
   const now = Date.now();
   return [...kept.values()].filter((r) => {
     if (r.campaignId !== campaignId) return false;
-    if (now - r.startedAt <= REQUEST_TTL_MS) return true;
+    if (now - r.startedAt <= (r.ask ? ASK_TTL_MS : REQUEST_TTL_MS)) return true;
     kept.delete(r.id);
+    r.ask?.done(null);
     return false;
   });
 }
@@ -275,7 +287,7 @@ const stateOf = (r: HeldRequest, status: CheckState['status']): CheckState => ({
   missing: r.creatures.filter((c) => !c.result).map((c) => c.creatureId),
   unasked: r.creatures.filter((c) => !c.result && !r.prompted.has(c.creatureId)).map((c) => c.creatureId),
   verdict: status === 'done' || status === 'closed' ? verdictOf(r) : null,
-  ...(r.purpose && { purpose: r.purpose.asked }),
+  ...(r.purpose && { purpose: r.purpose.asked }), ...(r.ask && { byApp: true as const }),
 });
 
 /** Advantage the DM gives a creature that another helps. */
@@ -290,6 +302,7 @@ async function offersOn(campaignId: string, characterId: string, sheet: unknown,
 /** By creature, the d20 the server would roll for each prompt still to answer (a player with real dice throws it by hand) and the switches it offers. Only a sheet has those. */
 const rulingsOf = async (r: HeldRequest): Promise<Map<string, Pick<CheckPrompt, 'd20' | 'offers' | 'd20Told'>>> => new Map(await Promise.all(r.creatures.filter((c) => !c.result && c.characterId).map(async (c) => {
   // As rollFor makes the roll of a creature its player answers for: nothing only the GMs know of.
+  if (r.ask) return [c.creatureId, r.ask.d20 ? { d20: r.ask.d20 } : {}] as const;
   const check = checkOf(r, c);
   const weighed = async (d20: string) => (await skillCheck(r.campaignId, { id: '', characterId: c.characterId, conditions: [] }, check.skill ?? '', check.ability, d20, false, c.helped ? [HELPED_BY_DM] : [], false)).ruled;
   const ruled = check.kind === 'save' ? (await saveRoller(r.campaignId, { targetCharacterId: c.characterId, targetTokenId: null }, check.ability, [], false))?.mode : await weighed('1d20');
@@ -384,7 +397,7 @@ export async function requestCheck(io: Server, actor: EconomyActor, data: CheckR
   if (partyOn) held.partyOn = partyOn;
   const players = await playersOf(campaignId, held.creatures);
   // Nothing is awaited between the count and the request being kept.
-  if (campaignRequests(campaignId).length >= OPEN_REQUESTS_MAX) return refuse('Too many requests are open. Close one first.');
+  if (campaignRequests(campaignId).filter((r) => !r.ask).length >= OPEN_REQUESTS_MAX) return refuse('Too many requests are open. Close one first.');
   requests.set(held.id, held);
   const d20 = await rulingsOf(held);
   await send(io, held, 'open', (userId) => ({ prompts: promptsFor(held, players, userId, d20) }));
@@ -392,6 +405,30 @@ export async function requestCheck(io: Server, actor: EconomyActor, data: CheckR
   const other = held.creatures.find((c) => c.against && !players.of.get(c.creatureId)!.length);
   if (other && (await standardMode(campaignId)) === 'auto') await answerCheck(io, actor, { requestId: held.id, creatureId: other.creatureId });
   return { ok: true, request: stateOf(held, 'open'), ...(warning && { warning }) };
+}
+
+/**
+ * Ask a creature's player for a roll the app would make, and the DMs, who may roll it for them or end it: `roll` makes it with the
+ * answer. What it came to; null where it was ended without one. Waits as long as they do.
+ */
+export async function askRoll<T extends RollMade>(io: Server, campaignId: string, { characterId, tokenId, name, check, label, dc, showDc, d20, eventId }: { characterId: string | null; tokenId: string | null; name: string; check: SettledCheck; label: string; dc: number | null; showDc: boolean; d20?: D20Ruling; eventId?: string }, roll: (by: EconomyActor, given: RollGiven) => Promise<T | null>): Promise<T | null> {
+  let done: (made: T | null) => void = () => undefined;
+  const made = new Promise<T | null>((resolve) => { done = resolve; });
+  const held: HeldRequest = {
+    id: randomUUID(), campaignId, check, label, purpose: null, dc, showDc: showDc && dc !== null, startedAt: Date.now(), prompted: new Map(), settling: Promise.resolve(),
+    creatures: [{ creatureId: (characterId ?? tokenId)!, characterId, tokenId, name, result: null }],
+    ask: { ...(d20 && { d20 }), roll, done: done as (made: RollMade | null) => void, ...(eventId && { eventId }) },
+  };
+  requests.set(held.id, held);
+  const players = await playersOf(campaignId, held.creatures);
+  const rulings = await rulingsOf(held);
+  await send(io, held, 'open', (userId) => ({ prompts: promptsFor(held, players, userId, rulings) }));
+  return made;
+}
+
+/** A combat event the DM wants to go on: what it still asks for so is rolled by the app. */
+export async function rollAsksOf(io: Server, campaignId: string, eventId: string, userId: string): Promise<void> {
+  for (const r of campaignRequests(campaignId).filter((a) => a.ask?.eventId === eventId)) await answerCheck(io, { campaignId, userId, role: 'GM' }, { requestId: r.id, creatureId: r.creatures[0].creatureId });
 }
 
 /** The check with its ability: the skill's own where none is named, Dexterity for thieves' tools. */
@@ -446,6 +483,7 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
     over: !waiting.some((c) => isAsked(c, userId)) && { requestId },
   } : {}), held.purpose ? 'PLAYER' : undefined);
   // What the check was for is worked out after the player has their answer, whose time would tell of it. The DMs' state goes out with it.
+  held.ask?.done(rolled.made ?? null);
   if (held.purpose) {
     held.settling = held.settling.then(async () => {
       const outcomes = await settleOutcomes(io, actor, held, creature);
@@ -474,7 +512,7 @@ async function settleOutcomes(io: Server, actor: EconomyActor, held: HeldRequest
 }
 
 type CheckResultSent = { creatureId: string; total: number | null; success?: boolean | null; automatic?: true; byRule?: true; rollId?: string };
-type Rolled = { total: number | null; passes?: boolean; byRule?: true; rollId?: string };
+type Rolled = { total: number | null; passes?: boolean; byRule?: true; rollId?: string; made?: RollMade };
 
 /** Whether a creature is blinded for a check that needs sight: it `fails`, or the DM is told (`tell`) where the table only suggests it or the roll's readers do not know. Null where it sees, or conditions are kept by hand. */
 async function blindedFor(campaignId: string, sheet: unknown, token: Token | null, row: { targetCharacterId: string | null; targetTokenId: string | null }, hiddenToo: boolean): Promise<'fails' | 'tell' | null> {
@@ -490,6 +528,21 @@ async function blindedFor(campaignId: string, sheet: unknown, token: Token | nul
   return !hiddenToo && (await blinded(true)) ? 'tell' : null;
 }
 
+type HeldDie = NonNullable<CheckAnswer['die']> & { characterId: string };
+/** Why a typed total may not hold this die of the sheet; null where it may. */
+async function heldDieRefusal(actor: EconomyActor, sheet: unknown, given: HeldDie, kind: 'save' | 'check'): Promise<string | null> {
+  const refused = await spendRefusal(actor, given.characterId, 'granted dice');
+  if (refused) return refused.error;
+  const at = readGrantedDice(sheet)[given.index];
+  if (!at || !sameGrantedDie(at, given)) return `The sheet holds no d${given.die} ${given.featureName} die from ${given.from} there`;
+  return grantedDieFits(at, kind) ? null : `The ${at.featureName} die is not for this roll`;
+}
+/** Take it off the sheet: the total holds it. */
+async function takeHeldDie(actor: EconomyActor, given: HeldDie): Promise<void> {
+  const taken = await prisma.$transaction((tx) => takeGrantedDie(tx, given.characterId, given.index, given));
+  if (taken.ok) await emitCharacterUpdated(actor.campaignId, taken.character, { characterId: given.characterId, userId: actor.userId, tokensChanged: false });
+}
+
 /** The dice of one answer: made by its roller, logged as any roll is. `passes` where a condition decides a save with no dice. */
 async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creature: AskedCreature, players: readonly string[], data: CheckAnswer): Promise<Outcome<Rolled>> {
   const { campaignId } = actor;
@@ -501,6 +554,16 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
     characterId ? null : tokensById(campaignId, [creature.tokenId!]).then((t) => t.get(creature.tokenId!) ?? null),
   ]);
   if (!character && !found) return refuse('That creature is no longer in the campaign');
+  if (held.ask) {
+    if (data.die && !data.typed) return refuse('Type the total with that die in it');
+    const die = data.die && { characterId: characterId!, ...data.die };
+    const refused = die && await heldDieRefusal(actor, character!.data, die, check.kind === 'save' ? 'save' : 'check');
+    if (refused) return refuse(refused);
+    const made = await held.ask.roll(actor, { ...(data.typed && { typed: data.typed }), ...(data.face !== undefined && { face: data.face }) });
+    if (!made) return refuse('The app cannot make this save now');
+    if (die) await takeHeldDie(actor, die);
+    return { ok: true, total: made.total, made, ...(made.total === null && made.passed !== null && { passes: made.passed }), ...(made.rollId && { rollId: made.rollId }) };
+  }
   // Its bonus is the table's to read only where its sheet is; what the GMs alone read counts what only they know of.
   const stealth = isStealth(check);
   const open = !stealth && !!character && await sheetReadByAll(campaignId, character);
@@ -569,11 +632,8 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
   // A typed total holds the die already: it is looked up before the roll and taken off after it.
   const given = data.die && { characterId: characterId!, ...data.die };
   if (given && typed) {
-    const refused = await spendRefusal(actor, given.characterId, 'granted dice');
-    if (refused) return refuse(refused.error);
-    const at = readGrantedDice(character!.data)[given.index];
-    if (!at || !sameGrantedDie(at, given)) return refuse(`The sheet holds no d${given.die} ${given.featureName} die from ${given.from} there`);
-    if (!grantedDieFits(at, check.kind === 'save' ? 'save' : 'check')) return refuse(`The ${at.featureName} die is not for this roll`);
+    const refused = await heldDieRefusal(actor, character!.data, given, check.kind === 'save' ? 'save' : 'check');
+    if (refused) return refuse(refused);
   }
   // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
   if (data.face !== undefined) expression = expression.replace(/^2d20k[hl]1/, '1d20');
@@ -590,10 +650,7 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
     ...(given && !typed && { grantedDie: given }),
     ...(!open && { secret: true }),
   }, undefined, data.face !== undefined ? firstDieIs(data.face) : undefined, undefined, !open && readers.length ? { sentTo: readers, shapeOnly: [] } : undefined, floor);
-  if (rolled.ok && given && typed) {
-    const taken = await prisma.$transaction((tx) => takeGrantedDie(tx, given.characterId, given.index, given));
-    if (taken.ok) await emitCharacterUpdated(campaignId, taken.character, { characterId: given.characterId, userId: actor.userId, tokensChanged: false });
-  }
+  if (rolled.ok && given && typed) await takeHeldDie(actor, given);
   return rolled.ok ? { ok: true, total: rolled.roll.result, rollId: rolled.roll.id, ...(byRule && { byRule }) } : refuse(rolled.error);
 }
 
@@ -609,6 +666,7 @@ export async function closeCheck(io: Server, actor: EconomyActor, data: CheckClo
   }
   if (!held) return refuse('That request is over');
   requests.delete(held.id);
+  held.ask?.done(null);
   const status = data.withdraw ? 'withdrawn' : 'closed';
   const all = await playersOf(actor.campaignId, held.creatures);
   // For everyone else it was over with their own answer: another message would tell them that somebody had not rolled.

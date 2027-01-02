@@ -361,7 +361,8 @@ export interface CombatAutomatic {
  * - `applied`: hit points changed and consequences put on (or proposed), as the automation says.
  * An event no reaction can answer goes from `rolled` to `resolved` at once.
  * A hit that waits for its damage (`awaitsDamage`) is `rolled`: after the window that may turn it into a miss (Shield),
- * before the one that may halve the damage (Uncanny Dodge), so such an event may go back from `awaitingReaction` once.
+ * before the one that may halve the damage (Uncanny Dodge), so such an event may go back from `awaitingReaction` once. So does a hit
+ * whose follow-up asks a save of a player's creature with real dice (`askedSaves`): its target is `pending` then.
  */
 export const COMBAT_EVENT_STAGES = ['rolled', 'awaitingReaction', 'resolved', 'applied'] as const;
 export type CombatEventStage = (typeof COMBAT_EVENT_STAGES)[number];
@@ -456,6 +457,19 @@ export interface CombatAddition {
   differs?: true;
 }
 
+/** A save that a hit's follow-up asks of a creature whose player throws the dice by hand: asked before anything follows, one after the other. `answer` once it is in. */
+export interface CombatAskedSave {
+  tokenId: string;
+  /** The follow-up's name, as CombatFollowUp's. */
+  name: string;
+  ability: AbilityKey;
+  dc: number;
+  /** What the save is against (services/effectClock.ts saveTags), for its prompt. */
+  tags?: string[];
+  /** As CombatSaveAnswer's, and who gave it. */
+  answer?: { choice: CombatSaveAnswer['choice']; face?: number; total?: number; natural?: 1 | 20; by: { userId: string; role: 'GM' | 'PLAYER' } };
+}
+
 /** The event as the server resolved and stored it. */
 export interface CombatEvent {
   id: string;
@@ -532,6 +546,8 @@ export interface CombatEvent {
   dmWindow?: true;
   /** GMs only: the follow-ups offered to the attacker, for a cost or as one of several (rules/effects/model.ts Trigger `cost`, `option`), by name, whether they were taken and their cost spent, and the `option` picked. */
   offered?: Array<{ name: string; spent: boolean; option?: string }>;
+  /** GMs only, on a hit whose target is `pending`: the saves its follow-ups ask, until all are in. */
+  askedSaves?: CombatAskedSave[];
   /** The casting options the cast was made with, by name (Metamagic, Sculpt Spells, Overchannel). */
   options?: string[];
   onSuccess?: CombatOnSuccess;
@@ -585,13 +601,15 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'damageFor' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'ranFt' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'damageFor' | 'hit' | 'action' | 'melee' | 'offered' | 'askedSaves' | 'feature' | 'attackKind' | 'ranFt' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** What a creature's save is asked with: the GMs, and a player who is told who acts. */
   action?: CombatEvent['action'];
   /** GMs only. */
   offered?: CombatEvent['offered'];
+  /** GMs only. */
+  askedSaves?: CombatEvent['askedSaves'];
   /**
    * With `awaitsDamage`, to who may answer it (the actor's controller and the GMs). `turnId`: the turn of the hit, for uses
    * once per turn. `targetType`: the target's creature type, only where this viewer may know it (a GM; a character's sheet
@@ -822,13 +840,15 @@ export interface CombatAreaMoment {
  * creature's bonus; `face`: the d20 the player rolled at the table (1 to 20), the server adds the bonus; `typed`:
  * the whole total they rolled there (-20 to 99), and that the d20 showed a 1 or a 20 where they say so; `fail`: the creature
  * lets it fail. `ability`: where the save offers a choice (`CombatSavePrompt.abilities`), the one picked,
- * refused unless offered; without one the server takes the best bonus.
+ * refused unless offered; without one the server takes the best bonus. `pass`, the GM's alone: the save of a hit's follow-up is
+ * not made and nothing of that follow-up happens. `at`: which of a hit's saves is answered (`CombatSavePrompt.at`).
  */
 export type CombatSaveAnswer =
-  | { eventId: string; tokenId: string; choice: 'roll'; ability?: AbilityKey }
-  | { eventId: string; tokenId: string; choice: 'face'; face: number; ability?: AbilityKey }
-  | { eventId: string; tokenId: string; choice: 'typed'; total: number; natural?: 1 | 20; ability?: AbilityKey }
-  | { eventId: string; tokenId: string; choice: 'fail' };
+  | { eventId: string; tokenId: string; choice: 'roll'; ability?: AbilityKey; at?: number }
+  | { eventId: string; tokenId: string; choice: 'face'; face: number; ability?: AbilityKey; at?: number }
+  | { eventId: string; tokenId: string; choice: 'typed'; total: number; natural?: 1 | 20; ability?: AbilityKey; at?: number }
+  | { eventId: string; tokenId: string; choice: 'fail'; at?: number }
+  | { eventId: string; tokenId: string; choice: 'pass'; at?: number };
 
 /** Extra dice added to a hit's damage: `expression` without a sign in front, `type` null for the weapon's own (the first part's). */
 export interface CombatDamageAddition {
@@ -868,6 +888,8 @@ export interface CombatSavePrompt {
   mapId: string;
   name: string;
   ability: AbilityKey;
+  /** A hit may ask several saves, one after the other: which one this is. */
+  at?: number;
   /** The abilities the save may be made with, where it offers a choice (`ability` among them). */
   abilities?: AbilityKey[];
   dc: number | null;

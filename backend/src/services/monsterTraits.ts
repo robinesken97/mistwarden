@@ -135,9 +135,7 @@ async function rememberSuccess(io: Server, campaignId: string, source: Token, to
 async function runSave(io: Server, campaignId: string, area: MapArea, source: Token, token: Token, rider: CreatureRider): Promise<void> {
   const name = rider.conditions.length > 0 ? followUpEffectName(rider.conditions) : EXPLOSION;
   const row: ZoneRow = { targetCharacterId: null, targetTokenId: null, ...targetOf(token), hidden: token.visible === false, effect: { name } };
-  let passed: boolean | null = null;
-  await zoneDamage(io, campaignId, area, row, token, source, rider.when === 'turnStart' ? 'turnStart' : 'appear', undefined, undefined, false, (judged) => { passed = judged; });
-  if (passed) await rememberSuccess(io, campaignId, source, token, rider);
+  await zoneDamage(io, campaignId, area, row, token, source, rider.when === 'turnStart' ? 'turnStart' : 'appear', undefined, undefined, false, (passed) => (passed ? rememberSuccess(io, campaignId, source, token, rider) : undefined));
 }
 
 /** The turn of `change.next` begins: what stands near it asks its saves of it. Never throws. */

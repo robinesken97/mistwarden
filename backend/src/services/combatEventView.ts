@@ -54,6 +54,7 @@
  * - What a hit or a failed save causes besides (`followUps`: names, text, saves) and the entry that asked for a save
  *   (`action`; its name also to a viewer told the actor's name, not under the manual fog), and what was offered to the attacker for a cost (`offered`), go to GMs only; of a follow-up that took hold the others read the condition, as of a spell's.
  * - Targets whose new form is still to be chosen (`awaitsForm`) are named to the GMs, and to the actor's controller where they are sent them.
+ * - That a hit's target still makes a save its follow-up asks (`pending` of an attack) goes where that save's roll goes (`readsSave`).
  * - A creature a feature leaves out (`leftOut`) reads as any that passed its save; that it was, and why, to GMs only.
  * - What effects on the attacker added to its roll (`roll.dice`): each die to everyone sent the event, as it stands in the roll
  *   itself; the effect's name only to who may know of it (CombatRollDice `from`), never where the actor is masked.
@@ -184,14 +185,14 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
       creature: maskedFor(viewer, target.creature),
       ...(target.outcome !== undefined && { outcome: target.outcome }),
       ...(target.critical && { critical: true }),
-      ...(target.pending && { pending: true }),
+      ...(target.pending && event.against.kind === 'dc' && { pending: true }),
     };
   }
   const { creature, ac, damage, heal, consequences, reactions, added: _added, roll, ability, automatic, passedBy, disadvantage, ...rest } = target;
   const showDefenses = (viewer.seeDefenses || viewer.readByAll(id)) && damage?.secret !== true;
   // Until the GM applies it a player learns no amount (nor down / killed, which tell one): it may still change.
   const hp = applied && viewer.readsHp(id);
-  const plain = Object.fromEntries(Object.entries(rest).filter(([key]) => PLAYER_TARGET_FIELDS.has(key)));
+  const plain = Object.fromEntries(Object.entries(rest).filter(([key]) => PLAYER_TARGET_FIELDS.has(key) && (key !== 'pending' || event.against?.kind !== 'ac' || viewer.readsSave(id))));
   const sent: CombatTargetSent = { ...plain, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll: plainRoll(roll) }), ...(ability && viewer.readsSave(id) && { ability }) };
   if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
   if (passedBy && !actorMasked) sent.passedBy = passedBy;
@@ -243,7 +244,7 @@ export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | '
   kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped',
   heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
   missed: 'kept', missedDown: 'kept', denied: 'kept', targetAsked: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', siege: 'kept', melee: 'kept', attackKind: 'kept', ranFt: 'kept',
-  opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', damageFor: 'kept', byPlayer: 'kept', open: 'kept',
+  opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', askedSaves: 'kept', actorTurnsBegun: 'kept', damageFor: 'kept', byPlayer: 'kept', open: 'kept',
   undoable: 'kept',
 };
 const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));

@@ -143,6 +143,7 @@ import { ANTIMAGIC, antimagicAreas, settleAntimagic } from './antimagic';
 import { isAway } from './planes';
 import { inAntimagic } from '../utils/rules/effects/antimagic';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
+import { goOnWhileAsked } from './realDice';
 import { auraSaveOnEntry, entrySave, playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
 import { castingSheet } from './spellAbility';
@@ -813,6 +814,13 @@ async function sayCondition(io: Server, campaignId: string, row: ZoneRow, token:
  * own, which no save lessens, and leaves whoever took any of it prone (SRD 5.1, Falling). `judged` hears what the save rolled came to. `critical`: its attack roll was a 20 (services/trapAttacks.ts), so all its dice are doubled.
  */
 export async function zoneDamage(...args: ZoneDamage): Promise<void> {
+  const [, campaignId, area, row, token] = args;
+  if (!area.saveAbility) return dealZone(...args);
+  // Its player is asked for the save where they throw the dice by hand: this creature's part waits, nobody else's.
+  return goOnWhileAsked(campaignId, { targetCharacterId: token.characterId, targetTokenId: token.id, hidden: row.hidden || token.visible === false }, 'area.damage', () => dealZone(...args));
+}
+
+async function dealZone(...args: ZoneDamage): Promise<void> {
   const back: Array<() => Promise<void>> = [];
   try {
     await landZone(back, ...args);
@@ -824,7 +832,7 @@ export async function zoneDamage(...args: ZoneDamage): Promise<void> {
 type ZoneDamage = Parameters<typeof landZone> extends [unknown, ...infer Rest] ? Rest : never;
 
 /** zoneDamage, but for the damage dealt back, left in `back`. */
-async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false, judged?: (passed: boolean | null) => void): Promise<void> {
+async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false, judged?: (passed: boolean | null) => void | Promise<void>): Promise<void> {
   // A dead creature is asked for no save and takes nothing (a character at 0 hit points still does).
   if (isAway(token) || await isDead(campaignId, token)) return;
   if (areaIsMagical(area) && inAntimagic((await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id })).map((h) => h.effect))) return;
@@ -897,9 +905,11 @@ async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId
     // Never `vsSpellWithin5ft`: that is asked of the cast alone (services/combatEvents.ts), and what a zone does later is no spell being cast.
     askers: [follow?.id, caster], ...(ability === 'dex' && { coverOn: token }),
     tags: saveTags({ spell: !!area.spellId, trap: when === 'trigger', named: name, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
-    ...(kept ? { keptTo: keeper, ...(audience && { audience }) } : { namedTo: sightNamed(sight) }),
+    ...(kept ? { keptTo: keeper, ...(audience && { audience }) } : { namedTo: sightNamed(sight) }), mayAsk: true,
   }) : null;
-  if (saved) judged?.(saved.passed);
+  // The DM lets it go: what it would be is said.
+  if (saved?.leftToDm) return byHand();
+  if (saved) await judged?.(saved.passed);
   if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret }, sight?.seen);
   const savedAs = ability && { save: { ability, dc, total: saved?.total ?? null, passed: saved?.passed ?? null } };
   let prone = false;

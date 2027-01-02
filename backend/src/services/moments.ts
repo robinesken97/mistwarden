@@ -55,6 +55,7 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { applyEffect, campaignEffectsMode, endRows, inForce, sentToItsPlayers, takeBackCastEffect } from './effects';
 import { gmRoller, rollForMember } from './dice';
 import { throwsByHand } from './idleTurn';
+import { throwsRealDice } from './realDice';
 import { tellGms } from './falls';
 import { say } from './featureTurn';
 import { placedTokens } from './fogCover';
@@ -391,7 +392,8 @@ async function moment(io: Server, campaignId: string, holder: MomentHolder, fact
     }
     // Only now: a turn used up by what its player is not shown would tell of it, as the next one in sight would set off nothing.
     if (once) usedInTurn.set(key, turnId);
-    const thrown = !!plan.table && mode !== 'manual' && throwsByHand(campaignId, { tokenId: holder.token.id, characterId: holder.token.characterId }, (await campaignSettings(campaignId)).automation);
+    const thrown = !!plan.table && mode !== 'manual' && (throwsByHand(campaignId, { tokenId: holder.token.id, characterId: holder.token.characterId }, (await campaignSettings(campaignId)).automation)
+      || (await throwsRealDice(campaignId, { targetCharacterId: holder.token.characterId, targetTokenId: holder.token.id })));
     const asks = mode !== 'manual' && (mode === 'suggest' || !!plan.cost || thrown);
     if (asks && getState(campaignId).active && holder.mapId) await ask(io, campaignId, holder, plan, onto, about);
     // By hand nothing happens by itself, and outside a fight nobody is asked; a line to read out is said in every mode.
