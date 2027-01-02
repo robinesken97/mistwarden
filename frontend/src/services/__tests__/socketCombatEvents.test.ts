@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import payloads from './fixtures/clientPayloads.json';
 import type { CombatDamageAnswer, CombatRequest, CombatSaveAnswer } from '@/utils/rules/effects/combatEvent';
 import type { EconomySetRequest } from '@/types/economy';
-import type { AfflictionAdvanceRequest, AfflictionApplyRequest, ConditionSourceRequest, WeaknessRequest } from '@/types/creatureActions';
+import type { AfflictionAdvanceRequest, AfflictionApplyRequest, ConditionSourceRequest, WeaknessRequest, FactShareRequest } from '@/types/creatureActions';
 import type { CheckRequest } from '@/types/tableCards';
 import type { RestWakeEvent } from '@/types/beforeFight';
 import type { TimePassRequest } from '@/types/effects';
@@ -186,6 +186,10 @@ describe('the combat event methods', () => {
     current().answer = { ok: false, error: 'Token not found' };
     for (const data of payloads['initiative.rollGroup']) await client.rollInitiativeGroup(data);
     for (const data of payloads['initiative.lair.set']) await client.setInLair(data);
+    for (const { mapId } of payloads['lair.regional.get']) await client.getRegionalLairs(mapId);
+    for (const data of payloads['lair.regional.roll']) await client.rollRegionalEffect(data);
+    for (const { mapId, tokenId } of payloads['token.facts.get']) await client.getFacts(mapId, tokenId);
+    for (const data of payloads['token.fact.share']) await client.shareFact(data as FactShareRequest);
     for (const { tokenId } of payloads['breath.out']) await client.markOutOfBreath(tokenId);
     for (const data of payloads['undead.weakness']) await client.setOffWeakness(data as WeaknessRequest);
     for (const data of payloads['affliction.apply']) await client.applyAffliction(data as AfflictionApplyRequest);
@@ -193,7 +197,7 @@ describe('the combat event methods', () => {
     for (const data of payloads['condition.source']) await client.setConditionSource(data as ConditionSourceRequest);
     for (const data of payloads['economy.set']) await client.setEconomy(data as EconomySetRequest);
     for (const { mapId, wallId } of payloads['door.notice']) await client.noticeDoor(mapId, wallId);
-    const events = ['initiative.rollGroup', 'initiative.lair.set', 'breath.out', 'undead.weakness', 'affliction.apply', 'affliction.advance', 'condition.source', 'economy.set', 'door.notice'] as const;
+    const events = ['initiative.rollGroup', 'initiative.lair.set', 'lair.regional.get', 'lair.regional.roll', 'token.facts.get', 'token.fact.share', 'breath.out', 'undead.weakness', 'affliction.apply', 'affliction.advance', 'condition.source', 'economy.set', 'door.notice'] as const;
     expect(current().asked).toEqual(events.flatMap((event) => (payloads[event] as unknown[]).map((data) => ({ event, data }))));
     // The caller says it, once.
     expect(said).toEqual([]);

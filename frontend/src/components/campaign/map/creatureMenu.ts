@@ -12,7 +12,8 @@
 
 import { TokenType, type CampaignMap, type CombatState, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
-import { WEAKNESSES, weaknessOf, type Weakness } from '@/utils/rules/creatureTraits';
+import { RECKLESS } from '@/utils/rules/effects/attacks';
+import { recklessTrait, WEAKNESSES, weaknessOf, type Weakness } from '@/utils/rules/creatureTraits';
 import { tokenDistanceFt, type ContextMap } from '@/utils/rules/targetContext';
 
 export const WEAKNESS_LABEL: Record<Weakness, string> = { sunlight: 'Sunlight', runningWater: 'Running water', stake: 'Stake to the heart' };
@@ -23,10 +24,12 @@ export interface CreatureMenuView {
   groupIds?: string[];
   /** In the initiative order already. */
   inOrder?: boolean;
-  /** A creature of the order with lair actions: whether it is marked as in its lair. */
+  /** A creature with lair actions or regional effects: whether it is marked as in its lair, in the fight or on the scene. */
   inLair?: boolean;
   /** In a running fight, with a Constitution to go by, and not out of breath already. */
   mayRunOutOfBreath?: boolean;
+  /** Its stat block lets it attack recklessly: the trait's name, and the effect that says it does now. */
+  reckless?: { trait: string; effectId?: string };
   /** What does something to it, by its stat block's traits. */
   weaknesses?: Weakness[];
   mayAfflict?: boolean;
@@ -59,11 +62,14 @@ export function creatureMenuView(token: Token, { combat, effects, selected, hidi
     && (token.characterId ? e.targetCharacterId === token.characterId : e.targetTokenId === token.id));
   const sneakers = groupIds ?? [token.id];
   const open = sneakers.filter((id) => !hiding?.has(id));
+  const reckless = block ? recklessTrait(block) : undefined;
+  const recklessNow = reckless && effects.find((e) => !e.pending && e.targetTokenId === token.id && e.effect.name === RECKLESS && e.effect.source.name === reckless);
   return {
     groupIds,
     inOrder,
     hide: open.length > 0 ? { tokenIds: open, hiding: false } : { tokenIds: sneakers, hiding: true },
-    inLair: inOrder && block?.lairActions?.length ? !!combat.lairs?.[token.id] : undefined,
+    ...(reckless && { reckless: { trait: reckless, ...(recklessNow && { effectId: recklessNow.id }) } }),
+    inLair: block?.lairActions?.length || block?.regionalEffects?.length ? !!(combat.lairs?.[token.id] || token.creatureState?.lair) : undefined,
     mayRunOutOfBreath: combat.active && inOrder && !breathless && (!!token.characterId || typeof block?.abilities?.con === 'number'),
     weaknesses: block ? WEAKNESSES.filter((w) => weaknessOf(block, w) !== null) : [],
     mayAfflict: true,

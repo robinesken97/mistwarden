@@ -448,6 +448,11 @@
     {
       "tokenId": "dragon",
       "inLair": false
+    },
+    {
+      "tokenId": "dragon",
+      "inLair": true,
+      "mapId": "map-1"
     }
   ],
   "breath.out": [
@@ -591,6 +596,62 @@
     {
       "id": "sheet:rage",
       "characterId": "char-1"
+    }
+  ],
+  "lair.regional.get": [
+    {
+      "mapId": "map-1"
+    }
+  ],
+  "lair.regional.roll": [
+    {
+      "mapId": "map-1",
+      "tokenId": "dragon",
+      "effect": 0,
+      "roll": 1
+    }
+  ],
+  "token.facts.get": [
+    {
+      "mapId": "map-1",
+      "tokenId": "dragon"
+    }
+  ],
+  "token.fact.share": [
+    {
+      "mapId": "map-1",
+      "tokenId": "dragon",
+      "fact": {
+        "kind": "ac"
+      },
+      "shared": true
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "dragon",
+      "fact": {
+        "kind": "resistance",
+        "what": "fire"
+      },
+      "shared": true
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "dragon",
+      "fact": {
+        "kind": "trait",
+        "name": "Amphibious",
+        "withText": true
+      },
+      "shared": true
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "dragon",
+      "fact": {
+        "kind": "hp"
+      },
+      "shared": false
     }
   ],
   "stealth.ask.party": [

@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** What the DM does to a creature from its token menu or card, as the server takes and answers it. All of it is the DM's alone. */
 
+import type { SharedFact } from '@/utils/tokenMask';
 import type { CreatureRef } from '@/types/effects';
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { Weakness } from '@/utils/rules/creatureTraits';
@@ -38,3 +39,9 @@ export type AfflictionAdvanceAck = { ok: true; recovered: boolean; id?: string; 
 
 /** `condition.source`: the creature a Charmed or Frightened set by hand comes from, null for none. */
 export interface ConditionSourceRequest { tokenId: string; condition: 'charmed' | 'frightened'; sourceTokenId: string | null }
+
+/** A fact of a stat block the DM may share with the players (`token.facts.get`), as it reads now. */
+export interface FactOffered { fact: SharedFact; text: string; shared: boolean }
+/** `token.fact.share`: one fact, shared or taken back. Answered with the whole list. */
+export interface FactShareRequest { mapId: string; tokenId: string; fact: SharedFact; shared: boolean }
+export type FactsAck = { ok: true; facts: FactOffered[] } | Refused;

@@ -936,6 +936,7 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area, anyway? }` as `area:add` carries it | `area:add` | `201 { id }`; refused with `anyway: true` where the creature it names concentrates on another spell: sent again with `anyway: true` it ends that one; an area for the GM alone reaches no player |
 | `DELETE /api/campaigns/:campaignId/maps/:id/areas/:areaId` | | `area:remove` | `200` |
 | `DELETE /api/campaigns/:campaignId/maps/:id/areas` | | `area:clear` | `200` |
+| `POST /api/campaigns/:campaignId/maps/:id/weather/roll` | `{ climate, season }`: `arctic`, `temperate`, `coastal`, `mountain`, `desert` or `tropical`; `Spring`, `Summer`, `Autumn` or `Winter` | | `200 { climate, season, dice, words, weather, sceneConditions, leftOut }`; nothing is stored. `PUT …/maps/:id` with that `weather` and `sceneConditions` keeps it: the list has the DM's own conditions too, and the next roll takes the place of this one's |
 | `POST /api/campaigns/:campaignId/maps/:id/exploration/reset` | | `exploration:reset` | `200`; every player's explored memory of the map is forgotten |
 | `GET /api/campaigns/:campaignId/initiative` | | `initiative.request_state` | `200 { state }`: the order as `initiative.state` sends it to a GM |
 | `POST /api/campaigns/:campaignId/initiative/start` | | `initiative.start` | `200 { state }`; `409` while the order is empty |
@@ -1041,6 +1042,7 @@ A campaign export carries the tables with all of this, and leaves the library's 
 | `GET /api/campaigns/:campaignId/library-tables/:source/:key` | | `200 { table }` with its rows |
 | `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share?, targets?, requestId? }` | as a campaign table's roll |
 | `POST /api/campaigns/:campaignId/library-tables/:source/:key/copy` | | `201 { table }`, a table of the campaign |
+| `POST /api/campaigns/:campaignId/loot/hoard` | `{ challengeRating }`: 0 to 30, or `"1/8"`, `"1/4"`, `"1/2"` | `200 { challengeRating, coins, items: [{ kind, name, quantity, value? }, { kind: "magic", itemId, name, rarity, quantity }], missing: [{ rarity, count }] }`: a hoard rolled on the app's own tables, its magic items from the campaign's library. Nobody is given anything until `loot/give` is sent the items |
 | `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds, matchingEntries? }`, the latter by character id as a single gift's, for the rows that are new; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift). A refusal over a sheet has its `characterId` and names the character |
 
 ### Your own playlists

@@ -1320,6 +1320,17 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/loot/hoard",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/campaigns/:campaignId/library-tables",
       "handlers": [
@@ -2504,6 +2515,17 @@
     {
       "method": "DELETE",
       "path": "/api/campaigns/:campaignId/maps/:id/areas",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/maps/:id/weather/roll",
       "handlers": [
         "requireAuth",
         "loadCampaignMembership",

@@ -26,7 +26,7 @@ function actions(): Record<Exclude<keyof TokenMenuActions, 'statBlock'>, Mock<(.
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
     setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), placeCreatures: spy(), push: spy(),
-    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), applyEffect: spy(), lastingChange: spy(), senseTraps: spy(), setTakeAlong: spy(), hide: spy(), stopHiding: spy(), wake: spy(),
+    rollGroup: spy(), setInLair: spy(), setReckless: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), applyEffect: spy(), lastingChange: spy(), senseTraps: spy(), setTakeAlong: spy(), hide: spy(), stopHiding: spy(), wake: spy(),
   };
 }
 
@@ -502,6 +502,15 @@ describe('the rare actions on a creature', () => {
     press(tokenMenuItems(token(), ctx), 'wake');
     expect(ctx.actions.wake).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-1' }));
     expect(labels(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).not.toContain('Wake');
+  });
+
+  it('say whether a creature attacks recklessly', () => {
+    const reckless = { trait: 'Reckless', effectId: 'e1' };
+    const ctx = context({ creature: { reckless } });
+    const items = tokenMenuItems(token(), ctx);
+    expect(rowsOf(items, 'more').find((i) => i.id === 'reckless')).toMatchObject({ label: 'Attack recklessly', checked: true });
+    press(items, 'reckless');
+    expect(ctx.actions.setReckless).toHaveBeenCalledWith(expect.anything(), reckless);
   });
 
   it('take the mark of a lair off again', () => {

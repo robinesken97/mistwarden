@@ -99,6 +99,7 @@ import { nightAfterFight, sleepersIntoFight } from './nightWatch';
 import { clearPace } from './travelPace';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
+import { lairsAtCombatStart } from './regionalEffects';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { endAllStealth, forgetAmbushes } from './stealth';
 import { forgetAsksTold, openAsks, playedTokens, tellAsks, tellMissing, type InitiativeAsk, type InitiativeMissing } from './initiativeAsks';
@@ -1193,6 +1194,7 @@ function newRoundOrder(order: readonly CombatantEntry[], rolls: ReadonlyMap<stri
 export async function startCombat(io: Server, actor: InitiativeActor, data: { surprised?: string[]; beforeStart?: boolean } = {}): Promise<InitiativeOutcome> {
   if (getCombatState(actor.campaignId).combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
   const skips = surpriseSkipsTurn((await campaignSettings(actor.campaignId)).rules);
+  await lairsAtCombatStart(actor.campaignId);
   const lairs = await lairTokens(actor.campaignId, getCombatState(actor.campaignId));
   const traps = await trapsInOrder(actor.campaignId, getCombatState(actor.campaignId));
   const secondTurns = await secondTurnCharacters(actor.campaignId, getCombatState(actor.campaignId));

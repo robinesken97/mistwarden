@@ -69,6 +69,8 @@ export interface TokenMenuActions {
   rollGroup?: (tokenIds: string[]) => void;
   /** The GM says that the creature is in its lair, or is not. */
   setInLair?: (token: Token, inLair: boolean) => void;
+  /** The GM says that the creature attacks recklessly until its next turn, or no longer. */
+  setReckless?: (token: Token, reckless: NonNullable<CreatureMenuView['reckless']>) => void;
   /** The GM marks the creature as out of breath. */
   outOfBreath?: (token: Token) => void;
   /** The GM says that this befalls the creature. */
@@ -224,7 +226,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
 
   // The rare actions on a creature, each only where it applies (map/creatureMenu.ts).
   if (isGM) {
-    const { groupIds, inOrder, inLair, mayRunOutOfBreath, weaknesses = [], mayAfflict, hide } = ctx.creature ?? {};
+    const { groupIds, inOrder, inLair, reckless, mayRunOutOfBreath, weaknesses = [], mayAfflict, hide } = ctx.creature ?? {};
     play.push(...submenu('weakness', 'Weakness', HeartCrack,
       weaknesses.map((w) => ({ id: `weakness:${w}`, label: WEAKNESS_LABEL[w], icon: WEAKNESS_ICON[w], run: () => act.weakness?.(token, w) }))));
     if (mayAfflict) rare.play.push({ id: 'affliction', label: 'Affliction', icon: Skull, run: () => act.afflict?.(token) });
@@ -241,6 +243,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
         ? command('hide', STOP_HIDING, HideSymbol, () => act.stopHiding?.(hide.tokenIds))
         : command('hide', HIDE, HideSymbol, () => act.hide?.(hide.tokenIds)));
     }
+    if (reckless) rare.fight.push({ id: 'reckless', label: 'Attack recklessly', icon: Swords, checked: !!reckless.effectId, run: () => act.setReckless?.(token, reckless) });
     if (inLair !== undefined) rare.fight.push({ id: 'lair', label: 'Mark as in Lair', icon: Castle, checked: inLair, run: () => act.setInLair?.(token, !inLair) });
   }
 

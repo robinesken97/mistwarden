@@ -2020,6 +2020,55 @@ describe('a creature\'s attitude', () => {
   });
 });
 
+/**
+ * Facts of a stat block the DM shares (services/sharedFacts.ts): of the orc its Armor Class and a trait, of the hidden creature the same.
+ * The members are sent the orc's two and nothing beside them, over the socket and with the map read by REST; asking or sharing is the DM's alone.
+ */
+describe('one fact of a stat block, of a creature in sight and of a hidden one', () => {
+  const [TRAIT, OTHER, TEXT] = [`Mirrored hide ${runId}`, `Fear of salt ${runId}`, `It melts in brine ${runId}`];
+  const got = {} as Record<Who, string>;
+  let facts: Record<Who, unknown>;
+  let before: unknown;
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    const open = { ...block, ac: 47, traits: [{ name: TRAIT, description: TEXT }, { name: OTHER, description: TEXT }] };
+    const lurking = { ...block, ac: 48, traits: [{ name: OTHER, description: TEXT }] };
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson(tokens().map((t) => (
+      t.id === 'orc' ? { ...t, statBlock: open } : t.id === HIDDEN_TOKEN ? { ...t, characterId: null, statBlock: lurking } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const who of MEMBERS) {
+      expect(await ask(who, 'token.facts.get', { mapId, tokenId: 'orc' })).toMatchObject({ ok: false });
+      expect(await ask(who, 'token.fact.share', { mapId, tokenId: 'orc', fact: { kind: 'ac' }, shared: true })).toMatchObject({ ok: false });
+    }
+    for (const [tokenId, fact] of [['orc', { kind: 'ac' }], ['orc', { kind: 'trait', name: TRAIT }], [HIDDEN_TOKEN, { kind: 'ac' }], [HIDDEN_TOKEN, { kind: 'trait', name: OTHER, withText: true }]] as const) {
+      expect(await ask('gm', 'token.fact.share', { mapId, tokenId, fact, shared: true })).toMatchObject({ ok: true });
+    }
+    await sendMap();
+    await barrier();
+    facts = Object.fromEntries(WHO.map((who) => [who, (of(who, 'map.changed').at(-1) as { mapData: { tokens: Array<{ id: string; facts?: unknown }> } }).mapData.tokens.find((t) => t.id === 'orc')?.facts])) as Record<Who, unknown>;
+    for (const who of WHO) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      got[who] = JSON.stringify([heard[who], (await agent.get(`/api/campaigns/${campaignId}/maps/${mapId}`).expect(200)).body]);
+    }
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+  });
+
+  it('the DM is sent all of it, so its absence below is meaningful', () => {
+    for (const text of [TRAIT, OTHER, TEXT, '"ac":48', 'sharedFacts']) expect(got.gm).toContain(text);
+  });
+
+  it.each(MEMBERS)('%s is sent the two facts in words and nothing beside them', (who) => {
+    expect(facts[who]).toEqual([{ kind: 'ac', text: '47' }, { kind: 'trait', text: TRAIT }]);
+    // The hidden creature's Armor Class as a fact or a stat block would carry it: a bare 48 is a minute of some time too.
+    for (const text of [OTHER, TEXT, '"text":"48"', '"ac":48', HIDDEN_TOKEN, 'sharedFacts', 'statBlock']) expect({ text, found: got[who].includes(text) }).toEqual({ text, found: false });
+  });
+});
+
 /** Saves of a scene's conditions that come due as time passes (services/sceneSaves.ts): the DM's line alone, of a shown one too. */
 describe('saves of the scene that come due', () => {
   const save = { ability: 'con', dc: 27, everyMinutes: 60 };
@@ -5379,6 +5428,41 @@ describe('a creature with a lair a player controls', () => {
     for (const text of [told[who], map]) {
       for (const sentinel of [LAIR, REGION, 'lairActions', 'regionalEffects']) expect({ sentinel, found: text.includes(sentinel) }).toEqual({ sentinel, found: false });
     }
+  });
+});
+
+/** The same creature with the scene marked as its lair, and one of its regional effects rolled (services/regionalEffects.ts): no member is sent an event more, its controller neither. */
+describe('a scene marked as the lair of a creature a player controls', () => {
+  const REGION = `Lamps gutter ${runId}`;
+  const told = {} as Record<Who, string>;
+  let before: unknown;
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    const housed = { ...block, regionalEffects: [{ name: REGION, description: 'They go out for 1d4 hours.' }] };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, controlledBy: ids.carl, statBlock: housed } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const who of MEMBERS) {
+      expect(await ask(who, 'lair.regional.get', { mapId })).toMatchObject({ ok: false });
+      expect(await ask(who, 'lair.regional.roll', { mapId, tokenId: 'orc', effect: 0, roll: 0 })).toMatchObject({ ok: false });
+    }
+    expect(await ask('gm', 'initiative.lair.set', { tokenId: 'orc', inLair: true, mapId })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'lair.regional.roll', { mapId, tokenId: 'orc', effect: 0, roll: 0 })).toMatchObject({ ok: true });
+    await sendMap();
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+  });
+
+  it('the DMs are told, so its absence is meaningful', () => {
+    for (const text of [REGION, '"lair.regional"', '"lair":true']) expect(told.gm).toContain(text);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of it', (who) => {
+    for (const text of [REGION, '"lair.regional"', 'regionalEffects', '"lair"', '1d4 hours']) expect({ text, found: told[who].includes(text) }).toEqual({ text, found: false });
   });
 });
 

@@ -238,6 +238,64 @@ describe('hit points', () => {
 });
 
 describe('what hangs on it', () => {
+  it.each([
+    ['Relentless (Recharges after a Short or Long Rest)', { spent: ['Relentless'] }], ['Relentless (1/Day)', { dailyUsed: { Relentless: 1 } }],
+  ])('a hit that %s survived gives its use back, and takes it again', async (name, used) => {
+    const keeps = { statBlock: { ...block, traits: [{ name, description: 'If the orc takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] } };
+    await changed({ orc: { ...keeps, hp: { current: 12, max: 15, temp: 0 } } });
+    const id = await hit('orc', 13);
+    expect(await token('orc')).toMatchObject({ hp: { current: 1 }, creatureState: used });
+    expect(await undo(id)).toEqual({ ok: true });
+    const back = await token('orc');
+    expect(back.hp).toMatchObject({ current: 12 });
+    expect(JSON.stringify(back.creatureState ?? {})).not.toContain('Relentless');
+    expect(await undo(id, { again: true })).toEqual({ ok: true });
+    expect(await token('orc')).toMatchObject({ hp: { current: 1 }, creatureState: used });
+    expect(await undo(id)).toEqual({ ok: true });
+    // It holds once more.
+    await hit('orc', 13);
+    expect((await token('orc')).hp).toMatchObject({ current: 1 });
+    await hit('orc', 2);
+    expect((await token('orc')).hp).toMatchObject({ current: 0 });
+  });
+
+  const twice = { statBlock: { ...block, traits: [{ name: 'Relentless (2/Day)', description: 'If the orc takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] }, hp: { current: 5, max: 15, temp: 0 } };
+  const usesOf = async () => ((await token('orc')).creatureState as { dailyUsed?: Record<string, number> } | null | undefined)?.dailyUsed?.Relentless ?? 0;
+  it.each([['first', 0, {}], ['second', 1, {}], ['first, with other uses spent before', 0, { dailyUsed: { Howl: 1 } }]])('of two hits that Relentless (2/Day) survived, the %s gives one use back, and the other the other', async (_, at, spent) => {
+    await changed({ orc: { ...twice, creatureState: spent } });
+    const hits = [await hit('orc', 7), await hit('orc', 7)];
+    expect([await usesOf(), (await token('orc')).hp!.current]).toEqual([2, 1]);
+    expect(await undo(hits[at])).toEqual({ ok: true });
+    expect(await usesOf()).toBe(1);
+    expect(await undo(hits[at], { again: true })).toEqual({ ok: true });
+    expect(await usesOf()).toBe(2);
+    expect(await undo(hits[at])).toEqual({ ok: true });
+    expect(await undo(hits[1 - at])).toEqual({ ok: true });
+    expect([await usesOf(), (await token('orc')).hp!.current]).toEqual([0, 5]);
+    expect(((await token('orc')).creatureState as { dailyUsed?: unknown } | null)?.dailyUsed ?? {}).toEqual((spent as { dailyUsed?: unknown }).dailyUsed ?? {});
+  });
+
+  it('a use that comes back after a rest comes back too where something else was spent since', async () => {
+    await changed({ orc: { ...twice, statBlock: { ...block, traits: [{ ...twice.statBlock.traits[0], name: 'Relentless (Recharges after a Long Rest)' }], actions: [{ name: 'Breath (Recharge 5-6)', description: 'It breathes.' }] } } });
+    const id = await hit('orc', 7);
+    expect(await ask('gm', 'token.creature.update', { mapId, tokenId: 'orc', recharge: { key: 'Breath', ready: false } })).toMatchObject({ ok: true });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect((await token('orc')).creatureState).toMatchObject({ spent: ['Breath'] });
+  });
+
+  it('the hit before one that Relentless survived: nobody is left above or below what the second one leaves', async () => {
+    await changed({ orc: { statBlock: { ...block, traits: [{ name: 'Relentless (1/Day)', description: 'If the orc takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] } } });
+    const first = await hit('orc', 5);
+    const second = await hit('orc', 12);
+    expect((await token('orc')).hp).toMatchObject({ current: 1 });
+    expect(await undo(first)).toEqual({ ok: true });
+    expect((await token('orc')).hp).toMatchObject({ current: 3 });
+    expect(await undo(second)).toEqual({ ok: true });
+    const back = await token('orc');
+    expect(back.hp).toMatchObject({ current: 15 });
+    expect(JSON.stringify(back.creatureState ?? {})).not.toContain('Relentless');
+  });
+
   it('a save owed for the damage goes, each hit its own', async () => {
     await sheet(wizardId, wizard({ concentration: { spell: 'Bless', startedAt: '2027-01-01T10:00:00.000Z' } }));
     const [a] = [await hit('pc', 5), await hit('pc', 24)];

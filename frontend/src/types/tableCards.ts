@@ -166,3 +166,19 @@ export interface CurseNoticeEvent { characterId: string; characterName: string; 
 export interface CurseRevealedEvent { characterId: string; characterName: string; inventoryIndex: number; name: string }
 /** `item.identify.asked`, to the DMs. No `secretIds`: an ordinary item. */
 export interface IdentifyAskedEvent { characterId: string; characterName: string; userId: string; inventoryIndex: number; name: string; secretIds: string[] }
+
+/** A roll a regional effect names: dice, or a chance in a hundred. `words`: the text it stands in ("7 (2d6) fire damage"). */
+export interface RegionalRoll { expression: string; chance?: number; words: string }
+/** One lair of a scene with its regional effects, the DM's alone (backend services/regionalEffects.ts). `gone`: its creature is at 0 hit points. */
+export interface RegionalLair {
+  tokenId: string;
+  name: string;
+  gone: boolean;
+  effects: Array<{ name: string; description: string; rolls: RegionalRoll[]; checks: Array<{ ability: AbilityKey; skill?: string; dc: number; save: boolean }> }>;
+}
+/** `lair.regional`, to the DMs as the mark of a lair changes; the same for a map asked with `lair.regional.get`. */
+export interface RegionalLairsEvent { mapId: string; lairs: RegionalLair[] }
+/** `lair.regional.roll`: `effect` and `roll` by their places in the lair's lists. */
+export interface RegionalRollRequest { mapId: string; tokenId: string; effect: number; roll: number }
+/** Its answer. `happens`: whether a chance came up. */
+export interface RegionalRolled { ok: true; total: number; words: string; happens?: boolean }
