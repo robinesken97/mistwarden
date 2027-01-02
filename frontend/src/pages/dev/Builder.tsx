@@ -13,6 +13,7 @@
 //   ?c=books    an elf from two books that differ, a third that only adds subspecies, and a half-elf from three;
 //               (also the Acolyte, the School of Evocation and a feat from two); &shown=players leaves the book to the players, &shown=custom:chv is an administrator's pick, &shown=each every row by itself (before)
 //   ?c=grants   a rogue dwarf: choices that features give, on the skills step
+//   ?c=cleric   a third-level half-elf cleric with the SRD's spells (clericSample.ts)
 //   ?cls=X&lv=N a human of that class; a Cleric has the Life Domain's spells; ?cls=Bard&lv=10 has Magical Secrets on the spells step
 // The page marks <html data-ready> once nothing loads any more.
 // Names are invented.
@@ -22,6 +23,7 @@ import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import api from '@/services/api';
 import { CHOICE_FEATURES } from './choiceClasses';
+import { CLERIC_MAPPINGS, CLERIC_SPELLS, CLERIC_STATE, cleric, clericDetail, halfElf } from './clericSample';
 import CharacterBuilder from '@/components/character/builder/CharacterBuilder';
 import NewCharacterChooser from '@/components/character/builder/NewCharacterChooser';
 import { emptyBuilderState, type BuilderState } from '@/utils/characterBuilder';
@@ -232,6 +234,15 @@ if (GRANTS) Object.assign(CHOSEN, { species: { name: 'Dwarf', id: 's-dwarf', sub
 // ?cls=Fighter&lv=1: a human of that class, for the choices its features bring.
 const asked = q.get('cls');
 if (asked) Object.assign(CHOSEN, { species: { name: 'Human', id: 's-human' }, cls: { name: asked, id: `cl-${asked.toLowerCase()}`, level: Number(q.get('lv') ?? 1), hitDie: DICE[asked], ...(asked === 'Bard' && Number(q.get('lv')) >= 6 ? { subclass: LORE.name } : asked === 'Cleric' ? { subclass: LIFE.name } : {}) }, classSkills: [], improvements: {}, languages: [], spells: [] });
+// ?c=cleric: the sample of clericSample.ts.
+const SAMPLE = q.get('c') === 'cleric';
+if (SAMPLE) {
+  OPTIONS.species = OPTIONS.species.map((s) => (s.name === 'Half-Elf' ? halfElf(s) : s));
+  CLASSES.splice(CLASSES.findIndex((c) => c.name === 'Cleric'), 1, cleric(CLASSES.find((c) => c.name === 'Cleric')!));
+  Object.assign(CHOSEN, CLERIC_STATE);
+}
+// Another caster has the wizard's spells for a list.
+const LIBRARY: SpellSummary[] = SAMPLE ? CLERIC_SPELLS : [...SPELLS.map((s) => (asked ? { ...s, classes: [...(s.classes ?? []), asked] } : s)), ...OTHERS];
 // ?sp=Half-Elf: that species, with a text as long as a book's.
 if (q.get('sp')) CHOSEN.species = { name: q.get('sp')!, id: `s-${q.get('sp')!.toLowerCase()}`, ...(q.get('sub') ? { subspecies: q.get('sub')! } : {}) };
 const step = Number(q.get('step') ?? 0);
@@ -254,14 +265,15 @@ Object.assign(api, {
   listCampaignClasses: q.get('c') === 'error' ? fail : async () => ({ classes: CLASSES, subclasses: [...(q.get('c') === 'books' ? BOOK_EVOCATION : [EVOCATION]), LORE, LIFE] }),
   getCampaignClass: async (_campaignId: string | null, id: string) => {
     const cls = CLASSES.find((c) => c.id === id)!;
+    if (SAMPLE && cls.name === 'Cleric') return clericDetail(cls);
     const wizard = cls.name === 'Wizard';
     return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : cls.name === 'Cleric' ? CLERIC_TEXT : '', subclasses: wizard ? (q.get('c') === 'books' ? BOOK_EVOCATION : [EVOCATION]) : cls.name === 'Bard' ? [LORE] : cls.name === 'Cleric' ? [LIFE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
   },
   listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => (q.get('c') === 'books' ? BOOK_OPTIONS : OPTIONS),
-  listFeatureMappings: async () => [],
+  listFeatureMappings: async () => (SAMPLE ? CLERIC_MAPPINGS : []),
   getCampaignSources: async () => ({ sources: [['srd', 'SRD 5.1'], ['custom:lrp', 'Lantern Road Primer'], ['custom:chv', 'Chronicle of the Harbour Vale'], ['custom:bam', 'Beasts and Marshes']].map(([tag, name]) => ({ tag, name, edition: '2014' })) }),
-  listCampaignSpells: async () => [...SPELLS, ...OTHERS],
-  getCampaignSpell: async (_campaignId: string | null, id: string) => ({ ...[...SPELLS, ...OTHERS].find((s) => s.id === id)!, description: 'A sample spell.' }),
+  listCampaignSpells: async () => LIBRARY,
+  getCampaignSpell: async (_campaignId: string | null, id: string) => ({ description: 'A sample spell.', ...LIBRARY.find((s) => s.id === id)! }),
   listCampaignItems: async () => WEAPONS,
   getAiHelpStatus: async () => ({ serverEnabled: true, allowed: true, limit: 5, used: 0, left: 5 }),
 });
