@@ -199,7 +199,7 @@ import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
 import { wardedByMark } from './markedFoes';
 import { endBySpell, giveLasting } from './lastingChanges';
-import { MINDLESS, mindOf } from './spellResults';
+import { MINDLESS, mindOf, unreached } from './spellResults';
 import { planesApart } from './planes';
 import { lastingResultOf, lastingSpellOf } from '../utils/rules/effects/lasting';
 import { endHelp, endOnce, entryList, helpStands, objectSlot, onceStands, raysOf, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
@@ -1212,6 +1212,13 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // A mind that casts nothing (Feeblemind), from an item or a scroll neither.
   const mindless = newCast && !!actor ? spokenProblem(request.spell!.name, await mindOf(campaignId, actor, actorSheet?.data), { effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM' }, MINDLESS) : {};
   if (mindless.refusal) return refuse(mindless.refusal);
+  // Nor does a spell reach into a place where no magic works (services/antimagic.ts).
+  const beyond: Array<ReturnType<typeof spokenProblem>> = [];
+  for (const t of request.spell && !mindless.warning ? checked.named : []) {
+    beyond.push(spokenProblem(request.spell!.name, await unreached(campaignId, t), { effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM' }, `No magic works where ${member.role === 'GM' ? tokenDisplayName(t) : tokenPublicName(t)} is`));
+  }
+  const stopped = beyond.find((b) => b.refusal)?.refusal;
+  if (stopped) return refuse(stopped);
   // The materials of a new cast; one made as a reaction has its card's answer (Shield, Hellish Rebuke: none in SRD 5.1).
   const materials = newCast && !asReaction && actorSheet && request.spell ? castComponents({
     sheet: actorSheet, spell: request.spell, row: await spellRowOf(campaignId, request.spell), rules: settings.rules,
@@ -1298,7 +1305,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (actor!.characterId) await castHeld(campaignId, actor!.characterId, actor!.id, claim.uses, request.spell!);
     else if (!concentration) await settleHeldSpell(campaignId, null, actor!.id);
   };
-  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, mindless.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings,
+  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, mindless.warning, beyond.find((b) => b.warning)?.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings,
     ...(counted.extra?.dice && !(request.kind === 'attack' && request.damage) ? [`${counted.extra.feature}: on a hit, roll ${counted.extra.dice.count}d${counted.extra.dice.sides} more damage`] : [])];
   const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }), ...(readsSheet && piece?.offer && { ammo: piece.offer }) };
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
@@ -1338,6 +1345,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   /** The cast is made: a voice that was there to be heard gives the position away, countered or not. */
   const spoken = async (attacked = false) => {
     if (actor && mindless.forDm) void tellGms(campaignId, request.spell!.name, `${actor.name} cast ${request.spell!.name}, which something its player does not know of keeps it from.`, actor.id);
+    if (beyond.some((b) => b.forDm)) void tellGms(campaignId, request.spell!.name, `${request.spell!.name} was cast at a creature in an area the players do not know of, where no magic works.`, actor?.id);
     if (!actor || !verbal) return;
     if (unspoken.forDm) void tellGms(campaignId, request.spell!.name, `${actor.name} cast ${request.spell!.name} aloud where it cannot speak, by something its player does not know of.`, actor.id);
     // `attacked`: an attack made at once ends it by itself (afterAttack).

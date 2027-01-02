@@ -107,7 +107,7 @@ type Spot = { x: number; y: number };
 const stepsBetween = (a: Spot, b: Spot, frame: GridFrame): number => (isHexGrid(frame) ? hexDistance(a, b, frame) : Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)));
 
 /** Where a token comes back. A creature the DM keeps hidden takes no space here: the place beside it would tell of it. */
-function placeFor(t: Token, tokens: readonly Token[], frame: GridFrame & { feetPerSquare?: number | null }, walls: WallSegment[], left?: Spot): Spot {
+export function placeFor(t: Token, tokens: readonly Token[], frame: GridFrame & { feetPerSquare?: number | null }, walls: WallSegment[], left?: Spot): Spot {
   const others = tokens.filter((o) => o.id !== t.id && o.type !== 'object' && o.layer !== 'spirit' && o.visible !== false);
   const reach = BLINK_FT / (frame.feetPerSquare || 5);
   // It wandered farther than the spell lets it come back: from where it vanished, then.
@@ -157,7 +157,7 @@ export async function blinkHook(io: Server, row: Row, way: 'away' | 'back', d20:
 }
 
 /** These tokens in the world they left, for a place the effects do not follow them to: a copy of their map, an export. */
-export const withoutAway = (tokens: readonly Token[]): Token[] => tokens.map(({ away, ...t }) => (away && t.layer === 'spirit' ? { ...t, layer: 'token' as const } : t));
+export const withoutAway = (tokens: readonly Token[]): Token[] => tokens.map(({ away, ...t }) => ({ ...t, ...(away?.hid && { visible: true }), ...(away && !away.hid && t.layer === 'spirit' && { layer: 'token' as const }) }));
 
 /** Whether an attack or a spell of `actor` cannot reach `target`, as one of the two is away and the other is not. */
 export const planesApart = (actor: Token | null | undefined, target: Token): boolean => !!actor && (actor.layer === 'spirit') !== (target.layer === 'spirit') && !!(actor.away ?? target.away);

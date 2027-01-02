@@ -105,7 +105,7 @@ import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { currentHpInPlay } from '../utils/characterHp';
-import { areaHitFor, areaHitsToken, areaLights, areaPath, areaWalls, areasAtTokens, darknessOutlines, fogAreas, goesRoundCorners, withinTurnEndReach, type AreaFrame, type AreaLight, type AreaOutline, type DarknessOutline, type Pt, type FogArea, type CreatureHit } from '../utils/areaGeometry';
+import { areaHitFor, areaHitsToken, areaIsMagical, areaLights, areaPath, areaWalls, areasAtTokens, darknessOutlines, fogAreas, goesRoundCorners, withinTurnEndReach, type AreaFrame, type AreaLight, type AreaOutline, type DarknessOutline, type Pt, type FogArea, type CreatureHit } from '../utils/areaGeometry';
 import type { SightFrame } from '../utils/spirit-layer';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { blocksSight } from '../utils/raycasting';
@@ -114,7 +114,7 @@ import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules
 import { allied, auraGrantEffect, auraHolderOf, auraReaches, effectChangesReach, effectGivesAura, effectTouchesAura, type AuraGrantEffect, type Side } from '../utils/rules/effects/aura';
 import { ownRow, placedAreaOf, placedGrants, placers } from './placedAuras';
 import { sidesForSight, sidesOf } from './sides';
-import { hiddenSheetConditions, immuneConditions, sheetConditions, type HeldEffect } from '../utils/sheetConditions';
+import { heldEffectsOn, hiddenSheetConditions, immuneConditions, sheetConditions, type HeldEffect } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { formulaValue } from '../utils/rules/effects/formula';
@@ -138,6 +138,9 @@ import { casterPlayers, dropAreas, resendAreas } from './mapAreas';
 import { asHidden, asHiddenOn, fogCoverOf, FOG_SELECT } from './fogCover';
 import { viewerIdFor } from '../utils/spirit-layer';
 import { clockWritesSheets } from './featureTurn';
+import { setEffectConditions } from './effectConditions';
+import { ANTIMAGIC, antimagicAreas, settleAntimagic } from './antimagic';
+import { inAntimagic } from '../utils/rules/effects/antimagic';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { auraSaveOnEntry, entrySave, playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
@@ -178,6 +181,7 @@ export function zoneEffect(area: Pick<MapArea, 'id' | 'label' | 'effect' | 'dama
     // What the server says of a source (a resistance's line) goes to the room: one whose holder is hidden has no name there.
     return { name, source: { kind: 'area', name: unseen ? 'Aura' : name, id: area.id }, modifiers: grant.modifiers, ...(hooks.length > 0 && { hooks }), tone: grant.harmful ? 'harmful' : 'beneficial' };
   }
+  if (area.effect === ANTIMAGIC) return { name: area.label ?? 'Antimagic Field', source: { kind: 'area', name: area.label ?? 'Antimagic Field', id: area.id }, modifiers: [{ kind: 'knack', does: 'noMagic' }], tone: 'neutral' };
   const acts = area.effect === 'slowed' || area.effect === 'protection' || area.effect === 'courage'
     || ((area.effect === 'damage' || area.damage !== null || !!area.condition) && dealsInside(area));
   if (!acts) return null;
@@ -196,6 +200,8 @@ export function zoneEffect(area: Pick<MapArea, 'id' | 'label' | 'effect' | 'dama
  * where the DM says so. `sides`: those of the map's tokens (services/sides.ts).
  */
 export function zoneTouches(area: Pick<MapArea, 'effect' | 'followTokenId'> & Partial<Pick<MapArea, 'damage'>> & { reach?: AuraReach; placedBy?: PlacedBy }, token: Token, follow: Token | undefined, sides: ReadonlyMap<string, Side>): boolean {
+  // No magic works in it for anyone, whose field it is too.
+  if (area.effect === ANTIMAGIC) return token.type !== 'object';
   if (token.type === 'object') return objectOf(token)?.takesAreas === true && !!area.damage && !area.followTokenId;
   const [own, theirs] = [sides.get(token.id), follow && sides.get(follow.id)];
   if (area.placedBy) return auraReaches(area.reach, own, area.placedBy.side ?? undefined, !!token.characterId && token.characterId === area.placedBy.characterId);
@@ -453,7 +459,7 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
   const ended: EndedRow[] = [];
   const result = await withMapsLocked([mapId], async (tx) => {
     const open = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { ...MAP_FRAME, wallSegments: false } });
-    if (!open) return { entered: [] as ZoneTarget[], changed: false };
+    if (!open) return { entered: [] as ZoneTarget[], changed: false, silenced: [] as string[], quiet: new Set<string>() };
     const areas = await tx.mapArea.findMany({ where: { mapId, kind: 'area' } });
     // Walls stop a spell's area alone (areaGeometry.ts areaPath): with none here the thousands of a large map are not read, after every move.
     const walled = areas.some((a) => a.spellId) ? await tx.map.findUnique({ where: { id: mapId }, select: { wallSegments: true } }) : null;
@@ -486,7 +492,8 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
       const aura = placedHere.get(area.id)?.aura;
       return aura ? { ...area, effect: 'aura', grant: { modifiers: aura.modifiers, hooks: aura.hooks, holderHooks: [], ...(aura.harmful && { harmful: true }) }, ...(aura.reach && { reach: aura.reach }), placedBy: { side: aura.side, characterId: area.casterCharacterId } } : area;
     };
-    const zones: AuraArea[] = [...areas.map(asPlaced), ...featureAuraAreas(mapId, tokens, sheets, frame, applied)];
+    const quiet = await antimagicAreas(tx, campaignId, areas);
+    const zones: AuraArea[] = [...areas.map((a) => (quiet.has(a.id) ? { ...a, effect: ANTIMAGIC } : asPlaced(a))), ...featureAuraAreas(mapId, tokens, sheets, frame, applied)];
     const byId = new Map(tokens.map((t) => [t.id, t]));
     let renamed = false;
     const effects = new Map<string, Effect>();
@@ -522,7 +529,10 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
     };
     const hiddenOf = (w: ZoneTarget) => areaById.get(w.areaId)!.audience === 'GM' || heldOf(w) === 'secret';
     const sides = await sidesOf(campaignId, tokens, tx);
-    const wanted = zoneTargets(zones.filter((a) => effects.has(a.id)), tokens, frame, characters, sides).filter((w) => heldOf(w) !== 'no' && !spares(w));
+    const touched = zoneTargets(zones.filter((a) => effects.has(a.id)), tokens, frame, characters, sides).filter((w) => heldOf(w) !== 'no' && !spares(w));
+    // A spell's area does nothing to a creature that stands where no magic works.
+    const muted = new Set(touched.filter((w) => quiet.has(w.areaId)).map(targetKey));
+    const wanted = touched.filter((w) => quiet.has(w.areaId) || !muted.has(targetKey(w)) || !areaIsMagical(areaById.get(w.areaId)!));
     const wantedKeys = new Map(wanted.map((w) => [`${w.areaId}|${targetKey(w)}`, w]));
     // An aura's holder was hidden or shown since: its rows are named anew.
     for (const r of rows) {
@@ -562,12 +572,15 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
     const dead = new Set<string>();
     for (const id of new Set(added.map((w) => w.via))) if (await isDead(campaignId, byId.get(id)!, tx)) dead.add(id);
     const entered = added.filter((w) => !dead.has(w.via));
+    const silenced: string[] = [];
     if (entered.length) {
       await tx.activeEffect.createMany({
         data: entered.map((w): Prisma.ActiveEffectCreateManyInput => {
           const area = areaById.get(w.areaId)!;
+          const id = randomUUID();
+          if (quiet.has(w.areaId)) silenced.push(id);
           return {
-            id: randomUUID(), campaignId,
+            id, campaignId,
             ...(w.characterId ? { targetCharacterId: w.characterId } : { targetTokenId: w.tokenId }),
             sourceTokenId: area.followTokenId, appliedById: area.authorId, hidden: hiddenOf(w),
             effect: ((w.via === area.followTokenId && holderEffects.get(w.areaId)) || effects.get(w.areaId)) as unknown as Prisma.InputJsonValue,
@@ -583,12 +596,14 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
         return heldOf(w) === 'no' || spares(w) ? null : { effect: effects.get(area.id)!, hidden: hiddenOf(w), targetCharacterId: characterId ?? null, targetTokenId: characterId ? null : token.id };
       },
     };
-    return { entered, changed: count > 0 || ended.length > 0 || entered.length > 0 || renamed, seen };
+    return { entered, changed: count > 0 || ended.length > 0 || entered.length > 0 || renamed, seen, silenced, quiet: new Set(wanted.filter((w) => quiet.has(w.areaId)).map((w) => w.via)) };
   });
   if (result.changed) {
     await resendEffects(campaignId, io);
     await clearEffectConditions(ended);
+    await setEffectConditions(io, campaignId, result.silenced);
   }
+  await settleAntimagic(io, campaignId, mapId, result.quiet, result.silenced.length > 0 || ended.some((r) => inAntimagic(readEffects([r.effect]))));
   return result;
 }
 
@@ -808,6 +823,7 @@ type ZoneDamage = Parameters<typeof landZone> extends [unknown, ...infer Rest] ?
 async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false, judged?: (passed: boolean | null) => void): Promise<void> {
   // A dead creature is asked for no save and takes nothing (a character at 0 hit points still does).
   if (await isDead(campaignId, token)) return;
+  if (areaIsMagical(area) && inAntimagic((await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id })).map((h) => h.effect))) return;
   if (objectOf(token) && (area.condition || area.conditionAlways)) return landZone(back, io, campaignId, { ...area, condition: null, conditionAlways: null }, row, token, follow, when, given, dice, critical, judged);
   token = await asHiddenOn(campaignId, area.mapId, token);
   // An object is unaffected by what asks another save than Strength or Dexterity.

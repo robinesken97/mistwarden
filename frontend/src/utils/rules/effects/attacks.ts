@@ -950,6 +950,8 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   // A linked weapon whose row keeps no data of its own (from before rows did) takes its hand as its library item says.
   const { main, off: inOff } = equipPlaces(list(data.inventory).map((raw, i) => (library?.[i]?.kind === 'weapon' ? { ...itemRowData(library[i]), ...rec(raw) } : raw)));
   const marks = markedWeapons(sheet);
+  // Where no magic works, a magic weapon is the plain one (antimagic.ts).
+  const quiet = mods.some(({ modifier: k }) => k.kind === 'knack' && k.does === 'noMagic');
   const anyMelee = mods.some(({ modifier: m }) => m.kind === 'offhandAnyMelee');
   const light = (index: number | null) => {
     const weapon = index === null ? undefined : weapons[index];
@@ -963,7 +965,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     const libraryItemId = typeof row.libraryItemId === 'string' && row.libraryItemId ? row.libraryItemId : undefined;
     const origin: AttackOrigin = { inventoryIndex: index, ...(libraryItemId && { libraryItemId }) };
     const bothHands = row.hands === 2 && !!stats.versatile;
-    const magic = weaponBonus(name, item ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
+    const magic = quiet ? 0 : weaponBonus(name, item ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
     const as = weaponAsOf(mods, sheet, index, { name, properties: stats.properties, magic: weaponHitTraits(name, stats.properties, magic).magical || row.requiresAttunement === true });
     if (as.finesse && !stats.properties.includes('finesse')) stats.properties.push('finesse');
     const finesse = stats.properties.includes('finesse');
@@ -1016,7 +1018,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     const name = named(row.name);
     const origin: AttackOrigin = { inventoryIndex: index, ...(typeof row.libraryItemId === 'string' && row.libraryItemId && { libraryItemId: row.libraryItemId }) };
     if (name && isNet(name) && row.equipped && !(row.requiresAttunement && !row.attuned) && !storedFor(stored, name, origin)) {
-      const magic = weaponBonus(name, library?.[index] ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
+      const magic = quiet ? 0 : weaponBonus(name, library?.[index] ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
       out.push(netAttack(name, origin, options.proficient?.(row, index) !== false, magic, mods, sheet, options.target));
     }
     const flask = name && holdsSome(row) ? thrownFlaskOf(name) : null;

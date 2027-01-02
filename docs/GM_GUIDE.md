@@ -1874,6 +1874,18 @@ The ring uses a gold band edged in black so it stays visible over any map image,
 - **Geas:** the creature is charmed for 30 days, longer with a higher slot.
 - Greater Restoration, Remove Curse, Lesser Restoration, Heal and Wish end what the rules say they end. You can end each of them by hand at any time.
 
+### A Zone Without Magic
+
+In a 5E campaign, place the area of **Antimagic Field** from the spell, or any area with the label **Antimagic Field**, and let it follow its caster.
+
+- Spells on the creatures in it and their magic items pause. Conditions a spell gave go off and come back when the creature leaves, and the time of the spells runs on.
+- Nobody casts a spell in it, into it or out of it. As elsewhere, you are warned where a player is refused.
+- A summoned creature vanishes while it stands in it, and comes back at the nearest free place.
+- Other spells' areas do nothing to a creature in it. Their light, darkness and difficult terrain stay on the map.
+- A shape or a control that a spell gave, and a changed size, are yours to pause.
+
+To undo it, move the area or remove it. With **Effects on others** on **By hand** nothing pauses by itself.
+
 ### Unidentified and Cursed Items
 
 To give an item that its player does not know, open its row under **Library › Items** and press **Give**. In the **Give item** window, **Unidentified name** is all the player sees of it, and the fold **Cursed** holds the same fields as **Curse** below. An SRD item that is cursed brings its own curse, so it has no such fold and needs an unidentified name.

@@ -142,6 +142,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - 5E: Feeblemind, Contagion and Geas last as the rules say: lowered scores and no spells on the sheet, three saves each way, a save every 30 days, and the spells that end them.
 - Hex maps count as square maps do (5E): difficult terrain, painted or made by a spell, other creatures' spaces and the way round them, cover, flanking, and moving a Flaming Sphere or a Moonbeam. Painted terrain stays on the picture when the grid changes between squares and hexes.
 - 5E: Blink and Etherealness take a creature out of the world: nobody left behind sees or hits it, it sees 60 feet of the world, and it comes back at the nearest free place.
+- 5E: in an Antimagic Field spells and magic items pause and come back outside, nobody casts into it or out of it, and summoned creatures vanish while they are in it.
 
 ### Changed
 

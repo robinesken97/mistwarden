@@ -12,6 +12,7 @@
  * reads "Ring of Protection +1". A bonus worth 0 adds no term.
  */
 
+import { inAntimagic, isMagicEffect, isMagicRow } from './antimagic';
 import { usesNotBegun } from '../../featureEntries';
 import { type FeatureCost,
   ABILITY_KEYS,
@@ -76,7 +77,8 @@ export const isRunningSpell = (e: Effect): boolean => e.source.kind === 'spell' 
  * shortcut: the slot level alone says which is stronger; compare the modifiers once a spell's strength depends on more than its slot.
  */
 export function counting(applied: readonly Effect[] | undefined): Effect[] {
-  const on = (applied ?? []).filter((e) => !e.off && !e.outweighed);
+  const quiet = inAntimagic(applied);
+  const on = (applied ?? []).filter((e) => !e.off && !e.outweighed && !(quiet && isMagicEffect(e)));
   const keyOf = (e: Effect) => JSON.stringify([e.name, e.markTargetId]);
   const best = new Map<string, Effect>();
   for (const e of on) {
@@ -347,7 +349,9 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   const applied = stillOn(data, counting(input.applied));
   // Another mind in the form has no features to switch on.
   out.push(...activeEffectModifiers(data, applied, input.mind === 'form' ? [] : features));
+  const quiet = inAntimagic(applied);
   for (const row of rowsInUse(data)) {
+    if (quiet && isMagicRow(row)) continue;
     const rowName = named(row.name, 'Item');
     const ownAc = typeof row.acBonus === 'number' && row.acBonus !== 0;
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
@@ -384,9 +388,10 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
   const features = featureEffects(sheet, listedFeatures(sheet));
   const applied = stillOn(sheet, counting(input.applied));
   const states = statesOn({ sheet, applied, defined: features });
+  const quiet = inAntimagic(applied);
   const of = (effects: readonly Effect[] | undefined, more?: Pick<SourcedTrigger, 'weapon' | 'applied'>): SourcedTrigger[] =>
     (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && !e.trigger.coats && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: withSteppedDie(e.trigger, sheet), ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
-  const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
+  const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true && !(quiet && isMagicRow(row))).flatMap((row) => {
     const name = named(row.name, 'Item');
     return of([...(itemEffects(sheet, row, name) ?? []), ...imbuedEffects(row)], (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
   });

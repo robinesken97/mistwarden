@@ -15,6 +15,7 @@ import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
 import { heldEffectsOn } from '../utils/sheetConditions';
 import { collectModifiers, hasKnack } from '../utils/rules/effects/evaluate';
+import { inAntimagic } from '../utils/rules/effects/antimagic';
 import { endsSpell, type LastingSpell } from '../utils/rules/effects/lasting';
 import { readEffects, type DamageType, type Effect, type HookAction } from '../utils/rules/effects/model';
 import type { Token } from '../websocket/shared';
@@ -30,8 +31,14 @@ import { campaignEffectsMode, inForce, type EffectMember, type EffectOutcome } f
 /** Whether something keeps a creature from casting at all (`noCasting`): `shown` what its players are sent, `kept` what the DM alone knows of. */
 export async function mindOf(campaignId: string, token: Pick<Token, 'id' | 'characterId'>, sheet: unknown): Promise<Voice> {
   const held = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
-  const by = (hidden: boolean) => hasKnack(collectModifiers({ ...(!hidden && { sheet }), applied: held.filter((h) => !!h.hidden === hidden).map((h) => h.effect) }), 'noCasting');
+  const by = (hidden: boolean) => hasKnack(collectModifiers({ ...(!hidden && { sheet }), applied: held.filter((h) => !!h.hidden === hidden).map((h) => h.effect) }), 'noCasting') || (held.some((h) => !!h.hidden === hidden && inAntimagic([h.effect])));
   return { shown: by(false), kept: by(true) };
+}
+
+/** Whether no magic reaches a creature, as Voice says it: `shown` by an area its players are sent. */
+export async function unreached(campaignId: string, token: Pick<Token, 'id' | 'characterId'>): Promise<Voice> {
+  const held = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
+  return { shown: held.some((h) => !h.hidden && inAntimagic([h.effect])), kept: held.some((h) => !!h.hidden && inAntimagic([h.effect])) };
 }
 
 /** Why a character cannot use a magic item's spell now, or null; what only the DM knows of is not told. */

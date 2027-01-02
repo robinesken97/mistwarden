@@ -40,6 +40,7 @@
  */
 
 import { passPotions } from './potions';
+import { withoutMuted } from './antimagic';
 import { blinkHook } from './planes';
 import { countSave, passGeas } from './spellResults';
 import { dueSaves, passBurning, passWaking } from './timePassing';
@@ -1089,9 +1090,11 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
       return { rows, ticked: ticking, counted, expired: over.map((r) => r.id), ended: over };
     });
     const gone = new Set(expired);
+    // What magic does to a creature at its turns is suppressed where no magic works (services/antimagic.ts).
+    const live = withoutMuted(rows);
     await clearEffectConditions(ended);
-    await runHooks(io, campaignId, hooksAt(rows, 'turnEnd', change.prev, combatants));
-    await runHooks(io, campaignId, hooksAt(rows.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
+    await runHooks(io, campaignId, hooksAt(live, 'turnEnd', change.prev, combatants));
+    await runHooks(io, campaignId, hooksAt(live.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
     if (ticked.length > 0 || ended.length > 0) await sendEffectsState(io, campaignId);
     if (byHand) await sayTimeOver(io, campaignId, rows.filter((r) => gone.has(r.id)));
     await tickControl(campaignId, change);

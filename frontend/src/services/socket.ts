@@ -5,7 +5,7 @@ import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import { diceOfToken } from '@/utils/diceWord';
-import type { AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDefiedAck, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { AntimagicListAck, AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDefiedAck, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type { LastingChange, LastingEnd, LastingSpell } from '@/utils/rules/effects/lasting';
 import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
@@ -1077,6 +1077,11 @@ class SocketClient {
   /** The GM marks an effect DM only, or shows it to the table again. */
   emitEffectHide(id: string, hidden: boolean) {
     this.socket?.emit('effect.hide', { id, hidden });
+  }
+
+  /** What pauses in each area where no magic works, for the GM; `antimagic.state` brings the same when it changes. */
+  emitAntimagicList(): Promise<AntimagicListAck> {
+    return this.askFor<AntimagicListAck>('antimagic.list', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The GM says that a creature acted against its geas: 5d10 psychic damage, once in 24 hours. */

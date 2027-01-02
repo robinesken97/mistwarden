@@ -69,6 +69,7 @@ import { zoneDamage } from '../../services/areaZones';
 import { emitTokensChanged } from '../../services/sheetHp';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { switchableStates } from '../../utils/rules/effects/evaluate';
+import { syncZones } from '../../services/areaZones';
 import { onTurnChange, rollRowSave, runHook } from '../../services/effectClock';
 import { afterTokenMoved } from '../../services/tokenMoved';
 import { changeCharacterHitPoints } from '../handlers/characters';
@@ -2423,6 +2424,49 @@ describe('creatures taken to another plane', () => {
   it('a refused attack does not say why', () => {
     expect(refusal.ok).toBe(false);
     expect(JSON.stringify(refusal)).not.toMatch(/plane/i);
+  });
+});
+
+/**
+ * A field where no magic works that the DM keeps to themselves (services/antimagic.ts), over the whole map, with a hidden creature and a
+ * shown one in it that a spell holds: who pauses is the DM's list. A condition that goes off the shown creature is all a member sees of it.
+ */
+describe('a hidden field that suppresses magic', () => {
+  const FIELD_FORMS: Forms = { name: /Antimagic/i, marker: /noMagic/, spell: /Hold Person/ };
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const answers = {} as Record<Who, Reply>;
+  let areaId: string;
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    for (const targetTokenId of ['orc', HIDDEN_TOKEN]) await prisma.activeEffect.create({ data: { campaignId, targetTokenId, hidden: true, remainingRounds: 10, effect: srdSpellEffect('hold person') as object } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    areaId = (await prisma.mapArea.create({ data: { mapId, authorId: null, audience: 'GM', shape: 'sphere', anchorX: 0, anchorY: 0, sizeFt: 300, label: 'Antimagic Field' } })).id;
+    await syncZones(getSocketInstance(), campaignId, mapId);
+    for (const who of WHO) answers[who] = await ask(who, 'antimagic.list', {});
+    for (const who of WHO) { sockets[who].emit('effects.request_state'); sockets[who].emit('areas:request', { mapId }); }
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.mapArea.deleteMany({ where: { id: areaId } });
+    await syncZones(getSocketInstance(), campaignId, mapId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('is listed to the GM, who is in it too', () => {
+    expect(found(JSON.stringify(live.gm), FIELD_FORMS)).toEqual(every(FIELD_FORMS));
+    expect(JSON.stringify(answers.gm)).toContain(HIDDEN_TOKEN);
+  });
+
+  it.each(MEMBERS)('%s is refused the list and told nothing of it', (who) => {
+    expect(answers[who].ok).toBe(false);
+    expect(live[who].filter(([e]) => e === 'antimagic.state')).toEqual([]);
+    // Their own refused question is named after the event.
+    expect(found(JSON.stringify(live[who].filter(([e]) => e !== 'ack:antimagic.list')), FIELD_FORMS)).toEqual([]);
   });
 });
 
