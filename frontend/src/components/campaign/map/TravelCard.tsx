@@ -190,10 +190,9 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
       </>
     ), <Hint className="mt-u12">Draw on from the party to travel further.</Hint>);
     // An encounter broke the long rest: it goes on first, before any way on that would give it up.
-    if (stop && night && !chooses) return stopped('The long rest is broken', (
+    if (stop && night && !chooses) return stopped('Long rest', (
       <>
-        <Hint>{brokenWords(night)}</Hint>
-        <Row title={`${span(night.restMinutes - night.restedMinutes)} of rest to go`} line={now && `Now ${clockOf(now.minute)}`} />
+        <Row title={brokenWords(night)} line={facts(`${span(night.restMinutes - night.restedMinutes)} of rest to go`, now && `Now ${clockOf(now.minute)}`)} />
         {wayOn}
       </>
     ), goOn(false, 'Travel on'), <Hint className="mt-u12">Travelling on gives this rest up. Nobody gets the long rest.</Hint>, (
