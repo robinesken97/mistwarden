@@ -1433,6 +1433,20 @@ describe('a mark that doubles the next hit, whoever makes it', () => {
     expect([(await eventAt(two, 'applied')).targets[0].damage?.amount, (await eventAt(one, 'applied')).targets[0].damage?.amount]).toEqual([20, 10]);
   });
 
+  it('comes back with the hit taken back, for the next one, and goes again with it', async () => {
+    await mark();
+    const eventId = await at('guard');
+    await eventAt(eventId, 'applied');
+    const stands = async () => [(await tokenNow('ghoul')).hp!.current, (await rows()).length];
+    expect(await stands()).toEqual([380, 0]);
+    expect(await ask('combat.undo', { eventId })).toEqual({ ok: true });
+    expect(await stands()).toEqual([400, 1]);
+    expect(await ask('combat.undo', { eventId, again: true })).toEqual({ ok: true });
+    expect(await stands()).toEqual([380, 0]);
+    expect(await ask('combat.undo', { eventId })).toEqual({ ok: true });
+    expect([await taken('bobs'), (await rows()).length]).toEqual([20, 0]);
+  });
+
   it('is said to the DM alone, and stays, where effects are by hand', async () => {
     await automation({ effects: 'manual' });
     await mark();

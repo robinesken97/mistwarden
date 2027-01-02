@@ -11,6 +11,7 @@
  * tokens it draws, never here.
  */
 
+import { ChangedOnly } from '../websocket/changedOnly';
 import { askedByMember } from './heldEntries';
 import { Prisma, type MapArea } from '@prisma/client';
 import { prisma } from '../config/database';
@@ -712,9 +713,19 @@ export async function resendAreas(campaignId: string, mapId: string, to?: 'gm' |
       const members = to && to !== 'gm' ? await tx.campaignMembership.findMany({ where: { campaignId }, select: { userId: true } }) : [];
       const spirit = members.length ? await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId)) : null;
       const reaches = (userId: string | undefined) => !to || (!!spirit && !!userId && (spirit.get(userId) ?? false) === (to === 'spirit'));
-      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => ((role !== 'GM' && !reaches(userId)) || (only && (!userId || !only.has(userId))) ? null : {
-        event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a) && followSentTo(role, userId, a, sight)).map((a) => areaForReader(a, role, userId, casters, seeNumbers)) } satisfies AreasStateBroadcast,
-      }));
+      const changed = ChangedOnly.now();
+      // A member's every page is told the same.
+      const passed = new Map<string, boolean>();
+      const passes = (role: string | undefined, userId: string | undefined, data: AreasStateBroadcast) => {
+        const key = `${role} ${userId}`;
+        if (changed && !passed.has(key)) passed.set(key, changed.passes({ userId, role }, `areas:state ${mapId}`, data));
+        return !changed || passed.get(key)!;
+      };
+      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => {
+        if ((role !== 'GM' && !reaches(userId)) || (only && (!userId || !only.has(userId)))) return null;
+        const data: AreasStateBroadcast = { mapId, areas: all.filter((a) => areaSentTo(role, a) && followSentTo(role, userId, a, sight)).map((a) => areaForReader(a, role, userId, casters, seeNumbers)) };
+        return passes(role, userId, data) ? { event: 'areas:state', data } : null;
+      });
     });
   } catch (error) {
     logger.warn('Areas not sent again; the change stands', { err: error, mapId });
