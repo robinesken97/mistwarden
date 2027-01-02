@@ -789,7 +789,7 @@ function changedAt(sheet: Sheet, old: Built, next: Built, scope: Scope, library:
 
   // ── Spells and slots ──
   const { spells, cantrips } = changedSpells(sheet, was.sheet, now.sheet, scope, library);
-  if (sheet.spellcasting || spells.length || cantrips.length) {
+  if (sheet.spellcasting || spells.length || cantrips.length || (scope.what === 'class' && castingClasses(now.sheet).length)) {
     let casting: NonNullable<Sheet['spellcasting']> = { ...sheet.spellcasting, ...((sheet.spellcasting?.spells || spells.length) && { spells }), ...((sheet.spellcasting?.cantrips || cantrips.length) && { cantrips }) };
     const innate = casting.innate?.filter((row) => rows(out.featuresAndTraits).some((f) => lower(nameOf(f)) === row.key.split('|')[0]) || !rows(sheet.featuresAndTraits).some((f) => lower(nameOf(f)) === row.key.split('|')[0]));
     if (casting.innate) casting.innate = innate;

@@ -1,0 +1,221 @@
+// Added for Mistwarden on 2027-01-02.
+/** Another class or race gives every SRD character the features a new one has, and its undo the sheet from before as a whole: at once, or after what was changed since was named. */
+import { describe, expect, it, vi } from 'vitest';
+import { SRD_BACKGROUNDS } from '@/test/srdOrigins';
+import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState } from '../characterBuilder';
+import { levelUp, type LibraryClass, type LibrarySubclass } from '../levelUp';
+import { planChange, type ChangeLibrary, type OriginChange } from '../originChange';
+import { changedSince, wentBack } from '../originUndo';
+import { settleDerivedStats } from '../sheetMechanics';
+import srdLibrary from './fixtures/srdLibrary.json';
+
+type Sheet = FifthEditionCharacterData;
+type Any = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const SPELLS = [
+  ...['Fire Bolt', 'Light', 'Mage Hand'].map((name) => ({ name, level: 0, classes: ['Wizard', 'Sorcerer'] })), { name: 'Sacred Flame', level: 0, classes: ['Cleric'] },
+  ...['Magic Missile', 'Shield', 'Sleep'].map((name) => ({ name, level: 1, classes: ['Wizard', 'Sorcerer'] })), ...['Bless', 'Cure Wounds'].map((name) => ({ name, level: 1, classes: ['Cleric'] })),
+];
+const rowsOf = <T,>(list: readonly unknown[]) => (list as Array<{ name: string }>).map((r) => ({ ...r, id: r.name.toLowerCase(), source: 'srd' })) as unknown as T[];
+// As the server's importer stores the SRD.
+const LIBRARY: ChangeLibrary & { subclasses: LibrarySubclass[] } = {
+  species: rowsOf<SpeciesRow>(srdLibrary.species), backgrounds: [...rowsOf<BackgroundRow>(srdLibrary.backgrounds), SRD_BACKGROUNDS[1]], classes: rowsOf<LibraryClass>(srdLibrary.classes),
+  subclasses: rowsOf<LibrarySubclass>(srdLibrary.subclasses), feats: [], mappings: [], spells: SPELLS,
+};
+const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
+const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+const STARTER = {
+  characterName: 'New Character', class: 'Fighter', level: 1, race: 'Human', proficiencyBonus: 2, acMode: 'computed', speedMode: 'computed', armorClass: 10, speed: 30, baseSpeed: 30, initiative: 0,
+  stats: Object.fromEntries(ABILITIES.map((a) => [a, { score: 10, modifier: 0 }])), hp: { maximum: 10, current: 10, temporary: 0 }, hitDice: [],
+  currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, inventory: [], featuresAndTraits: [], proficienciesAndLanguages: [], spellcasting: { class: '', ability: '', cantrips: [], spells: [], slots: Object.fromEntries(LEVELS.map((n) => [n, { total: 0, expended: 0 }])) },
+} as unknown as Sheet;
+
+const cls = (name: string) => LIBRARY.classes.find((c) => c.name === name)!;
+const clsState = (name: string, level: number) => {
+  const sub = LIBRARY.subclasses.find((s) => s.className === name)!;
+  return { name, level, hitDie: cls(name).progression.hitDie, ...(level >= cls(name).progression.subclassLevel && { subclass: sub.name }) };
+};
+/** Every species, by its subspecies where it has some. */
+const RACES = LIBRARY.species.flatMap((s) => (s.data.subspecies.length ? s.data.subspecies.map((x) => ({ name: s.name, subspecies: x.name })) : [{ name: s.name }]));
+
+function build(className: string, level: number, over: Partial<BuilderState> = {}): Sheet {
+  const from = Math.max(1, level - 1);
+  const state: BuilderState = {
+    ...emptyBuilderState(), name: 'Mara', species: { name: 'Elf', subspecies: 'High Elf' }, background: { name: 'Acolyte' }, languages: ['Draconic', 'Dwarvish', 'Giant'], cls: clsState(className, from),
+    classSkills: (cls(className).progression.skillChoices?.from ?? []).filter((s) => !['Insight', 'Religion', 'Perception'].includes(s)).slice(0, cls(className).progression.skillChoices?.count),
+    improvements: Object.fromEntries([4, 8, 12, 16, 19].map((n, i) => [n, { mode: 'one' as const, abilities: [ABILITIES[i % 3]], feat: null }])), ...over,
+  };
+  const context = {
+    species: LIBRARY.species.find((s) => s.name === state.species?.name), background: LIBRARY.backgrounds.find((b) => b.name === state.background?.name), cls: cls(className),
+    subclass: LIBRARY.subclasses.find((s) => s.name === state.cls?.subclass), library: [...LIBRARY.classes], feats: [], mappings: [], spellLibrary: SPELLS,
+  };
+  const grantPicks = Object.fromEntries(previewBuild(state, context).offers.map((o) => [o.id, (o.from ?? ['Own tools']).slice(0, o.count)]));
+  const made = buildCharacter(STARTER, { ...state, grantPicks }, context);
+  // The last level on record, its hit die rolled.
+  return from === level ? made : levelUp(made, { cls: cls(className), hp: { roll: 3 }, library: [...LIBRARY.classes], subclasses: LIBRARY.subclasses, spellLibrary: SPELLS, at: new Date('2027-01-02T10:00:00Z') }).sheet;
+}
+
+/** As the server keeps a sheet and sends it again: JSON, its keys in another order. */
+const stored = (sheet: Sheet): Sheet => JSON.parse(JSON.stringify(settleDerivedStats(sheet), (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)));
+
+/** A sheet in play for a while: texts of the person's own, things spent, spells prepared, rows that do not say whose they are. */
+function played(made: Sheet): Sheet {
+  const sheet = structuredClone(made) as Any;
+  const casting = sheet.spellcasting;
+  casting.spells = [...casting.spells ?? [], { name: 'Shield', level: 1, class: sheet.class, prepared: true }, { name: 'Sleep', level: 1 }, { name: 'Bless', level: 1, prepared: true }, { name: 'Song of the marsh', level: 1, prepared: true, notes: 'For the front row' }];
+  casting.cantrips = [...casting.cantrips ?? [], 'Mage Hand', 'Sacred Flame'];
+  for (const slot of Object.values(casting.slots ?? {}) as Any[]) slot.expended = Math.min(2, slot.total);
+  if (casting.pactSlots) casting.pactSlots.expended = 1;
+  sheet.featuresAndTraits = sheet.featuresAndTraits.map((f: Any | string, i: number) => {
+    const row: Any = typeof f === 'string' ? { name: f } : { ...f };
+    return { ...row, ...(i % 2 === 0 && { description: `${row.description ?? ''} My own words.` }), ...(row.uses && { uses: { ...row.uses, used: 1 } }), ...(row.pool && { pool: { ...row.pool, used: 1 } }) };
+  });
+  sheet.featuresAndTraits.push({ name: 'Scar of the old war', description: 'Typed by hand.', uses: { max: 3, used: 2, recharge: 'long' } });
+  sheet.inventory.push({ name: 'Silver key', quantity: 1, notes: 'To what?' }, { name: 'Healing herbs', quantity: 5 });
+  sheet.attacks = [...sheet.attacks ?? [], { name: 'Old knife', attackBonus: 3, damage: '1d4 + 1' }];
+  for (const die of sheet.hitDice) die.remaining = Math.max(0, (die.remaining ?? die.maximum) - 1);
+  return stored({ ...sheet, hp: { ...sheet.hp, current: Math.ceil(sheet.hp.maximum / 3) }, backstory: 'Born in a storm.', notes: 'Owes the smith 5 gp.', conditions: ['Poisoned'] } as Any as Sheet);
+}
+
+const toClass = (name: string, level: number): OriginChange => ({ what: 'class', state: { cls: clsState(name, level) } });
+const names = (sheet: Sheet) => sheet.featuresAndTraits!.map((f) => (typeof f === 'string' ? f : f.name));
+/** The features a sheet has of the library's rows of these names, as their rows say. */
+const given = (sheet: Sheet, owners: ReadonlyArray<string | undefined>) => sheet.featuresAndTraits!.flatMap((f) => (typeof f !== 'string' && f.origin && owners.includes(f.origin.owner) ? [f.name] : [])).sort();
+
+/** `made`: a new character of what comes, whose features the changed one has to have, every one the page names among them. */
+function expectFeaturesOf(before: Sheet, change: OriginChange, made: Sheet) {
+  const plan = planChange(before, change, LIBRARY);
+  const changed = stored(plan.sheet);
+  const { cls: to, species } = change.state;
+  const owners = to ? [to.name, to.subclass] : [species!.name, species!.subspecies];
+  expect(given(changed, owners)).toEqual(given(made, owners));
+  const { traits, subspecies } = LIBRARY.species.find((x) => x.name === species?.name)?.data ?? { traits: [], subspecies: [] };
+  expect(given(made, owners)).toEqual(expect.arrayContaining([...traits, ...subspecies.flatMap((x) => (x.name === species?.subspecies ? x.traits : []))]));
+  expect(names(changed)).toEqual(expect.arrayContaining(plan.rows.filter((row) => row.what === 'feature' && row.group !== 'taken').map((row) => row.name)));
+  expect(changed, 'the change does something').not.toEqual(before);
+}
+
+// Eleven changes a test: on a busy machine more than the usual five seconds.
+vi.setConfig({ testTimeout: 30_000 });
+describe.each([1, 5, 11, 20])('at level %i', (level) => {
+  const classes = new Map(LIBRARY.classes.map((c) => [c.name, build(c.name, level)]));
+  const races = new Map(RACES.map((race) => [race, build('Fighter', level, { species: race })]));
+  it.each(LIBRARY.classes.map((c) => c.name))('a %s to every other class has its features', (name) => {
+    const before = played(classes.get(name)!);
+    for (const to of LIBRARY.classes) if (to.name !== name) expectFeaturesOf(before, toClass(to.name, level), classes.get(to.name)!);
+  });
+  it.each(RACES)('$name $subspecies to every other race has its features', (race) => {
+    const before = played(races.get(race)!);
+    for (const to of RACES) if (to !== race) expectFeaturesOf(before, { what: 'species', state: { species: to } }, races.get(to)!);
+  });
+});
+
+
+const toRace = (name: string, subspecies?: string): OriginChange => ({ what: 'species', state: { species: { name, subspecies } } });
+const SCOUT: OriginChange = { what: 'background', state: { background: { name: 'Scout' } } };
+/** The change as the server keeps it. */
+const changedBy = (before: Sheet, change: OriginChange) => stored(planChange(before, change, LIBRARY).sheet);
+/** As somebody saves the sheet later. */
+const edited = (sheet: Sheet, by: (sheet: Any) => void): Sheet => { const copy = structuredClone(sheet) as Any; by(copy); return stored(copy as Sheet); };
+/** What the undo writes. */
+const back = (now: Sheet, saved: Sheet, before: Sheet) => stored(wentBack(now, saved, before));
+
+describe('undo with nothing changed since: the sheet from before, no question', () => {
+  const played5 = (name: string, race?: BuilderState['species']) => () => played(build(name, 5, race ? { species: race } : {}));
+  const TWENTY: ReadonlyArray<[string, () => Sheet, OriginChange]> = [
+    ['Fighter to Wizard', played5('Fighter'), toClass('Wizard', 5)], ['Wizard to Cleric', played5('Wizard'), toClass('Cleric', 5)], ['Cleric to Warlock', played5('Cleric'), toClass('Warlock', 5)],
+    ['Warlock to Druid', played5('Warlock'), toClass('Druid', 5)], ['Monk to Barbarian', played5('Monk'), toClass('Barbarian', 5)], ['Rogue to Bard', played5('Rogue'), toClass('Bard', 5)],
+    ['Sorcerer to Paladin', played5('Sorcerer'), toClass('Paladin', 5)], ['Ranger to Fighter', played5('Ranger'), toClass('Fighter', 5)],
+    ['Fighter to Wizard, the gear kept', played5('Fighter'), { ...toClass('Wizard', 5), keepGear: true }], ['a level 1 Wizard to Fighter', () => played(build('Wizard', 1)), toClass('Fighter', 1)], ['a level 20 Druid to Rogue', () => played(build('Druid', 20)), toClass('Rogue', 20)],
+    ['a new Bard nobody has played', () => stored(build('Bard', 1)), toClass('Monk', 1)], ['one at 5 hit points', () => edited(build('Fighter', 5), (s) => { s.hp.current = 5; }), toClass('Wizard', 5)], ['one at 0', () => edited(build('Fighter', 5), (s) => { s.hp.current = 0; s.deathSaves = { successes: 1, failures: 2 }; }), toClass('Wizard', 5)],
+    ['High Elf to Hill Dwarf', played5('Fighter'), toRace('Dwarf', 'Hill Dwarf')], ['Hill Dwarf to Human', played5('Cleric', { name: 'Dwarf', subspecies: 'Hill Dwarf' }), toRace('Human')], ['High Elf Wizard to Half-Orc', played5('Wizard'), toRace('Half-Orc')], ['Tiefling to Dragonborn', played5('Sorcerer', { name: 'Tiefling' }), toRace('Dragonborn')],
+    ['Acolyte to Scout', played5('Rogue'), SCOUT], ['Acolyte to Scout, a caster', played5('Wizard'), SCOUT],
+  ];
+  it.each(TWENTY)('%s', (_what, made, change) => {
+    const before = made(), saved = changedBy(before, change);
+    expect(saved).not.toEqual(before);
+    expect(changedSince(saved, saved)).toEqual([]);
+    expect(back(saved, saved, before)).toEqual(before);
+    // Pressed again, the answer lost: nothing is left to take back.
+    expect(changedSince(back(saved, saved, before), before)).toEqual([]);
+  });
+  it('is twenty changes', () => expect(TWENTY).toHaveLength(20));
+});
+
+describe('undo after a later save: what was changed since is named, and the sheet from before comes back', () => {
+  const named = (list: Any[], name: string): Any => list.find((r) => r.name === name)!;
+  const asked = (before: Sheet, change: OriginChange, by: (sheet: Any) => void, parts: string[]) => {
+    const saved = changedBy(before, change), now = edited(saved, by);
+    expect(changedSince(now, saved)).toEqual(parts);
+    return { undone: back(now, saved, before), now, saved };
+  };
+  const wizard = () => played(build('Wizard', 5));
+
+  it('a worn ring and a torch', () => {
+    const before = edited(build('Fighter', 5), (s) => { s.inventory.push({ name: 'Ring of the well', quantity: 1, equipped: true, attuned: true }, { name: 'Torch', quantity: 5 }); });
+    const { undone } = asked(before, toClass('Wizard', 5), (s) => { Object.assign(named(s.inventory, 'Ring of the well'), { equipped: false, attuned: false }); named(s.inventory, 'Torch').quantity = 4; }, ['Inventory']);
+    expect(undone).toEqual(before);
+  });
+  it('two changes, the newer undone first: no question either time', () => {
+    const first = played(build('Fighter', 5)), second = changedBy(first, toClass('Wizard', 5)), third = changedBy(second, toRace('Dwarf', 'Hill Dwarf'));
+    const once = back(third, third, second);
+    expect(changedSince(once, second)).toEqual([]);
+    expect(back(once, second, first)).toEqual(first);
+  });
+  it('two changes, the older undone first: the newer one is named, and goes with it', () => {
+    const first = played(build('Fighter', 5)), second = changedBy(first, toClass('Wizard', 5)), third = changedBy(second, toRace('Dwarf', 'Hill Dwarf'));
+    expect(changedSince(third, second)).toEqual(expect.arrayContaining(['Race', 'Features', 'Ability scores', 'Hit point maximum']));
+    expect(back(third, second, first)).toEqual(first);
+  });
+  it('a language, a cantrip and mail added again are there once', () => {
+    const before = played(build('Cleric', 5));
+    const { undone } = asked(before, toClass('Wizard', 5), (s) => {
+      s.proficienciesAndLanguages = [...s.proficienciesAndLanguages, 'Celestial'];
+      s.spellcasting.cantrips = [...s.spellcasting.cantrips, 'Sacred Flame'];
+      s.inventory.push({ name: 'Scale mail', quantity: 1 });
+    }, expect.arrayContaining(['Proficiencies', 'Spells', 'Inventory']) as never);
+    expect(undone).toEqual(before);
+  });
+  it('a subclass picked later', () => {
+    const before = played(build('Fighter', 5));
+    const saved = changedBy(before, { what: 'class', state: { cls: { name: 'Wizard', level: 5, hitDie: 6 } } });
+    const now = edited(saved, (s) => { s.classes[0].subclass = 'School of Evocation'; });
+    expect(changedSince(now, saved)).toEqual(['Class']);
+    expect(back(now, saved, before)).toEqual(before);
+  });
+  it('a sheet without spellcasting has none again', () => {
+    const { spellcasting: _none, ...bare } = build('Fighter', 5) as Any;
+    const before = stored(bare as Sheet), saved = changedBy(before, toClass('Wizard', 5));
+    expect(before).not.toHaveProperty('spellcasting');
+    expect(back(saved, saved, before)).toEqual(before);
+    const now = edited(saved, (s) => { s.spellcasting.slots[1].expended = 1; });
+    expect(changedSince(now, saved)).toEqual(['Spells']);
+    expect(back(now, saved, before)).toEqual(before);
+  });
+  it('a long rest between: its hit points stay won, what was spent before the change is spent again, and said', () => {
+    const before = wizard(), maximum = before.hp!.maximum;
+    const { undone, saved } = asked(before, toClass('Fighter', 5), (s) => {
+      s.hp.current = s.hp.maximum; s.conditions = []; s.longRest = { at: '2027-01-02T08:00:00Z' };
+      for (const die of s.hitDice) die.remaining = die.maximum;
+      for (const f of s.featuresAndTraits) if (f.uses) f.uses.used = 0;
+    }, expect.arrayContaining(['Hit Dice', 'Features', 'Last long rest']) as never);
+    expect(undone).toEqual({ ...before, conditions: [], hp: { ...before.hp, current: Math.min(maximum, before.hp!.current + saved.hp!.maximum - saved.hp!.current) } });
+  });
+  it('what happens in play and the coins are not asked about and stay', () => {
+    const before = edited(played(build('Fighter', 5)), (s) => { s.hp.current = 30; });
+    const { undone, now } = asked(before, toClass('Wizard', 5), (s) => {
+      s.hp.current -= 4; s.hp.temporary = 7; s.conditions = ['Poisoned', 'Prone']; s.exhaustionLevel = 2; s.inspiration = 1; s.deathSaves = { successes: 1, failures: 0 }; s.currency.gp += 12;
+    }, []);
+    const { conditions, exhaustionLevel, inspiration, deathSaves, currency } = now;
+    expect(undone).toEqual({ ...before, conditions, exhaustionLevel, inspiration, deathSaves, currency, hp: { ...before.hp, current: before.hp!.current - 4, temporary: 7 } });
+  });
+  it.each([['as many lost', 20, 24, 12, 8], ['as many healed', 20, 12, 18, 26], ['never over the maximum', 38, 12, 24, 39], ['who is up stays up', 5, 24, 2, 1], ['who is at 0 is at 0', 30, 24, 0, 0], ['healed from 0', 0, 0, 6, 6]])('hit points: %s', (_what, was, after, is, then) => {
+    const at = (current: number, maximum: number) => ({ hp: { current, maximum, temporary: 0 } }) as Sheet;
+    expect(wentBack(at(is, 27), at(after, 27), at(was, 39)).hp).toEqual({ current: then, maximum: 39, temporary: 0 });
+  });
+  it('a field from elsewhere is named too, the DM’s own mark on conditions is not', () => {
+    expect(changedSince({ notes: 'new' } as never, {} as never)).toEqual(['Other notes']);
+    expect(changedSince({ hiddenConditions: ['charmed'] } as never, {} as never)).toEqual([]);
+  });
+});

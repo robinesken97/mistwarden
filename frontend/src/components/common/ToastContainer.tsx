@@ -39,6 +39,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
       transition={{ duration: 0.2 }}
     >
       <ToastFace type={toast.type} message={toast.message} action={toast.action} onClose={() => { toast.action?.onClose?.(); onDismiss(toast.id); }} closeLabel="Dismiss notification" />
+      {toast.action?.question}
     </motion.div>
   );
 }

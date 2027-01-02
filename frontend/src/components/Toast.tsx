@@ -24,13 +24,13 @@ const TOAST_KIND: Record<ToastType, [typeof Info, string]> = {
 };
 
 /** A notice as a card of the table's family: only its symbol carries the kind's colour. One look for this toast and ToastContainer's. */
-export function ToastFace({ type, message, action, onClose, closeLabel }: { type: ToastType; message: string; /** One button beside the words; the press also closes the notice, with `waits` only once its work is done. */ action?: { label: string; onClick: () => void | Promise<void>; waits?: true }; onClose: () => void; closeLabel: string }) {
+export function ToastFace({ type, message, action, onClose, closeLabel }: { type: ToastType; message: string; /** One button beside the words; the press also closes the notice, unless it `waits` (ToastContext). */ action?: { label: string; onClick: () => void | Promise<void>; waits?: true }; onClose: () => void; closeLabel: string }) {
   const [Icon, tone] = TOAST_KIND[type] ?? TOAST_KIND.info;
   const [busy, setBusy] = useState(false);
   const act = () => {
     if (!action!.waits) { onClose(); void action!.onClick(); return; }
     setBusy(true);
-    void Promise.resolve(action!.onClick()).finally(() => { setBusy(false); onClose(); });
+    void Promise.resolve(action!.onClick()).finally(() => setBusy(false));
   };
   return (
     // One line, or two, is as tall as the top cards' row (52 px with its border).

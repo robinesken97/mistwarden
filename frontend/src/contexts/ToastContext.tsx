@@ -23,8 +23,10 @@ export interface ToastItem {
 export interface ToastAction {
   label: string;
   onClick: () => void | Promise<void>;
-  /** The toast stays until the promise of `onClick` is settled: for what could not be done again without it. */
+  /** The toast stays, its button off until the promise of `onClick` is settled: for what could not be done again without it. Its caller takes it away by `toastId`. */
   waits?: true;
+  /** What the toast asks before its work is done. Drawn with the toast, which outlives the page that showed it. */
+  question?: ReactNode;
   /** The toast was closed by hand, with the action or without it. */
   onClose?: () => void;
   /** The toast's own id, for a caller that takes it away again (dismissToast); a newer toast of that id takes the older one's place. */

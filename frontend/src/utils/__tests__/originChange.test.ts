@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } from '@/test/srdOrigins';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState, type Improvement } from '../characterBuilder';
-import { changeBack } from '../changeBack';
 import { levelUp, undoLastLevelUp, type LevelUpChoices } from '../levelUp';
 import { addedPick, bringsBack, hitDieLevels, OriginChangeError, planChange, storedState, withHitDieRolls, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
 import { readProficiencyGroups } from '../proficiencies';
@@ -673,103 +672,14 @@ describe('the picks a screen hands in', () => {
   });
 });
 
-describe('undo', () => {
-  it('brings the class back with what was rolled, also after hit points changed', () => {
-    const fighter = gain(gain(build('Fighter', 2), 'Fighter', { subclass: sub('Fighter'), hp: { roll: 9 } }), 'Fighter', { asi: { strength: 2 } });
-    const made = withHitDieRolls(planChange(fighter, toClass('Wizard'), LIBRARY).sheet, 'Wizard', { 2: 6, 3: 1 });
-    const hurt = { ...made, hp: { ...made.hp!, current: made.hp!.maximum - 3 } };
-    const back = changeBack(hurt, fighter, made);
-    expect(back.hp).toMatchObject({ maximum: fighter.hp!.maximum, current: fighter.hp!.maximum - 3 });
-    expect(back.levelUps).toEqual(fighter.levelUps);
-    expect(features(back).sort()).toEqual(features(fighter).sort());
-    expect(back.stats).toEqual(fighter.stats);
-  });
-  it('brings back an improvement the other class has no level for', () => {
-    const fighter = build('Fighter', 6, { improvements: { 4: { mode: 'one', abilities: ['strength'], feat: null }, 6: { mode: 'one', abilities: ['dexterity'], feat: null } } });
-    const rogue = planChange(fighter, toClass('Rogue'), LIBRARY).sheet;
-    expect(rogue.stats).not.toEqual(fighter.stats);
-    expect(changeBack({ ...rogue, notes: 'later' } as Sheet, fighter, rogue).stats).toEqual(fighter.stats);
-  });
-  it('a Custom origin stays through a change and back', () => {
-    const custom = build('Fighter', 1, { customOrigin: { charisma: 2, wisdom: 1 } });
-    const orc = planChange(custom, toSpecies('Half-Orc'), LIBRARY).sheet;
-    expect(orc.stats).toEqual(custom.stats);
-    expect(changeBack({ ...orc, notes: 'later' } as Sheet, custom, orc).stats).toEqual(custom.stats);
-  });
-
-  // ── The gear, after any later save ──
-  const armed = (over: Partial<Sheet> = {}) => ({ ...build('Fighter', 5, { weaponPicks: { '1:A martial weapon and a shield': [{ name: 'Longsword', quantity: 1 }] } }), ...over }) as Sheet;
-  const undone = (before: Sheet, later: (sheet: Sheet) => Sheet = (s) => s, more: Partial<OriginChange> = {}) => {
-    const plan = planChange(before, { ...toClass('Wizard'), ...more }, LIBRARY);
-    const hurt = { ...plan.sheet, hp: { ...plan.sheet.hp!, current: 1 } };
-    return changeBack(later(hurt), before, plan.sheet);
-  };
-  const pack = (sheet: Sheet) => sheet.inventory!.map((i) => [i.name, i.quantity, !!i.equipped]);
-  const without = (sheet: Sheet, name: string): Sheet => ({ ...sheet, inventory: sheet.inventory!.filter((i) => i.name !== name) });
-  it('gives back the gear the change took and takes the new one’s', () => {
-    const before = armed();
-    expect(before.inventory!.map((i) => i.name)).toEqual(expect.arrayContaining(['Chain mail', 'Longsword', 'Shield']));
-    const back = undone(before);
-    expect(back.inventory).toEqual(before.inventory);
-    expect(back.originPicks!.find((p) => p.id === 'class:fighter:gear')).toEqual(before.originPicks!.find((p) => p.id === 'class:fighter:gear'));
-  });
-  it('leaves gear that was kept as it is, once', () => {
-    const before = armed();
-    const back = undone(before, undefined, { keepGear: true });
-    expect(pack(back)).toEqual(pack(before));
-    expect(back.originPicks!.find((p) => p.id === 'class:fighter:gear')).toEqual(before.originPicks!.find((p) => p.id === 'class:fighter:gear'));
-    // Kept and sold after: sold it stays.
-    expect(pack(undone(before, (s) => without(s, 'Chain mail'), { keepGear: true }))).toEqual(pack(without(before, 'Chain mail')));
-  });
-  it('does not bring back what was sold before the change', () => {
-    const before = without(armed(), 'Chain mail');
-    expect(pack(undone(before))).toEqual(pack(before));
-  });
-  it('new gear sold after the change is no matter, and its gold stays', () => {
-    const before = armed();
-    const back = undone(before, (s) => ({ ...without(s, 'Spellbook'), currency: { ...s.currency!, gp: 25 } }));
-    expect(pack(back)).toEqual(pack(before));
-    expect(back.currency!.gp).toBe(25);
-  });
-  it('leaves what was picked up meanwhile, and takes what is left of the new gear used up', () => {
-    const before = armed();
-    const found = { name: 'Silver key', quantity: 1 };
-    expect(pack(undone(before, (s) => ({ ...s, inventory: [...s.inventory!, found] })))).toEqual([...pack(before), ['Silver key', 1, false]]);
-    // One of two left of a stack, and a piece the person made their own.
-    const wizard = build('Wizard', 5), archer = { ...toClass('Fighter', { equipmentChoices: [1, 0, 0, 0] }) };
-    const plan = planChange(wizard, archer, LIBRARY);
-    const shot = { ...plan.sheet, inventory: plan.sheet.inventory!.map((i) => (/arrow/i.test(i.name) ? { ...i, quantity: 3 } : i.name === 'Shield' ? { ...i, notes: 'Painted with a lily' } : i)) };
-    const back = changeBack(shot, wizard, plan.sheet);
-    expect(pack(back).filter(([n]) => n !== 'Shield')).toEqual(pack(wizard));
-    expect(pack(back).filter(([n]) => n === 'Shield')).toHaveLength(1);
-  });
-  it('a stack it took a part of is one stack again', () => {
-    const made = build('Fighter', 5, { equipmentChoices: [1, 0, 0, 0] });
-    const before = { ...made, inventory: made.inventory!.map((i) => (/arrow/i.test(i.name) ? { ...i, quantity: 30 } : i)) };
-    expect(before.inventory.some((i) => i.quantity === 30)).toBe(true);
-    expect(pack(undone(before)).sort()).toEqual(pack(before).sort());
-  });
-  it('an attack of a weapon that comes back is that weapon’s again', () => {
-    const made = armed();
-    const at = made.inventory!.findIndex((i) => i.name === 'Longsword');
-    const before = { ...made, attacks: [{ name: 'Old knife', attackBonus: 3 }, { name: 'Longsword, both hands', attackBonus: 6, derivedFrom: { inventoryIndex: at } }] } as unknown as Sheet;
-    expect(undone(before).attacks).toEqual(before.attacks);
-  });
-  it('optional class features taken before come back', () => {
-    const optional = [{ name: 'Practised Eye', level: 2 }, { name: 'Other Wind', level: 2, replaces: 'Action Surge (one use)' }];
-    const library = { ...LIBRARY, classes: SRD_CLASSES.map((c) => (c.name === 'Fighter' ? { ...c, progression: { ...c.progression, optionalFeatures: optional } } : c)) } as ChangeLibrary;
-    const fighter = library.classes.find((c) => c.name === 'Fighter')!;
-    const before = levelUp(build('Fighter', 1), { cls: fighter, hp: 'average', library: [...library.classes], subclasses: SRD_SUBCLASSES, optionalFeaturesOn: true, optionalFeatures: ['Practised Eye', 'Other Wind'] }).sheet;
-    expect(features(before)).toEqual(expect.arrayContaining(['Practised Eye', 'Other Wind']));
-    const plan = planChange(before, toClass('Wizard'), library);
-    expect(features(plan.sheet)).not.toContain('Practised Eye');
-    const back = changeBack({ ...plan.sheet, notes: 'later' } as Sheet, before, plan.sheet);
-    expect(features(back).sort()).toEqual(features(before).sort());
-    expect(undoLastLevelUp(back)!.sheet.featuresAndTraits).toEqual(undoLastLevelUp(before)!.sheet.featuresAndTraits);
-    expect(back.levelUps![0].choices).toMatchObject({ optionalFeatures: ['Practised Eye', 'Other Wind'] });
-    // Another species leaves them alone.
-    expect(features(planChange(before, toSpecies('Human'), library).sheet)).toEqual(expect.arrayContaining(['Practised Eye', 'Other Wind']));
-  });
+it('optional class features go with the class, and stay with another species', () => {
+  const optional = [{ name: 'Practised Eye', level: 2 }, { name: 'Other Wind', level: 2, replaces: 'Action Surge (one use)' }];
+  const library = { ...LIBRARY, classes: SRD_CLASSES.map((c) => (c.name === 'Fighter' ? { ...c, progression: { ...c.progression, optionalFeatures: optional } } : c)) } as ChangeLibrary;
+  const fighter = library.classes.find((c) => c.name === 'Fighter')!;
+  const before = levelUp(build('Fighter', 1), { cls: fighter, hp: 'average', library: [...library.classes], subclasses: SRD_SUBCLASSES, optionalFeaturesOn: true, optionalFeatures: ['Practised Eye', 'Other Wind'] }).sheet;
+  expect(features(before)).toEqual(expect.arrayContaining(['Practised Eye', 'Other Wind']));
+  expect(features(planChange(before, toClass('Wizard'), library).sheet)).not.toContain('Practised Eye');
+  expect(features(planChange(before, toSpecies('Human'), library).sheet)).toEqual(expect.arrayContaining(['Practised Eye', 'Other Wind']));
 });
 
 describe('whether a player could bring it back', () => {

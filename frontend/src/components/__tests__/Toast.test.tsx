@@ -127,7 +127,7 @@ describe('Toast on a phone', () => {
     expect(classes).not.toContain('max-w-md');
   });
 
-  it('a button that waits keeps the notice until its work is done, and takes one press', async () => {
+  it('a button that waits keeps the notice, and takes one press until its work is done', async () => {
     let done = () => {};
     const onClick = vi.fn(() => new Promise<void>((resolve) => { done = resolve; }));
     const onClose = vi.fn();
@@ -137,7 +137,8 @@ describe('Toast on a phone', () => {
     expect(undo).toBeDisabled();
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => { done(); });
-    expect(onClose).toHaveBeenCalledOnce();
+    expect(undo).toBeEnabled();
+    expect(onClose).not.toHaveBeenCalled();
     expect(onClick).toHaveBeenCalledOnce();
   });
 });

@@ -23,7 +23,7 @@ import type { AskLook } from '@/components/sheet/useAskRoll';
 import { carriedGlyph } from '@/utils/libraryRowContent';
 import { choiceSymbol } from '@/utils/optionIcons';
 import { dieForExpression } from '@/utils/rollFormula';
-import { useToast, type ToastAction } from '@/contexts/ToastContext';
+import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import { CampaignRole } from '@/types';
 import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect, TypedRoll } from '@/types';
@@ -41,8 +41,10 @@ import { restSwaps, sheetChoices } from '@/utils/rules/effects/choices';
 import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import ChangeOriginWindow, { type ChangeDone } from './changeOrigin/ChangeOriginWindow';
-import { OriginChangeError, type OriginChange } from '@/utils/originChange';
-import { changeBack } from '@/utils/changeBack';
+import OriginUndoDialog from './changeOrigin/OriginUndoDialog';
+import type { OriginChange } from '@/utils/originChange';
+import { changedSince, wentBack } from '@/utils/originUndo';
+import { sameValue } from '@/utils/reapplyEdits';
 import { undoLastLevelUp } from '@/utils/levelUp';
 import UndoLevelUpDialog from '@/components/character/UndoLevelUpDialog';
 import { setFeatureUsed, takeRest, type RestKind, type RestTable } from '@/utils/featureUses';
@@ -237,10 +239,14 @@ function fittingSlots(chosen: readonly number[], spent: ReadonlyArray<{ level: n
 export const increaseNotTaken = (abilities: readonly string[]): string =>
   `The new level is saved, but not its increase to ${abilityList(abilities)}. Ask your DM to add it.`;
 
-/** The toast, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
-export function useOptionalToast() {
-  try { return useToast().showToast; } catch { return undefined; }
+/** The toasts, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
+function useOptionalToasts(): Partial<ReturnType<typeof useToast>> {
+  try { return useToast(); } catch { return {}; }
 }
+export const useOptionalToast = () => useOptionalToasts().showToast;
+
+/** The undo toasts of each character's changes of class, race or background, the oldest first: they outlive the sheet that showed them. */
+const originToasts = new Map<string, string[]>();
 
 const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
@@ -294,7 +300,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === character.id) : undefined));
   const ownTurn = useGameStore((s) => s.combat.active && !!combatant && s.combat.currentTokenId === combatant.tokenId);
   const equipFight = socket && combatant && (campaign ?? character.campaign ?? character.campaignId) ? { socket, tokenId: combatant.tokenId } : null;
-  const showToast = useOptionalToast();
+  const { showToast, dismissToast } = useOptionalToasts();
   // What a cast's effect on the caster reads (putInForce): the instance's own mappings, and the creature selected on the map for a mark.
   const mappings = useFeatureMappingsQuery(character.id).data;
   const attackTarget = useAttackTarget(character.id);
@@ -332,17 +338,41 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     return saveSheet(change).finally(() => { unsaved.current.taps--; });
   };
 
-  // The old origin comes back to the sheet as it is now. Not saved: the same button again, for the sheet from before is here alone.
-  const undoOrigin = (changed: Character, done: ChangeDone): ToastAction => ({ label: 'Undo', waits: true, onClick: async () => {
-    let kept: string[] = [];
-    try {
-      await saveSheet((sheet) => changeBack(sheet, done.before, changed.data as FifthEditionCharacterData), undefined, (abilities) => { kept = abilities; });
-      showToast?.(`${done.was} is back.${kept.length ? ` ${bonusesStayed(kept)}` : ''}`, kept.length ? 'warning' : 'success');
-    } catch (error) {
-      if (error instanceof OriginChangeError) showToast?.(error.message, 'error');
-      else showToast?.(apiErrorStatus(error) ? saveProblem(error, `${done.was} could not be brought back.`) : `${done.was} could not be brought back. Try again.`, 'error', 0, undoOrigin(changed, done));
-    }
-  } });
+  // The sheet from before the change comes back whole. Was something changed since, that is asked first, by name (`asked`); not
+  // saved, the same button is there again, for that sheet is here alone.
+  const offerUndo = (said: string, type: 'success' | 'warning' | 'error', saved: Character, done: ChangeDone, asked?: string[]) => {
+    const toastId = `origin:${character.id}:${saved.updatedAt}`;
+    const up = originToasts.get(character.id) ?? [];
+    if (!up.includes(toastId)) originToasts.set(character.id, [...up, toastId]);
+    const right = saved.data as FifthEditionCharacterData;
+    const undo = async (agreed: string[] = []) => {
+      let kept: string[] = [], ask: string[] = [], coins = false;
+      try {
+        await saveSheet((sheet) => {
+          coins = !sameValue(sheet.currency, right.currency);
+          // Undone already, its answer lost on the way.
+          if (!changedSince(sheet, settleDerivedStats(done.before)).length) return sheet;
+          ask = changedSince(sheet, right);
+          if (ask.some((part) => !agreed.includes(part))) throw new Error('Ask first');
+          ask = [];
+          return wentBack(sheet, right, done.before);
+        }, undefined, (abilities) => { kept = abilities; });
+      } catch (error) {
+        if (ask.length) offerUndo(said, type, saved, done, ask);
+        else offerUndo(apiErrorStatus(error) ? saveProblem(error, `${done.was} could not be brought back.`) : `${done.was} could not be brought back. Try again.`, 'error', saved, done);
+        return;
+      }
+      // The changes made after this one are gone with it, and so are their toasts.
+      const all = originToasts.get(character.id) ?? [], at = Math.max(0, all.indexOf(toastId));
+      all.slice(at).forEach((id) => dismissToast?.(id));
+      originToasts.set(character.id, all.slice(0, at));
+      showToast?.([`${done.was} is back.`, coins && 'Coins stay as they are.', kept.length && bonusesStayed(kept)].filter(Boolean).join(' '), kept.length ? 'warning' : 'success');
+    };
+    showToast?.(said, type, 0, {
+      label: 'Undo', waits: true, toastId, onClick: () => undo(),
+      question: asked && <OriginUndoDialog parts={asked} edition={campaign?.edition} onGoBack={() => undo(asked)} onKeep={() => offerUndo(said, type, saved, done)} />,
+    });
+  };
 
   // A change to the sheet as stored now, saved with the version it was read
   // at through the normal character update (the server checks owner or GM).
@@ -1148,7 +1178,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             setOrigin(null);
             keepOwner(saved);
             onCharacterChanged?.(saved);
-            showToast?.(`${done.told}${bonusesKept?.length ? ` ${bonusesStayed(bonusesKept)}` : ''}`, bonusesKept?.length ? 'warning' : 'success', done.forGood ? undefined : 0, done.forGood ? undefined : undoOrigin(saved, done));
+            const said = `${done.told}${bonusesKept?.length ? ` ${bonusesStayed(bonusesKept)}` : ''}`, type = bonusesKept?.length ? 'warning' : 'success';
+            if (done.forGood) showToast?.(said, type); else offerUndo(said, type, saved, done);
           }}
         />
       )}

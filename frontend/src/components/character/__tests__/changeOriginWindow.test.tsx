@@ -13,12 +13,18 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { buildCharacter, emptyBuilderState } from '@/utils/characterBuilder';
 import type { OriginChange } from '@/utils/originChange';
+import ToastContainer from '@/components/common/ToastContainer';
+import { ToastProvider } from '@/contexts/ToastContext';
 import { useSheetActions } from '../useSheetActions';
 
 type Sheet = FifthEditionCharacterData;
 /** `kept`: the species the DM keeps from players, which the sheet's own player is sent with the sheet alone. */
 const mocks = vi.hoisted(() => ({ showToast: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn(), kept: '' }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
+// The real toasts, every one shown noted.
+vi.mock('@/contexts/ToastContext', async (original) => {
+  const real = await original<typeof import('@/contexts/ToastContext')>();
+  return { ...real, useToast: () => { const { showToast, ...rest } = real.useToast(); return { ...rest, showToast: (...told: Parameters<typeof showToast>) => { mocks.showToast(...told); showToast(...told); } }; } };
+});
 vi.mock('@/services/api', async () => {
   const { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } = await import('@/test/srdOrigins');
   const api = new Proxy({
@@ -66,7 +72,7 @@ function open(what: OriginChange['what'], sheet: Sheet, { isGm = false, of }: { 
     const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, canEdit: true, isGm, ownsCharacter: !isGm, campaign: { id: 'camp' } as never });
     return <><button onClick={() => sheetProps.onChangeOrigin?.(what, of)}>open</button>{dialogs}</>;
   }
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Host /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><Host /><ToastContainer /></ToastProvider></QueryClientProvider>);
   fireEvent.click(screen.getByRole('button', { name: 'open' }));
 }
 const dialog = () => screen.getByRole('dialog', { name: /^Change / });
@@ -80,13 +86,17 @@ const apply = async (name: string) => {
   fireEvent.click(button(`Change to ${name}`));
   await waitFor(() => expect(mocks.showToast).toHaveBeenCalled());
 };
-/** Presses the last toast's Undo, and waits for what it is answered with. */
-const undo = async () => {
-  const { onClick } = mocks.showToast.mock.lastCall![3] as { onClick: () => void };
+const toasts = () => screen.queryAllByRole('alert').filter((el) => within(el).queryByRole('button', { name: 'Undo' }));
+/** Presses the Undo of the last toast, or of `toast`, and waits for what it is answered with. */
+const undo = async (toast = toasts().slice(-1)[0]) => {
   const told = mocks.showToast.mock.calls.length + 1;
-  await act(async () => { onClick(); });
+  await act(async () => { fireEvent.click(within(toast).getByRole('button', { name: 'Undo' })); });
   await waitFor(() => expect(mocks.showToast).toHaveBeenCalledTimes(told));
 };
+const question = () => screen.queryByRole('dialog', { name: 'Go back to before the change?' });
+const answer = (name: string) => act(async () => { fireEvent.click(within(question()!).getByRole('button', { name })); });
+/** Somebody saves the sheet, here or on another device. */
+const save = (change: (sheet: Sheet) => Partial<Sheet>) => { stored = { ...stored, updatedAt: `${stored.updatedAt}'`, data: { ...now(), ...change(now()) } as never }; };
 
 // The first to render loads every step of the creator.
 vi.setConfig({ testTimeout: 20_000 });
@@ -201,15 +211,62 @@ it('asks before the choices made are thrown away: Cancel, the X and Escape', asy
   }
 });
 
-it('undoes on the sheet as it is by then, what came since stays', async () => {
-  open('class', made('Fighter', 5));
+it('asks before what was changed since goes too: Keep it changes nothing, Go back brings the old sheet', async () => {
+  const before = made('Fighter', 5);
+  open('class', before);
   await pick(/^Wizard/);
   await toLastPage();
   await apply('Wizard');
-  stored = { ...stored, updatedAt: 'later', data: { ...now(), featuresAndTraits: [...now().featuresAndTraits!, 'Blessing of the Well'] } as never };
+  save((sheet) => ({ featuresAndTraits: [...sheet.featuresAndTraits!, 'Blessing of the Well'], hp: { ...sheet.hp!, current: sheet.hp!.current - 3 }, currency: { ...sheet.currency!, gp: 99 } }));
   await undo();
-  expect(now()).toMatchObject({ class: 'Fighter' });
-  expect(features(now())).toEqual(expect.arrayContaining(['Second Wind', 'Blessing of the Well']));
+  expect(within(question()!).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Features']);
+  await answer('Keep it');
+  await waitFor(() => expect(question()).toBeNull());
+  expect(now()).toMatchObject({ class: 'Wizard' });
+  expect(toasts()).toHaveLength(1);
+  await undo();
+  // Something more is changed while the question is open: it is asked again, with that.
+  save(() => ({ backstory: 'Born at sea.' }));
+  await answer('Go back');
+  await waitFor(() => expect(within(question()!).getAllByRole('listitem').map((li) => li.textContent)).toEqual(expect.arrayContaining(['Features', 'Backstory'])));
+  await answer('Go back');
+  await waitFor(() => expect(mocks.showToast).toHaveBeenLastCalledWith('Fighter is back. Coins stay as they are.', 'success'));
+  await waitFor(() => expect(question()).toBeNull());
+  expect(now()).toEqual({ ...before, hp: { ...before.hp!, current: before.hp!.current - 3 }, currency: { ...before.currency!, gp: 99 } });
+  await waitFor(() => expect(toasts()).toHaveLength(0));
+});
+
+describe('two changes', () => {
+  const both = async () => {
+    const before = made('Fighter', 5);
+    open('class', before);
+    await pick(/^Wizard/);
+    await toLastPage();
+    await apply('Wizard');
+    fireEvent.click(screen.getByRole('button', { name: 'open' }));
+    await pick(/^Cleric/);
+    await toLastPage();
+    fireEvent.click(button('Change to Cleric'));
+    await waitFor(() => expect(toasts()).toHaveLength(2));
+    return before;
+  };
+  it('undone from the newer one: each at once', async () => {
+    const before = await both();
+    await undo();
+    expect(mocks.showToast).toHaveBeenLastCalledWith('Wizard is back.', 'success');
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    await undo();
+    expect(question()).toBeNull();
+    expect(now()).toEqual(before);
+  });
+  it('the older one pressed first asks, leads to before both, and takes the newer toast with it', async () => {
+    const before = await both();
+    await undo(toasts()[0]);
+    expect(within(question()!).getByText('Class')).toBeInTheDocument();
+    await answer('Go back');
+    await waitFor(() => expect(toasts()).toHaveLength(0));
+    expect(now()).toEqual(before);
+  });
 });
 
 it('says so when the character was changed meanwhile, and keeps the choices', async () => {
@@ -289,20 +346,9 @@ it('an undo that reached the server though its answer was lost changes nothing t
   mocks.updateCharacter.mockImplementationOnce(async (_id: string, sent: { data: unknown }) => { stored = { ...stored, updatedAt: 'got', data: sent.data as never }; throw new Error('Network Error'); });
   await undo();
   await undo();
+  expect(mocks.showToast).toHaveBeenLastCalledWith('Fighter is back.', 'success');
+  expect(question()).toBeNull();
   expect(now()).toEqual(before);
-});
-
-it('an undo after a later save gives the starting gear back as it was', async () => {
-  const before = made('Fighter', 5);
-  open('class', before);
-  await pick(/^Wizard/);
-  await toLastPage();
-  await apply('Wizard');
-  stored = { ...stored, updatedAt: 'later', data: { ...now(), hp: { ...now().hp!, current: 1 } } as never };
-  await undo();
-  const gear = (sheet: Sheet) => (sheet.inventory ?? []).map((i) => i.name).sort();
-  expect(gear(before)).toContain('Chain mail');
-  expect(gear(now())).toEqual(gear(before));
 });
 
 it('cannot be saved before the ability scores are chosen, other choices may wait and are named', async () => {
