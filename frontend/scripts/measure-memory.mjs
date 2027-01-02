@@ -8,12 +8,21 @@
  * macOS only. On the seed of measure-table.mjs and against a production build: the development one holds memory of its own.
  *
  *   node scripts/measure-memory.mjs --base http://127.0.0.1:4173 --creds creds.json --campaign <id> --sheet <id> \
- *     [--cases blank,table,sheet] [--minutes 8] [--at 3] [--limit 250] [--css '<rules>'] [--headed] [--executable <path>] [--out file.json]
+ *     [--cases blank,table,sheet] [--minutes 8] [--rest 2] [--at 3] [--limit 250] [--css '<rules>'] [--headed] [--executable <path>] [--out file.json]
  *
- * Cases: blank, table (rain, fire light), calm (no rain), still (asked for less motion), hidden (another tab in front, needs --headed),
- * player, sheet, library. Each also as a test driver holds it: `table+shots` takes a screenshot every 10 seconds, `table+listen` listens to
- * the console and the answers, `table+reload` loads the page again every 20 seconds. And as an evening goes: `table+scenes` has the DM's other client change the scene every 10 seconds,
- * `table+fight` has a fight on, whose turn ring breathes, `table+areas` six burning spell areas (both are then there for every table open beside it), `table+offline` loses the server.
+ * Cases: blank, table (the DM's: rain, no fire light, which only a player's page draws), calm (no rain), still (asked for less
+ * motion), hidden (another tab in front, needs --headed), player (with a token on the scene, so with its lights and flames),
+ * sheet, library. What goes on is added to the name, more than one if wanted (`player+walk+used`):
+ *   used     opens tabs, moves the view and rolls dice without a stop; tabs, zoom, rolls: that part alone
+ *   walk     walks the player's token up and down, and its sight with it
+ *   scenes   the scene changes every 5 seconds
+ *   fight    a fight is on, whose turn ring breathes; areas: six burning spell areas (both for every table open beside it)
+ *   reload   the page is loaded again every 20 seconds
+ *   offline  the server is lost
+ *   shots    a screenshot every 10 seconds; listen: the console and the answers are listened to; quiet: nothing is written to it.
+ *            These tell what a test driver holds, not the page.
+ * One case at a time (--at 1) where the numbers decide something: pages side by side share the scene. `--rest 2` reads on for two
+ * minutes after the use, and `once collected` is what is left when the browser has thrown away what nobody holds.
  */
 import { webkit, request as apiRequest } from '@playwright/test';
 import { execFile, execFileSync } from 'node:child_process';
@@ -24,7 +33,7 @@ import { parseArgs, promisify } from 'node:util';
 const run = promisify(execFile);
 const { values: args } = parseArgs({ options: {
   base: { type: 'string' }, creds: { type: 'string' }, campaign: { type: 'string' }, sheet: { type: 'string' }, cases: { type: 'string', default: 'blank,table,sheet' },
-  minutes: { type: 'string', default: '8' }, at: { type: 'string', default: '3' }, limit: { type: 'string', default: '250' }, every: { type: 'string', default: '15' },
+  minutes: { type: 'string', default: '8' }, at: { type: 'string', default: '3' }, limit: { type: 'string', default: '250' }, rest: { type: 'string', default: '0' }, every: { type: 'string', default: '15' },
   css: { type: 'string' }, headed: { type: 'boolean', default: false }, executable: { type: 'string' }, out: { type: 'string' },
 } });
 if (!args.base || !args.creds || !args.campaign || process.platform !== 'darwin') {
@@ -43,7 +52,7 @@ const dm = await signIn(creds.gmEmail, creds.gmPassword);
 const player = await signIn(creds.playerEmail, creds.playerPassword);
 const table = { who: dm, path: `/campaigns/${args.campaign}`, ready: '[data-rail-body] button', rain: true };
 const CASES = {
-  blank: {}, table, still: { ...table, context: { reducedMotion: 'reduce' } }, hidden: { ...table, behind: true }, player: { ...table, who: player },
+  blank: {}, table, still: { ...table, context: { reducedMotion: 'reduce' } }, hidden: { ...table, behind: true }, player: { ...table, who: player, stands: true },
   sheet: { who: player, path: `/characters/${args.sheet}/play`, ready: '[data-sheet]' }, library: { who: dm, path: '/assets', ready: 'main img' }, calm: { ...table, rain: false },
 };
 
@@ -85,6 +94,15 @@ function slope(points) {
 }
 
 const caseOf = (name) => CASES[name.split('+')[0]];
+/** One thing a person does at the table or on a sheet, the next each time. */
+const TABS = ['initiative', 'party', 'log', 'notes', 'handouts', 'scenes', 'library', 'sheet'].map((id) => `#session-tab-${id}`);
+const PRESSES = [...TABS, ...['inventory', 'spells', 'effects', 'sheet'].map((id) => `[role=tab][id$="-tab-${id}"]`)];
+async function use(page, n, part) {
+  const at = part === 'tabs' ? n % PRESSES.length : part === 'zoom' ? PRESSES.length : part === 'rolls' ? PRESSES.length + 1 : n % (PRESSES.length + 2);
+  if (at < PRESSES.length) await page.evaluate((selector) => document.querySelector(selector)?.click(), PRESSES[at]);
+  else if (at === PRESSES.length) { await page.mouse.move(400, 400); for (const by of [-120, -120, 120, 120]) await page.mouse.wheel(0, by); }
+  else await dm.api.post(`/api/campaigns/${args.campaign}/dice-rolls`, { data: { expression: '1d20+1', purpose: 'Memory run' } });
+}
 async function measure(name) {
   const what = caseOf(name), driven = name.split('+').slice(1);
   const line = await wire();
@@ -96,9 +114,11 @@ async function measure(name) {
     const browser = await webkit.connect(server.wsEndpoint());
     const context = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, baseURL: line.url, ...(what.who && { storageState: what.who.state }), ...what.context });
     const page = await context.newPage();
+    if (driven.includes('quiet')) await context.addInitScript(() => { for (const say of ['log', 'info', 'debug', 'warn', 'error', 'timeStamp']) console[say] = () => {}; });
     const heard = [];
     if (driven.includes('listen')) { page.on('console', (m) => heard.push(m.text())); page.on('response', (r) => heard.push(r.url())); }
     if (driven.includes('fight')) await (fighting ??= fight());
+    if (what.stands || driven.includes('walk')) await walk(0);
     if (driven.includes('areas')) await (burning ??= burn());
     if (what.path) { await page.goto(what.path); await page.waitForSelector(what.ready, { timeout: 60_000 }); }
     if (args.css) await page.addStyleTag({ content: args.css });
@@ -110,17 +130,27 @@ async function measure(name) {
     const camera = (async () => { while (shooting) { await page.screenshot({ scale: 'css' }).catch(() => undefined); await sleep(10_000); } })();
     if (driven.includes('offline')) line.cut();
     let changing = driven.includes('scenes');
-    const scenes = (async () => { for (let n = 0; changing; n++) { await dm.api.put(`/api/campaigns/${args.campaign}/maps/${n % 2 ? home : away}/set-current`); await sleep(10_000); } })();
+    const scenes = (async () => { for (let n = 0; changing; n++) { await dm.api.put(`/api/campaigns/${args.campaign}/maps/${n % 2 ? home : away}/set-current`); await sleep(5_000); } })();
+    let walking = driven.includes('walk');
+    const walks = (async () => { for (let n = 0; walking; n++) { await walk(n); await sleep(400); } })();
+    const part = ['used', 'tabs', 'zoom', 'rolls'].find((p) => driven.includes(p));
+    let using = !!part;
+    const uses = (async () => { for (let n = 0; using; n++) { await use(page, n, part).catch(() => undefined); await sleep(400); } })();
     let loading = driven.includes('reload');
     const loads = (async () => { while (loading) { await sleep(20_000); if (loading) await page.reload(); } })();
     while (Date.now() < end) { readings.push({ at: Date.now() - from, ...(await read(pid)) }); await sleep(Number(args.every) * 1000); }
-    shooting = changing = loading = false; await camera; await scenes; await loads;
+    shooting = changing = walking = loading = using = false; await Promise.all([camera, scenes, walks, loads, uses]);
+    const rested = [];
+    for (const till = Date.now() + Number(args.rest) * 60_000; Date.now() < till;) { rested.push((await read(pid)).mb); await sleep(Number(args.every) * 1000); }
+    // What is left once the browser has collected what nobody holds: the rest was only not collected yet.
+    for (let n = 0; n < 3; n++) { await page.requestGC(); await sleep(2000); }
+    const kept = (await read(pid)).mb;
     await browser.close();
     const settled = readings.slice(Math.floor(readings.length / 3));
     const first = settled[0], last = settled.at(-1);
     const rise = Object.fromEntries(Object.keys(first.mb).map((k) => [k, Math.round(slope(settled.map((r) => [r.at, r.mb[k]])))]));
     const parts = [...new Set([first, last].flatMap((r) => Object.keys(r.parts)))].map((k) => [k, Math.round(slope(settled.map((r) => [r.at, r.parts[k] ?? 0])))]).filter(([, v]) => Math.abs(v) >= 20).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    return { name, ...state, start: readings[0].mb, end: last.mb, rise, parts, line: readings.map((r) => Math.round(r.mb.web)), gpu: readings.map((r) => Math.round(r.mb.gpu)) };
+    return { name, ...state, start: readings[0].mb, end: last.mb, holds: last.parts, kept, rested, rise, parts, line: readings.map((r) => Math.round(r.mb.web)), gpu: readings.map((r) => Math.round(r.mb.gpu)) };
   } finally { line.cut(); await server.close(); }
 }
 
@@ -140,6 +170,19 @@ async function fight() {
   const started = await dm.api.post(`${order}/start`);
   if (!started.ok()) throw new Error(`fight: ${started.status()}`);
 }
+/** A token of the player's with the sheet's character, put on the scene for it: a step on, twelve cells there and back. */
+let walker;
+async function walk(n) {
+  if (!walker) {
+    const { user } = await (await player.api.get('/api/auth/me')).json();
+    const put = await dm.api.post(`${mapPath}/tokens`, { data: { name: 'Memory run', imageUrl: '', position: { x: 12, y: 14 }, size: { width: 1, height: 1 }, type: 'player', characterId: args.sheet, visible: true, controlledBy: user.id } });
+    if (!put.ok()) throw new Error(`walker: ${put.status()} ${await put.text()}`);
+    walker = (await put.json()).token;
+  }
+  const step = n % 24;
+  const moved = await dm.api.put(`${mapPath}/tokens/${walker.id}`, { data: { position: { x: 12 + (step < 12 ? step : 24 - step), y: 14 } } });
+  if (!moved.ok()) throw new Error(`walk: ${moved.status()} ${await moved.text()}`);
+}
 /** Six fires of spells on the scene. */
 async function burn() {
   for (let n = 0; n < 6; n++) {
@@ -156,7 +199,7 @@ try {
     await dm.api.put(mapPath, { data: { weather: rain ? { kind: 'rain', wind: 0.6, density: 0.8 } : { kind: 'none', wind: 0.5, density: 0.5 } } });
     for (let i = 0; i < now.length; i += Number(args.at)) results.push(...(await Promise.all(now.slice(i, i + Number(args.at)).map(measure))));
   }
-} finally { await dm.api.post(`${order}/end`); if (burning) await dm.api.delete(`${mapPath}/areas`); await dm.api.put(`/api/campaigns/${args.campaign}/maps/${home}/set-current`); await dm.api.put(mapPath, { data: { weather: before } }); }
+} finally { await dm.api.post(`${order}/end`); if (walker) await dm.api.delete(`${mapPath}/tokens/${walker.id}`); if (burning) await dm.api.delete(`${mapPath}/areas`); await dm.api.put(`/api/campaigns/${args.campaign}/maps/${home}/set-current`); await dm.api.put(mapPath, { data: { weather: before } }); }
 
 const blank = results.find((r) => r.name === 'blank')?.rise.all ?? 0;
 let risen = 0;
@@ -164,7 +207,7 @@ for (const r of results) {
   const over = r.name !== 'blank' && r.rise.all - blank > Number(args.limit);
   if (over) risen += 1;
   const mb = (o) => `web ${Math.round(o.web)}, gpu ${Math.round(o.gpu)}, net ${Math.round(o.net)}, browser ${Math.round(o.browser)}`;
-  console.log(`${over ? 'RISES ' : ''}${r.name} (${r.seen}, ${r.frames} frames in 2 s)\n  MB at first: ${mb(r.start)}; at last: ${mb(r.end)}\n  MB an hour: ${mb(r.rise)}; together ${r.rise.all}\n  web ${r.line.join(' ')}\n  gpu ${r.gpu.join(' ')}\n  ${r.parts.map(([k, v]) => `${k} ${v}`).join('; ')}`);
+  console.log(`${over ? 'RISES ' : ''}${r.name} (${r.seen}, ${r.frames} frames in 2 s)\n  MB at first: ${mb(r.start)}; at last: ${mb(r.end)}; once collected: ${mb(r.kept)}\n  MB an hour: ${mb(r.rise)}; together ${r.rise.all}\n  web ${r.line.join(' ')}\n  gpu ${r.gpu.join(' ')}${r.rested.length ? `\n  then at rest: web ${r.rested.map((m) => Math.round(m.web)).join(' ')}; gpu ${r.rested.map((m) => Math.round(m.gpu)).join(' ')}` : ''}\n  ${r.parts.map(([k, v]) => `${k} ${v}`).join('; ')}`);
 }
 if (args.out) fs.writeFileSync(args.out, JSON.stringify(results, null, 1));
 process.exitCode = risen ? 1 : 0;
