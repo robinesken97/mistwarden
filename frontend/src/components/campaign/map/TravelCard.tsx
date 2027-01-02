@@ -145,7 +145,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   const moment = () => {
     if (reached) return stopped(clock ? `Arrived at ${clock}` : 'Arrived', (
       <>
-        <Row lead={<TokenSheetPicture token={reached} imageSrc={reached.imageUrl ?? undefined} />} title={tokenDisplayName(reached)} line={facts(reached.visible === false && 'Hidden from the players', later)} />
+        <Row lead={<TokenSheetPicture token={reached} imageSrc={reached.imageUrl ?? undefined} />} title={tokenDisplayName(reached)} line={(reached.visible === false || later) && facts(reached.visible === false && 'Hidden from the players', later)} />
         {walked}
       </>
     ), (reached.visible === false || reached.sceneId) && (
@@ -153,7 +153,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
         {reached.visible === false && <CardButton onClick={() => onShowPlace(reached)}>Show place</CardButton>}
         {reached.sceneId && <CardButton primary onClick={() => enter({ sceneId: reached.sceneId! })} disabled={travel.busy || !people.isSuccess}>Open scene</CardButton>}
       </>
-    ));
+    ), <Hint className="mt-u12">Draw on from the party to travel further.</Hint>);
     // The day is over by the hours walked, whatever the clock says.
     if (stop?.night) return stopped(clock ? `Stopped at ${clock}` : 'Stopped', (
       <>
@@ -193,7 +193,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
         <>
           {way || <Hint>Draw from the party along the road, or tap where it bends. Only you see the route.</Hint>}
           <Seg<boolean> label="Ground for the next stroke" options={[{ value: false, label: 'Road' }, { value: true, label: 'Difficult' }]} value={travel.hard} onChange={(v) => travel.setHard(v === true)} size="field" />
-          <Hint>Difficult ground takes twice as long.{plan.hours > 0 && ' Drag from any point of the route to draw it anew from there.'}</Hint>
+          <Hint>Difficult ground takes twice as long.{plan.hours > 0 && ' Drag from any point of the route to redraw it from there.'}</Hint>
         </>
       ),
       buttons: (
@@ -207,7 +207,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   const { body, buttons } = moment();
 
   return (
-    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={strip && chooses ? 'max-h-[70cqh]!' : undefined}
+    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={strip && chooses ? 'max-h-[80cqh]!' : undefined}
       // Always in reach: on a phone the card is half a screen and its rows scroll under them.
       foot={(buttons || journey?.canTakeBack) && <ButtonRow more={more}>{buttons}</ButtonRow>}>
       {body}

@@ -6,8 +6,8 @@ import { TokenType, type Token } from '@/types';
 import type { MapTravel } from '@/types/travel';
 
 const SCENES = [{ id: 'inn', name: 'Inn' }, { id: 'pond', name: 'Pond' }, { id: 'wood', name: 'Wood', isTemplate: true }, { id: 'valley', name: 'Valley', feetPerSquare: 1320 }];
-const h = vi.hoisted(() => ({ maps: [] as unknown[] }));
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', maps: h.maps, calendar: null } }) }));
+const h = vi.hoisted(() => ({ maps: [] as unknown[], calendar: null as unknown }));
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', maps: h.maps, calendar: h.calendar } }) }));
 vi.mock('@/hooks/useCampaignCharacters', () => ({ useCampaignCharacters: () => ({ isSuccess: true, characters: [{ id: 'a', npc: false }, { id: 'keeper', npc: true }, { id: 'b', npc: false }] }) }));
 vi.mock('../../TravelDay', async (original) => ({ ...(await original<object>()), default: () => null }));
 
@@ -26,7 +26,7 @@ const show = (journey: object, over: Partial<TravelRoute> = {}, tokens: Token[] 
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
 const buttons = () => screen.getAllByRole('button').map((b) => b.textContent).filter((t) => /^(Go on|Fight|Travel|Undo|March on|Rest, go on|Show place|Open scene)$/.test(t ?? ''));
 
-beforeEach(() => { vi.clearAllMocks(); h.maps = SCENES; });
+beforeEach(() => { vi.clearAllMocks(); h.maps = SCENES; h.calendar = null; });
 
 it('offers the fight on the scene used last, with the party and what was rolled', async () => {
   show({ trail: [], lastSceneId: 'pond', stop: { encounter: WOLVES } });
@@ -77,4 +77,25 @@ it('takes an NPC sheet of the DM along only where it was picked', async () => {
   show({ trail: [], stop: { encounter: WOLVES } }, { day: newTravelDay({ ...newTravelDay().draft, going: ['a', 'keeper'] }) });
   await press('Fight');
   expect(travel.enter.mock.calls[0]![0]).toMatchObject({ characterIds: ['a', 'keeper'] });
+});
+
+it('says when they stopped and what time it is since, and at the day\'s end the hours walked', () => {
+  h.calendar = { day: 3, minute: 730 };
+  const at = { day: 3, minute: 660 };
+  const { unmount } = show({ trail: [], stop: { encounter: { ...WOLVES, fought: true }, at } });
+  expect(screen.getByText('Stopped at 11:00')).toBeTruthy();
+  expect(screen.getByText('Now 12:10')).toBeTruthy();
+  unmount();
+  show({ trail: [], stop: { night: true, at: h.calendar }, today: { miles: 24, hours: 8 } });
+  expect(screen.getByText('Stopped at 12:10')).toBeTruthy();
+  expect(screen.getByText("The day's march is done")).toBeTruthy();
+  expect(screen.getByText('Walked 8 h')).toBeTruthy();
+  expect(screen.queryByText(/^Now/)).toBeNull();
+});
+
+it('says how to go on from a place that is shown and has no scene', () => {
+  const stones = { id: 'stones', name: 'Standing Stones', type: TokenType.OBJECT, visible: true, position: { x: 1, y: 1 }, size: { width: 1, height: 1 } } as unknown as Token;
+  show({ trail: [], stop: { placeTokenId: 'stones' } }, { plan: { miles: 0, hardMiles: 0, hours: 0, days: [], lastHours: 0 } as unknown as TravelRoute['plan'], cells: [] }, [stones]);
+  expect(buttons()).toEqual([]);
+  expect(screen.getByText('Draw on from the party to travel further.')).toBeTruthy();
 });

@@ -4946,8 +4946,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The Travel card lies over the map: the way it speaks of comes out from under it.
   const mapFitted = mapShown && canvasSize.width > 0 && canvasSize.height > 0;
   useEffect(() => {
-    if (!travel.open || !mapFitted || !currentMap || travel.cells.length === 0) return undefined;
-    const at = travel.cells.map((cell) => cellCentre(cell, gridFrame(currentMap)));
+    // On a phone, whose map fills the screen at first, a party with no way ahead is seen with the one it walked.
+    const way = compact && travel.cells.length === 1 ? [...(currentMap?.travel?.trail ?? []), ...travel.cells] : travel.cells;
+    if (!travel.open || !mapFitted || !currentMap || way.length === 0) return undefined;
+    const at = way.map((cell) => cellCentre(cell, gridFrame(currentMap)));
     const [x, y] = [Math.min(...at.map((p) => p.x)), Math.min(...at.map((p) => p.y))];
     const part = { x, y, width: Math.max(...at.map((p) => p.x)) - x, height: Math.max(...at.map((p) => p.y)) - y };
     // Once the card has slid in and, on a phone, the rail has made room for it.

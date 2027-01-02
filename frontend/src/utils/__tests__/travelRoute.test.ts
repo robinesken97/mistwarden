@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addToRoute, cutLastStretch, hoursWords, isTravelMap, milesWords, openedAlong, planRoute, routeCells, stepsWords, stoppedHours, waySide } from '../travelRoute';
+import { addToRoute, cutLastStretch, hoursWords, isTravelMap, milesWords, openedAlong, partyAside, planRoute, routeCells, stepsWords, stoppedHours, waySide } from '../travelRoute';
 import { hexDistance } from '../tokenCentre';
 
 const HEX = { width: 40, height: 30, gridSize: 50, gridType: 'hexPointy', gridOffsetX: 0, gridOffsetY: 0 } as const;
@@ -58,6 +58,16 @@ describe('travelRoute', () => {
     const side = waySide({ x: 5, y: 5 }, [{ x: 5, y: 5 }, { x: 6, y: 5 }, { x: 7, y: 5 }], SQUARE)!;
     expect([side.x, side.y]).toEqual([1, 0]);
     expect(waySide({ x: 5, y: 5 }, [{ x: 30, y: 5 }], SQUARE)).toBeNull();
+  });
+
+  it('sets the marker beside a place it stands on, on the trail that led there, else where the route begins', () => {
+    const party = { party: true, position: { x: 4, y: 0 }, size: { width: 1 } };
+    const keep = { position: { x: 4, y: 0 }, size: { width: 2 } };
+    expect(partyAside([party], way(4), [], SQUARE)).toBeNull();
+    // Cell 4's centre is at 225 across: 35 back along the trail, in cell 3.
+    expect(partyAside([party, keep], way(4), [], SQUARE)).toMatchObject({ at: { x: 190 }, on: 'trail', from: 1 });
+    expect(partyAside([party, keep], [], way(8).slice(4), SQUARE)).toMatchObject({ at: { x: 260 }, on: 'route', from: 1 });
+    expect(partyAside([party, keep], [], [], SQUARE)).toMatchObject({ on: null });
   });
 
   it('opens the fog only up to the ground of a hidden place', () => {
