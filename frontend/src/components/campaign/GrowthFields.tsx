@@ -44,7 +44,8 @@ export default function GrowthFields({ campaignId, drafts, onChange }: { campaig
           </Select>
         </EditorField>
         </div>
-        <div className="col-span-2 flex flex-col gap-3">
+        {/* A hairline between the switches, 12 px of ink on both sides, as in the other windows of a creature. */}
+        <div className="col-span-2 flex flex-col gap-3 [&>*+*]:border-t [&>*+*]:border-hairline [&>*+*]:pt-3! [&>.row]:min-h-0!">
           <EditorSwitch label="Acts right after its owner" hint="It stands behind the owner in the order and rolls no initiative." checked={drafts.turn} onChange={(turn) => onChange({ ...drafts, turn })} />
           <EditorSwitch label="Acts on command" hint="Anything but moving, Dodge and reactions takes its owner's bonus action." checked={drafts.command} onChange={(command) => onChange({ ...drafts, command })} />
           <EditorSwitch label="Back after a long rest" hint="With all its hit points, also one that had fallen." checked={drafts.returns} onChange={(returns) => onChange({ ...drafts, returns })} />

@@ -211,6 +211,16 @@ describe('healing by a feature', () => {
     expect(button('Use Draconic Presence (Awe)')).toBeDisabled();
   });
 
+  it('a feature with more than two states has one button beside its name, and the states in its opened row', async () => {
+    const form = (name: string) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [{ kind: 'bonus', target: 'save.wis', amount: 1 }], state: { key: name.toLowerCase(), duration: { rounds: 100 }, action: 'bonus', group: 'form' } });
+    socket.emitEffectApply.mockResolvedValue({ ok: true });
+    show(of('Druid', 10, [{ name: 'Test Form', effects: ['Bow', 'Cup', 'Serpent'].map(form) }]));
+    expect(screen.queryByRole('button', { name: 'Use Test Form (Cup)' })).toBeNull();
+    await userEvent.click(button('Open Test Form'));
+    await userEvent.click(button('Use Test Form (Cup)'));
+    expect(socket.emitEffectApply).toHaveBeenCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Test Form (Cup)' }) }));
+  });
+
   // The server's answer to a use that failed after it was written (backend services/answeredOnce.ts COUNTED_ALL_THE_SAME).
   it('takes a use that counted and failed after it as done: says so, and the next press is a use of its own', async () => {
     const warning = 'It counted, but something after it failed. Look at the sheet and the map before you do it again';

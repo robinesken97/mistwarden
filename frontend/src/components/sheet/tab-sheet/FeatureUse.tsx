@@ -145,8 +145,8 @@ function healUse(props: UseProps, heal: FeatureHeal): { node: ReactElement; part
   return { node: <HealUse {...props} heal={heal} off={off || noKit} />, part: noKit ? 'No healer\'s kit' : off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
 }
 
-/** The row's control and, with it, a line on why it is off; undefined where the server has no part in this feature here. */
-export function featureUse(props: UseProps): { node: ReactElement; part?: string } | undefined {
+/** The row's control and, with it, a line on why it is off; undefined where the server has no part in this feature here. `forms`: more states than stand beside a name, for the opened row; without a `node` all of them are there. */
+export function featureUse(props: UseProps): { node?: ReactElement; part?: string; forms?: ReactElement } | undefined {
   const { table, sheet, feature } = props;
   const use = tableUseOf(sheet, feature, props.index);
   if (!use || ((use.kind === 'turn' || use.kind === 'teleport') && !table.own) || (use.kind === 'surge' && !table.counts) || (use.kind === 'state' && table.effectsByHand)) return undefined;
@@ -178,9 +178,12 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     // One that is on is the one to end; Awe and Fear are never both. Another of its group may be taken in its place, for no use.
     const changes = on.length > 0 ? states.filter((state) => state.change && !on.includes(state) && on.some((o) => o.group === state.group)) : [];
     const shown = on.length > 0 ? [...on, ...changes] : states;
+    const offer = (state: StateOffer, inside?: boolean) => <StateUse key={state.key} {...props} state={state} choice={states.length > 1 && !on.includes(state)} spent={spent && !changes.includes(state)} free={changes.includes(state)} inside={inside} />;
+    const many = shown.length > 2;
     return {
-      node: <>{shown.map((state) => <StateUse key={state.key} {...props} state={state} choice={states.length > 1 && !on.includes(state)} spent={spent && !changes.includes(state)} free={changes.includes(state)} />)}</>,
-      part: on.length > 0 ? onText(props, on[0]) : short ? 'Too few points left' : undefined,
+      node: !many ? <>{shown.map((state) => offer(state))}</> : on.length > 0 ? <>{on.map((state) => offer(state))}</> : undefined,
+      forms: many ? <EditorField label={on.length > 0 ? 'Change to' : 'Choose one'}><div className="grid auto-cols-fr grid-flow-col gap-2">{(on.length > 0 ? changes : states).map((state) => offer(state, true))}</div></EditorField> : undefined,
+      part: on.length > 0 ? onText(props, on[0], states.length > 1) : short ? 'Too few points left' : undefined,
     };
   }
   if (use.kind === 'surge') return { node: <SurgeUse {...props} off={spent} /> };
@@ -193,9 +196,10 @@ function stateNow({ sheet, views }: Pick<UseProps, 'sheet' | 'views'>, { key }: 
   if (!sheetStates(sheet, inForce.map((v) => v.effect)).has(key)) return null;
   return inForce.find((v) => v.effect.inState?.key === key) ?? 'hand';
 }
-const onText = (props: Pick<UseProps, 'sheet' | 'views'>, state: StateOffer): string => {
+const onText = (props: Pick<UseProps, 'sheet' | 'views'>, state: StateOffer, several: boolean): string => {
   const now = stateNow(props, state);
-  return ['On', now && now !== 'hand' ? effectLeft(now) : undefined].filter(Boolean).join(', ');
+  // Of several forms the one that is on is named: "Cup, 87 rounds left".
+  return [(several && choiceOf(state)) || 'On', now && now !== 'hand' ? effectLeft(now) : undefined].filter(Boolean).join(', ');
 };
 /** Whether the feature that pays for it has too little left. Not counted on the sheet is not none left: the server answers then. */
 const tooLittle = (sheet: FifthEditionCharacterData, { cost }: StateOffer): boolean =>
@@ -340,14 +344,16 @@ function StateUse({ table, sheet, views, icon, place, state, choice, spent, free
   };
   // A refusal to end is said by the socket, as everywhere (services/socket.ts emitEffectEnd).
   const stop = async () => { await table.socket.emitEffectEnd(view!.id, view!.canUndo); };
-  const word = view ? (view.canUndo ? 'Undo' : 'End') : now ? 'On' : (choice ? /\(([^)]*)\)\s*$/.exec(state.name)?.[1] : undefined) ?? 'Use';
+  const word = view ? (view.canUndo ? 'Undo' : 'End') : now ? 'On' : (choice ? choiceOf(state) : undefined) ?? 'Use';
   // The DM may start it with nothing left, as the server lets them; one kept by hand is ended in the Effects tab.
   const off = busy || (view ? !view.canEnd : now === 'hand' || (!table.isGm && !free && (spent || tooLittle(sheet, state))));
   const label = `${view ? word : 'Use'} ${choice || view || inside ? state.name : baseName(state.name)}`;
   const press = () => void once(view ? stop : start);
-  return inside ? <Button type="button" variant="soft" disabled={off} onClick={press}>{word === 'Use' ? state.name : `${word} ${state.name}`}</Button>
+  return inside ? <Button type="button" variant="soft" disabled={off} aria-label={choice ? label : undefined} onClick={press}>{choice ? word : word === 'Use' ? state.name : `${word} ${state.name}`}</Button>
     : <SheetRowButton disabled={off} aria-label={label} onClick={press}>{word}</SheetRowButton>;
 }
+/** "Draconic Presence (Awe)" is Awe. */
+const choiceOf = ({ name }: { name: string }) => /\(([^)]*)\)\s*$/.exec(name)?.[1];
 /** "Draconic Presence (Awe)" is Draconic Presence. */
 const baseName = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, '');
 

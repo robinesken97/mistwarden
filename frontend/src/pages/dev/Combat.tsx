@@ -62,6 +62,8 @@ const LONG_NAMES: Record<number, string> = { 1: 'Frost Giant Raider', 3: 'Thornw
 if (COUNT) TOKENS.filter((t) => t.type !== 'object').forEach((t, i) => { if (LONG_NAMES[i]) t.name = LONG_NAMES[i]; });
 /** ?data=sketch: the fight of the approved sketch (nacht/skizzen/tisch-panels/4-initiative), to lay the built panel over it. */
 const SKETCH = params.get('data') === 'sketch';
+/** ?data=sketch&companion: Aldric's companion right behind him. */
+const COMPANION = params.has('companion');
 /** ?data=sketch&dead: Maren is dead, not dying. */
 const DEAD = params.has('dead');
 if (DEAD) useGameStore.setState({ characterHp: { 'char-maren': { current: 0, max: 31, temp: 0, dead: true } } });
@@ -77,6 +79,10 @@ if (SKETCH) {
     one('cedric', 'Sir Cedric of the Harbour Watch', true, { current: 52, max: 52 }),
     one('bandit', 'Bandit', false, { current: 11, max: 11 }, { visible: false }),
   );
+  if (COMPANION) {
+    TOKENS.splice(1, 0, one('brute', 'Ash Brute', false, { current: 24, max: 30 }, { disposition: TokenDisposition.FRIENDLY }));
+    SKETCH_VALUES.splice(1, 0, SKETCH_VALUES[0]);
+  }
 }
 /** The fight: the player characters and what they face, in initiative order, the first not yet started in `prepared`. */
 const combat = (): CombatState => {
@@ -85,7 +91,7 @@ const combat = (): CombatState => {
     active: OPEN !== 'prepared' && OPEN !== 'start', round: 2, currentTokenId: 'ilse', deathSaveRolled: false,
     combatants: TOKENS.map((t, i) => ({
       tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: SKETCH_VALUES[i], hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
-      type: t.type === 'player' ? 'player' as const : 'npc' as const, disposition: t.disposition as 'friendly' | 'hostile', characterId: DEAD && t.id === 'maren' ? 'char-maren' : null, ...(t.id === 'maren' ? { down: true } : {}),
+      type: t.type === 'player' ? 'player' as const : 'npc' as const, disposition: t.disposition as 'friendly' | 'hostile', characterId: DEAD && t.id === 'maren' ? 'char-maren' : COMPANION && t.id === 'aldric' ? 'char-aldric' : null, ...(t.id === 'brute' ? { follows: 'char-aldric' } : {}), ...(t.id === 'maren' ? { down: true } : {}),
     })),
   };
   return {

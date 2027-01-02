@@ -122,9 +122,9 @@ export const SLOTS = 'the spell slots';
 
 /** What `points` of a chosen cost take, or from its least to its most; of one that takes a slot, one of that level, or of any it may have. */
 function chosenPrice(sheet: Sheet, feature: FeatureEntry, block: ChosenCost, points?: number): Price {
-  const { from, slot, inForm, least = 1, action } = block;
+  const { from, slot, least = 1, action } = block;
   const most = Math.max(least, formulaValue(block.most, sheet));
-  const shaped = (cost: Price): Price => (inForm && !cost.limit && sheet.hp?.form?.source.kind !== 'feature' ? { ...cost, text: 'Used only in another shape.', short: true } : cost);
+  const shaped = (cost: Price): Price => (!cost.limit && needsShape(sheet, block) ? { ...cost, text: 'Used only in another shape.', short: true } : cost);
   if (!slot) return shaped(price(sheet, feature, named(from, feature), points ?? least, action, points ?? most));
   const own = price(sheet, feature, [], 0, action, 0, points ? `a level ${points} slot` : 'a spell slot');
   const cost = { ...own, payer: own.payer ? `${SLOTS} and ${own.payer}` : SLOTS };
@@ -213,6 +213,13 @@ export function rowWord(sheet: Sheet, feature: FeatureEntry): string {
   const words = new Set(BLOCK_KINDS.flatMap((kind) => blocksOf(sheet, feature, kind).map(blockWord)));
   return words.size === 1 ? [...words][0] : 'Open';
 }
+
+/** Whether a block waits for its user to be in another shape by a feature. */
+const needsShape = (sheet: Sheet, { inForm }: Pick<ChosenCost, 'inForm'>): boolean => !!inForm && sheet.hp?.form?.source.kind !== 'feature';
+
+/** Why a feature's closed row is off, where its counter does not say it. */
+export const blocksWait = (sheet: Sheet, feature: FeatureEntry): string | undefined =>
+  blocksOf(sheet, feature, 'chosenCost').some((block) => needsShape(sheet, block)) ? 'Only in another shape' : undefined;
 
 /** Whether any of a feature's blocks can be used now, or a die it rolled ahead is left: else its row's "Use" is off. */
 export function canUseBlocks(sheet: Sheet, feature: FeatureEntry, dm: boolean): boolean {

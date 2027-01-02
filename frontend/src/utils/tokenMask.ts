@@ -79,6 +79,8 @@ export interface MaskableToken {
   down?: boolean;
   /** Worked out by tokenSentTo, never stored: the stat block's actions, bonus actions and reactions, for the controller alone. */
   statActions?: StatAction[];
+  /** It acts only for its owner's bonus action (a stat block's `growth.bond`): sent to its controller alone. */
+  onCommand?: true;
   /** Mistwarden, 2026-12-25: the spell that summoned the creature, as stored (services/summons.ts); the controller is sent a `SummonSent` of it. */
   summon?: unknown;
 }
@@ -97,6 +99,9 @@ function summonSent(stored: unknown): SummonSent | null {
 export interface StatAction { kind: 'action' | 'bonus' | 'reaction'; name: string; description: string }
 
 const ACTION_LISTS = [['actions', 'action'], ['bonusActions', 'bonus'], ['reactions', 'reaction']] as const;
+
+/** Whether a stat block's creature waits for its owner's command (backend services/companionTurn.ts). */
+const onCommand = (statBlock: unknown): boolean => (statBlock as { growth?: { bond?: { command?: unknown } } } | null | undefined)?.growth?.bond?.command === 'bonus';
 
 /** The actions, bonus actions and reactions of a stat block, in that order, as `statActions`. */
 export function statBlockActions(statBlock: unknown): StatAction[] {
@@ -295,6 +300,7 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   else if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
   const actions = own ? statBlockActions(token.statBlock) : [];
   if (actions.length > 0) sent.statActions = actions;
+  if (own && onCommand(token.statBlock)) sent.onCommand = true;
   const summon = own ? summonSent(token.summon) : null;
   if (summon) sent.summon = summon;
   if (Array.isArray(token.hiddenConditions) && token.hiddenConditions.length > 0 && Array.isArray(sent.conditions)) {

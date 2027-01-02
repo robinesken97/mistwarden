@@ -3,6 +3,7 @@
 
 import type { EffectView } from '@/types/effects';
 import { effectUntil } from '@/utils/sheetMechanics';
+import { pointsLeft, pointWard } from '@/utils/rules/effects/model';
 import { ROUNDS_PER_DAY } from '@/utils/rules/effects/chance';
 import { roundsInWords } from '@/utils/spells';
 import { tokenDisplayName, type NamedToken } from '@/utils/tokenDisplayName';
@@ -21,6 +22,12 @@ export function effectLeft(view: Pick<EffectView, 'remainingRounds' | 'effect'>)
   if (view.remainingRounds !== null) return `${timeSpan(view.remainingRounds)} left`;
   const duration = view.effect.duration;
   return effectUntil({ until: duration && 'until' in duration ? duration.until : undefined });
+}
+
+/** "9 of 14 points left" of a ward with points of its own; undefined for any other effect, and where the viewer is not sent how many. */
+export function wardLeft(effect: Parameters<typeof pointsLeft>[0]): string | undefined {
+  const max = pointWard(effect)?.points;
+  return typeof max === 'number' ? `${pointsLeft(effect)} of ${max} points left` : undefined;
 }
 
 /** The grey line under an effect's name, its parts joined by " · ". */

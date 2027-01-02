@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { EffectView } from '@/types/effects';
-import { effectLeft, effectMeta, timeSpan } from '../effectView';
+import { effectLeft, effectMeta, timeSpan, wardLeft } from '../effectView';
 
 const view = (extra: Partial<EffectView> = {}, effect: Partial<EffectView['effect']> = {}): EffectView => ({
   id: 'e', targetTokenId: 't', remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false,
@@ -32,4 +32,11 @@ describe('what the effects list says', () => {
     expect(effectMeta(view({ remainingRounds: 3 }, { name: 'Aid of the Cleric', source: { kind: 'spell', name: 'Unknown' } }))).toBe('3 rounds left · Unknown');
     expect(effectMeta(view({ pending: true, remainingRounds: 3 }))).toBe('Waiting for the DM');
   });
+});
+
+it('says what is left of a ward with points, and nothing where they are kept from the viewer', () => {
+  const ward = (points?: number) => [{ kind: 'absorb' as const, ...(points !== undefined && { points }) }];
+  expect(wardLeft({ modifiers: ward(14), absorbed: 5 })).toBe('9 of 14 points left');
+  expect(wardLeft({ modifiers: ward(14) })).toBe('14 of 14 points left');
+  expect(wardLeft({ modifiers: ward() })).toBeUndefined();
 });

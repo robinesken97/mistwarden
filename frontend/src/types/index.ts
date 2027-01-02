@@ -1299,6 +1299,8 @@ export interface Token {
    * block (utils/tokenMask.ts statBlockActions); never stored.
    */
   statActions?: StatAction[];
+  /** It acts only for its owner's bonus action: sent to the player who controls it, beside `statActions`. */
+  onCommand?: true;
   /**
    * Mistwarden, 2026-12-13: the conditions of `conditions` the GM keeps DM
    * only. Players are sent the token without them and without this list

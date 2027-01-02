@@ -5,6 +5,7 @@
  * - use-heal `Use Lay on Hands` (target and points), use-turn `Use Channel Divinity: Preserve Life` (points for several);
  * - use-monk `Use Stillness of Mind` (the question asked back), `Use Dodge` (two ways, 1 ki);
  * - use-state: a rage that can be taken back (Undo), Sacred Weapon on in Channel Divinity's opened row (`&open=Channel Divinity`), Holy Nimbus with a round gone (End);
+ * - use-forms: a feature with three forms, one on (Change), a heal for a spell slot that waits for another shape; use-balm: in that shape; use-maw: weapons that go with a rage; use-ward: a ward with points left (`&tab=effects`);
  * - use-hide `More,Use Hide` (then Stop hiding); use-sync and use-synced `Sheet menu,Update features` (rows, nothing to do).
  */
 
@@ -58,12 +59,36 @@ const on = (key: string, name: string, remainingRounds = 10, more: object = {}) 
   effect: { name, source: { kind: 'feature', name }, modifiers: [], duration: { rounds: 10 }, inState: { key }, tone: 'beneficial' }, ...more,
 }) as unknown as EffectView;
 
+/** A form of an invented feature: one of the group is on at a time. */
+const form = (name: string, key: string, modifiers: object[]) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers,
+  state: { key, duration: { rounds: 100 }, action: 'bonus', group: 'form', change: { action: 'bonus', level: 10, class: 'druid' }, light: 10 } });
+const FORMS = [
+  form('Bow', 'bow', [{ kind: 'attack', attack: { name: 'Bright Arrow', abilities: ['wis'], die: { count: 1, sides: 8 }, damageType: 'radiant', range: 60 }, when: ['state:bow'] }]),
+  form('Cup', 'cup', [{ kind: 'bonus', target: 'save.wis', amount: 1, when: ['state:cup'] }]),
+  form('Serpent', 'serpent', [{ kind: 'bonus', target: 'save.con', amount: 1, when: ['state:serpent'] }]),
+];
+const maw = (name: string, key: string, sides: number, damageType: string) => ({ name: `Test Maw (${name})`, source: { kind: 'feature', name: 'Test Maw' },
+  state: { key, duration: { rounds: 10 }, group: 'maw', with: 'rage' }, modifiers: [{ kind: 'attack', attack: { name, abilities: ['str'], die: { count: 1, sides }, damageType }, when: [`state:${key}`] }] });
+const BALM = { name: 'Moonlit Balm', effects: [{ name: 'Moonlit Balm', source: { kind: 'feature', name: 'Moonlit Balm' }, duration: { until: 'removed' }, modifiers: [{ kind: 'chosenCost', slot: true, inForm: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 }, action: 'bonus' }] }] };
+const SLOTS = { ability: 'wisdom', slots: { '1': { total: 4, expended: 1 }, '2': { total: 3, expended: 0 } }, spells: [{ name: 'Moonbeam', level: 2, prepared: true }] };
+const WARD = [{ kind: 'absorb', points: 14, stays: true }];
+
 const part: DevPart = {
-  effects: [on('rage', 'Rage', 10, { canUndo: true }), on('sacred-weapon', 'Sacred Weapon', 10, { canUndo: true }), on('holy-nimbus', 'Holy Nimbus', 7)],
+  effects: [on('bow', 'Test Form (Bow)', 87, { targetCharacterId: 'use-forms' }), on('rage', 'Rage', 9, { id: 'maw-rage', targetCharacterId: 'use-maw' }), on('fangs', 'Test Maw (Fangs)', 9, { targetCharacterId: 'use-maw' }),
+    { ...on('ward', 'Test Aegis', 10, { targetCharacterId: 'use-ward', remainingRounds: null }), effect: { name: 'Test Aegis', source: { kind: 'feature', name: 'Test Aegis' }, modifiers: WARD, duration: { until: 'long' }, absorbed: 5, tone: 'beneficial' } } as unknown as EffectView,
+    on('rage', 'Rage', 10, { canUndo: true }), on('sacred-weapon', 'Sacred Weapon', 10, { canUndo: true }), on('holy-nimbus', 'Holy Nimbus', 7)],
   cases: [
     own('use-state', 'States that are on: Undo, then End', 'Korga', 'Barbarian', 20, [
       { name: 'Rage', ...uses(3, 1, 'long'), rider: { bonus: 2, when: ['noHeavyArmor'] } }, { name: 'Channel Divinity', ...uses(1, 1) }, { name: 'Holy Nimbus', ...uses(1, 1, 'long') }, { name: 'Countercharm' },
     ], { classes: [{ name: 'Barbarian', level: 5 }, { name: 'Paladin', level: 20, subclass: 'Oath of Devotion' }, { name: 'Bard', level: 6 }], inventory: [{ name: 'Greataxe', quantity: 1, equipped: true }] }),
+    own('use-forms', 'One feature, several forms, one of them on', 'Linnea', 'Druid', 10, [
+      { name: 'Wild Shape', ...uses(2, 1) }, { name: 'Test Form', effects: FORMS },
+      BALM,
+    ], { spellcasting: SLOTS }),
+    own('use-balm', 'A healing for a spell slot in another shape', 'Linnea', 'Druid', 10, [{ name: 'Wild Shape', ...uses(2, 1) }, BALM],
+      { spellcasting: SLOTS, hp: { current: 38, maximum: 44, temporary: 0, form: { creatureId: 'bear', name: 'Brown Bear', current: 20, maximum: 34, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own' } } }),
+    own('use-maw', 'Weapons that go with a rage', 'Korga', 'Barbarian', 5, [{ name: 'Rage', ...uses(3, 1, 'long') }, { name: 'Test Maw', effects: [maw('Fangs', 'fangs', 8, 'piercing'), maw('Claws', 'claws', 6, 'slashing'), maw('Tail', 'tail', 8, 'piercing')] }]),
+    own('use-ward', 'A ward with points of its own', 'Ottilie', 'Wizard', 6, [{ name: 'Test Aegis' }]),
     own('use-heal', 'Lay on Hands at a table', 'Aldric', 'Paladin', 5, [{ name: 'Lay on Hands', pool: { max: 25, used: 5, recharge: 'long' } }]),
     own('use-turn', 'Channel Divinity: Turn Undead and Preserve Life', 'Ilse', 'Cleric', 6, [
       { name: 'Channel Divinity', ...uses(2, 1) }, { name: 'Channel Divinity: Turn Undead' }, { name: 'Channel Divinity: Preserve Life' },

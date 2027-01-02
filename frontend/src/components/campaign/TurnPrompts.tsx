@@ -157,6 +157,8 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   // Of several, none is taken by a slip: the attack alone stands picked, as the server's own default.
   const [picked, setPicked] = useState<string | null>(() => (options.length === 1 || options.some((o) => o.key === ATTACK_OPTION) ? (options.find((o) => o.key === ATTACK_OPTION) ?? options[0]).key : null));
   const option = options.find((o) => o.key === picked);
+  // A die given to it is named with what it does: "Bardic Inspiration: d8 on Armor Class".
+  const [named, does] = option?.dice ? option.name.split(': ') : [option?.name];
   const [slotPicked, setSlotPicked] = useState<number | null>(null);
   const slots = option?.slotLevels ?? [];
   // A failed save whose total was typed is rolled again with the same dice: its new total is typed here.
@@ -278,8 +280,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
     <StaticLibraryRow
       slots={option?.typed ? [{ width: TOTAL_SLOT, center: true, node: <TotalField label="New total of the save" value={entered} onChange={setEntered} onEnter={() => { if (typeof again === 'number' && !busy) void answer('use'); }} invalid={!!entered && again === null} disabled={busy} /> }] : []}
       symbol={<SymbolDisc ring={KIND_RING[spellKind({ name: option?.name })]} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : own ?? (offer.free ? nameSymbol(option?.name.replace(/ \(.*$/, '') ?? '', { size: 20 }) ?? <Sparkles aria-hidden="true" className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />)}</SymbolDisc>}
-      name={option?.name ?? (options.map((o) => o.name).join(' or ') || 'Reaction')}
+      name={named ?? (options.map((o) => o.name).join(' or ') || 'Reaction')}
       parts={[
+        ...(does ? [does] : []),
         ...(isGm ? [offer.reactorName] : []),
         ...(slot !== undefined ? [slotPart(levelLabel(slot))] : []),
       ]}
@@ -300,7 +303,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       icon={own ?? (offer.free ? Sparkles : <ElementIcon name="reaction" size={20} />)}
       countdown={left !== null && total > 0 ? { left } : undefined}
       lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? question.charAt(0).toUpperCase() + question.slice(1) : offer.text}
-      note={offer.free ? `${options.length > 1 ? 'Pick one. ' : ''}It costs no reaction.` : attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
+      note={offer.free ? `${options.length > 1 && !/which one\?$/i.test(question) ? 'Pick one. ' : ''}It costs no reaction.` : attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
       row={(shown || options.length > 1 || weapons.length > 1) && (
         <>
           {options.length > 1 && (
