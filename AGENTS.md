@@ -29,7 +29,7 @@ This file says where things are and what you would get wrong without it. Details
 - **A new route or socket event** is listed in the docs. The Docs job and `routeInventory.test.ts` say where.
 - **Names.** SRD 5.1 names only, in code, tests, UI and commits. No text or names from other books. In the user guides the role is "DM"; `GM` is the stored value in code.
 - **Colours** are theme tokens, never a raw Tailwind palette colour and never `dark:`.
-- **Migrations:** every schema change has one. Never pass `--accept-data-loss`.
+- **Migrations:** every schema change has one. More than one statement goes into one `DO` block, and a stored value it changes into `backend/scripts/update-check/expected.json` (`updateFrom200.integration.test.ts`). A new column of a campaign, scene or library row goes into the archive and the scene copy (`archiveColumns.integration.test.ts`). Never pass `--accept-data-loss`.
 
 ## Commands
 

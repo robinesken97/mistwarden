@@ -34,6 +34,7 @@ import { IMPORT_LIMITS } from '../validators/campaignImport';
 import { MAX_EXTENSION_LENGTH, MAX_ORIGINAL_NAME_LENGTH, shortenFileName } from '../validators/assets';
 import { DRAWING_ORDER, campaignGmId, drawingForArchive } from './mapDrawings';
 import { areaForArchive } from './mapAreas';
+import { libraryChoicesForArchive } from './librarySources';
 import { MAX_TABLES } from '../validators/randomTables';
 import { withoutSizes } from './effectSize';
 import { backFromCreature } from './creatureCombat';
@@ -538,6 +539,8 @@ export async function prepareCampaignExport(
     noteFolderOrder,
     // A table is named by its id in tables/tables.json.
     eventPrompts: campaign.eventPrompts,
+    // Which books of the server's library it uses, and the DM only entries its players are shown, by name.
+    library: await libraryChoicesForArchive(campaignId),
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.
     // The id is only for the moods to name their playlist; an import makes new ones.
     playlists: campaign.playlists.map((p) => ({

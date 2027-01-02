@@ -96,6 +96,7 @@ import { getCampaignArchiveSizeLimit, megabytes } from '../utils/campaignArchive
 import logger from '../utils/logger';
 import { PLAYER_COLORS } from '../utils/memberColors';
 import { areaStored } from './mapAreas';
+import { importLibraryChoices } from './librarySources';
 
 // Unresolved: the paths built from it are stored (utils/fileUtils.ts).
 const UPLOADS_BASE = uploadsDirectorySetting();
@@ -1081,6 +1082,11 @@ export async function importCampaign(
           // The DM's event prompts, each naming the import's own copy of its table.
           if (campaignSettings.eventPrompts?.length) {
             await tx.campaign.update({ where: { id: newCampaignId }, data: { eventPrompts: toJson(importedEventPrompts(campaignSettings.eventPrompts, newTableIds, (text) => report.warn(text))) }, select: { id: true } });
+          }
+
+          // Which books of this server's library it uses, and the DM only entries its players are shown.
+          if (campaignSettings.library) {
+            await importLibraryChoices(tx, newCampaignId, campaignSettings.contentPolicy ?? defaultContentPolicy(campaignSettings.edition ?? '2014'), campaignSettings.library, (text) => report.warn(text));
           }
 
           // The exporter's own notes, now the importer's, the pictures in them pointed at this import's copies (Mistwarden, 2027-01-01).

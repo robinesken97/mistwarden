@@ -4,7 +4,7 @@
  * campaign, was removed from it or deleted their account. One way for all of them.
  *
  * - In the transaction that takes it out (endEffectsLeaving, or services/effects.ts endEffectsOfCharacter): the effects on
- *   it, those it cast (a hold, a grapple) and those its concentration held.
+ *   it, those it cast (a hold, a grapple) and those its concentration held, and what passing time counted for it (TimeClock).
  * - Once that has committed (effectsLeft): the conditions and the control those gave go back, the concentration of another
  *   caster ends with the last effect it held, the map areas its own concentration held end, the creatures it had summoned
  *   go as with any broken concentration (services/summons.ts), a spell it readied or was casting is lost, and the reaction
@@ -39,6 +39,8 @@ export async function endEffectsLeaving(tx: Prisma.TransactionClient, where: Pri
     if (!campaignId) continue;
     const ended: EndedRow[] = [];
     await endEffectsOfCharacter(characterId, campaignId, tx, ended);
+    // `stable:<id>` (services/timePassing.ts) and `potion:<id>` (services/potions.ts).
+    await tx.timeClock.deleteMany({ where: { campaignId, key: { endsWith: `:${characterId}` } } });
     left.push({ campaignId, characterId, ended });
   }
   return left;

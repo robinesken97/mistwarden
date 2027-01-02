@@ -2,6 +2,8 @@
 -- DM removed (whom a link does not let back in), and whether a link may create
 -- an account while public registration is off. An invitation made for an account
 -- that came by the link and waits for approval is marked, since it holds a place.
+-- One statement, so a failure undoes all of it: Prisma runs and commits each statement of a file on its own.
+DO $migration$ BEGIN
 
 -- AlterTable
 ALTER TABLE "SystemSettings" ADD COLUMN "inviteLinksCreateAccounts" BOOLEAN NOT NULL DEFAULT true;
@@ -44,3 +46,5 @@ ALTER TABLE "CampaignRemoval" ADD CONSTRAINT "CampaignRemoval_campaignId_fkey" F
 
 -- AddForeignKey
 ALTER TABLE "CampaignRemoval" ADD CONSTRAINT "CampaignRemoval_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+END $migration$;

@@ -63,7 +63,7 @@ import { errorMessage } from '../utils/errors';
 import { inBackground } from '../utils/backgroundWork';
 import { inSerializableTransaction } from '../utils/serializable';
 import { byShownAt, seenSince } from '../utils/shownAt';
-import { takeOffDocumentLists } from '../utils/documentViewers';
+import { takeOffShownLists } from '../utils/documentViewers';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { characterSheets } from '../services/sides';
 import { hitPointsSent, membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
@@ -1965,7 +1965,7 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
         },
       });
       if (role === 'GM') {
-        await takeOffDocumentLists(tx, userId, [campaignId]);
+        await takeOffShownLists(tx, userId, [campaignId]);
         await dateSharedLore(tx, userId, campaignId);
       }
       return { ok: true, updated } as const;
@@ -2130,7 +2130,7 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         data: { role: 'GM' },
       });
       // The GM sees every document, and the lists name players alone.
-      await takeOffDocumentLists(tx, incomingId, [campaignId]);
+      await takeOffShownLists(tx, incomingId, [campaignId]);
       await dateSharedLore(tx, incomingId, campaignId);
       // The NPC sheets go with the seat (Character.npc, services/sheetHp.ts): marked, and the new GM's, so the old GM,
       // a player now, reads none of them as their owner and no player reads them as his. A sheet of his not marked yet
