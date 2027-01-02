@@ -129,7 +129,7 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
           {asks && <Button variant="soft-accent" loading={passing.pending()} onClick={() => pass(asks.step)}>{asks.yes}</Button>}
         </>
       )}>
-        <div data-pass-time="">
+        <div data-pass-time="" data-list-rows="">
           <ModalLead>{asks ? <span role="alert">{asks.why}</span> : <RuleText text="A minute is ten rounds. A rest also ends what lasts until it." />}</ModalLead>
           {!asks && userRole === CampaignRole.GM && campaign?.calendar !== undefined && <CalendarDate />}
           {!asks && <PictureGroup name="Time" rows={rows(MINUTES)} />}
