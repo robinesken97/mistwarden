@@ -744,8 +744,6 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         </PanelTabsContext.Provider>
 
         <div {...sheetTabPanel('scenes', tab)} className="flex min-h-0 flex-1 flex-col">
-          <input ref={uvttInputRef} type="file" accept=".uvtt,.dd2vtt,.df2vtt" onChange={handleUVTTImport} className="hidden" />
-
           {(shownError ?? notice ?? importSuccess) && (
             <div className="shrink-0 px-4 pt-3 text-sm">
               {shownError && <p role="alert" className="text-danger-ink">{shownError}</p>}
@@ -794,6 +792,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               </div>
             )}
           </LibraryScroll>
+          {/* After the list, which looks at what stands between it and the header. */}
+          <input ref={uvttInputRef} type="file" accept=".uvtt,.dd2vtt,.df2vtt" onChange={handleUVTTImport} className="hidden" />
         </div>
       </SlideOver>
 
