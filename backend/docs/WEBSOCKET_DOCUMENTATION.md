@@ -850,7 +850,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `item.identify.ask` | 5 every ten seconds | `error` once; through the acknowledgement when there is one |
 | `effect.escape` | 5 a second | `error` once; through the acknowledgement when there is one |
 | `check.roll`, `stealth.roll` | 50 a second and 200 a minute, each | `error` once; through the acknowledgement when there is one |
-| `feature.heal`, `feature.chance` | 10 a second, each | `error` once; through the acknowledgement when there is one |
+| `feature.heal`, `feature.chance`, `feature.use` | 10 a second, each | `error` once; through the acknowledgement when there is one |
 | `effect.mark` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `effect.dispel` | 10 a second | `error` once; through the acknowledgement when there is one |
 | `effect.giveBack` | 20 a second | `error` once; through the acknowledgement when there is one |
