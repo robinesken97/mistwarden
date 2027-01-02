@@ -157,7 +157,7 @@ describe('TableTour', () => {
     at(row, 0, 10, 1024, 690);
     document.elementsFromPoint = () => [row];
     const card = await screen.findByRole('dialog', { name: 'The grid' });
-    const task = MAP_TOUR.find((step) => step.targets.includes('grid'))!.task!;
+    const task = MAP_TOUR.find((step) => step.targets.includes('grid'))!.body;
     await screen.findByRole('button', { name: 'Show the step' });
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(card).toHaveTextContent('The grid');
