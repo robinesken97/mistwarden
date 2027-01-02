@@ -569,10 +569,13 @@ describe('the states of features', () => {
     effect: { name, source: { kind: 'feature', name }, modifiers: [], duration: { rounds: 10 }, inState: { key } }, ...more,
   });
   const withEffects = (...effects: object[]) => act(() => useGameStore.setState({ effects: effects as never }));
+  beforeEach(() => {
+    socket.emitEffectApply.mockReset().mockResolvedValue({ ok: true, applied: ['e'], pending: [] });
+    socket.emitEffectEnd.mockReset().mockResolvedValue({ ok: true });
+  });
 
   it('a feature with more than two states has one button beside its name, and the states in its opened row', async () => {
     const form = (name: string) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [{ kind: 'bonus', target: 'save.wis', amount: 1 }], state: { key: name.toLowerCase(), duration: { rounds: 100 }, action: 'bonus', group: 'form' } });
-    socket.emitEffectApply.mockResolvedValue({ ok: true });
     const druid = of('Druid', 10, [{ name: 'Test Form', effects: ['Bow', 'Cup', 'Serpent'].map(form) }]);
     const { unmount } = show(druid);
     expect(screen.queryByRole('button', { name: 'Use Test Form (Cup)' })).toBeNull();
@@ -584,10 +587,6 @@ describe('the states of features', () => {
     show(druid);
     expect(screen.getByText('Cup, 7 rounds left')).toBeInTheDocument();
     expect(button('End Test Form (Cup)')).toHaveTextContent('End');
-  });
-  beforeEach(() => {
-    socket.emitEffectApply.mockReset().mockResolvedValue({ ok: true, applied: ['e'], pending: [] });
-    socket.emitEffectEnd.mockReset().mockResolvedValue({ ok: true });
   });
 
   it('Use starts it at the table and leaves the use to the server; a refusal and what the rules say are told', async () => {
