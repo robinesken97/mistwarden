@@ -151,9 +151,9 @@ export function MenuSeparator({ inset }: { inset?: boolean }) {
 /** A small heading over a group of rows, with a `note` on what they do. */
 export function MenuHeading({ children, note }: { children: ReactNode; note?: string }) {
   return (
-    <div className="px-4 pt-u12 pb-u8 only:pb-u12 text-sm text-ink-muted">
+    <div className={cn('px-4 pt-u12 pb-u8 only:pb-u12 text-sm text-ink-muted', note && 'pointer-fine:pb-u16')}>
       <div className={cn('[text-box:trim-both_cap_alphabetic]', note && 'font-semibold text-ink-secondary')}>{children}</div>
-      {note && <div className="my-u12 text-balance [text-box:trim-both_cap_alphabetic]">{note}</div>}
+      {note && <div className="mt-u12 text-balance [text-box:trim-both_cap_alphabetic]">{note}</div>}
     </div>
   );
 }
