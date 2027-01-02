@@ -7,10 +7,11 @@
 // `floating` is the board alone, over a page that stays in view (the campaign's settings over the table).
 // ============================================
 
-import type { ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { TABLE_CARD } from '@/constants/layout';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { PanelHeader } from './PanelHeader';
 import { scrollFade, useScrollMore } from './ScrollCue';
 
@@ -43,7 +44,12 @@ export interface PageFrameProps {
 
 /** The frame's two top cards: the way back and the page's name, and what stands at the right. `className` sets the row's width. */
 export function FrameTop({ name, logo, back, end, className }: Pick<PageFrameProps, 'name' | 'logo' | 'back'> & { end?: ReactNode; className?: string }) {
+  const slot = useCallback((el: HTMLDivElement) => {
+    useTableChrome.setState({ toastSlot: el });
+    return () => useTableChrome.setState((s) => (s.toastSlot === el ? { toastSlot: null } : s));
+  }, []);
   return (
+    <>
     <header className={cn('mx-auto flex w-[calc(100%_-_1rem)] shrink-0 items-start justify-between gap-2 pt-2 md:pb-2', className)}>
       {/* Without a name (the play page on a phone) the card is its back button alone. */}
       <div className={cn(CARD, name ? 'min-w-0 gap-2 pr-4 max-md:pr-2.75' : 'shrink-0')}>
@@ -57,6 +63,8 @@ export function FrameTop({ name, logo, back, end, className }: Pick<PageFramePro
       </div>
       {end}
     </header>
+    <div ref={slot} data-toast-slot="" className="shrink-0 px-2" />
+    </>
   );
 }
 
