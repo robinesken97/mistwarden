@@ -64,11 +64,11 @@ export function useNameBox(words: HTMLElement | null, name: string | undefined):
       const text = lines.getBoundingClientRect?.();
       if (!frame.height || !text?.width) return;
       const scale = BANNER.height / frame.height;
-      // The handle's bar with its ring and 4 px of air, where the head runs up under one.
+      // The handle's bar with its ring and 8 px of air, where the head runs up under one.
       const bar = banner.closest('#wide-panel, [role=dialog]')?.querySelector('[data-handle-bar]')?.getBoundingClientRect();
       const next = {
         top: Math.round((word.getBoundingClientRect().top - frame.top) * scale), right: Math.round((text.right - frame.left - frame.width / 2) * scale),
-        ...(bar?.height && { under: Math.max(0, Math.round((bar.bottom + 6 - frame.top) * scale)) }),
+        ...(bar?.height && { under: Math.max(0, Math.round((bar.bottom + 10 - frame.top) * scale)) }),
       };
       setBox((was) => (was?.top === next.top && was.right === next.right && was.under === next.under ? was : next));
     };
@@ -113,6 +113,8 @@ export function BannerPicture({ src, cut, aspect, img }: { src: string } & Retur
   const { kind = 'plain', disc, ground, tone, sideCut = true, rim = 0, focusX = 0.5, focusY = 0, zoom = 1, shift = 0, drop = 0, window } = cut ?? {};
   const { x, y, size, top } = window ?? { x: 0, y: 0, size: 1, top: 0 };
   const soft = window || (sideCut && !disc);
+  // A painting whose own top edge lies in the banner, as under a phone's handle.
+  const lowered = kind === 'plain' && !ground && !window && focusY * (1 - zoom) + drop > 0.01;
   // How far an edge inside the banner runs out. A picture wider than the banner has none at its sides, whatever the card's width.
   const style: CSSProperties & Record<`--${string}`, string> = {
     height: pct(zoom),
@@ -121,8 +123,8 @@ export function BannerPicture({ src, cut, aspect, img }: { src: string } & Retur
     // Where the DM's own cut leaves a gap beside the picture, that side runs out as a framed part's does.
     '--side': shift ? `${+Math.min(26, Math.abs(shift) * 300).toFixed(3)}cqh` : soft ? `clamp(0px, (100cqw - ${zoom * aspect * size} * 100cqh) * 99, ${pct(0.26 * size)})` : '0px',
     '--foot': soft && top + zoom * size < 0.999 ? pct(0.2 * size) : '0px',
-    '--head': top ? pct(0.12 * size) : '0px',
-    '--l': pct(Math.max(rim, x)), '--r': pct(Math.max(rim, 1 - x - size)), '--t': pct(y), '--b': pct(1 - y - size),
+    '--head': top ? pct(0.12 * size) : lowered ? '20%' : '0px',
+    '--l': pct(Math.max(rim, x)), '--r': pct(Math.max(rim, 1 - x - size)), '--t': pct(lowered ? rim * aspect : y), '--b': pct(1 - y - size),
     // To the rim at its top, where the heads are, and softly at its sides.
     ...(disc && { '--disc': `radial-gradient(ellipse ${pct(disc.rx)} ${pct(disc.ry)} at ${pct(disc.x)} ${pct(disc.y)}, #000 88%, transparent 99%), linear-gradient(to right, transparent ${pct(disc.x - disc.rx)}, #000 ${pct(disc.x - disc.rx * 0.6)}, #000 ${pct(disc.x + disc.rx * 0.6)}, transparent ${pct(disc.x + disc.rx)})` }),
   };

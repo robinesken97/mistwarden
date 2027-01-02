@@ -369,15 +369,15 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, edge, 
           !open && 'pointer-events-none',
           dragOffset === null && 'transition-transform duration-150'
         )}
-        style={edge ? { ...place, ['--side-edge' as string]: edge } : place}
+        style={place}
       >
         <motion.div
           {...motionProps}
           className={cn(
             'relative flex h-full min-h-0 flex-col overflow-hidden border border-float-edge shadow-2xl',
             'bg-surface',
-            // A picture's side colour (TokenPortrait) takes the grey edge's place, its second pixel is drawn inside.
-            edge && 'has-data-side-edge:border-(--side-edge)',
+            // A picture's side colour (TokenPortrait) takes the grey edge's place (as DesktopTable).
+            edge && cn('has-data-side-edge:border-0 has-data-side-edge:pt-px has-data-side-edge:pl-px', sideways ? 'has-data-side-edge:pb-px' : 'has-data-side-edge:pr-px'),
             // On its side, a phone's notch or rounded corner may be at the right.
             sideways ? 'rounded-l-2xl border-r-0 pr-[env(safe-area-inset-right)]' : 'rounded-t-2xl border-b-0',
             !edges && 'pb-[env(safe-area-inset-bottom)]'
@@ -434,7 +434,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, edge, 
           <div data-sheet-body="" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {children}
           </div>
-          {edge && <span aria-hidden="true" className="pointer-events-none absolute -inset-px z-10 hidden rounded-[inherit] border-2 group-has-data-side-edge/sheet:block" style={{ borderColor: edge }} />}
+          {edge && <span aria-hidden="true" className={cn('pointer-events-none absolute inset-0 z-10 hidden rounded-[inherit] border-2 group-has-data-side-edge/sheet:block', sideways ? 'border-r-0' : 'border-b-0')} style={{ borderColor: edge }} />}
         </motion.div>
       </div>
     </FloatingLayer>

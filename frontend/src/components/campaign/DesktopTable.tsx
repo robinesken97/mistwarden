@@ -766,11 +766,11 @@ export default function DesktopTable({
   const inSheet = drawn.part === 'sheet' && !drawnPeek ? foldSlot : null;
   // Friend or foe, all round the panel, while the sheet in it has the character's picture, the shrunk head too (TokenPortrait).
   const sheetEdge = inSheet && drawn.library === null && sheetOf?.edge && (
-    <span aria-hidden="true" data-panel-edge="" className="pointer-events-none absolute -inset-px z-20 hidden rounded-[inherit] border-2 group-has-data-pictured/panel:block" style={{ borderColor: sheetOf.edge }} />
+    <span aria-hidden="true" data-panel-edge="" className="pointer-events-none absolute inset-0 z-20 hidden rounded-[inherit] border-2 group-has-data-pictured/panel:block" style={{ borderColor: sheetOf.edge }} />
   );
-  // The panel's own grey edge takes the colour too, so that there is one edge; a phone's panel rises by what the picture adds.
-  const pictured = sheetEdge ? 'has-data-pictured:border-(--panel-edge) has-data-pictured:[--pictured:2.1875rem]' : '';
-  const edgeColour = (sheetEdge ? { '--panel-edge': sheetOf?.edge } : {}) as React.CSSProperties;
+  // It takes the place of the panel's own grey edge, whose pixel stays as padding: a line inside an edge parts from it in the
+  // round corners. A phone's panel rises by what the picture adds.
+  const pictured = sheetEdge ? 'has-data-pictured:border-0 has-data-pictured:p-px has-data-pictured:[--pictured:2.1875rem]' : '';
   const foldButton = (
     <button
       type="button"
@@ -818,8 +818,8 @@ export default function DesktopTable({
         sideHeld ? cn(TABLE_CARD, 'w-96') : 'w-0',
         pictured,
       )}
-      style={edgeColour}
     >
+      {sheetEdge}
       {/* A Library panel over the tab's, which stays laid out under it. */}
       {sideLibrary && <div ref={librarySlot.ref} className={cn('absolute inset-y-0 left-0 z-10 flex flex-col overflow-y-auto bg-inherit', panelWidth, layout !== 'wide' && 'finger-controls')} />}
       <div className={cn('flex h-full flex-col', panelWidth, sideLibrary && PANEL_AWAY)} aria-hidden={sideLibrary !== null || undefined} inert={sideLibrary !== null || undefined}>
@@ -827,7 +827,6 @@ export default function DesktopTable({
         {panelBody}
         {targetsInPanel && <TargetFoot className="shrink-0 border-t border-hairline" />}
       </div>
-      {sheetEdge}
     </section>
   );
   /** The grip: drag between folded, the low size and tall; a tap switches the last two. 44 px tall for a finger. */
@@ -873,15 +872,15 @@ export default function DesktopTable({
       // A prompt that arrives while someone types in it leaves it open (noticeFold `typingIn`).
       data-holds={cardsLie ? 'sheet' : undefined}
       onClick={peek ? (e) => { if (!(e.target as HTMLElement).closest('button')) holdNotices('sheet'); } : undefined}
-      style={{ ...drawnStyle, ...edgeColour }}
+      style={drawnStyle}
       className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'group/panel z-40', pictured, drawnPeek && 'cursor-pointer', !dockHeld && dockDrag === null && 'invisible')}
     >
+      {sheetEdge}
       {grip}
       {inOwnBox(panelHeader)}
       {/* Kept mounted, so what was typed stays. */}
       <div className={drawnPeek ? 'h-0 overflow-hidden' : 'contents'} inert={drawnPeek || undefined}>{panelBody}</div>
       {targetsInPanel && !peek && <TargetFoot className="shrink-0 border-t border-hairline" />}
-      {sheetEdge}
     </section>
   );
 

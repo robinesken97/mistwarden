@@ -69,6 +69,15 @@ describe('pictureCut', () => {
     }
   });
 
+  it('begins a painting and a disc under a sheet\'s handle, and keeps them over the name as before', () => {
+    const scene = picture(96, 96, (x, y) => [(x * 53 + y * 91) % 256, (x * 31) % 256, (y * 17) % 256, 255]);
+    for (const art of [scene, picture(96, 96, (x, y) => (disc(x, y) ? SKIN : CLEAR))]) {
+      const begins = (under?: number) => { const cut = pictureCut(art, 512, 512, null, { top: 124, right: -100, under }); return at(cut, 1, 0, 0).y + (cut.drop ?? 0) * BANNER.height; };
+      expect(Math.abs(begins())).toBeLessThan(4);
+      expect(Math.abs(begins(37) - 30)).toBeLessThan(4);
+    }
+  });
+
   it('moves a wide beast aside from the X, or draws it smaller', () => {
     const wolf = pictureCut(picture(96, 48, (x, y) => (x > 1 && x < 95 && y > 8 && y < 44 && (y < 30 || x < 20 || x > 76) ? SKIN : CLEAR)), 960, 480);
     expect(at(wolf, 2, 95 / 96, 0).x).toBeLessThanOrEqual(328.5);
