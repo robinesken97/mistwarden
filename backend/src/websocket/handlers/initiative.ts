@@ -226,7 +226,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   }
 
   /**
-   * INITIATIVE.START — GM begins combat (round 1, first combatant active); `surprised` names who is surprised.
+   * INITIATIVE.START — GM begins combat (round 1, first combatant active); `surprised` names who is surprised; with `beforeStart`, only an order whose fight has not begun.
    */
   socket.on('initiative.start', async (raw?: unknown, ackArg?: unknown) => {
     const { data, ack } = payload(raw, ackArg);
