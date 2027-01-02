@@ -2250,6 +2250,17 @@
     },
     {
       "method": "POST",
+      "path": "/api/campaigns/:campaignId/maps/:mapId/travel/night",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/campaigns/:campaignId/maps",
       "handlers": [
         "requireAuth",

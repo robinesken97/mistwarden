@@ -27,7 +27,7 @@ import { dropUndo } from '../services/travelUndo';
 import logger from '../utils/logger';
 import { withMapsLocked } from '../utils/mapTokens';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { cellOnMap, isHexGrid, type GridFrame } from '../utils/tokenCentre';
+import { cellOnMap, isHexGrid, type GridFrame, type GridType } from '../utils/tokenCentre';
 import { rescaleSenses } from '../utils/tokenSenses';
 import { sizeOnMap } from '../utils/tokenSize';
 import { isTravelMap, readTravel } from '../utils/travelMap';
@@ -104,7 +104,8 @@ async function nightFight(campaignId: string, mapId: string, userId: string): Pr
     const tokens = readTokens(scene.tokens);
     const party = tokens.filter((t) => sides.has(t.id));
     if (party.length === 0) return refuse(409, 'None of the characters is on this map');
-    const free = tokens.filter((t) => t.type === 'npc' && !t.characterId && (t.hp?.current ?? 1) > 0 && party.some((c) => tokenDistanceFt(t, c, scene) <= COME_FT));
+    const frame = { ...scene, gridType: scene.gridType as GridType, tokens: [] };
+    const free = tokens.filter((t) => t.type === 'npc' && !t.characterId && (t.hp?.current ?? 1) > 0 && party.some((c) => tokenDistanceFt(t, c, frame) <= COME_FT));
     const here: Token[] = [];
     const missing = bodies.filter(({ newToken }) => {
       const at = free.findIndex((t) => unnumbered(t.name) === unnumbered(newToken.name));

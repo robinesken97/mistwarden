@@ -160,7 +160,7 @@ describe('random encounters', () => {
 
   it('rolls the campaign\'s table of that name for the DM', async () => {
     await prisma.campaignTable.create({ data: { campaignId, name: 'random Encounters', die: 'd6', rows: toJson([{ from: 1, to: 6, text: 'Wolves' }]) } });
-    expect(await pass(480)).toEqual([expect.stringMatching(/^Random encounters: 1\. \d: Wolves · 2\. \d: Wolves$/)]);
+    expect(await pass(480)).toEqual([expect.stringMatching(/^Random encounters: 1\. \d: Wolves, 2\. \d: Wolves$/)]);
     expect(await pass(10)).toEqual([]);
   });
 });
