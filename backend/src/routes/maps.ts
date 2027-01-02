@@ -86,6 +86,7 @@ import { fogCoverOf, FOG_SELECT, type FoggedMap } from '../services/fogCover';
 import { afterFogChange, afterFogEdited, fogChange, fogHasChanged, sendFogChange, tokensAcross, type FogChange } from '../services/fogChange';
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
+import { lightsOfEffects } from '../services/stateLights';
 import { controlSavesOnDamage } from '../services/effectControl';
 import { askBoons, grownToken } from '../services/companions';
 import { growthOf, withoutBoons } from '../utils/companionGrowth';
@@ -2007,7 +2008,9 @@ export async function copyMapLocked(tx: Prisma.TransactionClient, campaignId: st
       data: drawings.map(({ id: _id, mapId: _mapId, points, ...rest }) => ({ ...rest, mapId: map.id, points: toJson(points) })),
     });
   }
-  const areas = await tx.mapArea.findMany({ where: { mapId: id } });
+  // Not the lights of effects, which stay with the creatures they are on.
+  const effectLights = await lightsOfEffects(tx, source.campaignId);
+  const areas = (await tx.mapArea.findMany({ where: { mapId: id } })).filter((area) => !effectLights.has(area.id));
   // The copy's tokens have ids of their own, in the same order: an area follows the copy of its token, or nobody.
   const sourceTokens = readTokens(source.tokens);
   const copyOf = new Map(tokens.map((t, i) => [sourceTokens[i]?.id, t.id]));

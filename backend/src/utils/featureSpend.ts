@@ -308,8 +308,8 @@ export async function grantDie(giverId: string, index: number, name: string, rec
       if (!entry.grant) return `${entry.name} grants no die`;
       if (usesNotBegun(entry)) return `${entry.name} has no uses yet`;
       if (!sides) return `${entry.name} grants no die at this level`;
-      const { plus } = grantExtras(collectModifiers({ sheet: giverSheet, applied }), entry.name, giverSheet);
-      die = { die: sides, from, featureName: entry.name.slice(0, 100), ...(plus > 0 && { plus }) };
+      const { plus, ac } = grantExtras(collectModifiers({ sheet: giverSheet, applied }), entry.name, giverSheet);
+      die = { die: sides, from, featureName: entry.name.slice(0, 100), ...(plus > 0 && { plus }), ...(ac && { ac: true as const }) };
       // A feature without a count of uses grants without spending one.
       return entry.uses ? oneUseSpent(entry) : entry;
     });

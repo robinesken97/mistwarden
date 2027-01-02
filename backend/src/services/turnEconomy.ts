@@ -92,6 +92,8 @@ import { forceMove, playersSeeing, sightAudience } from './forcedMove';
 import { againstCharmer } from './bindingSources';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { byHand, spentElsewhere, stirred } from './idleTurn';
+// A cycle (companionTurn.ts imports this file), used at call time only.
+import { commandFor, releaseCommand, takeCommand } from './companionTurn';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextEffect, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
@@ -327,6 +329,9 @@ async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string):
 /** The server puts a rule's own effect on a creature, on the actor's behalf (the GM's reach: a clock token, any target). */
 const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.campaignId, userId: actor.userId, role: 'GM' });
 
+/** What a commanded companion's standard action goes by on its owner's turn. */
+const commandedAct = (action: string): string => `act:${action}`;
+
 /** Take a standard action (the file's head says what each does). */
 export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy; warning?: string; spent?: boolean; search?: Searched } | { helped: string; warning?: string }>> {
   if (data.help === 'check' && !getState(actor.campaignId).active) return helpOutsideFight(io, actor, data);
@@ -354,6 +359,10 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   if (data.typed && mode !== 'auto') return refuse('The DM asks for that roll here: take Search without a total');
   const spend = spendsSlot(mode, data.spend);
   const dashed = data.action === 'dash' && slot === 'action' ? await actionEvent(actor.campaignId, found.token, await tokenSheet(actor.campaignId, found.token), 'dash') : null;
+  // A companion's action is its owner's to command, but for Dodge (services/companionTurn.ts).
+  const command = data.action === 'dodge' ? null : await commandFor(actor.campaignId, actor.role, found.token, settings, data.spend);
+  const order = command && takeCommand(actor.campaignId, data.tokenId, commandedAct(data.action), command);
+  if (order && !order.ok) return refuse(order.error);
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn.' : ACTION_USED;
     if (data.action === 'ready' && e.reaction) return 'The reaction is used this round: nothing to ready it with';
@@ -373,7 +382,10 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
       ...(data.action === 'ready' && { readied: { trigger: data.trigger! } }),
     };
   });
-  if (!changed.ok) return changed;
+  if (!changed.ok) {
+    order?.undo();
+    return changed;
+  }
   if (spend) spentElsewhere(actor.campaignId, data.tokenId, slot);
   await resendInitiativeState(io, actor.campaignId);
   if (data.action === 'dodge') {
@@ -390,7 +402,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   }
   const search = data.action === 'search' ? await searchAction(io, actor, found.token, mode, data) : null;
   afterUse(io, actor.campaignId, { token: found.token, mapId: found.mapId }, [data.action], { secret: found.token.visible === false });
-  const told = [warning, barred, led].filter(Boolean).join('. ');
+  const told = [warning, barred, led, order?.warning].filter(Boolean).join('. ');
   return { ...changed, ...(search && { search }), ...(told && { warning: told }) };
 }
 
@@ -638,6 +650,7 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
     return next;
   });
   if (!changed.ok) return changed;
+  if (undo) releaseCommand(actor.campaignId, data.tokenId, 'event' in undo ? undo.event : commandedAct(undo.action));
   if (patch.action || patch.bonus || patch.reaction) byHand(actor.campaignId, { tokenId: data.tokenId });
   if (surprised !== undefined) markSurprised(actor.campaignId, data.tokenId, surprised);
   await resendInitiativeState(io, actor.campaignId);
@@ -887,6 +900,17 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
     });
     if (!changed.ok) return changed;
     sends = spend || !!data.slot || ended;
+    const command = await commandFor(actor.campaignId, actor.role, attacker, { automation, rules }, data.spend);
+    const order = command && takeCommand(actor.campaignId, data.tokenId, contestId, command);
+    if (order && !order.ok) {
+      changeEconomy(actor.campaignId, data.tokenId, undo);
+      return refuse(order.error);
+    }
+    if (order) {
+      const own = undo;
+      undo = (e) => { order.undo(); return own(e); };
+      over = order.warning ?? over;
+    }
   }
   // SRD 5.1, Sanctuary: once nothing else can refuse it; what it took goes back where the save fails (services/wards.ts).
   const ward = await againstWard(io, actor, attacker, [target]);

@@ -9,17 +9,18 @@
  *   mapping first), for a spell of 1st level or higher the sheet can cast now: prepared, or any it lists for a class
  *   that knows its spells (awaitsPreparing). Only with a slot of its level or higher left, and the levels left go with it.
  *   A spell that is nothing but a reaction leaves no effect on anybody, so it stands in SPELL_REACTIONS, not in the spells table.
+ * - A die another creature's feature granted it (`grantMore` `ac`): on its Armor Class against an attack that hits it.
  * - A stat block's: the reaction named Parry (parryOption).
  */
 
-import { awaitsPreparing, fifthEditionWornArmor, levelFormulaValue } from '../fifthEdition';
+import { awaitsPreparing, fifthEditionWornArmor, grantedDieText, levelFormulaValue, readGrantedDice, type GrantedDie } from '../fifthEdition';
 import { rowWeaponStats, sameWeaponKind, srdWeaponByName } from './attacks';
 import type { WeaponProperty } from './bonusAttacks';
 import { collectSheetFeatures } from '../../featureEntries';
 import { namedLeft } from './dice';
 import { collectModifiers, type SourcedModifier } from './evaluate';
 import { formulaValue } from './formula';
-import { FALL_MOMENT, TURN_MOMENTS, type Effect, type ReactionHook, type ReactionMoment, type TurnMoment } from './model';
+import { FALL_MOMENT, TURN_MOMENTS, type DiceFormula, type Effect, type ReactionHook, type ReactionMoment, type TurnMoment } from './model';
 import { spellEffectFor, type SpellMappingRow } from './srdSpells';
 
 export const D20_PICKS = ['higher', 'lower'] as const;
@@ -43,6 +44,8 @@ export interface ReactionOption {
   foe?: string;
   /** A spell's: its own level. */
   level?: number;
+  /** The granted die it uses up, as the sheet holds it at `index`. */
+  granted?: GrantedDie & { index: number };
   /** The slot levels a spell can be cast with now, or one can be spent of (`perSlotLevel`), lowest first. */
   slotLevels?: number[];
 }
@@ -128,6 +131,11 @@ export function reactionOptions(sheet: unknown, on: ReactionMoment, rows: readon
     const option = { key: `feature:${source.name.toLowerCase()}${nth ? `:${nth}` : ''}`, name: source.name, source: 'feature' as const, hook, ...(payer && { payer }), ...(hook.marked && markTargetId && { foe: markTargetId }), ...(slotLevels && { slotLevels }) };
     if (hook.do !== 'd20') addFeature(option);
     else for (const pick of D20_PICKS) add({ ...option, key: `${option.key}:${pick}`, name: `${source.name}: the ${pick} d20`, pick, feature: source.name });
+  }
+  if (on === 'hit') for (const [index, die] of readGrantedDice(sheet).entries()) {
+    if (!die.ac) continue;
+    const words = `${die.featureName}: ${grantedDieText(die)} on Armor Class`;
+    add({ key: `die:${index}:${die.featureName.toLowerCase()}`, name: words, source: 'feature', feature: die.featureName, hook: { on: 'hit', do: 'ac', dice: { count: 1, sides: die.die as DiceFormula['sides'] }, ...(die.plus && { amount: die.plus }) }, granted: { ...die, index } });
   }
   const spells = rec(rec(sheet).spellcasting).spells;
   if (!Array.isArray(spells)) return out;

@@ -374,7 +374,8 @@ async function hurt(io: Server, campaignId: string, mapId: string, token: Token,
 async function giveBack(io: Server, campaignId: string, { tokenId, characterId, lost }: Landed): Promise<void> {
   if (!lost) return;
   if ('token' in lost) {
-    if (lost.token.current + lost.token.temp > 0) await healToken(io, campaignId, tokenId, lost.token.current, undefined, lost.token.temp);
+    const healed = lost.token.current + lost.token.temp > 0 ? await healToken(io, campaignId, tokenId, lost.token.current) : null;
+    if (healed && lost.token.temp > 0) await healToken(io, campaignId, tokenId, healed.hp.temp + lost.token.temp, undefined, true);
     return;
   }
   if (!characterId) return;

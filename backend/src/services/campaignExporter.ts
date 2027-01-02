@@ -34,6 +34,7 @@ import { IMPORT_LIMITS } from '../validators/campaignImport';
 import { MAX_EXTENSION_LENGTH, MAX_ORIGINAL_NAME_LENGTH, shortenFileName } from '../validators/assets';
 import { DRAWING_ORDER, campaignGmId, drawingForArchive } from './mapDrawings';
 import { areaForArchive } from './mapAreas';
+import { lightsOfEffects } from './stateLights';
 import { libraryChoicesForArchive } from './librarySources';
 import { MAX_TABLES } from '../validators/randomTables';
 import { withoutSizes } from './effectSize';
@@ -260,6 +261,7 @@ export async function prepareCampaignExport(
 
   // 3. Build map data and register map assets
   const mapDataArray: Array<Record<string, unknown>> = [];
+  const effectLights = await lightsOfEffects(prisma, campaignId);
   let totalTokenCount = 0;
 
   // A scene another map names goes by its file in the archive, as ids mean nothing where it is imported.
@@ -323,8 +325,8 @@ export async function prepareCampaignExport(
       // The map's drawings, in drawing order and without their authors, each
       // with the share of the markup layer it counts to.
       drawings: map.drawings.map((row) => drawingForArchive(row, gmId)),
-      // Its spell areas, oldest first, without their authors, each with its share.
-      areas: map.areas.map((row) => areaForArchive(row, gmId)),
+      // Its spell areas, oldest first, without their authors, each with its share; not the lights of effects, which stay behind.
+      areas: map.areas.filter((row) => !effectLights.has(row.id)).map((row) => areaForArchive(row, gmId)),
       wallSegments: map.wallSegments || [],
       fogData: map.fogData || null,
       lightingEnabled: map.lightingEnabled,
