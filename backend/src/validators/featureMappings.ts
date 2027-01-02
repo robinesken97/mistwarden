@@ -16,7 +16,7 @@ import { mappingName } from '../utils/rules/effects/resync';
 import { spellKey } from '../utils/rules/effects/srdSpells';
 import { ITEM_KINDS } from './items';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
-import { featureEffectFields, featureNoteSchema, formulaSchema, listSpellsSchema } from './effects';
+import { aheadHasUses, featureEffectFields, featureNoteSchema, formulaSchema, listSpellsSchema } from './effects';
 import { damageRiderSchema, dieActionSchema, featureCostSchema, featureGrantSchema, featurePoolSchema, rerollRuleSchema } from './game-systems/featureEntry.schema';
 
 const choiceName = z.string().trim().min(1).max(CHOICE_TEXT_MAX);
@@ -117,7 +117,7 @@ export const featureMappingSchema = z.object({
   revives: z.object({ penalty: z.number().int().min(1).max(10).optional() }).strict().optional(),
   keepsConcentration: z.object({ spells: z.array(z.string().trim().min(1).max(100)).min(1).max(10).optional() }).strict().optional(),
   healsTransformedOnly: z.literal(true).optional(),
-}).strict() as unknown as z.ZodType<FeatureMapping>;
+}).strict().refine(...aheadHasUses) as unknown as z.ZodType<FeatureMapping>;
 
 /**
  * What a mapping's writer is told beside the answer: a damage rider without a `type` takes the weapon's (rules/effects/attacks.ts

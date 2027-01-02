@@ -461,6 +461,12 @@ export function takeRest(
     }
   }
 
+  // Dice a feature rolled ahead of time are over; its uses are back to roll new ones.
+  if (out.aheadDice) {
+    changes.push(`Dice rolled ahead are over: ${out.aheadDice.length}`);
+    delete out.aheadDice;
+  }
+
   const exhaustion = exhaustionLevel(sheet.exhaustionLevel);
   if (exhaustion > 0) {
     const { level, reason } = exhaustionAfterLongRest(sheet);

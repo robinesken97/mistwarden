@@ -61,7 +61,9 @@ import { isSilence, namesFoe } from '../utils/rules/effects/states';
 import { readConditionSource } from './areaConditions';
 import type { EffectApply } from '../validators/effects';
 import type { CombatAnnounced } from '../utils/rules/effects/combatEvent';
-import { readEffects, type Effect } from '../utils/rules/effects/model';
+import { formulaValue } from '../utils/rules/effects/formula';
+import { pointWard, readEffects, type Effect } from '../utils/rules/effects/model';
+import { sheetAsRead } from '../legacy/sheetConversion';
 import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
 import { playerSource } from '../utils/afflictions';
 import { auraHolderOf } from '../utils/rules/effects/aura';
@@ -284,6 +286,10 @@ const unnamedAura = (effect: Effect): Effect => (auraHolderOf(effect) ? { ...eff
 /** Whether an aura does nothing a reader could count beside those rolls and what it does as a turn starts or ends. */
 const tellsOnly = (effect: Effect): boolean => effect.tone === 'harmful' && (effect.modifiers.some(againstRolls) || !!effect.hooks?.length);
 
+/** An effect as it is sent to who neither plays its creature nor gave it: a ward without how much it takes, as hit points are kept. */
+const withoutPoints = <E extends Pick<Effect, 'modifiers' | 'absorbed'>>({ absorbed: _taken, ...effect }: E) =>
+  ({ ...effect, modifiers: effect.modifiers.map((m) => (m.kind === 'absorb' && m.points !== undefined ? { kind: m.kind } : m)) });
+
 /**
  * The rows as `viewer` is sent them. `owners` names each character's owner
  * (characterId to userId). The GM gets everything; anyone else an allowlist:
@@ -331,7 +337,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const read = readEffects([row.effect])?.[0];
     if (!read) continue;
     // What a state took of the sheet, and what its giver gains, is the server's to keep.
-    const { switched: _switched, userTempHp: _userTempHp, sized: _sized, suspended, ...own } = read;
+    const { switched: _switched, userTempHp: _userTempHp, sized: _sized, placed: _placed, suspended, ...own } = read;
     const effect: Effect = viewer.isGm && suspended ? { ...own, suspended } : own;
     const undo = canUndoSwitch(row) && { canUndo: true as const };
     const control = readControl(row.control);
@@ -395,7 +401,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     out.push({
       ...base, ...target, canEnd, canAccept: false, ...(owns(row.targetCharacterId) && undo),
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
-      effect: { ...shown, ...(escapeTold && { escape }), ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), ...(formNameKept && { name: effect.source.name }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
+      effect: { ...(theirCreature || grappler || !pointWard(shown) ? shown : withoutPoints(shown)), ...(escapeTold && { escape }), ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), ...(formNameKept && { name: effect.source.name }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
       ...(sourceToken && { sourceTokenId: sourceToken }),
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),
@@ -792,6 +798,15 @@ const sendKept = (campaignId: string, sheets: readonly Character[]): Promise<voi
 /** What runs in the transaction that puts an effect on: with the ids in force, those this call made (none for the same request again) and the rows they took the place of. */
 export type WithinApply = (tx: Prisma.TransactionClient, applied: readonly string[], created: readonly string[], replaced: readonly ActiveEffect[]) => Promise<void>;
 
+/** The effect with a ward's points as a number, worked out on the sheet of who puts it on (model.ts `absorb`). */
+async function withPointsSet<E extends Pick<Effect, 'modifiers'>>(campaignId: string, effect: E, sourceCharacterId: string | null): Promise<E> {
+  const ward = pointWard(effect);
+  if (!ward || typeof ward.points === 'number') return effect;
+  const source = sourceCharacterId ? await prisma.character.findFirst({ where: { id: sourceCharacterId, campaignId }, select: { data: true, gameSystem: true } }) : null;
+  const points = Math.max(0, formulaValue(ward.points, source && sheetAsRead(source.gameSystem, source.data)));
+  return { ...effect, modifiers: effect.modifiers.map((m) => (m === ward ? { ...ward, points } : m)) };
+}
+
 /**
  * Put an effect on its targets. Answers the ids of the rows in force and of
  * those held for the GM. Who may is in the file's head; a refusal changes
@@ -836,7 +851,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   // The mark is the server's to set, from a creature this member may name.
   const { markTargetId: _sent, ...sent } = data.effect;
   // A concentration named beside the effect is the effect's own: the rules read it there (isRunningSpell).
-  const effect = { ...sent, ...(data.concentration && { concentration: true }) };
+  const effect = { ...(await withPointsSet(member.campaignId, sent, sourceCharacterId)), ...(data.concentration && { concentration: true }) };
   if (data.markTarget) {
     if (!marks(effect)) return refuse('That effect marks no target');
     const mark = await resolveTargets(member, [data.markTarget]);

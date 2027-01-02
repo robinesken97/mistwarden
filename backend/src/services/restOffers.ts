@@ -69,6 +69,12 @@ export function forgetTakenRests(campaignId: string): void {
   for (const [id, held] of taken) if (held.campaignId === campaignId) taken.delete(id);
 }
 
+/** Whether the rest the DM passes now is the one this character just took from its sheet. */
+export function justRested(campaignId: string, characterId: string, rest: RestKind): boolean {
+  const last = taken.get(characterId);
+  return last?.campaignId === campaignId && last.rest === rest && Date.now() - last.at <= SAME_REST_MS;
+}
+
 /** Run `send` for each player's socket at this table. Never throws. */
 async function toPlayers(io: Server, campaignId: string, send: (userId: string, socket: CampaignSocket) => void): Promise<void> {
   await bestEffort('rest cards', async () => {
@@ -100,8 +106,7 @@ export async function offerRests(io: Server, campaignId: string, rest: RestKind)
   const characters = await restingCharacters(campaignId);
   const now = Date.now();
   const offered = characters.flatMap((c): Array<{ offer: HeldOffer; players: string[] }> => {
-    const last = taken.get(c.id);
-    if (last?.campaignId === campaignId && last.rest === rest && now - last.at <= SAME_REST_MS) return [];
+    if (justRested(campaignId, c.id, rest)) return [];
     const offer: HeldOffer = { offerId: randomUUID(), characterId: c.id, name: c.name, rest, campaignId, at: now };
     offers.set(c.id, offer);
     return [{ offer, players: sheetPlayers(c) }];
