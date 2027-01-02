@@ -1,5 +1,5 @@
 /**
- * The Admin page's eight tabs stand on the raised tab bar: one line where they
+ * The Admin page's eight tabs stand on the shared tab bar: one line where they
  * fit, four to a line on a phone, so the page never scrolls sideways.
  */
 import { it, expect, vi, beforeEach } from 'vitest';
@@ -53,10 +53,10 @@ const renderPage = () =>
 it('lays the eight tabs out four to a line on a phone, so the page never scrolls sideways', () => {
   renderPage();
   const bar = screen.getByRole('tablist', { name: 'Admin tabs' });
-  expect(classes(bar)).toContain('max-sm:grid-cols-[repeat(4,auto)]!');
+  expect(classes(bar)).toContain('max-sm:grid-cols-4!');
   expect(screen.getAllByRole('tab')).toHaveLength(8);
-  // A tab is 56 px tall, more than a finger needs, and may shrink with its column.
-  for (const tab of screen.getAllByRole('tab')) expect(classes(tab)).toEqual(expect.arrayContaining(['h-14', 'min-w-0']));
+  // A tab is 62 px tall, more than a finger needs, and may shrink with its column.
+  for (const tab of screen.getAllByRole('tab')) expect(classes(tab)).toEqual(expect.arrayContaining(['h-15.5', 'min-w-0']));
 });
 
 it('goes back to the dashboard from the card at the top', () => {

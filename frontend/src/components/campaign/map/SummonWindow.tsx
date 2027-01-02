@@ -115,7 +115,7 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
         {options.length > 1 && (
           <ChoiceSegments label="How many" value={String(option)} options={options.map((o, i) => [String(i), String(o.count)] as const)} onChange={(i) => setAt(Number(i))} />
         )}
-        <RowGroup title={spell.title}
+        <RowGroup title={spell.title} className="[--sub-above:1rem]"
           count={choice.maxCr === undefined ? undefined : <span data-head-value=""><InlineGlyph icon={ELEMENT_SYMBOLS.challenge as LucideIcon}>{`up to CR ${crWord(choice.maxCr)}`}</InlineGlyph></span>}>
           {rows.map((c) => {
             const cr = summonCr(c);
