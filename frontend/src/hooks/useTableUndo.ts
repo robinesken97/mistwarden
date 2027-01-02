@@ -12,9 +12,11 @@ export function useTableUndo(): { undo: (id?: number) => void; redo: () => void 
   const take = async (how: { id?: number; again?: true }) => {
     const taken = await useUndo.getState().take(how);
     if (!taken) return;
+    const words = taken.ok ? taken.said : taken.error;
+    if (!words) return;
     const redoable = taken.ok && !taken.again && taken.redoable;
     if (!redoable) dismissToast(TOAST);
-    showToast(taken.ok ? taken.said : taken.error, taken.ok ? 'success' : 'warning', undefined, redoable ? { label: 'Redo', toastId: TOAST, onClick: () => void take({ again: true }) } : undefined);
+    showToast(words, taken.ok ? 'success' : 'warning', undefined, redoable ? { label: 'Redo', toastId: TOAST, onClick: () => void take({ again: true }) } : undefined);
   };
   return {
     undo: (id) => { const { tool } = useUndo.getState(); if (id === undefined && tool?.undo) tool.undo(); else void take({ id }); },

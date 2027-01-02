@@ -44,6 +44,7 @@ import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import ChangeOriginWindow, { type ChangeDone } from './changeOrigin/ChangeOriginWindow';
 import OriginUndoDialog from './changeOrigin/OriginUndoDialog';
+import { useUndo, type Taken } from '@/stores/undoStore';
 import { undoChange, type UndoAsked, type UndoneChange } from './changeOrigin/undoChange';
 import type { OriginChange } from '@/utils/originChange';
 import { undoLastLevelUp } from '@/utils/levelUp';
@@ -349,8 +350,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (signIn?.() !== signedIn) return;
     const toastId = `origin:${character.id}:${saved.updatedAt}`;
     const up = originToasts.get(character.id) ?? [];
-    if (!up.includes(toastId)) originToasts.set(character.id, [...up, toastId]);
-    const undo = async (agreed?: UndoAsked) => {
+    const undo = async (agreed?: UndoAsked): Promise<Taken> => {
       let undone: UndoneChange;
       try {
         undone = await undoChange((change, onKept) => saveSheet(change, undefined, onKept), done, agreed);
@@ -358,20 +358,27 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const status = apiErrorStatus(error), why = (status === 400 || status === 403) && apiErrorMessage(error);
         const problem = why ? `${why}${isGm || /\bDM\b/.test(why) ? '' : ' Ask your DM.'}` : status === 409 ? saveProblem(error, '') : 'Try again.';
         offerUndo(`${done.was} could not be brought back. ${problem}`, 'error', saved, done);
-        return;
+        return { ok: false, error: '' };
       }
-      if ('ask' in undone) { offerUndo(said, type, saved, done, undone.ask); return; }
-      if (signIn?.() !== signedIn) return;
+      if ('ask' in undone) { offerUndo(said, type, saved, done, undone.ask); return { ok: false, error: '' }; }
+      if (signIn?.() !== signedIn) return { ok: true, said: '' };
       const { gear, kept } = undone;
       // The changes made after this one are gone with it, and so are their toasts.
       const all = originToasts.get(character.id) ?? [], at = Math.max(0, all.indexOf(toastId));
       all.slice(at).forEach((id) => dismissToast?.(id));
       originToasts.set(character.id, all.slice(0, at));
+      useUndo.getState().forget(all.slice(at));
       showToast?.([`${done.was} is back.`, gear && inventoryStays(isGm), kept.length && bonusesStayed(kept)].filter(Boolean).join(' '), kept.length ? 'warning' : 'success');
+      return { ok: true, said: '' };
     };
+    if (!up.includes(toastId)) {
+      originToasts.set(character.id, [...up, toastId]);
+      // At the table the same Undo is a step of the one in the top bar, also once the message is closed.
+      if (socket) useUndo.getState().did({ key: toastId, label: done.told.replace(/\.$/, ''), undo: () => undo() });
+    }
     showToast?.(said, type, 0, {
-      label: 'Undo', waits: true, toastId, onClick: () => undo(),
-      question: asked && <OriginUndoDialog parts={asked.parts} names={asked.names} stays={asked.gear && inventoryStays(isGm, asked.traded)} edition={campaign?.edition} onGoBack={() => undo(asked)} onKeep={() => offerUndo(said, type, saved, done)} />,
+      label: 'Undo', waits: true, toastId, onClick: async () => { await undo(); },
+      question: asked && <OriginUndoDialog parts={asked.parts} names={asked.names} stays={asked.gear && inventoryStays(isGm, asked.traded)} edition={campaign?.edition} onGoBack={async () => { await undo(asked); }} onKeep={() => offerUndo(said, type, saved, done)} />,
     });
   };
 

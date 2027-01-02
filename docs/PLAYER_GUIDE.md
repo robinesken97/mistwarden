@@ -248,9 +248,9 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 ### Taking something back
 
-The arrow at the left of the symbols in the top bar takes back the last thing **you** did at the table, and so does `Ctrl + Z` (`Cmd + Z` on a Mac). Right-click the arrow, or press and hold it, for the last ten things, newest first, and press the one you mean. A message says what came of it, and its **Redo** does it again.
+The arrow at the left of the symbols in the top bar takes back the last thing **you** did at the table, and so does `Ctrl + Z` (`Cmd + Z` on a Mac). Right-click the arrow, or press and hold it, for the last ten things, newest first, and press the one you mean. A message says what came of it, and its **Redo** does it again where that is possible.
 
-- **What it takes back:** a token moved, added, deleted, hidden or shown, hit points, conditions and XP set by hand, effects given or ended, and for the DM also the initiative order, a turn passed on and attacks and casts once they are applied, with the caster's spell slot where the sheet spent it.
+- **What it takes back:** a token moved, added, deleted, hidden or shown, hit points, conditions and XP set by hand, effects given or ended, a 5E character's change of class, race or background, and for the DM also the initiative order, a turn passed on and attacks and casts once they are applied, with the caster's spell slot where the sheet spent it.
 - A move taken back gives the movement of your turn back and sets off nothing. What the fog showed on the way stays shown.
 - **Only your own.** What somebody else did is theirs to take back. Where something has changed since, nothing is overwritten and the message says so, such as "Goblin has been moved since."
 - **What stays:** rolls, messages, a rest, time that has passed, imports, and whatever the other players have already seen. What a turn set off as it was passed on stays too.

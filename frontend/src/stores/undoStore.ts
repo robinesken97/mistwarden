@@ -9,11 +9,11 @@
 
 import { create } from 'zustand';
 
-/** What came of a step. `gone`: it cannot be taken back any more, and leaves the list. */
+/** What came of a step; empty words: the step has told it itself. `gone`: it cannot be taken back any more, and leaves the list. */
 export type Taken = { ok: true; said: string } | { ok: false; error: string; gone?: true };
 type Take = () => Promise<Taken>;
 
-export interface UndoStep { label: string; undo: Take; /** Do it again after an undo; none where that is not possible. */ redo?: Take }
+export interface UndoStep { label: string; undo: Take; /** Do it again after an undo; none where that is not possible. */ redo?: Take; /** Its name for `forget`. */ key?: string }
 interface Kept extends UndoStep { id: number }
 
 /** The history of a map tool that is up (walls, fog, paint): its steps come first. `what` stands after "Undo". */
@@ -32,6 +32,8 @@ interface UndoState {
   eventStood: (id: string) => void;
   /** Register what was done. */
   did: (step: UndoStep) => void;
+  /** The steps of these keys were taken back elsewhere (a message's own Undo). */
+  forget: (keys: readonly string[]) => void;
   /** Take back a step, the newest by default, or do the last one again; null where there is none. */
   take: (how?: { id?: number; again?: true }) => Promise<(Taken & { again: boolean; redoable: boolean }) | null>;
   clear: () => void;
@@ -49,6 +51,7 @@ export const useUndo = create<UndoState>()((set, get) => ({
   didEvent: (id) => set((s) => (s.events.includes(id) ? s : { events: [...s.events, id].slice(-STEPS_MAX) })),
   eventStood: (id) => set((s) => ({ events: s.events.filter((kept) => kept !== id) })),
   did: (step) => set((s) => ({ steps: [...s.steps, { ...step, id: ++lastId }].slice(-STEPS_MAX), undone: [] })),
+  forget: (keys) => set((s) => ({ steps: s.steps.filter((step) => !step.key || !keys.includes(step.key)) })),
   take: ({ id, again } = {}) => {
     const run = async () => {
       const [from, to] = again ? (['undone', 'steps'] as const) : (['steps', 'undone'] as const);

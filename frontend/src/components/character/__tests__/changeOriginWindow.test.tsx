@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } from '@/test/srdOrigins';
 import { WHERE_UNDO_IS } from '../changeOrigin/undoChange';
+import { useUndo } from '@/stores/undoStore';
 import { chooseOption } from '@/test/select';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -57,6 +58,8 @@ function made(className: string, level: number): Sheet {
 let stored: Character;
 /** The sheet as the table's socket brings it. */
 let socket: (character: Character) => void;
+/** The table's connection: it hears and says nothing. */
+const TABLE = new Proxy({}, { get: () => () => undefined });
 /** What signing out does to the toasts (AuthContext). */
 let signOut: () => void;
 beforeEach(() => {
@@ -71,13 +74,13 @@ beforeEach(() => {
   });
 });
 
-function open(what: OriginChange['what'], sheet: Sheet, { isGm = false, of }: { isGm?: boolean; of?: string } = {}) {
-  stored = { id: 'c1', userId: 'u', name: 'Mira', campaignId: 'camp', gameSystem: 'FIFTH_EDITION', updatedAt: 'v1', data: sheet } as unknown as Character;
+function open(what: OriginChange['what'], sheet: Sheet, { isGm = false, of, table = false }: { isGm?: boolean; of?: string; table?: boolean } = {}) {
+  stored = { id: 'c1', userId: 'u', name: 'Mira', campaignId: 'camp', gameSystem: 'FIFTH_EDITION', updatedAt: table ? crypto.randomUUID() : 'v1', data: sheet } as unknown as Character;
   function Host() {
     const [character, setCharacter] = useState(stored);
     socket = setCharacter;
     signOut = useToastStack().dropActions;
-    const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, canEdit: true, isGm, ownsCharacter: !isGm, campaign: { id: 'camp' } as never });
+    const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, canEdit: true, isGm, ownsCharacter: !isGm, campaign: { id: 'camp' } as never, ...(table && { socket: TABLE as never }) });
     return <><button onClick={() => sheetProps.onChangeOrigin?.(what, of)}>open</button>{dialogs}</>;
   }
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><Host /><ToastContainer /></ToastProvider></QueryClientProvider>);
@@ -535,4 +538,43 @@ it('cannot be saved before the ability scores are chosen, other choices may wait
   expect(button('Change to Half-Elf')).toBeEnabled();
   expect(dialog()).toHaveTextContent('Press Change to Half-Elf');
   expect(within(dialog()).getByRole('status')).toHaveTextContent('Still open: 2 skills, 1 language. You can pick them later in Edit, under All fields.');
+});
+
+describe('at the table the change is a step of the one Undo too', () => {
+  const labels = () => useUndo.getState().steps.map((s) => s.label);
+  const press = () => act(async () => { await useUndo.getState().take(); });
+  const toWizard = async (before: Sheet) => {
+    useUndo.getState().clear();
+    open('class', before, { table: true });
+    await pick(/^Wizard/);
+    await toLastPage();
+    await apply('Wizard');
+  };
+
+  it('taken back there, its message goes too', async () => {
+    const before = made('Fighter', 5);
+    await toWizard(before);
+    expect(labels()).toEqual(['Mira is now a Wizard']);
+    await press();
+    expect(now()).toEqual(before);
+    expect(labels()).toEqual([]);
+    await waitFor(() => expect(toasts()).toEqual([]));
+  });
+
+  it('taken back in its message, the step is gone', async () => {
+    await toWizard(made('Fighter', 5));
+    await undo();
+    expect(labels()).toEqual([]);
+  });
+
+  it('changed since: asks first, the step stays until the yes', async () => {
+    await toWizard(made('Fighter', 5));
+    save((sheet) => ({ hitPoints: { ...sheet.hitPoints, current: 1 }, backstory: 'Since then', level: 6, classes: [{ ...sheet.classes![0], level: 6 }] } as never));
+    await press();
+    expect(question()).not.toBeNull();
+    expect([labels(), now().classes![0].name]).toEqual([['Mira is now a Wizard'], 'Wizard']);
+    await answer('Go back');
+    await waitFor(() => expect(labels()).toEqual([]));
+    expect(now().classes![0].name).toBe('Fighter');
+  });
 });
