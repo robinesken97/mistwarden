@@ -324,6 +324,32 @@ const THIN_SHADOW_PX = 3;
 const withoutThin = new WeakMap<VisionSource['poly'], VisionSource['poly']>();
 const wallsBack = new WeakMap<VisionSource['poly'], Map<string, VisionSource['poly']>>();
 
+const outlines = new WeakMap<VisionSource['poly'], Path2D>();
+
+function tracePoly(c: CanvasRenderingContext2D | Path2D, { points }: VisionSource['poly']): void {
+  c.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) c.lineTo(points[i].x, points[i].y);
+  c.closePath();
+}
+
+/** Fill a polygon, or clip to it: as one path that is kept with it, not point by point each time. */
+function onPath(c: CanvasRenderingContext2D, poly: VisionSource['poly'], use: 'fill' | 'clip'): void {
+  if (typeof Path2D === 'function') {
+    let path = outlines.get(poly);
+    if (!path) {
+      outlines.set(poly, path = new Path2D());
+      tracePoly(path, poly);
+    }
+    c[use](path);
+    return;
+  }
+  c.beginPath();
+  tracePoly(c, poly);
+  c[use]();
+}
+const fillPoly = (c: CanvasRenderingContext2D, poly: VisionSource['poly']) => onPath(c, poly, 'fill');
+const clipPoly = (c: CanvasRenderingContext2D, poly: VisionSource['poly']) => onPath(c, poly, 'clip');
+
 /** A source's polygon without its thin shadows: the points nearer than both the point before and the point after them, where those two lie that close. */
 function withoutThinShadows(source: VisionSource): VisionSource {
   let poly = withoutThin.get(source.poly);
@@ -738,14 +764,6 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
   covCtx.globalCompositeOperation = 'lighter';
   covCtx.fillStyle = 'rgba(255, 255, 255, 1)';
 
-  /** Trace a visibility polygon as a path on the given context. */
-  const tracePoly = (c: CanvasRenderingContext2D, poly: VisionSource['poly']) => {
-    c.beginPath();
-    c.moveTo(poly.points[0].x, poly.points[0].y);
-    for (let i = 1; i < poly.points.length; i++) c.lineTo(poly.points[i].x, poly.points[i].y);
-    c.closePath();
-  };
-
   /** Keep only what lies outside a path: the map's rectangle and the path, even-odd. */
   const clipOutside = (c: CanvasRenderingContext2D, trace: () => void) => {
     trace();
@@ -795,8 +813,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
     const brightRadiusPx = light.brightRadius * viewport.gridSize;
 
     lightCtx.save();
-    tracePoly(lightCtx, poly);
-    lightCtx.clip();
+    clipPoly(lightCtx, poly);
 
     // Each zone adds half, so inside the bright radius the two make a whole.
     // Its edge fades over a band centred on the radius, so bright blends into
@@ -832,8 +849,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
   for (const [i, { poly }] of state.tokenSight.entries()) {
     if (poly.points.length >= 3) {
       clearOfFog(i, covCtx, () => {
-        tracePoly(covCtx, poly);
-        covCtx.fill();
+        fillPoly(covCtx, poly);
       });
     }
   }
@@ -888,8 +904,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
       c.beginPath();
       c.arc(eyes.cx, eyes.cy, radiusPx, 0, Math.PI * 2);
       c.clip();
-      tracePoly(c, eyes.poly);
-      c.fill();
+      fillPoly(c, eyes.poly);
       c.restore();
     };
     offCtx.clearRect(x, y, w, h);
@@ -920,8 +935,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
       for (const [i, { poly }] of state.tokenSight.entries()) {
         if (poly.points.length >= 3) {
           clearOfFog(i, covCtx, () => {
-            tracePoly(covCtx, poly);
-            covCtx.fill();
+            fillPoly(covCtx, poly);
           });
         }
       }
@@ -939,8 +953,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
       if (poly.points.length < 3) continue;
       clearOfFog(i, covCtx, () => outsideDarkness(() => {
         covCtx.fillStyle = `rgba(255, 255, 255, ${DIM})`;
-        tracePoly(covCtx, poly);
-        covCtx.fill();
+        fillPoly(covCtx, poly);
       }, darkness.map((outline) => darknessShadow({ x: cx, y: cy }, outline, farPx))));
     }
     drawOwnSquares();
