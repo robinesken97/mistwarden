@@ -345,4 +345,9 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(width('beside')).not.toBe('112px');
     style.remove();
   });
+
+  it('keeps 28 px over a group head where the group before it ends with an open fold (jsdom has no nested :has(), so the rule itself is read)', () => {
+    const rule = Object.values(STYLESHEETS).join('\n').match(/^\.row-group:has\(> \[data-unfold\]:not\(\[inert\]\):last-child.*$/m)?.[0] ?? '';
+    expect(rule).toMatch(/\+ \.row-group > \.group-head:first-child \{ --sub-air: var\(--row-air\); \}$/);
+  });
 });

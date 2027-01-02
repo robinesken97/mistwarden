@@ -86,7 +86,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
   const dcs = [['Notice', detectDc], ['Disarm', disableDc], ['Dispel', dispelDc]] as const;
   const parts = dcs.filter(([, dc]) => dc !== null);
   return (
-    <RowGroup as="div" title="Trap">
+    <RowGroup as="div" title="Trap" className="[--sub-above:1rem]">
       <div className="flex flex-col gap-3">
         {parts.length > 0 && (
           <p className="parts-line text-sm">
@@ -95,7 +95,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
             </span>
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {shown ? <StatusPill size="md" tone="ok">Found</StatusPill> : <HiddenMark />}
           <StatusPill size="md" tone={disabled ? 'muted' : 'danger'}>{disabled ? 'Disabled' : 'Armed'}</StatusPill>
         </div>
@@ -106,7 +106,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
           {ways.length > 0 && !disabled && <Button type="button" variant="soft" aria-expanded={open} aria-controls={formId} onClick={() => { setOpen((v) => !v); setDone(null); }}>Disarm</Button>}
         </div>
         <Unfold open={open && !disabled && ways.length > 0}>
-          <form id={formId} className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); disarm(); }}>
+          <form id={formId} className="flex flex-col gap-3 [--select-col:9.5rem]" onSubmit={(e) => { e.preventDefault(); disarm(); }}>
             <BlockRows>
               <BlockRow label="Who">
                 <Select aria-label="Who disarms it" value={creature?.id ?? ''} onChange={(e) => setChosen(e.target.value)} className={GHOST_IN_ROW}>
