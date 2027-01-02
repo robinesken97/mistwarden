@@ -62,7 +62,7 @@ const ROLLED = [{ tokenId: 'aria', name: 'Aria', userIds: ['p1'], value: 17 }];
 const CREATURES = [['gob1', 15], ['gob3', 15], ['archer', 9]].map(([id, value]) => ({ tokenId: id as string, name: NAMES[id], value: value as number }));
 const FAILED: Extract<EncounterStartAck, { ok: true }>['failed'] = [{ step: 'show', tokenIds: ['archer'], error: 'Still under the fog: reveal the fog there to show it' }];
 
-const NIGHT: NightView = { restMinutes: 480, restedMinutes: 180, brokenMinutes: 0, awake: [{ characterId: 'borin', name: 'Borin' }], asleep: [{ characterId: 'aria', name: 'Aria' }, { characterId: 'cael', name: 'Cael' }] };
+const NIGHT: NightView = { restMinutes: 480, restedMinutes: 180, brokenMinutes: 0, awake: [{ characterId: 'char-borin', name: 'Borin' }], asleep: [{ characterId: 'char-aria', name: 'Aria' }, { characterId: 'char-cael', name: 'Cael' }] };
 const PACES: Record<string, BeforeFight['pace']> = {
   fast: { pace: 'fast', passivePerceptionModifier: -5, canUseStealth: false }, normal: { pace: 'normal', passivePerceptionModifier: 0, canUseStealth: false }, slow: { pace: 'slow', passivePerceptionModifier: 0, canUseStealth: true },
 };

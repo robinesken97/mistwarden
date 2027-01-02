@@ -24,7 +24,7 @@ import type { NightView } from '@/types/beforeFight';
 import type { EncounterAttackEvent, EncounterNearEvent, EncounterStartEvent } from '@/types/encounters';
 import { clock, nearWords, nightNotes } from '@/utils/beforeFight';
 import { cn } from '@/utils/cn';
-import { stripNotes } from '@/utils/encounterCard';
+import { stripNotes, unbroken } from '@/utils/encounterCard';
 
 /** A strip with one thing to do. Opened from a phone's folded line, its card says the same. */
 function OneAnswer(props: Omit<TableStripProps, 'onOpen'>) {
@@ -65,7 +65,7 @@ export function AttackStrip({ event, nobody, busy, onDismiss, onStart }: StripPr
     <OneAnswer
       title="Attack"
       icon={Swords}
-      lead={() => <><Who>{attacker.name}</Who> attacks <What>{target.name}</What> before combat.</>}
+      lead={() => <><Who>{unbroken(attacker.name)}</Who> attacks <What>{unbroken(target.name)}</What> before combat.</>}
       said={`${attacker.name} attacks ${target.name} before combat.`}
       notes={stripNotes({ open: namesOf(surprise.unknown), surprised: namesOf(surprise.surprised), nobody }, hidden.map((c) => ({ name: c.name, hidden: true, underFog: false, met: [] })), START)}
       spare={START}

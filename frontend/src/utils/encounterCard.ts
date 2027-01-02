@@ -49,9 +49,12 @@ export function sightOf(met: readonly SpottedPair[]): Array<(SpottedPair & { ver
   });
 }
 
-/** Names in a sentence, up to three, else two and the count of the others. "Goblin 3" stays on one line. */
+/** "Goblin 3" stays on one line. */
+export const unbroken = (name: string): string => name.replace(/ (?=\d+$)/, '\u00a0');
+
+/** Names in a sentence, up to three, else two and the count of the others. */
 const few = (all: readonly string[]) => {
-  const names = all.map((name) => name.replace(/ (?=\d+$)/, '\u00a0'));
+  const names = all.map(unbroken);
   return names.length > 3 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : listed(names);
 };
 
