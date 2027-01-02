@@ -182,6 +182,15 @@ describe('a price that is chosen', () => {
     expect(closed({ ...heal, from: NAME, most: 3 }, 0)).toBeUndefined();
   });
 
+  it('gives closed no false reason where its own uses are gone, or another way still works', () => {
+    const spent = { name: NAME, uses: { max: 1, used: 1 } };
+    const closed = (block: object, used: number, own: object, more = {}) => { const data = sheetOf([gift(block, own), pool(used)], more); return blocksWait(data as never, data.featuresAndTraits[0] as never); };
+    expect(closed({ ...heal, most: 3 }, 0, spent)).toBeUndefined();
+    expect(closed({ ...heal, from: undefined, slot: true, most: 9 }, 0, spent, slots([4, 0]))).toBeUndefined();
+    const trade = { kind: 'slotTrade', from: 'Test Pool', slot: { costs: [2], spent: true }, points: { perLevel: 1 } };
+    expect(closed(trade, 5, {}, slots([4, 0]))).toBeUndefined();
+  });
+
   it('is off with no slot left, and outside another shape of a feature where it asks for one', async () => {
     const mend = { kind: 'chosenCost', slot: true, inForm: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 } };
     const shaped = (kind: string) => ({ hp: { ...aldric.hp, form: { creatureId: 'wolf', name: 'Wolf', current: 3, maximum: 11, source: { kind, name: 'Test Shape' }, mind: 'own' } } });
@@ -451,6 +460,14 @@ describe('an item made', () => {
     expect(sent()).toEqual([{ do: 'make' }]);
     await act(async () => answer({ ok: true, warning: 'The oldest is gone' }));
     expect(toast()).toEqual([`Test Charm is in the inventory. To take it back, use the menu beside the button.`, 'The oldest is gone.']);
+  });
+
+  it('offers nothing to take back where the DM went on with too little left', async () => {
+    table.role = 'GM';
+    socket.useFeature.mockResolvedValue({ ok: true, warning: 'Test Pool has too little left: nothing was spent' });
+    await open(sheetOf([gift({ ...makes, cost: { from: 'Test Pool', amount: 2 } }, {}), pool(4)]));
+    await press('Make');
+    expect(toast()).toEqual(['Test Charm is in the inventory.', 'Test Pool has too little left: nothing was spent.']);
   });
 
   it('sends the same id again where no answer came, and a new one after the answer', async () => {

@@ -230,8 +230,11 @@ const needsShape = (sheet: Sheet, { inForm }: Pick<ChosenCost, 'inForm'>): boole
 /** What a feature's closed row says of its price where no counter of its own does: why it is off, or what it takes of another feature or the spell slots. */
 export function blocksWait(sheet: Sheet, feature: FeatureEntry): string | undefined {
   if (blocksOf(sheet, feature, 'chosenCost').some((block) => needsShape(sheet, block))) return `Only in ${shapeWord(sheet)}`;
+  const usable = canUseBlocks(sheet, feature, false);
   for (const block of BLOCK_KINDS.flatMap((kind): Of<BlockKind>[] => blocksOf(sheet, feature, kind))) {
-    const { from, payer, short, unit } = priceOfBlock(sheet, feature, block);
+    const { from, payer, short, limit, unit } = priceOfBlock(sheet, feature, block);
+    // Its own counter says that its uses are gone; and where another way can still be used, nothing is off.
+    if (limit || (short && usable)) continue;
     if (from) return short ? `Too few ${unit}s left` : from.takes;
     if (payer?.startsWith(SLOTS)) return short ? 'No spell slot left' : '1 spell slot';
   }
