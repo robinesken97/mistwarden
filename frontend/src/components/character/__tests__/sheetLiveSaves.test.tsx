@@ -323,6 +323,11 @@ describe('leveling by XP', () => {
     expect(levelUp(true, 0, 'xp').disabled).toBe(false);
     expect(levelUp(false, 0, 'milestone').disabled).toBe(false);
   });
+  it('can be asked for a sheet not saved yet', () => {
+    const { hook } = setup({ data: xpSheet(2699), isGm: false, campaign: { advancement: 'xp' } });
+    expect(hook.result.current.sheetProps.levelUpOff(xpSheet(2699))).toBe('Needs 2700 XP');
+    expect(hook.result.current.sheetProps.levelUpOff(xpSheet(2700))).toBeUndefined();
+  });
   it('still waits for the DM when approval is required', () => {
     expect(levelUp(false, 2700, 'xp', { requireLevelUpApproval: true })).toMatchObject({ disabled: true, hint: 'Waiting for your DM' });
   });

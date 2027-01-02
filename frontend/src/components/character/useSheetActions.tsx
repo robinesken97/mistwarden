@@ -12,6 +12,7 @@
  * `canSpendHitDice`); the server checks it again.
  */
 
+import { abilityList } from '@/utils/sheetSaveRefusal';
 import type { HitDieRoll } from '@/utils/hitDice';
 import { useLayoutEffect, useRef, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
 import { Heart } from 'lucide-react';
@@ -160,9 +161,12 @@ export interface SheetActionProps {
   rollMode: RollMode;
   onRollModeChange: (mode: RollMode) => void;
   onSpendHitDie?: (index: number, roll: HitDieRoll) => void | Promise<unknown>;
-  onLevelUp?: () => void;
+  /** For this class, where one is named. */
+  onLevelUp?: (className?: string) => void;
   levelUpDisabled: boolean;
   levelUpHint?: string;
+  /** Why no level can be gained with this sheet, which need not be saved yet; undefined where one can. */
+  levelUpOff: (sheet: FifthEditionCharacterData) => string | undefined;
   onUndoLevelUp?: () => void;
   /** The DM's yes to the next level, where the campaign asks for it (Campaign.requireLevelUpApproval), and whether it is given. */
   onAllowLevelUp?: (allow: boolean) => void;
@@ -224,10 +228,8 @@ function fittingSlots(chosen: readonly number[], spent: ReadonlyArray<{ level: n
 }
 
 /** What a player reads after a level-up whose increase the server did not take (`scoreBonusesKept`). */
-export const increaseNotTaken = (abilities: readonly string[]): string => {
-  const names = abilities.map((a) => a.charAt(0).toUpperCase() + a.slice(1));
-  return `The new level is saved, but not its increase to ${[names.slice(0, -1).join(', '), names[names.length - 1]].filter(Boolean).join(' and ')}. Ask your DM to add it.`;
-};
+export const increaseNotTaken = (abilities: readonly string[]): string =>
+  `The new level is saved, but not its increase to ${abilityList(abilities)}. Ask your DM to add it.`;
 
 /** The toast, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
 export function useOptionalToast() {
@@ -240,7 +242,7 @@ const saveProblem = (error: unknown, fallback: string) =>
 
 export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, askTotal, askTyped, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, viewerId, onCharacterChanged, socket, rollContext, rollName, onRoll, visible = true }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
-  const [showLevelUp, setShowLevelUp] = useState(false);
+  const [levelUp, setLevelUp] = useState<{ className?: string } | null>(null);
   const [undoOpen, setUndoOpen] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [undoProblem, setUndoProblem] = useState<string | null>(null);
@@ -296,10 +298,17 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const sheetNow = character.data as FifthEditionCharacterData;
   // Who may change the sheet's choices: as the server answers it.
   const builds = canEdit && !standsInFor(viewerId, character.id);
-  const levelUpWaitingForXp = advancement === 'xp' && !isGm && !xpReachesNextLevel(sheetNow);
-  const nextXp = nextLevelXp(sheetNow.level);
   // The table rule: the owner levels up once the level is trained (Days of downtime); the server checks it.
-  const levelUpWaitingForTraining = !isGm && !!character.campaignId && table.levelUpTraining && (character.trainedForLevel ?? 0) <= Math.max(sheetNow.level, (sheetNow.classes ?? []).reduce((sum, c) => sum + c.level, 0));
+  const levelUpWaitingForTraining = (sheet: FifthEditionCharacterData) => !isGm && !!character.campaignId && table.levelUpTraining && (character.trainedForLevel ?? 0) <= Math.max(sheet.level, (sheet.classes ?? []).reduce((sum, c) => sum + c.level, 0));
+  const levelUpOff = (sheet: FifthEditionCharacterData): string | undefined => {
+    if (!character.campaignId) return 'Add the character to a campaign first';
+    if (advancement === 'xp' && !isGm && !xpReachesNextLevel(sheet)) {
+      const next = nextLevelXp(sheet.level);
+      return `Needs ${next ? xpText(next) : 'more'} XP`;
+    }
+    if (levelUpWaitingForGm) return 'Waiting for your DM';
+    return levelUpWaitingForTraining(sheet) ? 'Needs training first' : undefined;
+  };
   // Death saves at the table: the turn's prompt worked out from the order, and the outcomes the server says back.
   const deathSaves = useDeathSaves({ socket, characterId: character.id, data: sheetNow, mayRoll: canEdit });
   useSheetShowsDeathSaves(character.id, visible && !!socket && canEdit);
@@ -1023,9 +1032,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       }
       : undefined),
     // The level-up assistant reads the campaign's class library: for the owner and the GM, and off with its reason without a campaign. A stand-in plays the character and builds nothing.
-    onLevelUp: builds ? () => setShowLevelUp(true) : undefined,
-    levelUpDisabled: !character.campaignId || levelUpWaitingForGm || levelUpWaitingForXp || levelUpWaitingForTraining,
-    levelUpHint: !character.campaignId ? 'Add the character to a campaign first' : levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : levelUpWaitingForTraining ? 'Needs training first' : undefined,
+    onLevelUp: builds ? (className) => setLevelUp({ className }) : undefined,
+    levelUpDisabled: !!levelUpOff(sheetNow),
+    levelUpHint: levelUpOff(sheetNow),
+    levelUpOff,
     onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     // A player's character alone waits for it.
     onAllowLevelUp: isGm && requireLevelUpApproval && character.campaignId && character.userId !== viewerId ? (allow) => {
@@ -1097,13 +1107,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const dialogs = (
     <>
       {itemActions.dialog}
-      {showLevelUp && (
+      {levelUp && (
         <LevelUpWizard
+          className={levelUp.className}
           character={character}
           edition={campaign?.edition}
-          onClose={() => setShowLevelUp(false)}
+          onClose={() => setLevelUp(null)}
           onApplied={(saved, bonusesKept) => {
-            setShowLevelUp(false);
+            setLevelUp(null);
             if (bonusesKept?.length) showToast?.(increaseNotTaken(bonusesKept), 'warning');
             keepOwner(saved);
             onCharacterChanged?.(saved);
@@ -1226,7 +1237,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     </>
   );
 
-  return { sheetProps, rollMode, setRollMode, sheetProblem, dialogOpen: showLevelUp || undoOpen || rest !== null || itemActions.open, dialogs };
+  return { sheetProps, rollMode, setRollMode, sheetProblem, dialogOpen: levelUp !== null || undoOpen || rest !== null || itemActions.open, dialogs };
 }
 
 /** What a rest will change on the sheet as shown, said before it is taken: the sheet before and after it, and takeRest's words. */

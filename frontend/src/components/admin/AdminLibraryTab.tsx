@@ -412,7 +412,7 @@ export default function AdminLibraryTab() {
         title="Delete book"
         subtitle={deleting ? sourceName(deleting) : undefined}
         icon={Trash2}
-        message={deleting ? `Deletes the book ${tagLabel(deleting.tag)} and everything it brought. This cannot be undone.` : ''}
+        message={deleting ? `Deletes the book ${tagLabel(deleting.tag)} and everything it brought. What is marked DM only or shown to players in it is forgotten, also if you import it again. This cannot be undone.` : ''}
         confirmLabel="Delete"
         isLoading={deleteBusy}
         onConfirm={() => void confirmDelete()}

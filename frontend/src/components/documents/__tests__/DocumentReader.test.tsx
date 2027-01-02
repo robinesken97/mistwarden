@@ -407,7 +407,7 @@ describe('DocumentReader', () => {
       await screen.findByRole('alert');
 
       fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
-      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Discard your changes?' })).getByRole('button', { name: 'Discard changes' }));
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Stop editing without saving?' })).getByRole('button', { name: 'Discard' }));
 
       expect(await screen.findByText('the saved text')).toBeInTheDocument();
       expect(screen.queryByText('Text must be at most 1 MB.')).not.toBeInTheDocument();
@@ -419,7 +419,7 @@ describe('DocumentReader', () => {
       await screen.findByText('original');
       fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
       fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
-      expect(screen.queryByRole('dialog', { name: 'Discard your changes?' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Stop editing without saving?' })).not.toBeInTheDocument();
       expect(screen.getByText('original')).toBeInTheDocument();
     });
 
@@ -431,9 +431,9 @@ describe('DocumentReader', () => {
       fireEvent.change(screen.getByLabelText('Edit N'), { target: { value: 'changed' } });
       fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
 
-      const ask = await screen.findByRole('dialog', { name: 'Discard your changes?' });
+      const ask = await screen.findByRole('dialog', { name: 'Stop editing without saving?' });
       expect(screen.getByLabelText('Edit N')).toHaveValue('changed');
-      fireEvent.click(within(ask).getByRole('button', { name: 'Discard changes' }));
+      fireEvent.click(within(ask).getByRole('button', { name: 'Discard' }));
 
       expect(updateDocumentContent).not.toHaveBeenCalled();
       expect(await screen.findByText('original')).toBeInTheDocument();
@@ -456,20 +456,20 @@ describe('DocumentReader', () => {
 
         escape();
 
-        const ask = await screen.findByRole('dialog', { name: 'Discard your changes?' });
+        const ask = await screen.findByRole('dialog', { name: 'Close without saving?' });
         expect(onClose).not.toHaveBeenCalled();
         fireEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
-        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard your changes?' })).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Close without saving?' })).not.toBeInTheDocument());
         expect(onClose).not.toHaveBeenCalled();
         expect(screen.getByLabelText('Edit N')).toHaveValue('changed');
       });
 
-      it('closes after Discard changes', async () => {
+      it('closes after Discard', async () => {
         const onClose = vi.fn();
         await editAndChange(onClose);
 
         fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
-        fireEvent.click(within(await screen.findByRole('dialog', { name: 'Discard your changes?' })).getByRole('button', { name: 'Discard changes' }));
+        fireEvent.click(within(await screen.findByRole('dialog', { name: 'Close without saving?' })).getByRole('button', { name: 'Discard' }));
 
         expect(onClose).toHaveBeenCalledTimes(1);
       });

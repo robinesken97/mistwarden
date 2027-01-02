@@ -205,6 +205,8 @@ export const CampaignSettingsSchema = z.object({
   noteFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before the event prompts, or no list: none. Each entry is read by itself (services/eventPrompts.ts importedEventPrompts).
   eventPrompts: z.array(z.unknown()).max(100).optional().catch(undefined),
+  // Absent from archives made before 2027-01-02, or unreadable: each book at its default. Each entry is read by itself (services/librarySources.ts importLibraryChoices).
+  library: z.object({ sources: z.array(z.unknown()).max(1000).optional().catch(undefined), shownEntries: z.array(z.unknown()).max(20_000).optional().catch(undefined) }).strip().optional().catch(undefined),
   // Absent before the gallery's folder order (Mistwarden, 2026-12-14), or not a list of folder names: none.
   galleryFolderOrder: GalleryFolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.
