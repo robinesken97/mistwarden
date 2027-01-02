@@ -69,6 +69,20 @@ function setup(who: 'GM' | 'PLAYER', options: { hasToken?: boolean; movableAt?: 
 
 const ends = (t: { rulerOrigin: Square | null; rulerEnd: Square | null }) => ({ origin: t.rulerOrigin, end: t.rulerEnd });
 
+describe('Esc', () => {
+  it('puts Measure away, as the shortcut list says, and has nothing to do after that', () => {
+    const { tools, press } = setup('GM');
+    press({ x: 2, y: 3 }, 'tap');
+    let took = false;
+    act(() => { took = tools().tool.escape?.() ?? false; });
+    expect(took).toBe(true);
+    expect(tools().showRuler).toBe(false);
+    expect(ends(tools())).toEqual({ origin: null, end: null });
+    act(() => { took = tools().tool.escape?.() ?? false; });
+    expect(took).toBe(false);
+  });
+});
+
 describe("the DM's ruler by touch", () => {
   it('starts at the first tap, ends at the second, and starts again at the third', () => {
     const { tools, press } = setup('GM');

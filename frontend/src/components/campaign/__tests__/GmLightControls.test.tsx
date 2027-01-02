@@ -82,7 +82,7 @@ describe('GmLightControls', () => {
 
   it.each([
     [{ lightCount: 2 }, 'This scene has lights. They change nothing the players see until Dynamic lighting is on.'],
-    [{ wallCount: 3, lightCount: 2 }, 'This scene has walls and lights. They change nothing the players see until Dynamic lighting is on.'],
+    [{ wallCount: 3, lightCount: 2 }, 'This scene has walls and lights. Until Dynamic lighting is on, the players see only its doors and windows.'],
   ])('says in one sentence that what stands on the scene does nothing yet: %o', (over, words) => {
     renderPanel({ lightingEnabled: false, ...over });
     expect(screen.getByText(words)).toBeInTheDocument();
