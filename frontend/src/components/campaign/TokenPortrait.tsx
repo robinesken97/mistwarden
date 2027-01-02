@@ -64,8 +64,13 @@ export function useNameBox(words: HTMLElement | null, name: string | undefined):
       const text = lines.getBoundingClientRect?.();
       if (!frame.height || !text?.width) return;
       const scale = BANNER.height / frame.height;
-      const next = { top: Math.round((word.getBoundingClientRect().top - frame.top) * scale), right: Math.round((text.right - frame.left - frame.width / 2) * scale) };
-      setBox((was) => (was?.top === next.top && was.right === next.right ? was : next));
+      // The handle's bar with its ring and 4 px of air, where the head runs up under one.
+      const bar = banner.closest('#wide-panel, [role=dialog]')?.querySelector('[data-handle-bar]')?.getBoundingClientRect();
+      const next = {
+        top: Math.round((word.getBoundingClientRect().top - frame.top) * scale), right: Math.round((text.right - frame.left - frame.width / 2) * scale),
+        ...(bar?.height && { under: Math.max(0, Math.round((bar.bottom + 6 - frame.top) * scale)) }),
+      };
+      setBox((was) => (was?.top === next.top && was.right === next.right && was.under === next.under ? was : next));
     };
     measure();
     const watch = new ResizeObserver(measure);
@@ -88,7 +93,7 @@ export function usePictureCut(src: string, name?: NameBox, byHand?: CardFraming 
   const found = useMemo(() => known && !asked ? pictureCut(known.pixels, known.width, known.height, framing, name) : null, [known, asked, framing, name]);
   return {
     // The DM's cut for the card shows what it shows, whatever the token's framing.
-    cut: found && { ...found, ...(set && { ...set, window: undefined }) },
+    cut: found && { ...found, ...(set && { ...set, window: undefined, drop: undefined }) },
     aspect: known ? known.width / known.height : 1,
     img: {
       crossOrigin: shut === src ? undefined : 'anonymous',
@@ -98,18 +103,21 @@ export function usePictureCut(src: string, name?: NameBox, byHand?: CardFraming 
   };
 }
 
+/** Where the face begins at its left, from the banner's middle, as a NameBox counts. */
+const FACE_LEFT = -60;
+
 const pct = (share: number) => `${+(share * 100).toFixed(3)}%`;
 
 /** The picture in its banner, which gives the size: the ground behind it, the picture cut, its edges running out into the ground. */
 export function BannerPicture({ src, cut, aspect, img }: { src: string } & ReturnType<typeof usePictureCut>) {
-  const { kind = 'plain', disc, ground, tone, sideCut = true, rim = 0, focusX = 0.5, focusY = 0, zoom = 1, shift = 0, window } = cut ?? {};
+  const { kind = 'plain', disc, ground, tone, sideCut = true, rim = 0, focusX = 0.5, focusY = 0, zoom = 1, shift = 0, drop = 0, window } = cut ?? {};
   const { x, y, size, top } = window ?? { x: 0, y: 0, size: 1, top: 0 };
   const soft = window || (sideCut && !disc);
   // How far an edge inside the banner runs out. A picture wider than the banner has none at its sides, whatever the card's width.
   const style: CSSProperties & Record<`--${string}`, string> = {
     height: pct(zoom),
     // The part the DM framed stands on the middle, however near it lies to the picture's side.
-    ...(window ? { left: '50%', top: pct(top), translate: `${pct(-x - size / 2)} ${pct(-y)}` } : { left: shift ? `calc(${pct(focusX)} + ${+(shift * 100).toFixed(3)}cqh)` : pct(focusX), top: pct(focusY), translate: `${pct(-focusX)} ${pct(-focusY)}` }),
+    ...(window ? { left: '50%', top: pct(top), translate: `${pct(-x - size / 2)} ${pct(-y)}` } : { left: shift ? `calc(${pct(focusX)} + ${+(shift * 100).toFixed(3)}cqh)` : pct(focusX), top: pct(focusY + drop), translate: `${pct(-focusX)} ${pct(-focusY)}` }),
     // Where the DM's own cut leaves a gap beside the picture, that side runs out as a framed part's does.
     '--side': shift ? `${+Math.min(26, Math.abs(shift) * 300).toFixed(3)}cqh` : soft ? `clamp(0px, (100cqw - ${zoom * aspect * size} * 100cqh) * 99, ${pct(0.26 * size)})` : '0px',
     '--foot': soft && top + zoom * size < 0.999 ? pct(0.2 * size) : '0px',
@@ -151,30 +159,33 @@ interface PortraitHeadProps {
 export default function PortraitHead({ src, name, token, gmView, onFail, buttons, low, children }: PortraitHeadProps) {
   const [shown, setShown] = useState(false);
   const [words, setWords] = useState<HTMLElement | null>(null);
-  const picture = usePictureCut(src, useNameBox(words, name), undefined, onFail);
+  const box = useNameBox(words, name);
+  const picture = usePictureCut(src, box, undefined, onFail);
   const framing = useAssetFraming(src);
   const whole = gmView || (framing ? isDefaultFraming(framing) : !framingAssetId(src));
   // The DM framed it while it was open.
   if (shown && !whole) setShown(false);
   // In a phone's sheet it runs up under the handle to the sheet's own corners, 12 px taller for it.
   const banner = cn('portrait-banner absolute inset-x-0 top-0 overflow-hidden rounded-t-2xl in-data-sheet:rounded-none', low ? 'portrait-low h-30 max-sm:h-26' : 'h-44 max-sm:h-36 max-sm:in-data-sheet:h-39');
+  // The name ends before the middle, where the face is.
+  const free = (box && box.right < FACE_LEFT) || undefined;
   return (
     <>
       <div data-portrait="" className={cn('relative -mx-4 -mt-4 px-4', low ? 'pt-17 max-sm:pt-13' : 'pt-31 max-sm:pt-24 max-sm:in-data-sheet:pt-27')}>
         {whole ? (
           <button
-            type="button" onClick={() => setShown(true)} aria-haspopup="dialog" aria-label={`Show the picture of ${name}`} title="Show the whole picture."
+            type="button" data-free={free} onClick={() => setShown(true)} aria-haspopup="dialog" aria-label={`Show the picture of ${name}`} title="Show the whole picture."
             className={cn(banner, 'pointer-events-auto cursor-zoom-in outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand')}
           >
             <BannerPicture src={src} {...picture} />
           </button>
-        ) : <div className={banner}><BannerPicture src={src} {...picture} /></div>}
+        ) : <div data-free={free} className={banner}><BannerPicture src={src} {...picture} /></div>}
         {buttons && <div className={cn(BUTTONS, 'portrait-buttons absolute top-4 right-4')}>{buttons}</div>}
         {/* They begin at one height, so a long name grows down, never up over a face. Not part of the button: the block is dragged by them, and over the low one a press goes through them. */}
         <div ref={setWords} className={cn('relative', low && 'pointer-events-none [&_:is(button,[tabindex])]:pointer-events-auto')}>{children}</div>
       </div>
-      {/* Friend or foe, all round the card: outside the head's own box, so it takes the card's. A phone's sheet draws it itself. */}
-      <span aria-hidden="true" data-side-edge="" className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2 in-data-sheet:hidden" style={{ borderColor: tokenRing(tokenKind(token.type, token.disposition)) }} />
+      {/* Friend or foe, all round the card, over its grey edge: outside the head's own box, so it takes the card's. A phone's sheet draws it itself. */}
+      <span aria-hidden="true" data-side-edge="" className="pointer-events-none absolute -inset-px z-10 rounded-[inherit] border-2 in-data-sheet:hidden" style={{ borderColor: tokenRing(tokenKind(token.type, token.disposition)) }} />
       <PictureViewer src={shown ? src : null} name={name} onClose={() => setShown(false)} />
     </>
   );

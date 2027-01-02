@@ -39,10 +39,12 @@ export interface PictureCut extends CardFraming {
   rim?: number;
   /** All that may be drawn of a picture the DM framed, as shares of it, and how far down the banner it begins, a share of that: the rest may be a caption. */
   window?: { x: number; y: number; size: number; top: number };
+  /** How far a figure without room over its head is pushed down from under a sheet's handle, as a share of the banner. */
+  drop?: number;
 }
 
 /** Where the name stands in the banner: its capitals' top and its longest line's end, in BANNER's pixels from the top and from the middle. */
-export interface NameBox { top: number; right: number }
+export interface NameBox { top: number; right: number; /** Where a sheet's handle over the banner ends, with its air: a figure begins under it. */ under?: number }
 
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -261,7 +263,7 @@ export function pictureCut(pixels: Pixels | null, width: number, height: number,
     const tall = (BANNER.height / (disc.h * ky)) * height;
     return { ...rest, ...cut(tall, (disc.x + disc.w / 2) * kx, (disc.y + (disc.h * (1 - inside)) / 2) * ky, 2) };
   }
-  if (figure && !framed) return { ...rest, ...figureCut(pixels!, found!, figure, { kx, ky, cut, headEnd: Math.min(HEAD_END, (name?.top ?? FREE) - NAME_AIR) }) };
+  if (figure && !framed) return { ...rest, ...figureCut(pixels!, found!, figure, { kx, ky, cut, under: name?.under ?? 0, headEnd: Math.min(HEAD_END, (name?.top ?? FREE) - NAME_AIR) }) };
 
   const shape = height / width;
   const tall = shape >= 1 ? 216 * shape ** 0.8 : clamp(BANNER.width * shape, 190, 216);
@@ -273,8 +275,8 @@ export function pictureCut(pixels: Pixels | null, width: number, height: number,
 /** The cut for a figure on nothing or on an even ground; `cut` as in pictureCut. */
 function figureCut(
   pixels: Pixels, { mask, clear }: { mask: Uint8Array; clear: boolean }, { box, rows }: { box: Box; rows: number[] },
-  { kx, ky, cut, headEnd }: { kx: number; ky: number; headEnd: number; cut: (tall: number, x: number, y: number, at: number) => Framing },
-): Framing {
+  { kx, ky, cut, under, headEnd }: { kx: number; ky: number; under: number; headEnd: number; cut: (tall: number, x: number, y: number, at: number) => Framing },
+): Framing & Pick<PictureCut, 'drop'> {
   const { width: w, data } = pixels;
   const height = rows.length * ky;
   const end = box.y + box.h;
@@ -292,7 +294,7 @@ function figureCut(
   const wanted = shape < 0.9 ? Math.min(140, (352 / size.w) * size.h) : 160 + 180 * standing;
   // What is over the head and the head itself, less of a standing figure than of a bust, end over the name.
   const head = (top - tip) * ky + size.h * (shape < 0.9 ? 0.6 : 0.5 - 0.33 * standing);
-  const air = tip > 0 ? AIR : 0;
+  const air = Math.max(tip > 0 ? AIR : 0, under);
   const detail = detailOf(pixels);
   // A wide one that the picture's foot cuts off is a close-up; the eyes are in its lower half, its crown counts as detail too.
   let face = end === rows.length && shape < 0.9 ? (EYES - 12 - air) / Math.max(1, detail(0.5) * height - tip * ky) : Infinity;
@@ -306,11 +308,11 @@ function figureCut(
   }
   const middle = shape > 1.3 && count ? sum / count : box.x + box.w / 2;
 
-  let placed!: Framing;
+  let placed!: ReturnType<typeof figureCut>;
   for (const less of [1, 0.92, 0.84, 0.76]) {
     const s = scale * less;
     const tall = (end - tip) * ky * s;
-    const y = tall < FREE - 16 ? (FREE - tall) / 2 : air;
+    const y = Math.max(under, tall < FREE - 16 ? (FREE - tall) / 2 : air);
     /** How far the figure reaches right in the rows beside the X. */
     let right = 0;
     for (let row = tip; row < end; row++) {
@@ -321,6 +323,8 @@ function figureCut(
     const room = BANNER.width / 2 - (middle - box.x) * kx * s - 12;
     const aside = clamp(over, 0, Math.max(0, room));
     placed = cut(s * height, middle * kx + aside / s, tip * ky, y);
+    const drop = y - tip * ky * s - placed.focusY * (1 - placed.zoom) * BANNER.height;
+    if (under && drop > 1) placed.drop = drop / BANNER.height;
     if (over <= aside) break;
   }
   return placed;
