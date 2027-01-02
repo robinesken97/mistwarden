@@ -305,6 +305,75 @@ describe('a creature near dies', () => {
   });
 });
 
+describe('a moment whose event the DM takes back', () => {
+  const reap = (more: Partial<Trigger> = {}) => onMoment('Test Reaping', { on: 'diesNear', feet: 10, foe: true, action: { heal: 3 }, ...more });
+  const glean = () => onMoment('Test Gleaning', { on: 'diesNear', feet: 10, foe: true, action: { heal: 2 } });
+  const strike = async () => (await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'orc', weapon: { name: 'Mace' }, weaponAttack: { range: 5, properties: [] }, roll: { expression: '1d1+50', settled: true }, damage: { expression: '9', parts: [{ expression: '9', type: 'bludgeoning' }] } })).eventId!;
+  const undo = async (eventId: string) => { await settled(); expect(await call(gm, 'combat.undo', { eventId })).toEqual({ ok: true }); };
+  const lines = async (id: string) => ((await prisma.combatEvent.findUniqueOrThrow({ where: { id } })).data as unknown as { targets: Array<{ ranOn?: string[] }> }).targets[0].ranOn;
+  const impHp = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'imp')!.hp;
+  /** A creature without a sheet that has temporary hit points whenever somebody dies near it. */
+  const imp = async (held: Extra) => {
+    await store([]);
+    await place(foe('orc', 2), tok('imp', 3, { disposition: 'friendly', hp: { max: 30, ...held }, statBlock: { ac: 10 } }));
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'imp', effect: toJson({ name: 'Test Hunger', source: { kind: 'feature', name: 'Test Hunger' }, modifiers: [], trigger: { on: 'diesNear', feet: 10, action: { tempHp: 5 } } }) } });
+  };
+
+  it('what it did at once goes with it: temporary hit points of a creature', async () => {
+    await imp({ current: 20, temp: 0 });
+    const id = await strike();
+    await eventually(impHp, (hp) => hp?.temp === 5);
+    await undo(id);
+    expect([await impHp(), await tokenHp('orc'), await lines(id)]).toEqual([{ current: 20, max: 30, temp: 0 }, 5, undefined]);
+  });
+
+  it('temporary hit points that added nothing are no healing when an earlier heal is taken back', async () => {
+    await imp({ current: 20, temp: 6 });
+    const heal = await call(gm, 'combat.request', { kind: 'heal', mapId, actorTokenId: 'hero', targetTokenIds: ['imp'], heal: { expression: '1d1+9' }, spell: { name: 'Cure Wounds', slotLevel: 1 } });
+    await eventually(impHp, (hp) => hp?.current === 30);
+    await strike();
+    await eventually(() => tokenHp('orc'), (n) => n === 0);
+    await undo(heal.eventId!);
+    expect(await impHp()).toEqual({ current: 20, max: 30, temp: 6 });
+  });
+
+  it('what was answered on a card stays, and the DM is told in one line', async () => {
+    await automation({ effects: 'suggest' });
+    await store([reap(), glean()]);
+    fight('hero', 'orc');
+    const id = await strike();
+    await settled();
+    expect(await call(gm, 'combat.apply', { eventId: id })).toMatchObject({ ok: true });
+    const cards = await eventually(() => offers, (o) => o.length === 2);
+    for (const { id: card } of cards) expect(await call(player, 'reaction.resolve', { id: card, choice: 'use' })).toMatchObject({ ok: true });
+    await eventually(hp, (n) => n === 25);
+    await undo(id);
+    expect([await hp(), await tokenHp('orc')]).toEqual([25, 5]);
+    expect(await lines(id)).toEqual(['Answered on a card or rolled as a save of its own, so it stays: Test Reaping of hero, Test Gleaning of hero. Take it back by hand.']);
+    expect(sentToPlayer.join()).not.toContain('so it stays');
+  });
+
+  it('a card let pass is not named, a save of its own is', async () => {
+    await automation({ effects: 'suggest' });
+    await store([reap()]);
+    fight('hero', 'orc');
+    const passed = await strike();
+    await settled();
+    expect(await call(gm, 'combat.apply', { eventId: passed })).toMatchObject({ ok: true });
+    const [card] = await eventually(() => offers, (o) => o.length === 1);
+    await call(player, 'reaction.resolve', { id: card.id, choice: 'skip' });
+    await undo(passed);
+    expect(await lines(passed)).toBeUndefined();
+    await automation({});
+    clearState(campaignId);
+    await place(foe('orc', 2), foe('ogre', 3, { hp: { current: 20, max: 20, temp: 0 } }));
+    await store([reap({ action: { damage: 4, type: 'necrotic' }, foesWithin: 15, save: { ability: 'con', dc: 13 } })]);
+    const id = await strike();
+    await undo(id);
+    expect(await lines(id)).toEqual(['Answered on a card or rolled as a save of its own, so it stays: Test Reaping of hero. Take it back by hand.']);
+  });
+});
+
 describe('a hit that reaches a second creature', () => {
   const arc = (more: Partial<Trigger> = {}) => onMoment('Test Arc', { on: 'hit', second: 5, action: { damage: 4, type: 'lightning' }, ...more });
   const full = { hp: { current: 30, max: 30, temp: 0 } };
@@ -328,6 +397,7 @@ describe('a hit that reaches a second creature', () => {
     await strike();
     const [card] = await eventually(() => offers, (o) => o.length === 1);
     expect(card.options?.map((o) => o.key).sort()).toEqual(['ogre', 'rat']);
+    expect(card.free).toBe(true);
     expect(await call(player, 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: false });
     expect(await call(player, 'reaction.resolve', { id: card.id, choice: 'use', option: 'rat' })).toMatchObject({ ok: true });
     expect(await hps('ogre', 'rat')).toEqual([30, 26]);

@@ -362,6 +362,9 @@ interface MapCanvasProps {
 
 /** A held arrow moves a group at most once in this many milliseconds per token in it. */
 const GROUP_ARROW_MS_PER_TOKEN = 40;
+
+/** How long after an attack is pressed the bar for its target may still be coming up, in place of a sheet that closes. */
+const AIM_SETTLE_MS = 600;
 /** Whether the pointer is on one of the table's floating cards (`data-table-card`). */
 const onTableCard = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-table-card]');
 
@@ -3761,14 +3764,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * click's second, whose first may have moved the map from under it.
    */
   const groundPressRef = useRef<{ x: number; y: number; panned: boolean; clears: boolean; again?: boolean; mapPx?: { x: number; y: number }; token?: { token: Token; toggles: boolean; detail: number } } | null>(null);
-  /** The press before opened a creature's block and may have moved the map. */
+  /** The press before opened a creature's block and may have moved the map: a double click's second press then picks nothing, as another creature may lie under it. */
   const movedMapRef = useRef(false);
   /**
    * A mouse button pressed on a token this viewer may move, not yet moved:
    * a click if it lifts (select, and open what openPressed says), a carry
    * once it moves past the slop.
    */
-  const tokenPressRef = useRef<{ token: Token; x: number; y: number; detail: number; toggles: boolean } | null>(null);
+  const tokenPressRef = useRef<{ token: Token; x: number; y: number; detail: number; toggles: boolean; again: boolean } | null>(null);
   /** Select `token` alone, or with Shift, Cmd or Ctrl held add it to the selection or take it out. */
   const selectByPress = (token: Token, e: MapPointer | { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
     if (e.shiftKey || e.metaKey || e.ctrlKey) useGameStore.getState().toggleTokenSelected(token.id);
@@ -4003,14 +4006,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // at whatever is drawn on top: a player standing on the same square as an
         // NPC could otherwise never pick their own token up again.
         const token = getMovableTokenAtPosition(gridPoint.x, gridPoint.y);
+        if (e.detail < 2) movedMapRef.current = false;
+        const again = movedMapRef.current;
         console.log('🔍 Movable token at click position:', token?.name || 'none');
 
         if (token && via !== 'drag') {
           // A click or a tap selects the token and opens it; the token moves by a drag with the button or the finger held. A
           // mouse's press waits to see which it is (move, up).
           if (via === 'mouse') {
-            tokenPressRef.current = { token, x: e.clientX, y: e.clientY, detail: e.detail, toggles: e.shiftKey || e.metaKey || e.ctrlKey };
-          } else if (drawnIds.has(token.id)) {
+            tokenPressRef.current = { token, x: e.clientX, y: e.clientY, detail: e.detail, toggles: e.shiftKey || e.metaKey || e.ctrlKey, again };
+          } else if (drawnIds.has(token.id) && !again) {
             selectByPress(token, e);
             setSelectionDetailsClosedFor(null);
             openPressed(token, { toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail });
@@ -4056,12 +4061,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             return true;
           }
           const seen = via === 'drag' ? null : getHoverTokenAt(gridPoint.x, gridPoint.y);
-          if (seen) {
+          if (seen && !again) {
             selectByPress(seen, e);
             setSelectionDetailsClosedFor(null);
           }
-          groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: via !== 'drag' && !seen, again: e.detail >= 2 && movedMapRef.current, mapPx, token: seen ? { token: seen, toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail } : undefined };
-          movedMapRef.current = false;
+          groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: via !== 'drag' && !seen, again, mapPx, token: seen ? { token: seen, toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail } : undefined };
           // Only start panning if we're not holding a token
           mapControls.startDrag(e);
         }
@@ -4109,7 +4113,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       tokenPressRef.current = null;
       if (tokenPress) {
         const { token } = tokenPress;
-        if (drawnIds.has(token.id)) {
+        if (drawnIds.has(token.id) && !tokenPress.again) {
           selectByPress(token, { shiftKey: tokenPress.toggles, metaKey: false, ctrlKey: false });
           setSelectionDetailsClosedFor(null);
           openPressed(token, tokenPress);
@@ -5083,6 +5087,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // acts, and who stands near it, stay in sight over it and its stat block's head. A view moved away by hand before stays.
   const aimedFrom = useTargets((s) => (s.choice?.mapId === currentMap?.id ? s.choice?.actorTokenId : undefined));
   const aimFoot = openArea.y + openArea.height - (tableLayout === 'phone' ? Math.max(0, notices - mapCover.bottom) : 0);
+  // Only as the bar comes up: a notice that joins or grows later must not move the map under a finger about to press a target.
+  const aimed = useTargets((s) => (s.choice ? `${s.choice.source.key} ${s.choice.actorTokenId}` : null));
+  const aimedAt = useRef(0);
+  useEffect(() => { aimedAt.current = performance.now(); }, [aimed]);
   const followAim = useEffectEvent(() => {
     // Once it is sent, the attack's own card may cover the place.
     const actor = tableLayout === 'phone' && aimedFrom && !useTargets.getState().sending ? tokens.find((t) => t.id === aimedFrom) : undefined;
@@ -5093,7 +5101,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const free = aimFoot - openArea.y;
     if (at >= openArea.y && at <= canvasSize.height) keepInView(actor, { ...openArea, height: Math.max(free / 2, free - 2 * currentMap.gridSize * view.zoom) });
   });
-  useEffect(() => followAim(), [aimFoot]);
+  useEffect(() => { if (performance.now() - aimedAt.current <= AIM_SETTLE_MS) followAim(); }, [aimFoot]);
 
   /**
    * Select the next token along (`.`) or the one before (`,`): for the GM

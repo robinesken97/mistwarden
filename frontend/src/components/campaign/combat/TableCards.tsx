@@ -32,7 +32,6 @@ import Button from '@/components/ui/Button';
 import { HiddenMark } from '@/components/ui/HiddenMark';
 import DcPart from '@/components/ui/DcPart';
 import { What, Who } from '@/components/ui/FeedLine';
-import IconButton from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import NumberField from '@/components/ui/NumberField';
 import PromptCard from '@/components/ui/PromptCard';
@@ -100,6 +99,8 @@ export function CreatureSymbol({ tokenId, name, className = 'size-10' }: { token
 }
 
 export const Word = ({ children, tone = 'text-ink-muted' }: { children: string; tone?: string }) => <span className={cn('text-base leading-5 font-bold whitespace-nowrap', tone, CAP)}>{children}</span>;
+/** A row scrolled to stands clear of the list's 48 px fades. */
+const CLEAR_OF_FADE = 'scroll-my-12';
 export const inSlot = (node: ReactNode) => ({ width: STATUS_SLOT, center: true, node });
 
 // ---- the DM's rest ----
@@ -206,13 +207,14 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
             {canCast && <Button variant="soft" disabled={busy} title={`Adds 1d${cantrip.die} to one roll. It needs your concentration.`} onClick={() => void cast()}>{`Cast ${cantrip.name}`}</Button>}
           </li>
         )}
+        {/* Over the button: what is switched on counts in the roll. */}
+        {offers.length > 0 && <li className="list-none border-t border-hairline"><RollSituationRows value={situation} onChange={setSituation} frightened={false} attack={false} offers={offers} /></li>}
       </>}
       note={notes.length > 0 ? notes.join(' ') : undefined}
       primary={{ label: byHand || entered ? 'Use total' : 'Roll', onClick: roll, disabled: busy || total === null || (byHand && total === undefined) }}
       className={CARD}
     >
       <Hint>{total === null ? TOTAL_WRONG : totalHint(ruling?.mode, { said: prompt.helped, floor: known?.floor, byHand, noBonus: sheet ? !known : !prompt.characterId, die })}</Hint>
-      {offers.length > 0 && <RollSituationRows value={situation} onChange={setSituation} frightened={false} attack={false} offers={offers} />}
     </PromptCard>
   );
 }
@@ -263,20 +265,22 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
       lead={<LeadWithDc dc={dc} ability={check.ability} save={check.kind === 'save'} beside>{duel ? (duel.result === 'tie' ? <><Who>{duel.name}</Who> and <Who>{duel.against.name}</Who> tie, nothing changes</> : <><Who>{duel.result === 'won' ? duel.name : duel.against.name}</Who> wins against <Who>{duel.result === 'won' ? duel.against.name : duel.name}</Who></>) : verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
       note={open && waiting.length > 0 ? `${inWords} Waiting for ${listed(waiting.map((c) => c.name))}.` : `${inWords}${nobodyHides ? ' Nobody is hiding there.' : ''}`}
       row={(
-        <TargetList>
+        <TargetList results={creatures.filter((c) => c.result).map((c) => c.creatureId)}>
           <ul>
             {creatures.map((c, i) => (
-              <StaticLibraryRow key={c.creatureId} data-check-creature={c.creatureId}
+              <StaticLibraryRow key={c.creatureId} data-check-creature={c.creatureId} data-result={c.result ? c.creatureId : undefined} className={CLEAR_OF_FADE}
                 symbol={<CreatureSymbol tokenId={c.tokenId} name={c.name} />}
                 name={c.name}
                 parts={[...(c.label && c.label !== request.label ? [c.label] : []), ...(c.helped ? ['Helped'] : []), ...(c.result ? successOf(c, outcomes[i]) === null && !contested(c, outcomes[i]) ? [] : [c.result.total === null ? ((c.check ?? check).kind === 'save' ? 'Decided by a condition' : 'Automatic success') : `Rolled ${c.result.total}${c.result.byRule ? ', automatic success' : ''}`] : open && c.label && c.label !== request.label ? [] : ['Has not rolled'])]}
-                slots={[
-                  inSlot(c.result ? resultOf(c, outcomes[i]) : open && (c.creatureId === unread
-                    ? <form className="w-20" onSubmit={(e) => { e.preventDefault(); void roll(c.creatureId, bonus); }}><NumberField aria-label={`Bonus of ${c.name}`} value={bonus} onChange={setBonus} signed fallback={0} className="input-field input-field-number min-h-11 text-center" /></form>
-                    : <Word>Waiting</Word>)),
-                  ...(open ? [{ width: 44, center: true, node: !c.result && <IconButton icon={Dices} label={`Roll for ${c.name}`} title={`Roll for ${c.name}`} size="hit" disabled={busy} onClick={() => void roll(c.creatureId, c.creatureId === unread ? bonus : undefined)} /> }] : []),
-                ]}>
-                {open && !c.result && c.creatureId === unread && <Hint role="status" className="pb-3 pl-13">The app cannot read this bonus. Type it, then roll.</Hint>}
+                slots={[inSlot(c.result ? resultOf(c, outcomes[i]) : open
+                  && <Button variant={waiting.length === 1 ? 'soft-accent' : 'soft'} className="w-full" aria-label={`Roll for ${c.name}`} disabled={busy} onClick={() => void roll(c.creatureId, c.creatureId === unread ? bonus : undefined)}>Roll</Button>)]}>
+                {/* The card's full width, as what a save came to (SavesDueCard); the field stands under the button it is for. */}
+                {open && !c.result && c.creatureId === unread && (
+                  <form className="flex items-center gap-3 pb-3" onSubmit={(e) => { e.preventDefault(); void roll(c.creatureId, bonus); }}>
+                    <Hint role="status" className="min-w-0 flex-1">The app cannot read this bonus. Type it, then roll.</Hint>
+                    <NumberField aria-label={`Bonus of ${c.name}`} value={bonus} onChange={setBonus} signed fallback={0} className="input-field input-field-number min-h-11 w-24 shrink-0 text-center" />
+                  </form>
+                )}
               </StaticLibraryRow>
             ))}
           </ul>
@@ -622,13 +626,13 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
       lead={left === 0 ? 'Every save is rolled.' : <><What>{many(left, 'save')}</What> against diseases and poisons {left === 1 ? 'is' : 'are'} due.</>}
       note={left === 0 ? undefined : <>{atTable && open.some((r) => !r.due.byHand) && 'Rolled at the table? Press the result. '}If you choose Not now, {open.length === 1 ? <>it stays in the creature's effects</> : <>they stay in each creature's effects</>}.</>}
       row={(
-        <TargetList>
+        <TargetList results={inOrder.filter((r) => typeof r.due.total === 'number' || r.due.passed !== undefined).map((r) => `${r.id}:${r.due.count}`)}>
           <ul>
             {inOrder.map(({ id, key, due, tokenId, name }) => {
               const who = `${due.name} of ${name}`;
               const byHand = due.count > 0 && (atTable || !!due.byHand);
               return (
-                <StaticLibraryRow key={id} data-save-due
+                <StaticLibraryRow key={id} data-save-due data-result={`${id}:${due.count}`} className={CLEAR_OF_FADE}
                   symbol={<CreatureSymbol tokenId={tokenId} name={name} />}
                   name={name}
                   parts={[due.name, ...(due.hidden ? [<HiddenMark key="hidden" words="Hidden from the players" />] : []), ...(due.count > 0 ? [<DcPart key="dc" dc={due.dc} ability={abilityOf(due.ability)} save symbols={18} />] : []), ...(due.count > 1 ? [`${due.count} saves due`] : []), ...(typeof due.total === 'number' ? [`Rolled ${due.total}`] : [])]}

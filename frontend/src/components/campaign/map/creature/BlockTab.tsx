@@ -2,7 +2,8 @@
 // The creature block's "Block" tab: what a turn needs, in groups of the sheet's own rows. A row opens to the entry's text.
 
 import { useContext, useState, type ReactNode } from 'react';
-import { ArrowRightFromLine, Ban, Eye, RotateCcw, Ruler, Sparkles } from 'lucide-react';
+import { ArrowRightFromLine, Ban, Eye, PawPrint, RotateCcw, Ruler, Sparkles } from 'lucide-react';
+import { bondWords } from '@/utils/growthDrafts';
 import type { NpcStatBlock } from '@/types';
 import { cn } from '@/utils/cn';
 import { attackPressed, useCriticalDamage } from '@/utils/critDamage';
@@ -304,6 +305,11 @@ export default function BlockTab({ source = '', statBlock, creature, onRoll, sta
       {!!statBlock.growth?.boons?.length && (
         <RowGroup title="From its summoner">
           {statBlock.growth.boons.map((boon, i) => <SheetRow key={i} symbol={<Sparkles aria-hidden="true" />} title={boon.name} parts={[boonWords(boon)]} />)}
+        </RowGroup>
+      )}
+      {!!bondWords(statBlock.growth?.bond).length && (
+        <RowGroup title="Companion">
+          <SheetRow symbol={<PawPrint aria-hidden="true" />} title="Bound to its owner" parts={bondWords(statBlock.growth?.bond)} />
         </RowGroup>
       )}
       {/* Spellcasting last, so that its spells stand right under it. */}

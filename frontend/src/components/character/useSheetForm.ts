@@ -76,12 +76,12 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
 
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
-  const change = (ask: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
+  const change = (ask: () => Promise<{ ok: true; warning?: string } | { ok: false; error: string }>) => {
     if (running.current) return;
     running.current = true;
     setBusy(true);
     warn(null);
-    void ask().then((answer) => { if (!answer.ok) warn(answer.error); reload(); })
+    void ask().then((answer) => { const said = answer.ok ? answer.warning : answer.error; if (said) warn(said); reload(); })
       .finally(() => { running.current = false; setBusy(false); });
   };
   const options = useCallback(() => socket!.formOptions(character.id), [socket, character.id]);

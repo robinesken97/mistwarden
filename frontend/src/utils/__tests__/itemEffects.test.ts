@@ -93,6 +93,8 @@ describe('in words', () => {
     [{ kind: 'saveAttack', area: { shape: 'sphere', feet: 10 }, ability: 'wis', dc: 13, action: 'action', damage: { dice: { count: 1, sides: 6 }, type: 'radiant' }, hinders: ['undead', 'fiend'], passed: { modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: -10 }], rounds: 1 } }, 'WIS save asked of each creature in an area', 'While in use, disadvantage for undead, fiend, on a success −10 to walking speed'],
     [{ kind: 'actSurprised', state: 'rage' }, 'Acts while surprised once rage begins', 'While in use'],
     [{ kind: 'grantMore', of: 'Bardic Inspiration', plus: 2, tempHp: 5 }, '+2 with the die, 5 temporary hit points', 'While in use, for who gets your Bardic Inspiration die'],
+    [{ kind: 'grantMore', of: 'Test Verse', ac: true }, 'May go on Armor Class as a reaction', 'While in use, for who gets your Test Verse die'],
+    [{ kind: 'nextHitDoubled' }, 'The next hit on it deals double damage', 'While in use'],
     [{ kind: 'situation', on: { kind: 'check', ability: 'int', skill: 'history' }, does: 'expertise', text: 'about old coins' }, 'Double proficiency about old coins', 'While in use, a switch on history checks'],
     [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
     [{ kind: 'slotTrade', from: 'Test Pool', slot: { costs: [2, 3] }, points: { perLevel: 1 }, action: 'bonus' }, 'Make a spell slot of up to level 2', 'Bonus action, for 2, 3 of Test Pool by level, a slot gives 1 for each level back'],
@@ -100,6 +102,7 @@ describe('in words', () => {
     [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
     [{ kind: 'chosenCost', from: 'Test Pool', most: 3, to: 'one', feet: 30, does: { damage: { count: 1, sides: 6 }, type: 'fire' }, save: { ability: 'dex', dc: 13 }, each: { dice: 1 }, action: 'action' }, 'DEX save or 1d6 fire damage, 1 more die for each point more', 'Action, for 1 to 3 of Test Pool, one creature within 30 ft'],
     [{ kind: 'chosenCost', most: 4, least: 2, per: 2, does: { tempHp: 5 }, each: { amount: 5 } }, '5 temporary hit points, 5 more for each 2 points more', 'No action, for 2 to 4 of its own points or uses'],
+    [{ kind: 'chosenCost', slot: true, inForm: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 }, action: 'bonus' }, 'Regain 1d8 hit points, 1 more die for each level of the slot above the least', 'Bonus action, for a spell slot of level 1 to 9, in another shape'],
     [{ kind: 'allyActs', does: ['attack', 'move'], feet: 30, reaction: true, half: true, safe: true, action: 'bonus' }, 'An ally may attack or move half its speed at once', 'Bonus action, within 30 ft, with its reaction, without opportunity attacks'],
     [{ kind: 'absorb', points: 8, stays: true, refills: 'long' }, 'A ward that takes 8 damage first', 'While in use, waits at 0 for its refill or a long rest'],
     [{ kind: 'absorb' }, 'Takes damage before you do', 'While in use'],
@@ -107,6 +110,7 @@ describe('in words', () => {
     [{ kind: 'makesItem', item: { name: 'Test Charm', quantity: 3 }, atMost: 2, oldestGoes: true, lasts: { until: 'long' }, action: 'action' }, 'Make 3 × Test Charm', 'Action, 2 at once, or the oldest is gone, gone after a long rest'],
     [{ kind: 'showsDefenses', feet: 60, cost: { from: 'Test Pool' }, action: 'bonus' }, 'Learn what a creature is immune, resistant and vulnerable to', 'Bonus action, uses Test Pool, within 60 ft, told to you alone'],
     [{ kind: 'placesArea', feet: 10, range: 60, lasts: { rounds: 10 }, reach: 'enemies', grants: { speed: 0 }, move: { feet: 30, cost: 'bonus' }, action: 'action' }, 'Place an aura of 10 ft', 'Action, within 60 ft, for enemies, for 10 rounds, moved up to 30 ft with a bonus action'],
+    [{ kind: 'placesArea', feet: 30, range: 60, lasts: { rounds: 10 }, tempHp: { count: 1, sides: 6 }, grants: { saveAdvantage: 'all' } }, 'Place an aura of 30 ft', 'No action, within 60 ft, 1d6 temporary hit points at the start, for 10 rounds'],
     [{ kind: 'placesArea', feet: 20, range: 30, lasts: { until: 'short' }, zone: { effect: 'difficult', damage: { count: 2, sides: 6 }, type: 'cold', save: { ability: 'con', dc: 13 } } }, 'Place an area of 20 ft: 2d6 cold damage, difficult terrain', 'No action, within 30 ft, half on a CON save, until a short rest'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
@@ -121,6 +125,7 @@ describe('in words', () => {
     [{ on: 'hit', second: 5, action: { damage: { count: 1, sides: 4 }, type: 'lightning' } }, '1d4 lightning damage', 'When you hit, also on another foe within 5 ft of it', 'helps'],
     [{ on: 'hit', second: 5, uses: 1, save: { ability: 'con', dc: 11 }, action: { damage: { count: 1, sides: 4 }, type: 'poison' } }, 'CON save or 1d4 poison damage', 'A poison is gone from the weapon with the hit that delivers it, so it reaches no second creature', 'helps'],
     [{ on: 'castSpell', spell: { least: 1, schools: ['abjuration'] }, action: { refill: 'Test Aegis', perSpellLevel: 2 } }, 'Test Aegis regains 2 points for each level of the spell', 'After you cast a spell of level 1 or higher, of abjuration', 'helps'],
+    [{ on: 'used', used: 'Rage', action: { table: { sides: 6, rows: [{ upTo: 2, text: 'Warm rain.', does: { tempHp: 6 } }, { upTo: 3, text: 'Mist' }, { upTo: 6, text: 'Nothing' }] } } }, 'Roll 1d6 on its table: 1 to 2 warm rain; 3 mist; 4 to 6 nothing', 'When you use Rage', 'helps'],
     [{ on: 'used', used: 'dodge', action: { tempHp: 3 } }, '3 temporary hit points', 'When you use Dodge', 'helps'],
     [{ on: 'castSpell', action: { damage: 2, type: 'necrotic' } }, '2 necrotic damage', 'After you cast a spell', 'harms'],
   ])('a trigger at a moment: %j', (trigger, title, line, ring) => {

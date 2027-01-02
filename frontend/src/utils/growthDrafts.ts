@@ -13,8 +13,14 @@ import type { CreatureBoon } from './rules/effects/summonBuff';
 export const GROWTH_FIELDS = [['ac', 'Armor class'], ['hpMax', 'Hit points'], ['attack', 'Attack bonus'], ['saveDc', 'Save DC'], ['damage', 'Damage bonus'], ['saves', 'Saving throws']] as const;
 export type GrowthKey = (typeof GROWTH_FIELDS)[number][0];
 /** `printed`: what stood there before a number grew; the server's (utils/companionPrinted.ts), only carried here. */
-export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: Partial<Record<GrowthKey, number | null | Array<[number, number]>>>; boons?: CreatureBoon[] };
-export type GrowthDrafts = Record<GrowthKey, string> & { owner: string };
+export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: Partial<Record<GrowthKey, number | null | Array<[number, number]>>>; boons?: CreatureBoon[]; bond?: CompanionBond };
+/** How it acts beside its owner (backend/src/utils/companionGrowth.ts). */
+export interface CompanionBond { turn?: 'owner'; command?: 'bonus'; returns?: 'long' }
+/** What binds it, in words, as the creature's sheet lists it. */
+export const bondWords = (bond: CompanionBond | undefined): string[] => [
+  ...(bond?.turn ? ['acts right after its owner'] : []), ...(bond?.command ? ["acts for its owner's bonus action, else it moves and dodges"] : []), ...(bond?.returns ? ['whole again after a long rest'] : []),
+];
+export type GrowthDrafts = Record<GrowthKey, string> & { owner: string } & Record<keyof CompanionBond, boolean>;
 /** What a field shows for a stored formula no text writes (JSON, a level table): it is kept, or removed. */
 export const IMPORTED = 'Set by an import.';
 
@@ -47,7 +53,7 @@ function growthText(value: GrowthFormula): string {
 
 export function growthDrafts(growth: CompanionGrowth | undefined): GrowthDrafts {
   const text = (key: GrowthKey) => (growth?.[key] === undefined ? '' : growthText(growth[key]!));
-  return { ac: text('ac'), hpMax: text('hpMax'), attack: text('attack'), saveDc: text('saveDc'), damage: text('damage'), saves: text('saves'), owner: growth?.owner ?? '' };
+  return { ac: text('ac'), hpMax: text('hpMax'), attack: text('attack'), saveDc: text('saveDc'), damage: text('damage'), saves: text('saves'), owner: growth?.owner ?? '', turn: !!growth?.bond?.turn, command: !!growth?.bond?.command, returns: !!growth?.bond?.returns };
 }
 
 /**
@@ -69,6 +75,7 @@ export function growthFromDrafts(stored: CompanionGrowth | undefined, drafts: Gr
     }
   }
   if (drafts.owner) growth.owner = drafts.owner;
+  if (drafts.turn || drafts.command || drafts.returns) growth.bond = { ...(drafts.turn && { turn: 'owner' }), ...(drafts.command && { command: 'bonus' }), ...(drafts.returns && { returns: 'long' }) };
   if (Object.keys(growth).length === 0) return { growth: undefined };
   return { growth: { ...growth, ...(stored?.printed && { printed: stored.printed }) } };
 }

@@ -250,6 +250,8 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
     growth: z.object({
       ...(Object.fromEntries(GROWTH_KEYS.map((key) => [key, growthFormulaSchema.optional()])) as Record<GrowthKey, z.ZodOptional<typeof growthFormulaSchema>>),
       owner: z.string().min(1).max(100).optional(),
+      // How it acts beside its owner (utils/companionGrowth.ts CompanionBond).
+      bond: z.object({ turn: z.literal('owner').optional(), command: z.literal('bonus').optional(), returns: z.literal('long').optional() }).strict().optional(),
       // The numbers before they grew (null: it had none); the server writes it.
       printed: z.object({ ac: printedNumber(0, 99), hpMax: printedNumber(1, 99999), attack: printedPairs.optional(), saveDc: printedPairs.optional(), damage: printedPairs.optional(), savingThrows: bonusRecordSchema.nullable().optional() }).strict().optional(),
       // What its summoner's features gave it, in the numbers above already; the server writes it.

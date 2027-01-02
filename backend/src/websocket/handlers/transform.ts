@@ -23,7 +23,7 @@ export function registerTransformHandlers(io: Server, socket: AuthenticatedSocke
    * feature, Wild Shape) or `{ kind: 'spell', name, casterCharacterId? }` (Polymorph, True Polymorph; the GM's word alone).
    * Or takes `{ cast: { eventId, tokenId }, creatureId }`: what a cast at the table (`awaitsForm` of its event) makes of that
    * target, by the GM or whoever controls the caster; answered `{ ok: true }`.
-   * Answered `{ ok: true, form, view }` or `{ ok: false, error }`.
+   * Answered `{ ok: true, form, view, warning? }` or `{ ok: false, error }`.
    */
   socket.on('character.form.start', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -43,7 +43,7 @@ export function registerTransformHandlers(io: Server, socket: AuthenticatedSocke
     }
   });
 
-  /** CHARACTER.FORM.REVERT: back to the character's own shape; of a feature the character's owner or the GM, of a spell the GM or whoever runs its caster, never a spectator. Takes `{ characterId }`, answered `{ ok: true }` or `{ ok: false, error }`. */
+  /** CHARACTER.FORM.REVERT: back to the character's own shape; of a feature the character's owner or the GM, of a spell the GM or whoever runs its caster, never a spectator. Takes `{ characterId }`, answered `{ ok: true, warning? }` or `{ ok: false, error }`. */
   socket.on('character.form.revert', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);
@@ -55,7 +55,7 @@ export function registerTransformHandlers(io: Server, socket: AuthenticatedSocke
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'Name the character');
       const outcome = await revertForm(io, member(), parsed.data.characterId);
       if (!outcome.ok) return refuse(outcome.error);
-      ack?.({ ok: true });
+      ack?.(outcome);
     } catch (error) {
       logger.error('character.form.revert failed', { err: error });
       refuse('Failed to revert the form');

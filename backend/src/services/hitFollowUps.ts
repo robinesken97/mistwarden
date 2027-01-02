@@ -71,7 +71,7 @@ import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardCl
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
 import { say } from './featureTurn';
-import { claimNextHits } from './markedFoes';
+import { claimNextHits, doubledByMark, doubledSaid } from './markedFoes';
 import { takeCoats } from './weaponStates';
 import { flaskPlans } from './thrownFlasks';
 import { forceMove, playersSeeing, sightAudience, sightNamed } from './forcedMove';
@@ -397,7 +397,7 @@ export async function offerFollowUps(io: Server, campaignId: string, event: Comb
   return !!(await offerReaction(io, campaignId, actor, {
     kind: 'event', eventId: event.id, reactorTokenId: actor.id, mapId: event.actor.mapId, reactorName: event.actor.name,
     ...words('You', known ? target.creature.name : undefined), mode,
-    options: next.options ? next.options.map((option) => ({ key: option, name: option })) : [{ key: next.name, name: `${next.name} (${next.price})` }],
+    options: next.options ? next.options.map((option) => ({ key: option, name: option })) : [{ key: next.name, name: `${next.name} (${next.price})` }], free: true,
   }, reactionTimeoutMs(automation), closeOffer, { turnId: getCombatState(campaignId).turnId, turnsBegun: event.actorTurnsBegun ?? 0, free: true },
   words(event.actor.realName ?? event.actor.name, target.creature.realName ?? target.creature.name)));
 }
@@ -498,6 +498,8 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token || (await isDead(campaignId, token))) continue;
     const next = hit && alive(target) ? await claimNextHits(campaignId, tokens, actor, token, mode !== 'manual') : [];
+    // Counted in the damage where effects act (combatEvents.ts damageTarget).
+    if (hit && mode === 'manual') next.push(...(await doubledByMark(campaignId, token)).map(doubledSaid));
     if (next.length > 0 && mode !== 'manual') await resendEffects(campaignId, io);
     const ours = [...next, ...(alive(target) ? plans : plans.filter(stays))].slice(0, FOLLOW_UPS_MAX);
     if (ours.length === 0) continue;

@@ -20,6 +20,9 @@ it('flips to the left of the point near the right edge, and only that way', () =
 
 it('flips above the point near the bottom edge, and only that way', () => {
   expect(flipOntoScreen({ x: 100, y: 600 }, size, screen)).toEqual({ x: 100, y: 300 });
+  // Under a button, the flipped menu ends at the button's top and leaves it free.
+  expect(flipOntoScreen({ x: 100, y: 600, above: 556 }, size, screen)).toEqual({ x: 100, y: 256 });
+  expect(flipOntoScreen({ x: 100, y: 100, above: 56 }, size, screen)).toEqual({ x: 100, y: 100 });
 });
 
 it('stops at the left and top edges where there is no room on the far side either', () => {
