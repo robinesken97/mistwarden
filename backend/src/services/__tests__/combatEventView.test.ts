@@ -243,9 +243,10 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent(event, player({ seeDefenses: true }))!.targets[0].damage).toEqual({ applied: false });
   });
 
-  it('shows a player the DC of their own save and of their own cast, and no one else\'s', () => {
+  it('shows a player the DC of their own cast, and of no save, their own included, without the switch', () => {
     const own = projectCombatEvent(save(), player())!;
-    expect(own.against).toEqual({ kind: 'dc', dc: 29, ability: 'dex' });
+    expect(own.against).toEqual({ kind: 'dc', ability: 'dex' });
+    expect(projectCombatEvent(save(), player({ seeTargetNumbers: true }))!.against).toEqual({ kind: 'dc', dc: 29, ability: 'dex' });
     expect(own.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'pc')).toMatchObject({ pending: true });
     const caster = projectCombatEvent(save(), player({ seen: seen(['mage', 'bob']), controlsActor: true }))!;
     expect(caster.against).toEqual({ kind: 'dc', dc: 29, ability: 'dex' });
