@@ -20,6 +20,9 @@ const AHEAD = '1000px';
 
 /** The box that scrolls the list. The observer's margin counts only from that one. */
 function scrollerOf(element: Element): Element | null {
+  // The Library's lists name theirs: to find it by its style, the browser works out the page's styles at every letter of a search.
+  const named = element.closest('[data-library-scroll]');
+  if (named) return named;
   for (let at = element.parentElement; at; at = at.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
   }

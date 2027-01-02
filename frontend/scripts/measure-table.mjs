@@ -5,7 +5,7 @@
  * on the same seed (backend/src/__tests__/helpers/measure-tabs-seed.ts) and against a production build:
  *
  *   node scripts/measure-table.mjs --base http://localhost:4173 --creds creds.json --campaign <id> \
- *     [--only load,fight,rows,search,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser webkit]
+ *     [--only load,fight,rows,search,marks,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser webkit]
  *
  * The middle of the runs, in milliseconds. `work` is what the page's main thread did, which a machine without a graphics
  * card measures as well as any; `frames` are as they came, drawn by the processor here. The fight ends as it began, and the
@@ -18,11 +18,11 @@ import os from 'node:os';
 import { parseArgs } from 'node:util';
 
 const { values: args } = parseArgs({ options: {
-  base: { type: 'string' }, creds: { type: 'string' }, campaign: { type: 'string' }, only: { type: 'string', default: 'load,fight,rows,search,log,map,player,hours' },
+  base: { type: 'string' }, creds: { type: 'string' }, campaign: { type: 'string' }, only: { type: 'string', default: 'load,fight,rows,search,marks,log,map,player,hours' },
   runs: { type: 'string', default: '3' }, slow: { type: 'string', default: '4' }, out: { type: 'string' }, executable: { type: 'string' }, browser: { type: 'string', default: 'chromium' },
 } });
 if (!args.base || !args.creds || !args.campaign) {
-  console.error('Usage: node scripts/measure-table.mjs --base <url> --creds <file.json> --campaign <id> [--only load,fight,rows,search,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser chromium|webkit]');
+  console.error('Usage: node scripts/measure-table.mjs --base <url> --creds <file.json> --campaign <id> [--only load,fight,rows,search,marks,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser chromium|webkit]');
   process.exit(2);
 }
 const creds = JSON.parse(fs.readFileSync(args.creds, 'utf8'));
@@ -391,7 +391,36 @@ async function search() {
   }
 }
 
-const PARTS = { load, fight, rows, search, log, map, player, hours };
+// ── Administration, Library: DM only for six books and six entries found by a search, one after the other, and back ──
+async function marks() {
+  if (!creds.adminEmail) { console.error('marks: the creds have no administrator; seed again'); return; }
+  const admin = await signIn(creds.adminEmail, creds.adminPassword ?? creds.gmPassword);
+  const table = await open(admin, '/admin', { ready: '[role=tab]:has-text("Library")', sheet: false });
+  const { page } = table;
+  const sent = { n: 0, kb: 0 };
+  page.on('requestfinished', async (q) => { if (!new URL(q.url()).pathname.startsWith('/api/')) return; sent.n += 1; try { sent.kb += (await (await q.response()).body()).length / 1024; } catch { /* gone */ } });
+  await page.locator('[role=tab]:has-text("Library")').first().click();
+  const field = page.getByRole('searchbox', { name: 'Search entries' });
+  await field.fill('Sample'); await page.waitForTimeout(2500);
+  const labels = await page.evaluate(() => [...document.querySelectorAll('[role=switch]')].map((e) => e.getAttribute('aria-label')).filter((l) => l?.endsWith(': DM only')));
+  const flip = async (label, what) => {
+    const mark = page.getByRole('switch', { name: label, exact: true }).first();
+    const was = await mark.getAttribute('aria-checked');
+    Object.assign(sent, { n: 0, kb: 0 });
+    await page.evaluate((el) => { window.__mark = el; }, await mark.elementHandle());
+    const read = await press(page, mark, '(was) => window.__mark.getAttribute("aria-checked") !== was', was);
+    await page.waitForTimeout(1200);
+    if (what) note('marks', what, { 'switch shown': read.done, 'blocked by it': read.blocked, requests: sent.n, kB: sent.kb });
+  };
+  for (const [what, six] of [['A book', labels.slice(0, 6)], ['An entry', labels.slice(-6)]]) {
+    for (const label of six) await flip(label, what);
+    for (const label of six) await flip(label, null);
+  }
+  await table.context.close();
+  await admin.api.dispose();
+}
+
+const PARTS = { load, fight, rows, search, marks, log, map, player, hours };
 const started = Date.now();
 for (let run = 0; run < Number(args.runs); run++) for (const [name, part] of Object.entries(PARTS)) if (only.has(name)) await part();
 await browser.close();

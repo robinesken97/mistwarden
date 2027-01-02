@@ -9,7 +9,7 @@
  *   DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test_tabs \
  *     npx ts-node -T src/__tests__/helpers/measure-tabs-seed.ts --size owner --creds /tmp/creds.json
  *
- * It empties the database of what an earlier run filled in, writes the DM's and the player's sign-in to --creds, as the measuring scripts
+ * It empties the database of what an earlier run filled in, writes the DM's, the player's and an administrator's sign-in to --creds, as the measuring scripts
  * read them, and prints the campaign's id. Start the backend with the same DATABASE_URL (and UPLOAD_DIR) afterwards.
  */
 
@@ -58,6 +58,8 @@ async function main(): Promise<void> {
   await empty();
   const password = `Measured-${randomBytes(9).toString('base64url')}1!`;
   const { dm, player, campaignId, largestMapId } = await fill(password, size);
+  const { passwordHash } = await prisma.user.findUniqueOrThrow({ where: { id: dm.id } });
+  const admin = await prisma.user.create({ data: { email: 'admin@measure.invalid', displayName: 'admin', passwordHash, isApproved: true, platformRole: 'ADMIN' } });
   // Set up already; the backend makes this row as it starts, if there is none.
   if (!(await prisma.systemSettings.updateMany({ data: { setupCompleted: true } })).count) await prisma.systemSettings.create({ data: { setupCompleted: true } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: largestMapId, status: 'ACTIVE' } });
@@ -103,7 +105,7 @@ async function main(): Promise<void> {
       }),
     };
   }) });
-  fs.writeFileSync(creds, JSON.stringify({ gmEmail: dm.email, gmPassword: password, playerEmail: player.email, playerPassword: password }), { mode: 0o600 });
+  fs.writeFileSync(creds, JSON.stringify({ gmEmail: dm.email, gmPassword: password, playerEmail: player.email, playerPassword: password, adminEmail: admin.email, adminPassword: password }), { mode: 0o600 });
   console.log(`campaign ${campaignId}\nsheet ${casterId}`);
 }
 

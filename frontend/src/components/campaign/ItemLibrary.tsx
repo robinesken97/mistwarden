@@ -18,7 +18,7 @@
 
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Check, Coins, Eye, EyeOff, Gift, Heart, Info, Pencil, RotateCcw, Shield, Trash2, Weight, type LucideIcon } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -107,6 +107,48 @@ interface Editing {
   description: string;
 }
 
+interface LibraryItemRowProps {
+  item: ItemSummary;
+  open: boolean;
+  menuOpen: boolean;
+  trackEncumbrance: boolean;
+  titles: ReadonlyMap<string, string | null>;
+  onToggle: (id: string) => void;
+  toggleMenu: (from: HTMLElement) => void;
+  /** The open row's alone, as are `busy` and what it shows under its facts. */
+  give?: () => void;
+  busy: boolean;
+  children?: ReactNode;
+}
+
+/** One listed item, drawn again only when something of its own changes: a letter typed in the search leaves the rows that stay as they are. */
+const LibraryItemRow = memo(function LibraryItemRow({ item: i, open, menuOpen, trackEncumbrance, titles, onToggle, toggleMenu, give, busy, children }: LibraryItemRowProps) {
+  const facts = libraryItemFacts(i);
+  return (
+    <SheetRow
+      menuKey={i.id}
+      symbol={<SymbolGlyph src={itemSymbol(i.kind, i).src} className="size-5 text-ink" />}
+      tone={i.kind === 'potion' && facts.useRoll ? 'helps' : undefined}
+      title={itemDisplayName(i.name)}
+      parts={itemLine(i, trackEncumbrance, open)}
+      open={open}
+      onToggle={() => onToggle(i.id)}
+      trailing={open ? (
+        <OpenedRowActions>
+          <SheetRowButton aria-label="Give to a character" onClick={give} disabled={busy}>Give</SheetRowButton>
+          <RowMore name={itemDisplayName(i.name)} menuKey={i.id} open={menuOpen} onPress={toggleMenu} />
+        </OpenedRowActions>
+      ) : undefined}
+      details={{
+        facts: open ? itemDetailFacts(i, trackEncumbrance) : [],
+        actions: children,
+        source: itemSourceLine(i, titles),
+        note: dmOnlyNote(i),
+      }}
+    />
+  );
+});
+
 /** The library while it is open: only then does it ask the server for anything. */
 function ItemLibraryContent() {
   const { campaign, trackEncumbrance } = useCampaign();
@@ -154,6 +196,8 @@ function ItemLibraryContent() {
   }, [items, search, sources, rarity, kind]);
 
   const near = useRowsNear(Math.min(shown.length, SHOWN_MAX), JSON.stringify([search, sources, rarity, kind]));
+
+  const onToggle = useCallback((id: string) => { setOpenId((open) => (open === id ? null : id)); setVariant(PLAIN); }, []);
 
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId) });
 
@@ -294,37 +338,17 @@ function ItemLibraryContent() {
             <RowGroup as="div" title={search.trim() ? 'Results' : 'All items'} count={shown.length}>
               {shown.slice(0, near.drawn).map((i) => {
                 const open = openId === i.id;
-                const facts = libraryItemFacts(i);
-                const toggle = () => { setOpenId(open ? null : i.id); setVariant(PLAIN); };
                 return (
-                  <SheetRow
-                    key={i.id}
-                    menuKey={i.id}
-                    symbol={<SymbolGlyph src={itemSymbol(i.kind, i).src} className="size-5 text-ink" />}
-                    tone={i.kind === 'potion' && facts.useRoll ? 'helps' : undefined}
-                    title={itemDisplayName(i.name)}
-                    parts={itemLine(i, trackEncumbrance, open)}
-                    open={open}
-                    onToggle={toggle}
-                    trailing={open ? (
-                      <OpenedRowActions>
-                        <SheetRowButton aria-label="Give to a character" onClick={() => setGiving({ item: i, variant })} disabled={busy}>Give</SheetRowButton>
-                        <RowMore name={itemDisplayName(i.name)} menuKey={i.id} open={menu?.key === i.id} onPress={toggleMenu} />
-                      </OpenedRowActions>
+                  <LibraryItemRow key={i.id} item={i} open={open} menuOpen={menu?.key === i.id} trackEncumbrance={trackEncumbrance} titles={titles}
+                    onToggle={onToggle} toggleMenu={toggleMenu} give={open ? () => setGiving({ item: i, variant }) : undefined} busy={open && busy}>
+                    {/* Not `details.text`: the row puts that in a <p>, which the library's Markdown may not be in. */}
+                    {open && campaignId ? (
+                      <BlockStack className="empty:hidden">
+                        <ItemText campaignId={campaignId} item={i} />
+                        <GiveAs item={i} variant={variant} onChange={setVariant} onPickBase={() => setPickingBase(i)} />
+                      </BlockStack>
                     ) : undefined}
-                    details={{
-                      facts: open ? itemDetailFacts(i, trackEncumbrance) : [],
-                      // Not `details.text`: the row puts that in a <p>, which the library's Markdown may not be in.
-                      actions: open && campaignId ? (
-                        <BlockStack className="empty:hidden">
-                          <ItemText campaignId={campaignId} item={i} />
-                          <GiveAs item={i} variant={variant} onChange={setVariant} onPickBase={() => setPickingBase(i)} />
-                        </BlockStack>
-                      ) : undefined,
-                      source: itemSourceLine(i, titles),
-                      note: dmOnlyNote(i),
-                    }}
-                  />
+                  </LibraryItemRow>
                 );
               })}
             </RowGroup>

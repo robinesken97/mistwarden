@@ -144,6 +144,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed
 
 - Scenes, Creatures, Items and the sheet's inventory open faster in a large campaign. Reading the library no longer redraws the character sheet behind it, and a list that did not change stays as it is when it is opened again.
+- Hiding an item, showing a spell or an item to the players and **DM only** in **Administration › Library** take effect as soon as the server has answered, without waiting for a whole list to be read again.
+- The print page and the table open in about half the time, and opening a row on a 5E sheet draws its own tab alone.
 - On a hex map the edge of the fog follows the hexes instead of cutting them into squares.
 - **Edit** on a 5E sheet opens the creator's window: the species, classes, background and abilities the character has, each ability score with its base and its bonuses, and every field of the sheet under **All fields**. Only the DM corrects a bonus of a character in a campaign. **Level up** and **Remove level** are in its **Class** step, and the sheet's own page opens it in place. Closing a window with unsaved changes asks the same question everywhere, with **Keep editing** first.
 - The tabs of the character sheet, the Library, Scenes, Notes, campaign settings, administration, the stat block and the DM tools look calmer: no dark band, the open tab has a line in the accent colour under it. On the character's own wide page the count of effects stands beside the word, no longer on it.
