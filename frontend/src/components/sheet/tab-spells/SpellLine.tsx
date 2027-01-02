@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** One spell of the Spells tab: its SheetRow, with Cast or End, and in prepare mode a ring that chooses. */
 
-import { cloneElement, useMemo } from 'react';
+import { cloneElement, memo, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, ShieldCheck } from 'lucide-react';
 import { useSpellAoE } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
@@ -103,7 +103,14 @@ export interface SpellLineProps {
   prepare?: { on: boolean; locked: boolean; source?: string; set: (on: boolean) => void };
 }
 
-export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, onRepick, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
+/** Preparing, a press on one ring must not draw the class's whole list again: a row stays while its own choice, its opening and the sheet do. */
+const unchanged = (a: SpellLineProps, b: SpellLineProps) => !!a.prepare && !!b.prepare
+  && a.prepare.on === b.prepare.on && a.prepare.locked === b.prepare.locked && a.prepare.source === b.prepare.source
+  && a.rowKey === b.rowKey && a.open === b.open && a.sheet === b.sheet && a.live === b.live && a.mods === b.mods && a.row.linked === b.row.linked;
+
+export default memo(SpellLine, unchanged);
+
+function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, onRepick, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
   const { spell, linked, innate } = row;
   const held = sheet.concentration ?? null;
   // A long casting that is done is cast by its button, not ended.

@@ -282,7 +282,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           on: isLocked(row) || (draft.get(spellKey(row.spell)) ?? !!row.spell.prepared),
           locked: isLocked(row),
           source: row.list && spellSourceName(row.list.spell),
-          set: (on) => setDraft(new Map(draft).set(spellKey(row.spell), on)),
+          set: (on) => setDraft((now) => now && new Map(now).set(spellKey(row.spell), on)),
         } : undefined} /></Later>
     );
   };

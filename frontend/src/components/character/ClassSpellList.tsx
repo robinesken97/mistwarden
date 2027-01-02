@@ -190,7 +190,7 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
               {spellFacts(spell.spell).map((f) => <Fact key={f.label} icon={<span className={cn(FACT_ICON, '[&>svg]:size-3.5')}>{f.icon}</span>} label={f.label}>{f.label === 'Components' ? <Tooltip content={meaning(String(f.value))}><button type="button" className="underline decoration-dotted underline-offset-4">{f.value}</button></Tooltip> : f.value}</Fact>)}
             </FactList></div>
           )}
-          <div className="mt-4 max-w-[40rem]">{textOf(spell)}</div>
+          <div className="mt-4 max-w-[40rem] [&_p:last-child]:[text-box:trim-end_cap_alphabetic]">{textOf(spell)}</div>
         </RowGroup>
       )}
       {beside}
