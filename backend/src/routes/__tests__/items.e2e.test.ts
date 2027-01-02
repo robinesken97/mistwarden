@@ -90,7 +90,8 @@ beforeAll(async () => {
   for (const p of [player, otherPlayer]) {
     await prisma.campaignMembership.create({ data: { userId: p.id, campaignId, role: 'PLAYER', characterIds: [] } });
   }
-});
+  // Four sign-ins, the first of them on a machine that has yet to load everything.
+}, 30000);
 
 afterAll(async () => {
   await prisma.itemTemplate.deleteMany({ where: { OR: [{ source: `custom:${tag}` }, { name: { endsWith: run } }] } });
@@ -179,6 +180,23 @@ describe('the item editor\'s structured fields', () => {
     expect(made.body).toMatchObject({ subtype: 'Heavy Armor', armorClass: '18', strengthReq: null, stealthDisadvantage: false });
     expect((await gm.agent.delete(`/api/campaigns/${campaignId}/items/${made.body.id}`)).status).toBe(200);
   });
+});
+
+/** The DM's Library puts the answer into its list instead of reading the whole list again (frontend ItemLibrary.tsx putInList). */
+it('answers a switch with the row as the list then has it, and the description', async () => {
+  // `family` comes from the name alone: no switch changes it, and the page keeps the one it has.
+  const row = async (id: string) => {
+    const { family: _name, ...rest } = ((await gm.agent.get(`/api/campaigns/${campaignId}/items`)).body.items as Array<{ id: string; family?: boolean }>).find((i) => i.id === id)!;
+    return rest;
+  };
+  const made = await gm.agent.post(`/api/campaigns/${campaignId}/items/${ropeId}/override`).send({ hidden: true });
+  expect(made.status).toBe(201);
+  const { description: _text, ...listed } = made.body;
+  expect(listed).toMatchObject({ hidden: true, baseItemId: ropeId });
+  expect(listed).toEqual(expect.objectContaining(await row(made.body.id)));
+  const shown = await gm.agent.put(`/api/campaigns/${campaignId}/items/${made.body.id}`).send({ hidden: false });
+  expect(shown.body).toEqual(expect.objectContaining(await row(made.body.id)));
+  await gm.agent.delete(`/api/campaigns/${campaignId}/items/${made.body.id}`);
 });
 
 describe('a campaign\'s override', () => {
@@ -382,6 +400,78 @@ describe("gear a book prints as the SRD does", () => {
     const server = (await user.agent.get('/api/items')).body.items as Array<{ id: string; sameAs?: string }>;
     expect(server.find((i) => i.id === srdLamp.id)?.sameAs).toBe(bookLamp.id);
     await prisma.itemTemplate.deleteMany({ where: { id: { in: [srdTorch, bookTorch, srdLamp, bookLamp, srdKept, keptBook, thin, full, srdHook, bookHook, srdNail, bookNail].map((i) => i.id) } } });
+  });
+});
+
+describe('gear of one name with a version of the campaign', () => {
+  type Listed = { id: string; name: string; hidden: boolean; sameAs?: string };
+  async function table() {
+    const [dm, user] = [await signIn(), await signIn()];
+    const campaignId = await campaignOf(dm.id);
+    await prisma.campaignMembership.create({ data: { userId: user.id, campaignId, role: 'PLAYER', characterIds: [] } });
+    const name = `Wick ${randomUUID().slice(0, 8)}`;
+    const gear = (source: string, more: object = {}) => prisma.itemTemplate.create({ data: { name, source, kind: 'gear', gameSystem: 'FIFTH_EDITION', costCp: 1, weightLb: 1, ...more } });
+    const list = async (who: { agent: Agent }) => ((await who.agent.get(`/api/campaigns/${campaignId}/items`)).body.items as Listed[]).filter((i) => i.name.startsWith(name));
+    const change = async (id: string, body: object) => {
+      const made = await dm.agent.post(`/api/campaigns/${campaignId}/items/${id}/override`).send({});
+      expect((await dm.agent.put(`/api/campaigns/${campaignId}/items/${made.body.id}`).send(body)).status).toBe(200);
+      return made.body.id as string;
+    };
+    return { dm, user, campaignId, gear, list, change, clear: () => prisma.itemTemplate.deleteMany({ where: { name: { startsWith: name }, campaignId: null } }) };
+  }
+  const brief = (items: Listed[]) => Object.fromEntries(items.map((i) => [i.id, i.sameAs ?? null]));
+
+  it('stands for none as the changed version of a DM only entry, until the DM shows it', async () => {
+    const t = await table();
+    const srd = await t.gear('srd');
+    const book = await t.gear(`custom:${tag}`, { dmOnly: true });
+    const version = await t.change(book.id, { costCp: 5 });
+    expect((await t.list(t.dm)).map((i) => [i.id, i.hidden, i.sameAs]).sort()).toEqual([[srd.id, false, undefined], [version, true, undefined]].sort());
+    expect((await t.list(t.user)).map((i) => i.id)).toEqual([srd.id]);
+    await t.dm.agent.put(`/api/campaigns/${t.campaignId}/items/${version}`).send({ hidden: false });
+    expect((await t.list(t.user)).find((i) => i.id === srd.id)?.sameAs).toBe(version);
+    await t.clear();
+  });
+
+  it('is the one entry with a new price, for the DM and the players', async () => {
+    const t = await table();
+    const [srd, book] = [await t.gear('srd', { description: 'It burns.' }), await t.gear(`custom:${tag}`)];
+    const own = await t.change(srd.id, { costCp: 9 });
+    for (const who of [t.dm, t.user]) expect(brief(await t.list(who))).toEqual({ [own]: null, [book.id]: own });
+    await t.clear();
+  });
+
+  it('hidden, keeps every entry of the name from the players, who are not told of it, but for one they hold', async () => {
+    const t = await table();
+    const [srd, book] = [await t.gear('srd', { description: 'It burns.' }), await t.gear(`custom:${tag}`)];
+    const own = await t.change(srd.id, { hidden: true });
+    expect(brief(await t.list(t.dm))).toEqual({ [own]: null, [book.id]: own });
+    expect(await t.list(t.user)).toEqual([]);
+    await heroOf(t.user.id, t.campaignId, [{ name: book.name, libraryItemId: book.id }]);
+    expect(brief(await t.list(t.user))).toEqual({ [book.id]: null });
+    await t.clear();
+  });
+
+  it('under another name leaves the name to the rest', async () => {
+    const t = await table();
+    const [srd, book] = [await t.gear('srd', { description: 'It burns.' }), await t.gear(`custom:${tag}`)];
+    const own = await t.change(srd.id, { name: `${srd.name} of mine`, hidden: true });
+    expect(brief(await t.list(t.dm))).toEqual({ [own]: null, [book.id]: null });
+    expect(brief(await t.list(t.user))).toEqual({ [book.id]: null });
+    await t.clear();
+  });
+
+  it('goes by the edition the campaign prefers before the fuller entry', async () => {
+    const t = await table();
+    const other = `custom:${tag}-2024`;
+    await prisma.librarySource.create({ data: { tag: other, edition: '2024' } });
+    await prisma.campaignSource.create({ data: { campaignId: t.campaignId, tag: other, allowed: true } });
+    // Both editions are allowed, and the newer print wins.
+    await prisma.campaign.update({ where: { id: t.campaignId }, data: { contentPolicy: '2024-legacy-fallback' } });
+    const [bare, full] = [await t.gear(other), await t.gear(`custom:${tag}`, { subtype: 'Lights', description: 'It burns.' })];
+    expect(brief(await t.list(t.user))).toEqual({ [bare.id]: null, [full.id]: bare.id });
+    await t.clear();
+    await prisma.librarySource.delete({ where: { tag: other } });
   });
 });
 

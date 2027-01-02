@@ -94,17 +94,30 @@ export function mistTileBoost(zoom: number): number {
   return zoom > 0 ? Math.max(1, MIST_MIN_SCREEN_PX / (MIST_TILE * zoom)) : 1;
 }
 
+/**
+ * The tile as a pattern, once for each canvas: Safari copies the tile for every pattern made, a megabyte ten times a second
+ * while the mist drifts, and keeps the copies until it collects them.
+ */
+const mistPatterns = new WeakMap<CanvasRenderingContext2D, CanvasPattern>();
+/** Where the tile lies, written anew for each layer of it. */
+let mistPlace: DOMMatrix | null = null;
+
 /** Lay the mist over the current path, drifting with `time`. The path must already be filled. */
 function fillMist(ctx: CanvasRenderingContext2D, time: number, opacity: number, zoom: number): boolean {
   const tile = mistTileCanvas();
   if (!tile || typeof DOMMatrix === 'undefined') return false;
-  const pattern = ctx.createPattern(tile, 'repeat');
+  const pattern = mistPatterns.get(ctx) ?? ctx.createPattern(tile, 'repeat');
   if (!pattern || typeof pattern.setTransform !== 'function') return false;
+  mistPatterns.set(ctx, pattern);
   const boost = mistTileBoost(zoom);
   // Two layers drifting at different speeds and directions read as moving mist.
   for (const [speedX, speedY, layerScale] of [[0.012, 0.004, 1], [-0.007, 0.009, 1.7]] as const) {
     const scale = layerScale * boost;
-    pattern.setTransform(new DOMMatrix().translateSelf((time * speedX) % (MIST_TILE * scale), (time * speedY) % (MIST_TILE * scale)).scaleSelf(scale));
+    mistPlace ??= new DOMMatrix();
+    mistPlace.a = mistPlace.d = scale;
+    mistPlace.e = (time * speedX) % (MIST_TILE * scale);
+    mistPlace.f = (time * speedY) % (MIST_TILE * scale);
+    pattern.setTransform(mistPlace);
     ctx.globalAlpha = opacity;
     ctx.fillStyle = pattern;
     ctx.fill();
@@ -364,10 +377,10 @@ export function drawFog(
     }
     if (state.mistTime !== undefined && hidden.length > 0 && mistTileCanvas()) {
       // Mistwarden: opaque fill whose shadow softens the edge outward, then the mist on top.
-      const hiddenSet = new Set(hidden);
+      const isHidden = (idx: number) => !state.exemptCells?.has(idx) && !state.revealedCells!.has(idx);
       const outline = (target: CanvasRenderingContext2D) => {
         cellsPath(target, hidden, cells);
-        if (!cells.hexes) addFogFillets(target, (c, r) => c >= 0 && r >= 0 && c < fogCols && r < fogRows && hiddenSet.has(r * fogCols + c), fogCols, fogRows, cellPx, state.exemptCells, origin);
+        if (!cells.hexes) addFogFillets(target, (c, r) => c >= 0 && r >= 0 && c < fogCols && r < fogRows && isHidden(r * fogCols + c), fogCols, fogRows, cellPx, state.exemptCells, origin);
       };
       // shadowBlur counts canvas pixels and ignores the transform: scale by it (zoom and the screen's density).
       const scale = typeof ctx.getTransform === 'function' ? Math.abs(ctx.getTransform().a) : viewport.zoom;

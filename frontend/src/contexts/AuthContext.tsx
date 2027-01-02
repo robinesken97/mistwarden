@@ -7,6 +7,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { authService } from '@/services/auth.service';
 import { queryClient } from '@/lib/queryClient';
+import { useDropToastActions } from '@/contexts/ToastContext';
 import { apiErrorStatus, errorSummary } from '@/utils/errors';
 import type {
   User,
@@ -98,12 +99,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
    */
   const cachedFor = useRef<string | null>(null);
 
+  /** Drops them, and the notices with something to do about them: an Undo holds that person's sheet. */
+  const dropActions = useDropToastActions();
+  const forget = useCallback((): void => { queryClient.clear(); dropActions?.(); }, [dropActions]);
+
   /** Take `next` as the signed-in user, first dropping another account's cached lists. */
   const takeUser = useCallback((next: User): void => {
-    if (cachedFor.current !== null && cachedFor.current !== next.id) queryClient.clear();
+    if (cachedFor.current !== null && cachedFor.current !== next.id) forget();
     cachedFor.current = next.id;
     setUser(next);
-  }, []);
+  }, [forget]);
 
   // ============================================
   // Initialize - Check if user is authenticated
@@ -241,7 +246,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       console.error('Logout error:', errorSummary(error));
       // Continue with local logout even if API call fails
     } finally {
-      queryClient.clear();
+      forget();
       cachedFor.current = null;
       setBackupCodesLeft(null);
       setUser(null);
@@ -250,7 +255,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setMustChangePassword(false);
     }
     await forgetting;
-  }, []);
+  }, [forget]);
 
   // ============================================
   // Register
@@ -435,7 +440,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // there is no server session left to end. Any other failure leaves the
       // user as they were: the change that came before this read was saved.
       if (apiErrorStatus(error) === 401) {
-        queryClient.clear();
+        forget();
         cachedFor.current = null;
         setUser(null);
         setAuthenticated(false);
@@ -444,7 +449,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       console.error('Failed to refresh user:', errorSummary(error));
     }
-  }, [authenticated, takeUser]);
+  }, [authenticated, takeUser, forget]);
 
   // ============================================
   // Context Value

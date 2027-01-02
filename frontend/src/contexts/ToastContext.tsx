@@ -3,7 +3,7 @@
 // Replaces per-page toast state with a single stacking context consumed from anywhere.
 // ============================================
 
-import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useRef, ReactNode } from 'react';
 import type { ToastType } from '@/components/Toast';
 
 // ============================================
@@ -22,7 +22,11 @@ export interface ToastItem {
 
 export interface ToastAction {
   label: string;
-  onClick: () => void;
+  onClick: () => void | Promise<void>;
+  /** The toast stays, its button off until the promise of `onClick` is settled: for what could not be done again without it. Its caller takes it away by `toastId`. */
+  waits?: true;
+  /** What the toast asks before its work is done. Drawn with the toast, which outlives the page that showed it. */
+  question?: ReactNode;
   /** The toast was closed by hand, with the action or without it. */
   onClose?: () => void;
   /** The toast's own id, for a caller that takes it away again (dismissToast); a newer toast of that id takes the older one's place. */
@@ -33,6 +37,10 @@ interface ToastContextValue {
   toasts: ToastItem[];
   showToast: (message: string, type?: ToastType, duration?: number, action?: ToastAction) => void;
   dismissToast: (id: string) => void;
+  /** Takes away every toast with an action: it was for the person who was signed in. */
+  dropActions: () => void;
+  /** Another number once they were dropped: what was begun before then has nobody left to tell. */
+  signIn: () => number;
 }
 
 // ============================================
@@ -62,8 +70,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const drops = useRef(0);
+  const dropActions = useCallback(() => { drops.current += 1; setToasts((prev) => prev.filter((t) => !t.action)); }, []);
+  const signIn = useCallback(() => drops.current, []);
+
   return (
-    <ToastContext.Provider value={{ toasts, showToast, dismissToast }}>
+    <ToastContext.Provider value={{ toasts, showToast, dismissToast, dropActions, signIn }}>
       {children}
     </ToastContext.Provider>
   );
@@ -81,18 +93,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
  * showToast('Campaign created!', 'success');
  * showToast('Something went wrong', 'error');
  */
-export function useToast(): Pick<ToastContextValue, 'showToast' | 'dismissToast'> {
+export function useToast(): Pick<ToastContextValue, 'showToast' | 'dismissToast' | 'signIn'> {
   const ctx = useContext(ToastContext);
   if (!ctx) {
     throw new Error('useToast must be used inside <ToastProvider>');
   }
-  return { showToast: ctx.showToast, dismissToast: ctx.dismissToast };
+  return { showToast: ctx.showToast, dismissToast: ctx.dismissToast, signIn: ctx.signIn };
 }
 
 /** For a part that also stands where no provider is above (a sheet drawn on its own): nothing to say it to there. */
 export function useOptionalToast(): ToastContextValue['showToast'] | undefined {
   return useContext(ToastContext)?.showToast;
 }
+
+/** For AuthContext, which some tests mount alone. */
+export const useDropToastActions = (): ToastContextValue['dropActions'] | undefined => useContext(ToastContext)?.dropActions;
 
 /** Internal hook used only by ToastContainer */
 export function useToastStack(): ToastContextValue {

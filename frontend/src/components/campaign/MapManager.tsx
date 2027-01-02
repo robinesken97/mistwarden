@@ -65,6 +65,7 @@ import {
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { sharedRows, useRowsNear } from '@/hooks/useRowsNear';
+import { replaceEqualDeep } from '@tanstack/react-query';
 import { useTableSwitch } from '@/hooks/useTableSwitch';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
@@ -123,6 +124,7 @@ interface MapManagerProps {
 
 /** What moves the players to a scene: on its row and in its menu. */
 const SHOW = 'Show to players';
+const BY_NAME = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 /** How many scenes can be pinned; the server holds to it too. */
 export const MAX_PINNED_SCENES = 6;
@@ -226,15 +228,18 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   /** The scenes near the part on screen, over all folders. */
   const near = useRowsNear(Infinity, JSON.stringify([tab, search, flat]));
 
-  // Fetch maps when the panel opens; `quiet` after a change, without the spinner.
+  // Fetch maps when the panel opens; `quiet` where a list stands already, without the spinner. What the server says again stays
+  // the same object, so a list that did not change is not drawn again.
+  const listedFor = useRef<string | null>(null);
   const fetchMaps = useCallback(async (quiet = false) => {
     if (!campaign?.id) return;
     if (!quiet) setIsLoading(true);
     setError(null);
     try {
       const fetched = await mapService.getMaps(campaign.id);
-      setMaps(fetched.maps);
-      setFolders(fetched.folders);
+      listedFor.current = campaign.id;
+      setMaps((prev) => replaceEqualDeep(prev, fetched.maps));
+      setFolders((prev) => replaceEqualDeep(prev, fetched.folders));
     } catch {
       setError('Failed to load scenes.');
     } finally {
@@ -283,10 +288,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   };
 
   useEffect(() => {
-    if (isOpen) {
-      fetchMaps();
-    }
-  }, [isOpen, fetchMaps]);
+    if (isOpen) void fetchMaps(listedFor.current === campaign?.id);
+  }, [isOpen, fetchMaps, campaign?.id]);
 
   // A pin changed on another GM page (or this one), told live; after a
   // reconnect the list is read again, as a pin may have changed meanwhile.
@@ -687,7 +690,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   const prepared = scenes.filter((m) => m.id === preparedMapId);
   // The live and the prepared scene head the list in their own groups and stand nowhere else in it.
   const listed = scenes.filter((m) => m.id !== activeMapId && m.id !== preparedMapId);
-  const byName = [...scenes].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  const byName = () => [...scenes].sort((a, b) => BY_NAME.compare(a.name, b.name));
   const hits = query ? (tab === 'templates' ? templates : scenes).filter((m) => matchesSearch(m.name, query)) : [];
 
   const sceneList = () => {
@@ -703,7 +706,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         : <p className={NONE}>No templates yet. Save as template in a scene’s menu keeps one for this campaign.</p>;
     }
     if (!scenes.length) return <p className={NONE}>No scenes yet. New scene or Import map file, in the + menu, makes the first.</p>;
-    if (flat) return <RowGroup title="All scenes" count={scenes.length}>{rows(byName)}</RowGroup>;
+    if (flat) return <RowGroup title="All scenes" count={scenes.length}>{rows(byName())}</RowGroup>;
     return [
       group('Preparing', prepared, { count: false }),
       group('Live', live, { count: false }),
@@ -743,8 +746,6 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         </PanelTabsContext.Provider>
 
         <div {...sheetTabPanel('scenes', tab)} className="flex min-h-0 flex-1 flex-col">
-          <input ref={uvttInputRef} type="file" accept=".uvtt,.dd2vtt,.df2vtt" onChange={handleUVTTImport} className="hidden" />
-
           {(shownError ?? notice ?? importSuccess) && (
             <div className="shrink-0 px-4 pt-3 text-sm">
               {shownError && <p role="alert" className="text-danger-ink">{shownError}</p>}
@@ -793,6 +794,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               </div>
             )}
           </LibraryScroll>
+          {/* After the list, which looks at what stands between it and the header. */}
+          <input ref={uvttInputRef} type="file" accept=".uvtt,.dd2vtt,.df2vtt" onChange={handleUVTTImport} className="hidden" />
         </div>
       </SlideOver>
 

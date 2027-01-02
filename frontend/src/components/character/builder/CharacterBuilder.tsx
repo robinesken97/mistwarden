@@ -49,7 +49,7 @@ import { classSpells, openSpells } from '@/utils/rules/classSpells';
 import { leftWords, spellKey, spellTask } from '@/utils/spellTask';
 import { sheetChoices } from '@/utils/rules/effects';
 import { Marks, PROSE } from './lists';
-import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '../stepSymbols';
+import { AbilitiesSymbol, BackgroundSymbol, ClassSymbol, EquipmentSymbol, SkillsSymbol, SpeciesSymbol, SpellsSymbol } from '../stepSymbols';
 import { showsItemWeight } from '@/utils/encumbrance';
 import { BooksOf, useBookTitle } from '@/hooks/useBookTitle';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -62,19 +62,17 @@ const MAYBE = 'This character may have been created already. Look in your charac
 /** What no number reads: typing it must not work the sheet and the spells out again. */
 const WORDS: ReadonlySet<string> = new Set<keyof BuilderState>(['name', 'portraitUrl', 'alignment', 'personality', 'backstory', 'appearance']);
 
-const stepIcon = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
-
 /** The steps with their board icons. */
 const STEPS: Array<{ id: StepId; label: string; title: string; icon: ReactNode }> = [
   // Named by the edition (utils/originWords.ts).
-  { id: 'species', label: '', title: '', icon: stepIcon('M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z') },
+  { id: 'species', label: '', title: '', icon: <SpeciesSymbol /> },
   { id: 'class', label: 'Class', title: 'Class', icon: <ClassSymbol className="size-[1.0625rem]" /> },
-  { id: 'background', label: 'Background', title: 'Background', icon: stepIcon('M4 5h12a4 4 0 0 1 4 4v10H8a4 4 0 0 1-4-4z') },
+  { id: 'background', label: 'Background', title: 'Background', icon: <BackgroundSymbol /> },
   { id: 'abilities', label: 'Abilities', title: 'Ability scores', icon: <AbilitiesSymbol /> },
-  { id: 'skills', label: 'Skills', title: 'Skills, tools and languages', icon: stepIcon('M12 2l2.5 6.5L21 9l-5 4.5L17.5 21 12 17l-5.5 4L8 13.5 3 9l6.5-.5z') },
-  { id: 'equipment', label: 'Equipment', title: 'Equipment', icon: stepIcon('M8 6a4 4 0 0 1 8 0h3l1 15H4L5 6z') },
+  { id: 'skills', label: 'Skills', title: 'Skills, tools and languages', icon: <SkillsSymbol /> },
+  { id: 'equipment', label: 'Equipment', title: 'Equipment', icon: <EquipmentSymbol /> },
   { id: 'spells', label: 'Spells', title: 'Spells', icon: <SpellsSymbol /> },
-  { id: 'details', label: 'Details', title: 'Name and picture', icon: stepIcon('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6') },
+  { id: 'details', label: 'Details', title: 'Name and picture', icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6" /></svg> },
 ];
 
 export interface CharacterBuilderProps {

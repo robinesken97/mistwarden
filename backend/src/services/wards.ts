@@ -22,7 +22,7 @@
 
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
-import { fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
+import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { opposed } from '../utils/rules/effects/aura';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { formulaValue } from '../utils/rules/effects/formula';
@@ -42,9 +42,11 @@ import { campaignEffectsMode, inForce } from './effects';
 import { tellGms } from './falls';
 import { markSafe } from './oncePerTarget';
 import { sheetReadByAll } from './sheetHp';
+import { throwsRealDice } from './realDice';
 import { sidesOf } from './sides';
 import { formOf } from './transform';
 import { endStates } from './unconsciousStates';
+import { bestEffort } from '../websocket/utils';
 
 type WardModifier = Extract<Modifier, { kind: 'ward' }>;
 interface Ward { name: string; ward: WardModifier; dc: number | null; spell: boolean; /** No player is to know of it. */ secret: boolean; holderId: string | null; /** Who put it on the creature, for one of the table's effects that names them. */ from: string[] }
@@ -55,6 +57,10 @@ const ROUND_MS = 6000;
 interface Kept { passed: boolean; turn: string | null; at: number }
 /** What each attacker's save against a warded creature came to, by `attacker>target:ward`, for the attack it was made for. In memory, as the open cards are. */
 const answers = new Map<string, Map<string, Kept>>();
+
+/** The saves a player with real dice is asked for now, and how much longer than a round their answer holds: the attack is asked for anew. */
+const asking = new Set<string>();
+const ASKED_HOLDS_MS = 60_000;
 
 /** What an attacker has spent of its turn: a change of it means that another attack was made, or this one lost. */
 function turnKey(campaignId: string, tokenId: string): string | null {
@@ -131,18 +137,30 @@ export async function againstWard(io: Server, asker: Asker, attacker: Token, tar
       const again = passed !== null;
       if (passed === null) {
         const row = { targetCharacterId: by?.id ?? null, targetTokenId: attacker.id, hidden: w.secret || opts.secret === true || attacker.visible === false };
-        // Against who cast the ward, where it names them, else against the creature itself.
-        const saved = await rollRowSave(io, campaignId, row, ability, w.name, w.dc, undefined, { tags: saveTags({ spell: w.spell, named: w.name }), askers: w.from.length ? w.from : [target.id, w.holderId], ...(await hookReaders(campaignId, row)) });
-        if (!saved || saved.passed === null) {
-          await tellGms(campaignId, w.name, `${w.name}: ${names}: ${due}. It could not be rolled: roll it by hand.`, target.id);
-          continue;
+        // Against who cast the ward, where it names them, else against the creature itself. Kept for the attack it is made for.
+        const save = async (holdsFor = 0): Promise<boolean | null> => {
+          const saved = await rollRowSave(io, campaignId, row, ability, w.name, w.dc, undefined, { tags: saveTags({ spell: w.spell, named: w.name }), askers: w.from.length ? w.from : [target.id, w.holderId], ...(await hookReaders(campaignId, row)), mayAsk: true });
+          if (!saved || saved.passed === null) {
+            await tellGms(campaignId, w.name, `${w.name}: ${names}: ${due}. ${saved?.leftToDm ? 'You ended the request' : 'It could not be rolled'}: roll it by hand.`, target.id);
+            return null;
+          }
+          const mine = answers.get(campaignId) ?? new Map<string, Kept>();
+          answers.set(campaignId, mine.set(key, { passed: saved.passed, turn: turnKey(campaignId, attacker.id), at: Date.now() + holdsFor }));
+          if (saved.passed && safe) await markSafe(io, campaignId, onAttacker(attacker, by?.id), wardSource(w, target), safe);
+          return saved.passed;
+        };
+        if (!row.hidden && (await throwsRealDice(campaignId, row))) {
+          // The attack is not made yet, and nothing of it is spent: it is asked for again once the number is in.
+          const id = `${campaignId}:${key}`;
+          if (asking.has(id) && gm) { warnings.push(`${w.name}: ${tokenDisplayName(attacker)} is still asked for the save`); continue; }
+          if (!asking.has(id)) {
+            asking.add(id);
+            void bestEffort('ward.save', async () => { try { await save(ASKED_HOLDS_MS); } finally { asking.delete(id); } });
+          }
+          return { refusal: `${w.name}: first ${gm ? tokenDisplayName(attacker) : 'you'} ${gm ? 'makes' : 'make'} a ${ABILITY_LABELS[ability]} save, with real dice. Attack again once it is in` };
         }
-        passed = saved.passed;
-        const mine = answers.get(campaignId) ?? new Map<string, Kept>();
-        answers.set(campaignId, mine.set(key, { passed, turn, at: Date.now() }));
-        if (passed && safe) {
-          await markSafe(io, campaignId, onAttacker(attacker, by?.id), wardSource(w, target), safe);
-        }
+        passed = await save();
+        if (passed === null) continue;
       }
       if (passed) continue;
       const failed = `${w.name}: ${gm ? `${tokenDisplayName(attacker)} failed` : 'you failed'} the save to attack ${gm ? tokenDisplayName(target) : 'that creature'}. Choose a new target, or the attack is lost`;

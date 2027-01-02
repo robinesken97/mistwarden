@@ -73,27 +73,71 @@ export const methodPatch = (m: AbilityMethod, rolls: readonly number[] = []): Pa
       : m === 'roll' && rolls.length === 6 ? { method: m, base: { strength: rolls[0], dexterity: rolls[1], constitution: rolls[2], intelligence: rolls[3], wisdom: rolls[4], charisma: rolls[5] } }
         : { method: m };
 
+/** Six scores as on the sheet: the modifier large, the score under it. With `onPress` each is a button. */
+export function ScoreTiles({ totals, pressed, onPress }: { totals: Record<Ability, number>; pressed?: Ability | null; onPress?: (ability: Ability) => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-2 lg:grid-cols-6">
+      {ABILITIES.map((a) => {
+        const Tile = onPress ? 'button' : 'div';
+        return (
+          // 20 px of ink between all.
+          <Tile key={a} {...(onPress ? { type: 'button' as const, 'aria-pressed': pressed === a, onClick: () => onPress(a) } : { role: 'img' })} aria-label={`${capital(a)} ${totals[a]}, modifier ${signed(abilityModifier(totals[a]))}`}
+            className={cn('flex min-w-0 flex-col items-center gap-5 rounded-xl py-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand short:gap-4 short:py-4',
+              pressed === a ? 'bg-fill-on shadow-[inset_0_0_0_1px_var(--color-brand-ink)]' : cn('bg-fill', onPress && 'hover:bg-fill-on'))}>
+            <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
+            <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
+            <span className={cn(CAP, 'font-bold text-ink-secondary')}>{totals[a]}</span>
+          </Tile>
+        );
+      })}
+    </div>
+  );
+}
+
 /** The scores of a character that is edited, as they stand: each opens what it is made of (`details`) beside them. Nothing is worked out here. */
 export function StoredAbilities({ totals, details }: { totals: Record<Ability, number>; details: (ability: Ability) => ReactNode }) {
   const [shown, setShown] = useState<Ability | null>(null);
   return (
     <StepColumns wide aside={shown ? details(shown) : undefined}>
       <p className={PROSE}>Press a score to see what it is made of.</p>
-      <div className="mt-6 grid grid-cols-3 gap-2 lg:grid-cols-6">
-        {ABILITIES.map((a) => (
-          // As on the sheet: the modifier large, the score under it; 20 px of ink between all.
-          <button key={a} type="button" aria-pressed={shown === a} aria-label={`${capital(a)} ${totals[a]}, modifier ${signed(abilityModifier(totals[a]))}`} onClick={() => setShown(shown === a ? null : a)}
-            className={cn('flex min-w-0 flex-col items-center gap-5 rounded-xl py-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand short:gap-4 short:py-4',
-              shown === a ? 'bg-fill-on shadow-[inset_0_0_0_1px_var(--color-brand-ink)]' : 'bg-fill hover:bg-fill-on')}>
-            <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
-            <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
-            <span className={cn(CAP, 'font-bold text-ink-secondary')}>{totals[a]}</span>
-          </button>
-        ))}
-      </div>
+      <div className="mt-6"><ScoreTiles totals={totals} pressed={shown} onPress={(a) => setShown(shown === a ? null : a)} /></div>
     </StepColumns>
   );
 }
+
+const withPick = (state: BuilderState, at: number, ability: Ability | '') => { const next = [...state.speciesChoices]; next[at] = ability as Ability; return { speciesChoices: next }; };
+
+/** One choice of where a bonus goes: one that stands already is not offered again. */
+const BonusSelect = ({ label, value, name, taken, onChange }: { label: string; value: Ability | '' | undefined; name: string; taken: readonly (Ability | '')[]; onChange: (a: Ability | '') => void }) => (
+  <EditorField label={label}>
+    <Select aria-label={name} optionIcon={ABILITY_OPTION} value={value ?? ''} className={SELECT} display={value ? SHORT[value] : undefined} onChange={(e) => onChange(e.target.value as Ability | '')}>
+      <option value="">Choose</option>
+      {ABILITIES.filter((a) => a === value || !taken.includes(a)).map((a) => <option key={a} value={a}>{capital(a)}</option>)}
+    </Select>
+  </EditorField>
+);
+
+/** The species' bonuses placed freely: +2 and +1, or +1 to three, a pick each. */
+export function FlexibleBonus({ state, set }: Pick<StepProps, 'state' | 'set'>) {
+  const words = useOriginWords();
+  const split = flexibleValues(state);
+  return (
+    <div className="flex flex-col gap-6">
+      <ChoiceSegments label={`${words.One} bonus split`} hideLabel options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
+      {/* One column per pick, so three fit one line at 360 px. */}
+      <div className="fields-mid field-row grid gap-2" style={{ gridTemplateColumns: `repeat(${split.length}, minmax(0, 1fr))` }}>
+        {split.map((v, i) => (
+          <BonusSelect key={i} label={`+${v} to`} value={state.speciesChoices[i]} name={`${words.One} +${v}, pick ${i + 1}`} taken={state.speciesChoices.slice(0, split.length)} onChange={(a) => set(withPick(state, i, a))} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A free +1 of the species, to an ability it does not raise already. */
+export const FreeBonus = ({ state, set, numbers, at }: Pick<StepProps, 'state' | 'set' | 'numbers'> & { at: number }) => (
+  <BonusSelect label="+1 to" value={state.speciesChoices[at]} name={`Free +1, number ${at + 1}`} taken={[...state.speciesChoices, ...numbers.abilityBonuses.map((b) => b.ability)]} onChange={(a) => set(withPick(state, at, a))} />
+);
 
 /** What each way of setting the scores asks for. */
 const TASKS: Readonly<Record<AbilityMethod, string>> = {
@@ -159,7 +203,6 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
   };
   const flexible = !!numbers.flexibleAbilities && !state.customOrigin;
   const freeChoices = state.customOrigin || flexible ? 0 : numbers.abilityChoices ?? 0;
-  const pick = (i: number, a: Ability | '') => { const next = [...state.speciesChoices]; next[i] = a as Ability; set({ speciesChoices: next }); };
 
   const control = (a: Ability) => {
     if (state.method === 'standard' || state.method === 'roll') {
@@ -284,16 +327,6 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
     </>
   );
 
-  /** One choice of where a bonus goes: one that stands already is not offered again. */
-  const bonusSelect = (label: string, value: Ability | '' | undefined, name: string, taken: readonly (Ability | '')[], onChange: (a: Ability | '') => void) => (
-    <EditorField key={name} label={label}>
-      <Select aria-label={name} optionIcon={ABILITY_OPTION} value={value ?? ''} className={SELECT} display={value ? SHORT[value] : undefined} onChange={(e) => onChange(e.target.value as Ability | '')}>
-        <option value="">Choose</option>
-        {ABILITIES.filter((a) => a === value || !taken.includes(a)).map((a) => <option key={a} value={a}>{capital(a)}</option>)}
-      </Select>
-    </EditorField>
-  );
-  const split = flexibleValues(state);
   const custom = Object.entries(state.customOrigin ?? {}) as Array<[Ability, number]>;
 
   return (
@@ -304,25 +337,21 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
       <RowGroup title={`${words.One} bonus`} count={speciesName || undefined} as="div">
         {bonusText && <p className={PROSE}>{bonusText}</p>}
         {flexible && (
-          <div className="mt-6 flex flex-col gap-6">
-            <ChoiceSegments label={`${words.One} bonus split`} hideLabel options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
-            {/* One column per pick, so three fit one line at 360 px. */}
-            <div className="fields-mid field-row grid gap-2" style={{ gridTemplateColumns: `repeat(${split.length}, minmax(0, 1fr))` }}>
-              {split.map((v, i) => bonusSelect(`+${v} to`, state.speciesChoices[i], `${words.One} +${v}, pick ${i + 1}`, state.speciesChoices.slice(0, split.length), (a) => pick(i, a)))}
-            </div>
-          </div>
+          <div className="mt-6"><FlexibleBonus state={state} set={set} /></div>
         )}
         {freeChoices > 0 && (
           <div className="fields-mid field-row mt-6 grid grid-cols-2 gap-2">
-            {Array.from({ length: freeChoices }, (_, i) => bonusSelect('+1 to', state.speciesChoices[i], `Free +1, number ${i + 1}`, [...state.speciesChoices, ...numbers.abilityBonuses.map((b) => b.ability)], (a) => pick(i, a)))}
+            {Array.from({ length: freeChoices }, (_, i) => <FreeBonus key={i} state={state} set={set} numbers={numbers} at={i} />)}
           </div>
         )}
         {state.customOrigin && (
           <div className="fields-mid field-row grid grid-cols-2 gap-2">
-            {[2, 1].map((n) => bonusSelect(`+${n} to`, custom.find(([, v]) => v === n)?.[0], `Custom origin +${n}`, custom.map(([a]) => a), (a) => {
-              const rest = Object.fromEntries(custom.filter(([, v]) => v !== n));
-              set({ customOrigin: a ? { ...rest, [a]: n } : rest });
-            }))}
+            {[2, 1].map((n) => (
+              <BonusSelect key={n} label={`+${n} to`} value={custom.find(([, v]) => v === n)?.[0]} name={`Custom origin +${n}`} taken={custom.map(([a]) => a)} onChange={(a) => {
+                const rest = Object.fromEntries(custom.filter(([, v]) => v !== n));
+                set({ customOrigin: a ? { ...rest, [a]: n } : rest });
+              }} />
+            ))}
           </div>
         )}
         {/* Kept while on, so a custom origin set before a flexible subspecies was chosen can still be turned off. */}

@@ -81,3 +81,12 @@ export function immuneTypes(immunities: string | undefined): DamageType[] {
 export function hitDie(hitDice: string | undefined): number {
   return Number(/d(\d+)/i.exec(hitDice ?? '')?.[1] ?? 8);
 }
+
+const singular = (name: string) => name.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase().replace(/(?:\s+attacks?)$/, '').replace(/s$/, '');
+/** The entry of `actions` a legendary action's text makes ("The unicorn makes one attack with its hooves", "makes a tail attack", "uses its Paralyzing Touch"); null where it names none, or a choice of two. */
+export function namedEntry<T extends { name: string }>(description: string, actions: readonly T[]): T | null {
+  const sentence = /^[^.]*\b(?:makes|uses)\b[^.]*/i.exec(description)?.[0] ?? '';
+  if (/\bor\b/i.test(sentence)) return null;
+  const words = /\bmakes (?:one|an?) (?:[\w' -]+? )?attack with its ([\w' -]+)/i.exec(sentence) ?? /\bmakes (?:one|an?) ([\w' -]+? attack|unarmed strike)\b/i.exec(sentence) ?? /\buses its ([\w' -]+)/i.exec(sentence);
+  return (words && actions.find((a) => singular(a.name) === singular(words[1]))) ?? null;
+}

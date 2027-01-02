@@ -189,7 +189,7 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
     return button(on(s), s.level > 0 && cls.way === 'list' ? 'Prepare' : 'Choose', () => onToggle(s));
   };
   const aside = !one && (
-    <div style={ACCENT} className="grid gap-x-12 min-[140rem]:grid-cols-2 min-[140rem]:[&>.row-group>.group-head]:[--sub-above:1rem]">
+    <div style={ACCENT} className="gap-x-12 min-[140rem]:grid min-[140rem]:grid-cols-2 min-[140rem]:[&>.row-group>.group-head]:[--sub-above:1rem]">
       {/* Keyed by what starts it closed: reading the first spell makes room for its text. */}
       <HowItWorks key={String(wide || !spell)} rows={terms} start={wide || !spell} />
       {spell && (

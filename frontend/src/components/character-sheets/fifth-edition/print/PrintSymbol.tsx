@@ -41,6 +41,8 @@ const INK_SHARE = 0.9;
  * drawing stands no further from its word than a wide one.
  */
 export function evenSymbols(root: ParentNode): void {
+  // All are read before one is changed: each change would have the browser lay out the whole paper for the next reading.
+  const even: Array<() => void> = [];
   for (const svg of root.querySelectorAll<SVGSVGElement>('.pp-ico svg:not([data-even]), svg.lucide:not([data-even]), .pp-inv-legend svg:not([data-even])')) {
     const ink = typeof svg.getBBox === 'function' ? svg.getBBox() : undefined;
     const width = svg.viewBox?.baseVal?.width;
@@ -48,11 +50,14 @@ export function evenSymbols(root: ParentNode): void {
     const { stroke, strokeWidth } = getComputedStyle(svg);
     const pen = stroke && stroke !== 'none' ? parseFloat(strokeWidth) || 0 : 0;
     const side = (Math.max(ink.width, ink.height) + pen) / INK_SHARE;
-    if (pen) svg.style.strokeWidth = String((pen * side) / width);
     const x = svg.closest('.pp-inv-name') ? ink.x + ink.width + pen / 2 - side * (1 + INK_SHARE) / 2 : ink.x + (ink.width - side) / 2;
-    svg.setAttribute('viewBox', `${x} ${ink.y + (ink.height - side) / 2} ${side} ${side}`);
-    svg.setAttribute('data-even', '');
+    even.push(() => {
+      if (pen) svg.style.strokeWidth = String((pen * side) / width);
+      svg.setAttribute('viewBox', `${x} ${ink.y + (ink.height - side) / 2} ${side} ${side}`);
+      svg.setAttribute('data-even', '');
+    });
   }
+  for (const set of even) set();
 }
 
 /** Where a word's capitals stand under the top of its line, by its font. */
@@ -103,19 +108,34 @@ function wordBeside(mark: DOMRect, from: Element, page: Element): { node: Text; 
 export function levelSymbols(root: ParentNode): void {
   // The first run may have met a stand-in for a font still loading.
   fonts.clear();
-  for (const page of root.querySelectorAll<HTMLElement>('.pp-framed')) {
-    // Measured at the paper's real size: the preview shrinks it to the window, print does not.
-    const paper = page.closest<HTMLElement>('.print-paper');
-    const shrunk = paper?.style.zoom ?? '';
-    if (paper) paper.style.zoom = '1';
+  const pages = [...root.querySelectorAll<HTMLElement>('.pp-framed')];
+  // Measured at the paper's real size: the preview shrinks it to the window, print does not.
+  const papers = [...new Set(pages.flatMap((page) => page.closest<HTMLElement>('.print-paper') ?? []))].map((paper) => ({ paper, shrunk: paper.style.zoom }));
+  for (const { paper } of papers) paper.style.zoom = '1';
+  // Nothing is moved until all is read: after each move the browser would lay out the whole paper for the next reading.
+  // A move is relative and shifts only what stands in it, so where a thing will stand is where it stands now and the moves round it.
+  const moves = new Map<Element, { by: number; write: () => void }>();
+  const views: Array<() => void> = [];
+  const movedWith = (el: Element) => {
+    let by = 0;
+    for (let at: Element | null = moves.size ? el : null; at; at = at.parentElement) by += moves.get(at)?.by ?? 0;
+    return by;
+  };
+  const topOf = (el: Element, box = el.getBoundingClientRect()) => box.top + movedWith(el);
+  const down = (el: HTMLElement | SVGElement, by: number) => {
+    if (Math.abs(by) < 0.02) return;
+    const style = getComputedStyle(el);
+    const fixed = style.position !== 'static';
+    const from = (parseFloat(el.style.top || style.top) || 0) + (moves.get(el)?.by ?? 0);
+    moves.set(el, { by: (moves.get(el)?.by ?? 0) + by, write: () => {
+      if (!fixed) el.style.position = 'relative';
+      el.style.top = `${from + by}px`;
+    } });
+  };
+  for (const page of pages) {
     const zero = page.getBoundingClientRect().top;
     // A row goes by its first word: a second one in another size cannot stand on a whole pixel too.
     const rows = new Set<Element>();
-    const down = (el: HTMLElement | SVGElement, by: number) => {
-      if (Math.abs(by) < 0.02) return;
-      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-      el.style.top = `${(parseFloat(el.style.top || getComputedStyle(el).top) || 0) + by}px`;
-    };
     for (const mark of page.querySelectorAll<HTMLElement | SVGSVGElement>('.pp-ico > svg, .pp-stat svg, svg.lucide, .pp-circles, .pp-mark i, .pp-coins .rounded-full, .pp-values [data-dice-term] svg')) {
       // In the Inventory's tables every mark stays on its row's middle, as the row put it.
       if (mark.closest('.pp-inv')) continue;
@@ -124,7 +144,7 @@ export function levelSymbols(root: ParentNode): void {
       const type = word && letters(word.node.parentElement!);
       let middle: number;
       if (type) {
-        const line = word!.box.top - zero;
+        const line = topOf(word!.node.parentElement!, word!.box) - zero;
         let row = word!.node.parentElement!;
         while (row !== page && getComputedStyle(row).display.startsWith('inline')) row = row.parentElement!;
         // A table cell stays where it is: moved alone it would leave the baseline of its row.
@@ -135,26 +155,30 @@ export function levelSymbols(root: ParentNode): void {
         // A box trimmed to its capitals (the Inventory's columns) says where they stand: no need to reckon them from the font.
         const style = getComputedStyle(row);
         middle = style.getPropertyValue('text-box-trim') === 'trim-both'
-          ? row.getBoundingClientRect().top - zero + parseFloat(style.paddingTop) + type.cap / 2
+          ? topOf(row) - zero + parseFloat(style.paddingTop) + type.cap / 2
           : whole + type.baseline - type.cap / 2;
       } else {
         // No word: a symbol goes by the circle before it, a circle stays, on a whole pixel.
-        const circle = mark.closest('.pp-save')?.querySelector('.pp-circles')?.getBoundingClientRect();
+        const circle = mark.closest('.pp-save')?.querySelector('.pp-circles');
         if (!circle) continue;
-        middle = Math.round(circle.top - zero) + circle.height / 2;
+        const ring = circle.getBoundingClientRect();
+        middle = Math.round(topOf(circle, ring) - zero) + ring.height / 2;
       }
-      const { top, height } = mark.getBoundingClientRect();
+      const { height } = box;
       // On a whole pixel, and a drawing's view box takes the rest; the Mark's small ring has none to take it.
       const place = mark.matches('.pp-mark i') ? middle - height / 2 : Math.round(middle - height / 2);
-      down(mark, place - (top - zero));
+      down(mark, place - (topOf(mark, box) - zero));
       if (!(mark instanceof SVGSVGElement)) continue;
       const view = mark.viewBox.baseVal;
-      mark.dataset.view ??= String(view.y);
-      const y = Number(mark.dataset.view) - ((middle - place - height / 2) * view.height) / height;
-      mark.setAttribute('viewBox', [view.x, y, view.width, view.height].map((n) => +n.toFixed(3)).join(' '));
+      const y = Number(mark.dataset.view ?? view.y) - ((middle - place - height / 2) * view.height) / height;
+      const shown = [view.x, y, view.width, view.height].map((n) => +n.toFixed(3)).join(' ');
+      const kept = String(view.y);
+      views.push(() => { mark.dataset.view ??= kept; mark.setAttribute('viewBox', shown); });
     }
-    if (paper) paper.style.zoom = shrunk;
   }
+  for (const { write } of moves.values()) write();
+  for (const set of views) set();
+  for (const { paper, shrunk } of papers) paper.style.zoom = shrunk;
 }
 
 /**
