@@ -248,6 +248,7 @@ import { useTravelRoute } from './map/useTravelRoute';
 import TravelCard, { TRAVEL_CARD_REM } from './map/TravelCard';
 import { drawTravel, drawTravelTip } from './map/layers/drawTravel';
 import { hoursWords, isTravelMap, milesWords, partyAside } from '@/utils/travelRoute';
+import { gameDateOf } from '@/utils/calendar';
 import TeleportCard from './map/TeleportCard';
 import { useSummon } from './map/useSummon';
 import { drawSummon } from './map/layers/drawSummon';
@@ -286,7 +287,7 @@ import { CLIMB_SETTLED_MS, clearClimb, clearOwnClimbs, FIRST_LEVEL, hasLevels, h
 import { useTokenImages } from './map/useTokenImages';
 import { useAssetFramings, framingFor } from '@/hooks/useAssetFraming';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
-import { openBeside, openRect } from './map/mapCover';
+import { boundsOf, openBeside, openRect, partFit } from './map/mapCover';
 import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN, TABLE_CARD } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
 import { TITLE_FACE } from '@/components/ui/PanelHeader';
@@ -1803,9 +1804,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     };
   }, [spiritMapId, spiritUrl]);
 
-  /** On a tablet or a phone upright the map fills the screen (fitToScreen's fill), round a player's own token; beside the Travel card all of it shows. */
+  /** On a tablet or a phone upright the map fills the screen (fitToScreen's fill), round a player's own token; beside the Travel card the way, or before there is one the places, and the map goes on under the card. */
   const fitMap = () => {
     const area = fitAreaRef.current;
+    if (currentMap && travel.open && !compact) {
+      const frame = gridFrame(currentMap);
+      const way = [...(currentMap.travel?.trail ?? []), ...travel.cells];
+      const at = way.length > 1 ? way.map((cell) => cellCentre(cell, frame)) : tokens.filter((t) => t.type === TokenType.OBJECT).map((t) => tokenCentre(t, frame));
+      if (at.length > 0) {
+        const { zoom, pan } = partFit(area, openArea, currentMap, boundsOf(at));
+        mapControls.setView(zoom, pan);
+        return;
+      }
+    }
     mapControls.fitToScreen(area.width, area.height, fillFit && area.width === openArea.width, fitFocus(), area);
   };
 
@@ -2672,7 +2683,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const doorNotices = useDoorNotices({ socket, isGM, mapId: currentMap?.id, walls: wallSegments, away: previewing, say: showToast });
 
   // A travel map (a square or hex miles wide): the party's route and the trail it has walked.
-  const travel = useTravelRoute({ campaignId: campaign?.id, map: currentMap, tokens, isGM, opensAlone: !compact, reread: isPreparing ? refreshCurrentMap : undefined });
+  const travel = useTravelRoute({ campaignId: campaign?.id, map: currentMap, tokens, isGM, now: gameDateOf(campaign?.calendar), opensAlone: !compact, zoom: () => mapControls.viewRef.current.zoom, reread: isPreparing ? refreshCurrentMap : undefined });
   const onTravelMap = isTravelMap(currentMap);
   /** The road ahead lies in unseen land: the fog tint rests while the route is planned. */
   const travelSight = travel.open || travel.drawing;
@@ -2682,6 +2693,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const partyBeside = useMemo(() => (currentMap && onTravelMap ? partyAside(travelSeen, currentMap.travel?.trail ?? [], isGM && !previewing ? travel.cells : [], gridFrame(currentMap)) : null), [currentMap, onTravelMap, travelSeen, isGM, previewing, travel.cells]);
   /** Where the names stand, for the tip at the end of a route being drawn. */
   const plateBoxesRef = useRef<MapBox[]>([]);
+  /** What lies over a travel map within `openArea`, the Travel card and the rail (canvas pixels). */
+  const [travelCover, setTravelCover] = useState<readonly MapBox[]>([]);
   const travelGoal = travel.cells[travel.cells.length - 1];
   const goalPlace = travelGoal && tokens.find((t) => !t.party && t.position.x === travelGoal.x && t.position.y === travelGoal.y);
   const travelOverlay = useMemo(() => (currentMap && onTravelMap ? {
@@ -2927,6 +2940,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         travelWay: onTravelMap ? travelWay : undefined,
         partyAt: partyBeside?.at,
         plateBoxes: plateBoxesRef.current,
+        // The canvas begins its margin before the map's box.
+        nameRoom: onTravelMap ? {
+          view: { x: openArea.x + margin.x, y: openArea.y + margin.y, w: openArea.width, h: openArea.height },
+          covered: travelCover.map((box) => ({ ...box, x: box.x + margin.x, y: box.y + margin.y })),
+        } : undefined,
         tokens: drawn,
         tokenImages,
         framingFor,
@@ -2963,7 +2981,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         effects: previewing ? previewEffects : tableEffects,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, paintView, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, onTravelMap, travelWay, partyBeside, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, paintView, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, onTravelMap, travelWay, travelCover, mapCover, canvasSize, margin, partyBeside, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -3699,13 +3717,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const getMovableTokenAtPosition = useCallback(
     (gridX: number, gridY: number): Token | null => {
       if (!currentMap) return null;
-      if (!previewing) return pickMovableTokenAt(tokens, gridX, gridY, canMoveToken, tokenView);
+      if (!previewing) return pickMovableTokenAt(tokens, gridX, gridY, canMoveToken, tokenView) ?? (travel.takesParty({ x: Math.floor(gridX), y: Math.floor(gridY) }) ? travel.party : null);
       // The drawn list holds the tokens as the viewer is sent them; the one
       // taken is the token as it is.
       const hit = pickMovableTokenAt(drawnTokens, gridX, gridY, canMoveToken);
       return hit ? tokens.find((t) => t.id === hit.id) ?? null : null;
     },
-    [tokens, currentMap, canMoveToken, tokenView, previewing, drawnTokens]
+    [tokens, currentMap, canMoveToken, tokenView, previewing, drawnTokens, travel]
   );
 
   // ============================================
@@ -4956,15 +4974,30 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     setSelecting(true);
   };
 
+  const OVER_THE_MAP = 'nav:has(> [data-rail-inner]), section[aria-label="Travel"]';
+  useEffect(() => {
+    const stage = layersRef.current;
+    if (!onTravelMap || !stage) return undefined;
+    const measure = () => {
+      const from = stage.getBoundingClientRect();
+      const next = [...document.querySelectorAll(OVER_THE_MAP)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0)
+        .map((r) => ({ x: r.left - from.left, y: r.top - from.top, w: r.width, h: r.height }));
+      setTravelCover((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+    };
+    // Again once the card has slid in and the rail has made room for it.
+    const settled = setTimeout(measure, 250);
+    const sizes = new ResizeObserver(measure);
+    for (const el of [stage, ...document.querySelectorAll(OVER_THE_MAP)]) sizes.observe(el);
+    return () => { clearTimeout(settled); sizes.disconnect(); };
+  }, [onTravelMap, travel.open, mapCover, canvasSize]);
+
   // The Travel card lies over the map: the way it speaks of comes out from under it.
   const mapFitted = mapShown && canvasSize.width > 0 && canvasSize.height > 0;
   useEffect(() => {
     // On a phone, whose map fills the screen at first, a party with no way ahead is seen with the one it walked.
     const way = compact && travel.cells.length === 1 ? [...(currentMap?.travel?.trail ?? []), ...travel.cells] : travel.cells;
     if (!travel.open || !mapFitted || !currentMap || way.length === 0) return undefined;
-    const at = way.map((cell) => cellCentre(cell, gridFrame(currentMap)));
-    const [x, y] = [Math.min(...at.map((p) => p.x)), Math.min(...at.map((p) => p.y))];
-    const part = { x, y, width: Math.max(...at.map((p) => p.x)) - x, height: Math.max(...at.map((p) => p.y)) - y };
+    const part = boundsOf(way.map((cell) => cellCentre(cell, gridFrame(currentMap))));
     // Once the card has slid in and, on a phone, the rail has made room for it.
     const settled = setTimeout(() => {
       const layers = layersRef.current?.getBoundingClientRect();

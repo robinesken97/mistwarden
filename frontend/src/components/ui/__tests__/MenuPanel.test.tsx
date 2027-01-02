@@ -72,6 +72,15 @@ describe('MenuPanel', () => {
     expect(names()).toEqual(['Add or edit rolls']);
   });
 
+  it('keeps the first row as far from the search field as from a line after it, and 8 px where rows follow', () => {
+    const first = () => screen.getAllByRole('option')[0]!.className;
+    const { rerender } = render(<Menu items={ROLLS} look={LOOK} />);
+    expect(first()).toMatch(/(^| )mt-2( |$)/);
+    rerender(<Menu items={[{ label: 'All', selected: true }, ...ROLLS.map((r) => ({ ...r, group: 'Weapons' }))]} look={LOOK} />);
+    expect(first()).toContain('mt-[calc(var(--grp-line)');
+    expect(first()).not.toMatch(/(^| )mt-2( |$)/);
+  });
+
   it('stands 8 px over its trigger where there is no room below, by its drawn height (the border counts)', () => {
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200);
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {

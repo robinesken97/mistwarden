@@ -11,16 +11,21 @@ import api from '@/services/api';
 import type { CampaignMap, Token } from '@/types';
 import type { MapTravelRequest, TravelPreview, TravelSceneRequest } from '@/types/travel';
 import { newTravelDay, type TravelDayState } from '@/components/campaign/TravelDay';
-import { addToRoute, cutLastStretch, FEET_PER_MILE, hoursOpen, isTravelMap, MARCH_HOURS, MILES_PER_HOUR, planRoute, routeCells, type RoutePoint } from '@/utils/travelRoute';
-import { isHexGrid, nearestHexOnMap } from '@/utils/tokenCentre';
+import { addToRoute, cutLastStretch, FEET_PER_MILE, hoursOpen, isTravelMap, MARCH_HOURS, MILES_PER_HOUR, partyAside, planRoute, routeCells, routeSteps, type RoutePoint } from '@/utils/travelRoute';
+import type { GameDate } from '@/utils/calendar';
+import { cellAt as cellUnder, isHexGrid, nearestHexOnMap } from '@/utils/tokenCentre';
 import { apiErrorMessage } from '@/utils/errors';
 import { gridFrame } from './layers/types';
 import type { MapTool, PointerAt } from './tools/types';
 
-export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = false, reread }: {
+export function useTravelRoute({ campaignId, map, tokens, isGM, now = null, opensAlone = false, zoom = () => 1, reread }: {
   campaignId: string | undefined; map: CampaignMap | null; tokens: readonly Token[]; isGM: boolean;
+  /** The campaign's calendar, where one is kept: a new day on it has walked nothing yet. */
+  now?: GameDate | null;
   /** The card is there as the map opens, where it leaves room for the map. */
   opensAlone?: boolean;
+  /** The view's zoom at the moment of a press. */
+  zoom?: () => number;
   /** Reads the map again after a walk, where the server sends the page nothing by itself: on a map the DM only prepares. */
   reread?: () => Promise<void>;
 }) {
@@ -29,10 +34,12 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = fal
   const sent = map?.travel;
   const [x, y] = [party?.position.x, party?.position.y];
   /** A party the DM has dragged somewhere else has left its route and its stop behind, as the server says from then on (travelSentTo). */
+  const newDay = !!now && !!sent?.today?.began && sent.today.began.day !== now.day;
   const journey = useMemo(() => {
+    const on = sent && newDay ? { ...sent, today: undefined } : sent;
     const end = sent?.trail[sent.trail.length - 1];
-    return !sent || !end || x === undefined || (end.x === x && end.y === y) ? sent : { ...sent, route: undefined, stop: null, canTakeBack: false };
-  }, [sent, x, y]);
+    return !on || !end || x === undefined || (end.x === x && end.y === y) ? on : { ...on, route: undefined, stop: null, canTakeBack: false };
+  }, [sent, newDay, x, y]);
   const startsOpen = opensAlone && isTravelMap(map);
   const [open, setOpen] = useState(startsOpen);
   /** The points as drawn; null follows the map's own route. */
@@ -65,6 +72,12 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = fal
     hoursToday,
     hoursADay: MARCH_HOURS,
   }), [cells, map?.feetPerSquare, draft.pace, hoursToday]);
+
+  /** Another cell would go past a day's march, at the speed they have walked today: from here on it is a forced one. */
+  const walked = journey?.today;
+  const marched = !!walked && walked.hours > 0 && planRoute(cells, {
+    milesPerCell: (map?.feetPerSquare ?? 0) / FEET_PER_MILE, milesPerHour: walked.miles / walked.hours, hoursToday: MARCH_HOURS - walked.hours, hoursADay: MARCH_HOURS,
+  }).days[0] === 0;
 
   const hardAfter = (line: readonly RoutePoint[]) => ground ?? !!line[line.length - 1]?.hard;
   const change = (next: RoutePoint[] | null) => { setBefore((was) => [...was, drawn]); setDrawn(next); setProblem(null); };
@@ -119,7 +132,18 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = fal
   /** Puts the party, and what has come to it, into a scene and opens that for the DM alone. */
   const enter = (request: TravelSceneRequest, then: (map: CampaignMap) => void) =>
     ask(async () => then((await api.openTravelScene(campaignId!, mapId!, request)).map), 'No answer from the server. Try again.');
-  const takeBack = () => ask(async () => { await api.takeBackTravel(campaignId!, mapId!); await reread?.(); }, 'No answer from the server. Try again.');
+  const takeBack = () => ask(async () => {
+    // Refused, the map on the page is as old: it is read again either way.
+    try { await api.takeBackTravel(campaignId!, mapId!); } finally { await reread?.(); }
+  }, 'No answer from the server. Try again.');
+
+  /** Whether a press on this cell takes the party's marker, where it is drawn (beside a place it has reached): as wide as a fingertip (44 px), however small the map shows it. */
+  const takesParty = (cell: { x: number; y: number }) => {
+    if (!party || !frame || !map) return false;
+    const beside = partyAside(tokens, journey?.trail ?? [], cells, frame);
+    const marker = beside ? cellUnder(beside.at, frame) : party.position;
+    return routeSteps(marker, cell, frame) <= Math.floor(0.5 + 22 / (map.gridSize * zoom()));
+  };
 
   /** Within a fingertip of a cell: where a stroke may begin; anywhere else a finger pans the map. */
   const near = (at: PointerAt, cell: RoutePoint | undefined, within = 2) => !!cell && !!frame && routeCells([cell, at.gridCoords], frame).length <= within + 1;
@@ -130,7 +154,7 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = fal
     down(at) {
       // With the card closed the party is a token like any other, dragged to where it stands.
       if (!open || !party || !frame) return false;
-      const onParty = near(at, party.position);
+      const onParty = near(at, party.position) || takesParty(at.gridCoords);
       const from = onParty ? 0 : near(at, cells[cells.length - 1]) ? cells.length - 1
         : [0, 1].reduce((found, within) => (found >= 0 ? found : cells.findIndex((c) => near(at, c, within))), -1);
       if (from >= 0) {
@@ -174,8 +198,8 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = fal
 
   return {
     party, open: open && party !== null && !drawing, drawing, show: () => setOpen(true), close, tool,
-    cells, plan, hard: hardAfter(points), setHard: setGround, changed: drawn !== null, canUndo: before.length > 0 || cells.length > 1, undo, clear,
-    day, setDay, dayOpen, setDayOpen, busy, problem, go, enter, takeBack, send, miles, journey,
+    cells, plan, marched, newDay, hard: hardAfter(points), setHard: setGround, changed: drawn !== null, canUndo: before.length > 0 || cells.length > 1, undo, clear,
+    day, setDay, dayOpen, setDayOpen, busy, problem, takesParty, go, enter, takeBack, send, miles, journey,
   };
 }
 

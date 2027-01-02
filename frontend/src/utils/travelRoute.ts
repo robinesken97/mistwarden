@@ -10,7 +10,7 @@ import type { TravelPace } from '@/types/travel';
 import type { GameDate } from '@/utils/calendar';
 
 // What the server counts with too, the same file there.
-export { FEET_PER_MILE, fiveMinutes, hoursOpen, MARCH_HOURS, openedAlong, type RoutePoint } from '@/utils/travelSteps';
+export { FEET_PER_MILE, fiveMinutes, hoursOpen, MARCH_HOURS, openedAlong, routeSteps, type RoutePoint } from '@/utils/travelSteps';
 /** As the travel day's pace (backend utils/travelDay.ts). */
 export const MILES_PER_HOUR: Record<TravelPace, number> = { fast: 4, normal: 3, slow: 2 };
 

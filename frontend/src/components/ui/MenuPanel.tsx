@@ -141,7 +141,7 @@ const APART = 'border-y-2 border-transparent bg-clip-padding';
 const UNDER_HEADS = 'pointer-coarse:border-y-6 pointer-coarse:border-transparent pointer-coarse:bg-clip-padding pointer-coarse:py-0 pointer-coarse:rounded-[8px_/_14px]';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
-/** A row right under the search field (no group head between, the source filter's All sources): its highlight 8 px from the field. */
+/** A row right under the search field with more rows after it (the scene menu): its highlight 8 px from the field. With a line after it (the source filter's All sources) its words stand as far from the field as from that line (AFTER_ROW). */
 const UNDER_SEARCH = 'mt-2';
 /** The break over a `head` or an `action` row: the hairline 16 px of ink under the words above and 16 px over its own (its own air counts), so 12 from a 20 px symbol beside them. */
 const ROW_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
@@ -295,6 +295,9 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   const tight = look?.tight === true;
   const grouped = compact && items.some((it) => it.group !== undefined);
   const firstShown = items.findIndex(shown);
+  /** What follows the first row stands under a line: a group's head, a head row, an action or a ruled row. */
+  const second = items.find((it, i) => i > firstShown && shown(it, i));
+  const lineAfterFirst = !!second && (!!second.head || !!second.action || !!second.rule || (second.group !== undefined && second.group !== items[firstShown]?.group));
   let lastGroup: string | undefined;
   const panel = (
       <div
@@ -372,7 +375,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   grouped && UNDER_HEADS,
                   // A lone word by a dot: word, dot and check stand on the baseline, each as tall as what it is centred on (x-height, x-height, capitals).
                   lone ? 'items-end' : 'items-center',
-                  search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,
+                  search && heading === undefined && !it.head && i === firstShown && (lineAfterFirst ? AFTER_ROW : UNDER_SEARCH),
                   // Several chosen: only the active row is filled, so it stays visible among chosen ones and two fills never meet.
                   (i === active || (it.selected && !label['aria-multiselectable'])) && 'bg-ink/[.08]',
                   it.head && 'font-semibold text-ink-secondary',

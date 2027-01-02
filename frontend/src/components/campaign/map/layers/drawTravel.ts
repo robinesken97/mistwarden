@@ -6,7 +6,7 @@
 // ============================================
 
 import { cellCentre } from '@/utils/tokenCentre';
-import type { PartyAside, RoutePoint } from '@/utils/travelRoute';
+import { routeSteps, type PartyAside, type RoutePoint } from '@/utils/travelRoute';
 import { drawMapTip, mapTipBox, mapTipFont } from '../mapTip';
 import type { MapBox } from '../namePlates';
 import { mapRgb } from '../themeRgb';
@@ -53,8 +53,13 @@ export function drawTravel(ctx: CanvasRenderingContext2D, { trail, route = [], d
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  const walked = trail.map(at);
-  stretch(aside?.on === 'trail' ? [...walked.slice(0, -aside.from), aside.at] : walked, 'rgb(236, 235, 232)', 3, [0.1, 8]);
+  // A leg the DM moved them by hand is no way they walked: where two cells of the trail lie apart the dots end, and begin again there.
+  const begin = trail.flatMap((cell, i) => (i === 0 || routeSteps(trail[i - 1]!, cell, frame) > 1 ? [i] : []));
+  const beside = aside?.on === 'trail' ? trail.length - aside.from : trail.length;
+  begin.forEach((from, i) => {
+    const walked = trail.slice(from, Math.min(begin[i + 1] ?? trail.length, beside)).map(at);
+    stretch(aside && beside < trail.length && i === begin.length - 1 ? [...walked, aside.at] : walked, 'rgb(236, 235, 232)', 3, [0.1, 8]);
+  });
   const begins = aside?.on === 'route' ? aside.from - 1 : 0;
   const ahead = route.map((cell, i) => (i === begins && aside?.on === 'route' ? aside.at : at(cell)));
   for (let from = begins; from < route.length - 1;) {

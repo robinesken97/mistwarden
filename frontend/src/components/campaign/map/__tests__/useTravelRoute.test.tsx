@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import api from '@/services/api';
 import type { CampaignMap, Token } from '@/types';
 import type { TravelApplied, TravelPreview } from '@/types/travel';
+import type { GameDate } from '@/utils/calendar';
 import { cellOnMap } from '@/utils/tokenCentre';
 import { gridFrame } from '../layers/types';
 import { useTravelRoute } from '../useTravelRoute';
@@ -13,7 +14,7 @@ const MAP = { id: 'm1', width: 40, height: 30, gridSize: 70, gridType: 'square',
 const PARTY = { id: 'p', mapId: 'm1', party: true, position: { x: 2, y: 2 } } as unknown as Token;
 const at = (x: number, y: number, via = 'mouse') => ({ via, gridCoords: { x, y } }) as unknown as PointerAt;
 
-const start = (isGM = true, map = MAP, party = PARTY, reread?: () => Promise<void>) => renderHook(({ party }) => useTravelRoute({ campaignId: 'c1', map, tokens: [party], isGM, reread }), { initialProps: { party } });
+const start = (isGM = true, map = MAP, party = PARTY, reread?: () => Promise<void>, now?: GameDate, zoom?: () => number) => renderHook(({ party }) => useTravelRoute({ campaignId: 'c1', map, tokens: [party], isGM, reread, now, zoom }), { initialProps: { party } });
 type Hook = ReturnType<typeof start>['result'];
 /** One stroke from the party, `miles` squares to the east. */
 const stroke = (hook: Hook, miles: number) => {
@@ -34,6 +35,35 @@ describe('useTravelRoute', () => {
     expect(result.current).toMatchObject({ open: true, drawing: false });
     act(() => result.current.undo());
     expect(result.current.plan.miles).toBe(0);
+  });
+
+  it('has a whole day before it on a new calendar day, as the server counts', () => {
+    const map = { ...MAP, travel: { trail: [], today: { hours: 6, miles: 18, began: { day: 3, minute: 480 } } } } as unknown as CampaignMap;
+    const sameDay = start(true, map, PARTY, undefined, { day: 3, minute: 900 }).result;
+    stroke(sameDay, 9);
+    expect([sameDay.current.journey?.today?.hours, sameDay.current.plan.days.length]).toEqual([6, 2]);
+    const next = start(true, map, PARTY, undefined, { day: 4, minute: 480 }).result;
+    stroke(next, 9);
+    expect([next.current.journey?.today, next.current.plan.days.length]).toEqual([undefined, 1]);
+  });
+
+  it('calls the day\'s march done where another cell would go past eight hours, at the speed they walked', () => {
+    const after = (hours: number, miles: number) => {
+      const { result } = start(true, { ...MAP, travel: { trail: [], today: { hours, miles } } } as unknown as CampaignMap);
+      stroke(result, 2);
+      return result.current.marched;
+    };
+    // A mile to the cell: twenty minutes, or an hour in a storm.
+    expect([after(4, 12), after(7.5, 22.5), after(7.8, 23.4), after(7.5, 7.5)]).toEqual([false, false, true, true]);
+  });
+
+  it('reads the map again where taking back was refused', async () => {
+    vi.spyOn(api, 'takeBackTravel').mockRejectedValue(new Error('no'));
+    const reread = vi.fn(async () => {});
+    const { result } = start(true, MAP, PARTY, reread);
+    await act(() => result.current.takeBack());
+    expect(reread).toHaveBeenCalledTimes(1);
+    expect(result.current.problem).toBeTruthy();
   });
 
   it('leaves a press elsewhere to the map until the card is open, then takes it as a bend', () => {
@@ -119,6 +149,12 @@ describe('useTravelRoute', () => {
     const { result } = start(true, { ...MAP, travel: { trail: [], route: [{ x: 2, y: 2 }, { x: 11, y: 2 }], stop: null, today: { miles: 12, hours: 4 } } } as unknown as CampaignMap);
     act(() => result.current.setDay((was) => ({ ...was, draft: { ...was.draft, hours: 3 } })));
     expect(result.current.plan.days).toEqual([9]);
+  });
+
+  it('takes the marker with a fingertip however small the map shows it', () => {
+    const takes = (zoom: number) => [2, 3, 5, 6].map((x) => start(true, MAP, PARTY, undefined, undefined, () => zoom).result.current.takesParty({ x, y: 2 }));
+    expect(takes(1)).toEqual([true, false, false, false]);
+    expect(takes(0.1)).toEqual([true, true, true, false]);
   });
 
   it('draws the way anew from a point in its middle', () => {

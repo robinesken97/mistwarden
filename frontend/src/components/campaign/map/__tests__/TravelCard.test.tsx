@@ -24,7 +24,7 @@ const show = (journey: object, over: Partial<TravelRoute> = {}, tokens: Token[] 
   } as unknown as TravelRoute} />,
 );
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
-const buttons = () => screen.getAllByRole('button').map((b) => b.textContent).filter((t) => /^(Go on|Fight|Travel|Undo|March on|Rest, go on|Show place|Open scene)$/.test(t ?? ''));
+const buttons = () => screen.getAllByRole('button').map((b) => b.textContent).filter((t) => /^(Go on|Fight|Travel|Undo|Go on today|March on, forced march|Long rest, then on in the morning|Show place|Open scene)$/.test(t ?? ''));
 
 beforeEach(() => { vi.clearAllMocks(); h.maps = SCENES; h.calendar = null; });
 
@@ -54,10 +54,24 @@ it('goes on after the fight, and where there is no scene at all', () => {
   expect(buttons()).toEqual(['Go on']);
 });
 
-it('rests at nightfall in one press', async () => {
-  show({ trail: [], stop: { night: true } });
-  await press('Rest, go on');
+it('rests at the day\'s end in one press, and says what marching on means only where it is a forced march', async () => {
+  const { unmount } = show({ trail: [], stop: { night: true }, today: { miles: 24, hours: 8 } }, { marched: true });
+  expect(buttons()).toEqual(['Long rest, then on in the morning', 'March on, forced march']);
+  expect(screen.getByText(/^Going on after 8 hours is a forced march/)).toBeTruthy();
+  await press('Long rest, then on in the morning');
   expect(travel.go).toHaveBeenCalledWith(['a', 'b'], 'long');
+  unmount();
+  show({ trail: [], stop: { night: true }, today: { miles: 12, hours: 4 } });
+  expect(buttons()).toEqual(['Long rest, then on in the morning', 'Go on today']);
+  expect(screen.getByText('The hours chosen for today are walked')).toBeTruthy();
+  expect(screen.queryByText(/forced march/)).toBeNull();
+});
+
+it('goes on without a rest once the calendar shows a new day', async () => {
+  show({ trail: [], stop: { night: true } }, { newDay: true });
+  expect(screen.getByText('A new day has begun')).toBeTruthy();
+  await press('Go on');
+  expect(travel.go).toHaveBeenCalledWith(['a', 'b']);
 });
 
 it('opens the scene of the place reached', async () => {
@@ -86,7 +100,7 @@ it('says when they stopped and what time it is since, and at the day\'s end the 
   expect(screen.getByText('Stopped at 11:00')).toBeTruthy();
   expect(screen.getByText('Now 12:10')).toBeTruthy();
   unmount();
-  show({ trail: [], stop: { night: true, at: h.calendar }, today: { miles: 24, hours: 8 } });
+  show({ trail: [], stop: { night: true, at: h.calendar }, today: { miles: 24, hours: 8 } }, { marched: true });
   expect(screen.getByText('Stopped at 12:10')).toBeTruthy();
   expect(screen.getByText("The day's march is done")).toBeTruthy();
   expect(screen.getByText('Walked 8 h')).toBeTruthy();

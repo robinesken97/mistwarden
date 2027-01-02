@@ -110,7 +110,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   );
   /** The rest of the way in one row: at a stop it only waits. */
   const wayOn = plan.hours > 0 && (
-    <Row as="button" className="w-full text-left" aria-haspopup="dialog" onClick={openDay} title={goal ? `To ${tokenDisplayName(goal)}` : 'The way on'}
+    <Row as="button" className="w-full text-left" aria-haspopup="dialog" onClick={openDay} title={goal ? `To ${tokenDisplayName(goal)}` : 'Left to go'}
       line={facts(milesWords(plan.miles), days > 1 ? `${days} days` : hoursWords(plan.hours))} trailing={<Value opens />} />
   );
   const walked = today && now && (
@@ -124,8 +124,8 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
     ]} />
   );
   const walks = plan.hours > 0 && !travel.busy && people.isSuccess;
-  const goOn = (primary: boolean) => <CardButton primary={primary} onClick={() => void travel.go(everyone)} disabled={!walks}>{encounter ? 'Go on' : 'Travel'}</CardButton>;
-  const stopped = (head: string, rows: ReactNode, buttons: ReactNode, field?: ReactNode) => ({
+  const goOn = (primary: boolean, word = encounter ? 'Go on' : 'Travel') => <CardButton primary={primary} onClick={() => void travel.go(everyone)} disabled={!walks}>{word}</CardButton>;
+  const stopped = (head: string, rows: ReactNode, buttons: ReactNode, field?: ReactNode, first?: ReactNode) => ({
     body: (
       <>
         <GroupHeading>{head}</GroupHeading>
@@ -134,6 +134,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
       </>
     ),
     buttons,
+    first,
   });
   const clock = now && clockOf((stop?.at ?? now).minute);
   /** A fight or a rest since they stopped has taken its time. */
@@ -154,17 +155,23 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
         {reached.sceneId && <CardButton primary onClick={() => enter({ sceneId: reached.sceneId! })} disabled={travel.busy || !people.isSuccess}>Open scene</CardButton>}
       </>
     ), <Hint className="mt-u12">Draw on from the party to travel further.</Hint>);
-    // The day is over by the hours walked, whatever the clock says.
+    // The calendar has gone on since: nothing of the new day is walked.
+    if (stop?.night && travel.newDay) return stopped(clock ? `Stopped at ${clock}` : 'Stopped', (
+      <>
+        <Row title="A new day has begun" line={later} />
+        {wayOn}
+      </>
+    ), goOn(true, 'Go on'));
+    // The day is over by the hours walked, whatever the clock says: a whole march, or the fewer hours the DM chose.
     if (stop?.night) return stopped(clock ? `Stopped at ${clock}` : 'Stopped', (
       <>
-        <Row title="The day's march is done" line={today && facts(milesWords(today.miles), `Walked ${hoursWords(today.hours)}`, later)} />
+        <Row title={travel.marched ? "The day's march is done" : 'The hours chosen for today are walked'} line={today && facts(milesWords(today.miles), `Walked ${hoursWords(today.hours)}`, later)} />
         {wayOn}
       </>
     ), (
-      <>
-        <CardButton onClick={openDay}>March on</CardButton>
-        <CardButton primary onClick={() => void travel.go(everyone, 'long')} disabled={!walks}>Rest, go on</CardButton>
-      </>
+      <CardButton onClick={openDay}>{travel.marched ? 'March on, forced march' : 'Go on today'}</CardButton>
+    ), travel.marched && <Hint className="mt-u12">Going on after 8 hours is a forced march: each hour more asks for a CON save.</Hint>, (
+      <CardButton primary onClick={() => void travel.go(everyone, 'long')} disabled={!walks}>Long rest, then on in the morning</CardButton>
     ));
     if (encounter) {
       return stopped(clock ? `Stopped at ${clock}` : 'Stopped', (
@@ -202,14 +209,22 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
           {goOn(true)}
         </>
       ),
+      first: null,
     };
   };
-  const { body, buttons } = moment();
+  const { body, buttons, first } = moment();
 
   return (
     <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={strip && chooses ? 'max-h-[80cqh]!' : undefined}
       // Always in reach: on a phone the card is half a screen and its rows scroll under them.
-      foot={(buttons || journey?.canTakeBack) && <ButtonRow more={more}>{buttons}</ButtonRow>}>
+      foot={(buttons || journey?.canTakeBack) && (
+        // 16 from the last words to the first button, the body's own padding: without the row's air.
+        <div className="flex flex-col gap-u8 *:mt-0!">
+          {/* Words this long take a row each. */}
+          {first && <ButtonRow>{first}</ButtonRow>}
+          <ButtonRow more={more}>{buttons}</ButtonRow>
+        </div>
+      )}>
       {body}
       {travel.problem && <Hint role="alert" className="text-danger-ink!">{travel.problem}</Hint>}
       {travel.dayOpen && <TravelDay day={travel.day} onDay={travel.setDay} onClose={closeDay} way={travel} />}

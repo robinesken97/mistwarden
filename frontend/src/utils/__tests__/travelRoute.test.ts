@@ -79,10 +79,10 @@ describe('travelRoute', () => {
   });
 
   it('draws the fog in before a hidden place and lets it out again after it', () => {
-    const open = openedAlong(way(24), [{ x: 12, y: 0, ground: 1 }], 4, SQUARE);
-    expect(open[12]).toBe(0);
-    expect([open[0], open[24]]).toEqual([4, 4]);
-    for (let i = 1; i < open.length; i++) expect(Math.abs(open[i]! - open[i - 1]!)).toBeLessThan(0.71);
+    const open = openedAlong(way(30), [{ x: 15, y: 0, ground: 1 }], 4, SQUARE);
+    expect(open[15]).toBe(0);
+    expect([open[0], open[30]]).toEqual([4, 4]);
+    for (let i = 1; i < open.length; i++) expect(Math.abs(open[i]! - open[i - 1]!)).toBeLessThan(0.34);
   });
 
   it('counts the hours that were not walked, over midnight too', () => {

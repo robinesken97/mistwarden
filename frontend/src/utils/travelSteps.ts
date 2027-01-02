@@ -34,8 +34,11 @@ export const hoursOpen = (named: number, walked: number, nightFell: boolean): nu
 /** The sight round one cell of the trail in cells: past the rim of the cell they stand in. */
 export const sightCells = (feetPerSquare: number): number => (SEEN_MILES * FEET_PER_MILE) / feetPerSquare + 0.5;
 
-/** How much further than round a cell of the way the fog may open round the next one, for each cell between their middles. */
-const OPENS_PER_CELL = 0.7;
+/**
+ * How much further than round a cell of the way the fog may open round the next one, for each cell between their middles. A third:
+ * steeper, the strip ends in a wall beside the place, which says that something is there. Two cells of it draw in over six.
+ */
+const OPENS_PER_CELL = 1 / 3;
 
 /**
  * How far round each cell of a way the fog opens, in cells. Names and castles are often printed in the map's picture, so the

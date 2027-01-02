@@ -29,7 +29,7 @@ import { cellAt, isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { statBlockIcon } from '../utils/tokenIcons';
 import {
   encounterCells, hiddenPlaces, hoursAt, isTravelMap, milesPerCell, morningAfter, openedCells, reached, readTravel, ROUTE_CELLS_MAX, routeProblem,
-  sameCell, todayOn, walksOn, type MapTravel, type TravelEncounter, type TravelStop, type TravelToday,
+  sameCell, todayOn, travelSentTo, walksOn, type MapTravel, type TravelEncounter, type TravelStop, type TravelToday,
 } from '../utils/travelMap';
 import { fiveMinutes, hoursOpen, type RoutePoint } from '../utils/travelSteps';
 import type { FogState } from '../types/walls';
@@ -142,7 +142,9 @@ async function planWalk(campaignId: string, userId: string, asked: MapTravelRequ
 
   const at = hoursAt(route, milesPerCell(map), milesPerHour, asked.by === 'ship' ? 1 : hard);
   // A day too short for one cell would never end: whoever sets out walks that one.
-  const day = Math.max(reached(at, hoursOpen(asked.hours || 8, today.hours, !asked.rest && !!travel?.stop?.night && today.hours > 0)), today.hours === 0 ? 1 : 0);
+  // The night they stopped for is the DM's card's: a party dragged on by hand has left it behind, and its card offers no forced march.
+  const night = !asked.rest && today.hours > 0 && !!travelSentTo('GM', map.travel, readTokens(map.tokens))?.stop?.night;
+  const day = Math.max(reached(at, hoursOpen(asked.hours || 8, today.hours, night)), today.hours === 0 ? 1 : 0);
   const met = await encounterAhead(campaignId, userId, encounterCells(at, day, today.hours));
   const end = met?.at ?? day;
   const place = readTokens(map.tokens).find((t) => !t.party && t.type === 'object' && sameCell(t.position, route[end]));
@@ -262,7 +264,10 @@ export async function walkRoute(campaignId: string, userId: string, mapId: strin
 async function nightFalls(campaignId: string, userId: string, mapId: string, asked: MapTravelRequest, { route, today, now }: Plan): Promise<object> {
   await withMapsLocked([mapId], async (tx) => {
     const travel = readTravel((await tx.map.findUnique({ where: { id: mapId }, select: { travel: true } }))?.travel) ?? { trail: [] };
-    await tx.map.update({ where: { id: mapId }, data: { travel: toJson({ ...travel, route, stop: { night: true, ...(now && { at: now }) }, today }) }, select: { id: true } });
+    // A party dragged here by hand now stands on its trail, or the stop would count for the place it left.
+    const { x, y } = route[0]!;
+    const trail = sameCell(travel.trail[travel.trail.length - 1], { x, y }) ? travel.trail : [...travel.trail, { x, y }].slice(-ROUTE_CELLS_MAX);
+    await tx.map.update({ where: { id: mapId }, data: { travel: toJson({ ...travel, trail, route, stop: { night: true, ...(now && { at: now }) }, today }) }, select: { id: true } });
     await dropUndo(campaignId, mapId, tx);
   });
   await tellGmsTravel(campaignId, mapId);
@@ -318,8 +323,10 @@ export async function openPlaces(campaignId: string, mapId: string, was: readonl
     if (!travel || !now.fogEnabled || !fogFits(now)) return null;
     const hidden = hiddenPlaces(readTokens(now.tokens));
     // Only what these held back: fog the DM has laid elsewhere since stays.
-    const held = openedCells(travel.trail, [...hidden, ...places], now);
-    const open = new Set([...openedCells(travel.trail, hidden, now)].filter((cell) => !held.has(cell)));
+    // The way ahead shapes the edge as it did when they walked (writeWalk).
+    const way = [...travel.trail, ...(travel.route ?? [])];
+    const held = openedCells(way, [...hidden, ...places], now, 0, travel.trail.length);
+    const open = new Set([...openedCells(way, hidden, now, 0, travel.trail.length)].filter((cell) => !held.has(cell)));
     if (open.size === 0) return null;
     const before = loadFogState(now, now.fogData as FogState | null);
     const fog = { ...before, revealed: before.revealed.map((shown, i) => shown || open.has(i)) };

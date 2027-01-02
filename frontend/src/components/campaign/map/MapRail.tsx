@@ -358,6 +358,8 @@ export function MapRail({ folded, onFold, onNameHeld, view, tools, gm, twoColumn
   const [t, g, v] = [tools, gm, view].map((group) => group.filter(Boolean));
   const nav = useRef<HTMLElement>(null);
   const moving = useCurtain(nav, folded);
+  // Where its room is short it scrolls, and fades where there is more: a tool out of sight must not look gone.
+  const { ref: cue, more } = useScrollMore<HTMLElement>(nav, 'y');
   const anyStays = [...t, ...g, ...v].some(staysOut);
   // A cell that goes with the keys on it (its tool put away, its card closed) hands them to the fold cell, not the page.
   const keys = useRef<Element | null>(null);
@@ -387,7 +389,7 @@ export function MapRail({ folded, onFold, onNameHeld, view, tools, gm, twoColumn
   );
   const rail = (
     <nav
-      ref={nav}
+      ref={cue}
       aria-label="Map tools"
       // A token a finger lifts over the card goes back (MapCanvas).
       data-table-card={slim ? undefined : ''}
@@ -406,7 +408,7 @@ export function MapRail({ folded, onFold, onNameHeld, view, tools, gm, twoColumn
         // Its cards stand over the token's bar, which comes later in the page (both z-30).
         centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2 has-data-rail-slide:z-31',
         // Not for a rail that fits: its hint stands outside it, which a scrolling box would cut off.
-        scrolls && 'max-h-full overflow-y-auto overscroll-contain',
+        scrolls && cn('max-h-full overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })),
       )}
       style={centred ? undefined : { marginTop: top || undefined, marginRight: right || undefined }}
     >

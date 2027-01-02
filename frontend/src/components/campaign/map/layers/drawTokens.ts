@@ -25,7 +25,7 @@ import { mapRgb } from '../themeRgb';
 import { waySide } from '@/utils/travelRoute';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { drawTargetBadge, drawTargetShade, TARGET_DIM_ALPHA, type TargetLook } from './drawTargets';
-import { AIM_RING_REACH, drawHpBar, drawNamePlate, NAME_PLATE_HEIGHT, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, type MapBox, type NamePlateMarks, type TokenNameMode } from '../namePlates';
+import { AIM_RING_REACH, drawHpBar, drawNamePlate, NAME_PLATE_HEIGHT, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, plateAside, type MapBox, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
@@ -48,6 +48,8 @@ export interface TokenDrawState {
   partyAt?: { x: number; y: number };
   /** Takes the boxes of the name plates, in map units: a tip drawn over the tokens keeps off them. */
   plateBoxes?: MapBox[];
+  /** On a travel map, in canvas pixels: the part of it nothing lies over, and the card and rail in it, which the names keep clear of. */
+  nameRoom?: { view: MapBox; covered: readonly MapBox[] };
   tokens: readonly Token[];
   tokenImages: ReadonlyMap<string, HTMLImageElement>;
   animatingTokens: ReadonlyMap<string, TokenAnimation>;
@@ -563,7 +565,7 @@ export function drawTokens(
   /** Whether the loop drew the held token, on its own square. */
   let heldDrawn = false;
   /** The name plates, drawn after every token so none is covered by a neighbour. */
-  const plates: Array<{ x: number; y: number; name: string; marks: NamePlateMarks }> = [];
+  const plates: Array<{ of: { x: number; y: number }; x: number; y: number; name: string; marks: NamePlateMarks }> = [];
   /** HP bars, drawn after every token as the plates are, so a token below never covers one. */
   const bars: Array<{ x: number; y: number; discPx: number; hp: { current: number; max: number; temp: number }; fill: string; alpha: number; playersSee?: boolean }> = [];
   /** The state badges, over the bars and plates as the mock layers them. */
@@ -880,7 +882,7 @@ export function drawTokens(
     if (target === 'picked') targetBadges.push({ x: centerX, y: centerY, r: radius * zoom, rays: targets?.rays?.get(token.id) ?? null });
     if (!compact && (nameShown || cue || target === 'dim')) {
       plates.push({
-        x: centerX, y: side && side.y > 0.2 ? 2 * centerY - underneath - (NAME_PLATE_HEIGHT * scale) / zoom : underneath, name: nameShown ? plateName : '',
+        of: { x: centerX, y: centerY }, x: centerX, y: side && side.y > 0.2 ? 2 * centerY - underneath - (NAME_PLATE_HEIGHT * scale) / zoom : underneath, name: nameShown ? plateName : '',
         marks: {
           nameHidden: nameShown && isGM && token.nameHidden === true, tokenHidden: isGM && isHiddenFromPlayers, eye: saidOnPlate && isGM && isHiddenFromPlayers,
           elevation: nameShown && !masked ? token.elevation : undefined, active, disposition: cue ?? undefined, outOfReach: target === 'dim',
@@ -900,8 +902,11 @@ export function drawTokens(
     ctx.restore();
   }
   for (const plate of plates) {
-    const w = drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.marks, scale);
-    state.plateBoxes?.push({ x: plate.x - w / 2, y: plate.y, w, h: (NAME_PLATE_HEIGHT * scale) / zoom });
+    const { nameRoom } = state, { panOffset: pan } = viewport, h = NAME_PLATE_HEIGHT * scale;
+    let moved: number | null = 0;
+    const w = drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.marks, scale, nameRoom && ((wide) =>
+      (moved = plateAside({ x: plate.x * zoom + pan.x - wide / 2, y: plate.y * zoom + pan.y, w: wide, h }, { x: plate.of.x * zoom + pan.x, y: plate.of.y * zoom + pan.y }, nameRoom.view, nameRoom.covered))));
+    if (w > 0) state.plateBoxes?.push({ x: plate.x + (moved ?? 0) / zoom - w / 2, y: plate.y, w, h: h / zoom });
   }
   for (const row of badgeRows) {
     ctx.save();

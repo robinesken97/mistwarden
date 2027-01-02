@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ tip: vi.fn() }));
 vi.mock('../mapTip', async (original) => ({ ...(await original<object>()), drawMapTip: h.tip }));
 
-import { drawTravelTip } from '../layers/drawTravel';
+import { drawTravel, drawTravelTip } from '../layers/drawTravel';
 import type { Viewport } from '../layers/types';
 
 const viewport = { zoom: 1, gridSize: 50, mapWidth: 20, mapHeight: 20, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 } as unknown as Viewport;
@@ -28,4 +28,14 @@ it('lifts what the way has come to over every name it would lie on', () => {
   const high = { ...low, y: clear.y - 10 };
   expect(tipAt(high, low).y).toBeLessThan(high.y - 4);
   expect(tipAt({ ...low, x: free.x + 300 })).toEqual(free);
+});
+
+it('draws no line over a leg the party was moved by hand', () => {
+  const begun: number[] = [];
+  const pen = new Proxy({} as Record<string, unknown>, { get: (t, k: string) => t[k] ?? (k === 'moveTo' ? (x: number) => begun.push(x) : () => {}), set: (t, k: string, v) => { t[k] = v; return true; } }) as unknown as CanvasRenderingContext2D;
+  const walk = (...xs: number[]) => { begun.length = 0; drawTravel(pen, { trail: xs.map((x) => ({ x, y: 5 })) }, viewport); return begun; };
+  expect(walk(1, 2, 3, 4)).toEqual([75]);
+  expect(walk(1, 2, 3, 9, 10)).toEqual([75, 475]);
+  // Moved by hand and moved on: the one cell in between begins nothing.
+  expect(walk(1, 2, 9, 14, 15)).toEqual([75, 725]);
 });

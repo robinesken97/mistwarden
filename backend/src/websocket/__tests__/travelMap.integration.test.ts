@@ -256,6 +256,19 @@ describe('the day', () => {
     expect(await partyAt()).toEqual(route[96]);
     expect(await travel()).toMatchObject({ stop: { night: true }, route: route.slice(96) });
   });
+  it('counts the night they stopped for only where they stopped: dragged on by hand the day is still over', async () => {
+    const route = winding(150);
+    await walk(route);
+    const moved = { x: route[96]!.x, y: route[96]!.y + 3 };
+    await agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/party`).send({ position: moved });
+    expect((await sentTo('gm')).travel.stop).toBeNull();
+    const on = east(5, moved);
+    expect((await walk(on)).body).toMatchObject({ miles: 0 });
+    expect(await partyAt()).toEqual(moved);
+    // The night has fallen where they stand now, and the DM's card is told.
+    expect((await sentTo('gm')).travel).toMatchObject({ stop: { night: true }, route: on });
+    expect((await travel()).trail.at(-1)).toEqual(moved);
+  });
   it('begins anew after a long rest, at eight the next morning', async () => {
     const route = winding(120);
     await walk(route);
@@ -299,7 +312,8 @@ describe('an encounter', () => {
 describe('the fog', () => {
   it('opens round the trail and stays shut round a hidden place until it is shown', async () => {
     await walk(east(12));
-    expect([await openAt(10, 30), await openAt(10, 27), await openAt(10, 40)]).toEqual([true, true, false]);
+    // The strip draws in toward the stones, a square for three of the way.
+    expect([await openAt(10, 30), await openAt(6, 27), await openAt(10, 27), await openAt(10, 40)]).toEqual([true, true, false, false]);
     // Two squares round the stones at (15, 33).
     for (const [x, y] of [[15, 33], [14, 32], [15, 31], [17, 33]]) expect([x, y, await openAt(x!, y!)]).toEqual([x, y, false]);
     await agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/stones`).send({ visible: true });
