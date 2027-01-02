@@ -463,6 +463,42 @@ describe('what is not the hit\'s', () => {
     expect(target(id).ranOn).toEqual(['Aldra no longer concentrates on Hold Person: what that held is over.']);
   });
 
+  it.each([['at once', 12], ['between the two presses', 1]])('a spell whose time is up %s leaves the one held now alone', async (_name, then) => {
+    await blessed(wizardId);
+    const id = await hit('pc');
+    await roll();
+    await sheet(wizardId, { ...(await sheetNow()), concentration: { spell: 'Hold Person', startedAt: '2027-01-01T11:00:00.000Z' } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceCharacterId: wizardId, concentrationOf: wizardId, remainingRounds: 10, effect: toJson(srdSpellEffect('hold person')) } });
+    await prisma.mapArea.create({ data: { mapId, authorId: ids.gm, shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 20, exact: true, label: 'Hold Person', concentrationOf: wizardId } });
+    round(then);
+    await undo(id);
+    if (then === 1) {
+      expect(target(id).leftAsIs).toHaveLength(1);
+      round(12);
+      await undo(id, { changedToo: true });
+    }
+    expect([(await held())?.spell, await rows(), await prisma.mapArea.count({ where: { mapId } })]).toEqual(['Hold Person', [['Hold Person', 'orc', 10]], 1]);
+    expect([target(id).leftAsIs, target(id).ranOn]).toEqual([undefined, ['Bless would be over by now.']]);
+  });
+
+  it('Undo that too of the same summoning cast twice: the creatures of the second go as those of the first return', async () => {
+    const cast = (startedAt: string) => ({ spell: 'Conjure Animals', startedAt });
+    const wolf = (id: string, castAt: string) => npc(id, id, 7, { controlledBy: ids.alice, disposition: 'friendly', summon: { casterCharacterId: wizardId, casterTokenId: 'pc', spell: 'Conjure Animals', slotLevel: 3, concentration: true, effectId: null, castAt } });
+    await sheet(wizardId, caster({ concentration: cast(CAST) }));
+    await put([...tokens(), wolf('first', CAST)]);
+    const id = await hit('pc');
+    await roll();
+    expect(await token('first')).toBeUndefined();
+    const again = '2027-01-01T11:00:00.000Z';
+    await sheet(wizardId, { ...(await sheetNow()), concentration: cast(again) });
+    await put([...tokens(), wolf('second', again)]);
+    await undo(id);
+    expect([!!(await token('first')), !!(await token('second'))]).toEqual([false, true]);
+    await undo(id, { changedToo: true });
+    expect((await held())?.startedAt).toBe(CAST);
+    expect([!!(await token('first')), !!(await token('second'))]).toEqual([true, false]);
+  });
+
   it('a feature\'s use spent to keep the concentration is given back, and spent again without a roll', async () => {
     const name = `Held Mind ${runId}`;
     await prisma.featureMapping.create({ data: { kind: 'class', owner: '*', name: name.toLowerCase(), source: 'custom', mapping: { uses: { max: 1, recharge: 'long' }, keepsConcentration: {} } } });

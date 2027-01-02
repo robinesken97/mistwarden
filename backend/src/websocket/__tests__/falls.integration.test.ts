@@ -236,6 +236,34 @@ describe('a mount that falls with its rider', () => {
     }
   });
 
+  const stored = async (how: (t: Awaited<ReturnType<typeof tokenOf>>) => object) => {
+    const list = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(list.map(how)) } });
+  };
+  const fallOf = (id: string) => lines('gm').find((l) => l.tokenId === id && l.fall?.undo)!.fall!.undo;
+
+  it('a rider that walked off and was given another height by hand: the fall\'s height is not offered', async () => {
+    await stage(pair());
+    await stop();
+    await stored((t) => (t.id === 'rider' ? { ...t, position: { x: 9, y: 1 }, elevation: 10 } : t));
+    expect(await ask('gm', 'token.fall', { undo: fallOf('rider') })).toMatchObject({ ok: true });
+    const line = lines('gm').at(-1)!;
+    expect([line.text, (await tokenOf('rider')).elevation]).toEqual([expect.stringContaining('It stays at a height of 10 ft.'), 10]);
+    expect(line.text).not.toMatch(/elevation/);
+    await ask('gm', 'token.fall', { undo: fallOf('rider') });
+    expect((await tokenOf('rider')).elevation).toBe(10);
+  });
+
+  it('only the rider\'s fall taken back, it is on the mount at the mount\'s height, and goes up with that', async () => {
+    await stage(pair());
+    await stop();
+    const heights = async () => (await Promise.all(['harpy', 'rider'].map(tokenOf))).map((t) => t.elevation ?? 0);
+    expect(await ask('gm', 'token.fall', { undo: fallOf('rider') })).toMatchObject({ ok: true });
+    expect([(await tokenOf('rider')).mountedOn, await heights()]).toEqual(['harpy', [0, 0]]);
+    expect(await ask('gm', 'token.fall', { undo: fallOf('harpy') })).toMatchObject({ ok: true });
+    expect([(await tokenOf('rider')).mountedOn, await heights()]).toEqual(['harpy', [40, 40]]);
+  });
+
   it('a rider held up alone parts from its mount and lands on its feet', async () => {
     await stage([harpy(), ilse({ position: { x: 2, y: 1 }, elevation: 40, mountedOn: 'harpy' })]);
     await stop();

@@ -56,6 +56,7 @@ import { rowTime, wardOf } from './pointWards';
 import { endedConcentration } from './concentrationHits';
 import { emitHitPoints, hpMaxBonuses } from './sheetHp';
 import { dropStrikes, wallGivenBack, wallHitAgain } from './structures';
+import { endSummonsOfCast } from './summons';
 import { changeEconomy } from './turnEconomy';
 import { viewsBefore } from './turnUndead';
 
@@ -159,8 +160,10 @@ class Turn {
   private readonly areasOf = new Set<string>();
   private readonly ended: EndedRow[] = [];
   private readonly back: string[] = [];
-  /** Who is on a mount again by this press, by token id, with the height it had before it. */
-  private readonly seated = new Map<string, { c: AppliedChange; elevation: Token['elevation'] }>();
+  /** Who is on a mount again by this press, by token id. */
+  private readonly seated = new Map<string, AppliedChange>();
+  /** How high each token was before it. */
+  private heights: ReadonlyMap<string, Token['elevation']> = new Map();
   private effects = false;
   private effectSizes = false;
   private readonly reactions: Array<{ tokenId: string; turnsBegun: number }> = [];
@@ -170,9 +173,8 @@ class Turn {
   private readonly lost = new Set<string>();
   /** Whose concentration another hit that stands ended too, or only held a spell for its casting: that is theirs to give back, or nobody's. */
   private readonly stillEnded = new Set<string>();
-  /** The concentrations this press gave back, each with how to end it again; and which of them hold something, or held only what would be over by now. */
-  private readonly given = new Map<string, () => void>();
-  private readonly holding = new Map<string, boolean>();
+  /** The casts this press ended for the one it gave back: whose, and when. */
+  private readonly endedCasts: Array<{ holder: string; castAt: string | null }> = [];
   private turning: readonly AppliedChange[] = [];
   private stood: ReadonlyMap<string, Pools | null> = new Map();
 
@@ -208,7 +210,7 @@ class Turn {
       await tx.$queryRaw`SELECT id FROM "MapArea" WHERE id = ANY(${ids('area')}) ORDER BY id FOR UPDATE`;
       await this.turn(tx, this.again ? turned : [...turned].reverse());
       for (const [id, { data }] of this.sheets) await tx.character.update({ where: { id }, data: { data: toJson(data) } });
-      this.unseat();
+      await this.unseat(tx);
       for (const id of this.touchedMaps) await tx.map.update({ where: { id }, data: { tokens: toJson(this.tokens.get(id)!) } });
       this.mark();
       // Without `updatedAt`, which says when it was applied: what outlives "Clear history" goes by it.
@@ -226,11 +228,11 @@ class Turn {
     const stood = new Map<string, Pools | null>();
     for (const c of numbers) if (!stood.has(c.rowId)) stood.set(c.rowId, await this.pools(tx, c));
     [this.turning, this.stood] = [changes, stood];
+    this.heights = new Map([...this.tokens.values()].flat().map((t) => [t.id, t.elevation]));
     const values = changes.filter((c) => c.kind === 'sheet' || c.kind === 'token');
     // Of a creature a concentration held, whether that is back is asked first.
     for (const c of [...values.filter(holdsConcentration), ...values.filter((c) => !holdsConcentration(c))]) await this.values(tx, c);
     for (const c of changes.filter((c) => c.kind === 'effect' || c.kind === 'area')) await this.row(tx, c);
-    for (const [holder, holds] of this.holding) if (!holds) this.given.get(holder)?.();
     await this.hitPoints(tx, numbers, stood);
     await this.stays(tx, changes.filter((c) => c.kind === 'ranOn'));
     for (const c of changes.filter((c) => c.kind === 'wall')) await this.wall(tx, c);
@@ -295,19 +297,46 @@ class Turn {
     return this.store(tx, c, change);
   }
 
-  /** A rider and its mount that are not in one place any more, or a mount that is gone, are not put together again: a move would drag the two along apart. */
-  private unseat(): void {
+  /**
+   * A rider and its mount that are not in one place any more, or a mount that is gone, are not put together again: a move would drag the two along apart.
+   * The two together are at one height (5E), the mount's: where the fall of one alone is taken back, and where that of the mount is after the rider's.
+   */
+  private async unseat(tx: Tx): Promise<void> {
+    const lifted = (t: Token) => (this.heights.get(t.id) ?? 0) !== (t.elevation ?? 0);
+    if (this.seated.size === 0 && ![...this.tokens.values()].flat().some(lifted)) return;
+    const fifth = ((await tx.campaign.findUniqueOrThrow({ where: { id: this.campaignId }, select: { gameSystem: true } })).gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION';
     for (const [mapId, list] of this.tokens) {
       const whole = untangleMounts(list);
-      this.tokens.set(mapId, whole.map((t) => {
+      const next: Token[] = [];
+      for (const t of whole) {
         const seat = this.seated.get(t.id);
         const mounted = t.mountedOn ? whole.find((m) => m.id === t.mountedOn) : undefined;
-        if (!seat || (mounted && mounted.position.x === t.position.x && mounted.position.y === t.position.y)) return t;
-        // The height it would be back at was its mount's: it stays at the one it has.
-        this.say(seat.c, `${this.nameOfRow(seat.c)} is not on its mount again: the two are apart now. It stays at a height of ${seat.elevation ?? 0} ft.`);
-        return { ...t, mountedOn: null, elevation: seat.elevation };
-      }));
+        if (seat && !(mounted && mounted.position.x === t.position.x && mounted.position.y === t.position.y)) {
+          // The height it would be back at was its mount's: it stays at the one it has, and the other is not offered.
+          this.say(seat, `${this.nameOfRow(seat)} is not on its mount again: the two are apart now. It stays at a height of ${this.heights.get(t.id) ?? 0} ft.`);
+          await this.offerNoHeight(tx, seat);
+          next.push({ ...t, mountedOn: null, elevation: this.heights.get(t.id) });
+        } else if (fifth && mounted && (seat || lifted(mounted)) && (mounted.elevation ?? 0) !== (t.elevation ?? 0)) {
+          if (seat) await this.offerNoHeight(tx, seat);
+          next.push({ ...t, elevation: mounted.elevation });
+          this.touchedMaps.add(mapId);
+        } else next.push(t);
+      }
+      this.tokens.set(mapId, next);
     }
+  }
+  /** The height that somebody changed since is not for the DM to take back too. */
+  private async offerNoHeight(tx: Tx, c: AppliedChange): Promise<void> {
+    const ids = this.turning.filter((t) => t.kind === 'token' && t.rowId === c.rowId).map((t) => t.id);
+    for (const row of await tx.appliedChange.findMany({ where: { id: { in: ids } } })) {
+      const { differences, kept } = row.change as unknown as Partial<Differing>;
+      if (!differences || !kept?.some((d) => d.path[0] === 'elevation')) continue;
+      const others = kept.filter((d) => d.path[0] !== 'elevation');
+      await this.store(tx, row, { differences, ...(others.length > 0 && { kept: others }) });
+    }
+    const what = `${this.nameOfRow(c)}: elevation`;
+    const target = this.targetOf(c);
+    this.left.set(target, (this.left.get(target) ?? []).filter((l) => l.what !== what));
   }
 
   // ── Values of a sheet or a token ──
@@ -333,6 +362,12 @@ class Turn {
     // Where it concentrates on something by now, that is left alone below, as any other value.
     const free = over && !this.again && !holder().concentration;
     if (over && (free || this.changedToo) && !this.again && (await this.staysEnded(tx, c, over.was))) return this.store(tx, c, change);
+    // Its time is up: neither back nor offered, and what the caster holds by now is left alone.
+    if (over && !this.again && !this.anyRuns(c)) {
+      this.stillEnded.add(c.rowId);
+      this.say(c, `${String(over.was.spell)} would be over by now.`);
+      return this.store(tx, c, change);
+    }
     // Nobody at 0 hit points concentrates: for the DM to take back too, once it stands again.
     const down = free && (await this.staysDown(tx, c)) ? all.filter((d) => d === over || d.path[0] === 'activeEffects') : [];
     if (down.length > 0) {
@@ -346,15 +381,9 @@ class Turn {
       : (await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, kind: c.kind, rowId: c.rowId, undone: true, id: { lt: c.id } }, select: { change: true } }))
         .flatMap(({ change: e }) => ('differences' in (e as object) ? (e as unknown as Differing).differences : []));
     const left = turnBack(root, withEarlier(own, earlier), this.again, this.changedToo);
-    if (over && !this.again && down.length === 0 && !left.includes(over)) {
-      this.given.set(c.rowId, () => {
-        const now = found ? this.tokenNow(c.rowId)!.token as unknown as Plain : root;
-        turnBack(now, [over], true);
-      });
-    }
     if (found) {
       this.tokens.get(found.mapId)![found.at] = root as unknown as Token;
-      if (root.mountedOn && root.mountedOn !== found.token.mountedOn) this.seated.set(c.rowId, { c, elevation: found.token.elevation });
+      if (root.mountedOn && root.mountedOn !== found.token.mountedOn) this.seated.set(c.rowId, c);
       this.touchedMaps.add(found.mapId);
     }
     // A save offered went with a concentration that a hit that stands ended: put right there.
@@ -363,12 +392,29 @@ class Turn {
     await this.store(tx, c, { differences: change.differences, ...(kept.length > 0 && { kept }) });
   }
 
-  /** What this creature's concentration holds ends; its summoned creatures as the sheet is sent (services/summons.ts). */
-  private async endHeld(tx: Tx, c: AppliedChange, { spell }: Plain): Promise<void> {
+  /** Whether anything this concentration held, as the event ended it, would still be there; so too where it held nothing. */
+  private anyRuns(c: AppliedChange): boolean {
+    const mine = (summon: unknown) => (summon as { casterCharacterId?: string } | null | undefined)?.casterCharacterId === c.rowId;
+    const held = this.turning.flatMap((e): boolean[] => {
+      const change = e.change as unknown as Partial<Whole & Differing>;
+      if (e.kind === 'token' && change.differences) return change.differences.some((d) => d.path[0] === 'summon') && mine(this.tokenNow(e.rowId)?.token.summon) ? [true] : [];
+      if (!change.was || change.is) return [];
+      if (e.kind === 'token' && mine(change.was.summon)) {
+        const clock = this.turning.find((o) => o.kind === 'effect' && o.rowId === (change.was!.summon as Plain).effectId)?.change as unknown as Whole | undefined;
+        return [!clock?.was || this.runsOn(clock.was, clock.round) !== null];
+      }
+      return (e.kind === 'effect' || e.kind === 'area') && change.was.concentrationOf === c.rowId ? [this.runsOn(change.was, change.round) !== null] : [];
+    });
+    return held.length === 0 || held.includes(true);
+  }
+
+  /** What this creature's concentration holds ends; the creatures it summoned once this is stored (`tell`). */
+  private async endHeld(tx: Tx, c: AppliedChange, { spell, startedAt }: Plain): Promise<void> {
     if ((await endRows(tx, { campaignId: this.campaignId, concentrationOf: c.rowId }, this.ended)) > 0) this.effects = true;
     const areas = await tx.mapArea.findMany({ where: { concentrationOf: c.rowId, map: { campaignId: this.campaignId } }, select: { id: true, mapId: true } });
     await tx.mapArea.deleteMany({ where: { id: { in: areas.map((a) => a.id) } } });
     for (const { mapId } of areas) this.areasOf.add(mapId);
+    if (c.kind === 'sheet') this.endedCasts.push({ holder: c.rowId, castAt: typeof startedAt === 'string' ? startedAt : null });
     this.say(c, `${this.nameOfRow(c)} no longer concentrates on ${String(spell)}: what that held is over.`);
   }
 
@@ -445,9 +491,7 @@ class Turn {
       if (summon?.concentration && this.lost.has(summon.casterCharacterId)) return this.say(c, `${String(wanted.name)} hung on a concentration that is not back.`);
       if (!(await this.standsNow(tx, c)) || (summon?.concentration && this.stillEnded.has(summon.casterCharacterId))) return this.store(tx, c, change);
       const clock = summon?.effectId ? this.turning.find((e) => e.kind === 'effect' && e.rowId === summon.effectId)?.change as unknown as Whole | undefined : undefined;
-      const runs = !clock?.was || this.stillRuns({ ...c, kind: 'effect' }, clock.was, clock.round) !== null;
-      if (summon?.concentration) this.holds(summon.casterCharacterId, runs);
-      if (!runs) return this.store(tx, c, change);
+      if (clock?.was && !this.stillRuns({ ...c, kind: 'effect' }, clock.was, clock.round)) return this.store(tx, c, change);
     }
     if (!now && wanted && c.mapId && this.tokens.has(c.mapId)) {
       this.tokens.get(c.mapId)!.push(wanted as unknown as Token);
@@ -456,9 +500,6 @@ class Turn {
     }
     return this.store(tx, c, change);
   }
-
-  /** Something this concentration holds is back, or would be over by now. */
-  private holds(holder: string, runs: boolean): void { this.holding.set(holder, runs || this.holding.get(holder) === true); }
 
   // ── Hit points ──
 
@@ -550,7 +591,7 @@ class Turn {
     if (!held || typeof held.spell !== 'string') {
       // Ended since by a hit that stands: what was owed then is put right, for when that is taken back.
       if (await this.endOfHeld(tx, c, (was) => { was.pendingSaves = savesOwed(was.pendingSaves ?? [], were, are); castOf(was); })) return;
-      if (!this.again && !this.stillEnded.has(c.rowId) && !this.given.has(c.rowId) && are.some((l, i) => l.undone && !were[i].undone && l.owed && !l.taken?.held)) this.say(c, `${this.nameOfRow(c)} lost its concentration since: set it again by hand.`);
+      if (!this.again && !this.stillEnded.has(c.rowId) && are.some((l, i) => l.undone && !were[i].undone && l.owed && !l.taken?.held)) this.say(c, `${this.nameOfRow(c)} lost its concentration since: set it again by hand.`);
       return;
     }
     const saves = savesOwed(held.pendingSaves ?? [], were, are);
@@ -650,7 +691,6 @@ class Turn {
       }
       if (!this.again && typeof wanted.concentrationOf === 'string' && this.stillEnded.has(wanted.concentrationOf)) return this.store(tx, c, change);
       const row = this.stillRuns(c, wanted, change.round);
-      if (!this.again && typeof wanted.concentrationOf === 'string') this.holds(wanted.concentrationOf, row !== null);
       if (row && (await this.hasPlace(tx, c, row))) {
         await this.write(tx, c, isEffect ? { ...row, setConditions: [] } : row);
         if (isEffect) this.back.push(c.rowId);
@@ -740,14 +780,15 @@ class Turn {
 
   /** The row as it would be now, fewer the rounds gone by; null where it would be over. */
   private stillRuns(c: AppliedChange, row: Plain, round: number | undefined, kind = c.kind): Plain | null {
+    const runs = this.runsOn(row, round);
+    if (!runs) this.say(c, `${this.labelOf({ kind, change: null }, row)} would be over by now.`);
+    return runs;
+  }
+  private runsOn(row: Plain, round: number | undefined): Plain | null {
     const fight = getState(this.campaignId);
     const gone = fight.active && round !== undefined ? Math.max(0, fight.round - round) : 0;
     if (typeof row.remainingRounds !== 'number' || gone === 0) return row;
-    if (row.remainingRounds <= gone) {
-      this.say(c, `${this.labelOf({ kind, change: null }, row)} would be over by now.`);
-      return null;
-    }
-    return { ...row, remainingRounds: row.remainingRounds - gone };
+    return row.remainingRounds <= gone ? null : { ...row, remainingRounds: row.remainingRounds - gone };
   }
 
   private labelOf = (c: Pick<AppliedChange, 'kind'> & { change: unknown }, row: Plain | null): string =>
@@ -811,6 +852,7 @@ class Turn {
         await startAuras(io, campaignId, this.back);
       });
     }
+    for (const { holder, castAt } of this.endedCasts) await endSummonsOfCast(campaignId, holder, castAt);
     for (const [id, { stood }] of this.sheets) {
       await bestEffort('undo.sheet', async () => {
         const row = await prisma.character.findUnique({ where: { id } });
