@@ -1059,8 +1059,7 @@ export async function appearSaves(io: Server, campaignId: string, areaId: string
 /**
  * The cover a token has from an area's point of origin against its Dexterity save (SRD 5.1, "Cover"), where the
  * campaign plays with Cover (Campaign.optionalRules): +2 for half cover, +5 for three-quarters, traced from the area's
- * anchor with the map's walls and creatures (utils/rules/optionalRules.ts coverFrom). Null for none, or on a map the
- * geometry cannot read (a hex grid). The creature an aura follows gives no cover from its own aura.
+ * anchor with the map's walls and creatures (utils/rules/optionalRules.ts coverFrom). Null for none. The creature an aura follows gives no cover from its own aura.
  * Total cover: a spell's area does not reach the creature at all (coveredFrame), and one that goes round the corner meets it
  * with no cover left. In an area drawn by hand, and where the campaign's `wallsStopAreas` is off, it counts as three-quarters (+5) and the DM judges.
  */
@@ -1590,7 +1589,7 @@ async function pathDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   const frame = await coveredFrame(prisma, map);
   const sides = await sidesOf(event.campaignId, tokens);
   const from = { x: Math.round(event.from.x), y: Math.round(event.from.y) };
-  const path = event.path && event.path.length > 0 ? event.path.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y) })) : straightPath(from, event.to);
+  const path = event.path && event.path.length > 0 ? event.path.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y) })) : straightPath(from, event.to, frame);
   for (const area of areas) {
     const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
     if (!zoneTouches(area, token, follow, sides)) continue;

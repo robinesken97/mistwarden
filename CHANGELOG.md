@@ -140,6 +140,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Weather is drawn anew, on the map itself, so it moves and zooms with it: **Rain**, **Storm** with lightning, **Snow**, **Mist**, **Sand**, **Ash**, **Leaves** and **Sparkles**, each with its **Wind**, **Direction** and **Density** in the top bar's **Atmosphere** card. **Sheltered areas**, which you draw on the map, stay dry; players are sent only the dry ground they see or have seen. With reduced motion it stands still and never flashes. Needs a database migration.
 - **From walls** in the sheltered areas' card marks every room that walls, windows and doors close in with one press, so that it does not rain into buildings. Walled yards and rooms behind secret doors are left out and named, and a press adds them; **Undo** takes a press back. The MCP server does the same with `shelter_rooms`, with a dry run.
 - 5E: Feeblemind, Contagion and Geas last as the rules say: lowered scores and no spells on the sheet, three saves each way, a save every 30 days, and the spells that end them.
+- Hex maps count as square maps do (5E): difficult terrain, painted or made by a spell, other creatures' spaces and the way round them, cover, flanking, and moving a Flaming Sphere or a Moonbeam. Painted terrain stays on the picture when the grid changes between squares and hexes.
 
 ### Changed
 

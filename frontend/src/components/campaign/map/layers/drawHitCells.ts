@@ -24,7 +24,7 @@ type Corner = [number, number];
 interface Edge { a: Corner; ka: string; kb: string }
 
 /** A cell's corners clockwise on the map (y down): a square's four, a hex's six (corner radius gridSize/√3, a point at the top on hexPointy). */
-function corners(cell: Pt, frame: GridFrame): Corner[] {
+export function corners(cell: Pt, frame: GridFrame): Corner[] {
   const c = cellCentre(cell, frame);
   const g = frame.gridSize;
   if (!isHexGrid(frame)) {

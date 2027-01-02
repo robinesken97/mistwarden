@@ -148,6 +148,20 @@ describe('a move on the creature\'s own turn', () => {
     expect(moved('brann')).toBe(30);
   });
 
+  it('on a hex map counts difficult terrain, goes round a foe and is stopped at its speed', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { gridType: 'hexPointy', difficultCells: toJson([{ x: 6, y: 1 }, { x: 7, y: 1 }, { x: 6, y: 2 }, { x: 6, y: 0 }, { x: 7, y: 0 }, { x: 7, y: 2 }]) } });
+    try {
+      await patchToken('wolf', { position: { x: 2, y: 1 } });
+      expect(await drop(player, 'brann', { x: 3, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(15);
+      expect(await drop(player, 'brann', { x: 6, y: 1 })).toBe('That is 20 ft, 15 ft left this turn. Difficult terrain is in the way: this is the cheapest way through it or round it');
+      expect(await drop(player, 'brann', { x: 5, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(25);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { gridType: 'square' } });
+    }
+  });
+
   it('sets nothing off when refused: no opportunity attack, no listener', async () => {
     const offers: unknown[] = [];
     gm.on('reaction.offer', (o) => offers.push(o));

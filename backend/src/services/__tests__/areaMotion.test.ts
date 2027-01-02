@@ -137,6 +137,14 @@ describe('an area moved by its caster (Flaming Sphere)', () => {
     expect(walkArea({ x: 2, y: 2 }, { x: 8, y: 2 }, 30, frame, [{ x1: 200, y1: 0, x2: 200, y2: 1000 }], [], true)).toMatchObject({ to: { x: 3, y: 2 }, stoppedBy: 'wall' });
   });
 
+  it('on a hex map goes hex by hex, and rams a creature of any size on its one hex', () => {
+    const hex = { ...frame, gridType: 'hexPointy' };
+    expect(walkArea({ x: 2, y: 2 }, { x: 2, y: 14 }, 30, hex, [], [], true)).toMatchObject({ movedFt: 30, stoppedBy: null });
+    expect(walkArea({ x: 2, y: 2 }, { x: 8, y: 2 }, 30, hex, [], [tok('ogre', 4, 1, { size: { width: 2, height: 2 } })], true)).toMatchObject({ to: { x: 8, y: 2 }, rammed: null });
+    expect(walkArea({ x: 2, y: 2 }, { x: 8, y: 2 }, 30, hex, [], [tok('ogre', 5, 2, { size: { width: 2, height: 2 } })], true)).toMatchObject({ to: { x: 4, y: 2 }, movedFt: 10, rammed: 'ogre' });
+    expect(walkArea({ x: 2, y: 2 }, { x: 8, y: 2 }, 30, hex, [{ x1: 200, y1: 0, x2: 200, y2: 1000 }], [], true)).toMatchObject({ to: { x: 3, y: 2 }, stoppedBy: 'wall' });
+  });
+
   it('counts the diagonal by the map\'s rule: 2 across and 6 down is 30 feet flat, 35 alternating (so it stops a square short there)', () => {
     expect(walkArea({ x: 10, y: 6 }, { x: 8, y: 12 }, 30, frame, [], [], true)).toMatchObject({ to: { x: 8, y: 12 }, movedFt: 30, stoppedBy: null });
     // Aimed past it, the walk stops at the 30 feet.

@@ -12,8 +12,8 @@
 //
 // The squares and costs are utils/movementCost.ts, the server's own file: in a
 // fight whose feet are counted the cheapest way the server takes too, round
-// what slows it and what it cannot pass, else the straight line. Square grids
-// only; a hex map keeps the plain ruler.
+// what slows it and what it cannot pass, else the straight line. A hex map
+// counts hexes the same way.
 // ============================================
 
 import { cellCentre, type GridFrame } from '@/utils/tokenCentre';
@@ -39,6 +39,8 @@ export interface MovePlan {
   /** The feet moved this turn at the end. */
   endFt: number;
   budgetFt: number | null;
+  /** The squares are hexes. */
+  hexes: boolean;
   /** Creatures close every way with the feet left, though these would do over open ground: the squares are the straight line's, and the server refuses the move. */
   noWay: boolean;
 }
@@ -61,14 +63,14 @@ export function planMovePath(...args: PlanArgs): MovePlan {
 function makePlan(...[from, to, rules, movedFt, budgetFt, map]: PlanArgs): MovePlan {
   const way = map && cheapestWay(from, to, rules, map, budgetFt === null ? Infinity : budgetFt - movedFt);
   const noWay = way === null;
-  const path = way?.path ?? straightPath(from, to);
+  const path = way?.path ?? straightPath(from, to, rules.hex);
   const costs = stepCosts(from, path, rules);
   let total = movedFt;
   const steps = path.map((cell, i) => {
     total += costs[i];
     return { cell, costFt: costs[i], totalFt: total, within: !noWay && (budgetFt === null || total <= budgetFt) };
   });
-  return { steps, costFt: total - movedFt, endFt: total, budgetFt, noWay };
+  return { steps, costFt: total - movedFt, endFt: total, budgetFt, hexes: !!rules.hex, noWay };
 }
 
 /** Whether the server would refuse the move. */
@@ -79,7 +81,7 @@ export function planTips(plan: MovePlan): { reach: { index: number; text: string
   const { steps, budgetFt } = plan;
   if (plan.noWay) return { reach: null, end: { text: 'No way there', tone: 'danger' } };
   // The ruler's own words, as before ("15 ft  (3 sq)"): squares passed, feet with the terrain counted.
-  if (budgetFt === null) return { reach: null, end: { text: `${plan.costFt} ft  (${steps.length} sq)`, tone: 'neutral' } };
+  if (budgetFt === null) return { reach: null, end: { text: `${plan.costFt} ft  (${steps.length} ${plan.hexes ? 'hex' : 'sq'})`, tone: 'neutral' } };
   const over = steps.findIndex((s) => !s.within);
   const reach = over > 0 ? { index: over - 1, text: `${steps[over - 1].totalFt} of ${budgetFt} ft` } : null;
   return { reach, end: { text: `${plan.endFt} of ${budgetFt} ft`, tone: plan.endFt <= budgetFt ? 'ok' : 'danger' } };

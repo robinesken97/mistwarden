@@ -37,6 +37,7 @@ import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { heldEffectsOn } from '../utils/sheetConditions';
 import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
 import { straightPath } from '../utils/movementCost';
+import { hexFrame } from '../utils/rules/optionalRules';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { damageToken, healToken } from '../websocket/handlers/damage';
 import { getState } from '../websocket/initiativeState';
@@ -253,7 +254,7 @@ export async function afterWalk(io: Server, { campaignId, mapId, tokenId, from, 
     const walk = before?.turnId === fight.turnId && before ? before : { turnId: fight.turnId, cells: [], passed: new Set<string>() };
     walks.set(key, walk);
     // The square it stood in as its turn began, and the one it stands in now, are none it has passed through.
-    const left = [...(walk.cells.length > 0 ? [{ x: from.x, y: from.y }] : []), ...(path?.length ? path : straightPath(from, to)).slice(0, -1)];
+    const left = [...(walk.cells.length > 0 ? [{ x: from.x, y: from.y }] : []), ...(path?.length ? path : straightPath(from, to, hexFrame(map) ?? undefined)).slice(0, -1)];
     walk.cells.push(to);
     const others = map.tokens.filter((t) => t.id !== tokenId && t.type !== 'object' && !walk.passed.has(t.id))
       .map((t) => ({ t, away: Math.min(Infinity, ...left.map((cell) => tokenDistanceFt({ ...token, position: cell }, t, map))) })).filter(({ away }) => away <= MOMENT_FEET_MAX);
