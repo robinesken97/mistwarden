@@ -47,6 +47,8 @@ export interface CombatantEntry {
    * turn, and no reaction until that turn ends. Set by the DM (economy.set), taken off when its first turn ends (nextTurn).
    */
   surprised?: true;
+  /** The character it stands right behind in the order, a companion of that one (services/companionTurn.ts). Never sent to a player. */
+  follows?: string;
   /** Two turns in the first round (rules/initiative.ts SecondTurnEntry). Never sent to a player. */
   secondTurn?: { first: number; now?: true; ahead?: string[]; behind?: string[] };
 }
@@ -135,6 +137,8 @@ export interface TurnEconomy {
   passes?: string[];
   /** The turn (`turnId`) in which its free opportunity attack on a marked creature was made: one a turn. Never sent. */
   markStruck?: string;
+  /** The companion its bonus action commands, in which turn, and for which of its acts (services/companionTurn.ts). Never sent. */
+  commanded?: { tokenId: string; turnId?: string; acts: string[] };
   /** Set only on a copy, never stored: the bonus action attacks, shoves and grapples open now (services/turnCosts.ts openBonuses), to the DM and the token's controller alone. */
   open?: OpenBonus[];
 }
@@ -211,14 +215,14 @@ export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
     readied: _readied, casting: _casting, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, surgeStep: _surgeStep, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, passes: _passes, markStruck: _mark, ...rest
+    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, surgeStep: _surgeStep, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, passes: _passes, markStruck: _mark, commanded: _commanded, ...rest
   } = economy;
   return rest;
 }
 
 /** The economy as the DM (`all`) or the token's controller is sent it: what is open in place of what happened, on its own turn (`acting`) alone. `at`: where its token stands. */
 export function toldEconomy(economy: TurnEconomy, { all, acting, at }: { all: boolean; acting: boolean; at?: { x: number; y: number } }): TurnEconomy {
-  const { events: _events, straight: _straight, struck: _struck, markStruck: _mark, ...rest } = economy;
+  const { events: _events, straight: _straight, struck: _struck, markStruck: _mark, commanded: _commanded, ...rest } = economy;
   // Which feature a bonus action was opened by is the DM's alone, always: it may have come of a creature the player is not sent. So is who was attacked.
   if (!all && rest.counted) rest.counted = rest.counted.map(({ unlocked: _unlocked, aim: _aim, ...act }) => act);
   const open = acting ? openBonuses(economy, all, at) : [];
@@ -862,14 +866,16 @@ function withoutLairsOf(state: CombatState, kept: CombatantEntry[]): CombatState
  * A sorted copy: descending initiative, the unrolled last. Ties keep the order
  * the combatants were added in (the sort is stable). A tie broken by name
  * would tell a player where an obscured combatant's real name falls in the
- * alphabet; the order of adding says nothing.
+ * alphabet; the order of adding says nothing. One that `follows` a character in the order stands right behind it, with its number.
  */
 export function sortCombatants(combatants: CombatantEntry[]): CombatantEntry[] {
-  return [...combatants].sort((a, b) => {
+  const leader = (c: CombatantEntry) => (c.follows ? combatants.find((o) => o.characterId === c.follows && o.tokenId !== c.tokenId) : undefined);
+  const sorted = combatants.filter((c) => !leader(c)).sort((a, b) => {
     if (a.initiative === null) return b.initiative === null ? 0 : 1;
     if (b.initiative === null) return -1;
     return b.initiative - a.initiative;
   });
+  return sorted.flatMap((c) => [c, ...combatants.filter((o) => leader(o) === c).map((o) => ({ ...o, initiative: c.initiative }))]);
 }
 
 /** The fields of a map token a combatant is read from. */
@@ -922,7 +928,7 @@ export function projectCombatState(
       if (isGM) combatants.push({ ...entry, economy: told() });
       continue;
     }
-    const { secondTurn: _secondTurn, ...sent } = entry;
+    const { secondTurn: _secondTurn, follows: _follows, ...sent } = entry;
     combatants.push({
       ...(isGM ? entry : sent),
       name: token.name,

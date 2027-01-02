@@ -365,10 +365,11 @@ export function modifierTitle(m: Modifier): string | null {
     case 'weaponType': return `Weapon damage is ${m.type}`;
     case 'spellMod': return m.mod.do === 'saveHinder' ? 'Disadvantage for others on saves against your spells' : m.mod.do === 'noConcentration' ? `Casts ${m.mod.spell} without concentration` : m.mod.do === 'range' ? `Range of ${m.mod.spell} ${m.mod.feet} ft` : null;
     case 'situation': return `${m.does === 'adv' ? 'Advantage' : 'Double proficiency'} ${m.text}`;
-    case 'grantMore': return [m.plus !== undefined && `+${amountOf(m.plus)} with the die`, m.tempHp !== undefined && `${amountOf(m.tempHp)} temporary hit points`, m.gives?.modifiers.map((x) => (x.kind === 'condition' ? capital(x.condition) : modifierTitle(x))).filter(Boolean).join(', ')].filter(Boolean).join(', ') || null;
+    case 'grantMore': return [m.ac && 'may go on Armor Class as a reaction', m.plus !== undefined && `+${amountOf(m.plus)} with the die`, m.tempHp !== undefined && `${amountOf(m.tempHp)} temporary hit points`, m.gives?.modifiers.map((x) => (x.kind === 'condition' ? capital(x.condition) : modifierTitle(x))).filter(Boolean).join(', ')].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) || null;
     case 'actSurprised': return `Acts while surprised once ${m.state.replace(/-/g, ' ')} begins`;
     case 'saveAttack': return `${m.ability ? `${SHORT(m.ability)} save` : 'A save'} asked of ${m.area?.shape === 'one' ? 'a creature' : 'each creature in an area'}`;
     case 'turn': return m.hook.do === 'heal' ? `Regain ${[m.hook.dice && amountOf(m.hook.dice), m.hook.amount !== undefined && amountOf(m.hook.amount)].filter(Boolean).join(' + ')} hit points` : null;
+    case 'nextHitDoubled': return 'The next hit on it deals double damage';
     case 'reach': return `Melee attacks reach ${m.feet} ft farther`;
     case 'creatureType': return `Creature type: ${m.type}`;
     case 'size': return `One size ${m.steps > 0 ? 'larger' : 'smaller'}`;
@@ -389,7 +390,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'chosenCost': {
       const does = triggerTitle({ on: 'used', action: m.does, ...(m.save && { save: m.save }) });
       const more = [m.each.dice && `${m.each.dice} more ${m.each.dice === 1 ? 'die' : 'dice'}`, m.each.amount && `${m.each.amount} more`, m.each.rounds && `${m.each.rounds} more ${m.each.rounds === 1 ? 'round' : 'rounds'}`].filter(Boolean).join(' and ');
-      return does && `${does}, ${more} for each ${m.per ? `${m.per} points` : 'point'} more`;
+      return does && `${does}, ${more} for each ${m.slot ? `${m.per ? `${m.per} levels` : 'level'} of the slot` : m.per ? `${m.per} points` : 'point'} ${m.slot ? 'above the least' : 'more'}`;
     }
     case 'absorb': return m.points === undefined ? 'Takes damage before you do' : `A ward that takes ${formulaText(m.points) ?? 'some'} damage first`;
     case 'rollAhead': return `Roll ${typeof m.count === 'number' ? m.count : 'some '}d${m.sides} ahead of time`;
@@ -493,7 +494,8 @@ export function modifierLine(m: Modifier): string {
   }
   if (m.kind === 'chosenCost') {
     const most = formulaText(m.most);
-    return [onAction(m.action), `for ${m.least ?? 1}${most === String(m.least ?? 1) ? '' : ` to ${most ?? 'some'}`} of ${m.from ? [m.from].flat()[0] : 'its own points or uses'}`, m.to && `one creature within ${m.feet ?? 5} ft`].filter(Boolean).join(', ');
+    if (m.slot) return [onAction(m.action), `for a spell slot of level ${m.least ?? 1}${most === String(m.least ?? 1) ? '' : ` to ${most ?? 'some'}`}`, m.to && `one creature within ${m.feet ?? 5} ft`, m.inForm && 'in another shape'].filter(Boolean).join(', ');
+    return [onAction(m.action), `for ${m.least ?? 1}${most === String(m.least ?? 1) ? '' : ` to ${most ?? 'some'}`} of ${m.from ? [m.from].flat()[0] : 'its own points or uses'}`, m.to && `one creature within ${m.feet ?? 5} ft`, m.inForm && 'in another shape'].filter(Boolean).join(', ');
   }
   if (m.kind === 'rollAhead') return [`Later one ${{ add: 'is added to a roll', subtract: 'is taken off a roll', replace: 'stands for the d20 of a roll' }[m.does]}`, m.on && `of the kind ${m.on.join(' or ')}`, m.perTurn && `${m.perTurn} a turn`].filter(Boolean).join(', ');
   if (m.kind === 'makesItem') {
@@ -506,7 +508,7 @@ export function modifierLine(m: Modifier): string {
   if (m.kind === 'showsDefenses') return [onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.feet} ft`, 'told to you alone'].filter(Boolean).join(', ');
   if (m.kind === 'placesArea') {
     return [
-      onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.range} ft`, m.reach && { allies: 'for allies', enemies: 'for enemies', all: 'for every creature', others: 'for every other creature' }[m.reach],
+      onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.range} ft`, m.reach && { allies: 'for allies', enemies: 'for enemies', all: 'for every creature', others: 'for every other creature' }[m.reach], m.tempHp !== undefined && `${amountOf(m.tempHp)} temporary hit points at the start`,
       m.zone?.save && `half on a ${SHORT(m.zone.save.ability)} save`, 'rounds' in m.lasts ? `for ${m.lasts.rounds} ${m.lasts.rounds === 1 ? 'round' : 'rounds'}` : `until a ${m.lasts.until} rest`, m.move && `moved up to ${m.move.feet} ft with ${m.move.cost === 'bonus' ? 'a bonus action' : 'an action'}`,
     ].filter(Boolean).join(', ');
   }
@@ -556,6 +558,7 @@ export function triggerTitle(t: Trigger): string | null {
   const a = t.action;
   const does = 'heal' in a ? `Regain ${amountOf(a.heal)} hit points` : 'tempHp' in a ? `${amountOf(a.tempHp)} temporary hit points` : 'damage' in a ? `${capital(amountOf(a.damage))} ${a.type ? `${a.type} ` : ''}damage`
     : 'refill' in a ? `${a.refill} regains ${a.perSpellLevel ? `${a.perSpellLevel} points for each level of the spell` : `${amountOf(a.amount ?? 0)} points`}`
+    : 'table' in a ? `Roll 1d${a.table.sides} on its table: ${a.table.rows.map((r, i) => `${(a.table.rows[i - 1]?.upTo ?? 0) + 1 === r.upTo ? r.upTo : `${(a.table.rows[i - 1]?.upTo ?? 0) + 1} to ${r.upTo}`} ${low(r.text.replace(/\.$/, ''))}`).join('; ')}`
     : 'push' in a ? `Pushed ${a.push} ft` : 'prompt' in a ? a.prompt
       : 'modifiers' in a ? a.modifiers.map((m) => (m.kind === 'condition' ? capital(m.condition) : modifierTitle(m))).filter(Boolean).join(', ') || null : null;
   return does && t.save ? `${SHORT(t.save.ability)} save or ${low(does)}` : does;

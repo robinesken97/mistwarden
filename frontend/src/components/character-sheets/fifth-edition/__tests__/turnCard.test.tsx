@@ -351,6 +351,14 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     expect(socket.rollContest).toHaveBeenCalledExactlyOnceWith({ contestId: 'c1', side: 'attacker', skill: 'athletics', typed: { total: 10 } });
   });
 
+  it('sends what the dice of a reaction came to, with the number that goes with them', async () => {
+    const given: ReactionOffer = { id: 'r9', kind: 'event', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: null, triggerName: null, text: 'Goblin hits you.', mode: 'auto', expiresAt: null, options: [{ key: 'die:0:test verse', name: 'Test Verse: d6+2 on Armor Class', dice: '1d6+2' }] };
+    wrap(<ReactionCard offer={given} isGm={false} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+    await type('5');
+    await waitFor(() => expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r9', 'use', { option: 'die:0:test verse', typed: { total: 7 } }));
+  });
+
   it('asks for the reaction\'s attack before it spends the reaction, and logs the typed total where no map shows the two', async () => {
     ok.mockClear();
     wrap(<ReactionCard offer={offer} isGm={false} />);

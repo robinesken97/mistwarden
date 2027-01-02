@@ -317,6 +317,8 @@ export interface CombatTarget {
   traitsNotRolled?: string[];
   /** GMs only: the id of the effect of oil on it that this event's fire sets alight, its damage counted in `damage`; over once that is dealt. */
   oil?: string;
+  /** GMs only: the ids of the marks on it that double this hit (model.ts `nextHitDoubled`), counted in `damage`; over once that is dealt. */
+  marks?: string[];
   /** GMs only: what the hit or the failed save causes besides (CombatFollowUp). */
   followUps?: CombatFollowUp[];
   /** The DM took back what the event did to it (`combat.undo`). To others only where they are sent something it did. */

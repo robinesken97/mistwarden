@@ -1126,6 +1126,7 @@
       "from": "from 3304",
       "featureName": "featureName 3305",
       "plus": 2,
+      "ac": true,
       "on": [
         "check"
       ]

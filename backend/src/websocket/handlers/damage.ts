@@ -273,9 +273,9 @@ export async function damageToken(
  * them (services/effectClock.ts runHook: Regeneration, the Regenerate spell
  * on a creature) or a healing cast (services/combatEvents.ts), `gained` what it got: never above its maximum, under the map's lock. The table is
  * sent the map and order again, as after damage. Null where the token is on
- * no map of the campaign, is a character's, or keeps no hit points.
+ * no map of the campaign, is a character's, or keeps no hit points. `temp`: temporary ones instead, never added to what it has: the higher counts.
  */
-export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number, /** As damageToken's. */ within?: (tx: Prisma.TransactionClient, gained: number) => Promise<void>): Promise<{ hp: { current: number; max: number; temp: number }; gained: number; mapId: string } | null> {
+export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number, /** As damageToken's. */ within?: (tx: Prisma.TransactionClient, gained: number) => Promise<void>, temp = false): Promise<{ hp: { current: number; max: number; temp: number }; gained: number; mapId: string } | null> {
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
   const mapId = maps.find((m) => readTokens(m.tokens).some((t) => t.id === tokenId))?.id;
   if (!mapId) return null;
@@ -285,11 +285,12 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     const index = tokens.findIndex((t) => t.id === tokenId);
     const token = tokens[index];
     if (!map || index === -1 || token.characterId || !token.hp) return null;
-    const hp = applyHitPointChange(token.hp, Math.max(0, amount));
+    const held = token.hp.temp ?? 0;
+    const hp = temp ? { ...token.hp, temp: Math.max(held, amount) } : applyHitPointChange(token.hp, Math.max(0, amount));
     tokens[index] = { ...token, hp };
-    noteHitPoints(tokenId, { amount: Math.max(0, amount), max: token.hp.max });
+    if (!temp) noteHitPoints(tokenId, { amount: Math.max(0, amount), max: token.hp.max });
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-    const gained = Math.max(0, hp.current - token.hp.current);
+    const gained = temp ? hp.temp - held : Math.max(0, hp.current - token.hp.current);
     await within?.(tx, gained);
     return { hp, gained };
   });
