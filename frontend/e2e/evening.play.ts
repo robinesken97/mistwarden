@@ -186,7 +186,7 @@ async function fight(creatures: string[]): Promise<void> {
   await expect(button(gm, /^Roll initiative for/)).toHaveCount(0);
   await button(gm, 'Start combat').click();
   await gm.getByRole('dialog').getByRole('button', { name: 'Start combat' }).dblclick();
-  await expect(gm.getByText('Round 1')).toBeVisible();
+  await expect(gm.getByRole('heading', { name: 'Round 1' })).toBeVisible();
 }
 async function endFight(): Promise<void> {
   await trackerMenu(/^End combat/);
@@ -563,7 +563,7 @@ test('a potion, a check for everyone, a short and a long rest', async () => {
   for (const page of [ada, bo, di]) await onCard(button(page, 'Roll').last());
   await cy.getByRole('textbox', { name: /otal/ }).last().fill('13');
   await onCard(button(cy, 'Use total'));
-  await expect(gm.getByText('4 of 4 have rolled.')).toBeVisible();
+  await expect(gm.getByText('4 of 4 have rolled', { exact: false })).toBeVisible();
   await onCard(button(gm, 'Done').last());
 
   for (const rest of ['Short rest', 'Long rest']) {
