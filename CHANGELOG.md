@@ -208,7 +208,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The first step of the character builder is marked done once something is chosen on it, and the menus of tokens and doors on the map are menus for screen readers too.
 - The **Party** tab shows a character's new level, class and name at once. It kept the old ones until the page was loaded again.
 - The X of a folded stat block closes it again. It opened the block instead.
-- On the 5E sheet a spell that cannot be aimed on the map, such as Magic Missile, no longer says its damage was rolled when it was not. A spell that was refused offers **Try again** in place of **Cast on 0**, and Slow reads −2 AC, not +-2.
+- On the 5E sheet a spell that cannot be aimed on the map, such as Sleep, no longer says its damage was rolled when it was not. A spell that was refused offers **Try again** in place of **Cast on 0**, and Slow reads −2 AC, not +-2.
 - A new blank 5E sheet works Armor Class and speed out from the scores and the armor filled in. It kept Armor Class 10 as if somebody had typed it, until **Back to Armor Class** was pressed.
 - 5E: Magic Missile is aimed on the map: a target for each dart, no attack roll and no save, one damage roll for all darts, and the slot goes only once it is cast. Shield stops it, each dart asks for a concentration save of its own, and real dice, the automation modes, creatures that cast it and **Undo** work with it.
 - 5E: a Wizard with Sculpt Spells is asked whom an evocation spell spares once its area is placed, from the creatures in it they see. The DM can correct it on the card until the result is applied.
