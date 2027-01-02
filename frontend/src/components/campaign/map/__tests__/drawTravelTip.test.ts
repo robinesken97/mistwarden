@@ -5,7 +5,7 @@ const h = vi.hoisted(() => ({ tip: vi.fn() }));
 vi.mock('../mapTip', async (original) => ({ ...(await original<object>()), drawMapTip: h.tip }));
 
 import { drawTravelTip } from '../layers/drawTravel';
-import type { Viewport } from '../renderLayers';
+import type { Viewport } from '../layers/types';
 
 const viewport = { zoom: 1, gridSize: 50, mapWidth: 20, mapHeight: 20, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 } as unknown as Viewport;
 const ctx = new Proxy({} as Record<string, unknown>, { get: (t, k: string) => t[k] ?? (k === 'measureText' ? () => ({ width: 120 }) : () => {}), set: (t, k: string, v) => { t[k] = v; return true; } }) as unknown as CanvasRenderingContext2D;
