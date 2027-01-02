@@ -96,14 +96,14 @@ const LOW = {
  * A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. In a low window `top` and the
  * columns scroll as one, by CSS alone: an on-screen keyboard makes a window low, and a field drawn anew would lose it.
  */
-export function StepColumns({ children, aside, top, halves, wide }: { children: ReactNode; aside?: ReactNode; top?: ReactNode; /** Two equal columns, not a list beside its detail. */ halves?: boolean; /** The detail holds rows of numbers: wider, and the larger part on a tablet. */ wide?: boolean }) {
+export function StepColumns({ children, aside, top, halves, wide }: { children: ReactNode; aside?: ReactNode; top?: ReactNode; /** Two equal columns, not a list beside its detail. */ halves?: boolean; /** The detail holds rows of numbers: as wide on a tablet as on a desktop. */ wide?: boolean }) {
   const phone = useMediaQuery('(max-width: 639px)');
   const body = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   if (phone) return <Column>{top}{children}{aside}</Column>;
   return (
     <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, (body.more === 'end' || body.more === 'both') && FADE)}>
       {top && <div className="shrink-0 pt-4">{top}</div>}
-      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : wide ? 'grid-cols-[minmax(0,1fr)_1px_22.5rem] min-[1100px]:grid-cols-[minmax(0,1fr)_1px_26rem]' : 'grid-cols-[minmax(0,1fr)_1px_19.5rem] lg:grid-cols-[minmax(0,1fr)_1px_22.5rem]') : '', !!top && LOW.columns)}>
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : cn('lg:grid-cols-[minmax(0,1fr)_1px_22.5rem]', wide ? 'grid-cols-[minmax(0,1fr)_1px_22.5rem]' : 'grid-cols-[minmax(0,1fr)_1px_19.5rem]')) : '', !!top && LOW.columns)}>
         <Column>{children}</Column>
         {/* Two columns with different jobs are parted by a hairline in the middle of the gap. */}
         {aside && <span aria-hidden="true" data-divider="" className="my-6 bg-hairline" />}
