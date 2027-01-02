@@ -87,6 +87,12 @@ export default function ToastContainer() {
     return () => { added.disconnect(); sized?.disconnect(); useTableChrome.setState({ toastRoom: 0 }); };
   }, [table, header, phone, inRow, toasts]);
 
+  const waits = toasts.some((toast) => toast.duration <= 0);
+  useEffect(() => {
+    useTableChrome.setState({ toastWaits: waits });
+    return () => useTableChrome.setState({ toastWaits: false });
+  }, [waits]);
+
   const under = mapTop + table + 8;
   const place = inRow && header
     ? { top: header.top, left: (header.left + header.right) / 2, maxWidth: header.right - header.left - 16 }

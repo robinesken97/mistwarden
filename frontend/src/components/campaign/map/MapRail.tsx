@@ -215,7 +215,7 @@ export function RailSlide({ leaving, fresh, from, children }: { leaving: boolean
   );
 }
 
-/** The hint on a touch screen, left of the rail's top, on the first three visits. It waits while a table card is up, which may reach over its place. */
+/** The hint on a touch screen, left of the rail's top, on the first three visits. It waits while a table card or a notice is up: one thing at a time. */
 export function useRailHint(coarse: boolean) {
   const [visits] = useState(() => Number(optionalStorage.getItem(RAIL_HINT_KEY)) || 0);
   const [closed, setClosed] = useState(false);
@@ -236,7 +236,7 @@ export function useRailHint(coarse: boolean) {
 }
 
 export function RailHint({ onDismiss }: { onDismiss: () => void }) {
-  const covered = useTableChrome((st) => st.waiting > 0 || st.stripRoom > 0);
+  const covered = useTableChrome((st) => st.waiting > 0 || st.stripRoom > 0 || st.toastRoom > 0 || st.toastWaits);
   if (covered) return null;
   return (
     <div className="absolute right-[calc(100%+8px)] top-0 z-30 flex h-11 items-center gap-2 whitespace-nowrap rounded-full border border-brand bg-surface/95 pl-4 text-sm font-medium text-brand-ink shadow-lg">
