@@ -666,7 +666,10 @@ class Turn {
       const old = change.is as unknown as ActiveEffect;
       const effect = readEffects([old.effect])?.[0];
       const same = effect ? await sameSpellRows(tx, this.campaignId, old, effect, [{ targetCharacterId: old.targetCharacterId, targetTokenId: old.targetTokenId }]) : [];
-      if (same.some((r) => r.id !== old.id && r.createdAt.getTime() > rowTime(old.createdAt))) throw new Told(later);
+      // What a feature sets at a moment is no cast of a spell: the later one of it took this one's place (services/moments.ts).
+      const standing = await tx.activeEffect.findMany({ where: { ...inForce(this.campaignId), targetCharacterId: old.targetCharacterId, targetTokenId: old.targetTokenId } });
+      const placed = standing.filter((r) => inPlace(r as unknown as Plain, change.is));
+      if ([...same, ...placed].some((r) => r.id !== old.id && r.createdAt.getTime() > rowTime(old.createdAt))) throw new Told(later);
     }
     if (change.is === null && this.again && (await casts(this.event.id)) && (await recorded({ rowId: c.rowId, undone: true, eventId: { not: this.event.id } })).some((e) => e.was === null)) {
       throw new Told(`The earlier cast of ${name} on ${on} is taken back. Apply that one again first.`);

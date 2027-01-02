@@ -705,9 +705,9 @@ describe('a hit taken back', () => {
   };
   /** A third one after them, in place of the second's. */
   const thirdHit = async () => {
-    const [before] = await rows();
+    const before = (await rows()).at(0);
     const { eventId = '' } = await strike('imp');
-    await eventually(rows, (r) => r.length === 1 && r[0].id !== before.id);
+    await eventually(rows, (r) => r.length === 1 && r[0].id !== before?.id);
     return eventId;
   };
   /** A server started anew on the same database, with every module loaded again: nothing the first one kept in memory is there. */
@@ -883,6 +883,27 @@ describe('a hit taken back', () => {
       expect((await rows()).map((r) => r.id)).toEqual([earlier.id]);
       await undoApplied(second);
       expect((await rows()).map((r) => r.id)).toEqual([earlier.id]);
+    });
+
+    it.each([['with the use of a second taken back', true], ['with none between', false]])('applied again under a later one that stands, it is refused: %s', async (_name, between) => {
+      let first: string;
+      if (between) {
+        const hits = await both();
+        first = hits.first;
+        await thirdHit();
+        expect(await undo(hits.second)).toMatchObject({ ok: true });
+        await undoApplied(first);
+      } else {
+        first = await felled([glory()]);
+        await eventually(rows, (r) => r.length === 1);
+        await undoApplied(first);
+        await thirdHit();
+      }
+      await settled();
+      const standing = (await rows()).map((r) => r.id);
+      expect(standing).toHaveLength(1);
+      expect(await call(gm, 'combat.undo', { eventId: first, again: true })).toMatchObject({ ok: false, error: expect.stringContaining('again since') });
+      expect((await rows()).map((r) => r.id)).toEqual(standing);
     });
 
     it('of three, the use of the second taken back: the first returns with the DM\'s Undo of the third, and goes as that is applied again', async () => {
