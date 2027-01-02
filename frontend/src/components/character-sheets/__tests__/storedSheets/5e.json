@@ -1083,7 +1083,8 @@
         "damage": 25,
         "hidden": true,
         "disadvantage": true,
-        "total": 7
+        "total": 7,
+        "own": true
       }
     ]
   },

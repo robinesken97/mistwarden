@@ -47,6 +47,7 @@ import { endRows, inForce, resendEffects, sameSpellRows, startAuras } from './ef
 import { announceWalls, storedWalls } from './doorLocks';
 import { resendInitiativeState } from './initiative';
 import { resendAreas } from './mapAreas';
+import { fromTakenBack } from './moments';
 import { rowTime, wardOf } from './pointWards';
 import { emitHitPoints, hpMaxBonuses } from './sheetHp';
 import { dropStrikes, wallGivenBack, wallHitAgain } from './structures';
@@ -499,7 +500,8 @@ class Turn {
       const fight = getState(this.campaignId);
       return this.store(tx, c, { ...(this.again ? { ...change, was: now } : { ...change, is: now }), ...(fight.active && { round: fight.round }) });
     }
-    if (!live && wanted && (await this.standsNow(tx, c))) {
+    // One that came with a hit or cast whose use of the turn was taken back is over with it (services/moments.ts momentsTakenBack).
+    if (!live && wanted && !(isEffect && fromTakenBack(wanted.effect)) && (await this.standsNow(tx, c))) {
       if (!this.again && typeof wanted.concentrationOf === 'string' && this.lost.has(wanted.concentrationOf)) {
         // Not turned: it comes with the concentration, where the DM takes that back too.
         return this.say(c, `${this.labelOf(c, wanted)} hung on a concentration that is not back.`);

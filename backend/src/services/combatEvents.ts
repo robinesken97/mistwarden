@@ -2500,7 +2500,7 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent, le
   try {
     return await recordApplied(campaignId, event, async () => {
       try {
-        return await afterTheBlow({ spell, secret: event.secret }, () => landEvent(io, campaignId, event, leave, struck));
+        return await afterTheBlow({ event: event.id, spell, secret: event.secret }, () => landEvent(io, campaignId, event, leave, struck));
       } finally {
         // After the event's own effects: damage back may end the concentration they hang on.
         for (const s of struck) await bestEffort('combat.reflect', () => landsOn(s.back.holder.id, () => strikeBack(io, campaignId, s.back, s.blow, { secret: event.secret, quiet: s.quiet })));

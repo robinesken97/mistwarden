@@ -85,6 +85,8 @@ import { isSummonClock } from './summons';
 import { isSuffocating } from './suffocating';
 // As above (featureStates.ts imports this file).
 import { canUndoSwitch } from './featureStates';
+// As above.
+import { cameWith } from './moments';
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
@@ -752,8 +754,8 @@ export async function sameSpellRows(
   return rows.filter((row) => readEffects([row.effect])?.some(given ? ({ source }) => source.kind === 'feature' && source.id !== effect.source.id : isRunningSpell));
 }
 
-/** Whether an immunity knows of another name of the creature than the one there: that is news, never the same request again. */
-const namedOtherwise = (stored: unknown, { source }: Effect): boolean => !!source.id?.startsWith(NAMED) && (stored as Effect).source.id !== source.id;
+/** Whether an immunity knows of another name of the creature than the one there, or an effect came with another hit, cast or state (moments.ts cameWith): that is news, never the same request again. */
+const namedOtherwise = (stored: unknown, { source }: Effect): boolean => (!!source.id?.startsWith(NAMED) || !!source.id?.startsWith(cameWith(''))) && (stored as Effect).source.id !== source.id;
 
 /** Whether a stored effect is the one being applied, whatever its mark: a spell cast at another level is another. */
 function sameCast(stored: unknown, effect: Effect): boolean {
