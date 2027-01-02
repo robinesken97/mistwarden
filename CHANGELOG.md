@@ -171,6 +171,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- **A creature no longer lies under its own stat block.** When you press a token on a tablet, the map moves far enough that the creature, and those beside it, stay in sight to be chosen as a target.
 - Where the guides were right and the app was not: a **Hunting Trap** and a **Climber's Kit** are used on yourself without asking for a creature, **Esc** puts the **Measure** tool away, **Cancel** in a sheet's editor asks before it drops unsaved changes, and rolls from a 5E sheet's own page reach the table during a pause. Players see no wall lines while **Dynamic lighting** is off, only the doors and windows. **Import book** says why it refused the first three entries, and **Export campaign** says before it starts that the files are over the limit, with their size. **Travel day** and **Days of downtime** open without a wait.
 - **Days of downtime** sent again after a lost answer say whether the time passed, and can always be sent again.
 - A random table's result, an attack, an item or a healing feature counts once even if something fails right after it. The app says that it counted in place of "Try again".

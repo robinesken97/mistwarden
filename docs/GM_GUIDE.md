@@ -65,7 +65,7 @@ This starts where the [Quick start](../README.md#quick-start-docker) ends: Mistw
 **Place the enemies.**
 
 10. Open **Library**, then **Creatures**. Search for a goblin, open its row and press **Place**. It lands in the middle of your screen. A hostile creature is hidden from the players at first.
-11. When the players find it, click its token and press the eye (**Reveal to Players**) in the bar over it. On a small screen the creature's stat block can cover the token: close the block, and the bar is there.
+11. When the players find it, click its token and press the eye (**Reveal to Players**) in the bar over it. On a small screen the creature's stat block can take the bar's place: close the block, and the bar is there.
 
 **Play.**
 

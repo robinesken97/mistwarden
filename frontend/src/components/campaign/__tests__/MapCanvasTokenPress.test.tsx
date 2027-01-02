@@ -301,6 +301,19 @@ describe('a press on a token', () => {
     }
   });
 
+  it('moves the map where a creature would lie under its own block, beside which its bar and its targets stand', () => {
+    const rect = vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
+    render(<MapCanvas />);
+    show({ ...wolf, position: { x: 12, y: 10 } } as Token);
+    click({}, at(12, 10));
+    expect(opened()).toEqual(['block']);
+    expect(useGameStore.getState().selectedTokenId).toBe('tok');
+    // It no longer stands there: the same place is empty ground now.
+    click({}, at(12, 10));
+    expect(useGameStore.getState().selectedTokenId).toBeNull();
+    rect.mockRestore();
+  });
+
   it('opens once for two quick clicks', () => {
     render(<MapCanvas />);
     show(wolf);

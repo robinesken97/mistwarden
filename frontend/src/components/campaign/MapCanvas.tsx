@@ -3732,7 +3732,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const openWhole = (token: Token) => {
     const opens = pressOpens(token);
     if (opens === 'sheet') void tokenMenuActions.viewSheet(token);
-    else if (opens === 'block') useStatBlockCards.getState().open(token.id);
+    else if (opens === 'block') {
+      useStatBlockCards.getState().open(token.id);
+      // Out from under its own block, where its bar and the creatures beside it can be pressed.
+      if (!compact) keepInView(token, { ...openArea, width: openArea.width - besideRailPx(useStatBlockCards.getState().cards.length) });
+    }
   };
   /**
    * A click or a tap that did not drag opens the token: its block, its sheet,
@@ -6112,6 +6116,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railPx = railWidth(railTwoCol && !railFold.folded ? 2 : 1, railCell) * rootScale;
   // The notices' column stands beside the rail (TableNoticeHost).
   const railTaken = railHow === 'none' ? 0 : railPx;
+  /** What the rail and `columns` card columns beside it take of the map's right side. */
+  const besideRailPx = (columns: number) =>
+    railPx + BAND_GAP + columns * (CARD_COLUMN.rem * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + BAND_GAP);
   useLayoutEffect(() => { useTableChrome.setState({ rail: railTaken }); }, [railTaken]);
   useLayoutEffect(() => () => { useTableChrome.setState({ rail: 0 }); }, []);
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
@@ -6892,7 +6899,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // which is the whole map again where they leave too little of it: then the bar has no room and hides.
             // An upright phone's video stands on the cards, and the bar above it.
             // shortcut: a card dragged elsewhere is not followed; measure the cards once one is in the way.
-            bounds={{ left: openArea.x, top: Math.max(mapCover.top + (tableLayout === 'phone' ? toastRoom : 0), stackFoot), width: openArea.x + openArea.width - railPx - BAND_GAP - (tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices || stackFoot ? 1 : 0) * (CARD_COLUMN.rem * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + BAND_GAP)), height: canvasSize.height - Math.max(mapCover.bottom + underNotices, videoRoom && notices && notices + sheetHeadRoom + videoRoom) }}
+            bounds={{ left: openArea.x, top: Math.max(mapCover.top + (tableLayout === 'phone' ? toastRoom : 0), stackFoot), width: openArea.x + openArea.width - besideRailPx(tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices || stackFoot ? 1 : 0)), height: canvasSize.height - Math.max(mapCover.bottom + underNotices, videoRoom && notices && notices + sheetHeadRoom + videoRoom) }}
           />
         );
       })()}
