@@ -81,7 +81,7 @@ export const LOOK_AGAIN = 'Something else has happened since: look again';
 const noChase = ({ role }: EconomyActor) => refuse(role === 'GM' ? NO_CHASE : NOT_YOURS);
 const NOT_IN_IT = 'That creature is not in the chase';
 const STEP_OVER = 'That is settled already';
-const SPRINT_LABEL = 'Sprinting';
+const SPRINT_LABEL = 'Dash';
 
 // ── A step ──
 
@@ -256,7 +256,7 @@ async function ask(w: Work, s: ChaseStep): Promise<void> {
   if (!p || !s.check) return;
   const { campaignId } = w;
   const requestId = await asked(w, p, s.check, s.dc ?? null, {
-    ...(s.kind === 'escape' && p.edge && { edge: edgeOf(p) }),
+    ...(s.kind === 'escape' && p.edge && { edge: edgeOf(p) }), ...(s.kind === 'hazard' && s.text && { text: s.text }),
     answered: (_creature, result) => answeredInChase(campaignId, s.id, result),
   });
   if (requestId) s.requestId = requestId;

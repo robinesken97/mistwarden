@@ -3592,6 +3592,24 @@ describe('a chase with a hidden hunter, notes and something in the way', () => {
       if (s!.turnId) expect(taking.find((p) => p.id === s!.currentId)?.name).toBe(own);
     }
   });
+
+  it('what is in the way goes with the check once it is met, to the player of the one it meets alone', async () => {
+    await ask('gm', 'chase.end', {});
+    const table = (await prisma.campaignTable.findFirstOrThrow({ where: { campaignId }, select: { id: true } })).id;
+    expect(await ask('gm', 'chase.start', { participants: [{ tokenId: 'pc', side: 'flees', initiative: 9 }, { tokenId: 'bob', side: 'flees', initiative: 8 }, { tokenId: 'orc', side: 'follows', initiative: 7 }], table })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const now = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { chase: true } })).chase as unknown as { now: { participants: Array<{ id: string; tokenId: string }> } };
+    const { stepId } = await ask('gm', 'chase.complication', { participantId: now.now.participants.find((p) => p.tokenId === 'bob')!.id }) as unknown as { stepId: string };
+    await barrier();
+    for (const who of MEMBERS) expect(JSON.stringify(heard[who])).not.toContain(IN_THE_WAY);
+    expect(await ask('gm', 'chase.settle', { stepId, ask: true })).toMatchObject({ ok: true });
+    await barrier();
+    const prompts = (who: Who) => heard[who].filter(([e]) => e === 'check.prompt').map(([, p]) => p as Record<string, unknown>);
+    for (const who of MEMBERS) expect([who, prompts(who).map((p) => p.text)]).toEqual([who, who === 'bob' ? [IN_THE_WAY] : []]);
+    // The DC is the DM's.
+    expect(prompts('bob')[0]).not.toHaveProperty('dc');
+  });
 });
 
 /**

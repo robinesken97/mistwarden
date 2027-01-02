@@ -37,7 +37,7 @@ import { clearState, getState } from '../initiativeState';
 jest.setTimeout(30000);
 
 type Answer = Record<string, unknown> & { ok: boolean; error?: string };
-interface Prompt { requestId: string; creatureId: string; label: string; dc?: number; d20?: { mode?: string } }
+interface Prompt { text?: string; requestId: string; creatureId: string; label: string; dc?: number; d20?: { mode?: string } }
 
 const runId = randomUUID().slice(0, 8);
 const app = createTestApp();
@@ -325,10 +325,11 @@ describe('sprinting', () => {
     await settled();
     const [prompt] = of<Prompt>(player, 'check.prompt');
     expect(prompt).toMatchObject({ label: 'Constitution Check', dc: 10 });
+    expect(prompt).not.toHaveProperty('text');
     expect(of(other, 'check.prompt')).toEqual([]);
     await ok(player, 'check.answer', { requestId: prompt.requestId, creatureId: prompt.creatureId, typed: { total: 4 } });
     const { steps } = await seenByGm();
-    expect(steps).toMatchObject([{ kind: 'outcome', cost: { exhaustion: 1 }, total: 4 }]);
+    expect(steps).toMatchObject([{ kind: 'outcome', cost: { exhaustion: 1 }, total: 4, text: 'Dash' }]);
     expect((await sheet(brannId)).exhaustionLevel ?? 0).toBe(0);
     await ok(gm, 'chase.settle', { stepId: steps[0].id, apply: {} });
     expect(await sheet(brannId)).toMatchObject({ exhaustionLevel: 1, chaseExhaustion: 1 });
@@ -432,8 +433,11 @@ describe('something in the way', () => {
     await ok(gm, 'chase.settle', { stepId, ask: true });
     await settled();
     const [prompt] = of<Prompt>(player, 'check.prompt');
-    expect(prompt).toMatchObject({ label: 'Dexterity (Acrobatics) Check' });
+    // What is in the way goes with the check, to the creature's own player.
+    expect(prompt).toMatchObject({ label: 'Dexterity (Acrobatics) Check', text: 'A wall of thorns.' });
     expect(prompt.dc).toBeUndefined();
+    expect(of<{ text?: string }>(gm, 'check.state').at(-1)).toMatchObject({ status: 'open', text: 'A wall of thorns.' });
+    expect(of(other, 'check.prompt')).toEqual([]);
     await ok(player, 'check.answer', { requestId: prompt.requestId, creatureId: prompt.creatureId, typed: { total: 11 } });
     const [outcome] = (await seenByGm()).steps;
     expect(outcome).toMatchObject({ kind: 'outcome', cost: { feet: 15, damage: [{ amount: 4, type: null }] } });

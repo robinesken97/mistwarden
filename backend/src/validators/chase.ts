@@ -13,7 +13,7 @@ const wrongSpeed = { error: 'A speed is a whole number of feet from 0 to 10,000'
 const speed = z.object({ kind: z.enum(CHASE_SPEEDS, { error: `A speed is one of ${CHASE_SPEEDS.join(', ')}` }).optional(), feet: z.number(wrongSpeed).int(wrongSpeed).min(0, wrongSpeed).max(10_000, wrongSpeed).optional() }).strict()
   .refine((s) => s.kind !== undefined || s.feet !== undefined, { error: 'Give the kind of speed or its feet' });
 const initiative = z.number({ error: 'initiative must be a number' }).min(-1000).max(1000);
-const sprints = z.number({ error: 'The sprints are a whole number from 0 to 100' }).int().min(0).max(100);
+const sprints = z.number({ error: 'The Dashes are a whole number from 0 to 100' }).int().min(0).max(100);
 const note = z.string().trim().max(1000, { error: 'A note is at most 1,000 characters' });
 
 /** What the GM's page had as they pressed (`stepsLeft` of chase.state), on each of their events that is a step: another since, and nothing is done. */
@@ -74,7 +74,7 @@ export type ChaseEdit = z.infer<typeof ChaseEditSchema>;
 
 /** `chase.move`, on the creature's own turn. `feet` left out: all it has left. `sprint`: first, its speed once more; `bonus`: as a bonus action. */
 export const ChaseMoveSchema = z.object({ stepsLeft, participantId: id, turnId: id, feet: feet.optional(), sprint: z.literal(true).optional(), bonus: z.literal(true).optional() }).strict()
-  .refine((m) => !m.bonus || m.sprint, { error: 'bonus goes with a sprint' });
+  .refine((m) => !m.bonus || m.sprint, { error: 'bonus goes with a Dash' });
 export type ChaseMove = z.infer<typeof ChaseMoveSchema>;
 
 /** `chase.endTurn`. `typed`: the Constitution total thrown with real dice, where the turn owes one; not beside a fight. */

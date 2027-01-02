@@ -101,8 +101,8 @@ interface HeldRequest {
   from?: AskedFor;
 }
 
-/** What a service of the server's asks with, beside the DM's request. `edge`: advantage or disadvantage by the DM's word, whatever `conditionsOnRolls` says. */
-export interface AskedFor { edge?: { label: string; effect: 'adv' | 'dis' }; quiet?: true; answered?: (creatureId: string, result: CheckResult) => Promise<void> }
+/** What a service of the server's asks with, beside the DM's request. `edge`: advantage or disadvantage by the DM's word, whatever `conditionsOnRolls` says. `text`: what the check is about, as the creature's players are told it. */
+export interface AskedFor { edge?: { label: string; effect: 'adv' | 'dis' }; text?: string; quiet?: true; answered?: (creatureId: string, result: CheckResult) => Promise<void> }
 
 /** The request as the GMs are sent it (`check.state`). */
 export interface CheckState {
@@ -122,10 +122,12 @@ export interface CheckState {
   verdict: Verdict | null;
   /** What the check is for; left out for none. Each creature's `outcome` says what came of it. */
   purpose?: CheckRequest['purpose'];
+  /** What the check is about, as the prompts say it. */
+  text?: string;
 }
 
 /** One creature's prompt, as its players are sent it (`check.prompt`). `dc` only where the DM shows it. */
-export interface CheckPrompt { requestId: string; creatureId: string; characterId: string | null; tokenId: string | null; name: string; check: HeldRequest['check']; label: string; dc?: number; /** The DM set advantage by another's help. */ helped?: true; /** For real dice. */ d20?: D20Ruling; /** What the creature's features do in a situation the app cannot know: a switch each. */ offers?: SituationOffer[]; /** `d20` with one that gives advantage switched on. */ d20Told?: D20Ruling }
+export interface CheckPrompt { requestId: string; creatureId: string; characterId: string | null; tokenId: string | null; name: string; check: HeldRequest['check']; label: string; /** What the check is about: a chase's (services/chase.ts) what is in the way. */ text?: string; dc?: number; /** The DM set advantage by another's help. */ helped?: true; /** For real dice. */ d20?: D20Ruling; /** What the creature's features do in a situation the app cannot know: a switch each. */ offers?: SituationOffer[]; /** `d20` with one that gives advantage switched on. */ d20Told?: D20Ruling }
 
 export type Verdict = 'success' | 'failure';
 
@@ -282,7 +284,7 @@ const stateOf = (r: HeldRequest, status: CheckState['status']): CheckState => ({
   missing: r.creatures.filter((c) => !c.result).map((c) => c.creatureId),
   unasked: r.creatures.filter((c) => !c.result && !r.prompted.has(c.creatureId)).map((c) => c.creatureId),
   verdict: status === 'done' || status === 'closed' ? verdictOf(r) : null,
-  ...(r.purpose && { purpose: r.purpose.asked }),
+  ...(r.purpose && { purpose: r.purpose.asked }), ...(r.from?.text && { text: r.from.text }),
 });
 
 /** Advantage the DM gives a creature that another helps. */
@@ -321,7 +323,7 @@ const rulingsOf = async (r: HeldRequest): Promise<Map<string, Pick<CheckPrompt, 
 const promptsFor = (r: HeldRequest, { of, seen }: Players, userId: string, d20: Awaited<ReturnType<typeof rulingsOf>>): CheckPrompt[] => r.creatures.filter((c) => !c.result && of.get(c.creatureId)!.includes(userId)).map((c) => {
   const { creatureId, characterId, tokenId, name, helped } = c;
   r.prompted.set(creatureId, (r.prompted.get(creatureId) ?? new Set()).add(userId));
-  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: checkOf(r, c), label: c.label ?? r.label, ...(helped && { helped }), ...(r.showDc && { dc: r.dc! }), ...d20.get(creatureId) };
+  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: checkOf(r, c), label: c.label ?? r.label, ...(r.from?.text && { text: r.from.text }), ...(helped && { helped }), ...(r.showDc && { dc: r.dc! }), ...d20.get(creatureId) };
 });
 
 /** Whether a creature's prompt is this member's to see end: they are its player now, or were sent it. */
