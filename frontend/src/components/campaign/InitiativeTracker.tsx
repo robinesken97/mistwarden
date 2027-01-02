@@ -123,10 +123,12 @@ interface AddCombatantModalProps {
   tokens: Token[];
   combatantIds: Set<string>;
   onAdd: (token: Token) => void;
+  /** Calls back when the server refuses something; answers with the end of it. */
+  onRefusal: (told: () => void) => () => void;
   onClose: () => void;
 }
 
-function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCombatantModalProps) {
+function AddCombatantModal({ open, tokens, combatantIds, onAdd, onRefusal, onClose }: AddCombatantModalProps) {
   // Who was in the order as it opened stays out of the list. Who joins while it is open keeps its row, marked: the next press is for the next creature.
   const [before, setBefore] = useState<ReadonlySet<string>>(new Set());
   const [pressed, setPressed] = useState<ReadonlySet<string>>(new Set());
@@ -136,6 +138,8 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
     setBefore(new Set(combatantIds));
     setPressed(new Set());
   }
+  // A refusal names no request: whoever is not in the order by then can be pressed again.
+  useEffect(() => (open ? onRefusal(() => setPressed(new Set())) : undefined), [open, onRefusal]);
   const available = tokens.filter((t) => !before.has(t.id) && t.visible);
 
   return (
@@ -768,6 +772,11 @@ export default function InitiativeTracker() {
     socket.emitInitiativeAdd({ tokenId: token.id, mapId: viewedMapId });
   }, [socket, viewedMapId]);
 
+  const onRefusal = useCallback((told: () => void) => {
+    socket?.onServerRefusal?.(told);
+    return () => { socket?.off('error', told); };
+  }, [socket]);
+
   const handleRemove = useCallback((tokenId: string) => {
     if (!socket) return;
     socket.emitInitiativeRemove({ tokenId });
@@ -1193,6 +1202,7 @@ export default function InitiativeTracker() {
         tokens={tokens}
         combatantIds={combatantIds}
         onAdd={handleAddToken}
+        onRefusal={onRefusal}
         onClose={() => setShowAddModal(false)}
       />
 

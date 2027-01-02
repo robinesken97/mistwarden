@@ -159,9 +159,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed
 
 - **Add combatant** stays open until **Done** and marks who is in the order, so that a whole group is added at once.
-- Damage by hand, in the tracker and on a token's card, takes one press: type the number, press **Damage**. Where the creature resists, is immune or is vulnerable to something, it still asks for the type and the weapon first, and **Damage by type or weapon** in **⋯** always does.
+- Damage by hand, in the tracker and on a token's card, takes one press: type the number, press **Damage**. Where the creature resists, is immune or is vulnerable to something, or has a trait that goes by the type of damage, such as Regeneration, it still asks for the type and the weapon first, and **Damage by type or weapon** in **⋯** always does.
 - The short rest's window has the character's Hit Dice, each with **Use**, also with real dice.
-- A level typed under **Edit** takes the hit point maximum and the Hit Dice along on a sheet of one class, and so do a typed class and Constitution, as long as nobody has typed those numbers.
+- On a sheet started blank, a level or class typed under **Edit** takes the hit point maximum and the Hit Dice along, as long as nobody has typed those numbers. So does a typed Constitution on any sheet of one class. A character from the builder gets its levels with **Level up**, as before.
 - Dice are thrown over the map: they bounce off each other, roll out, turn their results to you and fly into the log one after the other. The log shows a roll at once and its figures as the dice turn. A natural 20 glows, a natural 1 lands dull and cracks. 6 and 9 are underlined on every die. With reduced motion the dice only lie there, and **Simple** shows the same throw without 3D graphics.
 - On a wide screen the **Atmosphere** card stands beside the tabs, where an open tab's panel stands, and the tabs stay in use: a press on one opens it in place of the card.
 - On a hex map the edge of the fog follows the hexes instead of cutting them into squares.

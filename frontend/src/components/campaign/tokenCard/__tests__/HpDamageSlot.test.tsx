@@ -76,13 +76,26 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     useGameStore.setState({ combat: { active: false, round: 0, currentTokenId: null, combatants: [] } } as never);
   });
 
+  it.each([
+    ['Regeneration', 'The troll regains 10 hit points at the start of its turn. If the troll takes acid or fire damage, this trait doesn’t function at the start of the troll’s next turn.', true],
+    ['Undead Fortitude', 'If damage reduces the zombie to 0 hit points, it must make a Constitution saving throw with a DC of 5 + the damage taken, unless the damage is radiant or from a critical hit.', true],
+    ['Fire Absorption', 'Whenever the golem is subjected to fire damage, it takes no damage and instead regains a number of hit points equal to the fire damage dealt.', true],
+    ['Heated Body', 'A creature that touches the azer or hits it with a melee attack while within 5 feet of it takes 5 (1d10) fire damage.', false],
+  ])('asks for the type where a trait goes by it: %s', async (name, description, asks) => {
+    render(<HpDamageSlot token={token({ statBlock: { traits: [{ name, description }] } as never })} gmView interactive docked={false} />);
+    fireEvent.change(screen.getByLabelText('Hit points of Wight'), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    expect(screen.queryByLabelText('Amount and type') !== null).toBe(asks);
+    expect(socketMock.emitTokenDamage).toHaveBeenCalledTimes(asks ? 0 : 1);
+  });
+
   it('deals a typed number with one press where no defense would change it, and asks for the type where one would', async () => {
     const box = (name: string) => screen.getByLabelText(`Hit points of ${name}`);
     const { unmount } = render(<HpDamageSlot token={token({ name: 'Goblin', statBlock: undefined })} gmView interactive docked={false} />);
     fireEvent.change(box('Goblin'), { target: { value: '7' } });
     fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     await waitFor(() => expect(socketMock.emitTokenDamage).toHaveBeenCalledTimes(1));
-    expect(socketMock.emitTokenDamage).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'tok-wight', parts: [{ amount: 7, type: 'piercing' }] }));
+    expect(socketMock.emitTokenDamage).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'tok-wight', parts: [{ amount: 7 }] }));
     expect(box('Goblin')).toHaveValue('');
     unmount();
 

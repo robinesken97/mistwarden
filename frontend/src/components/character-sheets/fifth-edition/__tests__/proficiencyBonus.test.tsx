@@ -45,33 +45,6 @@ function open(level: number, proficiencyBonus: number) {
 const level = () => { goTo('Character'); return screen.getByLabelText('Level'); };
 const bonus = () => { goTo('Stats'); return screen.getByLabelText('Proficiency Bonus'); };
 
-describe('a sheet typed in by hand', () => {
-  const blank = { class: 'Fighter', classes: undefined, level: 1, proficiencyBonus: 2, levelUps: undefined, featuresAndTraits: [], hitDice: [{ class: 'Fighter', die: 'd10', maximum: 1, remaining: 1 }] };
-  const edit = (sheet: object) => {
-    const onSave = vi.fn<(data: CharacterData) => Promise<void>>().mockResolvedValue(undefined);
-    render(<FifthEditionCharacterEditor character={fifthEditionCharacter({ ...blank, ...sheet })} onSave={onSave} onCancel={vi.fn()} />);
-    return async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-      await waitFor(() => expect(onSave).toHaveBeenCalled());
-      return onSave.mock.calls[0][0] as unknown as { hp: { maximum: number; current: number }; hitDice: object[] };
-    };
-  };
-  const con = (score: number) => ({ stats: { ...(FIFTH_EDITION_SHEET.stats as object), constitution: { score, modifier: Math.floor((score - 10) / 2) } } });
-
-  it('gives the hit points and Hit Dice of the level typed', async () => {
-    const save = edit({ ...con(16), hp: { maximum: 13, current: 13, temporary: 0 } });
-    fireEvent.change(level(), { target: { value: '5' } });
-    // 13, then four times 6 + 3.
-    expect(await save()).toMatchObject({ hp: { maximum: 49, current: 49 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 5, remaining: 5 }] });
-  });
-
-  it('leaves a maximum somebody typed', async () => {
-    const save = edit({ ...con(16), hp: { maximum: 20, current: 20, temporary: 0 } });
-    fireEvent.change(level(), { target: { value: '5' } });
-    expect(await save()).toMatchObject({ hp: { maximum: 20, current: 20 }, hitDice: [{ maximum: 5, remaining: 5 }] });
-  });
-});
-
 describe('raising a level', () => {
   it('says under the box that the rest of a level comes with Level up', () => {
     open(4, 2);

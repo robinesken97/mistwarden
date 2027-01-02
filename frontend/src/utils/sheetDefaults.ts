@@ -82,42 +82,49 @@ export function defaultHitDice(sheet: Sheet, pool: Pick<FifthEditionHitDice, 'cl
   return held && row ? { die: `d${row.progression.hitDie}`, maximum: held.level } : undefined;
 }
 
-/** Hit points and the one pool of Hit Dice as the class and level give them: what `followed` last found or wrote. */
-export interface Given { maximum?: number; dice?: string }
-
-/** What the one class of a sheet gives now; empty for several classes, or where its die is not known. */
+/** What the one class of a sheet gives now; undefined for several classes, or where its die is not known. The die of the sheet's own pool goes before the library's. */
 function givenBy(sheet: Sheet, library: SheetLibrary): { maximum: number; dice: FifthEditionHitDice & { maximum: number } } | undefined {
   const [held, ...more] = countedClasses(sheet);
   if (!held || more.length > 0 || (sheet.hitDice ?? []).length !== 1) return undefined;
   const pool = sheet.hitDice![0];
-  const row = library.classes?.find((c) => same(c.name, held.name));
-  const die = row ? row.progression.hitDie : same(pool.class, held.name) ? hitDieSize(pool.die ?? pool.total ?? '') : undefined;
-  const maximum = die ? defaultHitPointMaximum({ ...sheet, hitDice: [{ ...pool, class: held.name, die: `d${die}` }] }, library) : undefined;
-  return die && maximum !== undefined ? { maximum, dice: { ...pool, class: held.name, die: `d${die}`, maximum: held.level } } : undefined;
+  const own = same(pool.class, held.name) ? hitDieSize(pool.die ?? pool.total ?? '') : undefined;
+  const die = own ?? library.classes?.find((c) => same(c.name, held.name))?.progression.hitDie;
+  const dice = { ...pool, class: held.name, die: `d${die}`, maximum: held.level };
+  // Without the library, whose die would go before the pool's.
+  const maximum = die ? defaultHitPointMaximum({ ...sheet, hitDice: [dice] }) : undefined;
+  return maximum === undefined ? undefined : { maximum, dice };
 }
 const diceWords = (pool: FifthEditionHitDice) => `${pool.class} ${pool.maximum}${pool.die}`.toLowerCase();
+const unlike = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+
+/** What `followed` works from: the sheet as its hit points and as its Hit Dice last stood by other hands than its own, and as it left it. */
+export interface Followed { hp: Sheet; dice: Sheet; left: Sheet }
 
 /**
- * A sheet whose class, level or Constitution was typed: the hit point maximum and the Hit Dice go along while they are still what
- * the sheet gave before (`given`), never over a number somebody typed. Who was unhurt stays so, and spent dice stay spent.
+ * A sheet whose class, level or Constitution was typed: the hit point maximum and the Hit Dice go along where they were what the
+ * sheet gave, never over a number somebody typed. Who was unhurt stays so, and spent dice stay spent. The boxes commit with every
+ * key ("1" on the way to "10"), so the numbers are worked out each time from those that stood before the typing (`before`), and
+ * the old level gives them back. The first look (`before` null) changes nothing.
  */
-export function followed(sheet: Sheet, given: Given | null, library: SheetLibrary): { sheet: Sheet; given: Given } {
-  const now = givenBy(sheet, library);
-  const pool = sheet.hitDice?.[0];
-  if (!now) return { sheet, given: given ?? {} };
-  // The first look only notes what follows by now.
-  const was: Given = given ?? { maximum: now.maximum, dice: diceWords(now.dice) };
+export function followed(sheet: Sheet, before: Followed | null, library: SheetLibrary): { sheet: Sheet; seen: Followed } {
+  if (!before) return { sheet, seen: { hp: sheet, dice: sheet, left: sheet } };
+  // Numbers changed since by somebody else are the new start, on the sheet as it stood when they were.
+  const since = { ...before.left, hp: sheet.hp, hitDice: sheet.hitDice };
+  const from = { hp: unlike(sheet.hp, before.left.hp) ? since : before.hp, dice: unlike(sheet.hitDice, before.left.hitDice) ? since : before.dice };
   const next = { ...sheet };
-  const kept: Given = {};
-  if (sheet.hp && was.maximum === sheet.hp.maximum) {
-    kept.maximum = now.maximum;
-    if (now.maximum !== sheet.hp.maximum) next.hp = { ...sheet.hp, maximum: now.maximum, current: sheet.hp.current >= sheet.hp.maximum ? now.maximum : Math.min(sheet.hp.current, now.maximum) };
+  const now = givenBy(sheet, library);
+  const hp = from.hp.hp;
+  if (now && hp && givenBy(from.hp, library)?.maximum === hp.maximum) {
+    next.hp = now.maximum === hp.maximum ? hp : { ...hp, maximum: now.maximum, current: hp.current >= hp.maximum ? now.maximum : Math.min(hp.current, now.maximum) };
   }
-  if (pool && was.dice === diceWords(pool)) {
-    kept.dice = diceWords(now.dice);
-    if (kept.dice !== was.dice) next.hitDice = [{ ...now.dice, remaining: Math.max(0, now.dice.maximum - Math.max(0, (pool.maximum ?? 0) - pool.remaining)) }];
+  const [pool] = from.dice.hitDice ?? [];
+  const gave = givenBy(from.dice, library)?.dice;
+  if (now && pool && gave && diceWords(gave) === diceWords(pool)) {
+    const spent = Math.max(0, gave.maximum - pool.remaining);
+    next.hitDice = diceWords(now.dice) === diceWords(pool) ? from.dice.hitDice : [{ ...now.dice, remaining: Math.max(0, now.dice.maximum - spent) }];
   }
-  return { sheet: next.hp !== sheet.hp || next.hitDice !== sheet.hitDice ? next : sheet, given: kept };
+  const changed = unlike(next.hp, sheet.hp) || unlike(next.hitDice, sheet.hitDice);
+  return { sheet: changed ? next : sheet, seen: { ...from, left: next } };
 }
 
 /** The books the sheet's features of this origin name. */

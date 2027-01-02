@@ -18,6 +18,8 @@ import { TokenDisposition, TokenLayer, TokenType } from '@/types';
 const seat = vi.hoisted(() => ({ viewedMapId: 'map-prepared' }));
 const emitInitiativeAdd = vi.fn();
 const rollDice = vi.fn();
+/** What the server's refusal reaches. */
+const refusals = new Set<() => void>();
 
 // It reads the server (EncounterLine.test.tsx).
 vi.mock('../EncounterLine', () => ({ default: () => null }));
@@ -33,7 +35,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', p
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({
-    socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeAdd, rollDice },
+    socket: { emit: vi.fn(), on: vi.fn(), off: (_event: string, told: () => void) => { refusals.delete(told); }, onServerRefusal: (told: () => void) => { refusals.add(told); }, emitInitiativeAdd, rollDice },
     isConnected: true,
   }),
 }));
@@ -90,6 +92,20 @@ describe('Add combatant for a whole group', () => {
     // Opened again it lists who is left alone.
     fireEvent.click(screen.getAllByText('Add combatant')[0]);
     expect(within(screen.getByRole('dialog', { name: 'Add combatant' })).queryByText('Lich')).toBeNull();
+  });
+});
+
+describe('Add combatant, refused', () => {
+  it('can be pressed again once the server refused, and once only until then', () => {
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByText('Add combatant'));
+    const row = within(screen.getByRole('dialog')).getByText('Lich');
+    fireEvent.click(row);
+    fireEvent.click(row);
+    expect(emitInitiativeAdd).toHaveBeenCalledTimes(1);
+    act(() => refusals.forEach((told) => told()));
+    fireEvent.click(row);
+    expect(emitInitiativeAdd).toHaveBeenCalledTimes(2);
   });
 });
 

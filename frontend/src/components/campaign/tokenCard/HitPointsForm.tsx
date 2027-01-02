@@ -60,7 +60,7 @@ import { ActionDisc } from './stateTone';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
-import { characterDamageRequest, fallRoll, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
+import { characterDamageRequest, fallRoll, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, traitsGoByType, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
 
 /** The most one change may be: a token's hit points and a character's temporary ones stop at 99999. */
 const AMOUNT_MAX = 99_999;
@@ -428,9 +428,9 @@ export function HitPointsControl({ token, mapId: givenMapId, startMode = null, d
 
   const effects = useEffectsOfToken(token);
   const combat = useGameStore((s) => s.combat);
-  /** A typed number goes as it is, unless a defense would change it for some type of damage. A character's defenses are on a sheet this screen does not hold: as in the roster, the number counts. */
+  /** A typed number goes as it is and without a type, unless a defense would change it for some type of damage or a trait goes by the type: then the form asks. A character's defenses are on a sheet this screen does not hold: as in the roster, the number counts. */
   const damage = async (amount: number, clear: () => void) => {
-    const asks = !token.characterId && DAMAGE_TYPES.some((type) => defendedNpcHit(token.statBlock, effects.filter((e) => !e.pending).map((e) => e.effect), [{ amount, type }], NO_TRAITS).parts.some((part) => part.level));
+    const asks = !token.characterId && (traitsGoByType(token.statBlock) || DAMAGE_TYPES.some((type) => defendedNpcHit(token.statBlock, effects.filter((e) => !e.pending).map((e) => e.effect), [{ amount, type }], NO_TRAITS).parts.some((part) => part.level)));
     if (amount <= 0 || !hp || asks) { open('damage', amount); return; }
     clear();
     setRefused(null);
@@ -442,7 +442,7 @@ export function HitPointsControl({ token, mapId: givenMapId, startMode = null, d
     }
     if (!mapId) { setRefused('The token\'s map is not loaded'); return; }
     // The result line comes as `token.damaged` (useHitResult).
-    const answer = await socket.emitTokenDamage(tokenDamageRequest(mapId, token.id, amount, lastDamageType(), null, NO_TRAITS, attacker));
+    const answer = await socket.emitTokenDamage(tokenDamageRequest(mapId, token.id, amount, null, null, NO_TRAITS, attacker));
     if (!answer.ok) setRefused(answer.error);
   };
 
