@@ -147,7 +147,7 @@ export function MenuSeparator({ inset }: { inset?: boolean }) {
 
 /** A small heading over a group of rows. */
 export function MenuHeading({ children }: { children: ReactNode }) {
-  return <div className="px-4 pt-u12 pb-u8 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{children}</div>;
+  return <div className="px-4 pt-u12 pb-u8 only:pb-u12 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{children}</div>;
 }
 
 export interface TopBarMenuProps {

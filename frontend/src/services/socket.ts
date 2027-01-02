@@ -1605,7 +1605,11 @@ class SocketClient {
     return this.askAndSayRefusal<DoneAck>('combat.apply', { eventId });
   }
 
-<<<<<<< HEAD
+  /** GM: correct whom Sculpt Spells spares from a cast that is not applied yet. */
+  spareCombatTarget(eventId: string, tokenId: string, on: boolean): Promise<DoneAck> {
+    return this.askAndSayRefusal<DoneAck>('combat.spare', { eventId, tokenId, on } satisfies CombatSpare);
+  }
+
   /** GM: take back what an applied event did, to one target or to all, or put it on `again`. `changedToo`: also what somebody changed since. `quiet`: as requestCombat's. */
   undoCombatEvent(eventId: string, how: { targetTokenId?: string; again?: true; changedToo?: true } = {}, quiet = false): Promise<DoneAck> {
     return this.askAndSayRefusal<DoneAck>('combat.undo', { eventId, ...how }, quiet);
@@ -1619,16 +1623,6 @@ class SocketClient {
   /** Take back a step of this page, or do it `again`. */
   takeUndo(id: string, again?: true): Promise<Taken> {
     return this.askFor<Extract<Taken, { ok: true }>>('undo.take', { id, ...(again && { again }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
-=======
-  /** GM: correct whom Sculpt Spells spares from a cast that is not applied yet. */
-  spareCombatTarget(eventId: string, tokenId: string, on: boolean): Promise<DoneAck> {
-    return this.askAndSayRefusal<DoneAck>('combat.spare', { eventId, tokenId, on } satisfies CombatSpare);
-  }
-
-  /** GM: take back what an applied event did, to one target or to all, or put it on `again`. `changedToo`: also what somebody changed since. */
-  undoCombatEvent(eventId: string, how: { targetTokenId?: string; again?: true; changedToo?: true } = {}): Promise<DoneAck> {
-    return this.askAndSayRefusal<DoneAck>('combat.undo', { eventId, ...how });
->>>>>>> origin/dev
   }
 
   /** An event as this member may see it, each time it changes (same id); open ones come again with `reactions.request_state`. */

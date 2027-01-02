@@ -6456,7 +6456,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     : (gmTab === 'terrain' && !difficultTool.offered) || (gmTab === 'spirit' && !spiritOffered) ? 'fog' : gmTab;
   // What is up with a history of its own: the key and the arrow in the top bar take its steps before the table's.
   // Of the DM tools their open tab's, an armed tool's or not.
-  const historyOf = (what: string, can: { undo?: boolean; redo?: boolean }, undo: () => void, redo?: () => void, held?: boolean): ToolHistory =>
+  const historyOf = (what: string, can: { undo?: boolean; redo?: boolean }, undo?: () => void, redo?: () => void, held?: boolean): ToolHistory =>
     ({ what, held, ...(can.undo && { undo }), ...(can.redo && { redo }) });
   const toolHistory = !currentMap ? null
     : paint.on ? historyOf('the last stroke', { undo: paint.canUndo, redo: paint.canRedo }, paint.undo, paint.redo)

@@ -35,13 +35,9 @@ export interface CombatSocket {
   answerSave: (answer: CombatSaveAnswer) => Promise<DoneAck>;
   resolveCombatEvent: (eventId: string) => Promise<DoneAck>;
   applyCombatEvent: (eventId: string) => Promise<DoneAck>;
-<<<<<<< HEAD
-  undoCombatEvent: (eventId: string, how?: Omit<Undo, 'label'>, quiet?: boolean) => Promise<DoneAck>;
-=======
   /** Only the DM's cards ask for it. */
   spareCombatTarget?: (eventId: string, tokenId: string, on: boolean) => Promise<DoneAck>;
-  undoCombatEvent: (eventId: string, how?: Omit<Undo, 'label'>) => Promise<DoneAck>;
->>>>>>> origin/dev
+  undoCombatEvent: (eventId: string, how?: Omit<Undo, 'label'>, quiet?: boolean) => Promise<DoneAck>;
 }
 interface Props { socket: CombatSocket; automation: CampaignAutomation | null | undefined }
 
