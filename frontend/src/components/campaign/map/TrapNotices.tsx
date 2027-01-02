@@ -8,10 +8,9 @@
 // else, and the page mounts none of it for a player.
 // ============================================
 
-import { cn } from '@/utils/cn';
 import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Search, ShieldCheck } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -21,7 +20,7 @@ import AskCheckDialog from '@/components/campaign/AskCheckDialog';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import CombatantPicture, { tokenPictureEntry } from '@/components/campaign/CombatantPicture';
 import PromptCard from '@/components/ui/PromptCard';
-import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
+import DcPart from '@/components/ui/DcPart';
 import { What, Who } from '@/components/ui/FeedLine';
 import { Row } from '@/components/ui/Row';
 import { trapChecks } from '@/utils/rules/traps';
@@ -32,8 +31,8 @@ import { PartsLine } from '@/components/ui/TermParts';
 import RuleText from '@/components/ui/RuleText';
 import { symbolPart } from '@/components/ui/nameSymbol';
 
-/** "[shield] DC 15", as the damage and save cards say a DC. */
-export const TrapDc = ({ dc }: { dc: number }) => <span className={cn('whitespace-nowrap', VALUE_WORD)}><ShieldCheck aria-hidden="true" className={`mr-1 inline-block size-4 ${ICON_ON_CAPS_16}`} />DC {dc}</span>;
+/** "[target] DC 15": a DC of a check, as the check cards say it. */
+export const TrapDc = ({ dc }: { dc: number }) => <DcPart dc={dc} className={VALUE_WORD} />;
 
 const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 

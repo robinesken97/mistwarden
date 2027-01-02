@@ -285,7 +285,7 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
     >
       {open ? <>
         {noBonus && <form className="flex items-center gap-3" onSubmit={(e) => { e.preventDefault(); void roll(noBonus.creatureId, bonus); }}>
-          <div className="w-20 shrink-0"><NumberField aria-label={`Bonus of ${noBonus.name}`} value={bonus} onChange={setBonus} signed fallback={0} className="min-h-11 text-center" /></div>
+          <div className="w-20 shrink-0"><NumberField aria-label={`Bonus of ${noBonus.name}`} value={bonus} onChange={setBonus} signed fallback={0} className="input-field input-field-number min-h-11 text-center" /></div>
           <Hint className="min-w-0 flex-1">{`The app cannot read the bonus of ${noBonus.name}. Type it.`}</Hint>
           <Button type="submit" variant="soft" disabled={busy}>Roll</Button>
         </form>}
