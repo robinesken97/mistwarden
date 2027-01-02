@@ -87,6 +87,7 @@ import { KIND_RING, spellKind } from '@/utils/spellKinds';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { slotPart, withSymbol } from '@/components/ui/nameSymbol';
 import { playsToken, useStandIns } from '@/utils/standIns';
+import { COMBAT_CARD } from './tour/tourSteps';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const GREY_RING = spellSymbol(null).ring;
@@ -552,7 +553,7 @@ export function TableTurnPrompts({ userId, isGm, automation }: { userId: string;
   return (
     <>
       {refusedMove && <TableNotice data-move-refused><MoveRefusedCard move={refusedMove} onClose={() => setRefusedMove(null)} /></TableNotice>}
-      {offers.map((o) => <TableNotice key={o.id} data-reaction-card><ReactionCard offer={o} isGm={isGm} /></TableNotice>)}
+      {offers.map((o) => <TableNotice key={o.id} data-reaction-card data-tour={COMBAT_CARD}><ReactionCard offer={o} isGm={isGm} /></TableNotice>)}
       {isGm ? <GmCombatCards socket={socket} automation={automation} /> : <CombatSavePrompts socket={socket} automation={automation} />}
       <TableCards socket={socket} isGm={isGm} campaignId={campaignId} automation={automation} />
       <TablePushPrompts userId={userId} isGm={isGm} socket={socket} />

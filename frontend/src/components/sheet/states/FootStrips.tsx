@@ -35,7 +35,7 @@ const FootStrips: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll }> = 
     ? `${formatModifier(fifthEditionSaveBreakdown(core.data, 'constitution', core.mods.rolled).total)}${core.mods.bonusDice('save.con', 'save.all').replace(/([+-])/g, ' $1 ')}`
     : '';
   return (
-    <div data-foot-strips="" className="sticky bottom-0 z-10 shrink-0">
+    <div data-foot-strips="" data-tour={check ? 'con-save' : undefined} className="sticky bottom-0 z-10 shrink-0">
       {check && (
         <Ask ring="border-spirit-ink text-spirit-ink" symbol={<AbilityIcon ability="constitution" size={20} />} title="CON save"
           parts={check.result

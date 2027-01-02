@@ -51,7 +51,7 @@
  */
 
 import { dmOnlyRule, SERVER } from './librarySources';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { Prisma } from '@prisma/client';
@@ -74,6 +74,10 @@ import { applyEffect, endRows, resendEffects } from './effects';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endConcentrationOf } from './concentration';
 import { inventoryRowFrom } from './itemGive';
+import { endOpportunity, skipCardsOf } from './reactions';
+import { answerDamage, requestCombat } from './combatEvents';
+import { emitHitPoints } from './sheetHp';
+import { closeUnanswered } from './unansweredCards';
 import { spellAreaJson } from './spellSeed';
 import { PRACTICE_YARD_SHEETS } from './practiceSheets';
 import { withSpellMechanics } from './spellMechanics';
@@ -84,6 +88,7 @@ import { cellAt, cellOnMap, type GridFrame } from '../utils/tokenCentre';
 import { mount, mountRefusal, untangleMounts } from '../utils/mounts';
 import type { Token } from '../websocket/shared';
 import { toJson, withEffectsColumn } from '../utils/prisma-json';
+import { withMapsLocked } from '../utils/mapTokens';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { addToMemberCharacters, removeFromMemberCharacters } from '../utils/memberCharacters';
 import { deleteFile, ensureDirectory, getFilePath, writeFileAtomically } from '../utils/fileUtils';
@@ -98,11 +103,12 @@ import { ChatMessageSchema } from '../validators/chat';
 import type { DiceRollInput } from '../validators/dice';
 import { sendChatMessage } from './chat';
 import { rollForMember } from './dice';
-import { addCombatant, setInitiative, startCombat } from './initiative';
+import { addCombatant, nextTurn, setInitiative, startCombat } from './initiative';
 import { areaStored } from './mapAreas';
-import { closeUnanswered } from './unansweredCards';
-import { clearState as clearCombatState } from '../websocket/initiativeState';
-import { emitCharacterUpdated, sendSystemMessage } from '../websocket/utils';
+import { clearState as clearCombatState, getState as getCombatState } from '../websocket/initiativeState';
+import { changeCharacterHitPoints } from '../websocket/handlers/characters';
+import { attackDamageMode } from '../utils/rules/attackAutomation';
+import { emitCharacterUpdated, getSocketInstance, sendSystemMessage } from '../websocket/utils';
 
 /** Where the bundled pictures are: backend/assets/practice, beside src and dist alike. */
 export const PRACTICE_PICTURES_DIR = path.resolve(__dirname, '../../assets/practice');
@@ -263,11 +269,11 @@ const token = (fields: { name: string } & Record<string, unknown>) => ({
 /** A token's square, given by column and row from the top; a stored token position counts rows from the map's bottom (frontend utils/tokenCentre.ts). */
 const at = (col: number, row: number) => ({ x: col, y: ROWS - 1 - row });
 
-/** Two friendly tokens for the GM to hand out (the Scout goes to the first player, if any), three hostile, one of them hidden, and one neutral. */
+/** Two friendly tokens for the GM to hand out (the Scout goes to the first player, if any), three hostile, one of them hidden, and one neutral. The Wolf is in reach of the Scout: the tour's fight opens with its Bite. */
 const TOKENS = [
-  token({ name: 'Scout', type: 'player', disposition: 'friendly', icon: 'ranger', position: at(2, 8), hp: { current: 10, max: 10, temp: 0 }, showHpBar: true }),
-  token({ name: 'Warden', type: 'player', disposition: 'friendly', icon: 'fighter', position: at(2, 9), hp: { current: 12, max: 12, temp: 0 }, showHpBar: true }),
-  token({ name: 'Wolf', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(12, 13), hp: { current: 11, max: 11, temp: 0 } }),
+  token({ name: 'Scout', type: 'player', disposition: 'friendly', icon: 'ranger', position: at(8, 13), hp: { current: 10, max: 10, temp: 0 }, showHpBar: true }),
+  token({ name: 'Warden', type: 'player', disposition: 'friendly', icon: 'fighter', position: at(6, 13), hp: { current: 12, max: 12, temp: 0 }, showHpBar: true }),
+  token({ name: 'Wolf', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(9, 13), hp: { current: 11, max: 11, temp: 0 } }),
   token({ name: 'Skeleton', type: 'npc', disposition: 'hostile', icon: 'undead', position: at(20, 13), hp: { current: 13, max: 13, temp: 0 } }),
   token({ name: 'Cellar Rat', type: 'npc', disposition: 'hostile', icon: 'beast', position: at(18, 15), hp: { current: 1, max: 1, temp: 0 }, visible: false, notes: 'Hidden: in the initiative order, but only the DM sees it.' }),
   token({ name: 'Merchant', type: 'npc', disposition: 'neutral', icon: 'humanoid', position: at(6, 4), notes: 'Sells rope and lamp oil.' }),
@@ -294,11 +300,12 @@ const HERO_SHEET = {
 /** Equipped, so the sheet works out its attack. */
 const HERO_WEAPON = { name: 'Battleaxe', quantity: 1, weight: 4, equipped: true };
 
-/** The practice player's sheet: a level 1 High Elf wizard, who attacks with a Shortbow from afar (SRD 5.1, Elf Weapon Training). */
-const SCOUT_HP = 8;
+/** The practice player's sheet: a level 2 High Elf wizard (enough hit points for one Bite), who attacks with a Shortbow from afar (SRD 5.1, Elf Weapon Training). */
+const SCOUT_HP = 14;
 const SCOUT_SHEET = {
   class: 'Wizard',
-  level: 1,
+  subclass: 'School of Evocation',
+  level: 2,
   race: 'High Elf',
   proficiencyBonus: 2,
   armorClass: 13,
@@ -811,13 +818,17 @@ async function writeLibrary(tx: Prisma.TransactionClient, campaignId: string, gm
   return { inventory, spells };
 }
 
-/** Practice Scout's sheet rows for SCOUT_SPELLS, each linked to the instance's library spell of that name, else to a copy made in the campaign's. */
+/** Practice Scout's sheet rows for SCOUT_SPELLS, each linked to the instance's library spell of that name, else to a copy in the campaign's, made where it has none. */
 async function scoutSpellRows(tx: Prisma.TransactionClient, campaignId: string, gmId: string) {
   const rows: unknown[] = [];
   // Everybody may have a practice campaign: from the server's library only the SRD's rows, and of those none that is DM only.
   const { without } = await dmOnlyRule(null, SERVER, tx);
   for (const raw of SCOUT_SPELLS) {
-    let spell = await tx.spellTemplate.findFirst({ where: { AND: [{ name: raw.name, campaignId: null, source: 'srd', gameSystem: 'FIFTH_EDITION' }, without] }, orderBy: { createdAt: 'asc' } });
+    const found = await tx.spellTemplate.findMany({
+      where: { name: raw.name, gameSystem: 'FIFTH_EDITION', OR: [{ AND: [{ campaignId: null, source: 'srd' }, without] }, { campaignId }] },
+      orderBy: { createdAt: 'asc' },
+    });
+    let spell = found.find((s) => s.source === 'srd') ?? found[0];
     if (!spell) {
       const data = CreateSpellSchema.parse(raw);
       spell = await tx.spellTemplate.create({ data: { ...withSpellMechanics(data), area: spellAreaJson(data.area), id: randomUUID(), source: 'custom', campaignId, createdById: gmId } });
@@ -842,7 +853,7 @@ async function writeScout(tx: Prisma.TransactionClient, campaignId: string, gmId
     ...SCOUT_SHEET,
     inventory: SCOUT_INVENTORY,
     spellcasting: {
-      class: 'Wizard', ability: 'intelligence', slots: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), { total: i === 0 ? 2 : 0, expended: 0 }])),
+      class: 'Wizard', ability: 'intelligence', slots: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), { total: i === 0 ? 3 : 0, expended: 0 }])),
       spells: [
         ...(await scoutSpellRows(tx, campaignId, gmId)),
         { name: PRACTICE_CONCENTRATION, level: 1, ritual: false, concentration: true, prepared: true },
@@ -887,14 +898,50 @@ async function writeGmSheet(tx: Prisma.TransactionClient, campaignId: string, gm
   return made.id;
 }
 
-/** The courtyard's tokens with the Scout bound to Practice Scout, and to `playerId` when there is one. */
-function linkScout(tokens: Token[], characterId: string, playerId: string | null): Token[] {
+/** A courtyard token's own id, the same after every reset: the fight finds its tokens by it, never one placed by hand that has the same name. */
+export function practiceTokenId(campaignId: string, name: string): string {
+  const hex = createHash('sha256').update(`${campaignId}:${name}`).digest('hex');
+  return [[0, 8], [8, 12], [12, 16], [16, 20], [20, 32]].map(([from, to]) => hex.slice(from, to)).join('-');
+}
+
+/** The courtyard's tokens under their own ids, with the Scout bound to Practice Scout, and to `playerId` when there is one. */
+function linkScout(campaignId: string, tokens: Token[], characterId: string, playerId: string | null): Token[] {
   const scout = tokens.find((t) => t.name === 'Scout');
   if (!scout) throw new PracticeContentError('The courtyard lacks the Scout');
   const linked: Token = { ...scout, characterId, controlledBy: playerId, hp: { current: SCOUT_HP, max: SCOUT_HP, temp: 0 } };
   const shapes = validateTokenShapes(linked);
   if (!shapes.ok) throw new PracticeContentError(`Practice token Scout: ${shapes.message}`);
-  return tokens.map((t) => (t.id === scout.id ? linked : t));
+  return tokens.map((t) => ({ ...(t.id === scout.id ? linked : t), id: practiceTokenId(campaignId, t.name) }));
+}
+
+/**
+ * The courtyard and the yard, ready to write. Wolf and Skeleton show the stat block of the SRD's creature of the same name
+ * in the instance's library, where players may see it; without one the seed's own (PRACTICE_STAT_BLOCKS).
+ */
+async function scenesWithCreatures(tx: Prisma.TransactionClient, pictureId: string) {
+  const found = await tx.creatureTemplate.findMany({
+    where: { AND: [{ name: { in: PRACTICE_CREATURES }, campaignId: null, source: 'srd' }, (await dmOnlyRule(null, SERVER, tx)).without] },
+    select: { id: true, name: true, statBlock: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  const creatures: Record<string, LinkedCreature> = {};
+  for (const c of found) {
+    creatures[c.name] ??= { id: c.id, statBlock: c.statBlock };
+  }
+  // The yard's picture is the courtyard's, and so are its creatures.
+  const withCreatures = (linked: Record<string, LinkedCreature>) => ({
+    courtyard: preparePracticeMap(pictureId, linked),
+    yard: prepareChecked(yardSource(pictureId, linked), [pictureId]),
+  });
+  let prepared: ReturnType<typeof withCreatures>;
+  try {
+    prepared = withCreatures(creatures);
+  } catch (err) {
+    // A stat block of the instance's that the token checks refuse: the seed's own instead.
+    if (!(err instanceof PracticeContentError) || Object.keys(creatures).length === 0) throw err;
+    prepared = withCreatures({});
+  }
+  return prepared;
 }
 
 /**
@@ -917,34 +964,10 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
     select: { userId: true },
   });
 
-  // Wolf and Skeleton show the stat block of the SRD's creature of the same name in the instance's library,
-  // where players may see it; without one the seed's own (PRACTICE_STAT_BLOCKS).
-  const found = await tx.creatureTemplate.findMany({
-    where: { AND: [{ name: { in: PRACTICE_CREATURES }, campaignId: null, source: 'srd' }, (await dmOnlyRule(null, SERVER, tx)).without] },
-    select: { id: true, name: true, statBlock: true },
-    orderBy: { createdAt: 'asc' },
-  });
-  const creatures: Record<string, LinkedCreature> = {};
-  for (const c of found) {
-    creatures[c.name] ??= { id: c.id, statBlock: c.statBlock };
-  }
-  // The yard's picture is the courtyard's, and so are its creatures.
-  const withCreatures = (linked: Record<string, LinkedCreature>) => ({
-    courtyard: preparePracticeMap(assets.map, linked),
-    yard: prepareChecked(yardSource(assets.map, linked), [assets.map]),
-  });
-  let prepared: ReturnType<typeof withCreatures>;
-  try {
-    prepared = withCreatures(creatures);
-  } catch (err) {
-    // A stat block of the instance's that the token checks refuse: the seed's own instead.
-    if (!(err instanceof PracticeContentError) || Object.keys(creatures).length === 0) throw err;
-    prepared = withCreatures({});
-  }
-  const { courtyard, yard } = prepared;
+  const { courtyard, yard } = await scenesWithCreatures(tx, assets.map);
   // The Scout is the practice player's character, and theirs on the current map, for the player tour's steps.
   const scoutId = await writeScout(tx, campaignId, gmId, player?.userId ?? null);
-  courtyard.data.tokens = linkScout(courtyard.data.tokens as unknown as Token[], scoutId, player?.userId ?? null) as unknown as Prisma.InputJsonValue;
+  courtyard.data.tokens = linkScout(campaignId, courtyard.data.tokens as unknown as Token[], scoutId, player?.userId ?? null) as unknown as Prisma.InputJsonValue;
   const wilds = prepareChecked(wildsSource(assets.wilds), [assets.wilds]);
   wilds.data.tokens = linkWildsTokens(wilds.data.tokens as unknown as Token[], heroId, player?.userId ?? null) as unknown as Prisma.InputJsonValue;
   const template = prepareChecked(templateSource(assets.wilds), [assets.wilds]);
@@ -1071,22 +1094,26 @@ export async function openPracticeCampaign(userId: string): Promise<{ campaignId
   }
 }
 
-export type ResetOutcome = { reset: true; mapId: string } | { reset: false; reason: 'not-found' | 'not-practice' };
+export type ResetOutcome = { reset: true; mapId: string } | { reset: false; reason: 'not-found' | 'not-practice' | 'no-courtyard' };
 
 /**
- * End every effect of the campaign and every concentration its sheets hold,
+ * End every effect of the campaign, or on the tokens and characters in `of`, and every concentration its sheets hold,
  * by the paths a table's own end takes, so what they set goes with them:
  * conditions, a changed form, control handed over. No end hook runs (Haste's
  * lethargy would be a new effect). Before the content is written again, which
  * gives Practice Scout its concentration anew; seedPracticeTable then puts the
  * running effect on.
  */
-async function endAllEffects(campaignId: string): Promise<void> {
+async function endAllEffects(campaignId: string, of?: { tokens: string[]; characters: string[] }): Promise<void> {
+  // On the tokens and characters in `of` alone: what is on any other stays, whoever put it there (a concentration below takes its own along).
+  const where: Prisma.ActiveEffectWhereInput = of ? { campaignId, OR: [
+    { targetTokenId: { in: of.tokens }, targetCharacterId: null }, { targetCharacterId: { in: of.characters } },
+  ] } : { campaignId };
   const ended: EndedRow[] = [];
-  const count = await endRows(prisma, { campaignId }, ended);
+  const count = await endRows(prisma, where, ended);
   await clearEffectConditions(ended, { endHooks: false, spellOver: true });
   // A spell held with no effect to it: its areas go with the maps.
-  const characters = await prisma.character.findMany({ where: { campaignId }, select: { id: true, data: true } });
+  const characters = await prisma.character.findMany({ where: { campaignId, ...(of && { id: { in: of.characters } }) }, select: { id: true, data: true } });
   for (const { id, data } of characters) {
     if (!(data as { concentration?: unknown } | null)?.concentration) continue;
     const { character } = await endConcentrationOf(campaignId, { characterId: id }, (sheet) => !!(sheet as { concentration?: unknown } | null)?.concentration);
@@ -1164,8 +1191,8 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
   }
 }
 
-/** The fight under way on the courtyard: each combatant's initiative, as typed into the tracker. The Merchant is left out, to add. */
-const PRACTICE_INITIATIVE: ReadonlyArray<readonly [string, number]> = [['Scout', 18], ['Wolf', 15], ['Cellar Rat', 14], ['Warden', 12], ['Skeleton', 8]];
+/** The fight under way on the courtyard: each combatant's initiative, as typed into the tracker. The Wolf begins. The Merchant is left out, to add. */
+const PRACTICE_INITIATIVE: ReadonlyArray<readonly [string, number]> = [['Wolf', 15], ['Scout', 14], ['Cellar Rat', 13], ['Warden', 12], ['Skeleton', 8]];
 
 /** The GM's sample chat: in character, then out of character (sent as a player's message, as the chat's OOC switch does). */
 const PRACTICE_CHAT: ReadonlyArray<{ content: string; type?: 'GM' | 'PLAYER' }> = [
@@ -1204,45 +1231,58 @@ function fixedDice(faces: number[], sides: number): () => number {
   };
 }
 
+/** The courtyard fight: its map, a token on it by the name it was made with, and the GM who sets it. */
+async function practiceFight(campaignId: string, gmId: string) {
+  const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { currentMapId: true } });
+  const map = campaign.currentMapId ? await prisma.map.findUnique({ where: { id: campaign.currentMapId }, select: { id: true, tokens: true } }) : null;
+  if (!map) throw new PracticeContentError('The practice campaign has no current map');
+  const tokens = readTokens(map.tokens);
+  const tokenNamed = (name: string) => {
+    const found = tokens.find((t) => t.id === practiceTokenId(campaignId, name));
+    if (!found) throw new PracticeContentError(`The courtyard lacks the ${name}`);
+    return found;
+  };
+  return { mapId: map.id, tokenNamed, gm: { campaignId, userId: gmId, role: 'GM' } };
+}
+
+const refused = (what: string, outcome: { ok: boolean; error?: string }) => {
+  if (!outcome.ok) throw new PracticeContentError(`${what} was refused: ${outcome.error}`);
+};
+
+/**
+ * The fight on the courtyard, the campaign's current map, as it begins: the initiative order (in memory, so a server
+ * restart clears it) with the Wolf first, and Practice Scout's concentration on the Warden.
+ */
+export async function startPracticeFight(io: Server, campaignId: string, gmId: string): Promise<void> {
+  const { mapId, tokenNamed, gm } = await practiceFight(campaignId, gmId);
+  clearCombatState(campaignId);
+  for (const [name, value] of PRACTICE_INITIATIVE) {
+    const { id } = tokenNamed(name);
+    refused(`Adding ${name} to the order`, await addCombatant(io, gm, { tokenId: id, mapId }));
+    refused(`${name}'s initiative`, await setInitiative(io, gm, { tokenId: id, mapId, value }));
+  }
+  refused('Starting the fight', await startCombat(io, gm));
+
+  // Practice Scout's concentration, on the Warden.
+  const scoutId = tokenNamed('Scout').characterId;
+  const effect = srdSpellEffect(PRACTICE_CONCENTRATION);
+  if (!scoutId || !effect) throw new PracticeContentError('The practice concentration has no caster or no effect');
+  refused('The practice concentration', await applyEffect(io, gm, EffectApplySchema.parse({
+    targets: [{ tokenId: tokenNamed('Warden').id }], effect, sourceCharacterId: scoutId, clockTokenId: tokenNamed('Scout').id, concentration: true,
+  })));
+}
+
 /**
  * Set the practice campaign's table as if a fight were under way, after it
- * was made or reset: the initiative order on the courtyard (in memory, so
- * a server restart clears it), the GM's sample chat (and a whisper to the
+ * was made or reset: the fight (startPracticeFight), the GM's sample chat (and a whisper to the
  * first player, if any) and the dice log. Each goes through the service the
  * GM's own request goes through, and is sent to the table as that sends it.
  * A refusal is a fault in the content above and throws, except a chat
  * message the campaign's chat cooldown holds back, which is left out.
  */
 export async function seedPracticeTable(io: Server, campaignId: string, gmId: string): Promise<void> {
-  const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { currentMapId: true } });
-  const map = campaign.currentMapId ? await prisma.map.findUnique({ where: { id: campaign.currentMapId }, select: { id: true, tokens: true } }) : null;
-  if (!map) throw new PracticeContentError('The practice campaign has no current map');
-  const tokens = readTokens(map.tokens);
-  const tokenId = (name: string) => {
-    const found = tokens.find((t) => t.name === name);
-    if (!found) throw new PracticeContentError(`The courtyard lacks the ${name}`);
-    return found.id;
-  };
-  const gm = { campaignId, userId: gmId, role: 'GM' };
-  const refused = (what: string, outcome: { ok: boolean; error?: string }) => {
-    if (!outcome.ok) throw new PracticeContentError(`${what} was refused: ${outcome.error}`);
-  };
-
-  clearCombatState(campaignId);
-  for (const [name, value] of PRACTICE_INITIATIVE) {
-    const id = tokenId(name);
-    refused(`Adding ${name} to the order`, await addCombatant(io, gm, { tokenId: id, mapId: map.id }));
-    refused(`${name}'s initiative`, await setInitiative(io, gm, { tokenId: id, mapId: map.id, value }));
-  }
-  refused('Starting the fight', await startCombat(io, gm));
-
-  // Practice Scout's concentration, on the Warden.
-  const scoutId = tokens.find((t) => t.name === 'Scout')?.characterId;
-  const effect = srdSpellEffect(PRACTICE_CONCENTRATION);
-  if (!scoutId || !effect) throw new PracticeContentError('The practice concentration has no caster or no effect');
-  refused('The practice concentration', await applyEffect(io, gm, EffectApplySchema.parse({
-    targets: [{ tokenId: tokenId('Warden') }], effect, sourceCharacterId: scoutId, clockTokenId: tokenId('Scout'), concentration: true,
-  })));
+  await startPracticeFight(io, campaignId, gmId);
+  const { mapId, tokenNamed, gm } = await practiceFight(campaignId, gmId);
 
   await sendSystemMessage(campaignId, 'Practice campaign ready: a fight has started in the courtyard.');
   const player = await prisma.campaignMembership.findFirst({
@@ -1263,7 +1303,150 @@ export async function seedPracticeTable(io: Server, campaignId: string, gmId: st
   for (const { roll, faces, token } of PRACTICE_ROLLS) {
     const sides = Number(/d(\d+)/.exec(roll.expression)?.[1]);
     // Each says itself whether it is secret: nobody may be in the campaign yet to be sent the creatures.
-    const data = { secret: false, ...roll, ...(token && { tokenId: tokenId(token), mapId: map.id }) };
+    const data = { secret: false, ...roll, ...(token && { tokenId: tokenNamed(token).id, mapId }) };
     refused(`The practice roll ${roll.expression}`, await rollForMember(io, gm, data, undefined, fixedDice(faces, sides)));
   }
+}
+
+/** The courtyard, the practice campaign's first scene. */
+const findCourtyard = (campaignId: string) => prisma.map.findFirst({
+  where: { campaignId, name: PRACTICE_COURTYARD_NAME, isTemplate: false },
+  orderBy: { createdAt: 'asc' },
+  select: { id: true, tokens: true },
+});
+
+/** The courtyard's own tokens among `tokens`, by their ids; on one from before they had such an id, the first of each name. */
+function seededTokens(campaignId: string, tokens: Token[]): Map<string, Token> {
+  const byId = TOKENS.flatMap(({ name }) => tokens.filter((t) => t.id === practiceTokenId(campaignId, name)).map((t) => [name, t] as const));
+  return new Map(byId.length > 0 ? byId : TOKENS.flatMap(({ name }) => tokens.filter((t) => t.name === name).slice(0, 1).map((t) => [name, t] as const)));
+}
+
+/**
+ * Put the practice campaign's fight back to its start, and nothing else: the courtyard's own tokens (place, hit points and
+ * conditions; the rest of a token stays as it was edited, its controller too; one deleted comes back, one added stays),
+ * Practice Scout's sheet, the effects on them, the reaction and trigger cards that wait, and the log of the fight
+ * (its attacks, and the dice log as the panel's clear does). The courtyard is made the current map. Chat, notes, gallery
+ * and atmosphere stay as they are, and so do the other scenes but for their attack and trigger cards that still wait: those
+ * close too. Everyone in the practice campaign gets the restart. The caller sends the map and starts the order, with startPracticeFight.
+ */
+export async function restartPracticeFight(campaignId: string, gmId: string): Promise<ResetOutcome> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { isPractice: true } });
+  if (!campaign) return { reset: false, reason: 'not-found' };
+  if (!campaign.isPractice) return { reset: false, reason: 'not-practice' };
+  const courtyard = await findCourtyard(campaignId);
+  if (!courtyard) return { reset: false, reason: 'no-courtyard' };
+
+  const ids = [...seededTokens(campaignId, readTokens(courtyard.tokens)).values()].map((t) => t.id);
+  // First of all: a card that still waits goes on as Skip, and what that does is put back with the rest.
+  await skipCardsOf(getSocketInstance(), campaignId, new Set(ids));
+  for (const id of ids) endOpportunity(campaignId, id);
+  await closeUnanswered(new Date(), campaignId, true);
+  // Practice Scout's alone: a member may have bound their own character to one of the tokens.
+  const scouts = await prisma.character.findMany({ where: { campaignId, name: PRACTICE_SCOUT_NAME }, select: { id: true } });
+  await endAllEffects(campaignId, { tokens: ids, characters: scouts.map((c) => c.id) });
+
+  const scout = await withMapsLocked([courtyard.id], async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
+    const now = await tx.map.findUnique({ where: { id: courtyard.id }, select: { tokens: true } });
+    if (!now) return null;
+    const stored = readTokens(now.tokens);
+    const player = await tx.campaignMembership.findFirst({ where: { campaignId, role: 'PLAYER' }, orderBy: { joinedAt: 'asc' }, select: { userId: true } });
+    const scoutId = await writeScout(tx, campaignId, gmId, player?.userId ?? null);
+    const { courtyard: fresh } = await scenesWithCreatures(tx, courtyard.id);
+    const held = seededTokens(campaignId, stored);
+    const seeded = linkScout(campaignId, fresh.data.tokens as unknown as Token[], scoutId, player?.userId ?? null).map((t) => {
+      const was = held.get(t.name);
+      if (!was) return t;
+      const { hiddenConditions: _hidden, elevation: _elevation, mountedOn: _mount, creatureState: _state, ...kept } = was;
+      return { ...kept, id: t.id, position: t.position, layer: t.layer, hp: t.hp, conditions: t.conditions, characterId: t.characterId, controlledBy: was.controlledBy ?? t.controlledBy };
+    });
+    const replaced = new Set([...held.values()].map((t) => t.id));
+    await tx.map.update({
+      where: { id: courtyard.id },
+      data: { tokens: toJson([...seeded, ...stored.filter((t) => !replaced.has(t.id))]) },
+    });
+    await tx.deathSaveProposal.deleteMany({ where: { campaignId, characterId: scoutId } });
+    await tx.combatEvent.deleteMany({ where: { campaignId } });
+    await tx.campaign.update({ where: { id: campaignId }, data: { currentMapId: courtyard.id, rollHistoryClearedAt: new Date() } });
+    return tx.character.findUniqueOrThrow({ where: { id: scoutId } });
+  });
+  if (!scout) return { reset: false, reason: 'no-courtyard' };
+  await emitCharacterUpdated(campaignId, scout, { characterId: scout.id, userId: scout.userId, tokensChanged: false });
+  // The bar over its token and the roster follow this one.
+  await emitHitPoints(getSocketInstance(), campaignId, scout.id);
+  return { reset: true, mapId: courtyard.id };
+}
+
+/** A moment of the fight a step of the tour needs; `start`, `save`: made anew whenever asked for, the page asks for a save only when none is on screen. */
+export const PRACTICE_MOMENTS = ['start', 'fight', 'damage', 'save', 'turn', 'reaction'] as const;
+export type PracticeMoment = (typeof PRACTICE_MOMENTS)[number];
+
+/** What the Wolf's Bite takes in a moment set for the tour: less than the Scout has, and a save of DC 10. */
+const PRACTICE_BITE = 6;
+
+/** Whether the table stands so that the step can be played: `fight`, the two stand in a fight under way; `damage`, the Bite has hit and, where the campaign asks first, still waits; `turn`, the Wolf's turn is ready to end and no save is owed, whose card lies over Initiative on a phone; `reaction`, the Scout can leave the Wolf on its own turn. */
+async function momentStands(campaignId: string, gmId: string, moment: PracticeMoment): Promise<boolean> {
+  const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { currentMapId: true, automation: true } });
+  const courtyard = await findCourtyard(campaignId);
+  const order = getCombatState(campaignId);
+  if (!courtyard || courtyard.id !== campaign.currentMapId || !order.active) return false;
+  const held = seededTokens(campaignId, readTokens(courtyard.tokens));
+  const [wolf, scout] = [held.get('Wolf'), held.get('Scout')];
+  const sheet = scout?.characterId ? await prisma.character.findUnique({ where: { id: scout.characterId }, select: { name: true, data: true } }) : null;
+  const data = sheet?.data as { hp?: { current?: number }; concentration?: { pendingSaves?: unknown[] } | null } | null;
+  const hp = data?.hp?.current ?? 0;
+  if (!wolf || !scout || sheet?.name !== PRACTICE_SCOUT_NAME || hp <= 0 || (wolf.hp?.current ?? 0) <= 0) return false;
+  const waits = await prisma.combatEvent.findFirst({
+    where: { campaignId, unansweredAt: null, AND: [{ data: { path: ['actor', 'tokenId'], equals: wolf.id } }, { data: { path: ['stage'], equals: 'resolved' } }, { data: { path: ['targets', '0', 'outcome'], equals: 'hit' } }] },
+    select: { id: true },
+  });
+  const onTurn = (token: Token) => order.currentTokenId === token.id;
+  switch (moment) {
+    case 'fight': return true;
+    case 'damage': {
+      const mode = attackDamageMode(campaign.automation);
+      return mode === 'manual' || (mode === 'suggest' ? !!waits : hp < SCOUT_HP);
+    }
+    case 'turn': return onTurn(wolf) && !waits && !data?.concentration?.pendingSaves?.length;
+    case 'reaction': {
+      const beside = Math.max(Math.abs(wolf.position.x - scout.position.x), Math.abs(wolf.position.y - scout.position.y)) <= 1;
+      const reacted = order.combatants.find((c) => c.tokenId === wolf.id)?.economy?.reaction === true;
+      if (!beside || reacted) return false;
+      return onTurn(scout) || (onTurn(wolf) && (await nextTurn(getSocketInstance(), { campaignId, userId: gmId, role: 'GM' })).ok);
+    }
+    default: return false;
+  }
+}
+
+/**
+ * The practice fight as a step of the tour needs it: left as it is where the step can be played, else put back to its start
+ * and brought to that moment through the services a table's own play goes through. `changed` is false where nothing was.
+ */
+export async function setPracticeMoment(io: Server, campaignId: string, gmId: string, moment: PracticeMoment): Promise<ResetOutcome & { changed?: boolean }> {
+  if (moment !== 'start' && moment !== 'save') {
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { isPractice: true } });
+    if (campaign?.isPractice && await momentStands(campaignId, gmId, moment)) {
+      const courtyard = await findCourtyard(campaignId);
+      if (courtyard) return { reset: true, mapId: courtyard.id, changed: false };
+    }
+  }
+  const outcome = await restartPracticeFight(campaignId, gmId);
+  if (!outcome.reset) return outcome;
+  await startPracticeFight(io, campaignId, gmId);
+  const { mapId, tokenNamed, gm } = await practiceFight(campaignId, gmId);
+  const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true } });
+  const scout = tokenNamed('Scout');
+  if (moment === 'damage' && attackDamageMode(automation) === 'suggest') {
+    const attack = await requestCombat(io, gm, {
+      kind: 'attack', mapId, actorTokenId: tokenNamed('Wolf').id, targetTokenId: scout.id, roll: { expression: '1d20+4' }, typed: [15],
+      damage: { expression: '2d4+2', parts: [{ expression: '2d4+2', type: 'piercing' }], weapon: true }, weaponAttack: { range: 5 }, weapon: { name: 'Bite' },
+    });
+    refused('The Bite', attack);
+    if (attack.ok) refused('Its damage', await answerDamage(io, gm, { eventId: attack.eventId, additions: [], typed: [PRACTICE_BITE] }));
+  } else if (moment === 'save' || (moment === 'damage' && attackDamageMode(automation) === 'auto')) {
+    await changeCharacterHitPoints(io, campaignId, scout.characterId!, -PRACTICE_BITE);
+  } else if (moment === 'reaction') {
+    refused("The Scout's turn", await nextTurn(io, gm));
+  }
+  return { ...outcome, changed: true };
 }

@@ -21439,6 +21439,72 @@ paths:
         '429':
           description: Opened or reset too often in the last hour
 
+  /api/campaigns/{campaignId}/practice/fight:
+    post:
+      tags: [Campaigns]
+      summary: Put a practice campaign's fight back to its start
+      description: >
+        GM only. Puts the courtyard's own tokens (place, hit points,
+        conditions), Practice Scout's sheet, the effects on them, the
+        reaction and trigger cards that wait, the initiative order, the attacks
+        and the dice history back to the start of the fight, and makes the
+        courtyard the current map. The rest of a token (its name, notes,
+        picture, visibility and controller), chat, notes, gallery, the other
+        scenes, the members' own characters and the campaign's settings stay.
+        With a `moment` other than `start` the fight is left as it is where
+        that step can be played already, and otherwise put back and brought
+        there. Requests for one campaign run one after the other. Any other
+        campaign is refused with 409 and left as it is.
+      operationId: restartPracticeFight
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                moment:
+                  type: string
+                  enum: [start, fight, damage, save, turn, reaction]
+                  default: start
+                  description: >
+                    What the tour's step needs. `fight`, the Wolf and the Scout
+                    in a fight under way; `damage`, the Wolf's Bite has hit the
+                    Scout; `save`, damage just broke into the Scout's
+                    concentration (made anew on every request); `turn`, the
+                    Wolf's turn is ready to end; `reaction`, the Scout's turn,
+                    beside the Wolf.
+      responses:
+        '200':
+          description: Put back, or left where the moment stands already
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  mapId:
+                    type: string
+                    format: uuid
+                    description: The courtyard, now the current map.
+        '400':
+          description: Unknown moment
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No such campaign
+        '409':
+          description: Not a practice campaign, or its courtyard was deleted
+        '429':
+          description: Too many DM actions in a short time
+
   /api/campaigns/{campaignId}/maps/import-uvtt:
     post:
       tags: [Maps]

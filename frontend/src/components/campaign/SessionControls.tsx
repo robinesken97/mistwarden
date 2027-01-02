@@ -213,7 +213,7 @@ export default function SessionControls() {
           <Row lead={<HandoutRing icon={Clock} />} title="No session running" />
         )}
 
-        <div className={cn('mt-1 grid gap-2', (activeSession || lastEnded) && 'grid-cols-2')}>
+        <div data-tour="session-buttons" className={cn('mt-1 grid gap-2', (activeSession || lastEnded) && 'grid-cols-2')}>
           {!activeSession && (
             <Button variant="soft-accent" data-tour="start-session" className={action} onClick={handleStart} loading={starting} disabled={isLoading}>Start session</Button>
           )}
