@@ -22,15 +22,15 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { ABILITY_ICONS, PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { StepColumns } from '@/components/character/StepFrame';
-import { HowItWorks, SuggestButton, Task, TaskCount, type Term } from '@/components/character/StepTask';
+import { HowItWorks, SuggestButton, Task, TaskCount, Warnings, type Term } from '@/components/character/StepTask';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { abilityUses, mainAbility, pointBuyStop, suggestScores } from '@/utils/abilitySuggestions';
-import { aClass } from '@/utils/spellTask';
+import { aClass, takeBack } from '@/utils/spellTask';
 import { CHOICE_RING } from '@/utils/optionIcons';
 import { cn } from '@/utils/cn';
 import { FIFTH_EDITION_SKILLS, abilityModifier } from '@/utils/rules/fifthEdition';
 import {
-  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, finalScores, flexibleValues, pointBuySpent, scoreParts, skillOrigins,
+  ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, customPlaces, finalScores, flexibleValues, originValues, pointBuySpent, scoreParts, skillOrigins,
   type AbilityMethod, type BuilderExtra, type BuilderState, type Origin,
 } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
@@ -134,10 +134,45 @@ export function FlexibleBonus({ state, set }: Pick<StepProps, 'state' | 'set'>) 
   );
 }
 
-/** A free +1 of the species, to an ability it does not raise already. */
-export const FreeBonus = ({ state, set, numbers, at }: Pick<StepProps, 'state' | 'set' | 'numbers'> & { at: number }) => (
-  <BonusSelect label="+1 to" value={state.speciesChoices[at]} name={`Free +1, number ${at + 1}`} taken={[...state.speciesChoices, ...numbers.abilityBonuses.map((b) => b.ability)]} onChange={(a) => set(withPick(state, at, a))} />
-);
+/** A free +1 of the species, to an ability it does not raise already; to any, where it raises all of them. */
+export function FreeBonus({ state, set, numbers, at }: Pick<StepProps, 'state' | 'set' | 'numbers'> & { at: number }) {
+  const others = state.speciesChoices.filter((a, i) => a && i !== at);
+  const taken = [...others, ...numbers.abilityBonuses.map((b) => b.ability)];
+  return <BonusSelect label="+1 to" value={state.speciesChoices[at]} name={`Free +1, number ${at + 1}`} taken={ABILITIES.every((a) => taken.includes(a)) ? others : taken} onChange={(a) => set(withPick(state, at, a))} />;
+}
+
+const listed = (all: readonly string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0]);
+
+/** "Custom origin": the species' own bonuses placed where the player likes, each on a different ability, and the switch for it. Nothing where there is nothing to move: bonuses placed freely anyway, or one on every ability. */
+export function CustomOrigin({ state, set, numbers }: Pick<StepProps, 'state' | 'set' | 'numbers'>) {
+  const words = useOriginWords();
+  const own = originValues(numbers);
+  const on = state.customOrigin;
+  // Kept while on, so that one set before can still be turned off.
+  if (!on && (numbers.flexibleAbilities || own.length >= ABILITIES.length)) return null;
+  const places = on ? customPlaces(numbers, on) : [];
+  const beyond = places.some((p) => p.beyond) && own.length > 0;
+  const placed = places.filter((p) => p.ability);
+  return (
+    <>
+      {on && (
+        <div className="fields-mid field-row grid grid-cols-2 gap-2">
+          {places.map(({ value, ability }, i) => (
+            <BonusSelect key={i} label={`${signed(value)} to`} value={ability} name={`Custom origin ${signed(value)}${places.findIndex((p) => p.value === value) < i ? `, number ${places.slice(0, i + 1).filter((p) => p.value === value).length}` : ''}`}
+              taken={placed.map((p) => p.ability!)} onChange={(a) => {
+                const { [ability ?? a as Ability]: _was, ...rest } = on;
+                set({ customOrigin: a ? { ...rest, [a]: value } : rest });
+              }} />
+          ))}
+        </div>
+      )}
+      <div role="status"><Warnings of={beyond ? [`${listed(placed.map((p) => signed(p.value)))} placed. Your ${words.one} gives ${listed(own.map(signed))}. ${takeBack(Math.max(1, placed.length - own.length))}`] : []} /></div>
+      <SettingsRow label="Custom origin" hint={`Place ${own.length ? `your ${words.one}'s ${listed(own.map(signed))}` : '+2 and +1'} where you like, if your DM allows it.`} className="mt-3">
+        <OnOff label="Custom origin" checked={!!on} onChange={(next) => set({ customOrigin: next ? {} : null })} />
+      </SettingsRow>
+    </>
+  );
+}
 
 /** What each way of setting the scores asks for. */
 const TASKS: Readonly<Record<AbilityMethod, string>> = {
@@ -285,10 +320,6 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
   );
 
   const gives = [...numbers.abilityBonuses.map((b) => `${signed(b.value)} ${capital(b.ability)}`), ...(freeChoices ? [`+1 to ${NUMBER_WORDS[freeChoices] ?? freeChoices}${numbers.abilityBonuses.length ? ' other' : ''} ${freeChoices === 1 ? 'ability' : 'abilities'} you choose`] : [])];
-  const listed = (all: readonly string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0]);
-  /** What a custom origin takes the place of: "+2, +1 and +1", a human's "+1 to all six". */
-  const values = [...numbers.abilityBonuses.map((b) => b.value), ...Array<number>(numbers.abilityChoices ?? 0).fill(1)].sort((a, b) => b - a).map(signed);
-  const given = values.length === 6 && new Set(values).size === 1 ? `${values[0]} to all six` : listed(values);
   const bonusText = state.customOrigin ? '' // the row under it says what it does
     : numbers.flexibleAbilities ? `Your ${words.one} places its bonuses freely: +2 and +1 to two scores, or +1 to three.`
       : gives.length ? `Your ${words.one} gives ${listed(gives)}.`
@@ -327,8 +358,6 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
     </>
   );
 
-  const custom = Object.entries(state.customOrigin ?? {}) as Array<[Ability, number]>;
-
   return (
     <StepColumns halves task={task} top={top} aside={(
       <ImprovementsCard state={state} set={set} numbers={numbers} prog={prog} feats={feats} facts={facts} featsAllowed={featsAllowed} freeFeat={freeFeat}>{extras}</ImprovementsCard>
@@ -344,22 +373,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
             {Array.from({ length: freeChoices }, (_, i) => <FreeBonus key={i} state={state} set={set} numbers={numbers} at={i} />)}
           </div>
         )}
-        {state.customOrigin && (
-          <div className="fields-mid field-row grid grid-cols-2 gap-2">
-            {[2, 1].map((n) => (
-              <BonusSelect key={n} label={`+${n} to`} value={custom.find(([, v]) => v === n)?.[0]} name={`Custom origin +${n}`} taken={custom.map(([a]) => a)} onChange={(a) => {
-                const rest = Object.fromEntries(custom.filter(([, v]) => v !== n));
-                set({ customOrigin: a ? { ...rest, [a]: n } : rest });
-              }} />
-            ))}
-          </div>
-        )}
-        {/* Kept while on, so a custom origin set before a flexible subspecies was chosen can still be turned off. */}
-        {(!numbers.flexibleAbilities || state.customOrigin) && (
-          <SettingsRow label="Custom origin" hint={`${given && given !== '+2 and +1' ? `Replaces ${given} with` : 'Place'} +2 and +1 where you like, if your DM allows it.`} className="mt-3">
-            <OnOff label="Custom origin" checked={!!state.customOrigin} onChange={(on) => set({ customOrigin: on ? {} : null })} />
-          </SettingsRow>
-        )}
+        <CustomOrigin state={state} set={set} numbers={numbers} />
       </RowGroup>
     </StepColumns>
   );

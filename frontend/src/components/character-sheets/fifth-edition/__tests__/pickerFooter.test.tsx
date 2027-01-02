@@ -65,24 +65,17 @@ describe('Done of a choice', () => {
     expect(done()).toBeDisabled();
   });
 
-  it('draws no line when the last pick lands (the list would move): the sentence is the off Choose buttons\' description, and the count is announced on a change only', async () => {
+  it('draws no line when the last pick lands (the list would move), and the count is announced on a change only', async () => {
     render(<Harness />);
     press('Open');
     const said = () => screen.getAllByRole('status').map((n) => n.textContent).join('|');
     // Not on open.
     expect(said()).not.toMatch(/chosen/);
     press('Choose Beast Speech');
-    // Only the hidden description carries the sentence: nothing visible, so the dialog and the row under the finger stay where they are.
-    const sentences = screen.getAllByText('Remove one to choose another.');
-    expect(sentences).toHaveLength(1);
-    expect(sentences[0]).toHaveClass('sr-only');
-    expect(button('Choose Mire the Mind')).toHaveAccessibleDescription('Remove one to choose another.');
+    // Nothing visible, so the dialog and the row under the finger stay where they are.
+    expect(screen.queryByText(/if your DM allows it/)).toBeNull();
     expect(said()).toMatch(/3 of 3 chosen\. Complete\./);
-    // No tooltip: inside the scroller it is clipped, and an off button takes no keyboard focus.
-    fireEvent.mouseEnter(button('Choose Mire the Mind').parentElement!);
-    expect(screen.queryByRole('tooltip')).toBeNull();
     press('Take back Beast Speech');
-    expect(screen.queryByText('Remove one to choose another.')).toBeNull();
     expect(said()).toMatch(/2 of 3 chosen(?!\. Complete)/);
   });
 
@@ -170,18 +163,16 @@ describe('saving the draft', () => {
     expect(button('Take back Beast Speech')).toHaveFocus();
   });
 
-  it('another device fills the choice meanwhile: Done answers with the server\'s reason, the draft stays and can be made to fit', async () => {
+  it('another device fills the choice meanwhile: both picks stay, and opened again the picker warns', async () => {
     const server = choiceServer(sample('warlock'));
     render(<Harness server={server} />);
     press('Open');
     press('Choose Mire the Mind');
     server.change([{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }]);
     press('Done');
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Eldritch Invocations has no picks left.'));
-    // The list read again: the other device's pick beside the draft's.
-    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
-    expect(button('4 of 3 chosen')).toBeDisabled();
-    expect(done()).toHaveAccessibleDescription(/^Remove 1 to finish\./);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    press('Open');
+    expect(screen.getByText('4 of 3 chosen. Take one back, or keep it if your DM allows it.')).toBeInTheDocument();
     press('Take back Beast Speech');
     press('Done');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

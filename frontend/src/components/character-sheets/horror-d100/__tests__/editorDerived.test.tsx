@@ -198,7 +198,10 @@ describe('Knowledge (Blasphemous Lore)', () => {
   it('lowers maximum Sanity as it is typed on the Skills tab, and current Sanity with it', async () => {
     const save = open({ sanity: { starting: 50, maximum: 99, current: 70 } });
     fireEvent.click(screen.getByRole('tab', { name: 'Skills' }));
-    type(screen.getByLabelText('Value of Knowledge (Blasphemous Lore)'), '43');
+    const lore = screen.getByLabelText('Value of Knowledge (Blasphemous Lore)');
+    // A digit too many, taken back: current Sanity comes down once, as the box is left.
+    for (const value of ['4', '43', '430', '43']) fireEvent.change(lore, { target: { value } });
+    fireEvent.blur(lore);
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
     expect(derived('Max SAN:')).toContain('57');
     expect(screen.getByText('(100 − 43 Blasphemous Lore)')).toBeInTheDocument();

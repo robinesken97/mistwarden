@@ -597,11 +597,21 @@ describe('bonuses placed by Custom origin', () => {
     expect(planChange(before, toSpecies('Half-Elf'), LIBRARY).rows).toContainEqual({ group: 'kept', what: 'score', name: 'Custom origin', why: 'own' });
     expect(sheet.stats).toEqual(before.stats);
     expect(sheet.scoreParts).toEqual(before.scoreParts);
-    expect(open.some((o) => o.kind === 'abilities')).toBe(false);
+    // Placed before the bonuses were the species' own: they stay, and nothing waits for a third.
+    expect(open.find((o) => o.kind === 'abilities')).toMatchObject({ field: 'customOrigin', values: [2, 1, 1], chosen: ['strength', 'constitution'], left: 0 });
     // Switched off, they make room for the species' own.
     const off = planChange(before, toSpecies('Half-Orc', undefined, { customOrigin: null }), LIBRARY).sheet;
     expect(off.scoreParts!.strength!.bonuses).toMatchObject([{ kind: 'race', source: 'Half-Orc', amount: 2 }]);
     expect(off.stats.strength.score).toBe(before.stats.strength.score);
+  });
+
+  it('are the new species\' own, moved, and each is asked for', () => {
+    const before = build('Fighter', 1);
+    const to = (customOrigin: object) => planChange(before, toSpecies('Half-Elf', undefined, { customOrigin }), LIBRARY);
+    expect(to({ strength: 2 }).open.find((o) => o.kind === 'abilities')).toMatchObject({ field: 'customOrigin', left: 2 });
+    const { sheet, open } = to({ strength: 2, dexterity: 1, wisdom: 1 });
+    expect(open.find((o) => o.kind === 'abilities')).toMatchObject({ left: 0 });
+    expect(Object.entries(sheet.scoreParts!).flatMap(([a, p]) => p!.bonuses.map((b) => [a, b.kind, b.source, b.amount]))).toEqual([['strength', 'own', 'Custom origin', 2], ['dexterity', 'own', 'Custom origin', 1], ['wisdom', 'own', 'Custom origin', 1]]);
   });
 
   it('under the species’ name, as older sheets have them, they stay and a row says so', () => {
@@ -665,6 +675,8 @@ describe('the picks a screen hands in', () => {
   const rogue = { cls: { name: 'Rogue', level: 3, hitDie: 8 }, classSkills: [], spells: [] };
   it('hold nothing that is no part of the change', () => {
     expect(addedPick('species', stored, {}, { species: { name: 'Human' }, customOrigin: null, gold: 5 })).toEqual({ species: { name: 'Human' } });
+    // The switch itself is.
+    expect(addedPick('species', stored, { species: { name: 'Human' } }, { customOrigin: {} })).toEqual({ species: { name: 'Human' }, customOrigin: {} });
   });
   it('the one the sheet has is no change, and another one starts anew', () => {
     const picks = addedPick('class', stored, addedPick('class', stored, {}, rogue), { classSkills: ['Stealth'] });

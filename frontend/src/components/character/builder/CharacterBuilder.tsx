@@ -46,6 +46,7 @@ import ClassSpells from './ClassSpells';
 import { openChoices } from './openChoices';
 import { leftOutNote, withPicks } from '@/utils/featureChoices';
 import { classSpells, openSpells } from '@/utils/rules/classSpells';
+import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { leftWords, spellKey, spellTask } from '@/utils/spellTask';
 import { sheetChoices } from '@/utils/rules/effects';
 import { Marks, PROSE } from './lists';
@@ -272,7 +273,8 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
       };
       // The picks anew: those of a class just read are not in `made`.
       const { changes } = withPicks(previewBuild(state, context).sheet, mappings ?? [], state.choicePicks ?? {});
-      const data = buildCharacter(starter, { ...state, portraitUrl }, { ...context, spellLibrary });
+      // Armor too heavy for the character slows it from the start, not from the first save on.
+      const data = settleDerivedStats(buildCharacter(starter, { ...state, portraitUrl }, { ...context, spellLibrary }));
       if (draft && keeps) keepDraft(draft, { ...current, creating: true });
       sent = true;
       const { character } = await api.createCharacter({ requestId: creationId(draftId, current), name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData, ...(changes.length && { choiceChanges: changes }) });

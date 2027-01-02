@@ -2,18 +2,17 @@
 /**
  * A feature's choice as the shared picker (LibraryPicker's PickerDialog): Fighting Style, Eldritch Invocations, Pact Boon,
  * Metamagic, Favored Enemy, Natural Explorer, Draconic Ancestry. The rows are the server's view of the choice (ChoiceView):
- * the picked options, checked, and the ones still on offer, each with its prerequisites on the second line and a
- * Choose button that is off where the server says an option cannot be taken.
+ * the picked options, checked, and the ones still on offer, each with its prerequisites on the second line. An unmet
+ * prerequisite and a pick past the count warn over the footer and stop nothing: the DM has the last word. Only an option another choice holds is off.
  *
  * A press changes a draft only (Robin 19.12.: Cancel and Done below, everywhere). The draft holds what goes out and what comes
  * in, never a copy of the list, so a list read again under it (another device, a lost answer) is the new ground it stands on:
  * what is there already is not sent again. Done sends the difference as one request, which the server checks and writes as a
- * whole; its refusal is shown and the draft stays. Cancel, the X and Escape drop the draft. Only "full" and "room again" are
- * worked out here; an option whose prerequisite is another option of the same list (none of the SRD's) stays off until that one is saved.
+ * whole; its refusal is shown and the draft stays. Cancel, the X and Escape drop the draft.
  *
  * The count is the closing button's: off it reads "1 of 3 chosen", complete it is "Done" in the primary colour (Robin 20.12.), so no line over the
  * list carries the number. What else the picker has to say stands where it belongs: "Name the humanoids to finish." in a line under the search field (only
- * while it applies), a replace's notes directly under the sub-header of the group they explain, a refusal over the footer. "Remove one to choose another." is
+ * while it applies), a replace's notes directly under the sub-header of the group they explain, a refusal or a warning over the footer. In the spells' step "Remove one to choose another." is
  * no line at all (it appeared with the last pick and pushed the list down by about 45 px): it is the off Choose buttons' description and tooltip.
  *
  * Where the server offers a swap (`swapOpen`: Eldritch Invocations on a warlock level) the count has a Replace one button, pressed
@@ -31,6 +30,7 @@ import Field from '@/components/ui/Field';
 import { Hint } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
 import { apiErrorMessage } from '@/utils/errors';
+import { noteWords, overNote, unmetNote, type RuleNote } from '@/utils/spellTask';
 import { ChoiceGlyph, choiceDisc } from '@/components/campaign/OptionIcon';
 import type { ChoiceOptionView, ChoicePrereq, ChoiceView } from '@/utils/rules/effects';
 import type { ChoiceChange } from '@/services/api';
@@ -44,16 +44,23 @@ const SEARCH_FROM = 8;
 const prereqWords = (p: ChoicePrereq | undefined): string[] => (p ? [p.level !== undefined ? `level ${p.level}` : '', p.option ?? '', p.spell ?? ''].filter(Boolean) : []);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** An option's second line: its prerequisites, the unmet ones in the danger colour with their reason ("Needs level 12"), and a group's "Taken already". */
+/** An option's second line: its prerequisites, the unmet ones in the warning colour with their reason ("Needs level 12"), and a group's "Taken already". */
 export function optionParts(o: ChoiceOptionView): React.ReactNode[] {
   const parts: React.ReactNode[] = prereqWords(o.prereq).map((word) => (
-    o.unmet.includes(word) ? <span key={word} className="text-danger-ink">Needs {word}</span> : capital(word)
+    o.unmet.includes(word) ? <span key={word} className="text-warning-ink">Needs {word}</span> : capital(word)
   ));
   if (o.unmet.includes('taken already')) parts.push(<span key="taken" className="text-danger-ink">Taken already</span>);
   return parts;
 }
 
-/** Why the Choose buttons are off when the choice is full: their description and tooltip, never a line of its own (it would push the list down by the last pick). */
+/** What a picked option lacks, in the words an offered one has. */
+export const lacking = (unmet: readonly string[] = []): React.ReactNode[] => unmet.map((word) => <span key={word} className="text-warning-ink">Needs {word}</span>);
+
+/** What goes past the rules in a choice, as warnings: the count, and each pick whose prerequisites are not met. */
+export const choiceNotes = (count: number, picked: ReadonlyArray<{ name: string; unmet?: readonly string[] }>): RuleNote[] =>
+  [overNote('count', picked.length, count), ...picked.map((p) => (p.unmet?.length ? unmetNote(p.name, p.unmet) : null))].filter((n): n is RuleNote => !!n);
+
+/** Why the Choose buttons are off when the spells to pick are full: their description and tooltip, never a line of its own (it would push the list down by the last pick). */
 const FULL = 'Remove one to choose another.';
 
 /** Saves a draft's changes: one request at a time, the dialog closed once it is written, the server's refusal kept until the next press. */
@@ -217,9 +224,10 @@ export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, re
   const asking = coming.filter((id) => offered.get(id)?.detail === 'required' || picked.get(id)?.detail !== undefined);
   const untold = asking.some((id) => !textOf(id).trim());
   // Complete: no pick is open, or none of the options can be taken (an unmet prerequisite would keep the button off for ever). Judged on the whole choice, never on the rows a search leaves.
-  const complete = (full || ![...picked.keys(), ...offered.keys()].some((id) => !chosen.has(id) && !offered.get(id)?.unmet.length)) && !untold && (!swap || !!swap.in)
-    // Past the count with new ones (another device filled it): the server would refuse again.
-    && (chosen.size <= choice.count || !coming.length);
+  const complete = (full || ![...picked.keys(), ...offered.keys()].some((id) => !chosen.has(id) && !offered.get(id)?.unmet.length)) && !untold && (!swap || !!swap.in);
+  // A prerequisite may be met by another option of this draft.
+  const lacks = (id: string) => (picked.get(id)?.unmet ?? offered.get(id)?.unmet ?? []).filter((word) => ![...chosen].some((c) => low(nameOf(c)) === low(word)));
+  const warning = choiceNotes(choice.count, [...chosen].map((id) => ({ name: nameOf(id), unmet: lacks(id) }))).map(noteWords).join(' ');
 
   const changes = (): ChoiceChange[] => {
     const { feature } = choice;
@@ -234,8 +242,8 @@ export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, re
     ];
   };
 
-  // The options coming in that ask for spells, one step each. Past the count (another device filled it) the list comes first: something has to go out.
-  const lessons = chosen.size > choice.count ? [] : coming.flatMap((id) => { const learn = offered.get(id)?.learn; return learn ? [{ id, learn }] : []; });
+  // The options coming in that ask for spells, one step each.
+  const lessons = coming.flatMap((id) => { const learn = offered.get(id)?.learn; return learn ? [{ id, learn }] : []; });
   const lesson = step > 0 ? lessons[step - 1] : undefined;
   const done = () => {
     const at = lesson ? step : 0;
@@ -264,15 +272,14 @@ export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, re
   const rows = [...new Set([...picked.keys(), ...offered.keys()])].map((id) => {
     const o = offered.get(id);
     const detail = picked.get(id)?.detail;
-    const row = { id, name: nameOf(id), symbol: choiceDisc(choice.className, choice.feature, id), parts: o ? optionParts(o) : detail ? [detail] : [] };
+    const row = { id, name: nameOf(id), symbol: choiceDisc(choice.className, choice.feature, id), parts: o ? optionParts(o) : [detail, ...lacking(picked.get(id)?.unmet)].filter(Boolean) };
     if (swap && known.includes(id)) {
       const out = swap.out === id;
       return { ...row, group: 'Chosen', struck: out, action: out ? 'Keep' : 'Replace', disabled: busy };
     }
-    const unmet = !!o?.unmet.length;
+    const taken = !!o?.unmet.includes('taken already');
     const wait = swap && !swap.out;
-    const off = wait || (full && !(swap && !swap.in));
-    return { ...row, ...(swap ? { group: 'Others' } : known.length > 0 && { group: known.includes(id) ? 'Chosen' : choice.name }), chosen: chosen.has(id), disabled: busy || (!chosen.has(id) && (unmet || off)), ...(!chosen.has(id) && off && !unmet && { describedBy: countId }) };
+    return { ...row, ...(swap ? { group: 'Others' } : known.length > 0 && { group: known.includes(id) ? 'Chosen' : choice.name }), chosen: chosen.has(id), disabled: busy || (!chosen.has(id) && (taken || !!wait)), ...(!chosen.has(id) && wait && !taken && { describedBy: countId }) };
   }).sort((a, b) => Number(known.includes(b.id)) - Number(known.includes(a.id)) || a.name.localeCompare(b.name));
 
   // A replace's notes belong to the group they explain: the one to replace under "Chosen", the replacement under "Others" (the known options stand first),
@@ -283,8 +290,6 @@ export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, re
     : undefined;
   // Outside a replace: a text still missing keeps Done off, so a line says so (the text field it asks for comes with it).
   const note = swap || !untold ? undefined : `Name the ${nameOf(asking.find((id) => !textOf(id).trim())!).toLowerCase()} to finish.`;
-  // A full choice: the Choose buttons that are off say why in their description and tooltip, not in a line.
-  const offReason = !swap && !untold && full && rows.some((r) => !chosen.has(r.id)) ? FULL : undefined;
   return (
     <PickerDialog
       title={choice.name}
@@ -312,7 +317,7 @@ export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, re
         busy,
         complete,
         countId: untold ? `${countId} ${textId}` : countId,
-        offReason,
+        warning,
         // No count in a replace: its Done is off while the swap is open, and "3 of 3 chosen" on a grey button would read as done.
         count: swap ? undefined : { picked: chosen.size, of: choice.count },
         noSearch: rows.length < SEARCH_FROM,

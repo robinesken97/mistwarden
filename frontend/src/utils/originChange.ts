@@ -21,6 +21,7 @@ import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOption
 import type { HeldEntries } from '@/types/dmOnly';
 import type { ItemSummary } from '@/types/items';
 import {
+  customPlaces, originValues,
   ABILITIES, asiLevels, emptyBuilderState, featBonus, flexibleValues, previewBuild, speciesNumbers, spellbookSize, startingItems, weaponPickKey, weaponSlots, withClassFields, withWornGear,
   type BuilderFeat, type BuilderItem, type BuilderState, type Improvement, type Lesson,
 } from '@/utils/characterBuilder';
@@ -105,7 +106,8 @@ export type OpenChoice = { left: number } & (
   | { kind: 'skills'; field: 'classSkills' | 'speciesSkills' | 'backgroundSkills'; count: number; from: string[]; chosen: string[] }
   | { kind: 'languages'; field: 'languages'; count: number; from: string[]; chosen: string[] }
   | { kind: 'grant'; field: 'grantPicks'; offer: GrantOffer }
-  | { kind: 'abilities'; field: 'speciesChoices'; values: number[]; chosen: Ability[] }
+  /** The species' free bonuses, or with a Custom origin all it has; no values where its bonuses are fixed and could be moved. */
+  | { kind: 'abilities'; field: 'speciesChoices' | 'customOrigin'; values: number[]; chosen: Ability[] }
   | { kind: 'feats'; field: 'speciesFeats'; count: number; chosen: string[] }
   | { kind: 'subclass'; field: 'cls'; title: string; options: string[] }
   | { kind: 'improvement'; field: 'improvements'; level: number }
@@ -1104,7 +1106,7 @@ export function planChange(sheet: Sheet, change: OriginChange, library: ChangeLi
     get sheet() { return (finished ??= recorded()); },
     preview: shown,
     rows: changedRows(sheet, shown, old, next, scope, top.was, top.now, unsure, gear?.rows ?? [], library),
-    open: openChoices(top.sheet, next, scope, top.was, top.now, openImprovements, library), state, leftOut: top.leftOut,
+    open: openChoices(top.sheet, next, scope, top.was, top.now, openImprovements, library, !!old.state.customOrigin && equal(old.state.customOrigin, next.state.customOrigin)), state, leftOut: top.leftOut,
   };
 }
 
@@ -1232,7 +1234,7 @@ function changedRows(was: Sheet, now: Sheet, old: Built, next: Built, scope: Sco
 }
 
 /** The choices the new origin asks for, in the creator's terms. */
-function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, now: Reference, improvements: readonly number[], library: ChangeLibrary): OpenChoice[] {
+function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, now: Reference, improvements: readonly number[], library: ChangeLibrary, /** A Custom origin from before, which the change leaves as it is. */ customStays: boolean): OpenChoice[] {
   /** A feat with its name, and with the score it raises where the player says which. */
   const whole = (feat: BuilderFeat | null | undefined) => !!feat?.name.trim() && (!feat.id || !pickedRow(library.feats, feat)?.data.abilityBonus || !!featBonus(feat, rows(library.feats)));
   /** Filled in whole, as the creator counts it (characterBuilder.ts chosenImprovements). */
@@ -1256,7 +1258,14 @@ function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, no
   const numbers = speciesNumbers(pickedRow(library.species, state.species), state.species?.subspecies);
   if (scope.what === 'species') {
     const values = numbers.flexibleAbilities ? flexibleValues(state) : Array<number>(numbers.abilityChoices ?? 0).fill(1);
-    if (values.length && !state.customOrigin) { const chosen = state.speciesChoices.slice(0, values.length).filter(Boolean); out.push({ kind: 'abilities', field: 'speciesChoices', values, chosen, left: left(values.length, chosen.length) }); }
+    if (state.customOrigin) {
+      const places = customPlaces(numbers, state.customOrigin);
+      const chosen = places.flatMap((p) => (p.ability ? [p.ability] : []));
+      out.push({ kind: 'abilities', field: 'customOrigin', values: places.map((p) => p.value), chosen, left: customStays ? 0 : left(places.length, chosen.length) });
+    } else if (values.length || (originValues(numbers).length > 0 && originValues(numbers).length < ABILITIES.length)) {
+      const chosen = state.speciesChoices.slice(0, values.length).filter(Boolean);
+      out.push({ kind: 'abilities', field: 'speciesChoices', values, chosen, left: left(values.length, chosen.length) });
+    }
     skills('speciesSkills', numbers.skillChoices, numbers.skillsFrom);
     languages(numbers.languageChoices, 0);
     if (numbers.featChoices) { const chosen = names(state.speciesFeats).slice(0, numbers.featChoices); out.push({ kind: 'feats', field: 'speciesFeats', count: numbers.featChoices, chosen, left: left(numbers.featChoices, state.speciesFeats.slice(0, numbers.featChoices).filter(whole).length) }); }
@@ -1335,9 +1344,9 @@ export function withHitDieRolls(sheet: Sheet, className: string, rolled: Readonl
 
 // ── What a screen hands in ──
 
-/** The creator's fields a change of one kind may hold. Any other (a Custom origin, gold, scores, a name) is no part of it and stays as the sheet has it. */
+/** The creator's fields a change of one kind may hold. Any other (gold, scores, a name) is no part of it and stays as the sheet has it. */
 const FIELDS: Readonly<Record<OriginChange['what'], readonly (keyof BuilderState)[]>> = {
-  species: ['species', 'speciesChoices', 'flexibleSplit', 'speciesSkills', 'speciesFeats', 'languages', 'lessons', 'grantPicks', 'choicePicks'],
+  species: ['species', 'speciesChoices', 'flexibleSplit', 'customOrigin', 'speciesSkills', 'speciesFeats', 'languages', 'lessons', 'grantPicks', 'choicePicks'],
   background: ['background', 'backgroundSkills', 'languages', 'lessons', 'grantPicks', 'choicePicks'],
   class: ['cls', 'classSkills', 'improvements', 'optionalFeatures', 'equipmentChoices', 'weaponPicks', 'spells', 'lessons', 'grantPicks', 'choicePicks'],
 };
@@ -1353,10 +1362,12 @@ const sameOne = (a: { name: string; source?: string } | null | undefined, b: { n
 export function addedPick(what: OriginChange['what'], stored: BuilderState, picks: Partial<BuilderState>, patch: Partial<BuilderState>): Partial<BuilderState> {
   const key = CHOSEN[what];
   const has = stored[key], next = patch[key], now = picks[key] ?? has;
-  const added = { ...picks, ...fieldsOf(what, patch) };
-  if (next === undefined) return added;
+  if (next === undefined) return { ...picks, ...fieldsOf(what, patch) };
+  // The species' list clears a Custom origin for a new character; a finished one's stays until it is switched off.
+  const { customOrigin: _cleared, ...given } = fieldsOf(what, patch);
+  const added = { ...picks, ...given };
   if (sameOne(next, has) && (!sameOne(now, has) || partOf(next) === partOf(has))) return {};
-  return sameOne(next, now) ? added : fieldsOf(what, patch);
+  return sameOne(next, now) ? added : given;
 }
 
 /**

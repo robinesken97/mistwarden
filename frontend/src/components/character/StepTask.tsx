@@ -10,17 +10,20 @@ import { cn } from '@/utils/cn';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
+/** What goes past the rules, a line each with its symbol. Never a stop. */
+export function Warnings({ of, className }: { of: readonly string[]; className?: string }) {
+  return of.map((w) => (
+    <p key={w} className={cn(PROSE, 'mt-3 flex max-w-[60rem] gap-1.5 text-warning-ink!', className)}><TriangleAlert className="-mt-[calc((1rem-1cap)/2)] size-4 shrink-0" aria-hidden="true" /><span className={CAP}>{w}</span></p>
+  ));
+}
+
 /** The step's task in words and at the right how far it is and the suggestion (`end`). `warnings` stand in the sentences' place. */
 export function Task({ title, children, end, warnings = [], undo }: { title: string; children: ReactNode; end?: ReactNode; warnings?: readonly string[]; undo?: () => void }) {
   return (
     <div data-step-task="" className="flex shrink-0 items-center gap-6 border-b border-hairline py-4 max-lg:flex-col max-lg:items-stretch max-lg:gap-4">
       <div className={cn('min-w-0', (!warnings.length || !undo) && 'flex-1')}>
         <h3 className={cn(CAP, CARD_TITLE_CLASS, 'leading-6 text-balance')}>{title}</h3>
-        <div role="status">
-          {warnings.map((w) => (
-            <p key={w} className={cn(PROSE, 'mt-3 flex max-w-[60rem] gap-1.5 text-warning-ink!')}><TriangleAlert className="-mt-[calc((1rem-1cap)/2)] size-4 shrink-0" aria-hidden="true" /><span className={CAP}>{w}</span></p>
-          ))}
-        </div>
+        <div role="status"><Warnings of={warnings} /></div>
         {!warnings.length && <p className={cn(PROSE, 'mt-3 max-w-[60rem]')}>{children}</p>}
       </div>
       {warnings.length > 0 && undo && <Button type="button" variant="soft" onClick={undo} className="sm:max-lg:self-start">Undo</Button>}

@@ -100,6 +100,19 @@ describe('the window', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('holds a burst of 15 ft typed digit by digit, and a small one to the least a burst has', async () => {
+    const { onDone } = show({ burstFt: 10 });
+    await fold('Set off by');
+    const burst = screen.getByRole('spinbutton', { name: 'Burst radius in feet' });
+    await userEvent.clear(burst);
+    await userEvent.type(burst, '15');
+    expect(burst).toHaveValue(15);
+    await userEvent.clear(burst);
+    await userEvent.type(burst, '2');
+    await press('Done');
+    expect(onDone).toHaveBeenCalledWith(rules({ burstFt: 5 }));
+  });
+
   it('keeps the trap as it was with Cancel', async () => {
     const { onDone, onClose } = show();
     await userEvent.click(screen.getByRole('radio', { name: 'None' }));

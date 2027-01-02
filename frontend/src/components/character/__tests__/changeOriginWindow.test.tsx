@@ -618,3 +618,21 @@ it('cannot be saved before the ability scores are chosen, other choices may wait
   expect(dialog()).toHaveTextContent('Press Change to Half-Elf');
   expect(within(dialog()).getByRole('status')).toHaveTextContent('Still open: 2 skills, 1 language. You can pick them later in Edit, under All fields.');
 });
+
+it('offers the same Custom origin as the creator, and waits for each of its bonuses', async () => {
+  const before = made('Fighter', 5);
+  open('species', before);
+  await pick(/^Half-Orc/);
+  fireEvent.click(button(/^Abilities/));
+  fireEvent.click(await within(dialog()).findByRole('switch', { name: 'Custom origin' }));
+  expect(within(dialog()).getByText("Place your race's +2 and +1 where you like, if your DM allows it.")).toBeInTheDocument();
+  chooseOption(within(dialog()).getByRole('combobox', { name: 'Custom origin +2' }), 'Wisdom');
+  await toLastPage();
+  expect(button('Change to Half-Orc')).toBeDisabled();
+  fireEvent.click(button(/^Abilities/));
+  chooseOption(within(dialog()).getByRole('combobox', { name: 'Custom origin +1' }), 'Charisma');
+  await toLastPage();
+  await apply('Half-Orc');
+  expect(now().scoreParts!.wisdom!.bonuses).toContainEqual(expect.objectContaining({ kind: 'own', source: 'Custom origin', amount: 2 }));
+  expect([now().stats.wisdom.score, now().stats.charisma.score]).toEqual([before.stats.wisdom.score + 2, before.stats.charisma.score + 1]);
+});

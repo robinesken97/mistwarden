@@ -73,7 +73,7 @@ describe('expertise', () => {
 
   it('doubles the picked skills: the stored total moves by the proficiency bonus, "Other" does not, passive Perception follows', () => {
     const before = at5();
-    const { entry, offers } = prepareLevelUpWithOffers(before, choices(ROGUE, { grantPicks: { 'class:rogue:expertise#0/0': ['Stealth', 'Perception', 'Athletics', 'Insight'] } }));
+    const { entry, offers } = prepareLevelUpWithOffers(before, choices(ROGUE, { grantPicks: { 'class:rogue:expertise#0/0': ['Stealth', 'Perception'] } }));
     expect(offers[0].chosen).toEqual(['Stealth', 'Perception']);
     const after = applyLevelUp(before, entry);
     expect(skillOf(after, 'stealth')).toMatchObject({ proficient: true, expertise: true });
@@ -124,15 +124,15 @@ describe('a subclass or feature with fixed or picked proficiencies', () => {
     expect(levelUp(twice, choices(CLERIC, { subclass: LIFE })).sheet.proficiencies).toEqual(twice.proficiencies);
   });
 
-  it('gives three skills of the player\'s choice, never one already held', () => {
+  it('gives three skills of the player\'s choice, never one already held; a fourth stays, for the DM to allow', () => {
     const before = sheet({ level: 2, class: 'Bard', classes: [{ name: 'Bard', level: 2 }] }, { persuasion: 'proficient' });
     const { entry, offers } = prepareLevelUpWithOffers(before, choices(BARD, { subclass: LORE, grantPicks: { 'subclass:college of lore:bonus proficiencies#0/0': ['Persuasion', 'Stealth', 'Arcana', 'History', 'Nature'] } }));
     const lore = offers.find((o) => o.feature === 'Bonus Proficiencies')!;
     expect(lore.count).toBe(3);
     expect(lore.from).not.toContain('Persuasion');
-    expect(lore.chosen).toEqual(['Stealth', 'Arcana', 'History']);
+    expect(lore.chosen).toEqual(['Stealth', 'Arcana', 'History', 'Nature']);
     const after = applyLevelUp(before, entry);
-    expect(['stealth', 'arcana', 'history'].every((k) => skillOf(after, k).proficient && !skillOf(after, k).expertise)).toBe(true);
+    expect(['stealth', 'arcana', 'history', 'nature'].every((k) => skillOf(after, k).proficient && !skillOf(after, k).expertise)).toBe(true);
     // Level 3 of Bard: Expertise is offered too, among the skills held with the new three.
     expect(offers.find((o) => o.feature === 'Expertise')!.from).toEqual(expect.arrayContaining(['Persuasion', 'Stealth', 'Arcana', 'History']));
   });

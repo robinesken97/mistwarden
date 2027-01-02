@@ -111,7 +111,7 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
   ].filter((p): p is string => !!p);
 
   const ringsOf = (s: Entry) => {
-    const lock = <Tooltip content={`${sourceOf(s)} gives you ${s.name}. It does not count.`}><span role="img" aria-label={standing(s)} className="-my-0.5 grid size-11 place-items-center text-brand-ink"><Lock className="size-4.5" aria-hidden="true" /></span></Tooltip>;
+    const lock = <Tooltip content={standing(s) === 'Always prepared' ? 'Always prepared. It does not count toward your number.' : `${sourceOf(s)} gives you ${s.name}. It does not count.`}><span role="img" aria-label={standing(s)} className="-my-0.5 grid size-11 place-items-center text-brand-ink"><Lock className="size-4.5" aria-hidden="true" /></span></Tooltip>;
     // A wizard's rows all keep both places, so the sources stand in one column.
     const room = book && <span className="w-11 max-sm:hidden" />;
     if (given(s)) return <>{room}{lock}</>;

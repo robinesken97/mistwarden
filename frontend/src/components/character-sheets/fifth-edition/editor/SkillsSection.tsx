@@ -18,7 +18,9 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { FIFTH_EDITION_CUSTOM_SKILLS_MAX, FIFTH_EDITION_CUSTOM_SKILL_NAME_MAX } from '@/constants/sheetLimits';
 import BackTo from '@/components/ui/BackTo';
-import { originGivesSkill } from '@/utils/sheetDefaults';
+import { defaultSkillCount, originGivesSkill } from '@/utils/sheetDefaults';
+import { noteWords, overNote } from '@/utils/spellTask';
+import { Warnings } from '@/components/character/StepTask';
 import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { SKILL_ICONS } from '../components/skillIcons';
@@ -33,11 +35,13 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
   const { data, update, opened, library } = form;
   const [open, setOpen] = useState<number | null>(null);
   const custom = data.customSkills ?? [];
+  const over = overNote('skills', Object.values(data.skills ?? {}).filter((s) => s?.proficient || s?.expertise).length, defaultSkillCount(data, library), 'skills chosen');
   const skills = (Object.keys(abilityOf) as (keyof FifthEditionSkills)[]).sort((a, b) => skillLabel(a).localeCompare(skillLabel(b)));
 
   return (
     <>
       <RowGroup title="Skills" note="Worked out from your ability scores, proficiency and expertise. The dot chooses proficiency and expertise. The box beside each skill is for anything the sheet does not know. Jack of All Trades counts by itself.">
+        <div role="status" className="empty:hidden [&:not(:empty)]:pb-4"><Warnings of={over ? [noteWords(over)] : []} /></div>
         <div aria-hidden="true" className="flex justify-end gap-3 pb-2 text-xs text-ink-muted">
           <span className="w-14 text-center">Other</span><span className="w-10 text-center">Bonus</span>
         </div>

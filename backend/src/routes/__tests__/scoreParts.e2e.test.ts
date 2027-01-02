@@ -315,6 +315,23 @@ describe('another species or class, for a player in a campaign', () => {
     expect((await put(player, alone)).body).not.toHaveProperty('scoreBonusesKept');
   });
 
+  it('lets a Custom origin move what the new species gives, and no more', async () => {
+    const own = (amount: number): ScoreBonus => ({ kind: 'own', source: 'Custom origin', what: 'Ability Score Increase', amount });
+    await elf();
+    const moved = (parts: Parts) => made({ dexterity: [14, []], intelligence: [15, []], strength: [10, []], ...parts }, { race: 'Half-Elf' });
+    for (const parts of [{ wisdom: [10, [own(2)]], strength: [10, [own(2)]] }, { wisdom: [10, [own(2), own(1)]] }, { wisdom: [10, [own(2)]], charisma: [10, [race('Half-Elf', 2)]] }] as Parts[]) {
+      expect((await put(player, moved(parts))).body.scoreBonusesKept).toEqual(expect.arrayContaining(['wisdom']));
+      await elf();
+    }
+    const all = moved({ wisdom: [10, [own(2)]], strength: [10, [own(1)]], dexterity: [14, [own(1)]] });
+    expect((await put(player, all)).body).not.toHaveProperty('scoreBonusesKept');
+    expect((await stored()).scoreParts).toEqual(all.scoreParts);
+    // Switched off with the next species, its own come in their place.
+    const orc = made({ wisdom: [10, []], dexterity: [14, []], intelligence: [15, []], strength: [10, [race('Half-Orc', 2)]], constitution: [10, [race('Half-Orc', 1)]] }, { race: 'Half-Orc' });
+    expect((await put(player, orc)).body).not.toHaveProperty('scoreBonusesKept');
+    expect((await stored()).stats.strength.score).toBe(12);
+  });
+
   it('a DM only species is one the library lacks, to a player', async () => {
     await elf();
     const [open, hidden] = ['Parts Lampling', 'Parts Ashling'];

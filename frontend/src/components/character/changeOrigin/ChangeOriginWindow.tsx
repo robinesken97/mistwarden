@@ -9,7 +9,7 @@ import { Dices, Heart, Star, UserPen } from 'lucide-react';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { ChoicePart, GrantPicker, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
 import StepFrame, { StepColumns, type FrameStep } from '@/components/character/StepFrame';
-import { FlexibleBonus, FreeBonus, ScoreTiles } from '@/components/character/builder/abilitySkillSteps';
+import { CustomOrigin, FlexibleBonus, FreeBonus, ScoreTiles } from '@/components/character/builder/abilitySkillSteps';
 import { LessonCard, SpellsStep, StartingLine } from '@/components/character/builder/gearSteps';
 import { ImprovementsCard } from '@/components/character/builder/improvements';
 import { Entry } from '@/components/character/builder/libraryEntries';
@@ -282,9 +282,10 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       const bonus = open.find((o) => o.kind === 'abilities');
       return (
         <StepColumns wide aside={bonus?.kind === 'abilities' && (
-          <RowGroup title={`Bonuses of ${now}`} count={`${bonus.chosen.length} of ${bonus.values.length}`} icon={<AbilitiesSymbol />} as="div">
-            {numbers.flexibleAbilities ? <FlexibleBonus state={shown} set={set} />
-              : <div className="fields-mid field-row grid grid-cols-2 gap-2">{bonus.values.map((_, i) => <FreeBonus key={i} state={shown} set={set} numbers={numbers} at={i} />)}</div>}
+          <RowGroup title={`Bonuses of ${now}`} count={bonus.values.length ? `${bonus.chosen.length} of ${bonus.values.length}` : undefined} icon={<AbilitiesSymbol />} as="div">
+            {shown.customOrigin ? null : numbers.flexibleAbilities ? <FlexibleBonus state={shown} set={set} />
+              : bonus.values.length > 0 && <div className="fields-mid field-row grid grid-cols-2 gap-2">{bonus.values.map((_, i) => <FreeBonus key={i} state={shown} set={set} numbers={numbers} at={i} />)}</div>}
+            <CustomOrigin state={shown} set={set} numbers={numbers} />
           </RowGroup>
         )}>
           <RowGroup title="Ability scores" count={`As ${now}`} as="div"><ScoreTiles totals={Object.fromEntries(ABILITIES.map((a) => [a, plan.preview.stats?.[a]?.score ?? 10])) as Record<Ability, number>} /></RowGroup>

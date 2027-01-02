@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 // The sheet editor's "Features" section: features and traits, proficiencies and languages.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Feather } from 'lucide-react';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { useOriginSymbol } from '@/hooks/useOriginSymbol';
@@ -53,6 +53,15 @@ export default function FeaturesSection({ form }: { form: EditorForm }) {
     return <SymbolGlyph src={src} />;
   };
   type Feature = (typeof features)[number];
+  /** The uses as they stood when the number was begun: each key is worked out from them, so "1" on the way to "12" cuts nothing for good. */
+  const begun = useRef<Feature['uses'] | null>(null);
+  const setUses = (index: number, max: number) => change(index, (f) => {
+    const { uses, ...other } = f;
+    const held = begun.current === null ? uses : begun.current;
+    begun.current = held;
+    const rest = { ...other, blocksMode: { ...f.blocksMode, uses: 'manual' as const } };
+    return max > 0 ? { ...rest, uses: { ...held, max, used: Math.min(held?.used ?? 0, max), recharge: held?.recharge ?? 'long' } } : rest;
+  });
   const change = (index: number, next: (f: Feature) => Feature) => update('featuresAndTraits', features.map((f, i) => (i === index ? next(f) : f)));
 
   return (
@@ -86,11 +95,7 @@ export default function FeaturesSection({ form }: { form: EditorForm }) {
               <div className="field-row grid grid-cols-2 gap-x-2">
                 <NumberEntry label="Uses" id={`feature-${index}-uses`} aria-label={`Feature ${index + 1} uses`} min={0} max={FEATURE_USES_MAX} fallback={0}
                   value={uses?.max ?? 0}
-                  onChange={(max) => change(index, (f) => {
-                    const { uses: held, ...other } = f;
-                    const rest = { ...other, blocksMode: { ...f.blocksMode, uses: 'manual' as const } };
-                    return max > 0 ? { ...rest, uses: { ...held, max, used: Math.min(held?.used ?? 0, max), recharge: held?.recharge ?? 'long' } } : rest;
-                  })} />
+                  onChange={(max) => setUses(index, max)} onSettle={(max) => { setUses(index, max); begun.current = null; }} />
                 <EditorField label="Recharge">
                   <Select aria-label={`Feature ${index + 1} recharge`} className={cn(SELECT_BOX, 'text-left')} disabled={!uses} value={uses ? rechargeOf(uses) : 'long'}
                     onChange={(e) => change(index, (f) => {

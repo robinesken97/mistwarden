@@ -64,6 +64,9 @@ import { shortOf } from '@/utils/featureLines';
 import { rowKey } from '@/utils/rules/sheetChanges';
 import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { castingClasses, isSpellOfClass, withSpellAbility } from '@/utils/rules/spellAbility';
+import { classSpells, openSpells } from '@/utils/rules/classSpells';
+import { learnedNotes, noteWords, overNote, type RuleNote } from '@/utils/spellTask';
+import { Warnings } from '@/components/character/StepTask';
 import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
 import { type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { levelUpChoices, sheetChoices, type ChoiceStep, type ChoiceView, type GrantWhat, type MappingRow } from '@/utils/rules/effects';
@@ -84,7 +87,6 @@ import {
   offerLine,
   fromLesson,
   outsideSchools,
-  schoolRefusal,
   heldSubclassRow,
   levelPreview, subclassFeaturesGained, type HpPart,
   pickedLesson,
@@ -106,7 +108,7 @@ import { SheetCharacterContext, useHeldEntries, withHeld } from '@/hooks/useHeld
 import { pickerSubtitle, SpellPicker } from '../components/LibraryPicker';
 import ListChoice from '../components/ListChoice';
 import { FeatDetails, FeatSelect, type FeatFacts } from '@/components/character/builder/improvements';
-import { feat as featEntry, featBonus, type BuilderFeat } from '@/utils/characterBuilder';
+import { feat as featEntry, featBonus, spellRulesOf, type BuilderFeat } from '@/utils/characterBuilder';
 import VersionSelect from '@/components/character/builder/VersionSelect';
 import { pickedRow, rowVersions, sameName, type OnePerName } from '@/utils/onePerName';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
@@ -383,7 +385,6 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
   const schoolOf = (spell: string) => spellLibrary?.find((x) => sameName(x.name, spell))?.school;
   const freeSchool = preview && schools?.freeAt?.includes(preview.classLevel) ? 1 : 0;
   const outside = (list: Array<{ name: string; level: number; lesson?: string }>) => list.filter((s) => !s.lesson && outsideSchools(schools, { level: s.level, school: schoolOf(s.name) })).length;
-  const freeLeft = freeSchool - outside([...picked, ...(swap && !outsideSchools(schools, { level: swap.spell.level, school: schoolOf(swap.name) }) ? [swap.spell] : [])]);
   const choices: LevelUpChoices | null = base && { ...base, ...(picked.length && !skipped.has('spells') ? { spells: picked } : {}), ...(swap && !skipped.has('spells') ? { replaceSpell: swap } : {}) };
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
@@ -481,6 +482,19 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
   // The class table's counts before this level (none before a new class's first), to say what the level adds.
   const earlier = preview ? castCls?.progression.levels[preview.classLevel - 2] : undefined;
   const known = { cantrips: earlier?.cantripsKnown ?? 0, spells: earlier?.spellsKnown ?? 0 };
+  /** What the new spells go past: said in the spells step, and stops nothing. */
+  const spellNotes = (() => {
+    const learned = [...picked, ...(swap ? [swap.spell] : [])];
+    if (step !== 'spells' || !learned.length || !castCls || !prepared?.after) return [];
+    const rules = spellRulesOf({ cls: castCls, library, mappings: rows, edition });
+    const ofClass = <T extends { name: string }>(list: readonly T[]) => list.find((c) => sameName(c.name, castCls.name));
+    const open = spellLibrary && ofClass(openSpells(prepared.after, spellLibrary, rules).classes);
+    if (open) return learnedNotes(open, learned, (open.book ?? 0) - (ofClass(classSpells(sheet, rules))?.book ?? 0));
+    // No list to read: the class table's own count of new ones.
+    const more = (now: number | undefined, was: number) => (now === undefined ? undefined : Math.max(0, now - was));
+    const count = (cantrip: boolean) => picked.filter((s) => !s.lesson && (s.level === 0) === cantrip).length;
+    return [overNote('cantrips', count(true), more(preview?.cantripsKnown, known.cantrips), 'new cantrips'), overNote('spells', count(false), more(preview?.spellsKnown, known.spells), 'new spells')].filter((n): n is RuleNote => !!n);
+  })();
   const name = sheet.characterName || character.name;
   const nextLevel = sheet.level + 1;
   const classLevel = (current?.level ?? 0) + 1;
@@ -602,6 +616,7 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
             preview={preview}
             onSheet={onSheet}
             known={known}
+            notes={spellNotes}
             spells={picked}
             onChange={setSpells}
             onPick={() => setSpellsBefore(spells)}
@@ -658,9 +673,6 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
           onPick={(s) => {
             if (picked.some((x) => sameName(x.name, s.name)) || (swap && sameName(swap.spell.name, s.name))) return { refused: `${s.name} is chosen already.` };
             const lesson = pickedLesson(picks, s, castCls?.name, picked);
-            if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
-            if (ownIds && !ownIds.has(s.id) && !lesson?.room) return { refused: `${s.name} is not on the ${castCls!.name} list.` };
-            if (!lesson?.room && freeLeft <= 0 && outsideSchools(schools, s)) return { refused: schoolRefusal(schools!, s) };
             setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ...fromLesson(lesson) }]);
             return `Added ${s.name}.`;
           }}
@@ -1120,7 +1132,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
           {mode === 'feat' ? (
             <>
               <FeatSelect feat={feat} feats={feats} onChange={onFeat} facts={facts} />
-              <FeatDetails feat={feat} feats={feats} onChange={onFeat} />
+              <FeatDetails feat={feat} feats={feats} onChange={onFeat} facts={facts} />
               {offers.map((o) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} className={HEAD_IN_GAP} />)}
             </>
           ) : (
@@ -1142,7 +1154,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
   );
 }
 
-function SpellsStep({ campaignId, before, after, className, preview, known, onSheet, spells, onChange, onPick, maxLevel, offers, counted, lists, onList, replaceable, swap, onReplace, onKeep }: {
+function SpellsStep({ campaignId, before, after, className, preview, known, notes, onSheet, spells, onChange, onPick, maxLevel, offers, counted, lists, onList, replaceable, swap, onReplace, onKeep }: {
   campaignId: string | null;
   before: FifthEditionCharacterData;
   after: FifthEditionCharacterData | null;
@@ -1150,6 +1162,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
   preview: ReturnType<typeof levelPreview> | null;
   /** The class table's counts one level before. */
   known: { cantrips: number; spells: number };
+  notes: readonly RuleNote[];
   onSheet: (name: string) => boolean;
   spells: NonNullable<LevelUpChoices['spells']>;
   onChange: (s: NonNullable<LevelUpChoices['spells']>) => void;
@@ -1205,6 +1218,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
             {spells.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} withLevel removeLabel={`${s.name}, chosen, remove`} onRemove={() => onChange(spells.filter((x) => x !== s))} />)}
           </BlockRows>
         )}
+        <div role="status"><Warnings of={notes.map(noteWords)} /></div>
       </RowGroup>
       <RowGroup title="Add spells" icon={PlusIcon}>
         <BlockRows>

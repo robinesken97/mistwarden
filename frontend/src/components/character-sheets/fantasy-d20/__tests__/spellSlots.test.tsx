@@ -71,9 +71,20 @@ describe('spell slots', () => {
 describe('used slots above the total', () => {
   it('come down when the total is lowered', async () => {
     const slots = await openSpellsAndSave(spellcastingWithSlots({ '1': { total: 3, expended: 2 } }), () => {
-      fireEvent.change(screen.getAllByPlaceholderText('Total')[0], { target: { value: '1' } });
+      const total = screen.getAllByPlaceholderText('Total')[0];
+      fireEvent.change(total, { target: { value: '1' } });
+      fireEvent.blur(total);
     });
     expect(slots['1']).toEqual({ total: 1, expended: 1 });
+  });
+
+  it('stay while a total is typed that begins with a lower digit', async () => {
+    const slots = await openSpellsAndSave(spellcastingWithSlots({ '1': { total: 9, expended: 5 } }), () => {
+      const total = screen.getAllByPlaceholderText('Total')[0];
+      for (const value of ['1', '12']) fireEvent.change(total, { target: { value } });
+      fireEvent.keyDown(total, { key: 'Enter' });
+    });
+    expect(slots['1']).toEqual({ total: 12, expended: 5 });
   });
 
   it('come down on a sheet stored with them, which a note names', async () => {

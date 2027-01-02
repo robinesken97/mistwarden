@@ -46,8 +46,8 @@ describe('what the spell step asks for', () => {
     const { notes, open: left } = spellTask(open('Cleric', 3, [...names(0, 5), ...names(1, 7)]));
     expect(left).toBe(0);
     expect(notes.map((n) => n.id)).toEqual(['cantrips', 'spells']);
-    expect(`${notes[1].text} ${notes[1].advice}`).toBe('7 of 6 prepared. A Cleric of level 3 with Wisdom 16 prepares 6. Take one away, or keep it if your DM allows it.');
-    expect(notes[0].advice).toBe('Take 2 away, or keep them if your DM allows it.');
+    expect(`${notes[1].text} ${notes[1].advice}`).toBe('7 of 6 prepared. A Cleric of level 3 with Wisdom 16 prepares 6. Take one back, or keep it if your DM allows it.');
+    expect(notes[0].advice).toBe('Take 2 back, or keep them if your DM allows it.');
   });
 
   it('warns of a spell of another list', () => {

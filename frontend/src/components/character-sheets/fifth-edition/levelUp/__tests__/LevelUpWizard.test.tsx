@@ -816,6 +816,49 @@ describe('what the level gives, as figures', () => {
   });
 });
 
+describe('spells past what the level gives', () => {
+  const spell = (name: string, level: number, classes: string[]) => ({ id: name, name, level, classes, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, school: 'Evocation', castingTime: null, range: null, components: null, duration: null, concentration: false, ritual: false, area: null, element: 'none' });
+  const writeIn = (name: string) => {
+    fireEvent.change(screen.getByPlaceholderText('Spell name'), { target: { value: name } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+  };
+  async function bardAtSpells(library?: object[]) {
+    const bard = row('c-bard', 'Bard', 'srd', {});
+    bard.progression = { ...bard.progression, casterKind: 'full', levels: bard.progression.levels.map((l, i) => ({ ...l, cantripsKnown: 2, spellsKnown: 4 + i })) };
+    api.listCampaignClasses.mockResolvedValue({ classes: [bard], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(bard, {}));
+    if (library) api.listCampaignSpells.mockResolvedValue(library);
+    else api.listCampaignSpells.mockRejectedValue(new Error('Down'));
+    const spells = Array.from({ length: 5 }, (_, i) => ({ name: `Verse ${i}`, level: 1, prepared: false, ritual: false, concentration: false, class: 'Bard' }));
+    open(character({ class: 'Bard', level: 2, classes: [{ name: 'Bard', level: 2 }], spellcasting: { class: 'Bard', ability: 'Charisma', cantrips: [], slots: {} as never, spells } as never }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Spells');
+    fireEvent.click(screen.getByRole('button', { name: /Write one in/ }));
+    chooseOption(screen.getByLabelText('Level'), '1');
+  }
+
+  it("says more than the class knows, a spell off its list and one on no list, and Next stays on", async () => {
+    await bardAtSpells([...Array.from({ length: 5 }, (_, i) => spell(`Verse ${i}`, 1, ['Bard'])), spell('Shield', 1, ['Wizard'])]);
+    writeIn('Shield');
+    expect(await screen.findByText('Shield is not on the Bard spell list. Take one back, or keep it if your DM allows it.')).toBeInTheDocument();
+    expect(screen.queryByText(/known\. A Bard/)).toBeNull();
+    writeIn('Test Hymn');
+    expect(screen.getByText('7 of 6 known. A Bard of level 3 knows 6 spells. Take one back, or keep it if your DM allows it.')).toBeInTheDocument();
+    expect(screen.getByText('Test Hymn is on no spell list. Take one back, or keep it if your DM allows it.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Next/ })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Shield, chosen, remove' }));
+    expect(screen.queryByText(/of 6 known/)).toBeNull();
+  });
+
+  it('counts by the class table where the library cannot be read', async () => {
+    await bardAtSpells();
+    writeIn('Test Hymn');
+    expect(screen.queryByText(/if your DM allows it/)).toBeNull();
+    writeIn('Test Ode');
+    expect(screen.getByText('2 of 1 new spells. Take one back, or keep it if your DM allows it.')).toBeInTheDocument();
+  });
+});
+
 describe('replacing a spell at the level', () => {
   const warlock = () => {
     const cls = row('c-warlock', 'Warlock', 'srd', {});

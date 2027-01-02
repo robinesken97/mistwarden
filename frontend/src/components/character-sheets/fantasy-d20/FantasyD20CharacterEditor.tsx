@@ -1575,7 +1575,7 @@ aria-label="Spell DC item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D
                   <div className="text-xs font-semibold text-center text-ink-secondary mb-1">Rank {rank}</div>
                   <div className="flex flex-col space-y-1">
                     <NumberField
-aria-label={`Rank ${rank} slots`} min={0} max={SPELL_SLOTS_MAX} value={slots.total} onChange={(v: number) => updateField(`spellcasting.slots.${rank}`, { total: v, expended: Math.min(slots.expended, Math.max(0, v)) })} placeholder="Total" className="w-full px-1 py-0.5 border border-ink/20 rounded-sm text-xs text-center focus:outline-hidden focus:ring-1 focus:ring-brand" fallback={0} />
+aria-label={`Rank ${rank} slots`} min={0} max={SPELL_SLOTS_MAX} value={slots.total} onChange={(v: number) => updateField(`spellcasting.slots.${rank}`, { total: v, expended: slots.expended })} onSettle={(v: number) => updateField(`spellcasting.slots.${rank}`, { total: v, expended: Math.min(slots.expended, v) })} placeholder="Total" className="w-full px-1 py-0.5 border border-ink/20 rounded-sm text-xs text-center focus:outline-hidden focus:ring-1 focus:ring-brand" fallback={0} />
                     <NumberField
 aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slots.expended} onChange={(v: number) => updateField(`spellcasting.slots.${rank}.expended`, Math.min(v, slots.total || 0))} placeholder="Used" className="w-full px-1 py-0.5 border border-spirit/30 rounded-sm text-xs text-center text-spirit-ink focus:outline-hidden focus:ring-1 focus:ring-brand" fallback={0} />
                   </div>
@@ -1650,13 +1650,14 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
                   min={0}
                   max={3}
                   value={focusPool}
-                  onChange={(v: number) => {
-                    const total = Math.max(0, Math.min(v, 3));
-                    updateField('spellcasting.focusSpells.focusPoints', {
-                      total,
-                      current: Math.min(formData.spellcasting!.focusSpells?.focusPoints?.current ?? 0, total),
-                    });
-                  }}
+                  onChange={(v: number) => updateField('spellcasting.focusSpells.focusPoints', {
+                    total: Math.max(0, Math.min(v, 3)),
+                    current: formData.spellcasting!.focusSpells?.focusPoints?.current ?? 0,
+                  })}
+                  onSettle={(total: number) => updateField('spellcasting.focusSpells.focusPoints', {
+                    total,
+                    current: Math.min(formData.spellcasting!.focusSpells?.focusPoints?.current ?? 0, total),
+                  })}
                   className="w-12 px-2 py-1 border border-ink/20 rounded-sm text-center font-bold focus:outline-hidden focus:ring-2 focus:ring-brand"
                   fallback={0}
                 />

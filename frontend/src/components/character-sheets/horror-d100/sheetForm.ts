@@ -206,13 +206,20 @@ export function withHorrorD100Edu(sheet: HorrorD100FormSheet, used: boolean, edu
 /**
  * The sheet with its skills changed in the editor. A change to Knowledge
  * (Blasphemous Lore) moves maximum Sanity, and current Sanity comes down to a
- * lower maximum (open d100 rules, p. 260, Maximum Sanity).
+ * lower maximum (open d100 rules, p. 260, Maximum Sanity). `typing`: the
+ * number is still being typed, so it cuts nothing (withinMaximumSanity does).
  */
-export function withHorrorD100Skills<T extends HorrorD100FormSheet>(sheet: T, skills: HorrorD100SheetSkills): T {
+export function withHorrorD100Skills<T extends HorrorD100FormSheet>(sheet: T, skills: HorrorD100SheetSkills, typing = false): T {
   const lore = horrorD100BlasphemousLore(skills);
   if (!sheet.sanity || lore === horrorD100BlasphemousLore(sheet.skills)) return { ...sheet, skills };
   const maximum = horrorD100MaximumSanity(lore);
-  return { ...sheet, skills, sanity: { ...sheet.sanity, maximum, current: Math.min(sheet.sanity.current, maximum) } };
+  return { ...sheet, skills, sanity: { ...sheet.sanity, maximum, current: typing ? sheet.sanity.current : Math.min(sheet.sanity.current, maximum) } };
+}
+
+/** Once a Knowledge rating is typed: current Sanity at its maximum at most. */
+export function withinMaximumSanity<T extends HorrorD100FormSheet>(sheet: T): T {
+  const { sanity } = sheet;
+  return sanity && sanity.current > sanity.maximum ? { ...sheet, sanity: { ...sanity, current: sanity.maximum } } : sheet;
 }
 
 const withinRating = (value: number): number => Math.max(0, Math.min(HORROR_D100_VALUE_MAX, value));

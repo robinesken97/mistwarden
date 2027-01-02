@@ -43,15 +43,18 @@ describe('the picker of a choice', () => {
     expect(screen.getByRole('button', { name: 'Choose Beast Speech' })).toBeEnabled();
   });
 
-  it('shows a prerequisite on the second line, an unmet one with its reason and its button off', () => {
+  it('shows a prerequisite on the second line, an unmet one with its reason; chosen it warns and can be saved', () => {
     render(<Harness id="warlock" feature={INVOCATIONS} />);
-    // Level 5: a level 9 option and an option that needs a pact are not to be taken yet; one with a met prerequisite shows it plainly.
+    // Level 5: a level 9 option and an option that needs a pact say what they lack; one with a met prerequisite shows it plainly.
     const step = row('Ascendant Step');
     expect(within(step).getByText('Needs level 9')).toBeInTheDocument();
-    expect(within(step).getByRole('button', { name: 'Choose Ascendant Step' })).toBeDisabled();
     expect(within(row('Book of Ancient Secrets')).getByText('Needs Pact of the Tome')).toBeInTheDocument();
     expect(within(row('Mire the Mind')).getByText('Level 5')).toBeInTheDocument();
-    expect(within(row('Mire the Mind')).getByRole('button', { name: 'Choose Mire the Mind' })).toBeEnabled();
+    fireEvent.click(within(step).getByRole('button', { name: 'Choose Ascendant Step' }));
+    expect(screen.getByText('Ascendant Step needs level 9. Take it back, or keep it if your DM allows it.')).toHaveClass('text-warning-ink!');
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Take back Ascendant Step' }));
+    expect(screen.queryByText(/if your DM allows it/)).toBeNull();
   });
 
   it('draws a search field from eight options and none for a short list', () => {
@@ -67,21 +70,17 @@ describe('the picker of a choice', () => {
     const onClose = vi.fn();
     render(<Harness id="warlock" feature={INVOCATIONS} spy={spy} onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose Beast Speech' }));
-    // Complete: the button is "Done" in the primary colour; what is left to say stands in a line under the search field.
-    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
+    // Complete: the button is "Done" in the primary colour.
     expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
     expect(screen.queryByText('3 of 3 chosen')).toBeNull();
     expect(spy).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Take back Beast Speech' })).toBeInTheDocument();
-    // Full: every other option is off, with the count as the reason.
-    expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeDisabled();
-    expect(within(row('Mire the Mind')).queryByText('No picks left.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(spy.mock.calls).toEqual([[[{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }]]]);
   });
 
-  it('a full count turns the other rows off without a text on each row; the count line says it once and describes their buttons', () => {
+  it('takes a pick past the count and warns; only an option another choice holds is off', async () => {
     const choice: ChoiceView = {
       feature: 'f', name: 'Fighting Style', classLevel: 10, count: 1, open: 0, over: 0, picked: [{ option: 'dueling', name: 'Dueling' }],
       options: [
@@ -89,24 +88,23 @@ describe('the picker of a choice', () => {
         { option: 'defense', name: 'Defense', available: false, unmet: [] },
       ],
     };
-    render(<ChoicePicker choice={choice} campaignId={null} change={async () => choice} onClose={() => {}} />);
-    expect(screen.queryByText('No picks left.')).toBeNull();
-    const defense = screen.getByRole('button', { name: 'Choose Defense' });
-    expect(defense).toBeDisabled();
-    expect(defense).toHaveAccessibleDescription('Remove one to choose another.');
+    const change = vi.fn(async () => choice);
+    render(<ChoicePicker choice={choice} campaignId={null} change={change} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose Defense' }));
+    expect(screen.getByText('2 of 1 chosen. Take one back, or keep it if your DM allows it.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Take back Dueling' })).toBeInTheDocument();
     // An option taken by another choice stays off and names its own reason, in red.
     expect(within(row('Archery')).getByText('Taken already')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose Archery' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Choose Archery' })).not.toHaveAccessibleDescription();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(change).toHaveBeenCalledWith([{ action: 'pick', feature: 'f', option: 'Defense' }]));
   });
 
-  it('takes a pick back, and the room it leaves opens the others', async () => {
+  it('takes a pick back, and the count is open again', async () => {
     render(<Harness id="sorcerer" feature={METAMAGIC} />);
-    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
-    expect(screen.getByRole('button', { name: 'Choose Subtle Spell' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Take back Twinned Spell' }));
     expect(await screen.findByRole('button', { name: '1 of 2 chosen' })).toBeDisabled();
-    expect(screen.queryByText('Remove one to choose another.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Choose Twinned Spell' })).toBeEnabled();
   });
 
@@ -136,7 +134,6 @@ describe('the picker of a choice', () => {
     // One Cancel in the dialog, the footer's.
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
     fireEvent.change(text, { target: { value: 'Gnolls, Orcs ' } });
-    expect(screen.getByText('Remove one to choose another.')).toHaveClass('sr-only');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(spy).toHaveBeenCalledWith([{ action: 'pick', feature: 'class:ranger:favored enemy', option: 'Humanoids', detail: 'Gnolls, Orcs' }]));
   });

@@ -201,7 +201,8 @@ export interface ChoiceView {
   className?: string;
   classLevel: number;
   count: number;
-  picked: Array<{ option: string; name: string; detail?: string; learn?: ChoiceLearnView }>;
+  /** `unmet`: what the pick lacks on this sheet, which warns and never stops. */
+  picked: Array<{ option: string; name: string; detail?: string; unmet?: string[]; learn?: ChoiceLearnView }>;
   open: number;
   over: number;
   options: ChoiceOptionView[];
@@ -357,9 +358,11 @@ function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resol
     classLevel: r.classLevel,
     count,
     picked: mine.map((p) => {
-      const name = byId.get(p.option)?.name ?? p.option;
+      const option = byId.get(p.option);
+      const name = option?.name ?? p.option;
+      const unmet = option ? unmetPrereqs(sheet, option, r.classLevel, picks) : [];
       const learn = learnView(r, name, p, rows);
-      return { option: p.option, name, ...(p.detail && { detail: p.detail }), ...(learn && { learn }) };
+      return { option: p.option, name, ...(p.detail && { detail: p.detail }), ...(unmet.length > 0 && { unmet }), ...(learn && { learn }) };
     }),
     open: Math.max(0, count - mine.length),
     over: Math.max(0, mine.length - count),
@@ -475,18 +478,18 @@ function findChoice(sheet: Record<string, unknown>, rows: readonly MappingRow[],
   return r && { r, all };
 }
 
-/** What may go wrong with picking `option` for `r`, or null: in the list, not picked, not taken in its group, its prerequisites met, room left. */
+/**
+ * What may go wrong with picking `option` for `r`, or null: in the list, not picked, not taken in its group, the choice open at this level.
+ * An unmet prerequisite and a pick past the count are the DM's to allow: the view tells them (`unmet`, `over`), nothing refuses them.
+ */
 function pickRefusal(sheet: Record<string, unknown>, r: Resolved, all: readonly Resolved[], picks: readonly ChoicePick[], rows: readonly MappingRow[], option: string, detail: string | undefined): string | null {
   const view = viewOf(sheet, r, all, picks, rows);
   const id = optionId(option);
   if (view.picked.some((p) => p.option === id)) return `${view.picked.find((p) => p.option === id)!.name} is picked already`;
   const o = view.options.find((x) => x.option === id);
   if (!o) return `${option} is not an option of ${r.choice.name}`;
-  // 'taken already' is no prerequisite: it reads "is taken already", the others "needs ...".
-  const needs = o.unmet.filter((u) => u !== 'taken already');
-  const faults = [needs.length > 0 && `needs ${needs.join(', ')}`, needs.length < o.unmet.length && 'is taken already'].filter(Boolean);
-  if (faults.length) return `${o.name} ${faults.join(' and ')}`;
-  if (view.open === 0) return `${r.choice.name} has ${view.count === 0 ? 'no picks at this level' : 'no picks left'}`;
+  if (o.unmet.includes('taken already')) return `${o.name} is taken already`;
+  if (view.count === 0) return `${r.choice.name} has no picks at this level`;
   if (o.detail === 'required' && !detail?.trim()) return `${o.name} needs a text`;
   return null;
 }
@@ -509,7 +512,7 @@ export function pickChoice(data: unknown, rows: readonly MappingRow[], input: { 
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows), ...(learn && { learn }) };
 }
 
-/** The sheet with the pick of `option` for `feature` taken back, its entry with it; refused while another pick needs it. */
+/** The sheet with the pick of `option` for `feature` taken back, its entry with it. A pick that needs it stays, with what it lacks (`unmet`). */
 export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: { feature: string; option: string }): ChoiceResult {
   const sheet = rec(data);
   const found = findChoice(sheet, rows, input.feature);
@@ -519,10 +522,6 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
   const id = optionId(input.option);
   const at = picks.findIndex((p) => p.feature === r.key && p.option === id);
   if (at < 0) return refuse(`${input.option} is not picked for ${r.choice.name}`);
-  // Another pick whose prerequisite this is.
-  const needs = all.flatMap((x) => picks.filter((p) => p.feature === x.key).map((p) => x.choice.options.find((o) => optionId(o.name) === p.option)))
-    .filter((o): o is ChoiceOption => !!o && !!o.prereq?.option && optionId(o.prereq.option) === id);
-  if (needs.length) return refuse(`${needs.map((o) => o.name).join(', ')} needs ${input.option}: take ${needs.length > 1 ? 'those' : 'it'} back first`);
   const option = r.choice.options.find((o) => optionId(o.name) === id) ?? { name: input.option };
   const nextPicks = picks.filter((_, i) => i !== at);
   // The spells learned through the option go with it (the Book of Shadows' cantrips with Pact of the Tome): the rows it wrote.
@@ -539,7 +538,7 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
  * The sheet with option `out` of `feature` replaced by `option`, for a choice that allows it (Eldritch Invocations:
  * "when you gain a level in this class, you can choose one of the invocations you know and replace it with another
  * invocation that you could learn at that level"): one swap per class level, on a level gained (a pick of an earlier class
- * level is known), the new option's prerequisites met at it.
+ * level is known).
  */
 export function swapChoice(data: unknown, rows: readonly MappingRow[], input: { feature: string; out: string; option: string; detail?: string }, lists?: SpellListsOf): ChoiceResult {
   const sheet = rec(data);

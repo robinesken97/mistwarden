@@ -174,10 +174,10 @@ describe('Circle Spells (Circle of the Land)', () => {
     expect(names(back(forest, 'Forest'))).toEqual(['Barkskin']);
   });
 
-  it('is no choice below 3rd level or for another circle, and one land only', () => {
+  it('is no choice below 3rd level or for another circle, and a second land is past the count', () => {
     const offered = (data: unknown) => sheetChoices(data, []).some((c) => c.feature === FEATURE);
     expect([offered(druid(2)), offered(druid(3)), offered({ ...druid(9), classes: [{ name: 'Druid', level: 9, subclass: 'Test Circle' }] })]).toEqual([false, true, false]);
-    expect(pickChoice(picked(3, 'Coast'), [], { feature: FEATURE, option: 'Swamp' }).ok).toBe(false);
+    expect(pickChoice(picked(3, 'Coast'), [], { feature: FEATURE, option: 'Swamp' })).toMatchObject({ ok: true, view: { over: 1 } });
   });
 
   it('has the seven lands of the SRD with two spells at each of the four levels', () => {
