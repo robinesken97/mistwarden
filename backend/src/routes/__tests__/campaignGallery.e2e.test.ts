@@ -262,6 +262,15 @@ describe('when a picture was shown to them', () => {
     expect(JSON.stringify((await gallery('gm')).body)).not.toContain('shownAt');
   });
 
+  it('a player who was taken out is off the lists, and does not find the picture on coming back', async () => {
+    await stored({ shownTo: [ids.a, ids.b], shownAt: { [ids.a]: EARLIER, [ids.b]: EARLIER } });
+    expect((await agents.gm.delete(`/api/campaigns/${campaignId}/members/${ids.b}`)).status).toBe(200);
+    const row = await prisma.galleryPicture.findUniqueOrThrow({ where: { id: pictureId }, omit: { shownAt: false } });
+    expect({ shownTo: row.shownTo, shownAt: row.shownAt }).toEqual({ shownTo: [ids.a], shownAt: { [ids.a]: EARLIER } });
+    await prisma.campaignMembership.create({ data: { userId: ids.b, campaignId, role: 'PLAYER', characterIds: [] } });
+    expect((await answer('b')).pictures).toEqual([]);
+  });
+
   it('two changes at once lose no date', async () => {
     await Promise.all([change({ shownTo: [ids.a] }), change({ shownTo: [ids.a, ids.b] }), change({ name: 'The deep crypt' })]);
     const row = await prisma.galleryPicture.findUniqueOrThrow({ where: { id: pictureId }, omit: { shownAt: false } });

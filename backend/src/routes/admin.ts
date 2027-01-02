@@ -40,7 +40,9 @@ import { buildDumpArgs, buildRestoreArgs, prepareDumpForRestore, pgConnection, t
 import { SERVER_BUILT_PATH, UPLOAD_LIMITS, getUploadsDirectory } from '../utils/fileUtils';
 import { sessionMaxAge, rememberMeMaxAge } from '../config/sessionDurations';
 import { extractArchiveSafely, openArchiveFile, isSafeArchivePath, ArchiveRefusedError, ArchiveLimitError } from '../utils/archive';
-import { trimStoredFormCopies } from '../services/transform';
+import { endTokenFormsWithoutRow, trimStoredFormCopies } from '../services/transform';
+import { startSrdAutoImport, stopSrdAutoImport } from '../services/srdAutoImport';
+import { backgroundWork } from '../utils/backgroundWork';
 import { RESTORE_LIMITS, restoreRefusalOf } from '../services/backupLimits';
 import { writeZipTo, ZipInputError, type ZipEntrySource } from '../utils/zipWriter';
 import {
@@ -1455,6 +1457,17 @@ const oneRestoreAtATime: RequestHandler = (_req, res, next) => {
   return next();
 };
 
+/** The longest a restore waits for the work under way in the background; what has not finished by then is logged. */
+const BACKGROUND_WAIT_MS = 60_000;
+
+async function backgroundWorkDone(): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, BACKGROUND_WAIT_MS); });
+  await Promise.race([backgroundWork.finished(), limit]);
+  clearTimeout(timer);
+  if (backgroundWork.count > 0) logger.warn('The restore went on with work still under way', { work: backgroundWork.underWay });
+}
+
 router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req, res) => {
   if (!req.file) {
     endRestore();
@@ -1595,9 +1608,15 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     // best-effort, since a socket layer that is not up has none to end.
     startReplacingDatabase();
     await endEveryLiveSocket('The instance is being restored from a backup. Sign in again once it has finished.');
+    // What the server was still writing by itself finishes first, or it would land on the restored rows: the SRD import of a
+    // server just set up, and the work nobody waits for (utils/backgroundWork.ts), such as explored ground.
+    const importStopped = await stopSrdAutoImport();
+    await backgroundWorkDone();
     try {
       await execFileAsync('psql', buildRestoreArgs(dbUrl, restorePath), { env: pgConnection(dbUrl).env });
     } catch (execError: unknown) {
+      // The database is as it was, so its library goes on being filled.
+      if (importStopped) startSrdAutoImport();
       if (errorCode(execError) === 'ENOENT') {
         return res.status(500).json({
           error: 'Tool Not Available',
@@ -1665,6 +1684,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
         message:
           'The backup was restored, but bringing its database up to this version failed. ' +
           'Restart the backend (docker compose restart backend), which runs migrations on start, then check the server logs. ' +
+          'If they say Migration failed again, they name the cause and the command to run next. ' +
           (filesError
             ? `Copying the uploaded files failed too (${filesError}); once the backend is up, restore again or copy the archive's uploads folder in by hand. `
             : '') +
@@ -1715,6 +1735,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     await loadStandIns().catch((err: unknown) => logger.error('Could not read the restored stand-ins', { err }));
     // As at the server's start: the migrations above note what a backup from before the marks holds.
     await markConditionsHiddenBefore();
+    await endTokenFormsWithoutRow().catch((err: unknown) => logger.error('Could not end the forms left over after restore', { err }));
 
     // A sheet that could not be converted is left as it was and named in the
     // server log; the restore says how many, and is not complete.

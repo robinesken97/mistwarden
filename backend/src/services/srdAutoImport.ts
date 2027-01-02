@@ -6,6 +6,10 @@
  * buttons do. Setup never waits for it: a seed that cannot reach Open5e is
  * logged and left, and the administrator can run it later from the library.
  * Never started on an existing instance, nor because SRD rows are missing.
+ *
+ * A restore stops it first (routes/admin.ts): moving to a new server is the
+ * setup and then a restore, and what was still to import would otherwise be
+ * written into the restored library.
  */
 
 import { prisma } from '../config/database';
@@ -24,9 +28,13 @@ const SEEDS: Array<[string, () => Promise<unknown>]> = [
   ['items', () => seedSrdItems(prisma)],
 ];
 
-/** Run every SRD seed in turn, each on its own; resolves when all have run or failed. */
+let running: Promise<void> | null = null;
+let stopping = false;
+
+/** Run every SRD seed in turn, each on its own; resolves when all have run or failed, or it was stopped. */
 export async function importSrdLibrary(): Promise<void> {
   for (const [what, seed] of SEEDS) {
+    if (stopping) return;
     try {
       await seed();
       logger.info(`The SRD ${what} were imported after setup`);
@@ -38,5 +46,18 @@ export async function importSrdLibrary(): Promise<void> {
 
 /** Start importSrdLibrary without waiting for it. */
 export function startSrdAutoImport(): void {
-  void importSrdLibrary();
+  const mine = importSrdLibrary().finally(() => { if (running === mine) running = null; });
+  running = mine;
+}
+
+/** Stop the import startSrdAutoImport began, and wait for the seed it is on; whether one was under way. */
+export async function stopSrdAutoImport(): Promise<boolean> {
+  if (!running) return false;
+  stopping = true;
+  try {
+    await running;
+  } finally {
+    stopping = false;
+  }
+  return true;
 }
