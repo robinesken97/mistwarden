@@ -8,6 +8,8 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie, passInspiration } from '../utils/featureSpend';
 import { choiceRowsFor, mappingRowsFor, syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
+import { forgetRestedSlots, noteCastSlot } from '../services/takeBack';
+import { undoableSheet } from '../services/tableUndo';
 import { sheetForReader, withTypedNames, withoutForeignSources } from '../services/heldEntries';
 import { libraryReader, readsInstanceText } from '../services/libraryText';
 import type { LibraryReader } from '../services/librarySources';
@@ -761,7 +763,7 @@ router.get('/:id/validate', authenticated, async (req: AuthenticatedRequest, res
  * Requires: Authentication
  * Authorization: Character owner OR campaign GM (if character is in a campaign)
  */
-router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+router.put('/:id', authenticated, undoableSheet(async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
     const { id } = req.params;
@@ -773,7 +775,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, npc, rest, restOffer, healHitPoints, updatedAt: loadedAt, choiceChanges } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, rest, restOffer, healHitPoints, castEventId, updatedAt: loadedAt, choiceChanges } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -1277,6 +1279,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
+    if (settlesHitPoints && character.campaignId !== null && (castEventId || rest)) {
+      const { campaignId } = character;
+      let freed = false;
+      await bestEffort('combat.castSlot', async () => { if (rest) await forgetRestedSlots(campaignId, id, character.data, sheetData); else freed = await noteCastSlot(getSocketInstance(), campaignId, castEventId!, id, character.data, sheetData); });
+      // The DM had taken the cast back already: the answer holds the sheet with its slot free.
+      if (freed) updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
+    }
+
     if (mayAnswer) await bestEffort('concentration.hit', () => savedPutAside(character.campaignId!, id, character.data, sheetData));
 
     // A concentration the sheet no longer holds ends every effect it held, on every character and token (services/effects.ts). One
@@ -1617,7 +1627,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       message: 'Failed to update character.',
     });
   }
-});
+}));
 
 /**
  * POST /api/characters/:id/foretold/spend  { value }

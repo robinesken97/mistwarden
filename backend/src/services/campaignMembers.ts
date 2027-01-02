@@ -17,6 +17,7 @@ import { zonesAfterMembers } from './areaZones';
 import { effectsLeft, endEffectsLeaving, type LeftEffects } from './characterLeaving';
 import { releaseControlOf } from './effectControl';
 import { shutOut } from './inviteLinks';
+import { forgetSteps } from './tableUndo';
 import { syncStandIns } from './standIn';
 import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
 import logger from '../utils/logger';
@@ -119,6 +120,7 @@ export async function tellTableMemberLeft(userId: string, campaignId: string, re
   } catch (error) {
     logger.error('A member left the campaign but their live sockets were not updated', { err: error, userId, campaignId, reason });
   }
+  forgetSteps(campaignId, userId);
   // Worked out after the clear, so the set no longer counts them.
   await broadcastPresence(campaignId);
   announceRosterChange(userId, [campaignId], 'member.left');

@@ -39,6 +39,7 @@ import { deleteFile } from '../utils/fileUtils';
 import { removeMapPictureVariants } from '../utils/mapPicture';
 import { effectsLeft, endEffectsLeaving, type LeftEffects } from './characterLeaving';
 import { releaseControlOf } from './effectControl';
+import { forgetSteps } from './tableUndo';
 import { syncStandIns } from './standIn';
 import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
 import logger from '../utils/logger';
@@ -249,6 +250,7 @@ export async function deleteAccount(userId: string): Promise<AccountDeletion> {
     if (!result.deleted) return result;
     await effectsLeft(result.effects);
     for (const id of result.campaignIds) {
+      forgetSteps(id, userId);
       await syncStandIns(id);
       await releaseControlOf(id, userId);
     }

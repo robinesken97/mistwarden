@@ -17,6 +17,8 @@ import logger from './logger';
 import type { Token } from '../websocket/shared';
 import { playsToken } from './standIns';
 
+type Db = Prisma.TransactionClient | typeof prisma;
+
 /**
  * Spirit Layer Utility Functions
  * Spirit Layer Implementation
@@ -76,17 +78,18 @@ function seesSpiritPlane(
  */
 export async function getSpiritVisibility(
   campaignId: string,
-  userId: string
+  userId: string,
+  db: Db = prisma
 ): Promise<boolean> {
   // Get the user's membership and the campaign's spirit layer setting + current map
   const [membership, campaign] = await Promise.all([
-    prisma.campaignMembership.findUnique({
+    db.campaignMembership.findUnique({
       where: {
         userId_campaignId: { userId, campaignId },
       },
       select: { role: true },
     }),
-    prisma.campaign.findUnique({
+    db.campaign.findUnique({
       where: { id: campaignId },
       select: { spiritLayerEnabled: true, currentMapId: true },
     }),
@@ -100,7 +103,7 @@ export async function getSpiritVisibility(
   // open to everyone: they see it once their own token has crossed over.
   let spiritTokens: Token[] | null = null;
   if (membership.role === 'PLAYER' && !campaign.spiritLayerEnabled && campaign.currentMapId) {
-    const currentMap = await prisma.map.findUnique({
+    const currentMap = await db.map.findUnique({
       where: { id: campaign.currentMapId },
       select: { tokens: true },
     });
@@ -312,10 +315,11 @@ export async function canActOnTokenPlane(
   role: string | undefined,
   token: Pick<Token, 'layer'>,
   campaignId: string,
-  userId: string
+  userId: string,
+  db: Db = prisma
 ): Promise<boolean> {
   if (role === 'GM' || token.layer !== 'spirit') return true;
-  return getSpiritVisibility(campaignId, userId);
+  return getSpiritVisibility(campaignId, userId, db);
 }
 
 /**

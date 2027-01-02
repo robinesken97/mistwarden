@@ -65,6 +65,7 @@ import { useSessionStart } from '@/hooks/useSessionStart';
 import { useToast } from '@/contexts/ToastContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import UndoButton from '@/components/campaign/UndoButton';
 import { useGameStore } from '@/stores/gameStore';
 import { useOpenSheet, type ShownCharacter } from '@/stores/openSheetStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
@@ -1000,7 +1001,8 @@ export default function DesktopTable({
   // What has room leaves ⋯ for the bar: from tablet width the DM's Music and Settings, and Shortcuts on the wide layout.
   const barButtons = (
     <>
-      {/* The note | the view | shortcuts, settings, AI | ⋯, a line between those that are there; a phone has none. */}
+      {(isGM || userRole === 'PLAYER') && <><UndoButton />{!phone && BAR_LINE}</>}
+      {/* Undo | the note | the view | shortcuts, settings, AI | ⋯, a line between those that are there; a phone has none. */}
       {!phone && <MusicPill tour={isGM ? 'tool-atmosphere' : undefined} onOpen={() => onOpenTool('atmosphere')} />}
 
       {/* As player ▾ runs on the map's preview, so the map draws it here (MapCanvas). */}

@@ -606,5 +606,5 @@ let unhook: (() => void) | null = null;
 /** Hook the triggers onto token moves, once per process. */
 export function registerTriggerHooks(): void {
   if (unhook) return;
-  unhook = onTokenMoved((event) => triggersAfterMove(getSocketInstance(), event));
+  unhook = onTokenMoved((event) => (event.kind === 'undo' ? undefined : triggersAfterMove(getSocketInstance(), event)));
 }

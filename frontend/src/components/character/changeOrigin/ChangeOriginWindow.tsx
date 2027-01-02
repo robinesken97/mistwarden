@@ -46,14 +46,14 @@ import { levelUpHpDie, levelUpHpWays, tableRulesOf } from '@/utils/rules/tableRu
 import { sameValue } from '@/utils/reapplyEdits';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { GoesAndComes, NewValues, StartingGear, WhatStays } from './WhatChanges';
-import { WHERE_UNDO_IS } from './undoChange';
+import { whereUndoIs } from './undoChange';
 import { useChangeLibrary } from './useChangeLibrary';
 
 type Sheet = FifthEditionCharacterData;
 type Ask = OpenChoice['kind'];
 
 /** What is told of the change, and for the undo the sheet from before and right `after` it. `forGood`: no undo, the server would not let this person. */
-export interface ChangeDone { was: string; told: string; before: Sheet; after: Sheet; forGood: boolean }
+export interface ChangeDone { what: OriginChange['what']; was: string; now: string; told: string; before: Sheet; after: Sheet; forGood: boolean }
 
 export interface ChangeOriginWindowProps {
   character: Character;
@@ -61,6 +61,8 @@ export interface ChangeOriginWindowProps {
   /** The class that goes, for a character of several. */
   of?: string;
   isGm: boolean;
+  /** Open at the table, whose top bar has the Undo arrow. */
+  atTable: boolean;
   onClose: () => void;
   /** `bonusesKept`: the abilities whose bonuses the server left as they were. */
   onApplied: (character: Character, done: ChangeDone, bonusesKept?: string[]) => void;
@@ -120,7 +122,7 @@ export default function ChangeOriginWindow(props: ChangeOriginWindowProps) {
   );
 }
 
-function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignId, edition, optional, rules }: ChangeOriginWindowProps & { campaignId: string | null; edition?: string; optional: unknown; rules: unknown }) {
+function ChangeWindow({ character, what, of, isGm, atTable, onClose, onApplied, campaignId, edition, optional, rules }: ChangeOriginWindowProps & { campaignId: string | null; edition?: string; optional: unknown; rules: unknown }) {
   /** What was sent and not answered: the server may have stored it. Settled before anything else happens, so there is never more than one; until then the page stands on the sheet from before it. */
   const [tried, setTried] = useState<{ before: Sheet; sent: Sheet; done: Omit<ChangeDone, 'before' | 'after'> } | null>(null);
   const sheet = tried?.before ?? (character.data as Sheet);
@@ -245,9 +247,9 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     const told = (is: string) => (what === 'class' && same ? `${who}'s subclass is ${is} ${now}.` : `${who} is ${is} ${withArticle(now)}.`);
     // Somebody made the same change meanwhile: nothing to save, so nothing to undo. A subclass they chose and this person left open stays.
     const leftOpen = !same && !(what === 'class' ? shown!.cls?.subclass : what === 'species' && shown!.species?.subspecies);
-    if (made === before || (leftOpen && sameName(nameOf(storedState(before, library, of), false), nameOf(shown, false)))) { onApplied(fresh, { was, forGood: true, told: told('already'), before, after: before }); return; }
+    if (made === before || (leftOpen && sameName(nameOf(storedState(before, library, of), false), nameOf(shown, false)))) { onApplied(fresh, { what, was, now, forGood: true, told: told('already'), before, after: before }); return; }
     const sent = settleDerivedStats(levels.length ? withHitDieRolls(made, shown!.cls!.name, rolls) : made);
-    const done = { was, forGood, told: told('now') };
+    const done = { what, was, now, forGood, told: told('now') };
     setTried({ before, sent, done });
     const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: sent, updatedAt: fresh.updatedAt }).catch((err: unknown) => {
       // Refused is not stored; without an answer, or from a server that broke, nobody knows. A 409 may be this very try, arrived late.
@@ -339,7 +341,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     return (
       <StepColumns halves top={(
         <>
-          <p className={PROSE}>Nothing is saved yet. {blocked || <>Press <b className="font-semibold text-ink">Change to {now}</b> to write this to the sheet.{!forGood && ` ${WHERE_UNDO_IS}`}</>}
+          <p className={PROSE}>Nothing is saved yet. {blocked || <>Press <b className="font-semibold text-ink">Change to {now}</b> to write this to the sheet.{!forGood && ` ${whereUndoIs(atTable)}`}</>}
             {forGood && <span className="mt-1.5 block text-ink">{campaignId === null ? `${was} cannot be brought back.` : `Only your DM can bring ${was} back.`} This change has no Undo.</span>}</p>
           {(keepGear || plan.rows.some((r) => r.what === 'item')) && <StartingGear was={was} now={now} keep={keepGear} onKeep={setKeepGear} />}
         </>

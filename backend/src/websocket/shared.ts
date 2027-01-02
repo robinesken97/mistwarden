@@ -602,6 +602,8 @@ export const SOCKET_CEILINGS = {
   'encounter.dismiss': gmEvent('encounters dismissed'),
   'encounter.reset': gmEvent('encounters reset'),
   'initiative.ask.all': gmEvent('requests for initiative'),
+  // The table's Undo (services/tableUndo.ts).
+  'undo.take': gmEvent('steps taken back'),
   // A chase (services/chase.ts).
   'chase.start': gmEvent('chases started'),
   'chase.add': gmEvent('creatures joining the chase'),

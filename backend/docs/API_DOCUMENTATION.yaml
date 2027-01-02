@@ -9192,6 +9192,11 @@ paths:
         - If the character has no `gameSystem` (a Flexible character), `data`
           must be an object matching `FlexibleCharacterData`, and is stored as
           parsed; null, a string, a number or an array answers 400.
+        - A 5E save that spends the slot of a cast may name its combat event
+          in `castEventId`: that event taken back then gives the slot back.
+        - With the header `X-Socket-Id` (the id of the page's socket) a save
+          of hit points, conditions or XP alone is a step of the table's Undo
+          (`undo.step`).
         - If `name` is omitted, `data` is sent, the character has a game
           system, and the sheet's own name field (`characterName`) holds a non-blank value
           different from the stored `name`, the `name` column is set to that

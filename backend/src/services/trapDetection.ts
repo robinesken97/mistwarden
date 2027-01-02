@@ -294,7 +294,7 @@ let unhook: (() => void) | null = null;
 /** Hook the report onto token moves, once per process; after the triggers' own hook, so a trap the move set off is judged as it is then. */
 export function registerTrapHooks(): void {
   if (unhook) return;
-  unhook = onTokenMoved((event) => { inBackground('the traps a move came near', () => trapsAfterMove(getSocketInstance(), event)); });
+  unhook = onTokenMoved((event) => { if (event.kind !== 'undo') inBackground('the traps a move came near', () => trapsAfterMove(getSocketInstance(), event)); });
 }
 
 // ── Found, armed ──

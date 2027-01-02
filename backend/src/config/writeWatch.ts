@@ -20,6 +20,8 @@ export type Queryable = Pick<Adapter, 'queryRaw'>;
 export interface WriteWatcher {
   before(db: Queryable, write: Sql): Promise<void>;
   after(db: Queryable, write: Sql): Promise<void>;
+  /** The transaction those statements ran in is over: what they wrote stands (`held`), or was rolled back. */
+  settled?(db: Queryable, held: boolean): void;
 }
 
 const watching = new AsyncLocalStorage<WriteWatcher>();
@@ -52,7 +54,11 @@ export class WatchedPg extends PrismaPg {
     adapter.startTransaction = async (isolationLevel) => {
       const tx = await startTransaction(isolationLevel);
       const own = { queryRaw: tx.queryRaw.bind(tx) };
+      const watchers = new Set<WriteWatcher>();
+      const settling = (end: () => Promise<void>, held: boolean) => async () => { await end(); for (const w of watchers) w.settled?.(own, held); };
+      [tx.commit, tx.rollback] = [settling(tx.commit.bind(tx), true), settling(tx.rollback.bind(tx), false)];
       return watched(tx, async (write, run, watcher) => {
+        watchers.add(watcher);
         await watcher.before(own, write);
         const done = await run(tx);
         await watcher.after(own, write);
@@ -67,6 +73,7 @@ export class WatchedPg extends PrismaPg {
         await watcher.after(tx, write);
         await tx.executeRaw(plain('COMMIT'));
         await tx.commit();
+        watcher.settled?.(tx, true);
         return done;
       } catch (error) {
         await tx.executeRaw(plain('ROLLBACK')).catch(() => undefined);

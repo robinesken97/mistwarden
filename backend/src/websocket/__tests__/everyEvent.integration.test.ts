@@ -224,6 +224,14 @@ const ROWS: EventRow[] = [
   { event: 'wall.attack.damage', may: OWN, takenIn: 'siege.integration.test.ts', payload: () => ({ strikeId: randomUUID(), typed: [3] }) },
   { event: 'exploration:reveal', what: 'in the player\'s memory', may: OWN, takenIn: 'exploration.integration.test.ts', unanswered: true, silentTo: ['nobody', 'stranger', 'spectator', 'otherPlayer'], payload: () => ({ mapId, ...sees(FRAME, [0, 1, 2]), userId: ids.player }) },
 
+  // Each takes back what they did themselves, and nobody else's (services/tableUndo.ts).
+  { event: 'undo.take', may: ['player'], payload: async () => {
+    const step = new Promise<{ id: string }>((resolve) => sockets.player.once('undo.step', resolve));
+    sockets.player.emit('character.hp.update', { characterId: heroId, delta: -1 });
+    const { id } = await step;
+    return { id };
+  } },
+
   // The music
   { event: 'atmosphere.queue', what: 'opened to the players', may: ['dm'], unanswered: true, silentTo: ['nobody'], atOwnTable: true, payload: () => ({ action: 'players', value: true }) },
   // Counted for the table the sender has joined; the server goes on only from the track it plays itself.

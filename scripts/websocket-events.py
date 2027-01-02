@@ -228,7 +228,9 @@ def handler_body(code, m):
     call_end = closing(code, m.start() + len('socket.on')) + 1
     spans, blocks = [(m.start(), call_end)], []
     value = re.compile(r'\s*,').match(code, m.end())
-    own = function_body(code, value.end()) if value else None
+    # `undoableEvent(socket, about, async (...) => ...)` (services/tableUndo.ts): the handler is its last function.
+    undoable = re.compile(r'\s*,\s*undoableEvent\(.*?,\s*(?=async\b)', re.S).match(code, m.end())
+    own = function_body(code, (undoable or value).end()) if value else None
     if own and own[2]:
         blocks.append(own[:2])
     for called in sorted(set(re.findall(r'(?<![.\w])([A-Za-z_]\w*)\(', code[m.start():call_end]))):
@@ -242,7 +244,8 @@ def handler_body(code, m):
 
 IF = re.compile(r'if\s*\(')
 RETURN = re.compile(r'return\b')
-BARE_RETURN = re.compile(r'return\s*(?:;|(?=\}))')
+# `return false;` too: an act that can be undone says so that it was refused (services/tableUndo.ts undoableEvent).
+BARE_RETURN = re.compile(r'return\s*(?:false\s*)?(?:;|(?=\}))')
 GM_TERM = re.compile(r"""socket\.role\s*!==?\s*(['"])GM\1""")
 
 
@@ -266,7 +269,7 @@ def refuses_every_non_gm(code, plain, i):
     `return;`, and its condition is `socket.role !== 'GM'` alone or as one side
     of an `||`, or its branch says "Only the GM". `socket.role !== 'GM' && ...`
     refuses only some non-GMs (the character owner test, a spectator refusal),
-    so it is not one. Nor is a branch that returns a value: that is a helper
+    so it is not one. Nor is a branch that returns another value than `false`: that is a helper
     answering its caller, which then decides.
     """
     paren = code.index('(', i)
@@ -455,7 +458,7 @@ def sent_to(plain, m, handlers=()):
         return 'the campaign but the sender'
     to = re.fullmatch(r'(?:io|getSocketInstance\(\))\.to\((.*)\)', on)
     if to:
-        return "one user's sockets" if 'userId' in to.group(1) else 'the campaign'
+        return 'one socket' if 'socketId' in to.group(1) else "one user's sockets" if 'userId' in to.group(1) else 'the campaign'
     return 'members the handler picks'
 
 
