@@ -47,7 +47,7 @@
 // the page's too, so its buttons only ask the page to open them.
 // ============================================
 
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type UIEvent } from 'react';
 import { useAfterPaint } from '@/hooks/useAfterPaint';
 import {
@@ -330,6 +330,8 @@ export default function DesktopTable({
   const libraryOf = (tab: WideTab) => (tab === 'scenes' ? tab : libraryTabPanel(isGM));
   /** The panel beside the tabs shows: a tab's, or a Library panel over it. */
   const sideShown = panel.open || library !== null;
+  /** The Atmosphere card stands over the panel beside the tabs, or in its place. */
+  const atmosphere = useTableChrome((s) => s.atmosphere) && !docked;
   // A press shows its tab chosen at once; the panels follow once that is on the screen.
   // A panel that only opens is there from its first frame.
   const wanted = useMemo(() => ({ part, tab: activeTab, library, shown: sideShown }), [part, activeTab, library, sideShown]);
@@ -379,9 +381,19 @@ export default function DesktopTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docked]);
 
+  /** The panel beside the tabs, or in the dock, is this tab's. */
+  const isOpen = (tab: WideTab) => libraryTab === tab || (panel.open && library === null && activeTab === tab);
+
   /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at its last size, a phone's at rest. */
   const selectTab = (tab: WideTab) => {
     if (layout === 'phone') useTableChrome.setState((s) => ({ tabPresses: s.tabPresses + 1 }));
+    if (atmosphere) {
+      flushSync(() => useTableChrome.setState({ atmosphere: false }));
+      // The card gives the focus back to its button in the top bar, whose tooltip would lie over the panel's head.
+      document.getElementById(`session-tab-${tab}`)?.focus();
+      // The tab whose panel waits under the card brings it back, never folds it.
+      if (isOpen(tab)) return;
+    }
     // Scenes and Library show a Library panel: pressed again it closes and folds, as an open tab folds.
     if (LIBRARY_TABS.includes(tab)) {
       if (libraryTab !== tab) { openLibrary(libraryOf(tab)); return; }
@@ -420,6 +432,7 @@ export default function DesktopTable({
     if (target === null) return;
     e.preventDefault();
     const next = tabKeys[target];
+    if (atmosphere) useTableChrome.setState({ atmosphere: false });
     if (LIBRARY_TABS.includes(next)) openLibrary(libraryOf(next));
     else {
       if (library !== null) closeLibrary();
@@ -497,9 +510,9 @@ export default function DesktopTable({
   // The chat counts as read only while its panel shows; folded, on Party or
   // its head alone, what arrives counts on the Log tab's badge.
   useEffect(() => {
-    setSessionShown(panel.open && drawn.part === 'session' && drawn.library === null && !peek);
+    setSessionShown(panel.open && !atmosphere && drawn.part === 'session' && drawn.library === null && !peek);
     useTableChrome.setState({ partyShown: panel.open && drawn.part === 'party' && drawn.library === null, sheetShown: panel.open && drawn.part === 'sheet' && drawn.library === null && !peek });
-  }, [panel.open, drawn.part, drawn.library, peek, setSessionShown]);
+  }, [panel.open, atmosphere, drawn.part, drawn.library, peek, setSessionShown]);
   // A sheet someone asked for (the map, Initiative, Party) brings the panel up, a docked one at its middle height, in front of the prompts.
   const raised = useOpenSheet((s) => s.raised);
   const [raisedSeen, setRaisedSeen] = useState(raised);
@@ -625,6 +638,8 @@ export default function DesktopTable({
       const corner0 = useTableChrome.getState().tabCorner;
       if (corner0?.left !== corner?.left || corner0?.width !== corner?.width || corner0?.room !== corner?.room) useTableChrome.setState({ tabCorner: corner });
       if (edge && docked) next.bottom = room.clientHeight - edge.offsetTop;
+      // The Atmosphere card, as wide as the folded panel it stands for.
+      else if (atmosphere && !sideHeld && sideCard.current) next.left = sideCard.current.offsetLeft + CARD_COLUMN.rem * rem;
       else if (edge) next.left = edge.offsetLeft + edge.offsetWidth;
       // The same object while the cover stays as it is, so a resize that changes nothing draws nothing.
       const was = useTableChrome.getState().mapCover;
@@ -647,7 +662,7 @@ export default function DesktopTable({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
-  }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, banner, drawnPeek, notices, mapRail, targetsOnMap]);
+  }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, atmosphere, banner, drawnPeek, notices, mapRail, targetsOnMap]);
   useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, mapTop: 0, headerRoom: null, sheetHead: null, tabCorner: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
@@ -678,8 +693,9 @@ export default function DesktopTable({
       aria-orientation={layout === 'wide' ? 'vertical' : 'horizontal'}
       className={cn(
         'flex shrink-0',
-        // Over the panel beside it (z-35): as the sketch, its shadow falls on the panel.
-        layout === 'wide' && cn(TABLE_CARD, 'absolute top-17 z-[36] max-h-[calc(100%-4.75rem)] w-[4.875rem] flex-col gap-1 overflow-y-auto overscroll-contain px-0.5 py-1', EDGE_LEFT),
+        // Over the panel beside it (z-35): as the sketch, its shadow falls on the panel. Over the Atmosphere card's clear layer
+        // in the top cards (z-41) too: one press opens a tab.
+        layout === 'wide' && cn(TABLE_CARD, 'absolute top-17 z-[36] max-h-[calc(100%-4.75rem)] w-[4.875rem] flex-col gap-1 overflow-y-auto overscroll-contain px-0.5 py-1', EDGE_LEFT, atmosphere && 'z-[42]'),
         layout === 'tablet' && cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[43] h-[3.625rem] items-center px-1', EDGE_LEFT, EDGE_RIGHT),
         layout === 'phone' && cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[43] h-[3.625rem] items-center px-px', EDGE_LEFT, EDGE_RIGHT),
         layout === 'phone-landscape' && cn(TABLE_CARD, 'pointer-events-auto h-13 items-center px-px'),
@@ -687,7 +703,7 @@ export default function DesktopTable({
     >
       {tabKeys.map((key, index) => {
         const { label, icon: Icon } = WIDE_TAB_LOOKS[key];
-        const shown = libraryTab === key || (panel.open && library === null && activeTab === key);
+        const shown = !atmosphere && isOpen(key);
         // A thin line where the group changes: play, reading, prep, reference, the table.
         const newGroup = index > 0 && WIDE_TAB_GROUP[key] !== WIDE_TAB_GROUP[tabKeys[index - 1]];
         return (
@@ -809,7 +825,7 @@ export default function DesktopTable({
       ref={sideCard}
       id="wide-panel"
       aria-label={WIDE_TAB_LOOKS[drawnLibraryTab ?? drawn.tab].label}
-      inert={!sideShown || undefined}
+      inert={!sideShown || atmosphere || undefined}
       data-table-card={sideShown || undefined}
       className={cn(
         'group/panel absolute top-17 z-[35] overflow-hidden [&_.overflow-y-auto]:overscroll-contain',

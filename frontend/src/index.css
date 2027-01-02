@@ -1133,7 +1133,7 @@ select:not([multiple], [size]) {
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
 [data-row-item] + [data-row-item] > :first-child { border-top: 1px solid var(--row-rule); }
-/* The atmosphere card lies over the side panel; what would show under its foot is hidden while it is open. */
+/* On a sideways phone the atmosphere card lies over the side panel; what would show under its foot is hidden while it is open. */
 body[data-panel-hidden] #wide-panel { visibility: hidden; }
 /* A table panel not shown (constants/layout PANEL_AWAY). Visibility is inherited, so a change of it restyles all 1,000 to 1,600 elements of a
    panel, twice at every tab; its content put aside keeps its layout and its scroll places as well, and restyles nothing.

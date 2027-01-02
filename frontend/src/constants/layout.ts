@@ -89,7 +89,7 @@ export const PHONE_SHEET_EDGES = { top: UNDER_TOP_CARDS, bottom: DOCK_FOOT };
 /** The same sheet from the side on a phone turned on its side, which has no tab card. */
 export const SIDEWAYS_SHEET_EDGES = { top: UNDER_TOP_CARDS, bottom: 'max(0.5rem, env(safe-area-inset-bottom))' };
 /** A sheet that leaves the header and the tab row in sight. */
-export const SHEET_MAX_HEIGHT_CLASS = 'max-h-[calc(100dvh-8.5rem)]';
+export const SHEET_MAX_HEIGHT_CLASS = 'max-h-[calc(100dvh-8.5rem-var(--foot-cut,0px))]';
 /** A floating player just under the header. */
 export const UNDER_HEADER_CLASS = 'top-[calc(66px+env(safe-area-inset-top))]';
 /** The atmosphere's video card: beside the rail, on a phone above the dock and the dice. */
