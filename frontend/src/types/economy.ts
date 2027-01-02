@@ -280,6 +280,8 @@ export interface ReactionOffer {
   /** The creature leaving reach; null for a readied action. */
   triggerTokenId: string | null;
   triggerName: string | null;
+  /** What it asks about, where that is no reaction (a feature just used): the card's title. */
+  title?: string;
   /** One line for the card. */
   text: string;
   /** The automation mode it was offered in: `auto` opens the card at once, `suggest` waits to be tapped. */

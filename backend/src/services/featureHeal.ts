@@ -60,6 +60,7 @@ import { slotClaim, takeClaim } from './combatCosts';
 import { noteSpent } from './turnEvents';
 import { harmsItsTarget, hitPointsOf, sheetOf } from './combatEvents';
 import { rollForMember } from './dice';
+import { ownDiceReaders } from './forcedMove';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { GIVEN, GIVEN_IN_RAGE, GIVEN_ONLY, GIVEN_ONLY_IN_RAGE, applyEffect, seenBy, endRows, inForce, resolveTargets, sendEffectsState, type WithinApply } from './effects';
@@ -287,11 +288,13 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   if (healsNothing(feature)) await say(io, campaignId, now, entry.name, 'is used', own?.token.visible === false);
   else if (feature.points === undefined || patients.some((p) => p.points > 0)) {
     const replay = [...thrown];
+    const { secret, audience, named } = own ? await ownDiceReaders(campaignId, own.token) : { secret: false, audience: undefined, named: true };
+    const label = entry.name.slice(0, 100);
     await rollForMember(io, member, {
-      expression, kind: 'heal', purpose: `${entry.name.slice(0, 100)} healing`, label: entry.name.slice(0, 100), characterName: healer.name,
+      expression, kind: 'heal', purpose: named ? `${label} healing` : 'Healing', label: named ? label : 'Healing', characterName: healer.name,
       // `characterId`: with no token, whose reroll rules the log's roll takes; a token says so itself.
-      ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: healerId, characterId: healerId }), ...(own?.token.visible === false && { secret: true }),
-    }, undefined, () => replay.shift() ?? Math.random());
+      ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: healerId, characterId: healerId }), ...(secret && { secret: true }),
+    }, undefined, () => replay.shift() ?? Math.random(), undefined, audience);
   }
   if (feature.oncePerTarget) await tellMarks(io, campaignId);
   for (const note of onceNote) await say(io, campaignId, healer, entry.name, note, true);

@@ -113,6 +113,8 @@ export interface ReactionOffer {
   /** The creature that set it off (the one leaving reach); null for a readied action. */
   triggerTokenId: string | null;
   triggerName: string | null;
+  /** What it asks about, where that is no reaction (a feature just used): the card's title. */
+  title?: string;
   /** One line for the card: "Cult Fanatic leaves your reach." or the readied trigger. */
   text: string;
   /** The automation mode it was offered in. */
