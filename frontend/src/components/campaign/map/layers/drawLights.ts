@@ -170,6 +170,7 @@ export function releaseMoving(): void {
     if (holder.current) releaseCanvas(holder.current);
     holder.current = null;
   }
+  lastSight = null;
 }
 
 /** The sides of such a window, in the composite's pixels. */
@@ -348,6 +349,8 @@ const withoutThin = new WeakMap<VisionSource['poly'], VisionSource['poly']>();
 const wallsBack = new WeakMap<VisionSource['poly'], Map<string, VisionSource['poly']>>();
 
 const outlines = new WeakMap<VisionSource['poly'], Path2D>();
+/** The outline of all sight together, as the glows were last clipped to it. */
+let lastSight: { of: VisionSource['poly'][]; path: Path2D } | null = null;
 
 function tracePoly(c: CanvasRenderingContext2D | Path2D, { points }: VisionSource['poly']): void {
   c.moveTo(points[0].x, points[0].y);
@@ -668,12 +671,16 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
     // No viewer tokens means no line of sight at all, so no light is seen either.
     if (!clipped) c.rect(0, 0, 0, 0);
   };
-  // Thousands of points on a large map, and every flame is clipped by them: traced once for all.
-  let sight: Path2D | null = null;
+  // Thousands of points on a large map, every flame is clipped by them, and the mist has this drawn ten times a second:
+  // traced once while the sight stays the same.
   const clipGlows = (c: CanvasRenderingContext2D) => {
     if (typeof Path2D === 'function') {
-      if (!sight) traceSight(sight = new Path2D());
-      c.clip(sight);
+      const same = lastSight?.of.length === state.tokenSight.length && state.tokenSight.every(({ poly }, i) => poly === lastSight!.of[i]);
+      if (!same) {
+        lastSight = { of: state.tokenSight.map(({ poly }) => poly), path: new Path2D() };
+        traceSight(lastSight.path);
+      }
+      c.clip(lastSight!.path);
     } else {
       c.beginPath();
       traceSight(c);
