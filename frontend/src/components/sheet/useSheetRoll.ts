@@ -31,7 +31,7 @@ const CHECK: RollTest = { kind: 'check' };
 export function useSheetRoll(props: SheetProps, core: SheetCore) {
   // Real dice (useSheetView): no press on a row rolls, and there is no roll menu.
   const onRoll = props.realDice ? undefined : props.onRoll;
-  const { character, onRollForResult, rollMode = 'normal', rollWithDie, onDropDie, foretold, rollRules, inspirationEffect = 'reroll', onUseInspiration } = props;
+  const { character, onRollForResult, rollMode = 'normal', rollWithDie, offTable, onDropDie, foretold, rollRules, inspirationEffect = 'reroll', onUseInspiration } = props;
   const { data, mods, heavy, spendsInspiration } = core;
   const [openAttacks, setOpenAttacks] = useState<ReadonlySet<string>>(() => new Set());
   const toggleAttack = (key: string) => setOpenAttacks((keys) => { const next = new Set(keys); if (!next.delete(key)) next.add(key); return next; });
@@ -123,7 +123,7 @@ export function useSheetRoll(props: SheetProps, core: SheetCore) {
   // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (notes),
   // and the menu lists only the held dice, to give one up (a Bardic Inspiration die would otherwise block the next one for good).
   conditionsOnRollsMode(rollRules?.automation) !== 'manual'
-    ? rollWithDie && { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie, drop: onDropDie }
+    ? rollWithDie && { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression, !offTable), use: rollWithDie, drop: onDropDie }
     : onDropDie && { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression).filter((r) => r.use.type === 'granted'), drop: onDropDie });
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, spellAttackTest(purpose) ?? ATTACK);
   // A spell's attack and an item's Attack button send the d20 and the bonus: the dice effects add (Bless, Bane) go behind the d20 here.

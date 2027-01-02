@@ -591,8 +591,8 @@ function SpellMark({ name, sheet, size = 'inline-block size-4' }: { name: string
 /** One switch under an attack (sketch `.opt`): ring, name, its facts, the control at the end. */
 function Switch({ name, symbol, line, quiet, dim, children }: { name: string; symbol: ReactNode; line?: ReactNode[]; quiet: boolean; dim: boolean; children: ReactNode }) {
   return (
-    // Dimmed with its attack (a form, a down character), as SheetRow dims its own parts.
-    <Row data-attack-switch={name} title={name} className={cn('min-h-11! py-0! [&_.row-title]:text-sm! [&_.row-title]:font-semibold!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
+    // Dimmed with its attack (a form, a down character), as SheetRow dims its own parts. The facts of three wrap in a narrow sheet: then 12 stand over the name and under the last line.
+    <Row data-attack-switch={name} title={name} className={cn('min-h-11! py-0.5! [&_.row-text]:my-1 [&_.row-title]:text-sm! [&_.row-title]:font-semibold!', line && line.length > 2 && '-mt-0.5 mb-0.5 in-data-sheet-wide:my-0', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
       lead={<span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary [&>*]:max-size-5', dim && 'opacity-[.42]')}>{symbol}</span>}
       line={line?.length ? <span className="library-row-parts">{line.map((part, i) => <span key={i}>{part}</span>)}</span> : undefined}
       trailing={quiet ? undefined : children} />

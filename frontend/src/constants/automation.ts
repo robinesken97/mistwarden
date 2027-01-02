@@ -64,7 +64,7 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
     { key: 'reactions', label: 'Reactions', note: 'Asks when a trigger fits a reaction (Shield, Parry).' },
   ] },
   { title: 'Effects', rules: [
-    { key: 'effects', label: 'Effects on others', note: "A player's spell or feature on another creature." },
+    { key: 'effects', label: 'Effects on others', note: "A player's spell or feature on another creature, and what a feature asks as it begins." },
   ] },
 ];
 

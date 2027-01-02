@@ -1943,7 +1943,7 @@ describe('what a companion still owes of its hit points', () => {
     fight = structuredClone(getState(campaignId));
     const companion = (id: keyof typeof OWED, more: Record<string, unknown>) => ({
       ...base, id, name: `Companion ${id}`, position: { x: 1, y: 3 }, type: 'npc', controlledBy: null, showHpBar: false,
-      hp: { current: 1, max: 4, temp: 0, owed: { at: 1, lost: OWED[id] } }, ...more,
+      hp: { current: 1, max: 4, temp: 0, owed: { at: 1, lost: OWED[id] } }, statBlock: { ...block, growth: { bond: { command: 'bonus' } } }, ...more,
     });
     const placed = [...tokens(), companion('mine', { controlledBy: ids.alice }), companion('beast', {}), companion('open', { showHpBar: true })];
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(placed), lightingEnabled: false, wallSegments: toJson([]) } });
@@ -1979,6 +1979,11 @@ describe('what a companion still owes of its hit points', () => {
 
   it.each([['gm', ['mine', 'beast', 'open']], ['alice', ['mine', 'open']], ['bob', ['open']], ['carl', ['open']], ['spec', ['open']]] as const)('%s is sent it for %s alone, whose hit points they are sent', (who, expected) => {
     expect(owedIn(got[who])).toEqual(expected);
+  });
+
+  it('that it acts on command only is told to who controls it alone; the DM reads it in the stat block', () => {
+    expect(WHO.filter((who) => got[who].includes('"onCommand"'))).toEqual(['alice']);
+    expect(WHO.filter((who) => got[who].includes('"bond"'))).toEqual(['gm']);
   });
 });
 
@@ -15033,7 +15038,7 @@ describe('the forms, the picks, the table and the companion of a creature nobody
       expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], sourceCharacterId: hiddenSheetId, effect: { name: effect.name, source: effect.source, modifiers: [], duration: { rounds: 10 }, inState: { key } } })).toMatchObject({ ok: true });
     }
     await until(() => JSON.stringify(heard.gm).includes(`${SURGE} row`), 'the table');
-    await until(() => /pick one on the sheet|which one\?/.test(JSON.stringify(heard.gm)), 'the pick');
+    await until(() => /pick one on the sheet|which (one|weapon)\?/.test(JSON.stringify(heard.gm)), 'the pick');
     sockets.gm.emit('initiative.add', { tokenId: HOUND, mapId });
     await until(() => JSON.stringify(heard.gm).includes('"follows"'), 'the order');
     for (const who of WHO) sockets[who].emit('effects.request_state');

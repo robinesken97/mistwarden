@@ -91,7 +91,7 @@ const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 // A fact's symbol is 1.6 px of line at any size; the sketches draw the casting time's clock thinner, 1.75 units scaled with it.
-const FACT = 'flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&_svg]:size-3.5 [&_svg]:[stroke-width:1.6] [&_svg>*]:[vector-effect:non-scaling-stroke] [&_svg.lucide-clock]:[stroke-width:1.75] [&_svg.lucide-clock>*]:[vector-effect:none]';
+const FACT = 'flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&_svg]:size-3.5 [&_[data-symbol]]:size-3.5! [&_svg]:[stroke-width:1.6] [&_svg>*]:[vector-effect:non-scaling-stroke] [&_svg.lucide-clock]:[stroke-width:1.75] [&_svg.lucide-clock>*]:[vector-effect:none]';
 // The plus between two dice groups is bold ink here, 4 px after the symbol and a plain space before its dice (sketch `also`);
 // DiceTerm's muted one with more air belongs to the roll rows.
 const PLUS = '[&_[data-plus-gap]]:[word-spacing:calc(.25rem-.276em)] [&_[data-plus-in]]:font-bold [&_[data-plus-in]]:text-ink [&_[data-plus-in]]:[word-spacing:normal]';
@@ -115,7 +115,7 @@ export default function SheetRow({ symbol, bare, slim, tone, mark, title, titleL
   const shown = opens && !!open;
   const Chevron = shown ? ChevronDown : ChevronRight;
   // The 2 px round a disc on the ring, in the card's colour (sketch .am).
-  const discRing = shown ? 'shadow-[0_0_0_2px_var(--color-fill)]' : 'shadow-[0_0_0_2px_var(--color-surface)]';
+  const discRing = shown ? 'shadow-[0_0_0_2px_var(--color-fill-on)]' : 'shadow-[0_0_0_2px_var(--color-surface)]';
   return (
     <div
       data-row-item=""
@@ -151,7 +151,7 @@ export default function SheetRow({ symbol, bare, slim, tone, mark, title, titleL
               <span className="absolute -right-[4.5px] -bottom-[4.5px] z-10 flex">
                 <Tooltip content={`${MARK_LABEL[mark]}.`}>
                   <span role="img" aria-label={MARK_LABEL[mark]}
-                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', SKETCH_LINE, dim && '[&_svg]:opacity-[.42]', shown ? 'bg-fill' : 'bg-surface', discRing)}>
+                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', SKETCH_LINE, dim && '[&_svg]:opacity-[.42]', shown ? 'bg-fill-on' : 'bg-surface', discRing)}>
                     {mark === 'long' ? <Hourglass aria-hidden="true" /> : <TurnSymbol slot={mark} size={16} />}
                   </span>
                 </Tooltip>

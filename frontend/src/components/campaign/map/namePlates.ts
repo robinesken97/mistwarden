@@ -238,6 +238,8 @@ export interface NamePlateMarks {
   disposition?: DispositionValue;
   /** Too far for the action whose targets are chosen: said after the name, a short line between. */
   outOfReach?: boolean;
+  /** Not one the action is for: the name alone, muted like the token. */
+  notFor?: boolean;
 }
 
 /**
@@ -315,7 +317,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   // low. The wings' ink box sits on the same cap band (Robin, 2026-12-13).
   ctx.textBaseline = 'alphabetic';
   const ink = marks.active ? mapRgb('bg-base', '9 9 8') : PLATE_INK;
-  ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : marks.outOfReach ? mapRgb('ink-muted', '177 175 167') : PLATE_INK;
+  ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : marks.outOfReach || marks.notFor ? mapRgb('ink-muted', '177 175 167') : PLATE_INK;
   const nameX = left + PAD_X + cue + mark;
   if (!bare) ctx.fillText(text, nameX, cy + capHeight / 2);
   if (flying) {

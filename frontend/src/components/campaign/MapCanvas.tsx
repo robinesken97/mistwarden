@@ -4186,8 +4186,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
 
   // First the action, then the target (map/useTargetTool.ts).
+  const targetMap = useMemo(() => currentMap && { ...currentMap, sides }, [currentMap, sides]);
   const targets = useTargetTool({
-    map: currentMap, tokens, drawn: drawnTokens, drawnIds, previewing, owns: inputOwner === 'target',
+    map: targetMap, tokens, drawn: drawnTokens, drawnIds, previewing, owns: inputOwner === 'target',
     resultEnds: `${currentTurnTokenId}|${joinedEpoch}`,
     mapControls, markDirty, tokenAt: getHoverTokenAt, setHoverToken, keepInView: (token) => keepInView(token), mapElement: () => layersRef.current,
     onOpen: ({ need }) => {

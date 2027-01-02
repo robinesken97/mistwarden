@@ -257,6 +257,8 @@ interface CombatantRowProps {
   onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean, above?: number) => void;
   /** Who controls the creature now through an effect (Dominate Person). */
   controller?: string;
+  /** The character this companion stands right behind in the order (told to the GM alone). */
+  after?: string;
   states: TokenState[];
   /** The GM's opened row: the hit points under it, with the row's whole menu behind "...". */
   open: boolean;
@@ -284,7 +286,7 @@ function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boo
 function CombatantRow({
   token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, onTyped, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onDragStart, onDragOver, onDrop, onDragEnd, onMove,
-  hasMenu, hasSheet, onOpenMenu, controller, states, open, onToggle, more, editRequested, onEditStarted,
+  hasMenu, hasSheet, onOpenMenu, controller, after, states, open, onToggle, more, editRequested, onEditStarted,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
@@ -469,7 +471,7 @@ function CombatantRow({
           <StateMarks states={states} />
         </span>
       )}
-      line={(shown || hidden || controller || entry.form) && (
+      line={(shown || hidden || controller || after || entry.form) && (
         <span className="library-row-parts">
           {shown && (
             <span title={entry.hp!.form ? `Hit points ${entry.form ? `as ${entry.form}` : 'of the form'}.` : undefined}>
@@ -484,6 +486,7 @@ function CombatantRow({
           {entry.hp?.form && <span title={`${name}’s own hit points, kept while the form lasts.`}>Own {entry.hp.current}</span>}
           {hidden && <HiddenMark />}
           {controller && <span>Controlled by {controller}</span>}
+          {after && <span>Acts after {after}</span>}
         </span>
       )}
       trailing={(
@@ -1122,6 +1125,7 @@ export default function InitiativeTracker() {
           setMenu({ tokenId, x, y, above, byKeyboard, opening: menuOpenings.current });
         }}
         controller={controllerOf(entry)}
+        after={entry.follows && combatState.combatants.find((c) => c.characterId === entry.follows)?.name}
         states={token && isDrawn(token.id) ? tokenStates(token, effects) : []}
         open={opens && openRow === entry.tokenId}
         onToggle={opens ? () => setOpenRow((now) => (now === entry.tokenId ? null : entry.tokenId)) : undefined}

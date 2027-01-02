@@ -104,7 +104,10 @@ export function GmCombatCards({ socket, automation }: Props) {
   const saving = eventsInProgress(slice).filter((e) => e.targets.some((t) => t.pending));
   const waiting = eventsInProgress(slice).filter((e) => e.awaitsDamage && e.stage === 'rolled' && !saving.includes(e));
   const cards = [...results, ...refused, ...saving, ...waiting];
-  const applied = undoCards({ events, closed }).filter((e) => !refused.includes(e));
+  const undoAsked = useCombatEvents((s) => s.undoAsked);
+  const applied = undoCards({ events, closed }).filter((e) => !refused.includes(e) && e.id !== undoAsked);
+  // Opened from its entry in the log: the card itself, not the button it waits behind.
+  const asked = undoAsked === null || refused.some((e) => e.id === undoAsked) ? undefined : events[undoAsked];
 
   const act = async (work: Promise<DoneAck>) => {
     setBusy(true);
@@ -113,12 +116,12 @@ export function GmCombatCards({ socket, automation }: Props) {
   };
   const close = (id: string) => useCombatEvents.getState().close(id);
   const undo = (id: string) => ({ label: _label, ...how }: Undo) => void act(socket.undoCombatEvent(id, how));
-  const undoing = applied.length > 0 && (
+  const undoCard = (e: CombatEventSent) => <TableNotice key={cardKey(e)} data-combat-card><ResultCard event={e} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => undefined} onDone={() => close(e.id)} onUndo={undo(e.id)} /></TableNotice>;
+  const undoing = (applied.length > 0 || asked) && (
     <>
-      <TableNotice key="applied" data-combat-applied><Button variant="soft" className="w-full justify-between" aria-expanded={appliedOpen} onClick={() => setAppliedOpen(!appliedOpen)}>{applied.length === 1 ? `Undo ${eventTitle(applied[0])}` : `Undo one of ${applied.length} results`}<ChevronUp aria-hidden="true" className={cn('size-5 shrink-0 text-ink-secondary', appliedOpen && 'rotate-180')} /></Button></TableNotice>
-      {appliedOpen && applied.map((e) => (
-        <TableNotice key={cardKey(e)} data-combat-card><ResultCard event={e} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => undefined} onDone={() => close(e.id)} onUndo={undo(e.id)} /></TableNotice>
-      ))}
+      {asked && undoCard(asked)}
+      {applied.length > 0 && <TableNotice key="applied" data-combat-applied><Button variant="soft" className="w-full justify-between" aria-expanded={appliedOpen} onClick={() => setAppliedOpen(!appliedOpen)}>{applied.length === 1 ? `Undo ${eventTitle(applied[0])}` : `Undo one of ${applied.length} results`}<ChevronUp aria-hidden="true" className={cn('size-5 shrink-0 text-ink-secondary', appliedOpen && 'rotate-180')} /></Button></TableNotice>}
+      {appliedOpen && applied.map(undoCard)}
     </>
   );
   const spare = (id: string) => (socket.spareCombatTarget ? (tokenId: string, on: boolean) => void act(socket.spareCombatTarget!(id, tokenId, on)) : undefined);
