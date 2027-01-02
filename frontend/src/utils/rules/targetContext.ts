@@ -71,7 +71,7 @@ export interface ContextToken extends SenseFields {
   elevation?: number;
   /** Which way it faces, in degrees clockwise from the top of its picture (utils/tokenRotation.ts); absent, up. */
   rotation?: number;
-  /** Only its `current` is read. */
+  /** Only its `current` and its `max` are read. */
   hp?: unknown;
   down?: boolean;
 }
@@ -93,7 +93,7 @@ export interface ContextMap {
   /** The scene's conditions; one with `shown` false is held by the DM alone. */
   sceneConditions?: ReadonlyArray<{ label: string; shown?: boolean; effects: readonly string[] }>;
   /** The fight as this viewer is sent it, its combatants in turn order; `currentTokenId` is null where the acting creature is hidden from them. */
-  fight?: { active: boolean; round: number; currentTokenId: string | null; combatants: ReadonlyArray<{ tokenId: string }> };
+  fight?: { active: boolean; round: number; currentTokenId: string | null; combatants: ReadonlyArray<{ tokenId: string; surprised?: boolean }> };
 }
 
 /** An effect of the table as the client holds it (EffectView); only `condition` modifiers on the target are read. */
@@ -285,6 +285,16 @@ function notActed(target: ContextToken, fight: ContextMap['fight']): boolean {
   return at(target.id) > at(fight.currentTokenId);
 }
 
+/** Whether a creature misses hit points; undefined where whoever holds the token is not sent them. */
+export function isHurt(token: Pick<ContextToken, 'hp'>): boolean | undefined {
+  const { current, max } = (token.hp ?? {}) as { current?: unknown; max?: unknown };
+  return typeof current === 'number' && typeof max === 'number' && max > 0 ? current < max : undefined;
+}
+
+/** Whether none of the target's own side that can act stands within 5 feet of it, as far as the client is sent them. */
+const standsAlone = (target: ContextToken, map: ContextMap): boolean => !map.tokens.some((t) => t.id !== target.id && creatureOnMap(t) && !isDown(t)
+  && allied(sideKnown(t, map.sides), sideKnown(target, map.sides)) && !visibleConditions(t).some((c) => INCAPACITATING.has(c)) && tokenDistanceFt(t, target, map) <= 5);
+
 /** Whether the target is the one creature within 5 feet of the attacker, as far as the client is sent them. A creature of the DM's at 0 hit points is dead and counts for none. */
 function aloneWith(attacker: ContextToken, target: ContextToken, map: ContextMap): boolean {
   return tokenDistanceFt(attacker, target, map) <= 5
@@ -357,6 +367,9 @@ export function targetContext(
   if (grapples(attacker, target, effects)) tags.push('vsGrappled');
   if (notActed(target, map.fight)) tags.push('vsNotActed');
   if (aloneWith(attacker, target, map)) tags.push('aloneWithTarget');
+  if (map.fight?.active && map.fight.combatants.some((c) => c.tokenId === target.id && c.surprised)) tags.push('vsSurprised');
+  if (isHurt(target)) tags.push('vsHurt');
+  if (standsAlone(target, map)) tags.push('vsAlone');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
   const melee = attack && (attack.reach !== undefined || attack.range) ? !isRanged(attack, distanceFt) : undefined;
   if (melee) tags.push('byMelee');

@@ -1216,6 +1216,8 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
 :not(.row-list, .print-root, .print-root *):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + .group-head,
 :is(.row:not(.row-flush), [data-row], [data-row-item]) + .group-head,
 :is(.row:not(.row-flush), [data-row], [data-row-item]) + * > .group-head:first-child { --sub-air: var(--row-air); }
+/* The editor's "Keep a copy" under a section that ends with its add row. */
+.block-stack:has(> .block-stack > .row-group:last-child > [data-row-item]:last-child, > .block-stack > :last-child > .row-group:last-child > button:last-child) + .row-group > .group-head:first-child { --sub-air: var(--row-air); }
 /* The same through the two boxes of what a row or a head opens (ui/Unfold). */
 [data-unfold][data-column], [data-unfold][data-column] > div { display: flex; flex-direction: column; gap: inherit; }
 /* A closing one no longer counts, and the head after it eases with it. */

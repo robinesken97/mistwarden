@@ -16,7 +16,8 @@
 import type { Server } from 'socket.io';
 import { getState, setState } from '../websocket/initiativeState';
 import { bestEffort } from '../websocket/utils';
-import { campaignSettings, emitToTokenPeople, mapTokens, surpriseSkipsTurn } from './turnEconomy';
+import { collectModifiers, switchableStates } from '../utils/rules/effects/evaluate';
+import { campaignSettings, emitToTokenPeople, mapTokens, surpriseSkipsTurn, tokenSheet } from './turnEconomy';
 
 /** The line a surprised combatant's turn says. */
 export const SURPRISED_TEXT = 'Surprised: no move, no action and no reaction this turn. Pass the turn when it is done.';
@@ -40,8 +41,11 @@ export async function promptSurprise(io: Server, campaignId: string): Promise<vo
     if (!entry?.surprised) return;
     if (!surpriseSkipsTurn((await campaignSettings(campaignId)).rules)) return;
     const token = (await mapTokens(campaignId, entry.mapId))?.tokens.find((t) => t.id === entry.tokenId);
+    // What ends it, where a feature of its own does (services/featureStates.ts).
+    const sheet = token && (await tokenSheet(campaignId, token));
+    const wakes = sheet ? collectModifiers({ sheet }).flatMap(({ source, modifier: m }) => (m.kind === 'actSurprised' ? [`${source.name}: with ${switchableStates(sheet).find((s) => s.key === m.state)?.name ?? m.state} first, it can act.`] : [])) : [];
     await emitToTokenPeople(io, campaignId, [token], 'effect.hook', {
-      effect: 'Surprised', text: SURPRISED_TEXT, tokenId: entry.tokenId, ...(entry.characterId && { characterId: entry.characterId }),
+      effect: 'Surprised', text: [SURPRISED_TEXT, ...wakes].join(' '), tokenId: entry.tokenId, ...(entry.characterId && { characterId: entry.characterId }),
     });
   });
 }

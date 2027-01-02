@@ -96,6 +96,7 @@ import { bestEffort, getSocketInstance } from '../websocket/utils';
 import type { Token } from '../websocket/shared';
 import { tokenPlayers } from '../utils/standIns';
 import { offerAsItComes } from './combatEvents';
+import { afterWalk } from './moments';
 
 /** A reaction card, as `reaction.offer` sends it. */
 export interface ReactionOffer {
@@ -740,5 +741,6 @@ export function registerReactionHooks(): void {
     await grapplesAfterMove(io, event);
     await opportunityAttacksAfterMove(io, event);
     await offerAsItComes(io, event);
+    await afterWalk(io, event);
   });
 }

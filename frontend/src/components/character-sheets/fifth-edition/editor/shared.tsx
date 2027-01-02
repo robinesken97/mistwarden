@@ -2,12 +2,13 @@
 // What the sheet editor's sections share: the form they write to, and the rows of a list.
 
 import type { ReactNode } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Trash2, type LucideIcon } from 'lucide-react';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import SheetRow from '@/components/sheet/SheetRow';
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
 import Button from '@/components/ui/Button';
-import { BlockStack } from '@/components/ui/Block';
+import BackTo from '@/components/ui/BackTo';
+import { BlockStack, Hint } from '@/components/ui/Block';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import NumberField from '@/components/ui/NumberField';
 
@@ -16,6 +17,7 @@ import { AREA_BOX, NUMBER_BOX, FIELD_BOX } from '@/components/campaign/npcEditor
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { classSymbol } from '@/utils/libraryRowContent';
 import type { SheetLibrary } from '@/utils/sheetDefaults';
+import { formatModifier } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
 
 export interface EditorForm {
@@ -119,7 +121,7 @@ export function ListRow({ tone, symbol, title, parts, open, onToggle, onRemove, 
 }
 
 /** The row that adds the next, at the end of a list. */
-export function AddRow({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+export function AddRow({ icon, children, onClick, disabled }: { icon?: LucideIcon; children: ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
     <div data-row-item="">
       <button
@@ -128,13 +130,43 @@ export function AddRow({ children, onClick, disabled }: { children: ReactNode; o
         onClick={onClick}
         className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
       >
-        <AddLine>{children}</AddLine>
+        <AddLine icon={icon}>{children}</AddLine>
       </button>
     </div>
   );
 }
 
-/** A list that has nothing yet says so above its add row. */
+/** A list that has nothing yet says so above its add row, 24 px of ink over the ring as the attacks' own. */
 export function NoRows({ children }: { children: ReactNode }) {
-  return <p className="py-3 text-center text-sm leading-5 text-ink-muted">{children}</p>;
+  return <Hint className="mb-3">{children}</Hint>;
+}
+
+/** A bonus as it is read, with the minus sign. */
+export const signed = (n: number) => formatModifier(n).replace('-', '\u2212');
+
+/** The way back in a row of numbers: one slot of one width, empty while nothing in the row was changed. One press takes back all that was. */
+export function RowBack({ label, back }: { label: string; back: { to: string; run: () => void }[] }) {
+  return (
+    <span className="flex size-8 shrink-0">
+      {back.length > 0 && <BackTo bare to={back.map((b) => b.to).join(' and ')} label={label} onClick={() => back.forEach((b) => b.run())} />}
+    </span>
+  );
+}
+
+type Level = 'none' | 'proficient' | 'expertise';
+interface Adds { level: Level; other: number }
+
+/**
+ * What a skill's or a save's arrow takes back: what was changed since the window opened, and only that, so an other bonus nobody touched stays.
+ * With nothing changed it goes to what the book gives: `given` by class or origin, and no other bonus. None where the row says that already.
+ */
+export function addsBack(now: Adds, opened: Adds, given: boolean, set: { level: (level: Level) => void; other: (bonus: number) => void }) {
+  const to = (target: Adds) => [
+    ...(now.level !== target.level ? [{ to: target.level === 'none' ? 'not proficient' : target.level, run: () => set.level(target.level) }] : []),
+    ...(now.other !== target.other ? [{ to: target.other ? `other bonus ${signed(target.other)}` : 'no other bonus', run: () => set.other(target.other) }] : []),
+  ];
+  // What the class let the player choose is known only as it was on opening.
+  const book = to({ level: opened.level === 'none' && given ? 'proficient' : opened.level, other: 0 });
+  const changed = to(opened);
+  return book.length && changed.length ? changed : book;
 }

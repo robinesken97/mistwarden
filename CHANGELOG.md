@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- Effect blocks for the moments of a fight, for features of your own books, listed in ARCHITECTURE under **Effect blocks**: after a cast, as a creature falls, and more. Each applies itself, asks or is only said, as **Effects** in the campaign's automation is set.
 - A campaign export carries the DM's own notes with their folders, which lore the players read and the pictures in the text, and an import brings them back. Whoever gets the archive can read them. Nobody else's notes are in it. Turning **Include my notes** off leaves them out.
 - As time passes, the DM is told which saves a creature's disease or poison asks for: after a long rest for Cackle Fever and Sewer Plague, every 24 hours for Pale Tincture. One line a creature, with the DC; nothing is rolled, and players are not told.
 - The server part of two things players do with their gear in 5E, their buttons to follow: a healing potion given to another creature within 5 feet, rolled by the server or typed from real dice, and a torch, candle or lamp lit and put out from the inventory, which burns down as time passes and is used up.
@@ -133,6 +134,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- **Edit** on a 5E sheet opens the creator's window: the species, classes, background and abilities the character has, each ability score with its base and its bonuses, and every field of the sheet under **All fields**. Only the DM corrects a bonus of a character in a campaign. **Level up** and **Remove level** are in its **Class** step, and the sheet's own page opens it in place. Closing a window with unsaved changes asks the same question everywhere, with **Keep editing** first.
 - The tabs of the character sheet, the Library, Scenes, Notes, campaign settings, administration, the stat block and the DM tools look calmer: no dark band, the open tab has a line in the accent colour under it. On the character's own wide page the count of effects stands beside the word, no longer on it.
 - The DM, player and user guides and the README are checked against the app: names, places and rules are right again, what is new since 2.0.0 is in them, and the DM guide and the player guide start with a short path from nothing to the first fight and the first roll. A check in CI finds a name in bold that the app no longer has.
 - The limit of 10 wrong passwords per quarter of an hour for an account also counts setting up two-factor sign-in, turning it off and making new backup codes. A new password or an administrator clears the count. The log masks the sign-in inside an address and a few more names of credentials.

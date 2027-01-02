@@ -22,7 +22,6 @@ import { EditorField } from '@/components/campaign/EditorWindow';
 import { SearchBox } from '@/components/ui/SearchBox';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList, PART_ICON, RULED_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
-import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import VersionSelect, { SourceLine } from './VersionSelect';
 import { sourceName } from './NewCharacterChooser';
@@ -41,7 +40,7 @@ import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { plainLine } from '@/utils/plainText';
-import { AROUND_OPEN, ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
+import { AROUND_OPEN, ChoiceList, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
 import { choosesVersion, pickedRow, sameName, type OnePerName } from '@/utils/onePerName';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
@@ -116,6 +115,8 @@ const abilityBonus = (a: Ability, value: number) => <><AbilityWord ability={a} i
 export interface OriginStepProps {
   state: BuilderState;
   set: (patch: Partial<BuilderState>) => void;
+  /** Editing a character: what can be changed about the one it has. The list and every choice inside it stay away. */
+  stored?: ReactNode;
 }
 
 /** A species row's line: bonuses (six alike folded to "+1 to all"), speed, subspecies. */
@@ -148,6 +149,18 @@ function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn
   );
 }
 
+/** The one a stored character has, where the creator has its list; a phone has it in the details' head alone. */
+const StoredOne = ({ group, lead, title, line, children }: { group: string; lead: ReactNode; title: string; line: ReactNode; children: ReactNode }) => {
+  const phone = useMediaQuery('(max-width: 639px)');
+  return (
+    <>
+      {!phone && <RowGroup title={group} as="div"><BlockRows><Row lead={lead} title={title} line={line} /></BlockRows></RowGroup>}
+      {children}
+    </>
+  );
+};
+const NOT_LISTED = 'Not in the library';
+
 // A head over an opened row keeps its block's width here: facts and fields stand over it, not the row's list alone.
 const HEADS_IN_LINE = '[&>.row-group>.group-head]:mx-0! [&>.group-head]:mx-0!';
 
@@ -162,7 +175,7 @@ export const Detail = ({ label, empty, children }: { label: string; empty: strin
 const FIELDS = 'flex flex-col gap-6';
 export const factIcon = (Icon: typeof Ruler) => <Icon className={RULED_ICON} aria-hidden="true" />;
 
-export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
+export function SpeciesStep({ state, set, stored, species }: OriginStepProps & { species: SpeciesRow[] }) {
   const words = useOriginWords();
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
@@ -179,18 +192,19 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
     numbers.abilityChoices ? `+1 to ${numbers.abilityChoices} of your choice` : null,
     numbers.flexibleAbilities ? '+2 and +1, or +1 to three, of your choice' : null,
   ].filter(Boolean);
-  const facts = row && (
-    <FactList ruled={phone ? 'closed' : true}>
-      <Fact label="Size" icon={factIcon(Ruler)}>{row.data.size ?? '—'}</Fact>
-      <Fact label="Speed" icon={factIcon(Footprints)}>{row.data.speed ? `${row.data.speed} ft` : '—'}</Fact>
-      <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className={RULED_ICON} />}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
+  // What the library does not say has no row.
+  const facts = row && !!(row.data.size || row.data.speed || numbers.darkvision) && (
+    <FactList ruled="closed">
+      {row.data.size && <Fact label="Size" icon={factIcon(Ruler)}>{row.data.size}</Fact>}
+      {!!row.data.speed && <Fact label="Speed" icon={factIcon(Footprints)}>{`${row.data.speed} ft`}</Fact>}
+      {!!numbers.darkvision && <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className={RULED_ICON} />}>{`${numbers.darkvision} ft`}</Fact>}
     </FactList>
   );
-  const version = choosesVersion(entry) && <VersionSelect id="builder-species-version" entry={entry} value={row?.id} onChange={choose} />;
+  const version = !stored && choosesVersion(entry) && <VersionSelect id="builder-species-version" entry={entry} value={row?.id} onChange={choose} />;
   // Each subspecies names its book once another book than the species' has added some.
   const named = row?.data.subspecies.some((s) => s.from);
   const subBook = named && sub ? sub.from?.source ?? row!.source : undefined;
-  const pick = row && row.data.subspecies.length > 0 && (
+  const pick = !stored && row && row.data.subspecies.length > 0 && (
     <EditorField label={words.SubOne} htmlFor="builder-subspecies" hint={named ? `${words.SubMany} from all books are listed.` : undefined}>
       <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} display={subBook && <FitText full={`${sub!.name} (${title(subBook)})`} short={`${sub!.name} (${sourceName(subBook)})`} />}
         onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
@@ -208,7 +222,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   };
   const languages = [...numbers.languages, numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean);
   const head = state.species && (
-    <DetailHead ring={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} intro={row ? row.description : `Your own ${words.one}`}>{(version || pick) && <div className={FIELDS}>{version}{pick}</div>}</DetailHead>
+    <DetailHead ring={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} intro={row ? row.description : stored ? NOT_LISTED : `Your own ${words.one}`}>{(version || pick) && <div className={FIELDS}>{version}{pick}</div>}</DetailHead>
   );
 
   const source = row && <SourceLine sources={[row.source, sub?.from?.source]} />;
@@ -226,7 +240,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   );
 
   return (
-    <StepColumns aside={phone ? undefined : (
+    <StepColumns aside={phone && !stored ? undefined : (
       <Detail label={`Selected ${words.one}`} empty={`Choose a ${words.one}, or add your own.`}>
         {state.species && (
           <>
@@ -250,7 +264,10 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
         )}
       </Detail>
     )}>
-      <ChooseColumn noun={words.one} plural={words.many} group={words.Many} search={search} onSearch={setSearch} count={found.length}
+      {stored && state.species ? (
+        <StoredOne group={words.One} lead={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} // With a subspecies its bonuses are not the species' alone: the details add them up.
+          line={row ? (state.species.subspecies ? row.name : speciesLine(row)) : NOT_LISTED}>{stored}</StoredOne>
+      ) : <ChooseColumn noun={words.one} plural={words.many} group={words.Many} search={search} onSearch={setSearch} count={found.length}
         onOwn={(name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
         own={state.species && !row && <ChoiceRow selected title={state.species.name} line={`Your own ${words.one}`} lead={speciesDisc(state.species)} onClick={() => undefined} />}>
         <TwoUp items={found} render={(s) => (
@@ -259,7 +276,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
             line={phone && s === entry ? undefined : speciesLine(s)} onClick={() => choose(s)}
             open={phone && s === entry ? opened : undefined} />
         )} />
-      </ChooseColumn>
+      </ChooseColumn>}
     </StepColumns>
   );
 }
@@ -284,15 +301,15 @@ function LevelStepper({ level, onChange }: { level: number; onChange: (n: number
  * `skills`: those chosen for it; without them the choice itself is named.
  */
 export function ClassDetails({ name, hitDie, row, detail, level, subclassName, subclassSource, intro, first, picks, second, skills: chosen, inRow = false, Ring = ClassRing }: {
-  name: string; hitDie: number; /** The library's class; none for one of the player's own. */ row: ClassListRow | undefined; /** Counts once it is this row's. */ detail: ClassDetail | undefined; level: number;
+  name: string; /** Unknown for a class typed by hand on a sheet without its pool. */ hitDie: number | undefined; /** The library's class; none for one of the player's own. */ row: ClassListRow | undefined; /** Counts once it is this row's. */ detail: ClassDetail | undefined; level: number;
   subclassName?: string; /** The book of its version (utils/onePerName.ts). */ subclassSource?: string; intro?: string | null; first?: ReactNode; picks?: ReactNode; second?: readonly MappingRow[]; skills?: readonly string[]; inRow?: boolean; Ring?: typeof ClassRing;
 }) {
   const full = detail && detail.id === row?.id ? detail : undefined;
   const prog = (full ?? row)?.progression;
   const facts = (
     <FactList ruled={picks ? 'closed' : true}>
-      <Fact label="Hit Die" icon={factIcon(Dices)}><DieWord die={hitDie} /></Fact>
-      {row && <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : '—'}</Fact>}
+      <Fact label="Hit Die" icon={factIcon(Dices)}>{hitDie ? <DieWord die={hitDie} /> : <span data-none="">—</span>}</Fact>
+      {row && <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : <span data-none="">—</span>}</Fact>}
       {prog && <SavesFact saves={prog.savingThrows} second={!!second} />}
       {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}><CasterWord kind={prog.casterKind} /></Fact>}
     </FactList>
@@ -330,7 +347,7 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, s
 
 /** The saving throws a class gives: none to who had another class before (SRD 5.1, Multiclassing). */
 export const SavesFact = ({ saves, second }: { saves: readonly Ability[]; second: boolean }) => (
-  <Fact label="Saving Throws" icon={factIcon(ShieldCheck)}>{second ? 'None' : saves.length ? abilityWords([...saves]) : '—'}</Fact>
+  <Fact label="Saving Throws" icon={factIcon(ShieldCheck)}>{second ? <span data-none="">None</span> : saves.length ? abilityWords([...saves]) : <span data-none="">—</span>}</Fact>
 );
 
 const sentences = (parts: ReadonlyArray<string | false | undefined>) => parts.filter(Boolean).map((t) => `${t}.`).join(' ');
@@ -424,11 +441,11 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
 const skillChoiceText = (d: BackgroundData) => (d.skillChoices ? `${d.skillChoices.count} skill${d.skillChoices.count === 1 ? '' : 's'} of your choice` : '');
 
 const skillWord = (name: string) => {
-  const Icon = SKILL_ICONS[name];
-  return <span className={cn('whitespace-nowrap', !!Icon && VALUE_WORD)}>{Icon && <Icon className={PART_ICON} aria-hidden="true" />}{name}</span>;
+  const Icon = grantIcon('skill', name);
+  return <span className={cn('whitespace-nowrap', VALUE_WORD)}><Icon className={PART_ICON} aria-hidden="true" />{name}</span>;
 };
 
-export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
+export function BackgroundStep({ state, set, stored, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = pickedRow(backgrounds, state.background?.id ? state.background : null);
@@ -437,17 +454,18 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const picks = backgroundSkillPicks(state, numbers, row);
   const found = backgrounds.filter((b) => contains(b.name, search));
   const choose = (b: BackgroundRow) => set({ background: { name: b.name, id: b.id, source: b.source }, gold: null, backgroundSkills: [] });
-  const version = choosesVersion(entry) && <VersionSelect id="builder-background-version" entry={entry} value={row?.id} onChange={choose} />;
+  const version = !stored && choosesVersion(entry) && <VersionSelect id="builder-background-version" entry={entry} value={row?.id} onChange={choose} />;
 
-  const facts = d && (
-    <FactList ruled={phone ? 'closed' : true}>
-      <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', ') || '—'}</Fact>
+  const languages = d && (d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', '));
+  const facts = d && !!(languages || d.feat || d.gold) && (
+    <FactList ruled="closed">
+      {languages && <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{languages}</Fact>}
       {d.feat && <Fact label="Feat" icon={factIcon(Award)}>{d.feat}</Fact>}
-      <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? <Price costCp={d.gold * 100} exact around={24} /> : '—'}</Fact>
+      {!!d.gold && <Fact label="Gold" icon={factIcon(Coins)}><Price costCp={d.gold * 100} exact around={24} /></Fact>}
     </FactList>
   );
   const proficient = d && [...d.skills.map(skillWord), skillChoiceText(d) || null, d.tools.join(', ') || null].filter(Boolean);
-  const selects = d?.skillChoices && Array.from({ length: d.skillChoices.count }, (_, i) => {
+  const selects = !stored && d?.skillChoices && Array.from({ length: d.skillChoices.count }, (_, i) => {
     const value = picks.includes(state.backgroundSkills[i] ?? '') ? state.backgroundSkills[i] : '';
     return (
       <Select key={i} aria-label={`Background skill ${i + 1} of ${d.skillChoices!.count}`} value={value}
@@ -462,6 +480,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const equipment = d?.equipment.length ? `${d.equipment.join(', ')}.` : '';
 
   const source = row && <SourceLine sources={[row.source]} />;
+  const lineOf = (b: BackgroundRow) => parts([...b.data.skills.map(skillWord), skillChoiceText(b.data), b.data.feature]);
 
   const opened = d && (
     <>
@@ -477,11 +496,11 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   );
 
   return (
-    <StepColumns aside={phone ? undefined : (
+    <StepColumns aside={phone && !stored ? undefined : (
       <Detail label="Selected background" empty="Choose a background, or add your own.">
         {state.background && (
           <>
-            <DetailHead ring={row ? backgroundDisc() : <ClassRing name={state.background.name} />} title={state.background.name} intro={row ? row.description : 'Your own background'}>{version}</DetailHead>
+            <DetailHead ring={row || stored ? backgroundDisc() : <ClassRing name={state.background.name} />} title={state.background.name} intro={row ? row.description : stored ? NOT_LISTED : 'Your own background'}>{version}</DetailHead>
             {d && (
               <>
                 {facts}
@@ -504,18 +523,20 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
         )}
       </Detail>
     )}>
-      <ChooseColumn noun="background" plural="backgrounds" group="Backgrounds" search={search} onSearch={setSearch} count={found.length}
+      {stored && state.background ? (
+        <StoredOne group="Background" lead={backgroundDisc()} title={state.background.name} line={row ? lineOf(row) : NOT_LISTED}>{stored}</StoredOne>
+      ) : <ChooseColumn noun="background" plural="backgrounds" group="Backgrounds" search={search} onSearch={setSearch} count={found.length}
         onOwn={(name) => set({ background: { name }, backgroundSkills: [] })}
         own={state.background && !row && <ChoiceRow selected title={state.background.name} line="Your own background" lead={<ClassRing name={state.background.name} />} onClick={() => undefined} />}>
         <ChoiceList>
           {found.map((b) => (
             <ChoiceRow key={b.id} selected={b === entry} title={b.name} lead={backgroundDisc()}
               // Opened on a phone, the body says the skills and the feature.
-              line={phone && b === entry ? undefined : parts([...b.data.skills.map(skillWord), skillChoiceText(b.data), b.data.feature])}
+              line={phone && b === entry ? undefined : lineOf(b)}
               onClick={() => choose(b)} open={phone && b === entry ? opened : undefined} />
           ))}
         </ChoiceList>
-      </ChooseColumn>
+      </ChooseColumn>}
     </StepColumns>
   );
 }

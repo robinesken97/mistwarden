@@ -106,6 +106,37 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId] } } });
 });
 
+describe('a healing with dice, at the start of the turn', () => {
+  const vigor = (current: number, when?: string[]) => ({ featuresAndTraits: [{ name: 'Test Vigor', effects: [{ name: 'Test Vigor', source: { kind: 'feature', name: 'Test Vigor' }, modifiers: [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', dice: { count: 2, sides: 4 }, amount: 10 }, ...(when && { when }) }] }] }], hp: { current, maximum: 100, temporary: 0 } });
+  it('rolls the dice in the log and gives what they come to', async () => {
+    await setSheet(vigor(70));
+    await start();
+    await heard();
+    const healed = (await stored()).hp.current - 70;
+    expect(healed).toBeGreaterThanOrEqual(12);
+    expect(healed).toBeLessThanOrEqual(18);
+    expect(toOwner[0].text).toBe(`Test Vigor: heals ${healed}`);
+    expect(await prisma.diceRoll.findFirst({ where: { campaignId, label: 'Test Vigor' } })).toMatchObject({ expression: '2d4+10', result: healed });
+  });
+  it('by hand it is said with its dice; at 0 hit points, and without its state, there is none', async () => {
+    await setMode('manual');
+    await setSheet(vigor(70));
+    await start();
+    await heard();
+    expect([toOwner[0].text, (await stored()).hp.current]).toEqual(['Test Vigor: heals 2d4 + 10 (apply it by hand)', 70]);
+    await setMode(null);
+    for (const data of [vigor(0), vigor(70, ['state:test-stance'])]) {
+      clearState(campaignId);
+      order();
+      toOwner = [];
+      await setSheet(data);
+      await start();
+      await sleep(200);
+      expect([toOwner.filter((h) => h.text.startsWith('Test Vigor')), (await stored()).hp.current]).toEqual([[], data.hp.current]);
+    }
+  });
+});
+
 describe('Survivor, at the start of the turn', () => {
   const champion = (current: number) => ({ classes: [{ name: 'Fighter', level: 18 }], featuresAndTraits: [{ name: 'Survivor' }], hp: { current, maximum: 100, temporary: 0 } });
 
