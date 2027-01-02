@@ -1041,7 +1041,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     maxZoom: 3,
     onMove: markDirty,
   });
-  useMapCentre(openArea, mapControls.viewRef);
+  useMapCentre(openArea, mapControls.viewRef, currentMap);
   // Whether something of the page stands at a point of the map: set below, once all of it is known.
   const anchoredRef = useRef(false);
 
@@ -6279,7 +6279,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return <RailCard title="Measure" icon={Ruler} onClose={putRulerAway} strip={strip}>{measureBody}</RailCard>;
       case 'aoe':
         return (
-          <RailCard title="Spell area" icon={Target} onClose={handleToggleAoE} closeTour={strip ? 'fold-panel' : 'close-tools'} strip={strip}>
+          <RailCard title="Spell area" icon={Target} onClose={handleToggleAoE} strip={strip}>
             <SpellAreaCard
               campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id} tokens={tokens}
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
@@ -6306,8 +6306,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           <RailCard
             title="DM tools"
             icon={Layers}
-            // A phone's strip lies over the map: the tour closes it before a step about the map.
-            closeTour={strip ? 'fold-panel' : 'close-tools'}
             onClose={() => { hideTools(); gmToolsButtonRef.current?.focus({ preventScroll: true }); }}
             strip={strip}
             tabs={(

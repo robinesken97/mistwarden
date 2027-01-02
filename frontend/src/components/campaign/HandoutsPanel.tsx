@@ -35,6 +35,7 @@ import { LibraryScroll } from './LibraryScroll';
 import { CAP, CHOSEN, FolderHead, LIST_SCROLL, ListSearch, NONE, PLUS_BUTTON, RowMore, SEGMENTS, useRowMenu } from './panelList';
 import PersonalNotes from './PersonalNotes';
 import ScenesMenu from './ScenesMenu';
+import { tourAnchor } from './tour/tourSteps';
 
 type Kind = 'all' | HandoutRow['kind'];
 const KINDS = [['all', 'All'], ['picture', 'Pictures'], ['document', 'Documents'], ['lore', 'Lore']] as const;
@@ -177,6 +178,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
       {rows.map((row) => (
         <Row
           key={row.key}
+          data-tour={tourAnchor('handout', row.name)}
           data-menu={h.isGM ? row.key : undefined}
           lead={lead(row)}
           title={row.name}

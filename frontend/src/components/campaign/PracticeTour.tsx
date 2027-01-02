@@ -53,14 +53,14 @@ type Chapter = Exclude<TourKind, 'player'>;
 const CHAPTERS: ReadonlyArray<{ kind: Chapter; icon: LucideIcon; title: string; says: string }> = [
   { kind: 'map', icon: MapIcon, title: TOUR_NAMES.map, says: 'Move, measure, dice' },
   { kind: 'build', icon: BrickWall, title: TOUR_NAMES.build, says: 'Fog, walls, light' },
-  { kind: 'fight', icon: Swords, title: TOUR_NAMES.fight, says: 'Switch any time' },
-  { kind: 'side', icon: UserRound, title: TOUR_NAMES.side, says: 'No second account' },
+  { kind: 'fight', icon: Swords, title: TOUR_NAMES.fight, says: 'Digital, Hybrid, At the table' },
+  { kind: 'side', icon: UserRound, title: TOUR_NAMES.side, says: 'What your players see' },
 ];
 
 const WAYS: ReadonlyArray<{ key: PlayWay; name: string; icon: LucideIcon; note: string }> = [
   { key: 'digital', name: 'Digital', icon: WandSparkles, note: 'The app rolls the dice and applies every rule.' },
   { key: 'hybrid', name: 'Hybrid', icon: Dices, note: 'Players roll real dice. The app rolls for your creatures and keeps track of slots, uses, durations and saves.' },
-  { key: 'table', name: 'At the table', icon: PenLine, note: 'Dice and rules stay at the table. The app is only sheet and map.' },
+  { key: 'table', name: 'At the table', icon: PenLine, note: 'The app keeps the sheet and the map and reminds you of saves.' },
 ];
 const WAY_OPTIONS = WAYS.map((w) => [w.key, w.name] as const);
 
@@ -270,7 +270,7 @@ export default function PracticeTour({ campaign, userId }: { campaign: Campaign;
   const changes = target ? wayChanges(target.automation, way) : [];
 
   const fightControls = (last: boolean) => (
-    <div className="mt-u24">
+    <div className="mt-u24 first:mt-0">
       <ChoiceSegments label="Way to play" hideLabel fit value={way} onChange={switchTo} options={WAY_OPTIONS} className={SEG} />
       {last && <>
         <p className="mt-u12 text-ink-secondary [text-box:trim-both_cap_alphabetic]">{wayNote}</p>

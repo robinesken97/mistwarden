@@ -64,18 +64,6 @@ describe('hit points in the initiative list', () => {
     expect(screen.getByDisplayValue('4')).toBeInTheDocument();
   });
 
-  it('reads the hit points of a bound token off its sheet, where the row shows any', () => {
-    seat.role = 'GM';
-    act(() => {
-      useGameStore.getState().setCharacterHp('c1', { current: 3, max: 7, temp: 0 });
-      useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, characterId: 'c1' }] });
-    });
-    render(<InitiativeTracker />);
-    expect(screen.getByText('3 / 7')).toBeInTheDocument();
-    act(() => useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, characterId: 'c1', hp: null }] }));
-    expect(screen.queryByText(/\/ 7/)).not.toBeInTheDocument();
-  });
-
   it('opens nothing for a player, who reads the figures', () => {
     seat.role = 'PLAYER';
     render(<InitiativeTracker />);

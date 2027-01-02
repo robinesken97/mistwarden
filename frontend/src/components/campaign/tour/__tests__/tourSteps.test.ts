@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import {
-  BUILD_TOUR, clearTour, FIGHT_TOUR, MAP_TOUR, loadDone, loadTour, NO_TARGET_HINT, NO_TOKEN_HINT, NOT_LIVE_HINT, PLAYER_TOUR, revealStep, saveDone, saveTour, stepNote,
+  BUILD_TOUR, clearTour, FIGHT_TOUR, MAP_TOUR, loadDone, loadTour, NO_TARGET_HINT, NO_TOKEN_HINT, NOT_LIVE_HINT, pageDom, PLAYER_TOUR, revealStep, saveDone, saveTour, stepNote,
   TOUR_KEY, TOURS, type TourDom, type TourStep,
 } from '../tourSteps';
 
@@ -18,7 +18,7 @@ import {
  * opened when pressed again.
  */
 function fakePage(anchors: Record<string, { shown?: boolean; open?: boolean; onPress?: () => void }>) {
-  const elements = new Map(Object.keys(anchors).map((name) => [name, { name } as unknown as Element]));
+  const elements = new Map(Object.keys(anchors).map((name) => [name, { name, closest: () => null } as unknown as Element]));
   const pressed: string[] = [];
   const nameOf = (el: Element) => (el as unknown as { name: string }).name;
   const dom: TourDom = {
@@ -151,12 +151,18 @@ describe('finding a step’s target', () => {
     expect(page.pressed).toEqual(['fold-panel', 'fit-map']);
   });
 
-  it('closes the tools beside the map before a step about the map itself, not before one of the tools’ own', async () => {
-    const page = fakePage({ 'close-tools': { shown: true }, 'gm-fog': { shown: true }, map: { shown: true } });
-    await revealStep({ ...step(['gm-fog']), folds: true }, page.dom);
-    expect(page.pressed).toEqual([]);
-    await revealStep({ ...step(['map']), folds: true }, page.dom);
-    expect(page.pressed).toEqual(['close-tools']);
+  it('closes the card of a tool and the grid’s before every other step, not before one of their own', async () => {
+    document.body.innerHTML = '<div data-rail-card=""><button data-tour="close-tools"></button><button data-tour="gm-fog"></button></div><button data-tour="grid" aria-expanded="true"></button><div data-tour="panel-log"></div>';
+    const pressed: string[] = [];
+    const dom: TourDom = { ...pageDom, shown: () => true, press: (el) => { pressed.push(el.getAttribute('data-tour')!); }, scrollIn: () => true, wait: async () => {} };
+    await revealStep(step(['gm-fog']), dom);
+    expect(pressed).toEqual(['grid']);
+    await revealStep(step(['grid']), dom);
+    expect(pressed).toEqual(['grid', 'close-tools']);
+    pressed.length = 0;
+    await revealStep(step(['panel-log']), dom);
+    expect(pressed).toEqual(['close-tools', 'grid']);
+    document.body.innerHTML = '';
   });
 
   it('folds nothing for a step about something else', async () => {
@@ -236,7 +242,7 @@ describe('what a step asks for', () => {
 
   it('writes its texts as the interface does: whole sentences, no dots in threes, semicolon or middle dot', () => {
     for (const step of Object.values(TOURS).flat()) {
-      for (const text of [step.body, step.task, ...Object.values(step.ways ?? {}).map((w) => w.task), NO_TARGET_HINT, NO_TOKEN_HINT, NOT_LIVE_HINT].filter((t): t is string => !!t)) {
+      for (const text of [step.body, step.task, step.phone, ...Object.values(step.ways ?? {}).map((w) => w.task), NO_TARGET_HINT, NO_TOKEN_HINT, NOT_LIVE_HINT].filter((t): t is string => !!t)) {
         expect(text, `${step.id}: ${text}`).toMatch(/\.$/);
         expect(text, `${step.id}: ${text}`).not.toMatch(/\.\.\.|\u2026|\u22ef|;|\u00b7/);
       }

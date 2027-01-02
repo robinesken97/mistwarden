@@ -109,7 +109,7 @@ export function GmCombatCards({ socket, automation }: Props) {
   if (!event) {
     const toApply = results.length;
     const words = cards.length === 1 ? `${eventTitle(cards[0])} waits for ${toApply ? 'your Apply' : waiting.length ? 'its damage' : 'saves'}` : `${cards.length} results and saves wait`;
-    return <TableNotice data-combat-waiting><Button variant="soft" className="w-full justify-between" onClick={() => setLater(new Set())}>{words}<ChevronUp aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" /></Button></TableNotice>;
+    return <TableNotice data-combat-waiting data-tour={COMBAT_CARD}><Button variant="soft" className="w-full justify-between" onClick={() => setLater(new Set())}>{words}<ChevronUp aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" /></Button></TableNotice>;
   }
   const putAway = () => setLater(new Set(later).add(cardKey(event)));
   const close = () => useCombatEvents.getState().close(event.id);

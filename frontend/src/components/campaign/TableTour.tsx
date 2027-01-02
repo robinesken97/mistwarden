@@ -19,18 +19,21 @@ import StepTrack from '@/components/ui/StepTrack';
 import TitleTile from '@/components/ui/TitleTile';
 import { cn } from '@/utils/cn';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import { useCompactLayout } from '@/contexts/LayoutContext';
+import { useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
-import { useTargets } from '@/stores/targetStore';
+import { cancelTargets, closeTargetResult, useTargets } from '@/stores/targetStore';
 import { usesCombatEvents } from '@/utils/combatCast';
 import { controlsToken } from '@/utils/tokenOwnership';
+import type { Box as RoomBox } from '@/utils/weather';
+import { AIR } from './map/cardParts';
 import { clearOf, openRect } from './map/mapCover';
 import { useStatBlockCards } from './map/statCardSlots';
+import { freePlace, leastPlace, type Spot } from './tour/cardPlace';
 import {
-  clearTour, COMBAT_CARD, findShown, loadTour, offersTour, pageDom, revealStep, saveTour, startTour, stepNote, TOUR_NAMES, TOUR_START_EVENT, tourAnswered, TOURS, type PlayWay, type TourKind,
+  clearTour, COMBAT_CARD, findShown, loadTour, offersTour, pageDom, revealStep, saveTour, startTour, stepNote, TOUR_NAMES, TOUR_START_EVENT, tourAnswered, TOURS, type PlayWay, type TourKind, type TourStep,
 } from './tour/tourSteps';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -59,8 +62,8 @@ export interface TableTourProps {
 
 const OFFER_ID = 'tour-offer';
 
-/** The card's gap from the screen's edges and from its target, in pixels. */
-const GAP = 16;
+/** The card's gap from the screen's edges and from its target, in pixels: that of the table's cards. */
+const GAP = AIR;
 
 interface Box {
   top: number;
@@ -70,16 +73,17 @@ interface Box {
   /** The columns its card stands beside: those of the panel it is in or beside, else its own. */
   from: number;
   to: number;
+  column: { top: number; height: number };
   /** The map, whose card stands in its corner, and whose ring runs inside its edge. */
   map: boolean;
-  /** Below 1,024 px: the map with a creature's open sheet over it, a map tool that is on and now needs the map, or the display choices, open. */
+  /** Below 1,024 px: a map tool that is on and now needs the map, or the display choices, open. */
   covered: boolean;
 }
 
 /** What lies on the map: the table's cards (the rail, a creature's sheet, a notice) and a folded rail. */
 const ON_MAP = '[data-table-card], [data-rail-columns]';
-/** A creature's sheet opened from the map, not its head alone (StatBlockCards.tsx). */
-const OPEN_BLOCK = '[data-stat-id][data-holds="block"]';
+/** What a press brings and the reader now needs: a notice, a creature's sheet, a tool's card, the bar of a choice, a menu or a dialog. */
+const BROUGHT = '[data-notice-host] [data-table-card], [data-stat-id], [data-rail-card], [data-target-bar], [role="menu"], [role="listbox"], [role="dialog"]:not([data-tour-card])';
 
 /** Where a target is. The map runs under the table's bars, panels and cards: of it, the part they leave free. */
 function boxOf(el: Element, compact: boolean): Box {
@@ -88,16 +92,15 @@ function boxOf(el: Element, compact: boolean): Box {
     const open = openRect({ width, height }, useTableChrome.getState().mapCover);
     const cards = Array.from(document.querySelectorAll(ON_MAP)).map((card) => card.getBoundingClientRect());
     const free = clearOf({ ...open, x: left + open.x, y: top + open.y }, cards);
-    return { top: free.y, left: free.x, width: free.width, height: free.height, from: free.x, to: free.x + free.width, map: true, covered: compact && !!document.querySelector(OPEN_BLOCK) };
+    return { top: free.y, left: free.x, width: free.width, height: free.height, from: free.x, to: free.x + free.width, column: { top: free.y, height: free.height }, map: true, covered: false };
   }
   // The map tools' card is a section. A rail tab counts as in the panel beside it, open: what its step asks for is in there.
   const panel = el.closest('[data-tour^="panel-"], #wide-panel') ?? el.closest('section') ?? (el.matches('[data-tour^="tab-"]') && document.querySelector('#wide-panel[data-table-card]'));
   const column = (!compact && panel ? panel : el).getBoundingClientRect();
-  return { top, left, width, height, from: Math.min(left, column.left), to: Math.max(left + width, column.right), map: false, covered: compact && el.matches('[aria-pressed="true"], [data-tour="display-panel"]') };
+  return { top, left, width, height, from: Math.min(left, column.left), to: Math.max(left + width, column.right), column: { top: column.top, height: column.height }, map: false, covered: compact && el.matches('[aria-pressed="true"], [data-tour="display-panel"]') };
 }
 
-const sameBox = (a: Box | null, b: Box | null) =>
-  a === b || (!!a && !!b && (Object.keys(a) as (keyof Box)[]).every((side) => a[side] === b[side]));
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * The foot of the card's room: the top of the dock's tab row where it runs
@@ -109,33 +112,53 @@ function roomFoot(): number {
   return tabs && tabs.top > window.innerHeight / 2 ? tabs.top : window.innerHeight;
 }
 
+const roomBox = (): RoomBox => ({ x: GAP, y: GAP, width: window.innerWidth - 2 * GAP, height: roomFoot() - 2 * GAP });
+const asBox = (el: Element): RoomBox => { const { left, top, width, height } = el.getBoundingClientRect(); return { x: left, y: top, width, height }; };
+const drawn = (selector: string, but?: Element | null) => Array.from(document.querySelectorAll(selector)).filter((el) => !(but && el.contains(but)) && getComputedStyle(el).visibility !== 'hidden').map(asBox).filter((b) => b.width > 0 && b.height > 0);
+
 /**
- * Where the card goes: beside its target where the screen has the width,
+ * What the card stands clear of, by level (cardPlace.ts): all of it and the table's other cards; the target with its panel, what
+ * a press has brought and the step's creatures; and on a small screen, whose panel leaves no room, of it only the target or the step's `parts`.
+ */
+function keepClear(el: Element | null, box: Box | null, step: TourStep, practice: boolean, compact: boolean): RoomBox[][] {
+  const map = document.querySelector('[data-tour~="map"]');
+  const at = map?.getBoundingClientRect();
+  const creatures = !practice || !map || !at || !step.tokens ? [] : (useTableChrome.getState().tokenBoxes?.(step.tokens) ?? [])
+    .map((b) => ({ ...b, x: b.x + at.left, y: b.y + at.top }))
+    // One under a panel or out of sight is not there to press.
+    .filter((b) => { const hit = document.elementsFromPoint?.(b.x + b.width / 2, b.y + b.height / 2).find((over) => !over.closest('[data-tour-card]')); return !document.elementsFromPoint || (!!hit && map.contains(hit)); });
+  const brought = [...drawn(BROUGHT), ...creatures];
+  const whole = !el || box?.map ? [] : [asBox(el), ...(box ? [{ x: box.from, y: box.column.top, width: box.to - box.from, height: box.column.height }] : [])];
+  const parts = !compact || !el || box?.map ? []
+    : el.matches('[data-tour^="panel-"]') ? (step.parts ?? []).map((anchor) => findShown([anchor], pageDom)).filter((part) => part !== null).map(asBox)
+      : [asBox(el)];
+  return [[...whole, ...brought, ...drawn(ON_MAP, el)], [...whole, ...brought], ...(parts.length > 0 ? [[...parts, ...brought]] : [])];
+}
+
+/**
+ * Where the card goes, if that is free (cardPlace.ts): beside its target where the screen has the width,
  * so what the target opens below it (a panel's section, a slide-over) stays
  * clear; else under it, over it, or at the edge farther from its middle.
  * For the map that is its upper left corner: the fight is at its foot.
- * A step with nothing to point at has the card in the middle (null); one
- * whose target is not on screen, such as under a dialog the user opened,
+ * A step whose target is not on screen, such as under a dialog the user opened,
  * or has its menu open, has it in the bottom left corner, clear of both.
  */
-function cardPlace(target: Box | null, hasTargets: boolean, cardHeight: number, cardWidth: number): { top: number; left: number } | null {
+function cardPlace(target: Box | null, cardHeight: number, cardWidth: number): Spot {
   const width = window.innerWidth;
   const height = roomFoot();
-  if (!target) return hasTargets ? { top: Math.max(GAP, height - cardHeight - GAP), left: GAP } : null;
+  if (!target) return { x: GAP, y: Math.max(GAP, height - cardHeight - GAP) };
   const foot = Math.max(GAP, height - cardHeight - GAP);
-  if (target.map) return { top: Math.min(target.top + GAP, foot), left: Math.max(GAP, Math.min(target.left + GAP, width - cardWidth - GAP)) };
+  if (target.map) return { x: Math.max(GAP, Math.min(target.left + GAP, width - cardWidth - GAP)), y: Math.min(target.top + GAP, foot) };
   const level = Math.min(Math.max(target.top, GAP), foot);
-  if (target.from - GAP - cardWidth >= GAP) return { top: level, left: target.from - GAP - cardWidth };
-  if (target.to + GAP + cardWidth <= width - GAP) return { top: level, left: target.to + GAP };
+  if (target.from - GAP - cardWidth >= GAP) return { x: target.from - GAP - cardWidth, y: level };
+  if (target.to + GAP + cardWidth <= width - GAP) return { x: target.to + GAP, y: level };
   const left = Math.min(Math.max(target.left + target.width / 2 - cardWidth / 2, GAP), Math.max(GAP, width - cardWidth - GAP));
   const below = target.top + target.height + GAP;
-  if (below + cardHeight <= height - GAP) return { top: below, left };
+  if (below + cardHeight <= height - GAP) return { x: left, y: below };
   const above = target.top - GAP - cardHeight;
-  if (above >= GAP) return { top: above, left };
-  // Over the tabs at the screen's foot rather than over what it asks to press.
-  if (below + cardHeight <= window.innerHeight - GAP) return { top: below, left };
+  if (above >= GAP) return { x: left, y: above };
   // The window's middle, not the room's: a target as tall as the room keeps the card at its foot.
-  return { top: target.top + target.height / 2 > window.innerHeight / 2 ? GAP : Math.max(GAP, height - cardHeight - GAP), left };
+  return { x: left, y: target.top + target.height / 2 > window.innerHeight / 2 ? GAP : Math.max(GAP, height - cardHeight - GAP) };
 }
 
 /**
@@ -156,7 +179,11 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   const steps = TOURS[kind];
   const [index, setIndex] = useState<number | null>(() => start ?? loadTour(campaignId, kind));
   const base = index !== null ? steps[index] ?? null : null;
-  const step = useMemo(() => (way && base?.ways ? { ...base, ...base.ways[way] } : base), [base, way]);
+  const phone = useTableLayout() === 'phone';
+  const step = useMemo((): TourStep | null => {
+    const own = way && base?.ways ? { ...base, ...base.ways[way] } : base;
+    return own && phone && own.phone ? { ...own, task: own.phone } : own;
+  }, [base, way, phone]);
   // What a step points at, apart from its words: switching the way rewrites the card in place.
   const { id, targets: places, openers, folds } = step ?? {};
   const spot = practice ? step?.spot : undefined;
@@ -167,7 +194,9 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   const ownsToken = useGameStore((s) => Object.values(s.tokens).some((t) => controlsToken(t, userId, role)));
   const [revealed, setRevealed] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
-  const [cardSize, setCardSize] = useState({ width: 352, height: 220 });
+  // Where the card stands, and `tight`: there is no free place for it open.
+  const [stand, setStand] = useState<{ at: Spot | null; tight: boolean }>({ at: null, tight: false });
+  const sizes = useRef({ open: { width: 352, height: 220 }, folded: { width: 220, height: 52 } });
   const cardRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const bodyId = useId();
@@ -197,11 +226,12 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     clearTour();
     setIndex(null);
   };
-  // Folded to its first row, out of the way of what a step asks for; open again on the next step.
-  // 'covered': by itself, below 1,024 px, while something the step had the user open lies over the target; the card would cover that.
-  const [folded, setFolded] = useState<boolean | 'covered'>(false);
+  // Folded to its head line by itself where it has no free place; folded or opened by hand, it stays so until the next step,
+  // or until an opened one has room again.
+  const [hand, setHand] = useState<boolean | null>(null);
+  const folded = hand ?? stand.tight;
   const found = useRef(false);
-  useEffect(() => setFolded(false), [index]);
+  useLayoutEffect(() => { setHand(null); setStand((was) => ({ ...was, tight: false })); }, [index, way]);
   const ended = useEffectEvent(() => onEnd?.());
   useEffect(() => {
     if (running) return;
@@ -213,13 +243,19 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     ended();
   }, [running]);
 
+  // What the step before left open and this one does not need: a creature's sheet, a target still to be chosen, the note of the last roll.
+  useEffect(() => {
+    if (!id) return;
+    useStatBlockCards.setState({ cards: [], head: null });
+    cancelTargets();
+    closeTargetResult();
+  }, [id]);
+
   // As a step opens, or the layout changes under it: its openers pressed, once.
   useEffect(() => {
     if (!places) return undefined;
     let cancelled = false;
     setRevealed(false);
-    // An open creature's sheet lies over the map, and below 1,024 px over what the step opens too.
-    if (folds || (compact && openers)) useStatBlockCards.setState({ cards: [], head: null });
     const press = (el: Element) => {
       const anchor = el.getAttribute('data-tour') ?? '';
       if (anchor.startsWith('show-')) unfolded.current.add(anchor);
@@ -231,22 +267,51 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     return () => { cancelled = true; };
   }, [id, places, openers, folds, spot, compact]);
 
+  const choosing = useTargets((state) => state.choice !== null);
+  // Scrolled in once as it comes, not held there.
+  const scrolled = useRef(false);
+  // Where the target is now, and the card's place beside it.
+  const follow = useEffectEvent(() => {
+    const card = cardRef.current;
+    if (!targets || !step || !card) return;
+    const brought = brings ? pageDom.find(brings)[0] : undefined;
+    scrolled.current = !!brought && (scrolled.current || pageDom.scrollIn(brought));
+    const el = findShown(targets.includes('map') ? [COMBAT_CARD, ...targets] : targets, pageDom);
+    // While its menu is open no ring runs round it, and the card leaves its side.
+    const next = el && !el.matches('[aria-haspopup][aria-expanded="true"]') ? boxOf(el, compact) : null;
+    if (next) found.current = true;
+    const moved = !same(box, next);
+    if (moved) setBox(next);
+
+    sizes.current[folded ? 'folded' : 'open'] = { width: card.offsetWidth, height: card.offsetHeight };
+    const { open, folded: line } = sizes.current;
+    // In the middle there is nothing to stand clear of.
+    if (targets.length === 0) return;
+    const room = roomBox();
+    const levels = keepClear(el, next, step, practice, compact);
+    const all = levels[levels.length - 1];
+    const stay = moved ? null : stand.at;
+    const wish = cardPlace(next, open.height, open.width);
+    // On a small screen: a tool in hand, a target being chosen and a dialog over the target need all the room there is.
+    const busy = compact && (!!next?.covered || (!!next?.map && choosing) || (!next && found.current));
+    const free = busy ? null : freePlace(wish, open, room, levels, folded ? null : stay);
+    const corner = { x: next?.map ? next.left + GAP : GAP, y: compact || next?.map ? useTableChrome.getState().mapCover.top + GAP : window.innerHeight / 2 - line.height / 2 };
+    const at = (hand ?? !free)
+      ? freePlace(corner, line, room, levels, folded ? stay : null)
+        // Over the tabs at the screen's foot rather than over what it asks to press.
+        ?? freePlace(corner, line, { ...room, height: window.innerHeight - 2 * GAP }, levels) ?? leastPlace(corner, line, room, all)
+      : free ?? leastPlace(wish, open, room, all);
+    if (free && hand === false) setHand(null);
+    if (!same(stand, { at, tight: !free })) setStand({ at, tight: !free });
+  });
+  // Before the browser draws: the card's size and what it holds may have changed.
+  useLayoutEffect(() => { if (revealed) follow(); });
+
   // Then the target followed, found again where it is redrawn.
   useEffect(() => {
     if (!targets || !revealed) return undefined;
     found.current = false;
-    // Scrolled in once as it comes, not held there.
-    let scrolled = false;
-    const follow = () => {
-      const brought = brings ? pageDom.find(brings)[0] : undefined;
-      scrolled = !!brought && (scrolled || pageDom.scrollIn(brought));
-      const el = findShown(compact && targets.includes('map') ? [COMBAT_CARD, ...targets] : targets, pageDom);
-      // Its menu hangs where the card stood.
-      const next = el && !el.matches('[aria-haspopup][aria-expanded="true"]') ? boxOf(el, compact) : null;
-      if (next) found.current = true;
-      setBox((prev) => (sameBox(prev, next) ? prev : next));
-    };
-    follow();
+    scrolled.current = false;
     // shortcut: looked at every 150 ms rather than observed; enough to keep up with a sheet or a column.
     const timer = window.setInterval(follow, 150);
     window.addEventListener('resize', follow);
@@ -256,27 +321,10 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     };
   }, [id, targets, brings, revealed, compact]);
 
-  // On the map too: a creature's open sheet leaves no room for the card, and the target to press lay under it.
-  const choosing = useTargets((state) => state.choice !== null);
-  const busy = !!box?.covered || (compact && !!box?.map && choosing);
-  useEffect(() => {
-    if (box && !busy) setFolded((was) => (was === 'covered' ? false : was));
-    else if (busy || (compact && found.current)) setFolded((was) => was || 'covered');
-  }, [box, busy, compact]);
-
   // The card takes the focus as each step shows, so a screen reader reads it.
   useEffect(() => {
     if (revealed) cardRef.current?.focus({ preventScroll: true });
   }, [revealed, index]);
-
-  // The card's size, for placing it beside its target.
-  useLayoutEffect(() => {
-    const card = cardRef.current;
-    if (!card) return;
-    const next = { width: card.offsetWidth, height: card.offsetHeight };
-    setCardSize((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
-    // Measured again whenever what it holds or where it goes may have changed.
-  }, [step, revealed, box, ownsToken, live, aims, practice, folded, extra]);
 
   // Escape ends the tour before a sheet or a dialog under it takes the key, but not while a target is chosen: it lets go of that.
   useEffect(() => {
@@ -303,13 +351,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     onFinish?.();
     end();
   };
-  // Folded, it is its two buttons at the screen's left edge, half way down: the
-  // least in the way of a bar, a header or a sheet's own buttons. On the map and
-  // on a small screen it is in the map's corner: half way down stand the heads of
-  // what comes up from the foot, and the words of a dialog.
-  const place = folded
-    ? { top: compact || box?.map ? useTableChrome.getState().mapCover.top + GAP : Math.max(GAP, window.innerHeight / 2 - cardSize.height / 2), left: box?.map ? box.left + GAP : GAP }
-    : cardPlace(box, step.targets.length > 0, cardSize.height, cardSize.width);
+  const place = step.targets.length > 0 && stand.at;
 
   // Round a control; inside the map's edge, whose own ends are the cards and the window.
   const out = box?.map ? -4 : 4;
@@ -333,16 +375,16 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
         aria-labelledby={titleId}
         aria-describedby={bodyId}
         tabIndex={-1}
-        className={cn('pointer-events-auto absolute max-h-[calc(100%-2rem)] overflow-y-auto bg-surface outline-hidden focus-visible:ring-2 focus-visible:ring-brand', DIALOG_CARD,
-          folded ? 'flex w-auto gap-u4 rounded-[12px] p-u4' : 'w-[min(22rem,calc(100vw-2rem))] p-u16', !place && 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2')}
-        style={place ?? undefined}
+        className={cn('pointer-events-auto absolute max-h-[calc(100%-1rem)] overflow-y-auto bg-surface outline-hidden focus-visible:ring-2 focus-visible:ring-brand', DIALOG_CARD,
+          folded ? 'w-max max-w-[min(22rem,calc(100vw-1rem))] rounded-[12px] p-u4' : 'w-[min(22rem,calc(100vw-1rem))] p-u16', !place && 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2')}
+        style={place ? { left: place.x, top: place.y } : undefined}
       >
-        <div className={folded ? 'flex gap-u4' : cn('flex items-center gap-u12', DIALOG_HEAD_LINE)}>
+        <div className={folded ? 'flex items-center gap-u4' : cn('flex items-center gap-u12', DIALOG_HEAD_LINE)}>
           {!folded && <TitleTile icon={Signpost} />}
-          <h2 id={titleId} className={folded ? 'sr-only' : cn('min-w-0 flex-1 break-words', CARD_TITLE_CLASS)}>{step.title}</h2>
+          <h2 id={titleId} className={folded ? 'min-w-0 flex-1 break-words px-u12 text-base font-semibold text-ink [text-box:trim-both_cap_alphabetic]' : cn('min-w-0 flex-1 break-words', CARD_TITLE_CLASS)}>{step.title}</h2>
           <button
             type="button"
-            onClick={() => setFolded(!folded)}
+            onClick={() => setHand(!folded)}
             aria-label={folded ? 'Show the step' : 'Fold the step away'}
             aria-expanded={!folded}
             aria-controls={bodyId}
@@ -356,7 +398,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
           </button>
         </div>
         <div id={bodyId} hidden={!!folded} className="mt-u16 text-sm text-ink">
-          <p className="[text-box:trim-both_cap_alphabetic]">{step.body}</p>
+          {step.body && <p className="[text-box:trim-both_cap_alphabetic]">{step.body}</p>}
           {extra?.(last)}
           {note && (
             <p className="mt-u16 border-t border-hairline pt-u16 text-ink-secondary [text-box:trim-both_cap_alphabetic]">

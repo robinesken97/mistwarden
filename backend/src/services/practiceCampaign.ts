@@ -1319,8 +1319,9 @@ function seededTokens(campaignId: string, tokens: Token[]): Map<string, Token> {
  * Put the practice campaign's fight back to its start, and nothing else: the courtyard's own tokens (place, hit points and
  * conditions; the rest of a token stays as it was edited, its controller too; one deleted comes back, one added stays),
  * Practice Scout's sheet, the effects on them, the reaction and trigger cards that wait, and the log of the fight
- * (its attacks, and the dice log as the panel's clear does). The courtyard is made the current map. Chat, notes, gallery,
- * atmosphere and the other scenes stay as they are. The caller sends the map and starts the order, with startPracticeFight.
+ * (its attacks, and the dice log as the panel's clear does). The courtyard is made the current map. Chat, notes, gallery
+ * and atmosphere stay as they are, and so do the other scenes but for their attack and trigger cards that still wait: those
+ * close too. Everyone in the practice campaign gets the restart. The caller sends the map and starts the order, with startPracticeFight.
  */
 export async function restartPracticeFight(campaignId: string, gmId: string): Promise<ResetOutcome> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { isPractice: true } });

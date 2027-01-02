@@ -114,7 +114,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, saved
   const note = !connected ? 'Not connected to server.' : spectator ? 'You are watching this campaign.' : null;
 
   return (
-    <div className="flex flex-col gap-2 border-t border-hairline px-4 pb-4 pt-3 text-sm">
+    <div data-tour="log-foot" className="flex flex-col gap-2 border-t border-hairline px-4 pb-4 pt-3 text-sm">
       {note && <p className={cn('pb-1 text-sm leading-5 text-ink-muted', CAP)}>{note}</p>}
       {rateLimitCooldown > 0 ? (
         <>

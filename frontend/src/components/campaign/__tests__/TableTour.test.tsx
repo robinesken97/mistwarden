@@ -23,7 +23,18 @@ const SIDE_LOG = SIDE_TOUR.find(({ id }) => id === 'log')!;
 const tour = (practice = false) => <TableTour campaignId="c1" kind="map" practice={practice} live={false} userId="u1" role="GM" />;
 
 beforeEach(() => { toast.showToast.mockClear(); toast.dismissToast.mockClear(); });
-afterEach(() => window.localStorage.clear());
+afterEach(() => {
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(document, 'elementsFromPoint');
+});
+
+/** The card's own size, which jsdom gives none of: open and folded to its head line. */
+const sized = (open: [number, number] = [352, 260], folded: [number, number] = [220, 52]) => {
+  const side = (of: 0 | 1) => function (this: HTMLElement) { return (this.querySelector('[aria-label="Show the step"]') ? folded : open)[of]; };
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(side(0));
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(side(1));
+};
 
 describe('TableTour', () => {
   it('shows nothing until its button starts it', async () => {
@@ -111,7 +122,7 @@ describe('TableTour', () => {
     // No map on this page: after a moment's looking, the card in the bottom left corner, clear of a dialog.
     const card = await screen.findByRole('dialog', { name: 'The map' });
     expect(card.className).not.toContain('top-1/2');
-    expect(card.style.left).toBe('16px');
+    expect(card.style.left).toBe('8px');
     expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
   });
 
@@ -128,7 +139,7 @@ describe('TableTour', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
     // No map on this page: the card in the bottom left corner of the room above the bar.
     const card = await screen.findByRole('dialog', { name: 'The map' });
-    expect(card.style.top).toBe(`${window.innerHeight - 56 - 16}px`);
+    expect(card.style.top).toBe(`${window.innerHeight - 56 - 8}px`);
     expect((card.parentElement as HTMLElement).style.bottom).toBe('56px');
   });
 
@@ -136,16 +147,16 @@ describe('TableTour', () => {
     el.getBoundingClientRect = () => ({ top, bottom: top + height, left, right: left + width, width, height, x: left, y: top, toJSON: () => ({}) });
   };
 
-  it('goes over the tabs at the foot rather than over its target', async () => {
+  it('folds to its head line over the tabs at the foot rather than over its target', async () => {
+    sized();
     saveTour('c1', 'map', MAP_TOUR.findIndex((step) => step.targets.includes('grid')));
     render(<LayoutProvider compact><nav aria-label="Panels"><button data-tour="tab-log">Log</button></nav><div data-tour="grid" />{tour()}</LayoutProvider>);
     at(screen.getByRole('navigation', { name: 'Panels' }), 0, 712, 1024, 56);
     const row = document.querySelector('[data-tour="grid"]')!;
-    at(row, 0, 10, 1024, 700);
+    at(row, 0, 10, 1024, 690);
     document.elementsFromPoint = () => [row];
     const card = await screen.findByRole('dialog', { name: 'The grid' });
-    await waitFor(() => expect(card.style.top).toBe('726px'));
-    Reflect.deleteProperty(document, 'elementsFromPoint');
+    await waitFor(() => expect(card.style.top).toBe('708px'));
   });
 
   it('goes on to what the first press brings: scrolled in once and pointed at', async () => {
@@ -191,9 +202,8 @@ describe('TableTour', () => {
     at(map, 0, 0, 1024, 768);
     document.elementsFromPoint = () => [map];
     const card = await screen.findByRole('dialog', { name: 'The map' });
-    await waitFor(() => expect(card.style.left).toBe('316px'));
-    expect(card.style.top).toBe('76px');
-    Reflect.deleteProperty(document, 'elementsFromPoint');
+    await waitFor(() => expect(card.style.left).toBe('308px'));
+    expect(card.style.top).toBe('68px');
     // A phone's too, and folded it stays in that corner.
     cleanup();
     useTableChrome.setState({ mapCover: { top: 60, right: 0, bottom: 80, left: 0 } });
@@ -203,14 +213,12 @@ describe('TableTour', () => {
     at(small, 0, 0, 390, 844);
     document.elementsFromPoint = () => [small];
     const onPhone = await screen.findByRole('dialog', { name: 'The map' });
-    // The rail leaves a part narrower than the card: it stands at the top all the same, off what the fight has at its foot.
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(352);
-    await waitFor(() => expect(onPhone.style.top).toBe('76px'));
+    // The card is as wide as the phone, so it stands over the rail: a step about the map has nothing to press there.
+    sized();
+    await waitFor(() => expect(onPhone.style.top).toBe('68px'));
     fireEvent.click(screen.getByRole('button', { name: 'Fold the step away' }));
-    await waitFor(() => expect(onPhone.style.top).toBe('76px'));
-    expect(onPhone.style.left).toBe('16px');
-    vi.restoreAllMocks();
-    Reflect.deleteProperty(document, 'elementsFromPoint');
+    await waitFor(() => expect(onPhone.style.top).toBe('68px'));
+    expect(onPhone.style.left).toBe('8px');
     useTableChrome.setState({ mapCover: { top: 0, right: 0, bottom: 0, left: 0 } });
   });
 
@@ -224,9 +232,8 @@ describe('TableTour', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
     const card = await screen.findByRole('dialog', { name: 'Through their eyes' });
     await waitFor(() => expect(card.style.top).toBe('20px'));
-    // jsdom gives the card no width: 16 px left of the panel, not of the button.
-    expect(card.style.left).toBe('684px');
-    Reflect.deleteProperty(document, 'elementsFromPoint');
+    // jsdom gives the card no width: 8 px left of the panel, not of the button.
+    expect(card.style.left).toBe('692px');
   });
 
   it('stands beside the open panel of the rail tab it points at', async () => {
@@ -237,8 +244,7 @@ describe('TableTour', () => {
     at(document.getElementById('wide-panel')!, 90, 0, 380, 700);
     document.elementsFromPoint = () => [tab];
     const card = await screen.findByRole('dialog', { name: 'Scenes' });
-    await waitFor(() => expect(card.style.left).toBe('486px'));
-    Reflect.deleteProperty(document, 'elementsFromPoint');
+    await waitFor(() => expect(card.style.left).toBe('478px'));
   });
 
   it('leaves the place beside its target to the menu the target opened', async () => {
@@ -257,17 +263,18 @@ describe('TableTour', () => {
     const card = await screen.findByRole('dialog', { name: 'Through their eyes' });
     await waitFor(() => expect(card.style.top).toBe('20px'));
     rerender(page(true));
-    await waitFor(() => expect(card.style.left).toBe('16px'));
+    await waitFor(() => expect(card.style.left).toBe('8px'));
     expect(card.style.top).not.toBe('20px');
-    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 
-  it.each([[true, 0], [false, 1]])('closes an open creature before a step opens a panel over it (compact: %s)', async (compact, left) => {
+  it.each([true, false])('closes what the step before left open: a creature, the choice of a target, the note of a roll (compact: %s)', async (compact) => {
     useStatBlockCards.setState({ cards: [{ tokenId: 'wolf', pinned: false, opened: 1 }] });
+    useTargets.setState({ choice: { onCancel: () => {} } as unknown as TargetChoice });
     saveTour('c1', 'side', SIDE_TOUR.indexOf(SIDE_LOG));
     render(<LayoutProvider compact={compact}><TableTour campaignId="c1" kind="side" practice live userId="u1" role="GM" /></LayoutProvider>);
     await screen.findByRole('dialog', { name: SIDE_LOG.title });
-    expect(useStatBlockCards.getState().cards).toHaveLength(left);
+    expect(useStatBlockCards.getState().cards).toHaveLength(0);
+    expect(useTargets.getState().choice).toBeNull();
   });
 
   it.each([[true, 'folds itself'], [false, 'stays open']])('while something covers its target (compact: %s) %s, and is open again after', async (compact) => {
@@ -286,7 +293,6 @@ describe('TableTour', () => {
     await open(!compact);
     over = panel;
     await open(true);
-    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 
   it('makes room on a small map for the creature’s sheet and the choice of a target, and points at the attack’s card', async () => {
@@ -299,7 +305,9 @@ describe('TableTour', () => {
     await screen.findByRole('dialog', { name: 'The map' });
     const open = (is: boolean) => waitFor(() => expect(screen.queryByRole('button', { name: 'Fold the step away' }) !== null).toBe(is));
     await open(true);
+    sized();
     rerender(page(<div data-stat-id="wolf" data-holds="block" />));
+    at(document.querySelector('[data-stat-id]')!, 8, 250, 1008, 500);
     await open(false);
     rerender(page());
     await open(true);
@@ -312,7 +320,6 @@ describe('TableTour', () => {
     at(over, 10, 500, 370, 200);
     await waitFor(() => expect(document.querySelector<HTMLElement>('.outline-brand')?.style.top).toBe('496px'));
     await open(true);
-    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 
   it('lets go of a target under a dialog, also where its own card stands over both', async () => {
@@ -325,7 +332,6 @@ describe('TableTour', () => {
     await waitFor(() => expect(document.querySelector('.outline-brand')).not.toBeNull());
     document.elementsFromPoint = () => [card, document.getElementById('dialog')!, panel];
     await waitFor(() => expect(document.querySelector('.outline-brand')).toBeNull());
-    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 
   it('folds its card on a small screen while the step’s own map tool is on', async () => {
@@ -340,7 +346,6 @@ describe('TableTour', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Fold the step away' })).toBeNull());
     rerender(page(false));
     await screen.findByRole('button', { name: 'Fold the step away' });
-    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 
   it('comes back to the step it was on after a reload', async () => {

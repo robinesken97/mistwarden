@@ -171,7 +171,7 @@ describe('the way to play', () => {
     tour();
     await screen.findByRole('dialog', { name: FIGHT_TOUR[FIGHT_TOUR.length - 1].title });
     fireEvent.click(way('Hybrid'));
-    await waitFor(() => expect(fight.mock.calls).toEqual([['p1', 'save'], ['p1', 'start'], ['p1']]));
+    await waitFor(() => expect(fight.mock.calls).toEqual([['p1', 'save'], ['p1', 'start'], ['p1', 'start'], ['p1']]));
     expect(loadTour('p1', 'fight')).toBe(FIGHT_TOUR.length - 1);
   });
 
@@ -195,10 +195,12 @@ describe('the way to play', () => {
     saveTour('p1', 'fight', FIGHT_TOUR.length - 1);
     tour();
     await screen.findByRole('radio', { name: 'Hybrid' });
+    // The step's own moment, before the press.
+    await waitFor(() => expect(fight).toHaveBeenCalledTimes(1));
     fireEvent.click(way('Hybrid'));
     await waitFor(() => expect(save).toHaveBeenCalled());
     await waitFor(() => expect(way('Digital')).toBeChecked());
-    expect(fight).not.toHaveBeenCalled();
+    expect(fight).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -211,7 +213,7 @@ describe('a step finds the table ready, whatever was skipped', () => {
       await screen.findByRole('dialog', { name: step.title });
       if (step.moment) await waitFor(() => expect(fight).toHaveBeenLastCalledWith('p1', step.moment), { timeout: 3000 });
     }
-    expect(fight.mock.calls.map(([, moment]) => moment)).toEqual(['start', 'damage', 'save', 'turn', 'reaction']);
+    expect(fight.mock.calls.map(([, moment]) => moment)).toEqual(['start', 'damage', 'save', 'turn', 'reaction', 'start']);
   });
 
   it('closes the result of the save once the step about it is over', async () => {

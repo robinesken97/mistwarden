@@ -95,6 +95,7 @@ import { useAreasOnScreen } from './map/areasOnScreen';
 import type { MapArea } from '@/types/areas';
 import CombatantPicture, { combatantDown, DownMark, tokenPictureEntry } from './CombatantPicture';
 import { PartsLine } from '@/components/ui/TermParts';
+import { tourAnchor } from './tour/tourSteps';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -368,12 +369,9 @@ function CombatantRow({
     </button>
   );
 
-  // A bound token's own numbers stand still: its sheet has the ones in play.
-  const sheetHp = useGameStore((st) => (entry.characterId ? st.characterHp[entry.characterId] : undefined));
-  const hp = entry.hp && (sheetHp ?? entry.hp);
-  const shown = hp && (hp.form ?? hp);
+  const shown = entry.hp && (entry.hp.form ?? entry.hp);
   return (
-    <div data-row-item="" className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, '[.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
+    <div data-row-item="" data-tour={tourAnchor('turn', name)} className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, '[.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
     <Row
       draggable={rowDrags}
       onDragStart={isGM ? (e) => {
@@ -449,16 +447,16 @@ function CombatantRow({
       line={(shown || hidden || controller || entry.form) && (
         <span className="library-row-parts">
           {shown && (
-            <span title={hp!.form ? `Hit points ${entry.form ? `as ${entry.form}` : 'of the form'}.` : undefined}>
-              {hp!.form && <PawPrint aria-hidden="true" className="mr-1.5 inline-block size-3.5 align-[-0.125rem]" />}
+            <span title={entry.hp!.form ? `Hit points ${entry.form ? `as ${entry.form}` : 'of the form'}.` : undefined}>
+              {entry.hp!.form && <PawPrint aria-hidden="true" className="mr-1.5 inline-block size-3.5 align-[-0.125rem]" />}
               <span aria-hidden="true" className={cn('mr-1.5 inline-block size-2.5 rounded-full', TIER_DOT[hpTier(shown.max > 0 ? shown.current / shown.max : 0)])} />
-              {shown.current}{hp!.temp > 0 && <span className="font-semibold text-info-ink"> +{hp!.temp}</span>} / {shown.max}
+              {shown.current}{entry.hp!.temp > 0 && <span className="font-semibold text-info-ink"> +{entry.hp!.temp}</span>} / {shown.max}
             </span>
           )}
           {/* A form taken (Wild Shape, Polymorph, a Shapechanger's); the server sends it only where this viewer may know it. */}
           {entry.form && <span>as {entry.form}</span>}
           {/* In a form the character's own hit points are the second part: kept, and not the ones in play. */}
-          {hp?.form && <span title={`${name}’s own hit points, kept while the form lasts.`}>Own {hp.current}</span>}
+          {entry.hp?.form && <span title={`${name}’s own hit points, kept while the form lasts.`}>Own {entry.hp.current}</span>}
           {hidden && <HiddenMark />}
           {controller && <span>Controlled by {controller}</span>}
         </span>
@@ -1148,7 +1146,7 @@ export default function InitiativeTracker() {
             <div ref={listRef} className="row-list row-list-note">
               {rows}
               {isGM && viewedMapId && (
-                <div data-row-item="">
+                <div data-row-item="" data-tour="turn-add">
                   <button type="button" className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" onClick={() => setShowAddModal(true)}>
                     <AddLine>Add combatant</AddLine>
                   </button>
@@ -1158,7 +1156,7 @@ export default function InitiativeTracker() {
           </RowGroup>
         </div>
       </div>
-      {foot && <div data-initiative-foot="" className="shrink-0 border-t border-hairline p-4">{foot}</div>}
+      {foot && <div data-initiative-foot="" data-tour="turn-foot" className="shrink-0 border-t border-hairline p-4">{foot}</div>}
 
       {isGM && <PassTime open={showPassTime} rules={campaign?.rules} onClose={() => setShowPassTime(false)} />}
       {isGM && showAskCheck && <AskCheckDialog onClose={() => setShowAskCheck(false)} />}
