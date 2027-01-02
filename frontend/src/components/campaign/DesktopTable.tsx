@@ -58,7 +58,7 @@ import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
 import { ABOVE_PHONE_TABS_CLASS, DOCK_FOOT, TABLE_CARD, type TableLayout, CARD_COLUMN, PANEL_AWAY } from '@/constants/layout';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
-import { useContentFade, useKept, useSlideAway } from '@/components/ui/slideAway';
+import { useContentFade, useKept, useSlideAway, cardMotion, useMotionRef } from '@/components/ui/slideAway';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { TOUCH_ONLY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useSessionStart } from '@/hooks/useSessionStart';
@@ -543,6 +543,8 @@ export default function DesktopTable({
   const targetsInPanel = targeting && panelShown && (drawn.part !== 'sheet' || !!creatureBar);
   const targetsOnMap = targeting && !panelShown;
   const targetCard = useRef<HTMLDivElement>(null);
+  const targetMoved = useMotionRef(cardMotion.below, targetCard);
+  const bannerMoved = useMotionRef(cardMotion.above, floatingBanner);
   /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
   const sheetTop = held === 'sheet' && stackFoot ? Math.max(underTopCards, stackFoot + 8) : underTopCards;
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */
@@ -658,7 +660,7 @@ export default function DesktopTable({
       const head0 = useTableChrome.getState().sheetHead;
       if (head0?.foot !== head?.foot || head0?.height !== head?.height) useTableChrome.setState({ sheetHead: head });
       // The room between the two top cards, where a notice stands if it fits on one line (ToastContainer): on the wide layout from the travel pace's card on.
-      const cards = bar && (bar.children.length === 2 || layout === 'wide') ? [...bar.querySelectorAll(':scope > [data-table-card], [aria-label="Travel pace"]')].map((c) => c.getBoundingClientRect()).slice(-2) : null;
+      const cards = bar && (bar.querySelectorAll(':scope > :not([inert])').length === 2 || layout === 'wide') ? [...bar.querySelectorAll(':scope > [data-table-card], [aria-label="Travel pace"]:not([inert])')].map((c) => c.getBoundingClientRect()).slice(-2) : null;
       const headerRoom = cards?.length === 2 ? { top: cards[0].top, left: cards[0].right, right: cards[1].left } : null;
       const room0 = useTableChrome.getState().headerRoom;
       if (room0?.top !== headerRoom?.top || room0?.left !== headerRoom?.left || room0?.right !== headerRoom?.right) useTableChrome.setState({ headerRoom });
@@ -1130,7 +1132,7 @@ export default function DesktopTable({
         {isGM && layout !== 'wide' && <PaceCard inRow={false} />}
         {/* Under the top cards, between the panel and the map's tools. */}
         {(paused || ended) && (
-          <div ref={floatingBanner} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
+          <div ref={bannerMoved} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
             {paused ? <SessionPausedBanner spectator={userRole === 'SPECTATOR'} />
               : <NoSessionBanner role={userRole!} starting={starting} onStart={() => void start()} onClose={() => setBannerClosed(true)} />}
           </div>
@@ -1144,7 +1146,7 @@ export default function DesktopTable({
         {docked && dockSection}
         {targetsOnMap && (
           <TargetFoot
-            ref={targetCard}
+            ref={targetMoved}
             style={docked ? { bottom: dockFoot } : { left: coverLeft + 8 }}
             className={docked
               ? cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40')
