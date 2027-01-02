@@ -264,6 +264,10 @@ model Campaign {
   // pace of the last travel and a long rest broken off. Omitted from every read: the DM's alone.
   beforeFight Json?
 
+  // Mistwarden, 2027-01-02: the chase that runs, whole, with the steps that can be taken back
+  // (services/chaseState.ts). Omitted from every read: it holds hidden creatures and the DM's notes.
+  chase Json?
+
   // Drawing Settings
   // Players may draw on the map while the session is live; the GM always may.
   playersMayDraw Boolean @default(true)

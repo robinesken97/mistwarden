@@ -14,7 +14,7 @@ const token = (id: string, name: string) => ({ id, name, type: TokenType.NPC, la
 const ogre = token('ogre', 'Ogre');
 const imp = token('imp', 'Imp');
 
-const socket = { rollInitiativeGroup: vi.fn(), setInLair: vi.fn(), markOutOfBreath: vi.fn(), setOffWeakness: vi.fn() };
+const socket = { rollInitiativeGroup: vi.fn(), setInLair: vi.fn(), markOutOfBreath: vi.fn(), setOffWeakness: vi.fn(), emitEffectApply: vi.fn(), emitEffectEnd: vi.fn() };
 const say = vi.fn();
 const hook = (isGM = true, selected: Token[] = [], gameSystem: GameSystem | null = null) =>
   renderHook((props: { isGM: boolean }) => useCreatureActions({ campaign: { id: 'c', gameSystem, characters: [] }, mapId: 'm', isGM: props.isGM, socket, selected: () => selected, say }), { initialProps: { isGM } });
@@ -39,10 +39,20 @@ describe('useCreatureActions', () => {
       await actions.weakness!(ogre, 'sunlight');
     });
     expect(socket.rollInitiativeGroup).toHaveBeenCalledWith({ mapId: 'm', tokenIds: ['ogre', 'imp'] });
-    expect(socket.setInLair).toHaveBeenCalledWith({ tokenId: 'ogre', inLair: true });
+    expect(socket.setInLair).toHaveBeenCalledWith({ tokenId: 'ogre', inLair: true, mapId: 'm' });
     expect(socket.markOutOfBreath).toHaveBeenCalledWith('ogre');
     expect(socket.setOffWeakness).toHaveBeenCalledWith({ mapId: 'm', tokenId: 'ogre', weakness: 'sunlight' });
     expect(say.mock.calls).toEqual([['Ogre is out of breath. Rounds left: 3.', 'success'], ['Ogre takes 20 radiant damage.', 'success']]);
+  });
+
+  it('puts Reckless on the creature with its own clock, hidden with it, and ends it', async () => {
+    const { actions } = hook().result.current;
+    await act(async () => {
+      await actions.setReckless!({ ...ogre, visible: false }, { trait: 'Reckless' });
+      await actions.setReckless!(ogre, { trait: 'Reckless', effectId: 'e1' });
+    });
+    expect(socket.emitEffectApply.mock.calls).toEqual([[expect.objectContaining({ targets: [{ tokenId: 'ogre' }], clockTokenId: 'ogre', hidden: true, effect: expect.objectContaining({ name: 'Reckless', duration: { rounds: 1 } }) })]]);
+    expect(socket.emitEffectEnd).toHaveBeenCalledWith('e1');
   });
 
   it('says a refusal of each in the server\'s words', async () => {

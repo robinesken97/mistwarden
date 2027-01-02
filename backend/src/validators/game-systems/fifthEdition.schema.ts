@@ -782,6 +782,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   // exhaustion levels come from hunger or thirst, which no rest takes off; the id of the last day applied. Absent is 0 or none.
   daysWithoutFood: z.number().min(0).max(1000).multipleOf(0.5).optional(),
   needsExhaustion: z.number().int().min(0).max(6).optional(),
+  // Mistwarden (2027-01-02): how many of them a chase brought (services/chase.ts), which a rest ends.
+  chaseExhaustion: z.number().int().min(0).max(6).optional(),
   lastTravelDay: z.string().max(64).optional(),
   // When the last long rest ended, in the campaign's passed time (utils/rules/dayRules.ts LastLongRest).
   longRest: z.object({ minutes: z.number().int().min(0).max(1440), passed: z.literal(true).optional() }).strict().optional(),
