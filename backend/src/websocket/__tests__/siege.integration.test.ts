@@ -16,6 +16,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { siegeTokenBody, SIEGE_WEAPONS, type SiegeShot, type TokenSiege } from '../../utils/rules/siegeWeapons';
+import { effectSchema } from '../../validators/effects';
 import { ImportTokenSchema } from '../../validators/campaignImport';
 import { WallSegmentSchema } from '../../validators/walls';
 import * as structures from '../../services/structures';
@@ -344,6 +345,31 @@ describe('a shot with an attack roll', () => {
     expect(spent()).toBe(false);
     expect(await undo()).toMatchObject({ ok: false });
     expect((await token('brigand')).hp?.current).toBe(7);
+  });
+
+  it('taken back takes along what its crew\'s feature set for it, on a card too', async () => {
+    const feature = { name: 'Test Glory', description: '', effects: [effectSchema.parse({ name: 'Test Glory', source: { kind: 'feature', name: 'Test Glory' }, modifiers: [], trigger: { on: 'zeroHp', action: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }, duration: { rounds: 10 } } })] };
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: charId } });
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...(data as object), featuresAndTraits: [feature] }) } });
+    const offered: Array<{ id: string }> = [];
+    const hear = (o: { id: string }) => { offered.push(o); };
+    player.on('reaction.offer', hear);
+    try {
+      await automation({ effects: 'suggest' });
+      fight();
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens((await mapRow()).tokens).map((t) => (t.id === 'brigand' ? { ...t, hp: { current: 7, max: 50, temp: 0 } } : t))) } });
+      await applied(await step(2, { target: { tokenId: 'brigand' }, typed: [15] }));
+      await until(() => offered.length === 1, 'the card');
+      expect(await player.emitWithAck('reaction.resolve', { id: offered[0].id, choice: 'use' })).toMatchObject({ ok: true });
+      const held = () => prisma.activeEffect.count({ where: { campaignId } });
+      await until(async () => (await held()) === 1, 'the effect');
+      expect(await undo()).toMatchObject({ ok: true, done: 2 });
+      expect(await held()).toBe(0);
+    } finally {
+      player.off('reaction.offer', hear);
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.character.update({ where: { id: charId }, data: { data: toJson(data) } });
+    }
   });
 
   it('taken back while it waits lands no more', async () => {
