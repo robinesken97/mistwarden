@@ -14,6 +14,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import type { TriggerFiredEvent } from '../../services/areaTriggers';
+import { seenBy } from '../../services/effects';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(30000);
@@ -199,6 +200,8 @@ describe('a trap in the initiative order', () => {
       await place(tok('orc', 10, 10), tok('far', 2, 2), tok('near', 13, 10, { type: 'player', controlledBy: playerId }), tok('away', 2, 10, { type: 'player', controlledBy: otherId }));
       await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'w', x1: 250, y1: 0, x2: 250, y2: 1000, type: 'wall' }]) } });
       await acts();
+      const seen = await seenBy(campaignId, [playerId, otherId].map((userId) => ({ userId, role: 'PLAYER' })));
+      expect([playerId, otherId].map((userId) => seen.get(userId)!.sent.has('orc'))).toEqual([true, false]);
       expect([await hidden(id), told()]).toEqual([true, false]);
     });
   });
