@@ -531,16 +531,19 @@ docker compose exec -u appuser backend ./node_modules/.bin/prisma migrate deploy
 
 ### A migration fails on an instance with real data
 
-Do not reset anything. Each migration runs as a single step, so a failed one
-normally leaves your data as it was. It still blocks the next start: Prisma has
+Do not reset anything. Each migration since 2.1.0 is one statement (below), so
+a failed one leaves your data as it was. An older one that fails can leave its
+first statements done, and then cannot run again; go back to the backup in that
+case. A failed migration also blocks the next start: Prisma has
 recorded the migration as started and not finished, `migrate deploy` refuses to
 go on while that record stands, and `start.sh` exits, so under Docker the
 backend container restarts over and over, and its log shows `Migration failed`.
 
 The log gives the cause once, at the first failure, as Prisma's P3018 with the
-database's own message; every later start prints only P3009, `migrate found
-failed migrations`. Find the first with
-`docker compose logs backend | grep -B2 -A8 "Database error"` (the same text is
+database's own message, or on a full disk with that message alone; every later
+start prints only P3009, `migrate found failed migrations`. Either way
+`start.sh` names the migration and prints the command below. Find the cause with
+`docker compose logs backend | grep -A8 -E "Database error|No space left on device"` (the same text is
 in the `logs` column of the migration's row in `_prisma_migrations`), and
 remove the cause where there is one, such as a full disk, or the migration
 fails the same way again.
@@ -570,6 +573,29 @@ way as the `resolve` command above, and open an issue with both. If you have to
 get back to a working instance first, go back to the version you came from with
 the backup taken before the upgrade (see
 [Going back to the version you came from](../docs/DEPLOYMENT.md#going-back-to-the-version-you-came-from)).
+
+### Writing a migration that can fail
+
+Prisma 7 sends each statement of a migration file to PostgreSQL on its own, and
+each is kept as soon as it is done. A file of several statements that fails on
+the third leaves the first two behind, and running it again stops at
+`already exists`. So a file with more than one statement puts them in one block,
+which PostgreSQL undoes as a whole:
+
+```sql
+DO $migration$ BEGIN
+
+ALTER TABLE ...;
+UPDATE ...;
+
+END $migration$;
+```
+
+`BEGIN;` and `COMMIT;` in the file undo it too, but hide the cause from the log.
+`src/__tests__/updateFrom200.integration.test.ts` fails for a file without the
+block. It also runs every migration on a filled database of 2.0.0: a stored
+value one changes on purpose is listed with its reason in
+`scripts/update-check/expected.json`.
 
 ### Migration conflicts (development only)
 

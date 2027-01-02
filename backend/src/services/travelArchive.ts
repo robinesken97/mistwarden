@@ -19,9 +19,9 @@ export const mapRef = (index: number): string => `map-${index}`;
 export function travelForArchive(stored: unknown, fileOf: ReadonlyMap<string, string>): object | null {
   const travel = readTravel(stored);
   if (!travel) return null;
-  const { trail, route, stop, today, lastSceneId } = travel;
+  const { trail, route, stop, today, lastSceneId, battleFeet } = travel;
   const scene = lastSceneId && fileOf.get(lastSceneId);
-  return { trail, ...(route && { route }), stop: stop ?? null, ...(today && { today: { ...today, fed: undefined } }), ...(scene && { lastSceneId: scene }) };
+  return { trail, ...(route && { route }), stop: stop ?? null, ...(today && { today: { ...today, fed: undefined } }), ...(scene && { lastSceneId: scene }), ...(battleFeet && { battleFeet }) };
 }
 
 export function travelFromForArchive(stored: unknown, fileOf: ReadonlyMap<string, string>): TravelFrom | null {
@@ -47,6 +47,7 @@ const ImportTravelSchema = z.object({
   }).strip().nullable().optional().catch(null),
   today: z.object({ hours: z.number().min(0).max(1000), miles: z.number().min(0).max(100000), began: GameDateSchema.optional().catch(undefined) }).strip().optional().catch(undefined),
   lastSceneId: ref.optional().catch(undefined),
+  battleFeet: z.number().int().min(MAP_LIMITS.minFeetPerSquare).max(MAP_LIMITS.maxBattleFeetPerSquare).optional().catch(undefined),
 }).strip();
 const ImportTravelFromSchema = z.object({ mapId: ref, name: z.string().max(MAP_LIMITS.maxNameLength) }).strip();
 
@@ -57,7 +58,7 @@ export interface ArchiveIds { sceneOf: (file: string | null | undefined) => stri
 export function importedTravel(raw: unknown, party: { x: number; y: number } | undefined, map: GridFrame, { sceneOf, tokenOf }: ArchiveIds): MapTravel | null {
   const parsed = ImportTravelSchema.safeParse(raw);
   if (!parsed.success) return null;
-  const { trail, route, stop, today, lastSceneId } = parsed.data;
+  const { trail, route, stop, today, lastSceneId, battleFeet } = parsed.data;
   const place = stop?.placeTokenId && tokenOf(stop.placeTokenId);
   const scene = sceneOf(lastSceneId);
   const why = stop && { ...(stop.encounter && { encounter: stop.encounter }), ...(place && { placeTokenId: place }), ...(stop.night && { night: true }) };
@@ -66,7 +67,7 @@ export function importedTravel(raw: unknown, party: { x: number; y: number } | u
     trail: trail.filter((c) => cellOnMap(c, map)),
     ...(route && party && !routeProblem(route, party, map) && { route }),
     stop: kept && sameCell(trail[trail.length - 1], party) ? kept : null,
-    ...(today && { today }), canTakeBack: false, ...(scene && { lastSceneId: scene }),
+    ...(today && { today }), canTakeBack: false, ...(scene && { lastSceneId: scene }), ...(battleFeet && { battleFeet }),
   };
 }
 

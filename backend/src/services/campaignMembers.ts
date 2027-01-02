@@ -10,7 +10,7 @@
 
 import { forgetLevelTraining } from './levelTraining';
 import { inSerializableTransaction } from '../utils/serializable';
-import { takeOffDocumentLists } from '../utils/documentViewers';
+import { takeOffShownLists } from '../utils/documentViewers';
 import { bestEffort, getSocketInstance, clearCampaignFromLiveSockets, announceRosterChange, broadcastPresence, type MemberLeftReason } from '../websocket/utils';
 import { rememberDeparture } from '../websocket/memberDepartures';
 import { zonesAfterMembers } from './areaZones';
@@ -90,7 +90,7 @@ export async function takeMemberOut(
     behind.effects = await endEffectsLeaving(tx, { userId, campaignId });
     await forgetLevelTraining(tx, { userId, campaignId });
     await tx.character.updateMany({ where: { userId, campaignId }, data: { campaignId: null } });
-    await takeOffDocumentLists(tx, userId, [campaignId]);
+    await takeOffShownLists(tx, userId, [campaignId]);
     // Before the delete commits. Read only while the membership is absent,
     // so a transaction that is refused or run again leaves nothing wrong.
     rememberDeparture(userId, campaignId, reason);
