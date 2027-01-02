@@ -1136,7 +1136,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     controls: mapControls, anchoredRef, markDirty,
   });
   moveViewRef.current = (dirty) => {
-    if (flamesRef.current) moveFlames(flamesRef.current, mapControls.viewRef.current);
+    if (flamesRef.current) moveFlames(flamesRef.current, mapControls.viewRef, canvasSize);
     return beforeDraw(dirty);
   };
   const exploredPictureRef = useRef<MemoryPicture | null>(null);
@@ -4761,7 +4761,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       setHoverCoords(null);
       setHoverToken(null);
       if (e.kind === 'mouse') setNightSeen(null);
-      else nightGoes.current = setTimeout(() => setNightSeen(null), 4000);
+      else {
+        clearTimeout(nightGoes.current);
+        nightGoes.current = setTimeout(() => setNightSeen(null), 4000);
+      }
       setHoveredDoorId(null);
       hoverMapPxRef.current = null;
     }

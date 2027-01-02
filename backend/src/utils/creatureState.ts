@@ -14,6 +14,7 @@
  * - `slotsUsed`: spell slots spent since the last long rest, by spell level (creatureSpells.ts);
  * - `spellsUsed`: uses spent of each spell that has uses a day, by its name, since the last long rest;
  * - `damagedBy`: damage types taken since its turn last began (the stop of Regeneration);
+ * - `lair`: the DM says that this scene is its lair (services/regionalEffects.ts);
  * - `form`: the form of its Shapechanger trait it is in (creatureForms.ts), none for its true one, and its token's size in the true one;
  * - `concentration`: the spell it concentrates on, in the shape a 5E sheet keeps it, with the saves it owes for damage
  *   (concentrationSaves.ts). What it holds up is not kept twice: those effects and areas name the token (`concentrationOf`).
@@ -22,6 +23,7 @@
  */
 
 import { DAMAGE_TYPES } from './rules/effects/model';
+import { recklessTrait } from './rules/creatureTraits';
 import { withConcentrationSave, MAX_PENDING_CONCENTRATION_SAVES, type PendingConcentrationSave } from './concentrationSaves';
 import { MAX_TOKEN_SIDE, MIN_TOKEN_SIDE } from './tokenSize';
 import {
@@ -41,6 +43,7 @@ export interface CreatureCombatState {
   slotsUsed?: Record<string, number>;
   spellsUsed?: Record<string, number>;
   damagedBy?: string[];
+  lair?: true;
   form?: { name: string; size: TokenSquares };
   concentration?: CreatureConcentration;
 }
@@ -110,6 +113,7 @@ export function readCreatureState(value: unknown): CreatureCombatState {
     slotsUsed: counts(v.slotsUsed),
     spellsUsed: counts(v.spellsUsed),
     damagedBy: damagedBy?.length ? damagedBy : undefined,
+    lair: v.lair === true ? true : undefined,
     form: storedForm(v.form),
     concentration: storedConcentration(v.concentration),
   };
@@ -168,6 +172,8 @@ export interface CreatureView {
   damagedBy: string[];
   /** The spell it concentrates on, the round it began in, and the saves it owes. */
   concentration: Omit<CreatureConcentration, 'startedAt'> | null;
+  /** Its trait that lets it attack recklessly (creatureTraits.ts), by name. */
+  reckless: string | null;
   /** Null where its stat block names no forms. `current` null: its true one. `unusable`: the entries it cannot use as it is. */
   form: { current: string | null; options: Array<Pick<CreatureForm, 'name' | 'size'>>; noActions: boolean; unusable: ReturnType<typeof entriesOfOtherForms> } | null;
 }
@@ -204,6 +210,7 @@ export function creatureView(statBlock: unknown, stored: unknown): CreatureView 
     lair: lairOf(statBlock),
     damagedBy: state.damagedBy ?? [],
     concentration: state.concentration ? (held as CreatureView['concentration']) : null,
+    reckless: recklessTrait(statBlock) ?? null,
     form: forms.length || state.form
       ? { current: state.form?.name ?? null, options: forms.map(({ name, size }) => ({ name, size })), noActions: !!inForm?.noActions, unusable: entriesOfOtherForms(statBlock, inForm) }
       : null,
@@ -397,6 +404,18 @@ export function withDamageTaken(stored: unknown, types: readonly string[]): Crea
   const state = readCreatureState(stored);
   return readCreatureState({ ...state, damagedBy: [...(state.damagedBy ?? []), ...types] });
 }
+
+/** The state with one more entry used, by key. */
+export const withSpent = (stored: unknown, key: string): CreatureCombatState => {
+  const state = readCreatureState(stored);
+  return readCreatureState({ ...state, spent: [...(state.spent ?? []), key] });
+};
+
+/** The same for one of an entry's uses a day. */
+export const withDailyUse = (stored: unknown, key: string): CreatureCombatState => {
+  const state = readCreatureState(stored);
+  return readCreatureState({ ...state, dailyUsed: { ...state.dailyUsed, [key]: (state.dailyUsed?.[key] ?? 0) + 1 } });
+};
 
 /** A token's hit points and concentration as a 5E sheet has them, for the rules both share. */
 const likeSheet = (token: { hp?: { current: number; max: number; temp?: number } | null }, concentration: CreatureConcentration | undefined) =>

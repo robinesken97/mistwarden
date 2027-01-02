@@ -2,7 +2,9 @@
 // Flickering fire light. Only the warm glow moves: which ground is lit, bright
 // or dim, and who sees it stay as they are, and the map is not drawn again.
 // Each flickering glow is painted once on a small canvas of its own, clipped
-// like the still glows, and CSS animates it (index.css `.map-flames`).
+// like the still glows. Those stay off the page: one canvas, as large as the
+// view, draws all that are in sight at each frame. On the page each would be a
+// layer of its own on the graphics card, some 870 MB for 76 flames in Safari.
 // ============================================
 
 import type { LightSource } from '@/types/walls';
@@ -45,56 +47,144 @@ export interface Flame {
   reach?: ReadonlyArray<{ x: number; y: number }>;
 }
 
-// shortcut: one animated canvas per fire light (headless WebKit: 52 at 59 fps, 196 piled up at 53); cap or group them
-// if a map full of torches stutters on an iPad.
-/** What each flame canvas was painted from. */
-const painted = new WeakMap<Element, readonly unknown[]>();
+/** How a flame burns over one turn: when, how bright, and how large. Between two of them it eases in and out. */
+const BURN: ReadonlyArray<readonly [at: number, opacity: number, scale: number]> = [
+  [0, 0.72, 1], [0.11, 0.9, 1.02], [0.19, 0.6, 0.985], [0.34, 0.85, 1.01], [0.47, 0.55, 0.975],
+  [0.58, 1, 1.025], [0.71, 0.65, 0.99], [0.86, 0.8, 1.012], [1, 0.72, 1],
+];
+/** The largest of them: how far a flame reaches past its own circle. */
+const MAX_SCALE = 1.025;
 
-/** A flame's own pace, from its light's id, so that no two move together. */
-function pace(id: string): { duration: number; delay: number } {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return { duration: 1.9 + (hash % 8) / 10, delay: -(hash % 2300) / 1000 };
+/** Smooth in and out between two moments of BURN: a cosine, within 0.02 of CSS's ease-in-out. */
+const eased = (x: number): number => (1 - Math.cos(Math.PI * x)) / 2;
+
+/** A flame's brightness and size at a part of its turn, 0 to 1. */
+export function burnAt(turn: number): { opacity: number; scale: number } {
+  const next = Math.max(1, BURN.findIndex(([at]) => at >= turn));
+  const [from, to] = [BURN[next - 1], BURN[next]];
+  const x = eased((turn - from[0]) / (to[0] - from[0]));
+  return { opacity: from[1] + (to[1] - from[1]) * x, scale: from[2] + (to[2] - from[2]) * x };
+}
+
+interface View { zoom: number; pan: { x: number; y: number } }
+/** A glow as it was painted: its picture, where it lies in map pixels, its pace, and what it was painted from. */
+interface Painted { picture: HTMLCanvasElement; x: number; y: number; r: number; duration: number; ahead: number; from: readonly unknown[] }
+interface Layer {
+  flames: Map<string, Painted>;
+  /** What draws them all, in the page while there are any. */
+  canvas: HTMLCanvasElement | null;
+  view: { readonly current: View };
+  size: { width: number; height: number };
+  /** The view they were last drawn at. */
+  drawnAt: View | null;
+  /** Whether the canvas has any on it. */
+  shows: boolean;
+  frame: number;
+}
+const layers = new WeakMap<HTMLElement, Layer>();
+
+function layerOf(element: HTMLElement): Layer {
+  let layer = layers.get(element);
+  if (!layer) layers.set(element, layer = { flames: new Map(), canvas: null, view: { current: { zoom: 1, pan: { x: 0, y: 0 } } }, size: { width: 0, height: 0 }, drawnAt: null, shows: false, frame: 0 });
+  return layer;
+}
+
+/** Pixels of the shared canvas to a CSS pixel: a glow has no edge that shows it, and this fills a quarter of them in every frame. */
+const SHARPNESS = 0.5;
+
+/** Draw the flames the view shows, as they burn now. */
+function drawFlames(layer: Layer, now: number): void {
+  const { canvas, view: { current: view }, size: { width, height } } = layer;
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) return;
+  const [w, h] = [Math.ceil(width * SHARPNESS), Math.ceil(height * SHARPNESS)];
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+    canvas.style.width = `${w / SHARPNESS}px`;
+    canvas.style.height = `${h / SHARPNESS}px`;
+  }
+  layer.drawnAt = view;
+  ctx.setTransform(SHARPNESS, 0, 0, SHARPNESS, 0, 0);
+  if (layer.shows) ctx.clearRect(0, 0, w / SHARPNESS, h / SHARPNESS);
+  layer.shows = false;
+  for (const { picture, x, y, r, duration, ahead } of layer.flames.values()) {
+    const [cx, cy, reach] = [x * view.zoom + view.pan.x, y * view.zoom + view.pan.y, r * view.zoom];
+    const most = reach * MAX_SCALE;
+    if (cx + most <= 0 || cy + most <= 0 || cx - most >= width || cy - most >= height) continue;
+    const { opacity, scale } = burnAt(((now / 1000 + ahead) / duration) % 1);
+    layer.shows = true;
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(picture, cx - reach * scale, cy - reach * scale, 2 * reach * scale, 2 * reach * scale);
+  }
+}
+
+/** Let go of the canvas and of every picture, and draw no more. */
+function putOut(layer: Layer): void {
+  cancelAnimationFrame(layer.frame);
+  layer.frame = 0;
+  for (const { picture } of layer.flames.values()) releaseCanvas(picture);
+  layer.flames.clear();
+  if (layer.canvas) {
+    layer.canvas.remove();
+    releaseCanvas(layer.canvas);
+    layer.canvas = null;
+  }
 }
 
 /**
- * Make the flame canvases in `layer` those of `flames`, painting one again only
+ * Draw them from frame to frame. Every second frame does: a turn takes two seconds, and where the processor draws, the other
+ * half of its time is the page's. A view that moves has them drawn in each of its frames (moveFlames).
+ */
+function burn(element: HTMLElement, layer: Layer, rest = false): void {
+  layer.frame = requestAnimationFrame((now) => {
+    // Gone from the page: the map closed, or the layer is made anew elsewhere in it.
+    if (!element.isConnected) {
+      putOut(layer);
+      return;
+    }
+    if (!rest || layer.drawnAt !== layer.view.current) drawFlames(layer, now);
+    burn(element, layer, !rest);
+  });
+}
+
+/** A flame's own pace, from its light's id, so that no two move together: seconds a turn takes, and how many it is ahead. */
+function pace(id: string): { duration: number; ahead: number } {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return { duration: 1.9 + (hash % 8) / 10, ahead: (hash % 2300) / 1000 };
+}
+
+/**
+ * Make the flames in `element` those of `flames`, painting one again only
  * when its light, its reach or `seen` (what `clip` is made from, compared by identity) changed.
  */
 export function placeFlames(
-  layer: HTMLElement,
+  element: HTMLElement,
   flames: readonly Flame[],
   gridSize = 0,
   clip: (ctx: CanvasRenderingContext2D) => void = () => {},
   seen: readonly unknown[] = [],
 ): void {
-  const left = new Map(Array.from(layer.children as HTMLCollectionOf<HTMLCanvasElement>, (c) => [c.dataset.light!, c]));
+  const layer = layerOf(element);
+  const left = new Map(layer.flames);
   for (const { light, reach } of flames) {
     const r = Math.max(light.brightRadius, light.dimRadius) * gridSize;
     if (r <= 0) continue;
-    let flame = left.get(light.id);
+    const last = left.get(light.id);
     left.delete(light.id);
-    if (!flame) {
-      flame = document.createElement('canvas');
-      flame.dataset.light = light.id;
-      const { duration, delay } = pace(light.id);
-      flame.style.animationDuration = `${duration}s`;
-      flame.style.animationDelay = `${delay}s`;
-      layer.appendChild(flame);
-    }
     const from = [light.x, light.y, light.brightRadius, light.dimRadius, light.color, gridSize, reach, ...seen];
-    const last = painted.get(flame);
-    if (last?.length === from.length && from.every((value, i) => value === last[i])) continue;
+    if (last?.from.length === from.length && from.every((value, i) => value === last.from[i])) continue;
+    const picture = last?.picture ?? document.createElement('canvas');
     const side = Math.min(FLAME_PIXELS, Math.ceil(2 * r));
     // Only a new size sizes it: that drops the canvas's pixels for new ones, which Safari keeps until it collects them, and a
     // token's step paints every flame again.
-    const sized = flame.width === side && flame.height === side;
+    const sized = picture.width === side && picture.height === side;
     if (!sized) {
-      flame.width = side;
-      flame.height = side;
+      picture.width = side;
+      picture.height = side;
     }
-    Object.assign(flame.style, { left: `${light.x - r}px`, top: `${light.y - r}px`, width: `${2 * r}px`, height: `${2 * r}px` });
-    const ctx = flame.getContext('2d');
+    const ctx = picture.getContext('2d');
     if (!ctx) continue;
     ctx.save();
     if (sized) ctx.clearRect(0, 0, side, side);
@@ -110,16 +200,30 @@ export function placeFlames(
     ctx.globalCompositeOperation = 'lighter';
     paintGlow(ctx, light, gridSize, FLAME_STRENGTH);
     ctx.restore();
-    painted.set(flame, from);
+    layer.flames.set(light.id, { picture, x: light.x, y: light.y, r, ...pace(light.id), from });
   }
-  for (const flame of left.values()) {
-    releaseCanvas(flame);
-    flame.remove();
+  for (const [id, { picture }] of left) {
+    releaseCanvas(picture);
+    layer.flames.delete(id);
   }
+  if (layer.flames.size === 0) {
+    putOut(layer);
+    return;
+  }
+  if (!layer.canvas) {
+    layer.canvas = document.createElement('canvas');
+    element.appendChild(layer.canvas);
+  }
+  // With the map drawn in this same frame, not one behind it.
+  drawFlames(layer, performance.now());
+  if (!layer.frame) burn(element, layer);
 }
 
-/** Lay the flames, placed in map pixels, over the map as the view has it. */
-export function moveFlames(layer: HTMLElement, { zoom, pan }: { zoom: number; pan: { x: number; y: number } }): void {
-  const transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`;
-  if (layer.style.transform !== transform) layer.style.transform = transform;
+/** The flames follow `view`, read anew at each frame, over the part of the page the map shows in. A view that moved has them drawn with it. */
+export function moveFlames(element: HTMLElement, view: { readonly current: View }, size: { width: number; height: number }): void {
+  const layer = layerOf(element);
+  const [width, height] = [Math.round(size.width), Math.round(size.height)];
+  const same = layer.drawnAt === view.current && layer.size.width === width && layer.size.height === height;
+  Object.assign(layer, { view, size: { width, height } });
+  if (!same) drawFlames(layer, performance.now());
 }

@@ -6,6 +6,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- More of a creature's traits count by themselves, read from the stat block's text, so that imported creatures have them too (5E): **Blood Frenzy**, **Ambusher**, **Assassinate**, **Grappler**, **Sure-Footed** and **Relentless**. For **Reckless** the DM is told as its turn starts and switches it on with **Attack recklessly** in the token's menu. A swarm deals its lower damage at half its hit points, and no healing reaches it.
+- The server part of small helpers for the DM (5E), the screens to follow: the regional effects of a lair with what each lets roll, weather rolled by climate and season, a hoard rolled by challenge rating with magic items from the campaign's library, seven ready hazards from quicksand to thin ice, and one fact of a creature's stat block shared with the players, such as its Armor Class, a resistance or its hit points as a word. **Mark as in Lair** now also works outside a fight and stays for the next one.
 - The server part of chases (5E), the screen to follow. The DM names who flees and who follows, from tokens or sheets, with or without a map, and the app keeps each distance, the turns and who takes the Dash action: a few Dashes are free, each further one may tire, until a rest. Something may be in the way of the next one, from a table of the DM's or one of two the app brings, for a town and for the wild. Who is out of sight may get away at the end of a round. A chase can start in a fight and end in one, goes as far by itself as the campaign's automation says, and every step can be taken back. Players see who they know of and the distances they see. Needs a database migration.
 - The server part of siege weapons (5E), the screens to follow: a ballista, a catapult, a trebuchet, a cannon, a battering ram, a cauldron of oil and a siege tower as objects on the map, every number the DM's to change. Whoever stands next to one loads, aims and fires it, a step an action, and each step can be taken back. Doors, and the wall pieces the DM gives hit points, can be damaged like any object and break open. A saved token keeps what an object is made of.
 - The server part of artifacts (5E), the screens to follow: the DM writes minor and major properties, good and bad, and can edit them. The player sees those the DM shows, and only these count.
@@ -157,6 +159,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Hiding an item, showing a spell or an item to the players and **DM only** in **Administration › Library** take effect as soon as the server has answered, without waiting for a whole list to be read again.
 - The print page opens in about half the time and the table a good part sooner, and opening a row on a 5E sheet draws its own tab alone.
 - A table that stays open all evening no longer keeps every scene it has shown: in a large campaign each change of scene left about half a megabyte behind, for the DM and for the players.
+- Flickering fire lights look as before and take far less graphics memory in Safari: they share one canvas in place of a layer each.
 - On a hex map the edge of the fog follows the hexes instead of cutting them into squares.
 - **Edit** on a 5E sheet opens the creator's window: the species, classes, background and abilities the character has, each ability score with its base and its bonuses, and every field of the sheet under **All fields**. Only the DM corrects a bonus of a character in a campaign. **Level up** and **Remove level** are in its **Class** step, and the sheet's own page opens it in place. Closing a window with unsaved changes asks the same question everywhere, with **Keep editing** first.
 - The tabs of the character sheet, the Library, Scenes, Notes, campaign settings, administration, the stat block and the DM tools look calmer: no dark band, the open tab has a line in the accent colour under it. On the character's own wide page the count of effects stands beside the word, no longer on it.
@@ -196,6 +199,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- An opportunity attack comes up also where the creature climbs or sinks on its way through the reach (5E). Only the two ends of such a move were looked at.
 - A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.
 - A menu that opens upwards near the lower edge of the screen no longer covers the row or button it belongs to, in the Party and on the character sheet.
 - Words in tabs and buttons keep at least 8 px to the edge of their own field: **Handouts** in the table's tab column and the open tab on a phone, the filters of Handouts and Notes, **Choose** and **Change** on a phone's character sheet, and the buttons beside the hit points.
@@ -284,6 +288,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The name of a class feature nobody typed vouches for an option of a **DM only** book only where it is a whole part of the name, not one word of it.
 - A concentration save the DM rolls in secret is the DM's alone. The player was sent the total, and a failed one was offered on their sheet or ended the spell. Now the save only goes from the sheet, as when the DM puts it aside, and the DM ends the concentration or lets it go on.
 - Taking a hit or a cast back also takes back the effect that one of your features set at that moment, such as a bonus for bringing a foe to 0 hit points. An earlier one it took the place of returns.
+- An effect whose hit was taken back stays away: after a restart of the server too, when the DM undoes or applies a later hit, and when a save for it is answered only afterwards. Taking back a siege weapon's shot ends such effects as well.
 - The head of a 5E sheet shows what is there when the library's answer lacks a part.
 
 ## [2.0.0] - 2026-12-27

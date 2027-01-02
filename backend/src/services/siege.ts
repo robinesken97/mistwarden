@@ -33,6 +33,7 @@ import type { WallSegment } from '../types/walls';
 import type { SiegeStepRequest, SiegeUndo } from '../validators/siege';
 import { getState } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
+import { bestEffort } from '../websocket/utils';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { coveredFrame, frameOf } from './areaZones';
 import { slotClaim, takeClaim } from './combatCosts';
@@ -44,6 +45,7 @@ import { seesWall } from './doorSight';
 import { seenBy } from './effects';
 import { playersSeeing } from './forcedMove';
 import { resendInitiativeState } from './initiative';
+import { momentsTakenBack } from './moments';
 import { canControlToken } from './permissions';
 import { d20sOf, damagePartsOf, dropStrikes, feetToPoint, hittable, nearestOnWall, NO_SUCH_WALL, putOnWalls, restoreStructures, rollSeen, strikeProblem, strikeWall, tellStruck, wallBetween, type Parts, type Struck, type WallChange } from './structures';
 import { giveBack } from './turnCosts';
@@ -408,6 +410,8 @@ export async function undoSiege(io: Server, member: CombatMember, { mapId, token
     return taken?.id === last.id ? { ...now, siege: { ...now.siege!, done: last.done }, siegeLog: now.siegeLog!.slice(0, -1) } : null;
   });
   if (!written) return refuse(NOTHING_TO_UNDO);
+  // What the crew's features set at it goes as well, on a card too: the action behind it comes back.
+  if (last.eventId) await bestEffort('moments.takenBack', () => momentsTakenBack(io, campaignId, last.eventId!));
   dropStrikes(campaignId, last.id);
   await restoreStructures(io, campaignId, mapId, (taken?.walls ?? []) as WallChange[]);
   if (last.claimId && last.crewTokenId && last.turnId === state.turnId) {

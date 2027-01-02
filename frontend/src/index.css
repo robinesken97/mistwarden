@@ -1779,19 +1779,9 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
 .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) { border-top: 1px solid var(--row-rule); }
 .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > .library-row { border-top: 0; }
 
-/* The map's flickering fire light (map/layers/fireGlow.ts): brightness and a hair of radius, on the compositor alone.
-   Laid in map pixels, moved with the view. Under reduced motion none are made (drawLights.ts). */
-.map-flames { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+/* The map's flickering fire light: one canvas over the part of the page the map shows in (map/layers/fireGlow.ts). Under
+   reduced motion there is none (drawLights.ts). */
+.map-flames { position: absolute; inset: 0; pointer-events: none; }
 /* On the ground (the GM's preview) a glow adds its light to the map, as the still one drawn with 'lighter' does. */
 .map-flames-ground { mix-blend-mode: plus-lighter; }
-.map-flames > canvas { position: absolute; max-width: none; animation: map-flame 2.2s ease-in-out infinite; will-change: transform, opacity; }
-@keyframes map-flame {
-  0%, 100% { opacity: 0.72; transform: scale(1); }
-  11% { opacity: 0.9; transform: scale(1.02); }
-  19% { opacity: 0.6; transform: scale(0.985); }
-  34% { opacity: 0.85; transform: scale(1.01); }
-  47% { opacity: 0.55; transform: scale(0.975); }
-  58% { opacity: 1; transform: scale(1.025); }
-  71% { opacity: 0.65; transform: scale(0.99); }
-  86% { opacity: 0.8; transform: scale(1.012); }
-}
+.map-flames > canvas { position: absolute; left: 0; top: 0; max-width: none; }

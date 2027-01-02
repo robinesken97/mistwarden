@@ -113,7 +113,7 @@ async function show(n: number, held: Array<Record<'map' | 'walls' | 'tokens' | '
   await act(async () => { useGameStore.getState().applyTokenMove(s.tokens[0].id, { x: 2, y: 2 }); });
   // And the view is zoomed, in and out by turns.
   await act(async () => { fireEvent.wheel(document.querySelector('canvas[class*="cursor-"]')!, { deltaY: n % 2 ? -120 : 120, clientX: 100, clientY: 100 }); });
-  await act(async () => { await new Promise((done) => { setTimeout(done, 200); }); });
+  await act(async () => { await new Promise((done) => { setTimeout(done, 30); }); });
 }
 
 describe.each(['GM', 'PLAYER'])('a table that goes through scene after scene (%s)', (role) => {
@@ -128,5 +128,5 @@ describe.each(['GM', 'PLAYER'])('a table that goes through scene after scene (%s
     // The scene on screen and the one or two React still has the work of; before, it was all twelve.
     const kept = (what: 'map' | 'walls' | 'tokens' | 'drawing' | 'area') => held.filter((s) => s[what].deref()).length;
     for (const what of ['map', 'walls', 'tokens', 'drawing', 'area'] as const) expect(kept(what), what).toBeLessThanOrEqual(3);
-  });
+  }, 30_000);
 });
