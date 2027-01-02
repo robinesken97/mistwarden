@@ -205,8 +205,8 @@ function LedgerLine({ kind, roll, more }: { kind: 'hit' | 'damage'; roll: LogRol
   );
 }
 
-/** The entry's "..." at the end of a line that is there anyway: it makes no line taller. */
-const MORE_SPOT = '-my-3 -mr-2 ml-auto flex shrink-0';
+/** The entry's "..." at the end of a line that is there anyway: it makes no line taller, and its fill keeps 8 px to the hairline and the row's edge. */
+const MORE_SPOT = '-my-3 -mr-2 ml-auto flex shrink-0 *:rounded-2xl *:bg-clip-content *:p-2 *:focus-visible:-outline-offset-10';
 
 const WORDS = { damage: 'Damage', heal: 'Healing', save: 'Save', roll: 'Roll' } as const;
 const DETAIL = 'flex flex-col gap-4 pt-1 pr-2 pb-3 pl-14 @max-[23.125rem]/log:pl-12';

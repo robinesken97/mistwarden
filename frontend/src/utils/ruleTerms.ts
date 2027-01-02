@@ -87,10 +87,13 @@ function sentenceAt(text: string, at: number): string {
 const RULES: ReadonlyArray<(text: string) => Found[]> = [
   listRule(listBefore(DAMAGE, 'damage'), String.raw`${DAMAGE}\b(?:\s+damage\b)?`, (key) => ({ kind: 'damage', key: key as DamageType })),
   // Dice with their count. What is added is a number on the same line, never more dice or a distance.
-  rule(/(?<![\w.])\d+d(?:4|6|8|10|12|20|100)\b(?:[ \t\u00a0]*[+\u2212-][ \t\u00a0]*\d+\b(?!\s*(?:-|feet\b|foot\b|ft\b)))?/gi, () => ({ kind: 'dice' })),
+  // A sign right before them goes with them ("+1d4"), so that their symbol keeps its distance (RuleText).
+  rule(/(?:(?<![^\s(])[+\u2212-])?(?<![\w.])\d+d(?:4|6|8|10|12|20|100)\b(?:[ \t\u00a0]*[+\u2212-][ \t\u00a0]*\d+\b(?!\s*(?:-|feet\b|foot\b|ft\b)))?/gi, () => ({ kind: 'dice' })),
   rule(/(?<![\w.+\u2212-])d(?:4|6|8|10|12|20|100)s?\b/g, () => ({ kind: 'die' })),
   rule(/(?<![\w.,/\u2013-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\s*[/\u2013-]\s*\d+)?(?:-(?:foot|feet|ft)\b\.?(?:-[a-z0-9]+)*(?:\s+(?:radius|diameter|cone|cube|cylinder|line|sphere|square)\b)?|\s+(?:feet|foot)\b|\s*ft\b\.?)/gi, () => ({ kind: 'distance' })),
   listRule(listBefore(String.raw`${oneOf(ABILITIES)}(?:\s+\([^()\n]{1,40}\))?`, String.raw`(?:saving\s+throws?|checks?|scores?|modifiers?)`), String.raw`${oneOf(ABILITIES)}\b`, (key) => ({ kind: 'ability', key: key as Ability })),
+  // The short names, where a feature's line says them (itemEffects.ts modifierTitle): "+1 to WIS save".
+  rule(/\b(?:STR|DEX|CON|INT|WIS|CHA)\s+(?:saves?|checks?|saving\s+throws?)\b/g, (m) => ({ kind: 'ability', key: ABILITIES.find((a) => a.startsWith(m[0].slice(0, 3).toLowerCase()))! })),
   rule(/\bsaving\s+throws?\b/gi, () => ({ kind: 'save' })),
   rule(/\bbonus\s+actions?\b/gi, () => ({ kind: 'action', key: 'bonus' })),
   // "A chemical reaction" is none, "an extra reaction" is one.

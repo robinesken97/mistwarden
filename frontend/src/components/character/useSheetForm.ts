@@ -19,6 +19,8 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 export interface FormShapeActions {
   /** A form is held: no second one. */
   held: boolean;
+  /** Whether this reader may end the form they are in; another's spell only its caster or the DM ends. */
+  canEnd?: boolean;
   /** A start or a revert is under way. */
   busy: boolean;
   /** No count of uses holds it back (SRD 5.1, Archdruid: Druid 20). */
@@ -99,6 +101,7 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
   } : undefined;
   const shape: FormShapeActions | undefined = canEdit && socket && character.campaignId ? {
     held: !!stored,
+    canEnd: !!revert,
     busy,
     unlimited: wildShapeUnlimited(data),
     options,

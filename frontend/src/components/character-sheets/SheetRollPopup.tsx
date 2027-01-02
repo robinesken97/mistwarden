@@ -49,6 +49,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { cn } from '@/utils/cn';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
 import type { RollModeReason, RollSituation } from '@/utils/rules/fifthEdition';
 import { appliesOnTarget, attackSituation, coverOnAttack, effectsOn, targetContext, type AttackSurroundings, type AttackTarget } from '@/utils/rules/targetContext';
@@ -466,16 +467,18 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
         </Block>
       )}
       {dieGroups.map(([head, rows]) => (
-        <Block key={head} data-roll-dice className={SECTION}>
+        // A row's own 12 px count to the 28 px over the next head; at the end 4 more make the card's 16.
+        <Block key={head} data-roll-dice className="px-4 not-last:-mb-3 last:pb-1">
           <BlockHeader tone="sub" as="div">{head}</BlockHeader>
           <Hint>{!onDie ? 'Roll it at the table. The X removes it.' : onDropDie && rows.some((r) => r.drop) ? `${pressSays} The X removes a die whose time is over.` : pressSays}</Hint>
           <div>
             {rows.map((row) => (
               <Row
                 key={row.key}
-                className="relative"
+                // A rolled die counts with its own height in the ring's 40 px.
+                className={cn('relative', row.rolled && '[&>.row-ring]:h-auto! [&>.row-text]:min-h-0!', row.rolled && onDie && 'min-h-11')}
                 fill={onDie && 'hover:before:bg-fill'}
-                lead={row.rolled ? <span aria-hidden="true" className="grid size-10 place-items-center"><RolledDie faces={row.rolled.sides} value={row.rolled.value} size={24} /></span>
+                lead={row.rolled ? <span aria-hidden="true" className="grid w-10 place-items-center"><RolledDie faces={row.rolled.sides} value={row.rolled.value} trim="y" /></span>
                   : <SymbolDisc ring={KIND_RING.plain} className="size-10"><DieIcon face={dieForExpression(row.label) ?? 20} className="text-inherit" /></SymbolDisc>}
                 // The press reaches over the whole row, under the X.
                 title={onDie ? <button type="button" onClick={() => { onDie(row.key); onDone(); }} className="text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-brand">{row.label}</button> : row.label}

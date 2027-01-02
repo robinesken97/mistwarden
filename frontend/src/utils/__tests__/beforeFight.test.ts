@@ -21,6 +21,7 @@ describe('the words before a fight', () => {
     const said = (by?: Parameters<typeof brokenWords>[0]['by'], restedMinutes = 120) => brokenWords({ by, restedMinutes });
     expect(said({ text: 'Wolves', creatures: [{ count: 3, name: 'Wolf' }] })).toBe('The long rest is broken by 3 Wolves after 2 hours.');
     expect(said({ text: 'x', creatures: [{ count: 1, name: 'Ogre' }, { count: 2, name: 'Goblin' }] }, 0)).toBe('The long rest is broken by an Ogre and 2 Goblins in its first minute.');
+    expect(brokenWords({ by: { text: 'Wolves', creatures: [{ count: 3, name: 'Wolf' }] }, restedMinutes: 120 }, true)).toBe('The long rest is broken by 3 Wolves.');
     expect(said({ text: 'A tree falls.' })).toBe('The long rest is broken by an encounter after 2 hours.');
     expect([said({ text: '2 wolves' }), said({ text: 'Howling, far away' }), said()]).toEqual(['The long rest is broken by 2 wolves after 2 hours.', 'The long rest is broken by an encounter after 2 hours.', 'The long rest is broken after 2 hours.']);
   });

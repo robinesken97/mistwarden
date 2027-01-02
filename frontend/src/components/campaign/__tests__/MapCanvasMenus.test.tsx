@@ -344,11 +344,12 @@ const SIZE = 'Size (1 × 1) ▸';
 /** Offered with another token on the map to ride (map/mounts.ts). */
 const MOUNT = 'Mount on ▸';
 /** Height: a player's on their own token, the DM's on any creature. */
+const HIDE_ROW = 'Hide (Stealth) [Rolls Stealth against who could notice it.]';
 const HEIGHT = 'Height (On the ground) ▸';
 /** The DM's menu: the token's play, the fight, its place, what players see, the token itself, Remove. */
 const gm = (play: string[] = ['Roll'], mount = false) => [
   ...play, 'Apply effect',
-  '---', 'Add to Initiative', 'Hide',
+  '---', 'Add to Initiative', HIDE_ROW,
   '---', ROTATE, SIZE, HEIGHT, ...(mount ? [MOUNT] : []), 'Move to scene ▸',
   '---', 'Players see ▸',
   '---', 'Edit', 'More ▸',
@@ -439,7 +440,7 @@ describe("the DM's token menu", () => {
     rightClick(0, 19);
 
     // An object is never pushed (D2), has no afflictions and does not fly.
-    expect(rows()).toEqual(gm([]).filter((r) => r !== HEIGHT && r !== 'Hide'));
+    expect(rows()).toEqual(gm([]).filter((r) => r !== HEIGHT && r !== HIDE_ROW));
     expect(submenuOf('More')).toEqual(['› Teleport', '› ---', '› Duplicate', '› Save to Library']);
   });
 

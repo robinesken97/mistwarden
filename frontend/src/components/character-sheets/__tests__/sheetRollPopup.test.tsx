@@ -374,7 +374,7 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
       unmount();
       return drawn;
     };
-    expect(faces({ sides: 6, value: 4, group: 'Test Gift, rolled ahead' })).toContain('d6-4');
+    expect(faces({ sides: 6, value: 4, group: 'Test Gift' })).toContain('d6-4');
     expect(faces()).not.toContain('d6-4');
   });
 

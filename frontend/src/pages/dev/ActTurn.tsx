@@ -49,11 +49,11 @@ const TOKENS = [
 ];
 
 const SHEET = {
-  level: 5, proficiencyBonus: 3, speed: 30,
+  level: 5, proficiencyBonus: 3, speed: 30, classes: [{ name: 'Cleric', level: 5 }],
   stats: { strength: { score: 16 }, dexterity: { score: 12 } },
   skills: { athletics: { proficient: true } },
   attacks: [{ name: 'Longsword', attackBonus: 5, range: 5, damageRoll: '1d8+3', damageType: 'slashing' }],
-  featuresAndTraits: [{ name: 'Warding Guard', source: 'srd', description: '', origin: { kind: 'class', owner: 'Cleric' } }],
+  featuresAndTraits: [{ name: 'Warding Guard', source: 'srd', description: '', origin: { kind: 'class', owner: 'Cleric' }, effects: [{ name: 'Warding Guard', source: { kind: 'feature', name: 'Warding Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'halve' } }] }] }],
 } as unknown as FifthEditionCharacterData;
 
 /** Whose features ask by card: each card carries its class's symbol. */

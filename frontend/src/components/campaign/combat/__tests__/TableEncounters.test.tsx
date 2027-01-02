@@ -280,7 +280,6 @@ describe('the DM, around a fight', () => {
     expect(socket.wake).toHaveBeenLastCalledWith({ end: true });
     await press('Go on resting');
     expect(socket.emitTimePass).toHaveBeenCalledWith({ rest: 'long', resume: true });
-    await press('Close');
     await press('Later');
     expect(screen.getByText('The long rest waits in Pass time.')).toBeTruthy();
     expect(screen.queryByText('The long rest is broken by 3 Wolves after 3 hours.')).toBeNull();

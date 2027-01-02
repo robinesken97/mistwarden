@@ -318,10 +318,10 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
           {draft.check !== 'none' && <Hint>{CHECK_LINE[draft.check]}</Hint>}
         </div>
         {draft.check !== 'none' && (
-          <div className="mt-1">
+          <div className="mt-2">
             <SettingsRow label="Difficulty" hint={facts(symbolPart('WIS', <b className="font-bold tracking-[.05em]">WIS</b>, 'ability'), symbolPart('Survival', 'Survival', 'skill'))}><UnitNumber label="Check DC" symbol={<ElementIcon name="dc" size={18} />} value={draft.dc} onChange={(dc) => set({ dc })} before="DC" min={1} max={DC_MAX} /></SettingsRow>
             <SettingsRow label="Who rolls" stacked>
-              <span className="flex flex-wrap gap-1.5">
+              <span className="flex flex-wrap gap-2">
                 {going.map((c) => <TogglePill key={c.id} on={rollers.includes(c)} onToggle={() => set({ rollers: toggled(rollers.map((r) => r.id), c.id) })}>{c.name}</TogglePill>)}
               </span>
             </SettingsRow>
@@ -329,7 +329,7 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
         )}
         <FoldHead title="Travelers" value={going.length === people.characters.length ? `all ${going.length}` : `${going.length} of ${people.characters.length}`}>
           <div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {people.characters.map((c) => <TogglePill key={c.id} on={going.includes(c)} onToggle={() => set({ going: toggled(going.map((g) => g.id), c.id) })}>{c.name}</TogglePill>)}
             </div>
             <div className="mt-2">

@@ -210,7 +210,7 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
     const rule = aheadRule(sheet, d);
     if (!rule || (rule.on && !rule.on.includes(kind)) || (rule.does === 'replace' && !plainD20)) return [];
     const text = { add: `Add ${d.value}`, subtract: `Subtract ${d.value}`, replace: `Use ${d.value} as the d20` }[rule.does];
-    return [{ key: `ahead-${d.id}`, label: `${text}`, rolled: { sides: d.sides, value: d.value, group: `${d.feature}, rolled ahead` }, use: { type: 'ahead', id: d.id } }];
+    return [{ key: `ahead-${d.id}`, label: `${text}`, rolled: { sides: d.sides, value: d.value, group: d.feature }, use: { type: 'ahead', id: d.id } }];
   });
   return [...actions, ...granted, ...extra, ...ahead];
 }

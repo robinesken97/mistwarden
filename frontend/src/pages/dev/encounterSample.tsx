@@ -99,7 +99,7 @@ export default function EncounterSample({ state, player, strip }: { state: strin
     return <AttackStrip event={event} nobody="" onDismiss={over} onStart={() => setAt('waiting')} />;
   }
   if (at === 'night' && !looked) return <NightStrip night={NIGHT} onDismiss={over} onLook={() => setLooked(true)} onResume={over} onFight={() => setAt('waiting')} />;
-  const card = at === 'night' ? <NightCard night={NIGHT} onResume={over} onFight={() => setAt('waiting')} onEnd={over} onWake={() => undefined} onClose={over} />
+  const card = at === 'night' ? <NightCard night={NIGHT} onResume={over} onFight={() => setAt('waiting')} onEnd={over} onWake={() => undefined} onDismiss={over} />
     : spot ? <SpottedCard key={at} {...spot} changes={changes} onChange={setChanges} />
     : at === 'waiting' ? wait(['borin', 'cael'], ROLLED)
     : at === 'failed' ? wait(['borin', 'cael'], ROLLED, FAILED)
