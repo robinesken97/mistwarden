@@ -389,6 +389,8 @@ export async function setOff(
   campaignId: string,
   mapId: string,
   choose: (triggers: MapArea[], tokens: Token[], frame: AreaFrame, tx: Prisma.TransactionClient) => Firing[] | Promise<Firing[]>,
+  /** Called once what was decided is stored, before anybody is told: how many fired. */
+  stands?: (fired: number) => void,
 ): Promise<number> {
   const mode = await triggerMode(campaignId);
   const result = await withMapsLocked([mapId], async (tx) => {
@@ -413,6 +415,7 @@ export async function setOff(
     await hold(tx, campaignId, held);
     return { firings, gone, shown, held, acting: new Set(secret.filter((f) => f.acts).map((f) => f.area.id)) };
   });
+  if (result) stands?.(result.firings.length);
   if (!result || result.firings.length === 0) return 0;
   const { firings, gone, shown, held, acting } = result;
   // Deleted already: this only tells the readers who had them (a hidden one, the GMs alone).
