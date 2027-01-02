@@ -118,7 +118,7 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
       {asSheet ? used && (
         <BottomSheet open={open} title={TITLE} subtitle={SUBTITLE} icon={Cloud} height={height} onHeightChange={setHeight} onClose={close} edges={PHONE_SHEET_EDGES}>
           {/* The head's own 2 px under its tile count towards the first group head's 28. */}
-          <ScrollBody clearFoot className="h-full overflow-y-auto overscroll-contain px-u16 pb-u16 [&>:first-child>:first-child]:[--sub-above:.125rem]">{groups}</ScrollBody>
+          <ScrollBody slack={1} className="h-full [--foot-fade:2rem] overflow-y-auto overscroll-contain px-u16 pb-u16 [&>:first-child>:first-child]:[--sub-above:.125rem]">{groups}</ScrollBody>
         </BottomSheet>
       ) : <Card open={open} wide={wide} phone={phone} onClose={close}>{groups}</Card>}
       {passing !== null && <PassTime open={passing} rules={campaign.rules} onClose={() => setPassing(false)} />}
@@ -145,10 +145,10 @@ function Card({ open, wide, phone, onClose, children }: { open: boolean; wide?: 
         subtitle={SUBTITLE}
         icon={Cloud}
         onClose={onClose}
-        // Wide: the place and size of a tab's panel (DesktopTable, #wide-panel), over an open one. A phone's reaches the foot; a tablet's ends above the tab bar.
+        // Wide: the place and size of a tab's panel (DesktopTable, #wide-panel), over an open one. A phone's reaches the foot; a tablet's ends above the tab bar. Less --foot-cut, so the foot cuts a row (ScrollCue).
         className={cn('pointer-events-auto flex flex-col', wide
-          ? 'left-[5.375rem] h-[calc(100dvh-var(--notice-h,0px)-4.25rem-max(0.5rem,env(safe-area-inset-bottom)))] w-96'
-          : cn('left-0 w-[25rem]', phone ? 'max-h-[calc(100dvh-var(--notice-h,0px)-4.75rem)]' : 'max-h-[calc(100dvh-var(--notice-h,0px)-8.875rem)]'))}
+          ? 'left-[5.375rem] h-[calc(100dvh-var(--notice-h,0px)-4.25rem-max(0.5rem,env(safe-area-inset-bottom))-var(--foot-cut,0px))] w-96'
+          : cn('left-0 w-[25rem]', phone ? 'max-h-[calc(100dvh-var(--notice-h,0px)-4.75rem-var(--foot-cut,0px))]' : 'max-h-[calc(100dvh-var(--notice-h,0px)-8.875rem-var(--foot-cut,0px))]'))}
       >
         {/* The body's own 16 px count towards the first head's 28. */}
         <div className="[&>:first-child>:first-child]:[--sub-above:1rem]">{content}</div>

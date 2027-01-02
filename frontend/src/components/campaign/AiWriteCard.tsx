@@ -219,8 +219,8 @@ export function BarCard({ open, title, subtitle, icon, onClose, className, child
           <X className="size-[1.125rem]" aria-hidden="true" />
         </button>
       </div>
-      {/* The scroller spans the card's padding, so a field's focus ring is not cut at its sides. */}
-      <ScrollBody clearFoot className={`-mx-4 flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-u12 overflow-y-auto overscroll-contain px-4 pt-u16 pb-4`}>{children}</ScrollBody>
+      {/* The scroller spans the card's padding, so a field's focus ring is not cut at its sides. With more below, its last row is cut and fades as the side panels' lists do (panelList LIST_SCROLL); else 16 px stand under it. */}
+      <ScrollBody slack={1} cutRow className={`-mx-4 [--foot-fade:2rem] flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-u12 overflow-y-auto overscroll-contain px-4 pt-u16 pb-4`}>{children}</ScrollBody>
     </section>
   );
 }
