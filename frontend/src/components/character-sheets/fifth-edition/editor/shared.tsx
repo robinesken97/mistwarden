@@ -152,3 +152,21 @@ export function RowBack({ label, back }: { label: string; back: { to: string; ru
     </span>
   );
 }
+
+type Level = 'none' | 'proficient' | 'expertise';
+interface Adds { level: Level; other: number }
+
+/**
+ * What a skill's or a save's arrow takes back: what was changed since the window opened, and only that, so an other bonus nobody touched stays.
+ * With nothing changed it goes to what the book gives: `given` by class or origin, and no other bonus. None where the row says that already.
+ */
+export function addsBack(now: Adds, opened: Adds, given: boolean, set: { level: (level: Level) => void; other: (bonus: number) => void }) {
+  const to = (target: Adds) => [
+    ...(now.level !== target.level ? [{ to: target.level === 'none' ? 'not proficient' : target.level, run: () => set.level(target.level) }] : []),
+    ...(now.other !== target.other ? [{ to: target.other ? `other bonus ${signed(target.other)}` : 'no other bonus', run: () => set.other(target.other) }] : []),
+  ];
+  // What the class let the player choose is known only as it was on opening.
+  const book = to({ level: opened.level === 'none' && given ? 'proficient' : opened.level, other: 0 });
+  const changed = to(opened);
+  return book.length && changed.length ? changed : book;
+}

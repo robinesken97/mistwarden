@@ -71,7 +71,7 @@ import InventorySection from './editor/InventorySection';
 import FeaturesSection from './editor/FeaturesSection';
 import StorySection from './editor/StorySection';
 import KeepCopy from './editor/KeepCopy';
-import EditWindow, { type EditHost } from './editor/EditWindow';
+import EditWindow, { AllFieldsLink, type EditHost } from './editor/EditWindow';
 import type { EditorForm } from './editor/shared';
 import { SheetCharacterContext } from '@/hooks/useHeldEntries';
 import { useSheetLibrary } from '@/hooks/useSheetLibrary';
@@ -350,8 +350,7 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
   const viewerIsDm = isDm ?? atTable;
   const ownSection = useState<TabId>('character');
   const [activeTab, setActiveTab] = sectionState ?? ownSection;
-  const ownStep = useState('species');
-  const [step, setStep] = edit?.step ?? ownStep;
+  const [step, setStep] = useState(edit?.step ?? 'details');
   const portraitInputId = useId();
   const [isSaving, setIsSaving] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
@@ -1317,6 +1316,7 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
     else { onDone?.(); then(); }
   };
   const corrected = broughtWithinRange.length > 0;
+  const byHand = () => { setActiveTab('character'); setStep('all'); };
 
   return (
     <div
@@ -1331,10 +1331,10 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
         <EditWindow form={form} host={{ ...edit, standsIn }} bonusesToo={bonusesToo} step={step} onStep={setStep} details={characterSection(true)} allFields={sections} accent={sheetAccentVariables(themeChoice)} saving={isSaving}
           // A refused picture is said under it where the pictures are.
           problem={errors.submit || (step !== 'details' && !(step === 'all' && activeTab === 'character') && (errors.tokenImage || errors.portrait)) || undefined}
-          note={corrected && step !== 'all' ? 'Saving also corrects numbers a sheet cannot store. All fields lists them.' : undefined}
+          note={corrected && step !== 'all' ? <>Saving also corrects numbers a sheet cannot store. <AllFieldsLink onClick={byHand} /> lists them.</> : undefined}
           // Nothing changed: nothing is sent.
           onSave={() => { if (dirtyRef.current || corrected) void handleSubmit(); else onDone?.(); }} onClose={onCancel}
-          onByHand={() => { setActiveTab('character'); setStep('all'); }}
+          onByHand={byHand}
           onLevelUp={edit.onLevelUp && ((className) => savedFirst(() => edit.onLevelUp!(className)))}
           onUndoLevelUp={edit.onUndoLevelUp && (() => savedFirst(edit.onUndoLevelUp!))} />
       ) : (

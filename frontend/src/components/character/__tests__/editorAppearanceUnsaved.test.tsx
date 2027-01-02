@@ -49,29 +49,28 @@ const systems = [
   { system: 'Horror d100', character: () => horrorD100Character(), current: 'Dark Forest', other: 'Noir Shadow' },
 ];
 
-/** Opens the editor; the 5E window at the step with the pictures. */
-async function open(character: Character) {
+/** Opens the editor; the 5E window starts at the step with the pictures. */
+function open(character: Character) {
   const onClose = vi.fn();
   render(<CharacterSheetEditorModal character={character} onClose={onClose} />);
-  if (character.gameSystem === 'FIFTH_EDITION') await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
   return onClose;
 }
 const close = () => userEvent.click(screen.getByRole('button', { name: /^Close( dialog)?$/ }));
 
 describe.each(systems)('leaving the $system editor', ({ character, current, other }) => {
   it('asks when only the header colour was changed', async () => {
-    const onClose = await open(character());
+    const onClose = open(character());
 
     await userEvent.click(screen.getByTitle('Change theme color'));
     await userEvent.click(screen.getByRole('button', { name: other }));
     await close();
 
-    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+    expect(screen.getByText('Close without saving?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it('closes at once when the colour picked is the one already set', async () => {
-    const onClose = await open(character());
+    const onClose = open(character());
 
     await userEvent.click(screen.getByTitle('Change theme color'));
     await userEvent.click(screen.getByRole('button', { name: current }));
@@ -81,7 +80,7 @@ describe.each(systems)('leaving the $system editor', ({ character, current, othe
   });
 
   it('asks when only a new token picture was chosen', async () => {
-    const onClose = await open(character());
+    const onClose = open(character());
 
     // The editor is portaled to the body, outside the render's container.
     const picker = document.querySelector<HTMLInputElement>('input[type="file"]');
@@ -89,7 +88,7 @@ describe.each(systems)('leaving the $system editor', ({ character, current, othe
     await userEvent.upload(picker!, new File(['png'], 'token.png', { type: 'image/png' }));
     await close();
 
-    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+    expect(screen.getByText('Close without saving?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 });

@@ -156,7 +156,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
         <nav ref={rail} aria-label="Steps" onKeyDown={moveFocus}
           className={cn(TABLE_CARD, 'shrink-0 self-start p-1 sm:w-[5.375rem] sm:max-h-full sm:overflow-y-auto', stepsOpen ? cn('max-sm:absolute max-sm:right-2 max-sm:z-20 max-sm:w-60 max-sm:overflow-y-auto',
             // Editing, the facts stand under the title: the menu opens over them, never through a line.
-            editing ? 'max-sm:top-[57px] max-sm:max-h-[calc(100%_-_65px)]' : 'max-sm:top-[68px] max-sm:max-h-[calc(100%_-_76px)]') : 'max-sm:hidden')}>
+            editing ? 'max-sm:top-[53px] max-sm:max-h-[calc(100%_-_61px)]' : 'max-sm:top-[68px] max-sm:max-h-[calc(100%_-_76px)]') : 'max-sm:hidden')}>
           <ol className="flex flex-col gap-1">
             {steps.map((s, i) => (
               <li key={s.id} className={cn(s.apart && 'mt-1 border-t border-hairline pt-2')}>
@@ -195,10 +195,10 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
                 </span>
               </p>}
             </div>
-            <Button type="button" variant="soft-ghost" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
+            <Button type="button" variant="soft-ghost" className="-my-0.5 !px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
               <List className={cn('size-4 shrink-0', !onCreateNow && 'ink-gap')} aria-hidden="true" />{/* With the menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onCreateNow && 'sr-only')}>Steps</span>
             </Button>
-            <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
+            <div className="-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
               {onCreateNow && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onCreateNow}>Create as it is</Button>}
               {onCreateNow && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
               <IconButton ghost size="hit" icon={X} label={toTable ? 'Back to the table' : 'Close'} disabled={busy} onClick={onClose} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />

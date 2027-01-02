@@ -6,7 +6,7 @@
 import { CLOSE_BUTTON_FLUSH } from '@/components/ui/Modal';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, ScrollText } from 'lucide-react';
+import { X, ScrollText } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
@@ -14,7 +14,7 @@ import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import SignedOutNotice from '@/components/common/SignedOutNotice';
 import { CharacterSheetErrorBoundary } from '../character-sheets/ErrorBoundary';
 import { SHEET_SHELL_DIALOG, SHEET_SHELL_OVERLAY } from './sheetShell';
@@ -164,7 +164,9 @@ export default function CharacterSheetEditorModal({
 
   // A reload, a closed tab, the browser's Back and the page's own ways out ask the same question.
   const leaving = useRef<((leave: boolean) => void) | null>(null);
+  // While a save runs all of them wait, as the X and Escape do.
   const askToLeave = () => new Promise<boolean>((resolve) => {
+    if (saving) { resolve(false); return; }
     leaving.current = resolve;
     setConfirmClose(true);
   });
@@ -289,14 +291,8 @@ export default function CharacterSheetEditorModal({
     )}
     {/* The question is a Modal on the overlay layer (z-60), portaled to the
         body after this dialog, so it is drawn over it. */}
-    <ConfirmDialog
+    <UnsavedDialog
       isOpen={confirmClose}
-      title="Discard changes?"
-      icon={AlertTriangle}
-      message="Are you sure you want to cancel? Any unsaved changes will be lost."
-      confirmLabel="Discard"
-      cancelLabel="Keep Editing"
-      variant="warning"
       // The guard hears the answer before the window goes: once it is gone nothing would leave the page.
       onConfirm={() => { answerLeaving(true); queueMicrotask(onClose); }}
       onCancel={() => { answerLeaving(false); setConfirmClose(false); }}

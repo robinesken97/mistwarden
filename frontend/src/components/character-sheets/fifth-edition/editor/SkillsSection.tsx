@@ -23,7 +23,7 @@ import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { SKILL_ICONS } from '../components/skillIcons';
 import { nameOption } from '@/components/ui/nameSymbol';
-import { AddRow, ListRow, NoRows, NumberEntry, RowBack, signed, TextEntry, type EditorForm } from './shared';
+import { addsBack, AddRow, ListRow, NoRows, NumberEntry, RowBack, signed, TextEntry, type EditorForm } from './shared';
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -47,12 +47,15 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
           const Icon = SKILL_ICONS[skill];
           const label = skillLabel(skill);
           const held = opened.skills?.[skill];
-          // Species and background give it for good; what the class let the player choose is known only as it was on opening.
-          const was = held?.expertise ? 'expertise' : held?.proficient || originGivesSkill(data, skill, library) ? 'proficient' : 'none';
-          const back = [
-            ...(level !== was ? [{ to: was === 'none' ? 'not proficient' : was, run: () => { update(`skills.${skill}.proficient`, was !== 'none'); update(`skills.${skill}.expertise`, was === 'expertise'); } }] : []),
-            ...(row?.otherBonus ? [{ to: 'no other bonus', run: () => update(`skills.${skill}.otherBonus`, 0) }] : []),
-          ];
+          const back = addsBack(
+            { level, other: row?.otherBonus ?? 0 },
+            { level: held?.expertise ? 'expertise' : held?.proficient ? 'proficient' : 'none', other: held?.otherBonus ?? 0 },
+            originGivesSkill(data, skill, library),
+            {
+              level: (to) => { update(`skills.${skill}.proficient`, to !== 'none'); update(`skills.${skill}.expertise`, to === 'expertise'); },
+              other: (bonus) => update(`skills.${skill}.otherBonus`, bonus),
+            },
+          );
           return (
             <Row key={skill} data-skill-row
               // The pip and the symbol stand for the row, so that the name keeps its room on a phone.

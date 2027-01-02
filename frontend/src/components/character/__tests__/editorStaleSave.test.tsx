@@ -37,7 +37,7 @@ vi.mock('@/services/api', () => ({
 const stale = { response: { status: 409, data: { error: 'Conflict', code: 'CHARACTER_CHANGED', message: 'changed' } } };
 
 /** The window's step with the name. */
-const toName = () => fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
+const toName = () => fireEvent.click(screen.getByRole('button', { name: /^Name/ }));
 
 /** The character as stored after the GM took five hit points at the table. */
 function latestWith(overrides: Record<string, unknown>): Character {

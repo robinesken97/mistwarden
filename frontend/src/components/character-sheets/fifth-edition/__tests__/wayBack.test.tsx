@@ -155,16 +155,34 @@ describe('Stats', () => {
   });
 });
 
-it('Skills: back to what the background gives, to what was there on opening, and to no other bonus', async () => {
+it('Skills: back to what was there on opening, and with nothing changed to what the background gives and no other bonus', async () => {
   const save = await open({ skills: { ...(FIFTH_EDITION_SHEET.skills as object), arcana: { proficient: false, expertise: false, bonus: 1, otherBonus: 1 } } });
   goTo('Skills');
   fireEvent.click(await screen.findByRole('button', { name: 'Back to proficient, Religion' }));
   fireEvent.click(back('Stealth: not proficient'));
   fireEvent.click(back('Back to not proficient, Stealth'));
   fireEvent.click(back('Arcana: not proficient'));
-  // One press takes back all that was changed in the row.
-  fireEvent.click(back('Back to not proficient and no other bonus, Arcana'));
-  expect((await save()).data.skills).toMatchObject({ religion: { proficient: true }, stealth: { proficient: false, expertise: false }, arcana: { proficient: false, otherBonus: 0 } });
+  // The bonus stored is not what was changed: it stays.
+  fireEvent.click(back('Back to not proficient, Arcana'));
+  expect(back('Back to no other bonus, Arcana')).toBeInTheDocument();
+  expect((await save()).data.skills).toMatchObject({ religion: { proficient: true }, stealth: { proficient: false, expertise: false }, arcana: { proficient: false, otherBonus: 1 } });
+});
+
+it('Skills: the arrow takes back exactly what it says, one part or both', async () => {
+  const row = (otherBonus: number) => ({ proficient: false, expertise: false, bonus: otherBonus, otherBonus });
+  const save = await open({ skills: { ...(FIFTH_EDITION_SHEET.skills as object), nature: row(2), stealth: row(2), insight: row(2) } });
+  goTo('Skills');
+  // A stored +2 and a tap by mistake.
+  fireEvent.click(back('Nature: not proficient'));
+  fireEvent.click(back('Back to not proficient, Nature'));
+  // Both parts changed here.
+  fireEvent.click(back('Stealth: not proficient'));
+  type(screen.getByLabelText('Other bonus to Stealth'), '5');
+  fireEvent.click(back('Back to not proficient and other bonus +2, Stealth'));
+  // Nothing changed here, both parts other than the book's.
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to proficient and no other bonus, Insight' }));
+  expect(screen.queryByRole('button', { name: /^Back to .*Insight/ })).toBeNull();
+  expect((await save()).data.skills).toMatchObject({ nature: { proficient: false, otherBonus: 2 }, stealth: { proficient: false, otherBonus: 2 }, insight: { proficient: true, otherBonus: 0 } });
 });
 
 describe('Spells', () => {
@@ -174,6 +192,7 @@ describe('Spells', () => {
   it('brings back the class, its ability and the other bonuses', async () => {
     const save = await open(wizard({ class: 'Wizzard', ability: 'Charisma', spellSaveDCOtherBonus: 2, spellAttackOtherBonus: 1 }));
     goTo('Spells');
+    expect(back('Back to Wizard, Intelligence, Spellcasting')).toHaveAttribute('title', 'Back to Wizard, Intelligence.');
     fireEvent.click(back('Back to Wizard, Intelligence, Spellcasting'));
     fireEvent.click(back('Back to 0, Spell save DC other bonus'));
     fireEvent.click(back('Back to 0, Spell attack other bonus'));

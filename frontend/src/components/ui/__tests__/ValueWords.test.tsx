@@ -7,6 +7,7 @@ import type { CasterKind } from '@/utils/levelUp';
 import AbilityWord, { VALUE_WORD } from '../AbilityWord';
 import CasterWord from '../CasterWord';
 import { DieWord } from '../DieButton';
+import { EMPTY_SLOTS } from '../inkGap';
 
 const look = (node: Element | null) => VALUE_WORD.split(' ').every((c) => node?.classList.contains(c));
 
@@ -36,5 +37,13 @@ describe('values beside their symbol', () => {
     const { container } = render(<CasterWord kind={kind} />);
     expect(container.textContent).toBe(CASTER_WORDS[kind]);
     expect(!!container.querySelector('svg')).toBe(kind !== 'none');
+    // Saying there is none, it leaves no empty slot for a symbol either.
+    expect(container.querySelector('[data-caster]')!.hasAttribute('data-none')).toBe(kind === 'none');
+  });
+
+  it('keeps the slot of a symbol free before a value without one, not before one that says there is none', () => {
+    document.body.innerHTML = '<dl><dd><svg data-leads></svg>d8</dd><dd>Strength</dd><dd><span data-none>None</span></dd></dl>';
+    const indented = EMPTY_SLOTS.slice(1, EMPTY_SLOTS.lastIndexOf(']:pl-')).replace('&', 'dl').replace(/_/g, ' ');
+    expect([...document.querySelectorAll(indented)].map((dd) => dd.textContent)).toEqual(['Strength']);
   });
 });

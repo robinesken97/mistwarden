@@ -81,8 +81,8 @@ describe('typing during a full-page save', () => {
     expect(screen.getByPlaceholderText('Character Name')).toHaveValue('Aldra the Bolder');
 
     fireEvent.click(screen.getByRole('button', { name: 'Characters' }));
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+    expect(screen.getByText('Leave without saving?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
 
     updateCharacter.mockResolvedValueOnce({
       ...fantasyD20Character({ characterName: 'Aldra the Bolder' }), updatedAt: '2026-01-01T00:00:12.000Z',

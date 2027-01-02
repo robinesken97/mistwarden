@@ -504,7 +504,7 @@ describe('opened from a table', () => {
     server(sheet());
     renderPage({ table: 'camp-1', edit: true });
     const field = () => screen.getByLabelText(/^Character Name/i);
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit character' })).getByRole('button', { name: /^Details/ }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit character' })).getByRole('button', { name: /^Name/ }));
     fireEvent.change(field(), { target: { value: 'Elowen' } });
     const standIn = (characterId: string) => act(async () => heardStandIn({ action: 'character.standIn', characterId, userId: 'ann', standIn: { userId: 'user-1', until: 'session' } }, 'user-1'));
     await standIn('another');
