@@ -601,11 +601,16 @@ export interface FifthEditionCharacterData extends SheetChrome {
   classes?: FifthEditionClassLevel[];
   /** What each level-up through the assistant changed, oldest first (utils/levelUp.ts). */
   levelUps?: LevelUpEntry[];
+  /** What was picked of what the species, class, background and features offered, and the gear they gave (utils/originPicks.ts). Absent on an older sheet. */
+  originPicks?: OriginPick[];
   /** The spell concentrated on; null or absent for none (Mistwarden, 2026-12-11). */
   concentration?: FifthEditionConcentration | null;
   /** Effects on the character for a while: a spell, a potion, a feature. */
   activeEffects?: FifthEditionActiveEffect[];
 }
+
+/** The names taken for one offer ("class:rogue:skills"). */
+export interface OriginPick { id: string; names: string[] }
 
 export interface FifthEditionConcentration {
   spell: string;

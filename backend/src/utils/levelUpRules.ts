@@ -94,7 +94,8 @@ export function optionalFeatureRefusal(stored: Sheet, next: Sheet, rows: Readonl
 /** `own`: the minimums the campaign's class rows state (rules/tableRules.ts classMinimums); the SRD table for the others. */
 export function levelUpRefusal(rules: TableRules, multiclassing: boolean, stored: Sheet, next: Sheet, own?: ClassMinimums): LevelUpRefusal | null {
   const added = addedLevelUps(stored, next) as Entry[];
-  const listed = classNames(stored);
+  // A class changed for another is held no more: the new one is judged beside those that stay, and alone it is no multiclass.
+  const listed = classNames(stored).filter((n) => classNames(next).some((m) => same(n, m)));
   // The class a recorded level-up began beside others, on a sheet that listed none before.
   const begun = listed.length > 0 ? undefined : added.find((e) => e?.classLevel === 1 && typeof e.level === 'number' && e.level > 1)?.className;
   const held = typeof begun === 'string' ? classNames(next).filter((n) => !same(n, begun)) : listed;
@@ -114,10 +115,11 @@ export function levelUpRefusal(rules: TableRules, multiclassing: boolean, stored
     const isNew = !!name && held.length > 0 && !held.some((h) => same(h, name));
     if (multiclassing && isNew && !mayMulticlassInto(rules, name, held, score, own)) return refused;
   }
-  // A class added with no level-up entry for it is judged the same way.
-  if (multiclassing && held.length > 0) {
+  // A class added with no level-up entry for it is judged the same way. Where every class held was changed, each beside the others.
+  if (multiclassing && classNames(stored).length > 0) {
     for (const name of classNames(next)) {
-      if (!held.some((h) => same(h, name)) && minimumOf(name, own) && !mayMulticlassInto(rules, name, held, score, own)) return refused;
+      const beside = held.length > 0 ? held : classNames(next).filter((n) => !same(n, name));
+      if (beside.length > 0 && !held.some((h) => same(h, name)) && minimumOf(name, own) && !mayMulticlassInto(rules, name, beside, score, own)) return refused;
     }
   }
   return null;
