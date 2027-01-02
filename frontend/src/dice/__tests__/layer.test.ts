@@ -40,6 +40,20 @@ describe('the dice layer', () => {
     expect([numbers(), h.arrived]).toEqual([0, 1]);
   });
 
+  it('shows the figures 2 seconds after the roll, however late its dice come', async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => frames.push(draw));
+    layer.play(roll(), 'seed', 'r1', '#e0a458');
+    await vi.advanceTimersByTimeAsync(1500);
+    // The first picture, and the one that starts the throw's clock.
+    for (const _ of [1, 2]) frames.pop()!(performance.now());
+    expect(h.sounds).toBe(1);
+    await vi.advanceTimersByTimeAsync(490);
+    expect(h.rolling).toEqual(['r1']);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(h.rolling).toEqual(['r1', null]);
+  });
+
   it('gives way to the next roll at once', async () => {
     layer.play(roll(), 'seed', 'r1', '#e0a458');
     await vi.advanceTimersByTimeAsync(400);

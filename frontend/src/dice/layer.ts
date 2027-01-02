@@ -53,7 +53,7 @@ export function createDiceLayer({ mode, center, target, arrived, rolling, sound 
   el.setAttribute('aria-hidden', 'true');
   let view: DiceView | null = null;
   let loading: { is3d: boolean; view: Promise<DiceView> } | null = null;
-  let raf = 0, run = 0;
+  let raf = 0, run = 0, playedAt = 0;
   let release: ReturnType<typeof setTimeout> | undefined;
   let reveal: ReturnType<typeof setTimeout> | undefined;
   let hush: (() => void) | undefined;
@@ -94,7 +94,7 @@ export function createDiceLayer({ mode, center, target, arrived, rolling, sound 
       }
       if (begun < 0) {
         begun = now;
-        if (!still) { hush = sound(thrown, show); revealIn(played.liftAt + READ_MS); }
+        if (!still) { hush = sound(thrown, show); revealIn(Math.min(played.liftAt + READ_MS, LONGEST_MS - (performance.now() - playedAt))); }
       }
       const ms = now - begun;
       if (!still && ms >= played.leaveAt) goal ??= target();
@@ -134,6 +134,7 @@ export function createDiceLayer({ mode, center, target, arrived, rolling, sound 
       const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
       stop();
       rolling(still ? null : key);
+      playedAt = performance.now();
       if (!still) revealIn(LONGEST_MS);
       void start(show, color, still);
       return !still;
