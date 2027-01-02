@@ -1380,6 +1380,8 @@ export async function nextTurn(io: Server, actor: InitiativeActor, data: { turnI
 export async function previousTurn(io: Server, actor: InitiativeActor, data: { turnId?: string; skipCards?: boolean } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const open = await cardsRefusal(actor, data.turnId, data.skipCards);
   if (open) return refuse(409, open);
+  // Read before the turn is checked: from there to the step nothing waits, so a request sent twice goes back once.
+  const led = await ledMounts(actor.campaignId);
   const state = getCombatState(actor.campaignId);
   if (!state.active || state.combatants.length === 0) return refuse(409, 'Combat is not active');
   if (data.turnId !== undefined && data.turnId !== turnIdNow(state)) return { ok: true, advanced: false };
@@ -1390,8 +1392,7 @@ export async function previousTurn(io: Server, actor: InitiativeActor, data: { t
   if (state.round > 1 && state.combatants[0]?.tokenId === state.currentTokenId && await initiativeVariantOf(actor.campaignId) === 'speedFactor') {
     return refuse(409, 'Each round has its own order under Weapon speed: the turn cannot go back into the round before');
   }
-  const led = await ledMounts(actor.campaignId);
-  // Nothing waits from here on. Over the turn of a mount its rider leads, which nobody stood at.
+  // Over the turn of a mount its rider leads, which nobody stood at.
   const start = { ...state };
   let back = stepBackSecondTurn(state) || stepBack(state);
   for (let over = state.combatants.length; back && over > 0 && led.has(state.currentTokenId!); over--) back = stepBackSecondTurn(state) || stepBack(state);
