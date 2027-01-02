@@ -99,8 +99,10 @@ const ended = (s: Sheet) => ({ ...s, concentration: null });
 const firstSaveOff = (s: Sheet) => ({ ...s, concentration: { ...s.concentration, pendingSaves: s.concentration!.pendingSaves!.slice(1) } });
 /** Bless of this holder on both, with ten rounds left. */
 const blessed = async (holder: string) => {
-  for (const on of [{ targetCharacterId: rogueId }, { targetTokenId: 'orc' }]) {
-    await prisma.activeEffect.create({ data: { campaignId, ...on, ...(holder === wizardId ? { sourceCharacterId: holder } : { sourceTokenId: holder }), concentrationOf: holder, remainingRounds: 10, effect: toJson(srdSpellEffect('bless')) } });
+  const now = Date.now();
+  for (const [i, on] of [{ targetCharacterId: rogueId }, { targetTokenId: 'orc' }].entries()) {
+    // Not in one millisecond: they are read in this order.
+    await prisma.activeEffect.create({ data: { campaignId, createdAt: new Date(now + i), ...on, ...(holder === wizardId ? { sourceCharacterId: holder } : { sourceTokenId: holder }), concentrationOf: holder, remainingRounds: 10, effect: toJson(srdSpellEffect('bless')) } });
   }
 };
 const sure = () => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: wizardId, effect: toJson({ name: 'Sure', source: { kind: 'manual', name: 'Sure' }, modifiers: [{ kind: 'bonus', target: 'save.all', amount: 30 }] }) } });

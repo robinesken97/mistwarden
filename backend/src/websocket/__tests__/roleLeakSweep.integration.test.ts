@@ -7176,6 +7176,8 @@ describe('falls, one of them of a hidden creature', () => {
 describe('a hidden mount under a player\'s character', () => {
   const ridden = {} as Record<Who, Array<[string, unknown]>>;
   const refused: Reply[] = [];
+  /** What the rider's player is answered who changes its height, on a mount that acts by itself. */
+  let height: { status: number; body: unknown };
   let automation: Prisma.InputJsonValue;
   let before: ReturnType<typeof getState>;
   let kept: string[] = [];
@@ -7194,6 +7196,13 @@ describe('a hidden mount under a player\'s character', () => {
     for (const who of WHO) heard[who] = [];
     expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/pc`).send({ mountedOn: HIDDEN_TOKEN, mountActs: 'withRider' })).status).toBe(200);
     for (const who of MEMBERS) refused.push(await ask(who, 'token.unseat', { mapId, tokenId: 'pc' }));
+    const acts = async (mountActs: string) => expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/pc`).send({ mountActs })).status).toBe(200);
+    await acts('alone');
+    const alice = request.agent(app);
+    expect((await alice.post('/api/auth/login').send({ email: email('alice'), password: TEST_PASSWORD })).status).toBe(200);
+    const { status, body } = await alice.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/pc`).send({ elevation: 20 });
+    height = { status, body };
+    await acts('withRider');
     expect(await ask('gm', 'token.push', { mapId, tokenId: HIDDEN_TOKEN, from: { x: 0, y: 125 }, feet: 5, direction: 'away' })).toMatchObject({ ok: true });
     await barrier();
     // The save was rolled for it: back on, whatever it came to.
@@ -7222,6 +7231,10 @@ describe('a hidden mount under a player\'s character', () => {
   it('is named to the GM, in the order and beside its rider', () => {
     expect(found(JSON.stringify(ridden.gm), { 'token name': HIDDEN_FORMS['token name'], 'token id': HIDDEN_FORMS['token id'] })).toEqual(['token name', 'token id']);
     expect(refused.map((r) => r.ok)).toEqual(MEMBERS.map(() => false));
+  });
+
+  it('a height it does not let its rider take is refused as any move that something unseen stops', () => {
+    expect(height).toEqual({ status: 409, body: { error: 'Conflict', message: 'It cannot move there now' } });
   });
 
   it.each(MEMBERS)('%s is never told of it', (who) => {

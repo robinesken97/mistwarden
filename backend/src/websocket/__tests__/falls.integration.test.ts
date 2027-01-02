@@ -231,7 +231,8 @@ describe('a mount that falls with its rider', () => {
       await stop();
       await change(since);
       expect(await ask('gm', 'token.fall', { undo: lines('gm').find((l) => l.tokenId === 'rider' && l.fall?.undo)!.fall!.undo })).toMatchObject({ ok: true });
-      expect([(await tokenOf('rider')).mountedOn ?? null, lines('gm').at(-1)!.text]).toEqual([null, expect.stringMatching(/rider is not on its mount again: the two are apart now\./)]);
+      const rider = await tokenOf('rider');
+      expect([rider.mountedOn ?? null, rider.elevation, lines('gm').at(-1)!.text]).toEqual([null, 0, expect.stringMatching(/rider is not on its mount again: the two are apart now\. It stays at a height of 0 ft\./)]);
     }
   });
 

@@ -888,9 +888,9 @@ You may couple any two tokens. A player may couple only two tokens they control,
 - **Staying mounted.** When something pushes the mount, or the rider is knocked prone, the rider makes a DC 10 Dexterity save or falls off and lies prone beside the mount. A military saddle, in use on the rider's sheet or carried on the mount's, gives advantage. When the mount is knocked prone or drops to 0 hit points, a card asks the rider to land on their feet with their reaction. Otherwise they fall prone.
 - **Opportunity attacks** on a mount with a rider let the attacker choose either.
 
-How much of it happens by itself is **Effects on others** and **Reactions** under **Automation in detail**, as for falls. By hand you have **Save to stay mounted**, **Falls off its mount** and **Lands beside its mount** under **More** in the rider's menu. **Take back** on the notice puts a rider back.
+How much of it happens by itself is **Effects on others** and **Reactions** under **Automation in detail**, as for falls. By hand you have **Save to stay mounted**, **Falls off its mount** and **Lands beside its mount** under **More** in the rider's menu. **Take back** on the notice puts a rider back. Where a fall is taken back after the two have parted, the rider stays off the mount and at the height it has, and a line tells you so.
 
-A hidden mount stays hidden: its rider is still shown to the table and moves as usual, while the horse beneath it moves unseen. Duplicating a rider, or saving it with **Save to Library**, gives a token that rides nothing, and a campaign export leaves couplings out.
+A hidden mount stays hidden: its rider is still shown to the table and moves as usual, while the horse beneath it moves unseen. A player whose mount does not let them change their height reads only **It cannot move there now**, whether or not they see the mount. Duplicating a rider, or saving it with **Save to Library**, gives a token that rides nothing, and a campaign export leaves couplings out.
 
 ### Taking a Grappled Creature Along
 

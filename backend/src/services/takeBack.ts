@@ -159,8 +159,8 @@ class Turn {
   private readonly areasOf = new Set<string>();
   private readonly ended: EndedRow[] = [];
   private readonly back: string[] = [];
-  /** Who is on a mount again by this press, by token id. */
-  private readonly seated = new Map<string, AppliedChange>();
+  /** Who is on a mount again by this press, by token id, with the height it had before it. */
+  private readonly seated = new Map<string, { c: AppliedChange; elevation: Token['elevation'] }>();
   private effects = false;
   private effectSizes = false;
   private readonly reactions: Array<{ tokenId: string; turnsBegun: number }> = [];
@@ -300,11 +300,12 @@ class Turn {
     for (const [mapId, list] of this.tokens) {
       const whole = untangleMounts(list);
       this.tokens.set(mapId, whole.map((t) => {
-        const c = this.seated.get(t.id);
+        const seat = this.seated.get(t.id);
         const mounted = t.mountedOn ? whole.find((m) => m.id === t.mountedOn) : undefined;
-        if (!c || (mounted && mounted.position.x === t.position.x && mounted.position.y === t.position.y)) return t;
-        this.say(c, `${this.nameOfRow(c)} is not on its mount again: the two are apart now.`);
-        return { ...t, mountedOn: null };
+        if (!seat || (mounted && mounted.position.x === t.position.x && mounted.position.y === t.position.y)) return t;
+        // The height it would be back at was its mount's: it stays at the one it has.
+        this.say(seat.c, `${this.nameOfRow(seat.c)} is not on its mount again: the two are apart now. It stays at a height of ${seat.elevation ?? 0} ft.`);
+        return { ...t, mountedOn: null, elevation: seat.elevation };
       }));
     }
   }
@@ -353,7 +354,7 @@ class Turn {
     }
     if (found) {
       this.tokens.get(found.mapId)![found.at] = root as unknown as Token;
-      if (root.mountedOn && root.mountedOn !== found.token.mountedOn) this.seated.set(c.rowId, c);
+      if (root.mountedOn && root.mountedOn !== found.token.mountedOn) this.seated.set(c.rowId, { c, elevation: found.token.elevation });
       this.touchedMaps.add(found.mapId);
     }
     // A save offered went with a concentration that a hit that stands ended: put right there.
