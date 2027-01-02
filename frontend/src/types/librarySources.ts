@@ -115,7 +115,7 @@ export type EncounterMode = 'off' | 'suggest';
 /** How a campaign's characters level (Campaign.advancement). */
 export type Advancement = 'milestone' | 'xp';
 /** Campaign.automation: a rule left out has no setting. Spell slots on cast is read by the sheet. */
-export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice; reactionTimeout?: ReactionTimeout; playerResults?: PlayerResults; encounters?: EncounterMode };
+export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice; reactionTimeout?: ReactionTimeout; playerResults?: PlayerResults; encounters?: EncounterMode; /** Whether the DM is told that hostile creatures are near before that (`encounter.near`). Off where `encounters` is. */ encountersNear?: EncounterMode };
 
 /** Which books' content a campaign lists (Campaign.contentPolicy); newest print wins where two sources define one name. */
 export type ContentPolicy = '2014-only' | '2024-strict' | '2024-legacy-fallback';

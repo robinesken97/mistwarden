@@ -25,7 +25,7 @@ import type { Token } from '../websocket/shared';
 import { inBackground } from '../utils/backgroundWork';
 import { isDoor, storedWalls } from './doorLocks';
 import { toGms } from './falls';
-import { rollCheck, soughtBy, stealthKept, type HiddenSought, type StealthKept } from './stealth';
+import { rollCheck, soughtBy, stealthKept, type HiddenSought, type StealthTotals } from './stealth';
 import { disarmTrap, trapOf } from './trapDetection';
 import { campaignSettings, modeOf, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 
@@ -44,7 +44,7 @@ export type CheckOutcome =
   | { kind: 'disarm'; success: boolean; applied: boolean; areaId: string; setOff?: boolean; disarm?: TrapDisarm; problem?: string };
 
 /** A purpose as it is kept with the request: what it reads of the trap is settled as the DM asks. */
-export interface HeldPurpose { asked: CheckPurpose; dc: number | null; name?: string | null; mapId?: string; /** The creature at the trap. */ tokenId?: string; how?: TrapDisarm['how']; /** Who hid as the DM asked. */ hiding?: StealthKept | null }
+export interface HeldPurpose { asked: CheckPurpose; dc: number | null; name?: string | null; mapId?: string; /** The creature at the trap. */ tokenId?: string; how?: TrapDisarm['how']; /** Who hid as the DM asked. */ hiding?: StealthTotals | null }
 
 interface Asked { characterId: string | null; tokenId: string | null; name: string }
 
