@@ -317,8 +317,21 @@ function glowingLights(state: LightingDrawState): readonly boolean[] | undefined
 /** A shadow narrower than this, in map pixels, is not drawn: a wall seen edge-on would lay a dark line over lit ground as far as sight goes. */
 const THIN_SHADOW_PX = 3;
 
+/**
+ * What is worked out from a polygon is kept with it: at a token's step one of them is new, and the hundred lights' are as they
+ * were. Worked out again for all, each step left some 15 MB behind on a large map.
+ */
+const withoutThin = new WeakMap<VisionSource['poly'], VisionSource['poly']>();
+const wallsBack = new WeakMap<VisionSource['poly'], Map<string, VisionSource['poly']>>();
+
 /** A source's polygon without its thin shadows: the points nearer than both the point before and the point after them, where those two lie that close. */
 function withoutThinShadows(source: VisionSource): VisionSource {
+  let poly = withoutThin.get(source.poly);
+  if (!poly) withoutThin.set(source.poly, poly = cutThinShadows(source));
+  return poly === source.poly ? source : { ...source, poly };
+}
+
+function cutThinShadows(source: VisionSource): VisionSource['poly'] {
   const { poly: { points }, cx, cy } = source;
   const far = points.map((p) => Math.hypot(p.x - cx, p.y - cy));
   const kept: Pt[] = [];
@@ -335,7 +348,7 @@ function withoutThinShadows(source: VisionSource): VisionSource {
     }
     if (past > i) i = past - 1;
   }
-  return kept.length === points.length ? source : { ...source, poly: { points: kept } };
+  return kept.length === points.length ? source.poly : { points: kept };
 }
 
 /**
@@ -344,6 +357,15 @@ function withoutThinShadows(source: VisionSource): VisionSource {
  * the start of a shadow at a wall's end a wedge is added, so that the shadow's edge softens little by little from there.
  */
 function withWallsBack(source: VisionSource, blur: number, reachPx: number): VisionSource {
+  let known = wallsBack.get(source.poly);
+  if (!known) wallsBack.set(source.poly, known = new Map());
+  const key = `${blur} ${reachPx}`;
+  let poly = known.get(key);
+  if (!poly) known.set(key, poly = moveWallsBack(source, blur, reachPx));
+  return { ...source, poly };
+}
+
+function moveWallsBack(source: VisionSource, blur: number, reachPx: number): VisionSource['poly'] {
   const { poly: { points }, cx, cy } = source;
   const back = 1.1 * blur;
   const wedge = { along: 6 * blur, across: 0.6 * blur };
@@ -381,7 +403,7 @@ function withWallsBack(source: VisionSource, blur: number, reachPx: number): Vis
     const foot = [end.x - uy * turn * wedge.across, end.y + ux * turn * wedge.across] as const;
     for (const [x, y] of turn > 0 ? [tip, foot] : [foot, tip]) push(x, y);
   });
-  return { ...source, poly: { points: moved } };
+  return { points: moved };
 }
 
 /** How far the darkness's edge is softened, in squares: 4 CSS pixels where a square is 50. */

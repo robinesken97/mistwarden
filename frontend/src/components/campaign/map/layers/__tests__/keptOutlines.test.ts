@@ -1,0 +1,105 @@
+/**
+ * What the lighting works out from an outline is kept with that outline. After
+ * any change the map is drawn as it is where nothing was kept: never by the
+ * outline of before.
+ */
+
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import type { LightSource, WallSegment } from '@/types/walls';
+import type { Token } from '@/types';
+import { recordDrawing, type Call } from '@/test/recordingCanvas';
+import { createVisionCache, type VisionState } from '../../vision';
+import { drawDynamicLighting } from '../drawLights';
+import type { Viewport } from '../types';
+
+const drawn = recordDrawing();
+const SQUARE = 50;
+const view = (squares = 20): Viewport => ({ zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: SQUARE, mapWidth: squares, mapHeight: squares });
+const wall = (id: string, x1: number, y1: number, x2: number, y2: number, type: WallSegment['type'] = 'wall'): WallSegment => ({ id, x1, y1, x2, y2, type });
+const light = (id: string, x: number, y: number, over: Partial<LightSource> = {}): LightSource => ({ id, x, y, brightRadius: 2, dimRadius: 5, color: '#aabbdd', enabled: true, ...over });
+const viewer = (x: number, y: number, over: object = {}): Token => ({ id: 'a', position: { x, y }, size: { width: 1, height: 1 }, metadata: {}, conditions: [], ...over }) as unknown as Token;
+
+interface Scene { tokens: Token[]; lights: LightSource[]; walls: WallSegment[]; squares?: number; darkness?: NonNullable<Parameters<typeof drawDynamicLighting>[1]['darkness']>; globalIllumination?: boolean }
+const start: Scene = {
+  tokens: [viewer(4, 4, { sightRadius: 3 })],
+  lights: [light('l1', 300, 300), light('l2', 700, 600, { dimRadius: 7 })],
+  walls: [wall('w1', 400, 100, 400, 450), wall('door', 400, 450, 400, 550, 'door-closed'), wall('w2', 400, 550, 400, 900)],
+};
+const lit = (scene: Scene) => scene.lights.filter((l) => l.enabled);
+const look = (scene: Scene, cache: ReturnType<typeof createVisionCache>) =>
+  cache.compute(scene.tokens, lit(scene), scene.walls, view(scene.squares), { globalIllumination: scene.globalIllumination ?? false });
+/** The same outlines as other objects: nothing can have been kept with them. */
+const anew = (vision: VisionState): VisionState => {
+  const copy = (sources: VisionState['tokenSight']) => sources.map((s) => ({ ...s, poly: { points: s.poly.points.map((p) => ({ ...p })) } }));
+  return { tokenSight: copy(vision.tokenSight), tokenVision: copy(vision.tokenVision), lightVision: copy(vision.lightVision) };
+};
+
+/** Every call on every canvas as the scene is drawn whole. */
+function calls(scene: Scene, vision: VisionState): Call[][] {
+  const holder = () => ({ current: null as HTMLCanvasElement | null });
+  const holders = { lightingCanvas: holder(), coverageCanvas: holder(), lightCanvas: holder(), edgeCanvas: holder(), blurCanvas: holder(), wideCanvas: holder(), greyCanvas: holder(), compositeCache: { current: null } };
+  const main = document.createElement('canvas');
+  main.width = 400; main.height = 400;
+  drawDynamicLighting(main.getContext('2d')!, {
+    ...holders, ...vision, myTokens: scene.tokens, enabledLights: lit(scene), globalIllumination: scene.globalIllumination ?? false, darkness: scene.darkness, explored: null, ground: () => undefined,
+  }, view(scene.squares));
+  return [main, holders.lightingCanvas, holders.coverageCanvas, holders.lightCanvas, holders.edgeCanvas, holders.blurCanvas, holders.wideCanvas]
+    .map((c) => ('current' in c ? c.current : c)).map((c) => (c ? drawn.take(c).map(({ method, args }) => ({ method, args: args.map((v) => (typeof v === 'number' || typeof v === 'string' ? v : typeof v)) })) : []));
+}
+
+const CHANGES: Record<string, (scene: Scene) => Scene> = {
+  'the viewer takes a step': (s) => ({ ...s, tokens: [viewer(5, 4, { sightRadius: 3 })] }),
+  'a door opens': (s) => ({ ...s, walls: s.walls.map((w) => (w.id === 'door' ? { ...w, type: 'door-open' } : w)) }),
+  'a wall is moved': (s) => ({ ...s, walls: s.walls.map((w) => (w.id === 'w1' ? { ...w, x1: 350, x2: 350 } : w)) }),
+  'a carried light moves with its token': (s) => ({ ...s, lights: s.lights.map((l) => (l.id === 'l1' ? { ...l, x: 350, y: 250 } : l)) }),
+  'a light is switched off': (s) => ({ ...s, lights: s.lights.map((l) => (l.id === 'l1' ? { ...l, enabled: false } : l)) }),
+  'a light reaches further': (s) => ({ ...s, lights: s.lights.map((l) => (l.id === 'l1' ? { ...l, dimRadius: 9 } : l)) }),
+  'a light is bright further': (s) => ({ ...s, lights: s.lights.map((l) => (l.id === 'l1' ? { ...l, brightRadius: 4 } : l)) }),
+  'a light takes another colour': (s) => ({ ...s, lights: s.lights.map((l) => (l.id === 'l1' ? { ...l, color: '#ff0000' } : l)) }),
+  'magical darkness appears': (s) => ({ ...s, darkness: [{ kind: 'circle', centre: { x: 320, y: 320 }, radius: 100 }] }),
+  'the whole map is lit': (s) => ({ ...s, globalIllumination: true }),
+  'the viewer sees further in the dark': (s) => ({ ...s, tokens: [viewer(4, 4, { sightRadius: 6 })] }),
+  'another map of another size': (s) => ({ ...s, squares: 30, walls: [wall('x', 200, 200, 600, 200)], lights: [light('l1', 300, 300)] }),
+};
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('the lighting after a change', () => {
+  it.each(Object.entries(CHANGES))('%s: drawn as where nothing was kept', (_, change) => {
+    const cache = createVisionCache();
+    calls(start, look(start, cache));
+    const next = change(start);
+    const vision = look(next, cache);
+
+    const kept = calls(next, vision);
+    expect(kept.flat().filter((c) => c.method === 'lineTo').length).toBeGreaterThan(10);
+    expect(kept).toEqual(calls(next, anew(vision)));
+    // And back again, by what was kept of the start.
+    const back = look(start, cache);
+    expect(calls(start, back)).toEqual(calls(start, anew(back)));
+  });
+
+  // The server leaves a hidden light out of what a player is sent: an outline is known by the object it came as, so none of it stays.
+  it('a light taken from what a player is sent leaves nothing behind', () => {
+    const cache = createVisionCache();
+    calls(start, look(start, cache));
+    const without = { ...start, lights: start.lights.slice(1) };
+    const never = calls(without, look(without, createVisionCache()));
+    expect(calls(without, look(without, cache))).toEqual(never);
+  });
+
+  it('works out at a step the one outline that is new, and not those of the lights again', () => {
+    const cache = createVisionCache();
+    const first = look(start, cache);
+    calls(start, first);
+    const next = look(CHANGES['the viewer takes a step'](start), cache);
+    expect(next.lightVision.map((s, i) => s.poly === first.lightVision[i].poly)).toEqual([true, true]);
+    // A point read is a point worked on again: the kept outline of a light is not gone through point by point.
+    let read = 0;
+    const counted = next.lightVision.map((s) => s.poly.points.length);
+    for (const s of next.lightVision) s.poly.points = new Proxy(s.poly.points, { get: (t, k, r) => { if (k === 'map') read += 1; return Reflect.get(t, k, r); } });
+    calls(CHANGES['the viewer takes a step'](start), next);
+    expect(counted.every((n) => n > 4)).toBe(true);
+    expect(read).toBe(0);
+  });
+});
