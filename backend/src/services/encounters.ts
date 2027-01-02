@@ -286,7 +286,8 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   if (met.get(campaignId) !== now || getState(campaignId).active !== running) return;
   // Dismissed meanwhile: what was told before must not come back with what is new.
   if (now.open !== before) return lookSoon(mapId);
-  now.told = inSight;
+  // One the DM takes out of the order while it is in sight is no news either.
+  now.told = running ? new Set([...inSight, ...foes.filter((t) => inOrder.has(t.id)).map((t) => pairKey(t.id, 'in the order'))]) : inSight;
   now.quiet = false;
   const hint = isHint(before) ? before : null;
   const has = (ids: ReadonlySet<string>) => (g: NearGroup) => g.creatures.some((c) => ids.has(c.tokenId));

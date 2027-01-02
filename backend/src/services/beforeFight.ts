@@ -35,8 +35,9 @@ export async function beforeFight(campaignId: string): Promise<BeforeFight> {
   return read((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { beforeFight: true } }))?.beforeFight);
 }
 
-/** Change it under the campaign's row lock: `change` answers what is kept from now on, or null for no change. True where it was written. */
+/** Change it under the campaign's row lock: `change` answers what is kept from now on, or null for no change. True where it was written. Asked once without the lock, as mostly nothing is kept and nothing changes. */
 export async function changeBeforeFight(campaignId: string, change: (now: BeforeFight) => BeforeFight | null): Promise<boolean> {
+  if (!change(await beforeFight(campaignId))) return false;
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
     const row = await tx.campaign.findUnique({ where: { id: campaignId }, select: { beforeFight: true } });

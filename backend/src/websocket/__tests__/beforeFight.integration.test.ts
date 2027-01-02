@@ -16,7 +16,7 @@ import { cleanupCampaigns, cleanupUsers, createTestUser, TEST_PASSWORD } from '.
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { clearEncounters, lookForEncounters, type EncounterNear, type EncounterSpotted, type EncounterStarted } from '../../services/encounters';
-import { addCombatants, endCombat, startCombat } from '../../services/initiative';
+import { addCombatants, endCombat, removeCombatant, startCombat } from '../../services/initiative';
 import { clearStealth } from '../../services/stealth';
 import { applyTravel } from '../../services/travelDay';
 import { backgroundWork } from '../../utils/backgroundWork';
@@ -244,6 +244,16 @@ describe('the night watch', () => {
     expect(await asleepOnSheet(brannId)).toBe(false);
   });
 
+  it('still names who sleeps in the fight as asleep, until they wake', async () => {
+    await broken(brannId);
+    await fight('brann', 'isra');
+    const told = async () => { const before = of(gm, 'rest.night').length; gm.emit('initiative.request_state'); await until(() => of(gm, 'rest.night').length > before); return names(of<{ night: NightView }>(gm, 'rest.night').at(-1)!.night.asleep); };
+    expect(await told()).toEqual(['Isra']);
+    await changeCharacterHitPoints(server.io, campaignId, israId, -1);
+    await settled();
+    expect(names(of<{ night: NightView }>(gm, 'rest.night').at(-1)!.night.asleep)).toEqual([]);
+  });
+
   it('goes on after a shorter fight, for what was left of it', async () => {
     const night = await broken(brannId);
     await fight('brann', 'isra');
@@ -408,6 +418,12 @@ describe('a second group during a running fight', () => {
     expect(told!.surpriseWhy.map((w) => w.tokenId)).toEqual(['second', 'third']);
     expect(await look()).toBeUndefined();
     await quiet();
+  });
+
+  it('is not told of one the DM takes out of the order while it stands in sight', async () => {
+    await look();
+    await removeCombatant(server.io, dm(), { tokenId: 'goblin' });
+    expect(await look()).toBeUndefined();
   });
 
   it('has no hint before, and nothing where the notice is off', async () => {

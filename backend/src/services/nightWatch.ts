@@ -69,8 +69,10 @@ const restersOf = async (campaignId: string) => (await restingCharacters(campaig
 const nightMinutes = (rules: unknown): number => restMinutes(tableRulesOf(rules).restVariant, 'long');
 
 async function viewOf(campaignId: string, night: Night): Promise<NightView> {
-  const [resting, { rules }] = await Promise.all([restersOf(campaignId), campaignSettings(campaignId)]);
-  const named = (asleep: boolean) => resting.filter((c) => night.asleep.includes(c.id) === asleep).map((c) => ({ characterId: c.id, name: c.name }));
+  // In a fight the effect says who sleeps.
+  const [resting, { rules }, fighting] = await Promise.all([restersOf(campaignId), campaignSettings(campaignId), endUnconsciousBy(campaignId, null, ASLEEP, true)]);
+  const sleeping = new Set([...night.asleep, ...fighting]);
+  const named = (asleep: boolean) => resting.filter((c) => sleeping.has(c.id) === asleep).map((c) => ({ characterId: c.id, name: c.name }));
   return { restMinutes: nightMinutes(rules), restedMinutes: night.rested, brokenMinutes: Math.floor(night.broken), awake: named(false), asleep: named(true) };
 }
 
@@ -203,11 +205,13 @@ export async function sleepersIntoFight(campaignId: string, combatants: Readonly
 async function wake(campaignId: string, ids: readonly string[] | null): Promise<string[]> {
   const wakes = (id: string) => ids === null || ids.includes(id);
   let woken: string[] = [];
-  if (await changeBeforeFight(campaignId, (now) => {
+  const changed = await changeBeforeFight(campaignId, (now) => {
     woken = now.night?.asleep.filter(wakes) ?? [];
     return woken.length > 0 ? { ...now, night: { ...now.night!, asleep: now.night!.asleep.filter((id) => !wakes(id)) } } : null;
-  })) await tellNight(campaignId);
-  return [...new Set([...woken, ...(await endUnconsciousBy(campaignId, ids, ASLEEP))])];
+  });
+  const ended = await endUnconsciousBy(campaignId, ids, ASLEEP);
+  if (changed || ended.length > 0) await tellNight(campaignId);
+  return [...new Set([...woken, ...ended])];
 }
 
 /** A character took damage: it is awake. Never throws: the damage is done. */
