@@ -111,7 +111,7 @@ export function NightCard({ night, busy = false, takesFocus, onResume, onEnd, on
       title="Long rest"
       icon={Moon}
       lead={nightLead(night)}
-      note={`${clock(night.restMinutes - night.restedMinutes)} of rest are left. An hour of fighting or travel in all, and the rest begins anew.`}
+      note={`${clock(night.restMinutes - night.restedMinutes)} of rest to go. An hour of fighting or travel in all, and the rest begins anew.`}
       row={(
         <WholeRowsList>
           {night.asleep.length > 0 && <RowGroup as="div" title="Asleep" count={night.asleep.length} note="Unconscious if a fight starts, until hurt or woken.">{rows(night.asleep, true)}</RowGroup>}

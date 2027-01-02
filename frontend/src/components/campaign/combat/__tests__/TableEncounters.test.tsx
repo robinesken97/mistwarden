@@ -242,7 +242,7 @@ describe('the DM, around a fight', () => {
     at(true);
     act(() => useBeforeFight.setState({ night }));
     expect(screen.getByText('The night is broken after 3 hours.')).toBeTruthy();
-    expect(screen.getByText('Borin is awake, Aria is asleep. 5 hours of rest are left.')).toBeTruthy();
+    expect(screen.getByText('Borin is awake, Aria is asleep. 5 hours of rest to go.')).toBeTruthy();
     await press('Look');
     await press('Wake Aria');
     expect(socket.wake).toHaveBeenLastCalledWith({ characterId: 'c-aria' });

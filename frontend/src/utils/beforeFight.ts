@@ -38,7 +38,7 @@ export const tooFast = (pace: Pace | null): string | undefined => (pace && !pace
 const names = (those: NightView['awake']) => listed(those.map((c) => c.name));
 /** Who is awake and who sleeps, the fullest first. */
 export function nightNotes({ awake, asleep, restMinutes, restedMinutes }: NightView): string[] {
-  const left = `${clock(restMinutes - restedMinutes)} of rest are left.`;
+  const left = `${clock(restMinutes - restedMinutes)} of rest to go.`;
   if (asleep.length === 0) return [`Everyone is awake. ${left}`];
   const who = awake.length === 0 ? 'Everyone is asleep.' : `${names(awake)} ${awake.length === 1 ? 'is' : 'are'} awake, ${names(asleep)} ${asleep.length === 1 ? 'is' : 'are'} asleep.`;
   return [`${who} ${left}`, who, `${awake.length} awake, ${asleep.length} asleep.`];

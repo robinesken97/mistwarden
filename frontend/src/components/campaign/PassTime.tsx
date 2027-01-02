@@ -5,17 +5,20 @@
  * asks first, saying what it does; the yes passes the time and closes the window, and a toast says so. A rest also sends
  * each player a card for their own 5E character (backend services/restOffers.ts). In a 5E campaign the last rows open the travel day (TravelDay.tsx) and the days between
  * adventures (Downtime.tsx). A long rest within 24 hours of a character's last one is asked about first.
+ * Before a long rest the DM of a 5E campaign can say who is on watch (NightWatch); a night an encounter broke off goes on or ends from here too.
  */
 
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import { CalendarDays, Clock, Footprints, Moon, Timer } from 'lucide-react';
+import { CalendarDays, Clock, Footprints, Moon, Sun, Timer } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import { usePending } from '@/hooks/usePending';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useBeforeFight } from '@/stores/beforeFightStore';
 import type { TimePassRequest } from '@/types/effects';
+import { clock, restWords } from '@/utils/beforeFight';
 import { PictureGroup } from '@/components/common/ChangeList';
 import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
@@ -24,9 +27,10 @@ import { CampaignRole } from '@/types';
 import Downtime, { newDowntime, type DowntimeState } from './Downtime';
 import CalendarDate from './CalendarDate';
 import TravelDay, { keepTravelDay, keptTravelDay, newTravelDay, type TravelDayState } from './TravelDay';
+import NightWatch, { watchSent } from './NightWatch';
 import RuleText from '@/components/ui/RuleText';
 
-interface Step { title: string; line: string; icon: typeof Clock; /** What it does, asked before it is done. */ asks: string; said: string; request: TimePassRequest }
+interface Step { title: string; line: string; icon: typeof Clock; /** What it does, asked before it is done. */ asks: string; said: string; request: TimePassRequest | 'end the night' }
 
 const MINUTES: readonly Step[] = [
   { title: '1 minute', line: '10 rounds', icon: Clock, asks: 'One minute passes for everyone. Effects lose 10 rounds.', said: 'One minute passed.', request: { minutes: 1 } },
@@ -71,19 +75,34 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
     { title: 'Short rest', line: takes('short'), icon: Timer, asks: `The party takes a short rest of ${durationWords(restMinutes(variant, 'short'))}. What lasts until a short rest ends.${cards}`, said: 'A short rest passed.', request: { rest: 'short' } },
     { title: 'Long rest', line: takes('long'), icon: Moon, asks: `The party takes a long rest of ${durationWords(restMinutes(variant, 'long'))}. Concentration and what lasts until a rest end.${cards}`, said: 'A long rest passed.', request: { rest: 'long' } },
   ];
+  const { night, canWatch } = useBeforeFight();
+  const left = night && clock(night.restMinutes - night.restedMinutes);
+  const broken: readonly Step[] = travels && left ? [
+    { title: 'Go on resting', line: `${left} to go`, icon: Moon, asks: `The long rest goes on, with ${left} to go. Another encounter can break it again.${cards}`, said: 'The long rest is over.', request: { rest: 'long', resume: true } },
+    { title: 'End the night', line: 'Nobody gets this long rest', icon: Sun, asks: 'The night ends here. Everyone wakes up, and nobody gets this long rest.', said: 'The night is over, without a long rest.', request: 'end the night' },
+  ] : [];
+  /** Who is awake in which turn of the night; none, and everybody sleeps. */
+  const [watch, setWatch] = useState<string[][]>([]);
+  const watched = travels && canWatch.length > 0;
   const { showToast } = useToast();
   /** What is asked before the time passes, and the step that says yes: by this window first, then where the server has a doubt. */
   const [asks, setAsks] = useState<{ why: string; step: Step; yes: string } | null>(null);
-  const close = () => { setAsks(null); onClose(); };
+  const close = () => { setAsks(null); setWatch([]); onClose(); };
   // One pass at a time: a double click lets the time pass once.
   const passing = usePending();
   const pass = (step: Step) => void passing.run('', async () => {
-    const answer = await socket.emitTimePass(step.request);
+    if (step.request === 'end the night') {
+      const ended = await socket.wake({ end: true });
+      showToast(ended.ok ? step.said : ended.error, ended.ok ? 'success' : 'error');
+      return ended.ok ? close() : setAsks(null);
+    }
+    const request = watched && 'rest' in step.request && step.request.rest === 'long' && !('resume' in step.request) ? { ...step.request, rest: 'long' as const, watch: watchSent(watch) } : step.request;
+    const answer = await socket.emitTimePass(request);
     if (!answer.ok) {
-      setAsks('anyway' in answer && answer.anyway ? { why: `${answer.error}.`, step: { ...step, request: { rest: 'long', anyway: true } }, yes: 'Rest anyway' } : null);
+      setAsks('anyway' in answer && answer.anyway ? { why: `${answer.error.replace(/[.?]$/, '')}${answer.error.endsWith('?') ? '?' : '.'}`, step: { ...step, request: { rest: 'long', anyway: true } }, yes: 'Rest anyway' } : null);
       return;
     }
-    showToast(`${step.said}${answer.offered ? ` ${answer.offered} ${answer.offered === 1 ? 'character has' : 'characters have'} a rest card.` : ''}`, 'success');
+    showToast(restWords(answer, step.said), answer.night ? 'info' : 'success');
     close();
   });
   const row = (step: Pick<Step, 'title' | 'line' | 'icon'>, onClick: () => void) => ({
@@ -111,7 +130,8 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
           <ModalLead>{asks ? <span role="alert">{asks.why}</span> : <RuleText text="A minute is ten rounds. A rest also ends what lasts until it." />}</ModalLead>
           {!asks && userRole === CampaignRole.GM && campaign?.calendar !== undefined && <CalendarDate />}
           {!asks && <PictureGroup name="Time" rows={rows(MINUTES)} />}
-          {!asks && <PictureGroup name="Rest" rows={rows(rests)} />}
+          {!asks && <PictureGroup name="Rest" rows={rows([...broken, ...rests])} />}
+          {asks?.step.title === 'Long rest' && asks.yes !== 'Rest anyway' && watched && <NightWatch minutes={restMinutes(variant, 'long')} canWatch={canWatch} watch={watch} onWatch={setWatch} />}
           {!asks && travels && <PictureGroup name="Travel" rows={[row({ title: 'Travel day', line: 'Pace, rations, forced march', icon: Footprints }, () => { openTravel(); close(); })]} />}
           {!asks && travels && <PictureGroup name="Between adventures" rows={[row({ title: 'Days of downtime', line: 'Lifestyle, crafting, training, services', icon: CalendarDays }, () => { setDays((was) => (was.unsure ? was : newDowntime())); setBetween(true); close(); })]} />}
         </div>
