@@ -41,6 +41,7 @@ import { broadcastMapData, type Token } from '../websocket/shared';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { coveredFrame, frameOf } from './areaZones';
 import { slotClaim, takeClaim } from './combatCosts';
+import { commandFor, releaseCommand, withCommand } from './companionTurn';
 import { hitPointsOf, readEvent, requestSiegeShot, tableMap, type CombatMember, type CombatOutcomeOf } from './combatEvents';
 import { rolledToken } from './dice';
 import { storedWalls } from './doorLocks';
@@ -127,7 +128,8 @@ async function stepNow(io: Server, member: CombatMember, data: SiegeStepRequest)
     const { refusal, warning } = await incapacitatedRefusal(campaignId, role, crew);
     if (refusal) return refuse(refusal);
     if (warning) warnings.push(warning);
-    if (entry && !gm && state.currentTokenId !== crew.id) {
+    // A companion acts on its owner's turn as well as on its own.
+    if (entry && !gm && state.currentTokenId !== crew.id && (await commandFor(campaignId, role, crew, settings))?.ownerTokenId !== state.currentTokenId) {
       if (modeOf(settings.automation, 'standardActions') === 'auto') return refuse(NOT_YOUR_TURN);
       warnings.push(NOT_YOUR_TURN);
     }
@@ -154,7 +156,9 @@ async function stepNow(io: Server, member: CombatMember, data: SiegeStepRequest)
   const last = weapon.siegeLog?.at(-1);
   const goesOn = siege.solo && !!entry && last?.crewTokenId === crew!.id && last.turnId === state.turnId && !last.shot;
   const claim = entry && !goesOn ? slotClaim(role, table.map.campaign.gameSystem, settings, 'action', data.spend) : null;
-  const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, crew!.id, logId, claim) : { ok: true, warnings: [], undo: null };
+  const paid: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, crew!.id, logId, claim) : { ok: true, warnings: [], undo: null };
+  // A companion works it at its owner's command (services/companionTurn.ts).
+  const counted = paid.ok && claim ? await withCommand(campaignId, role, crew!, settings, data.spend, logId, paid) : paid;
   if (!counted.ok) return refuse(counted.error);
   warnings.push(...counted.warnings);
   const taken: SiegeLogEntry = {
@@ -431,8 +435,10 @@ export async function undoSiege(io: Server, member: CombatMember, { mapId, token
     }
   }
   await restoreStructures(io, campaignId, mapId, (taken?.walls ?? []) as WallChange[]);
-  if (last.claimId && last.crewTokenId && last.turnId === state.turnId
-    && changeEconomy(campaignId, last.crewTokenId, (e) => giveBack(e, last.claimId!)).ok) await resendInitiativeState(io, campaignId);
+  if (last.claimId && last.crewTokenId && last.turnId === state.turnId) {
+    const commanded = releaseCommand(campaignId, last.crewTokenId, last.claimId);
+    if (changeEconomy(campaignId, last.crewTokenId, (e) => giveBack(e, last.claimId!)).ok || commanded) await resendInitiativeState(io, campaignId);
+  }
   await sendMap(io, campaignId, mapId);
   return { ok: true, done: last.done };
 }

@@ -219,7 +219,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
           </>
         )}
       >
-        <ChoiceSegments label="Show" hideLabel value={kind} options={KINDS} onChange={setKind} chosenClass={{ all: CHOSEN, picture: CHOSEN, document: CHOSEN, lore: CHOSEN }} className={SEGMENTS} />
+        <ChoiceSegments label="Show" hideLabel fit value={kind} options={KINDS} onChange={setKind} chosenClass={{ all: CHOSEN, picture: CHOSEN, document: CHOSEN, lore: CHOSEN }} className={SEGMENTS} />
       </ListSearch>
       {h.error && <p role="alert" className={cn('mx-4 mt-6 text-center text-sm leading-5 text-danger-ink text-balance', CAP)}>{h.error}</p>}
       <LibraryScroll className={LIST_SCROLL}>

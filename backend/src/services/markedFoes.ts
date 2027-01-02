@@ -2,7 +2,8 @@
 /**
  * What a mark one creature has on another does beside advantage and disadvantage, which are read where the attack's mode is
  * (rules/targetContext.ts markReasons): half damage to others (rules/effects/model.ts `halfToOthers`), and more from an
- * ally's next hit (`nextHitTaken`).
+ * ally's next hit (`nextHitTaken`). A mark that doubles the next hit, whoever makes it (`nextHitDoubled`), counts as a vulnerability to
+ * that hit, and is over as its damage is dealt: a hit the DM does not apply leaves it.
  */
 import { prisma } from '../config/database';
 import { nextHitPlan, type PlannedFollowUp } from '../utils/hitFollowUps';
@@ -10,7 +11,7 @@ import { DAMAGE_TYPES, readEffects } from '../utils/rules/effects/model';
 import { heldEffectsOn, type HeldEffect } from '../utils/sheetConditions';
 import type { Token } from '../websocket/shared';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { endRows } from './effects';
+import { endRows, inForce } from './effects';
 import { everyPlayerSees } from './forcedMove';
 import { sidesOf } from './sides';
 
@@ -35,6 +36,30 @@ export async function wardedByMark(campaignId: string, tokens: readonly Token[],
   }
   return wards;
 }
+
+/**
+ * The marks on `target` that double the next hit on it, as a vulnerability held by it for this one hit (so twice at the most, and a resistance
+ * counts first), each with its row's id. Secret as wardedByMark's. `only`: those a hit counted on already.
+ */
+export async function doubledByMark(campaignId: string, target: Pick<Token, 'id' | 'characterId'>, only?: readonly string[]): Promise<Array<{ id: string; held: HeldEffect }>> {
+  const rows = (await prisma.activeEffect.findMany({
+    where: { ...inForce(campaignId), ...(only && { id: { in: [...only] } }), ...(target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.id }) },
+    select: { id: true, effect: true, hidden: true, sourceTokenId: true, sourceCharacterId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })).flatMap((row) => (readEffects([row.effect]) ?? []).flatMap((effect) => (!effect.off && effect.modifiers.some((m) => m.kind === 'nextHitDoubled') ? [{ ...row, effect }] : [])));
+  return Promise.all(rows.map(async ({ id, effect, ...row }) => ({ id, held: {
+    ...row, hidden: row.hidden || (!!row.sourceTokenId && !(await everyPlayerSees(campaignId, row.sourceTokenId))),
+    effect: { name: effect.name, source: effect.source, modifiers: [{ kind: 'resist' as const, damage: [...DAMAGE_TYPES], level: 'vulnerability' as const }] },
+  } })));
+}
+
+/** Such a mark where effects are kept by hand: what the DM is told of it with the hit. */
+export const doubledSaid = ({ held }: { held: HeldEffect }): PlannedFollowUp => ({
+  name: held.effect.name.slice(0, 200), from: 'feature', effect: null, clock: 'source', damage: [], plain: [], does: 'the damage of this hit is doubled', notes: ['Double it and end the mark by hand.'], ...(held.hidden && { hidden: true }),
+});
+
+/** Whether the marks this target's damage counts on are all still there: another hit may have used one since. */
+export const marksStand = async (campaignId: string, { marks }: { marks?: string[] }): Promise<boolean> =>
+  !marks?.length || (await prisma.activeEffect.count({ where: { ...inForce(campaignId), id: { in: marks } } })) === marks.length;
 
 /**
  * What the effects on `target` add to this hit of `actor` (`nextHitTaken`), each taken off the target with it (`take`), so that of two

@@ -19,7 +19,7 @@ import { isDeepStrictEqual } from 'util';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { grownStatBlock, growthOf, hitPointsAfter, hitPointsWithout, withoutBoons } from '../utils/companionGrowth';
+import { bondOf, grownStatBlock, growthOf, hitPointsAfter, hitPointsWithout, withoutBoons } from '../utils/companionGrowth';
 import { printedStatBlock } from '../utils/companionPrinted';
 import { boonWords, boonsOn, creatureBoons, type CreatureBoon } from '../utils/rules/effects/summonBuff';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -44,10 +44,10 @@ const boundTo = (statBlock: unknown): string | undefined => (statBlock as { grow
 const follows = (t: Token): boolean => !t.characterId && !t.turned && !!t.statBlock && (!!growthOf(t.statBlock) || !!boundTo(t.statBlock) || !!t.summon || boonsOn(t.statBlock).length > 0);
 
 /** The character a companion's numbers are read off, or null: the first of the three ways that finds one. Who controls it counts only for one that grows. */
-async function ownerOf(db: Db, campaignId: string, token: Token): Promise<Owner | null> {
+export async function ownerOf(db: Db, campaignId: string, token: Token): Promise<Owner | null> {
   const ways: Prisma.CharacterWhereInput[] = [
     ...[boundTo(token.statBlock), token.summon?.casterCharacterId].flatMap((id) => (id ? [{ id }] : [])),
-    ...(token.controlledBy && growthOf(token.statBlock) ? [{ userId: token.controlledBy }] : []),
+    ...(token.controlledBy && (growthOf(token.statBlock) || bondOf(token.statBlock)) ? [{ userId: token.controlledBy }] : []),
   ];
   for (const way of ways) {
     const found = await db.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION', ...way }, select: { id: true, gameSystem: true, data: true }, take: 2 });

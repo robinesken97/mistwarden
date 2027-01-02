@@ -37,6 +37,7 @@ import type { Token } from '../websocket/shared';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { triggersAfterDoorOpened } from './areaTriggers';
 import { takeClaim, turnClaim } from './combatCosts';
+import { withCommand } from './companionTurn';
 import { sheetOf, type CombatMember, type CombatOutcomeOf } from './combatEvents';
 import { rollForMember, rolledToken, type RollSent } from './dice';
 import { announceWalls, brokenWall, isDoor, openedDoors, storedWalls } from './doorLocks';
@@ -372,7 +373,9 @@ async function attackWallNow(io: Server, member: CombatMember, data: WallAttack)
   });
   // Nothing an attack on a wall sets off: a feature that answers a hit is about creatures.
   if (claim) { claim.hooks = []; claim.frenzy = false; }
-  const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, token.id, randomUUID(), claim) : { ok: true, warnings: [], undo: null };
+  const act = randomUUID();
+  const taken: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, token.id, act, claim) : { ok: true, warnings: [], undo: null };
+  const counted = taken.ok ? await withCommand(campaignId, role, token, settings, request.spend, act, taken) : taken;
   if (!counted.ok) return refuse(counted.error);
   // A weapon that fires ammunition fires it at a door too, by the same rule (itemUse.ts fireShot).
   const shot = sheet && request.weapon && !request.weaponAttack?.thrown ? await fireShot(member, sheet.id, request.weapon.name, request.weaponAttack?.properties) : null;

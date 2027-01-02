@@ -325,6 +325,7 @@ const target = z.object({
   disadvantage: name.optional(),
   automatic: z.array(z.object({ result: z.enum(['fail', 'critical']), reason: name, hidden: z.literal(true).optional() }).strict()).max(20).optional(),
   oil: id.optional(),
+  marks: z.array(id).max(20).optional(),
   byTraits: z.array(name).max(20).optional(),
   traitsNotRolled: z.array(name).max(20).optional(),
   followUps: z.array(followUp).max(FOLLOW_UPS_MAX).optional(),

@@ -236,6 +236,21 @@ describe('in a fight', () => {
     expect(await step(0)).toMatchObject({ ok: true, done: 1 });
   });
 
+  it('a companion works it at its owner\'s command, which comes back with the step', async () => {
+    const tokens = readTokens((await mapRow()).tokens).map((t) => (t.id === 'guard' ? { ...t, disposition: 'friendly', controlledBy: playerId, statBlock: { ...statBlock, growth: { owner: charId, bond: { command: 'bonus' } } } } : t));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    const bonus = () => getState(campaignId).combatants.find((c) => c.tokenId === 'vex')?.economy?.bonus === true;
+    fight('guard');
+    expect(await step(0, { crewTokenId: 'guard' })).toMatchObject({ ok: true });
+    expect([spent('guard'), bonus()]).toEqual([true, true]);
+    expect(await undo(player)).toMatchObject({ ok: true });
+    expect([spent('guard'), bonus()]).toEqual([false, false]);
+    const state = getState(campaignId);
+    setState(campaignId, { ...state, combatants: state.combatants.map((c) => (c.tokenId === 'vex' ? { ...c, economy: { ...c.economy!, bonus: true } } : c)) });
+    expect(await step(0, { crewTokenId: 'guard' })).toMatchObject({ ok: false, error: expect.stringContaining('no bonus action left') });
+    expect([(await token('engine')).siege?.done, spent('guard')]).toEqual([0, false]);
+  });
+
   it('count nothing where the campaign counts by hand', async () => {
     await automation({ standardActions: 'manual' });
     fight();

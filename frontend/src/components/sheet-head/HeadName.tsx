@@ -91,8 +91,9 @@ export default function HeadName({ name, type, identity, pill, rings, buttons, c
         // -mr-1.5: the glyph where the sketches draw it, its 32 px fill 10 px from the card's edge.
         <div data-head-slot className={cn(INK_ROW, 'col-start-2 row-start-1 self-center text-2xl font-bold', creature ? 'gap-2.5' : 'gap-3.5', typed && (creature || !wide) && 'row-span-2', !!buttons && '-mr-1.5')}>
           {rings && <span className="flex items-center gap-1.5">{rings}</span>}
-          {/* 20 px glyph, 32 px fill, 44 px to press (IconButton size hit): a 44 px fill stood in the type line under it, 28 px where that line runs under the button. */}
-          {buttons && <span className={cn('flex items-center gap-4 [&_button]:rounded-[0.625rem]! [&_button>svg]:size-5', wide && !creature && '[&_button]:size-7!', SKETCH_LINE)}>{buttons}</span>}
+          {/* 20 px glyph, 32 px fill, 44 px to press (IconButton size hit): a 44 px fill stood in the type line under it, 28 px where that line runs under the button.
+              The margin keeps the 32 px of width: the slot's width decides `wide`, so `wide` must not change it, or the two answers swap in every frame. */}
+          {buttons && <span className={cn('flex items-center gap-4 [&_button]:rounded-[0.625rem]! [&_button>svg]:size-5', wide && !creature && '[&_button]:mx-0.5 [&_button]:size-7!', SKETCH_LINE)}>{buttons}</span>}
         </div>
       )}
     </div>
