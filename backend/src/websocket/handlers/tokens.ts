@@ -13,7 +13,7 @@ import {
   TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor, NO_COVER, type FogCover, type SheetIdSent, type SightFrame,
 } from '../../utils/spirit-layer';
 import { effectiveGlobalIllumination, type TimeOfDay } from '../../utils/lightsDecide';
-import type { Map as MapRow } from '@prisma/client';
+import type { ActiveEffect, Map as MapRow } from '@prisma/client';
 import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
 import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange, broadcastMapData, sendWholeMap } from '../shared';
@@ -1013,17 +1013,18 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       const group = changed.map((c) => c.token.id);
       const groupFrom = new Map(changed.map((c) => [c.token.id, c.from]));
       const pulled = new Map(taken?.dragged.map((d) => [d.token.id, d.path]));
+      const grapplesEnded: ActiveEffect[] = [];
       for (const { token: t, from } of changed) {
         const path = pulled.get(t.id);
         // Dragged, it is moved: no walk of its own.
         if (path) {
-          await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, path, byUserId: socket.userId, kind: 'push', group, groupFrom, tokens: dropped.stored.tokens });
+          await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, path, byUserId: socket.userId, kind: 'push', group, groupFrom, tokens: dropped.stored.tokens, grapplesEnded });
           continue;
         }
         // Placed anyway is a correction or a shove: areas notice it, no reach is left by it (services/reactions.ts).
-        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(way?.tokenId === t.id && { path: way.path }), byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group, groupFrom, tokens: dropped.stored.tokens });
+        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(way?.tokenId === t.id && { path: way.path }), byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group, groupFrom, tokens: dropped.stored.tokens, grapplesEnded });
       }
-      await moveDone(pageOf(socket), mapId, before, dropped.stored.tokens, { leads: dropped.leads, held: tokenId, carried, reserved: feetSpent, turn: dropped.inTurn });
+      await moveDone(pageOf(socket), mapId, before, dropped.stored.tokens, { leads: dropped.leads, held: tokenId, carried, reserved: feetSpent, turn: dropped.inTurn, grapplesEnded });
       if (spent) await resendInitiativeState(io, campaignId, unchanged);
       await tellMove(campaignId, told);
       await tellFear(frightened);

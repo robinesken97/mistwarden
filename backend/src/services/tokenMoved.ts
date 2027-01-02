@@ -1,3 +1,4 @@
+import type { ActiveEffect } from '@prisma/client';
 import logger from '../utils/logger';
 import type { Token } from '../websocket/shared';
 
@@ -14,6 +15,8 @@ export type TokenMovedEvent = {
   byUserId?: string;
   /** The mover judged this move's crossing of the fog itself, on the map as it was before the write (services/fogChange.ts afterFogEdited). */
   fogFollowed?: true;
+  /** Filled with the grapples this move ended, for a mover that wants to know (services/reactions.ts). */
+  grapplesEnded?: ActiveEffect[];
   /** Every token that moved in this same action (a take-along teleport, a mount and its riders), this one included. One event is sent per token, and the first listener run settles the zones for all of them. */
   group?: readonly string[];
   /** The map's tokens as the move left them, where the mover has them in hand. */

@@ -28,6 +28,11 @@ describe('the order with a change turned', () => {
     expect(idsOf(fightTurned(order(['c', 'new', 'a', 'b']), change, false))).toEqual(['a', 'new', 'b', 'c']);
     expect(fightTurned(order(['b', 'a', 'c']), change, false)).toBeNull();
   });
+  it('of a whole order only the sequence: who joined, left or rolled in the same moment stays so', () => {
+    const change = { was: order(['a', 'b', 'gone']), is: order(['b', one('a', 17), 'new']) };
+    expect(fightTurned(order(['b', one('a', 17), 'new']), change, false)?.combatants.map((c) => [c.tokenId, c.initiative])).toEqual([['a', 17], ['b', 10], ['new', 10]]);
+    expect(orderChanged(order(['a', 'b']), order([one('a', 3), 'new', 'b']))).toBe(false);
+  });
   it('a turn spent is no change of the order', () => {
     expect(orderChanged(order(['a', 'b']), order(['a', 'b'], { currentTokenId: 'b' }))).toBe(false);
     expect(orderChanged(order(['a', 'b']), order(['b', 'a']))).toBe(true);

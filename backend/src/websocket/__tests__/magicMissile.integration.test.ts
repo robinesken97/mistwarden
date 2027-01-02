@@ -337,6 +337,28 @@ describe('each dart is a hit of its own', () => {
       expect((await sheetOf(fighterId)).deathSaves).toEqual({ successes: 1, failures: 0 });
     });
 
+    it('a heal or the undo of a hit before them: the darts that bring it to 0 then cost no death save, another hit at 0 does', async () => {
+      await automation({ effects: 'auto', deathSaves: 'auto' });
+      await starts({ current: 7 });
+      const healed = await ask('gm', 'combat.request', { kind: 'heal', mapId, actorTokenId: 'mage', targetTokenIds: ['bob'], heal: { expression: '1d1+7' }, spell: { name: 'Cure Wounds', slotLevel: 1 } });
+      await darts({ bob: 3 });
+      expect(await stands()).toEqual({ current: 3, temporary: 0, failures: 0 });
+      expect(await undo(healed.eventId)).toEqual({ ok: true });
+      expect(await stands()).toEqual({ current: 0, temporary: 0, failures: 0 });
+      await darts({ bob: 1, orc: 2 });
+      expect((await stands()).failures).toBe(1);
+
+      await starts({ current: 14 });
+      await prisma.appliedChange.deleteMany({ where: { campaignId } });
+      const first = await darts({ bob: 2, orc: 1 });
+      expect(await undo(first)).toEqual({ ok: true });
+      const three = await darts({ bob: 3 });
+      expect(await undo(first, { again: true })).toEqual({ ok: true });
+      expect(await stands()).toEqual({ current: 0, temporary: 0, failures: 0 });
+      expect(await undo(three)).toEqual({ ok: true });
+      expect(await stands()).toEqual({ current: 6, temporary: 0, failures: 0 });
+    });
+
     it('the darts that brought it to 0', async () => {
       await automation({ effects: 'auto', deathSaves: 'auto' });
       await starts({ current: 5 });

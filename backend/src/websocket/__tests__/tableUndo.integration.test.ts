@@ -379,6 +379,21 @@ describe('somebody else at the same moment', () => {
     expect(order()).toEqual(['orc', 'bob']);
   });
 
+  it('an order set by hand goes back in its sequence alone: who joined and who rolled in that moment stays', async () => {
+    const real = initiative.reorderCombatants;
+    const sorting = jest.spyOn(initiative, 'reorderCombatants').mockImplementationOnce(async (...args) => {
+      const done = await real(...args);
+      const state = getState(campaignId);
+      setState(campaignId, { ...state, combatants: [...state.combatants.map((c) => (c.tokenId === 'bob' ? { ...c, initiative: 21 } : c)), combatant('hound', 'player', 2)] });
+      return done;
+    });
+    const sorted = await step('gm', () => sockets.gm.emit('initiative.reorder', { orderedTokenIds: ['orc', 'bob'] }));
+    sorting.mockRestore();
+    expect(order()).toEqual(['orc', 'bob', 'hound']);
+    expect(await take('gm', sorted.id)).toMatchObject({ ok: true });
+    expect(getState(campaignId).combatants.map((c) => [c.tokenId, c.initiative])).toEqual([['bob', 21], ['orc', 9], ['hound', 2]]);
+  });
+
   it('a refused act leaves no step, whatever changed meanwhile', async () => {
     const adding = jest.spyOn(initiative, 'addCombatant').mockImplementationOnce(async () => { const state = getState(campaignId); setState(campaignId, { ...state, combatants: state.combatants.map((c) => (c.tokenId === 'orc' ? { ...c, initiative: 3 } : c)) }); return { ok: false, status: 409, error: 'No' }; });
     sockets.gm.emit('initiative.add', { tokenId: 'orc', mapId });
@@ -446,6 +461,44 @@ describe('who may, and when', () => {
     expect(await take('gm', near.id)).toMatchObject({ ok: true });
     await quiet();
     expect([await at('orc'), await prisma.activeEffect.count({ where: { id: grapple.id } })]).toEqual([{ x: 5, y: 1 }, 1]);
+  });
+
+  describe('a grapple and a move', () => {
+    const STAYS = 'The grapple stays as it is.';
+    const ENDED = 'The grapple that ended with the move does not come back.';
+    const grappled = (more: object = {}) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: rogueId, sourceTokenId: 'orc', effect: GRAPPLE, ...more } });
+    const count = () => prisma.activeEffect.count({ where: { campaignId } });
+
+    it('grappled after it: said where the two are out of reach then, and with the move done again too', async () => {
+      const near = await step('gm', () => drop('gm', 'orc', 2));
+      await grappled();
+      expect(await take('gm', near.id)).toEqual({ ok: true, said: `Orc is back where it was. ${STAYS}` });
+      expect(await take('gm', near.id, true)).toEqual({ ok: true, said: 'Orc is where it was moved to.' });
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      const away = await step('gm', () => drop('gm', 'orc', 9));
+      expect(await take('gm', away.id)).toEqual({ ok: true, said: 'Orc is back where it was.' });
+      await grappled();
+      expect(await take('gm', away.id, true)).toEqual({ ok: true, said: `Orc is where it was moved to. ${STAYS}` });
+      expect(await count()).toBe(1);
+    });
+
+    it('ended by it: it does not come back, and that is said, but not to a player of what they are not shown', async () => {
+      await step('gm', () => drop('gm', 'orc', 2));
+      await grappled();
+      const away = await step('gm', () => drop('gm', 'orc', 9));
+      expect(await count()).toBe(0);
+      expect(await take('gm', away.id)).toEqual({ ok: true, said: `Orc is back where it was. ${ENDED}` });
+      expect(await take('gm', away.id, true)).toEqual({ ok: true, said: 'Orc is where it was moved to.' });
+      expect(await take('gm', away.id)).toMatchObject({ said: expect.stringContaining(ENDED) });
+
+      for (const [more, said] of [[{}, ` ${ENDED}`], [{ hidden: true }, ''], [{ sourceTokenId: 'lurker' }, '']] as const) {
+        await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (['orc', 'lurker'].includes(t.id) ? { ...t, position: { x: 2, y: 1 } } : t))) } });
+        await grappled(more);
+        const own = await step('bob', () => drop('bob', 'bob', 1, 6));
+        expect(await count()).toBe(0);
+        expect(await take('bob', own.id)).toEqual({ ok: true, said: `Brannoc is back where it was.${said}` });
+      }
+    });
   });
 
   it('an area that follows a token goes back with its move', async () => {
@@ -566,6 +619,36 @@ describe('what hangs on a concentration', () => {
     };
     expect(await ended()).toEqual({ ok: false, error: 'Web hung on a concentration that is over and does not come back.', gone: true });
     expect(await effects()).toBe(0);
+  });
+
+  it('a player is told of it only where they may know who holds it, and what hung on it', async () => {
+    const caster = (id: string, spell: string | null) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === id && spell ? { ...t, creatureState: { concentration: { spell, startedAt: 'a' } } } : t))) } });
+    const page = { campaignId, userId: ids.bob, role: 'PLAYER', socketId: sockets.bob.id! };
+    const SAID = (what: string) => ({ ok: false, error: `${what} hung on a concentration that is over and does not come back.`, gone: true });
+    const NOTHING = { ok: false, error: GONE, gone: true };
+    for (const [holder, answer] of [['orc', SAID('Web')], ['lurker', NOTHING]] as const) {
+      await caster(holder, 'Web');
+      const { id } = await web({ targetTokenId: null, targetCharacterId: rogueId, sourceCharacterId: null, sourceTokenId: holder, concentrationOf: holder, setConditions: [] });
+      const off = await step('bob', () => sockets.bob.timeout(5000).emitWithAck('effect.end', { id }));
+      await caster(holder, null);
+      expect([holder, await take('bob', off.id)]).toEqual([holder, answer]);
+    }
+    for (const [kept, answer] of [[{}, SAID('Gloom')], [{ hiddenFromPlayers: true }, NOTHING], [{ audience: 'GM' }, NOTHING]] as const) {
+      await caster('orc', 'Web');
+      const area = await prisma.mapArea.create({ data: { mapId, authorId: ids.gm, shape: 'sphere', anchorX: 900, anchorY: 900, sizeFt: 5, label: 'Gloom', concentrationOf: 'orc', ...kept } });
+      const off = await step('bob', () => recordAct(page, {}, async () => { await prisma.mapArea.delete({ where: { id: area.id } }); }));
+      await caster('orc', null);
+      expect([kept, await take('bob', off.id)]).toEqual([kept, answer]);
+    }
+  });
+
+  it('who may not end the effect any more is told nothing of its concentration', async () => {
+    const put = (controlledBy: string | null, spell: string | null) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'hound' ? { ...t, controlledBy } : t.id === 'orc' && spell ? { ...t, creatureState: { concentration: { spell, startedAt: 'a' } } } : t))) } });
+    await put(ids.alice, 'Web');
+    const { id } = await web({ targetTokenId: 'hound', sourceCharacterId: null, sourceTokenId: 'orc', concentrationOf: 'orc', setConditions: [] });
+    const off = await step('alice', () => sockets.alice.timeout(5000).emitWithAck('effect.end', { id }));
+    await put(null, null);
+    expect(await take('alice', off.id)).toEqual({ ok: false, error: GONE, gone: true });
   });
 
   it('an act that ended the concentration itself brings it back with all it held', async () => {

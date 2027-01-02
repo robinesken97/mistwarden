@@ -51,10 +51,10 @@ import { oneAtATime } from './combatEvents';
 import { playerMoveRefused } from './doorLocks';
 import { mayEnd, resendEffects, seenBy, startAuras, type EffectMember } from './effects';
 import { nextTurn, previousTurn, resendInitiativeState } from './initiative';
-import { resendAreas } from './mapAreas';
+import { areaSentTo, resendAreas } from './mapAreas';
 import { releaseMove, turnOf, type ReservedMove } from './movement';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
-import { dropMootOpportunities } from './reactions';
+import { dropMootOpportunities, grapplesOutOfReach, grappleRows, sidesOfGrapple } from './reactions';
 import { readConditionSource } from './areaConditions';
 import { emitHitPoints, hitPointsSent, resendSheetHp, sheetControlChanged, sheetHpReaders } from './sheetHp';
 import { primeCopies } from './takeBack';
@@ -81,7 +81,7 @@ interface Step extends StepWords {
   name: string;
   changes: RowChange[];
   fight?: FightChange;
-  move?: { leads: readonly string[]; held: string; carried: readonly Pt[] | null; reserved: ReservedMove | null; /** The turn it was made in (moveTurn). */ turn: string | null; /** Its turn's economy as the undo found it and as it left it. */ counted?: { before: TurnEconomy; after: TurnEconomy; turn: string } };
+  move?: { leads: readonly string[]; held: string; carried: readonly Pt[] | null; reserved: ReservedMove | null; /** The turn it was made in (moveTurn). */ turn: string | null; /** The grapples it ended. */ grapplesEnded: readonly ActiveEffect[]; /** Its turn's economy as the undo found it and as it left it. */ counted?: { before: TurnEconomy; after: TurnEconomy; turn: string } };
   /** A turn passed on: the turn that began by it. */
   turn?: { id: string; before: string };
   undone: boolean;
@@ -459,7 +459,7 @@ class Taking {
       [step.changes, step.fight, step.held] = [this.changes, this.fight, this.held];
       await this.tell(readers);
     });
-    return said;
+    return [said, await this.grapples()].filter(Boolean).join(' ') || null;
   }
 
   /**
@@ -490,12 +490,42 @@ class Taking {
     for (const c of whole) { const row = (c.was ?? c.is)!; if (c.table !== 'token' && [row.targetTokenId, row.concentrationOf, row.followTokenId].some((id) => typeof id === 'string' && out.has(id))) out.add(c.rowId); }
     this.changes = this.changes.filter((c) => !out.has(c.rowId));
     if (this.fight?.ids) { const ids = this.fight.ids.filter((id) => !out.has(id)); this.fight = ids.length > 0 ? { ...this.fight, ids } : undefined; }
-    const told = over.filter(({ table, rowId, was, is }) => { const row = (was ?? is)!; return !this.sent || (!row.hidden && (table === 'token' ? row.visible !== false : typeof row.targetTokenId !== 'string' || this.sent.has(row.targetTokenId)) && !!rowId); });
-    const names = [...new Set(told.map(({ table, was, is }) => { const row = (was ?? is)!; return String((table === 'effect' ? (row.effect as { name?: unknown } | null)?.name : table === 'area' ? row.label : row.name) || 'Something'); }))];
-    const sentence = names.length === 0 ? null : `${listed(names)} hung on a concentration that is over and ${names.length > 1 ? 'do' : 'does'} not come back.`;
-    if (!this.fight && this.changes.every((c) => 'differences' in c && c.differences.every((d) => WITH_EFFECTS.has(String(d.path[0]))))) throw new Stopped(sentence ?? GONE);
+    for (const c of over) if (!(await this.maySay(tx, c))) throw new Stopped(GONE);
+    const names = [...new Set(over.map(({ table, was, is }) => { const row = (was ?? is)!; return String((table === 'effect' ? (row.effect as { name?: unknown } | null)?.name : table === 'area' ? row.label : row.name) || 'Something'); }))];
+    const sentence = `${listed(names)} hung on a concentration that is over and ${names.length > 1 ? 'do' : 'does'} not come back.`;
+    if (!this.fight && this.changes.every((c) => 'differences' in c && c.differences.every((d) => WITH_EFFECTS.has(String(d.path[0]))))) throw new Stopped(sentence);
     this.leftOut.push(...over.filter((c) => c.table === 'effect'));
     return sentence;
+  }
+
+  /** Whether this member may be told that it hung on a concentration: they are shown it, and know who held that, by a token they are sent or a sheet they play. */
+  private async maySay(tx: Tx, c: WholeRow): Promise<boolean> {
+    if (!this.sent) return true;
+    const row = this.sides(c).to!;
+    const shown = c.table === 'token' ? row.visible !== false : c.table === 'area' ? areaSentTo(this.actor.role, row as { audience: string; hiddenFromPlayers: boolean }) : !row.hidden && (typeof row.targetTokenId !== 'string' || this.sent.has(row.targetTokenId));
+    if (!shown) return false;
+    const { campaignId, userId } = this.actor;
+    const holder = holderOf(c, row)!;
+    if (this.sent.has(holder) || playsSheet(userId, await tx.character.findFirst({ where: { id: holder, campaignId }, select: { id: true, userId: true } }))) return true;
+    return (await tx.map.findMany({ where: { campaignId }, select: { tokens: true } })).some((m) => readTokens(m.tokens).some((t) => t.characterId === holder && this.sent!.has(t.id)));
+  }
+
+  /** A move taken back or done again begins no grapple and ends none: said of one that would be otherwise by where they stand now. To a player only of what they are shown. */
+  private async grapples(): Promise<string | null> {
+    if (this.put.size === 0) return null;
+    const { campaignId } = this.actor;
+    const told = (rows: readonly ActiveEffect[], tokens: readonly Token[]) => rows.some((r) => {
+      const { held, by } = sidesOfGrapple(r, tokens);
+      return held.length > 0 && by.length > 0 && (!this.sent || (!r.hidden && [held, by].every((side) => side.some((t) => this.sent!.has(t.id)))));
+    });
+    for (const [mapId, tokens] of this.tokens) if (told(await grapplesOutOfReach(campaignId, mapId, [...this.put]), tokens)) return 'The grapple stays as it is.';
+    const ended = this.again ? [] : this.step.move?.grapplesEnded ?? [];
+    if (ended.length === 0) return null;
+    // Taken hold of again since: there is one.
+    const now = await grappleRows(campaignId);
+    const pair = (r: ActiveEffect) => JSON.stringify([r.targetTokenId, r.targetCharacterId, r.sourceTokenId, r.sourceCharacterId]);
+    const gone = ended.filter((r) => !now.some((n) => pair(n) === pair(r)));
+    return told(gone, [...this.tokens.values()].flat()) ? 'The grapple that ended with the move does not come back.' : null;
   }
 
   /** What an effect that stays away had put on its creature goes again with it, and a token that came is kept as it stands without it. */
@@ -527,6 +557,11 @@ class Taking {
     for (const tokenId of move ? move.leads : this.step.changes.flatMap((c) => (c.table === 'token' ? [c.rowId] : []))) {
       const found = [...this.tokens].flatMap(([mapId, list]) => list.filter((t) => t.id === tokenId).map((token) => ({ mapId, token })))[0];
       if (!found || !this.sent!.has(tokenId) || !canReadMap(role, found.mapId, campaign.currentMapId) || !canControlToken(role, found.token, userId) || !(await canActOnTokenPlane(role, found.token, campaignId, userId, tx))) throw new Stopped(GONE);
+    }
+    for (const c of this.step.changes) {
+      if (c.table !== 'effect') continue;
+      const row = (await tx.activeEffect.findFirst({ where: { id: c.rowId, campaignId } })) ?? ('was' in c ? (c.was ?? c.is) as unknown as ActiveEffect : null);
+      if (row && !(await mayEnd(this.actor as EffectMember, row, tx))) throw new Stopped(GONE);
     }
     if (!move) return;
     if (!canMoveTokensNow(role, campaign.status)) throw new Stopped(PAUSED_MOVE_REFUSAL, false);
@@ -594,7 +629,6 @@ class Taking {
     const own = isEffect ? Prisma.sql`t."campaignId" = ${campaignId}` : Prisma.sql`t."mapId" IN (SELECT id FROM "Map" WHERE "campaignId" = ${campaignId})`;
     const [found] = await tx.$queryRaw<Array<{ row: Plain }>>`SELECT to_jsonb(t) AS row FROM ${table} t WHERE t.id = ${c.rowId} AND ${own} FOR UPDATE`;
     const now = found?.row;
-    if (isEffect && this.actor.role !== 'GM' && !(await mayEnd(this.actor as EffectMember, (now ?? ('was' in c ? c.was ?? c.is : null)) as unknown as ActiveEffect, tx))) throw new Stopped(GONE);
     const done = (row: Plain) => { if (isEffect) this.effects = true; else this.areasOf.add(String(row.mapId)); };
     if ('differences' in c) {
       if (!now || turnBack(now, c.differences, this.again).length > 0) this.changed(c);

@@ -73,6 +73,7 @@ export const TAKEN_BACK = 'That is taken back already';
 class Told extends Error {}
 /** A link of the chain as it is stored, without whose it is. */
 const linkOf = (change: unknown): HpLink => { const { of: _of, ...link } = change as HpLink & { of: string }; return link; };
+const chained = ({ id, undone, eventId, change }: Pick<AppliedChange, 'id' | 'undone' | 'eventId' | 'change'>): Link => ({ ...linkOf(change), id, undone, eventId });
 /** How long what an event changed is kept. */
 const KEPT_MS = 24 * 3600_000;
 
@@ -503,7 +504,7 @@ class Turn {
     if (!live) return false;
     const rows = await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, kind: 'hitPoints', rowId: c.rowId }, orderBy: { id: 'asc' } });
     const turned = new Set(this.turning.filter((t) => t.kind === 'hitPoints' && t.rowId === c.rowId).map((t) => t.id));
-    const { now, elsewhere } = replay(rows.map(({ id, undone, change }) => ({ ...linkOf(change), id, undone })), turned, live);
+    const { now, elsewhere } = replay(rows.map(chained), turned, live);
     const then = elsewhere && !this.changedToo ? live : now;
     return (then.form ?? then.current) <= 0;
   }
@@ -599,7 +600,7 @@ class Turn {
       }
       // Of every event on this creature, under its lock: an older one may have been applied meanwhile.
       const rows = await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, kind: 'hitPoints', rowId }, orderBy: { id: 'asc' } });
-      const links = rows.map(({ id, undone, change }) => ({ ...linkOf(change), id, undone }));
+      const links = rows.map(chained);
       const { now, links: played, elsewhere, told } = replay(links, new Set(turned.map((c) => c.id)), live);
       const who = this.nameOfRow(turned[0]);
       if (told === 'maximum') throw new Told(`The hit point maximum of ${who} has changed since. Set the hit points and the maximum by hand.`);
@@ -620,7 +621,7 @@ class Turn {
       await this.savesOwed(tx, turned[0], sheet?.data ?? (token?.creatureState as Plain | undefined), links.slice(-played.length), played);
       // Put on again after a rest or a potion, what those would have given then cannot be told: the number is for the DM to look at.
       if (elsewhere && this.again) this.say(turned[0], `${who}: the hit points changed since by something else. Check them: ${inPlay(wanted)} now.`);
-      for (const { id, undone, ...link } of played) await this.store(tx, { id }, { of, ...link }, undone);
+      for (const { id, undone, eventId: _event, ...link } of played) await this.store(tx, { id }, { of, ...link }, undone);
       if ((live.form ?? live.current) <= 0 && (wanted.form ?? wanted.current) > 0) await this.fellByAnother(tx, turned[0], sheet?.data ?? (token?.creatureState as Plain | undefined), rows);
       if (sheet) await this.intoSheet(tx, sheet.data, wanted);
       else if (found) {

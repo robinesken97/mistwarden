@@ -87,6 +87,18 @@ describe('what damage meets before the hit points', () => {
     expect(replay(links, new Set([1]), links[2].after!).now).toMatchObject({ current: 0, saves: { failures: 2 } });
   });
 
+  it('the darts after the one that brings it to 0 are one blow with it: no failed save, but for another event\'s', () => {
+    const of = (links: Link[], ...events: string[]) => links.map((l, i) => ({ ...l, eventId: events[i] }));
+    const start = { ...at(7), saves: { successes: 0, failures: 0 } };
+    const links = of(chain(start, heal(8), hit(4), hit(4), hit(4), hit(1)), 'heal', 'darts', 'darts', 'darts', 'other');
+    const { now, links: played } = replay(links, new Set([1]), links[4].after!);
+    expect(now).toMatchObject({ current: 0, saves: { failures: 1 } });
+    expect(played.map((l) => l.after!.saves!.failures)).toEqual([0, 0, 0, 0, 1]);
+    // Darts at one who lies there already count each.
+    const down = of(chain({ ...start, current: 2 }, heal(8), hit(2), hit(4), hit(4)), 'heal', 'hit', 'darts', 'darts');
+    expect(replay(down, new Set([1]), down[3].after!).now).toMatchObject({ current: 0, saves: { failures: 2 } });
+  });
+
   it('temporary hit points given since: the higher, and nothing to ask', () => {
     const links = chain(at(20, 5), hit(7));
     expect(replay(links, new Set([1]), at(18, 8))).toMatchObject({ now: { current: 20, temp: 8 }, elsewhere: false });

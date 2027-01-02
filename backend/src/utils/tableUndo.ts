@@ -12,7 +12,7 @@ type Plain = Record<string, unknown>;
 /** What an act did to one row: to a sheet, a token, an effect or an area that went on, or the whole row where it came or went (`at`: its place in the map's list). */
 export type RowChange = { table: 'sheet' | 'token' | 'effect' | 'area'; rowId: string; mapId?: string }
   & ({ differences: Difference[] } | { was: Plain | null; is: Plain | null; at?: number; round?: number });
-/** The order around an act. `ids`: the combatants it was about; absent: all of them. */
+/** The order around an act. `ids`: the combatants it was about; absent: the sequence of all who were in it before and after, and nothing else. */
 export interface FightChange { was: CombatState; is: CombatState; ids?: readonly string[] }
 /** A step in words: in the list, once it is taken back, and once it is done again. */
 export interface StepWords { label: string; back: string; again: string }
@@ -77,11 +77,12 @@ export function wordsOf({ rowId, name, count, hpUnsaid }: Subject, changes: read
   return { label: `${name} changed`, back: `${name} is as it was.`, again: `${name} is changed again.` };
 }
 
-/** Whether the order says another thing now: who is in it, their initiative, in which order; of `ids`, whether they are in it and with what. What a creature spends on its turn is no act of this kind. */
+/** Whether the order says another thing now: who is in it, their initiative, in which order; of `ids`, whether they are in it and with what, else the sequence of those who stayed. What a creature spends on its turn is no act of this kind. */
 export function orderChanged(was: CombatState, is: CombatState, ids?: readonly string[]): boolean {
-  const all = (s: CombatState) => s.combatants.map((c) => [c.tokenId, c.initiative] as const);
-  const said = (s: CombatState) => (ids ? ids.map((id) => all(s).find((c) => c[0] === id) ?? null) : all(s));
-  return !isDeepStrictEqual(said(was), said(is));
+  const has = (s: CombatState, id: string) => s.combatants.find((c) => c.tokenId === id);
+  const said = (s: CombatState, other: CombatState) => (ids ? ids.map((id) => { const c = has(s, id); return c ? [c.initiative] : null; })
+    : s.combatants.map((c) => c.tokenId).filter((id) => has(other, id)));
+  return !isDeepStrictEqual(said(was, is), said(is, was));
 }
 
 /** `order` with these alone where `like` has them: the others were moved by somebody else meanwhile. */
@@ -98,10 +99,10 @@ function put(order: readonly string[], like: readonly string[], ids: readonly st
 export function fightTurned(now: CombatState, { was, is, ids }: FightChange, again: boolean): CombatState | null {
   const [from, to] = again ? [was, is] : [is, was];
   // The last one out ended the fight: it goes on where it was.
-  if (from.combatants.length === 0 && now.combatants.length === 0) return structuredClone(to);
+  if (ids && from.combatants.length === 0 && now.combatants.length === 0) return structuredClone(to);
   let next: CombatState = { ...now, combatants: now.combatants.map((c) => ({ ...c })) };
   const at = (s: CombatState, id: string): CombatantEntry | undefined => s.combatants.find((c) => c.tokenId === id);
-  const concerned = ids ?? [...new Set([...from.combatants, ...to.combatants].map((c) => c.tokenId))];
+  const concerned = ids ?? [];
   for (const id of concerned) {
     const [f, t, n] = [at(from, id), at(to, id), at(next, id)];
     if (f && !t && n) next = withoutCombatants(next, (c) => c.tokenId === id) ?? next;
