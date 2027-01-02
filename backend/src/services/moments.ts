@@ -52,6 +52,7 @@ import { gmRoller, rollForMember } from './dice';
 import { tellGms } from './falls';
 import { say } from './featureTurn';
 import { placedTokens } from './fogCover';
+import { ownDiceReaders } from './forcedMove';
 import { refillWard } from './pointWards';
 import { endOffer, isDown, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose } from './reactions';
 import { sidesOf } from './sides';
@@ -376,7 +377,7 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
   const other = onto && 'tokenId' in onto ? (await mapTokens(campaignId, mapId!))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
   const named = other ? ` on ${tokenPublicName(other)}` : '';
   await offerReaction(io, campaignId, token, {
-    kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null,
+    kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null, title: plan.name,
     text: `${plan.name}${named}: ${plan.does}?`, mode: 'suggest', options: among ? among.map((t) => ({ key: t.id, name: `${plan.name}: ${tokenPublicName(t)}` })) : [{ key: plan.name, name: `${plan.name}${price}` }],
   }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto, about), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
 }
@@ -413,14 +414,21 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
 
 // ── What happens ──
 
-/** Dice of the holder's, in the log as its own; a number as it is. Null where nobody can roll them. */
+/** What a roll is called to who is not told the feature. */
+export const UNNAMED = { heal: 'Healing', damage: 'Damage', custom: 'Roll' } as const;
+
+/** Dice of the holder's, in the log as its own to who is sent it (ownDiceReaders); a number as it is. Null where nobody can roll them. */
 export async function rolled(io: Server, campaignId: string, { token, mapId }: MomentHolder, parts: readonly DamageRollPart[], kind: 'heal' | 'damage' | 'custom', name: string): Promise<HitPart[] | null> {
   if (parts.every((p) => !/d/i.test(p.expression))) return parts.map((p) => ({ amount: Math.max(0, Number(p.expression) || 0), type: p.type }));
-  const roller = (await playerController(campaignId, token.controlledBy ?? null)) ?? (await gmRoller(campaignId));
+  // A hidden creature whose player is not sent it either: a GM rolls, as its player reads their own secret rolls.
+  const gmsAlone = token.visible === false && !(await sentToItsPlayers(campaignId, token, token.id));
+  const roller = (gmsAlone ? null : await playerController(campaignId, token.controlledBy ?? null)) ?? (await gmRoller(campaignId));
+  const { secret, audience, named } = await ownDiceReaders(campaignId, token);
+  const words = named ? name.slice(0, 100) : UNNAMED[kind];
   const made = roller && await rollForMember(io, roller, {
-    expression: parts.map((p) => p.expression).join('+'), ...(kind === 'damage' && { damageParts: parts }), kind, purpose: name.slice(0, 100), label: name.slice(0, 100), characterName: tokenDisplayName(token),
-    ...(mapId ? { tokenId: token.id, mapId } : token.characterId ? { characterId: token.characterId, sheetId: token.characterId } : {}), ...(token.visible === false && { secret: true }),
-  });
+    expression: parts.map((p) => p.expression).join('+'), ...(kind === 'damage' && { damageParts: parts }), kind, purpose: words, label: words, characterName: tokenDisplayName(token),
+    ...(mapId ? { tokenId: token.id, mapId } : token.characterId ? { characterId: token.characterId, sheetId: token.characterId } : {}), ...(secret && { secret: true }),
+  }, undefined, undefined, undefined, audience);
   if (!made?.ok) return null;
   const { roll } = made;
   return ((kind === 'damage' ? damageByType({ result: roll.result, kind: 'damage', breakdown: roll.breakdown }) : undefined) ?? [{ amount: roll.result, type: parts[0].type }])

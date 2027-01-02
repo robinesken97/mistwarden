@@ -1980,6 +1980,8 @@ export interface DiceRollEvent {
   sheetId?: string;
   /** A foretold d20 of this character spent as the roll's d20: the server checks the sheet holds it and takes it out. */
   foretold?: { characterId: string; value: number };
+  /** A die one of this character's features rolled ahead of time (the sheet's `aheadDice`), by its id: the server reads what it shows, gives it to the roll and takes it out. */
+  ahead?: { characterId: string; id: string };
   /**
    * The 5E character the roll is made for: the server applies the reroll
    * rules of its features (rules/fifthEdition.ts RerollRule) and names them
@@ -2040,6 +2042,8 @@ export interface DiceRolledEvent {
   label?: string | null;
   timestamp: string;
   secret?: boolean;
+  /** GM only, of a `secret` roll: some members are sent it too, those who are sent its creature. */
+  toMembers?: true;
   /** GM only: the token's own name where `characterName` is the placeholder. */
   realName?: string | null;
   /** What its flat bonus is made of: sent to the roller and the GMs only. */

@@ -39,8 +39,8 @@ export async function endEffectsLeaving(tx: Prisma.TransactionClient, where: Pri
     if (!campaignId) continue;
     const ended: EndedRow[] = [];
     await endEffectsOfCharacter(characterId, campaignId, tx, ended);
-    // `stable:<id>` (services/timePassing.ts) and `potion:<id>` (services/potions.ts).
-    await tx.timeClock.deleteMany({ where: { campaignId, key: { endsWith: `:${characterId}` } } });
+    // `stable:<id>`, `light:<id>:<gear>` and `save:<id>:<affliction>` (services/timePassing.ts), `potion:<id>` (services/potions.ts).
+    await tx.timeClock.deleteMany({ where: { campaignId, OR: [{ key: { endsWith: `:${characterId}` } }, { key: { contains: `:${characterId}:` } }] } });
     left.push({ campaignId, characterId, ended });
   }
   return left;

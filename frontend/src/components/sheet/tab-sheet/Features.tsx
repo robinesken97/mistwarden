@@ -4,13 +4,12 @@
 import { useOriginWords } from '@/hooks/useOriginWords';
 import Unfold from '@/components/ui/Unfold';
 import { useState, type FC, type ReactElement, type ReactNode } from 'react';
-import { Feather, FlameKindling, Moon } from 'lucide-react';
+import { FlameKindling, Moon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { BlockHeader } from '@/components/ui/Block';
-import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { RowGroup } from '@/components/ui/Row';
 import RuleText from '@/components/ui/RuleText';
-import { choiceDisc, optionIcon, OriginGlyph, SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { choiceDisc, OriginGlyph, SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { useOriginSymbol } from '@/hooks/useOriginSymbol';
 import { CHOICE_RING } from '@/utils/optionIcons';
 import Markdown from '@/components/common/Markdown';
@@ -21,15 +20,15 @@ import { OriginLink, PointerText } from '@/components/character-sheets/fifth-edi
 import { ForetoldRolls } from '@/components/character-sheets/fifth-edition/components/ForetoldRolls';
 import { FormPicker } from '@/components/character-sheets/fifth-edition/components/FormPicker';
 import GiveDie from '@/components/character-sheets/fifth-edition/components/GiveDie';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { useCharacterChoices, type SheetChoices } from '@/hooks/useCharacterChoices';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '@/utils/featureEntries';
 import { kindWord, groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
 import { grantOptions, sheetPools, type GrantOption, type PoolView } from '@/utils/featureBlocks';
+import { aheadOf, aheadRule, canUseBlocks } from '@/utils/featureUseBlocks';
 import { foretoldRolls } from '@/utils/foretold';
-import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
-import type { DiscSymbol } from '@/utils/optionIcons';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { mappingName } from '@/utils/rules/effects';
 import { unableToAct } from '@/utils/sheetMechanics';
@@ -37,27 +36,18 @@ import { hasMarkdown } from '@/utils/plainText';
 import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
 import { featureNotes } from '@/utils/rules/effects/evaluate';
+import type { FlatMenuItem } from '@/components/ui/menu';
+import MoreMenu from '../MoreMenu';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import { useFeatureAim, type FeatureAim } from '../target/useFeatureAim';
 import type { TabProps } from '../types';
+import { featureBlocks } from './FeatureBlocks';
+import { glyphOf, HEAD_SYMBOL } from './featureGlyph';
 import { featureUse, paidUses, useFeatureTable, type FeatureTable } from './FeatureUse';
 import { featureHealOf } from '@/utils/rules/effects/heal';
 import { featureCount, featureHelps, RECHARGE_WORDS } from './rest/model';
 import '@/styles/note-markdown.css';
 
-const HEAD_SYMBOL = { Class: 'class', Subclass: 'class', Species: 'species', Background: 'background', Feat: 'feat' } as const;
-
-/** The glyph of an origin, or of a row's own symbol, for the ring, the head and a dialog's title tile. */
-function glyphOf(group: FeatureGroup, name?: string, own?: DiscSymbol): ReactElement {
-  const Icon = own?.icon ?? (name ? smiteIcon(name) : undefined);
-  if (Icon) return <Icon className="size-5" strokeWidth={1.8} />;
-  if (own?.damage) return <DamageTypeIcon type={own.damage} size={20} />;
-  if (own?.src) return <SymbolGlyph src={own.src} />;
-  const picture = group.kind === 'Class' || group.kind === 'Subclass' ? classPicture({ name: group.kind === 'Class' ? group.name : group.ofClass ?? '' }) : undefined;
-  if (picture) return <SymbolGlyph src={picture} />;
-  const Glyph = group.kind === 'Other' ? Feather : optionIcon(HEAD_SYMBOL[group.kind], group.name);
-  return <Glyph className="size-5" strokeWidth={1.8} />;
-}
 
 /** A choice's own ring symbol (its class's). */
 function choiceGlyph(className: string | undefined, feature: string): ReactElement {
@@ -84,6 +74,8 @@ interface Shared {
   /** Targets chosen on the map (target/useFeatureAim.ts). */
   place: ReturnType<typeof useFeatureAim>['place'];
   aim: FeatureAim;
+  /** The dice are thrown at the table: what they show is typed. */
+  realDice: boolean;
   /** What the rules give by the feature of this name, for its second line. */
   rules: (name: string) => string[];
 }
@@ -97,8 +89,21 @@ interface RowProps extends Shared {
   pooledAbove: boolean;
 }
 
-function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, onHealByHand, choices, spellcasting, openRow, onChoose, rules, data, table, views, place, aim }: RowProps) {
+/** A feature's blocks, and behind their "..." the correction of its counter by hand: one at a time, or the field (`pooled`) of points spent in any amount. */
+function OpenedBlocks({ counter, pooled, ...blocks }: Parameters<typeof featureBlocks>[0] & { counter: FlatMenuItem[]; pooled: ReactNode }) {
+  const [asked, setAsked] = useState(false);
+  const items: FlatMenuItem[] = pooled ? [{ kind: 'command', id: 'points', label: 'Change the points', run: () => setAsked(true) }] : counter;
+  return (
+    <div className="flex flex-col gap-4">
+      {featureBlocks({ ...blocks, more: items.length > 0 && <MoreMenu label={`More for ${blocks.feature.name}`} title={blocks.feature.name} items={items} /> })}
+      {asked && pooled}
+    </div>
+  );
+}
+
+function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, onHealByHand, choices, spellcasting, openRow, onChoose, rules, data, table, views, place, aim, realDice }: RowProps) {
   const [dialog, setDialog] = useState<'give' | 'shape' | null>(null);
+  const [byUse, setByUse] = useState(false);
   const key = `feature:${index}`;
   const pointer = parseFeaturePointer(feature.description);
   const count = featureCount(feature, pool, foretoldValues, pooledAbove);
@@ -149,8 +154,16 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   } else if (table && onSetUses) {
     control = featureUse({ table, place, views, sheet: data, index, feature, icon: glyphOf(group), onSetUses });
   }
-  if (!control && amount && poolActions) {
-    control = { node: <SheetRowButton aria-label={`Use ${feature.name}`} onClick={() => { if (openRow.key !== key) openRow.toggle(key); }}>Use</SheetRowButton> };
+  // The sorcery row has its slots in the menu above.
+  const blocks = table && onSetUses && !isSorcery(feature.name) ? { table, sheet: data, feature, index, icon: glyph, byHand: realDice, focus: byUse } : null;
+  const hasBlocks = !!blocks && !!featureBlocks(blocks);
+  const open = openRow.key === key;
+  // What is asked first stands in the opened row.
+  if (!control && ((amount && poolActions) || hasBlocks)) {
+    control = { node: hasBlocks && open
+      // Its own button stands right below.
+      ? <span aria-hidden="true" className="block h-11 w-18" />
+      : <SheetRowButton disabled={hasBlocks && !canUseBlocks(data, feature, table!.isGm)} aria-label={`Use ${feature.name}`} onClick={() => { if (!open) { setByUse(true); openRow.toggle(key); } }}>Use</SheetRowButton> };
   }
   const trailing = control?.node ?? (spend && <SheetRowButton disabled={count.left <= 0} aria-label={`Use ${feature.name}`} onClick={spend}>Use</SheetRowButton>);
 
@@ -167,27 +180,36 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   // Where the row's control is something else, spending stays here; giving one back always does.
   const spendHere = control && spend;
   const fromHere = table && onSetUses ? paidUses({ table, place, views, sheet: data, index, feature, icon: glyphOf(group), onSetUses }) : [];
-  const buttons = (fromHere.length > 0 || spendHere || (giveBack && spentSome)) && (
+  // Beside a block's button its counter is put right by hand seldom: behind the "...".
+  const counter: FlatMenuItem[] = !hasBlocks ? [] : [
+    ...(spendHere ? [{ kind: 'command' as const, id: 'use', label: 'Use one', disabled: count.left <= 0, run: spendHere }] : []),
+    ...(giveBack && spentSome ? [{ kind: 'command' as const, id: 'back', label: 'Give one back', run: giveBack }] : []),
+  ];
+  const buttons = (fromHere.length > 0 || (!hasBlocks && (spendHere || (giveBack && spentSome)))) && (
     <div className="flex flex-wrap gap-2">
       {fromHere}
-      {spendHere && <Button type="button" variant="soft" disabled={count.left <= 0} onClick={spendHere}>Use one</Button>}
-      {giveBack && spentSome && <Button type="button" variant="soft" onClick={giveBack}>Give one back</Button>}
+      {!hasBlocks && spendHere && <Button type="button" variant="soft" disabled={count.left <= 0} onClick={spendHere}>Use one</Button>}
+      {!hasBlocks && giveBack && spentSome && <Button type="button" variant="soft" onClick={giveBack}>Give one back</Button>}
     </div>
   );
-  const body = description || buttons || (amount && poolActions) || feature.foretold ? (
-    <div className="flex flex-col gap-3">
+  const held = hasBlocks ? [] : aheadOf(data, feature);
+  const pooled = amount && points && poolActions ? <PoolAmount view={points} actions={poolActions} /> : null;
+  const body = description || buttons || (!hasBlocks && pooled) || feature.foretold || held.length > 0 ? (
+    <div className="flex flex-col gap-3 text-ink [&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!">
       {description}
-      {amount && points && poolActions && <PoolAmount view={points} actions={poolActions} />}
+      {!hasBlocks && pooled}
       {buttons}
       {feature.foretold && <ForetoldRolls name={feature.name} values={foretoldValues} actions={foretold} />}
+      {held.length > 0 && <ForetoldRolls name={feature.name} ahead={aheadRule(data, held[0]) ?? { does: 'add', sides: held[0].sides }} values={held.map((d) => d.value)} />}
     </div>
   ) : undefined;
-  const details = body || facts.length ? { facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
-  const parts = [...rules(feature.name), count.text, count.recharge, control?.part].filter((part): part is string => !!part);
+  const details = body || facts.length || hasBlocks ? { first: hasBlocks ? <OpenedBlocks {...blocks!} counter={counter} pooled={pooled} /> : undefined, facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
+  // Open, its facts say when it comes back.
+  const parts = [...rules(feature.name), count.text, !open && count.recharge, control?.part].filter((part): part is string => !!part);
   return (
     <>
       <SheetRow symbol={glyph} tone={featureHelps(feature) ? 'helps' : undefined} title={feature.name} parts={parts}
-        trailing={trailing || undefined} details={details} open={openRow.key === key} onToggle={details ? () => openRow.toggle(key) : undefined} />
+        trailing={trailing || undefined} details={details} open={open} onToggle={details ? () => { setByUse(false); openRow.toggle(key); } : undefined} />
       {dialog === 'give' && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} die={gift?.die} uses={feature.uses} icon={glyphOf(group)} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setDialog(null)} />}
       {dialog === 'shape' && shape && <FormPicker title={feature.name} icon={glyphOf(group)} shape={shape} onClose={() => setDialog(null)} />}
     </>
@@ -243,10 +265,11 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
   const notes = featureNotes(data);
   const table = useFeatureTable(character.id, campaignId, !!onSetFeatureUses);
   const { place, aim } = useFeatureAim(props, core);
+  const diceAtTable = useOptionalCampaign()?.campaign?.automation?.dice === 'table';
   // Font of Magic and Sorcery Points are one pool: the first of them counts and pays.
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   const shared: Shared = {
-    data, table, views: [...core.mods.applied, ...core.mods.heldBack], place, aim, campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
+    data, table, views: [...core.mods.applied, ...core.mods.heldBack], place, aim, campaignId, realDice: !!props.realDice || diceAtTable, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
     // Someone who only looks at the sheet gets no control at all.
     foretold, onSetUses: onSetFeatureUses, poolActions: live?.featurePools, onHealByHand: live?.healByHand,
     // The sketch's rules lines ("Immune to disease", "2 attacks per action"), from the features' own modifiers.
