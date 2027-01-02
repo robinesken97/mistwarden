@@ -158,7 +158,7 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
       <div ref={scroller} hidden={folded} className={cn('-mx-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-2', scrollFade(more, { axis: 'y' }), !row ? '-mb-1 pb-1' : grouped ? '[&:has(.group-head:last-child):not(:has(>ul>li+li))]:-mb-4' : ruled ? '-mb-1' : '-mb-3')}>
         <div className="mt-2 shrink-0"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
         {/* Ruled: a hairline over the first row and one over the action row at the list's end (ui-design-rules §2), 12 px of air on both sides of it. */}
-        {row && <ul className={cn('shrink-0 has-[>[data-scroll]]:flex has-[>[data-scroll]]:min-h-16 has-[>[data-scroll]]:shrink has-[>[data-scroll]]:flex-col', grouped ? 'border-b border-hairline [&:has(.group-head:last-child):not(:has(>li+li))]:border-b-0' : ruled ? '-mt-1 border-b border-hairline' : leadAir ? '-mt-1' : '-mt-2.5')}>{row}</ul>}
+        {row && <ul className={cn('shrink-0 has-[>[data-scroll]]:flex has-[>[data-scroll]]:overflow-y-clip has-[>[data-scroll]]:min-h-16 has-[>[data-scroll]]:shrink has-[>[data-scroll]]:flex-col', grouped ? 'border-b border-hairline [&:has(.group-head:last-child):not(:has(>li+li))]:border-b-0' : ruled ? '-mt-1 border-b border-hairline' : leadAir ? '-mt-1' : '-mt-2.5')}>{row}</ul>}
       </div>
       {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}
       {/* On a screen too short for the card (a phone on its side, its keyboard up) the buttons go to the foot, where the column rests, and the notes scroll above them. */}

@@ -151,6 +151,19 @@ describe('InitiativePromptCard', () => {
 });
 
 describe('WholeRowsList', () => {
+  it('fades the one row left over, but not where only its air is cut', () => {
+    const fadedWith = (all: number) => {
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(150);
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(all);
+      const { container, unmount } = render(<ul><WholeRowsList><div className="row" /></WholeRowsList></ul>);
+      const faded = container.querySelector('[data-scroll]')!.className.includes('mask-image');
+      unmount();
+      vi.restoreAllMocks();
+      return faded;
+    };
+    expect([162, 163].map(fadedWith)).toEqual([false, true]);
+  });
+
   it('closes up under its last whole row once the scroll rests, and stands still until then', () => {
     vi.useFakeTimers();
     // Four rows of 65 px in a list that has room for 150, 45 of it the line "More below".

@@ -59,7 +59,7 @@ export default function WholeRowsList({ children }: { children: ReactNode }) {
   useEffect(() => () => clearTimeout(rest.current), []);
   const [scrolls, setScrolls] = useState(false);
   const [moving, setMoving] = useState(false);
-  const { ref, more } = useScrollMore<HTMLLIElement>(own, 'y', 4);
+  const { ref, more } = useScrollMore<HTMLLIElement>(own, 'y', ROW_AIR);
   useLayoutEffect(() => {
     const fit = () => {
       const el = own.current;
