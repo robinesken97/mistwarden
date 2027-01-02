@@ -19,6 +19,8 @@ const SHADOW = 0.3;
 interface Drawn { group: Group; body: Mesh<BufferGeometry, MeshStandardMaterial>; spot: Mesh<PlaneGeometry, MeshBasicMaterial>; crack: Mesh<PlaneGeometry, MeshBasicMaterial> | null; color: Color }
 export interface Frame { width: number; height: number; /** The middle of the dice on the screen. */ center: { x: number; y: number }; /** Where the log is, on the screen. */ target: { x: number; y: number }; /** Fades everything, for the still picture of reduced motion. */ alpha: number }
 
+const bodyLook = (p: { map: Texture; depth: Texture }) => ({ map: p.map, emissiveMap: p.map, bumpMap: p.depth, bumpScale: 4, roughnessMap: p.depth, roughness: 1, metalness: 0.06 });
+
 export function createShowView(host: HTMLElement) {
   const canvas = document.createElement('canvas');
   canvas.className = 'dice-gl';
@@ -64,6 +66,15 @@ export function createShowView(host: HTMLElement) {
   glow.visible = sparks.visible = false;
   scene.add(glow, sparks);
 
+  // One of each kind of material for as long as the view lives: their programs are built once, while it loads, and not in the middle of
+  // the first 1 or after every roll (a material's program goes with its last user).
+  const kept = [
+    new MeshStandardMaterial(bodyLook({ map: dark, depth: dark })), new MeshStandardMaterial({ ...bodyLook({ map: dark, depth: dark }), transparent: true }),
+    new MeshBasicMaterial({ map: dark, transparent: true, depthWrite: false, alphaTest: 1 }),
+  ].map((material) => new Mesh(plane, material));
+  for (const mesh of kept) { mesh.visible = false; scene.add(mesh); }
+  renderer.compile(scene, camera);
+
   const geometries = new Map<string, BufferGeometry>();
   const pictures = new Map<string, { map: Texture; depth: Texture }>();
   let crackMap: Texture | null = null;
@@ -81,7 +92,7 @@ export function createShowView(host: HTMLElement) {
   function drawDie(die: ShownDie, scale: number, color: string, ink: string, cracked: boolean, random: () => number): Drawn {
     const geometry = cached(geometries, `${die.kind}/${scale}`, () => roundedBody(die.kind, scale));
     const picture = cached(pictures, `${die.kind}/${color}/${die.labels[1]}${die.kind === 4 ? `/${die.face}` : ''}`, () => facePictures(die.kind, die.labels, color, ink, die.face));
-    const body = new Mesh(geometry, new MeshStandardMaterial({ map: picture.map, bumpMap: picture.depth, bumpScale: 4, roughnessMap: picture.depth, roughness: 1, metalness: 0.06 }));
+    const body = new Mesh(geometry, new MeshStandardMaterial(bodyLook(picture)));
     body.castShadow = true;
     const group = new Group().add(body);
     const spot = new Mesh(plane, new MeshBasicMaterial({ map: dark, transparent: true, depthWrite: false }));
@@ -153,7 +164,7 @@ export function createShowView(host: HTMLElement) {
         m.opacity = a;
         m.color.setRGB(1 - 0.8 * look.dark, 1 - 0.82 * look.dark, 1 - 0.76 * look.dark);
         m.envMapIntensity = 1 - 0.6 * look.dark;
-        m.emissive.setRGB(0.26 * look.glow, 0.13 * look.glow, 0.01 * look.glow);
+        m.emissive.setRGB(0.55 * look.glow, 0.42 * look.glow, 0.12 * look.glow);
         if (d.crack) { d.crack.visible = look.dark > 0; d.crack.material.alphaTest = Math.max(0.05, 1 - look.dark); d.crack.material.opacity = a; }
         // The soft dark right under the die: small and strong when it touches, wide and faint when it is high.
         const high = Math.max(0, look.p[2] - support(bodyOf(die.kind, show.scale), look.q));
@@ -182,6 +193,7 @@ export function createShowView(host: HTMLElement) {
       for (const g of geometries.values()) g.dispose();
       for (const p of pictures.values()) { p.map.dispose(); p.depth.dispose(); }
       crackMap?.dispose();
+      for (const mesh of kept) mesh.material.dispose();
       for (const t of [dark, gold]) t.dispose();
       room.dispose();
       renderer.dispose();

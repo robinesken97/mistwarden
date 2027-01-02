@@ -50,9 +50,15 @@ export function createShowLayer({ places, arrived, sound, throwShow = (show) => 
       const thrown = throwShow(show);
       const played = playOf(show, thrown);
       view.build(played, color, readableOn(color));
-      let start = -1, told = false;
+      let start = -1, told = false, shown = false;
       const tick = (now: number) => {
-        // The clock starts with the first picture, so that what loading took does not eat the throw.
+        // The clock starts after the first picture, so that what loading and the new pictures took does not eat the throw.
+        if (!shown) {
+          shown = true;
+          view?.frame(1, { width: el.clientWidth, height: el.clientHeight, ...places(), alpha: 1 });
+          raf = requestAnimationFrame(tick);
+          return;
+        }
         if (start < 0) { start = now; if (!reduced) hush = sound?.(thrown, show); }
         const ms = now - start;
         const end = reduced ? STILL_MS + FADE_MS : played.endAt;
