@@ -22,7 +22,7 @@ import { drawPings, PING_DURATION_MS, type ActivePing, type PingDrawState } from
 import { drawSpiritLayer } from '../layers/drawBackground';
 import { drawDynamicLighting, drawLightIcons, releaseMoving, GM_PREVIEW_DARKNESS_ALPHA } from '../layers/drawLights';
 import type { MemoryPicture } from '../exploration';
-import { flickers } from '../layers/fireGlow';
+import { flickers, moveFlames } from '../layers/fireGlow';
 import { recordingContext } from '@/test/recordingCanvas';
 import { computeVisionState, createVisionCache, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
@@ -1860,6 +1860,7 @@ describe('drawDynamicLighting', () => {
     it('paints a flame again only when its light or its clip changes', () => {
       const painted: number[] = [];
       const flames = document.createElement('div');
+      moveFlames(flames, { current: { zoom: 1, pan: { x: 0, y: 0 } } }, { width: 150, height: 150 });
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
         // Its picture, not the canvas all flames are drawn on at each frame.
         if (!flames.contains(this)) painted.push(1);
@@ -1892,15 +1893,17 @@ describe('drawDynamicLighting', () => {
 
     it('clips a player\'s flame to what the walls let them see, and out of magical darkness', () => {
       const ops: Array<ReturnType<typeof recordingContext>['calls']> = [];
+      const flames = document.createElement('div');
+      moveFlames(flames, { current: { zoom: 1, pan: { x: 0, y: 0 } } }, { width: 150, height: 150 });
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
         const recorder = recordingContext(this);
-        ops.push(recorder.calls);
+        // The flame's own picture, not the canvas all are drawn on.
+        if (!flames.contains(this)) ops.push(recorder.calls);
         return recorder.ctx;
       } as never);
       const s = scene();
       const wall = { id: 'w', x1: 100, y1: 0, x2: 100, y2: 150, type: 'wall' } as WallSegment;
       const vision = computeVisionState([s.viewer], [s.light], [wall], viewport, { globalIllumination: false });
-      const flames = document.createElement('div');
       const walled = { flames, tokenSight: vision.tokenSight, lightVision: vision.lightVision };
       s.draw(walled);
 

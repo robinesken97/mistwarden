@@ -72,7 +72,9 @@ const burning = { opacity: 1, scale: 1 };
 
 interface View { zoom: number; pan: { x: number; y: number } }
 /** A glow as it was painted: its picture, and the still copy of it the frames draw from once the browser has made it, where it lies in map pixels, its pace, and what it was painted from. */
-interface Painted { picture: HTMLCanvasElement; copy: ImageBitmap | null; x: number; y: number; r: number; duration: number; ahead: number; from: readonly unknown[]; stale: boolean }
+interface Painted { picture: HTMLCanvasElement; copy: ImageBitmap | null; x: number; y: number; r: number; duration: number; ahead: number; from: readonly unknown[]; stale: boolean;
+  /** Paints the picture, where that is still to do: a flame out of sight is painted only once it comes into it. */
+  paint: (() => void) | null }
 interface Layer {
   flames: Map<string, Painted>;
   /** The same in a row, for the frames. */
@@ -124,12 +126,44 @@ function drawFlames(layer: Layer, now: number): void {
     const reach = flame.r * zoom;
     const most = reach * MAX_SCALE;
     if (cx + most <= 0 || cy + most <= 0 || cx - most >= width || cy - most >= height) continue;
+    if (flame.paint) {
+      flame.paint();
+      flame.paint = null;
+      copyPicture(flame);
+    }
     burnAt(((now / 1000 + flame.ahead) / flame.duration) % 1, burning);
     const half = reach * burning.scale;
     layer.shows = true;
     ctx.globalAlpha = burning.opacity;
     ctx.drawImage(flame.copy ?? flame.picture, cx - half, cy - half, 2 * half, 2 * half);
   }
+}
+
+function paintPicture(picture: HTMLCanvasElement, light: LightSource, reach: Flame['reach'], r: number, gridSize: number, clip: (ctx: CanvasRenderingContext2D) => void): void {
+  const side = Math.min(FLAME_PIXELS, Math.ceil(2 * r));
+  // Only a new size sizes it: that drops the canvas's pixels for new ones, which Safari keeps until it collects them, and a
+  // token's step paints every flame in sight again.
+  const sized = picture.width === side && picture.height === side;
+  if (!sized) {
+    picture.width = side;
+    picture.height = side;
+  }
+  const ctx = picture.getContext('2d');
+  if (!ctx) return;
+  ctx.save();
+  if (sized) ctx.clearRect(0, 0, side, side);
+  const scale = side / (2 * r);
+  ctx.setTransform(scale, 0, 0, scale, -scale * (light.x - r), -scale * (light.y - r));
+  clip(ctx);
+  if (reach && reach.length >= 3) {
+    ctx.beginPath();
+    for (const point of reach) ctx.lineTo(point.x, point.y);
+    ctx.closePath();
+    ctx.clip();
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  paintGlow(ctx, light, gridSize, FLAME_STRENGTH);
+  ctx.restore();
 }
 
 /** Have the frames draw from a still picture: drawing from a canvas, Safari leaves some garbage behind at every call. */
@@ -209,33 +243,9 @@ export function placeFlames(
     if (last?.from.length === from.length && from.every((value, i) => value === last.from[i])) continue;
     if (last) drop(last, true);
     const picture = last?.picture ?? document.createElement('canvas');
-    const side = Math.min(FLAME_PIXELS, Math.ceil(2 * r));
-    // Only a new size sizes it: that drops the canvas's pixels for new ones, which Safari keeps until it collects them, and a
-    // token's step paints every flame again.
-    const sized = picture.width === side && picture.height === side;
-    if (!sized) {
-      picture.width = side;
-      picture.height = side;
-    }
-    const ctx = picture.getContext('2d');
-    if (!ctx) continue;
-    ctx.save();
-    if (sized) ctx.clearRect(0, 0, side, side);
-    const scale = side / (2 * r);
-    ctx.setTransform(scale, 0, 0, scale, -scale * (light.x - r), -scale * (light.y - r));
-    clip(ctx);
-    if (reach && reach.length >= 3) {
-      ctx.beginPath();
-      for (const point of reach) ctx.lineTo(point.x, point.y);
-      ctx.closePath();
-      ctx.clip();
-    }
-    ctx.globalCompositeOperation = 'lighter';
-    paintGlow(ctx, light, gridSize, FLAME_STRENGTH);
-    ctx.restore();
-    const flame: Painted = { picture, copy: null, x: light.x, y: light.y, r, ...pace(light.id), from, stale: false };
-    layer.flames.set(light.id, flame);
-    copyPicture(flame);
+    if (!last) releaseCanvas(picture);
+    const paint = () => paintPicture(picture, light, reach, r, gridSize, clip);
+    layer.flames.set(light.id, { picture, copy: null, x: light.x, y: light.y, r, ...pace(light.id), from, stale: false, paint });
   }
   for (const [id, flame] of left) {
     drop(flame);

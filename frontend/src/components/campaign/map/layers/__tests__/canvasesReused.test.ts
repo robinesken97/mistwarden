@@ -138,6 +138,7 @@ describe('the flames of a scene', () => {
   it('keep their picture when painted again, cleared first, and the clip does not stay', () => {
     const layer = layerIn();
     const made = watchMade();
+    moveFlames(layer, view(1), { width: 800, height: 600 });
     placeFlames(layer, [{ light: lamp }], 50, (ctx) => ctx.clip(), [1]);
     const [flame] = made;
     drawn.take(flame);
@@ -152,6 +153,14 @@ describe('the flames of a scene', () => {
     expect(methods.slice(0, 2)).toEqual(['save', 'clearRect']);
     expect(methods).toContain('fill');
     expect(methods[methods.length - 1]).toBe('restore');
+
+    // Out of sight it is not painted, until it comes into sight: then once, as it is by then.
+    moveFlames(layer, view(1, -5000), { width: 800, height: 600 });
+    placeFlames(layer, [{ light: lamp }], 50, () => {}, [3]);
+    placeFlames(layer, [{ light: lamp }], 50, () => {}, [4]);
+    expect(drawn.take(flame)).toEqual([]);
+    moveFlames(layer, view(1), { width: 800, height: 600 });
+    expect(drawn.take(flame).filter((c) => c.method === 'clearRect')).toHaveLength(1);
 
     // A light of another reach takes another size.
     placeFlames(layer, [{ light: { ...lamp, dimRadius: 1 } }], 50, () => {}, [2]);
