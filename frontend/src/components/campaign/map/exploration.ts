@@ -24,16 +24,48 @@ export interface ScratchHolder {
 /** Alpha (0–255) at or above which a part counts as explored. */
 export const EXPLORED_ALPHA = 64;
 
+/** A box in map pixels. */
+export interface MapBox { left: number; top: number; right: number; bottom: number }
+
+/** The box of the raster that can hold new ground: inside `sight`, and only as far as something in it is not in `known` yet. Null where nothing can. */
+function unknownBox({ cols, rows, parts: known }: PartRaster & { parts?: Uint8Array }, sight: (MapBox & { width: number; height: number }) | undefined): { x: number; y: number; w: number; h: number } | null {
+  // A part more on every side: its middle is what is read, and the mask is scaled to the raster.
+  const from = (at: number, of: number, n: number) => Math.max(0, Math.floor((at / of) * n) - 1);
+  const to = (at: number, of: number, n: number) => Math.min(n, Math.ceil((at / of) * n) + 1);
+  const [x0, x1] = sight ? [from(sight.left, sight.width, cols), to(sight.right, sight.width, cols)] : [0, cols];
+  const [y0, y1] = sight ? [from(sight.top, sight.height, rows), to(sight.bottom, sight.height, rows)] : [0, rows];
+  if (x1 <= x0 || y1 <= y0) return null;
+  if (!known) return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  let [left, right, top, bottom] = [cols, -1, rows, -1];
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = y * cols + x;
+      if ((known[i >> 3] & (1 << (i & 7))) !== 0) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      bottom = y;
+    }
+  }
+  return right < 0 ? null : { x: left, y: top, w: right + 1 - left, h: bottom + 1 - top };
+}
+
 /**
  * The parts of the raster the coverage mask, which spans the map, lights at
  * their middle. Returns null if the scratch canvas cannot give a 2D context.
+ *
+ * Every read hands out a new buffer, a megabyte on a large map at every step of a token. So only the box is read that can
+ * hold something new: with `parts` in the raster those not among them, and with `sight` what the viewers reach at most. Parts
+ * outside it are left out.
  */
 export function exploredPartsFromCoverage(
   coverage: HTMLCanvasElement,
-  { cols, rows }: PartRaster,
+  raster: PartRaster & { parts?: Uint8Array },
   scratch: ScratchHolder,
-  createCanvas: () => HTMLCanvasElement = () => document.createElement('canvas')
+  createCanvas: () => HTMLCanvasElement = () => document.createElement('canvas'),
+  sight?: MapBox & { width: number; height: number },
 ): Uint8Array | null {
+  const { cols, rows } = raster;
   const parts = emptyParts({ cols, rows });
   if (parts.length === 0) return parts;
   if (!scratch.current || scratch.current.width !== cols || scratch.current.height !== rows) {
@@ -43,14 +75,20 @@ export function exploredPartsFromCoverage(
   }
   const ctx = scratch.current.getContext('2d');
   if (!ctx) return null;
+  const box = unknownBox(raster, sight);
+  if (!box) return parts;
   ctx.clearRect(0, 0, cols, rows);
   // Unsmoothed, each pixel is the mask at the part's middle; an average would
   // remember a part of which only some was seen.
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(coverage, 0, 0, cols, rows);
-  const { data } = ctx.getImageData(0, 0, cols, rows);
-  for (let i = 0; i < cols * rows; i++) {
-    if (data[i * 4 + 3] >= EXPLORED_ALPHA) parts[i >> 3] |= 1 << (i & 7);
+  const { data } = ctx.getImageData(box.x, box.y, box.w, box.h);
+  for (let y = 0; y < box.h; y++) {
+    for (let x = 0; x < box.w; x++) {
+      if (data[(y * box.w + x) * 4 + 3] < EXPLORED_ALPHA) continue;
+      const i = (box.y + y) * cols + box.x + x;
+      parts[i >> 3] |= 1 << (i & 7);
+    }
   }
   return parts;
 }

@@ -4,7 +4,7 @@
  * props. The table mounts it in its panel (SheetHost), the play page in its frame, `wide` from 1000 px (SheetFrame).
  */
 
-import { cloneElement, isValidElement, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes, type MouseEvent, type ReactNode, type RefObject, type UIEvent } from 'react';
+import { cloneElement, isValidElement, useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes, type MouseEvent, type ReactNode, type RefObject, type UIEvent } from 'react';
 import { useAfterPaint } from '@/hooks/useAfterPaint';
 import { ArrowBigUp, CircleCheckBig, Footprints, Pencil, Shield, Star, Sparkles, Backpack, BookOpen, TriangleAlert, UserRound, Zap, type LucideIcon, PawPrint } from 'lucide-react';
 import { SheetCharacterContext } from '@/hooks/useHeldEntries';
@@ -103,7 +103,8 @@ function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, portrait
   const realDice = !!view.realDice && !!props.onRoll;
   const column = !wide && (view.oneColumn ?? !!props.oneColumnByDefault);
   const sheetRoll = useSheetRoll({ ...props, realDice }, core);
-  const [openRows, setOpenRows] = useState<Partial<Record<SheetTabId, string | null>>>({});
+  /** The opened row of each tab: kept here for a tab that is drawn anew somewhere else (a turned screen), drawn by the tab (TabBody). */
+  const openRows = useRef<Partial<Record<SheetTabId, string | null>>>({});
   const [hpOpen, setHpOpen] = useState(false);
   // In a form, with the hit point panel open and while a death save is due (its button is in the whole head) the head stays whole.
   const pinned = !!core.held || hpOpen || !!props.live?.deathSave?.due;
@@ -202,8 +203,7 @@ function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, portrait
   const bodyOf = (tabId: SheetTabId) => {
     const Body = content?.[tabId] ?? TABS[tabId];
     return (
-      <Body data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={props.live} props={{ ...props, column, wide, realDice }}
-        openRow={{ key: openRows[tabId] ?? null, toggle: (key) => setOpenRows((rows) => ({ ...rows, [tabId]: rows[tabId] === key ? null : key })) }} />
+      <TabBody body={Body} id={tabId} openRows={openRows} data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={props.live} props={{ ...props, column, wide, realDice }} />
     );
   };
 
@@ -222,6 +222,14 @@ function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, portrait
       <SheetWindows window={dialog} props={props} core={core} head={head} onClose={() => setDialog(null)} />
     </TabbedSheet>
   );
+}
+
+/** One tab with the row opened in it: a press on a row draws its tab, not the head and the other tabs. */
+function TabBody({ body: Body, id, openRows, ...tab }: Omit<TabProps, 'openRow'> & { body: FC<TabProps>; id: SheetTabId; openRows: RefObject<Partial<Record<SheetTabId, string | null>>> }) {
+  const [key, setKey] = useState(() => openRows.current[id] ?? null);
+  useLayoutEffect(() => { openRows.current[id] = key; }, [openRows, id, key]);
+  const toggle = useCallback((row: string) => setKey((open) => (open === row ? null : row)), []);
+  return <Body {...tab} openRow={{ key, toggle }} />;
 }
 
 /**

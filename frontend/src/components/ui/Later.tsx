@@ -12,8 +12,8 @@ import { afterPaint, paint } from '@/utils/afterPaint';
 const FIRST = 12;
 const A_FRAME = 6;
 
-/** `index`: the row's place in the whole list as it first appears. */
-export default function Later({ index, children }: { index: number; children: ReactNode }) {
+/** `index`: the row's place in the whole list as it first appears. `children` as a function: nothing of the row is worked out before it comes. */
+export default function Later({ index, children }: { index: number; children: ReactNode | (() => ReactNode) }) {
   const [turns] = useState(() => (paint.waits && index >= FIRST ? Math.floor((index - FIRST) / A_FRAME) + 1 : 0));
   const [due, setDue] = useState(turns === 0);
   useLayoutEffect(() => {
@@ -24,5 +24,6 @@ export default function Later({ index, children }: { index: number; children: Re
     wait();
     return () => off();
   }, [turns]);
-  return due ? children : null;
+  if (!due) return null;
+  return typeof children === 'function' ? children() : children;
 }

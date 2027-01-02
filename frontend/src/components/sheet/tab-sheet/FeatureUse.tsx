@@ -51,7 +51,7 @@ import { costAmount, costPayerNames, sheetClassLevel } from '@/utils/rules/fifth
 import { chooseTargets } from '@/stores/targetStore';
 import { SheetRowButton } from '../SheetRow';
 import { EARLIER_COUNTED, sending } from '../target/keptIds';
-import type { useAimPlace } from '../target/useWeaponAim';
+import type { FeaturePlace } from '../target/useFeatureAim';
 import { useOwnToken } from './ownToken';
 
 type Turning = 'Turn Undead' | 'Turn the Unholy';
@@ -130,7 +130,7 @@ interface UseProps {
   views: readonly EffectView[];
   onSetUses: (index: number, name: string, used: number) => void;
   /** Where the sheet stands at the table (target/useWeaponAim.ts); one creature to heal, or one a state names, is chosen on the map there. */
-  place?: ReturnType<typeof useAimPlace>;
+  place?: FeaturePlace | null;
 }
 
 /** A healing's button, or an effect's the feature gives; undefined where it is done by hand. */

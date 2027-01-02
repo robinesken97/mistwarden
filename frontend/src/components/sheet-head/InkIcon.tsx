@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { cn } from '@/utils/cn';
+import { inkBox } from '@/utils/inkBox';
 import { bearing } from './bearing';
 
 /** The sketches draw every symbol of the head with a 1.6 px line at any size. */
@@ -15,13 +16,15 @@ type Cut = 'sides' | 'all' | 'ends';
  * False while the svg has no box to read.
  */
 function cutSvg(svg: SVGSVGElement, size: number, cut: Cut): boolean {
-  const ink = svg.getBBox();
-  if (!ink.width) return false;
+  const ink = inkBox(svg);
+  if (!ink) return false;
   const stroke = parseFloat(getComputedStyle(svg).strokeWidth) || 0;
   const view = svg.viewBox.baseVal;
   const [x, width] = cut === 'ends' ? [view.x, view.width] : [ink.x - stroke / 2, ink.width + stroke];
   const [y, height] = cut === 'sides' ? [view.y, view.height] : [ink.y - stroke / 2, ink.height + stroke];
-  svg.setAttribute('viewBox', `${x} ${y} ${width} ${height}`);
+  const box = `${x} ${y} ${width} ${height}`;
+  // Cut already, as on every later drawing: written again, the page would be laid out for it.
+  if (svg.getAttribute('viewBox') !== box) svg.setAttribute('viewBox', box);
   svg.style.width = `${(cut === 'ends' ? size : (size * width) / height) / 16}rem`;
   svg.style.height = `${(cut === 'ends' ? (size * height) / width : size) / 16}rem`;
   return true;
