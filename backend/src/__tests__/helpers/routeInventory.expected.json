@@ -3352,6 +3352,50 @@
       ]
     },
     {
+      "method": "PUT",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-lore",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-lore/show",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-lore/contest",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-lore/control",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/campaigns/:campaignId/token-templates",
       "handlers": [
@@ -3715,6 +3759,11 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/characters/:characterId/item-curses",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-lore",
       "route": false
     },
     {

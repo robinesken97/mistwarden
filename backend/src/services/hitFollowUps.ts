@@ -461,7 +461,7 @@ const killed = (c: CombatConsequence): boolean => c.kind === 'killed';
  * called once per event, before it is stored as resolved. Nothing is changed where an attack has no follow-up.
  */
 export async function proposeFollowUps(io: Server, campaignId: string, event: CombatEvent, mode: Mode): Promise<void> {
-  if (!event.actor || !event.against) return;
+  if (!event.actor || !event.against || event.siege) return;
   const hit = event.against.kind === 'ac';
   const caught = event.targets.filter((t) => t.outcome === (hit ? 'hit' : 'fail'));
   // Of a target the hit killed, only what the attacker gets and what reaches a second creature goes on.

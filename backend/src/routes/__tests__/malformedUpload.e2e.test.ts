@@ -290,12 +290,9 @@ describe('malformed multipart upload bodies', () => {
 
   it('removes the partial file when the client drops the connection mid-upload', async () => {
     const live = server as RunningServer;
-    const filesOnDisk = (): string[] =>
-      fs.existsSync(UPLOAD_DIR)
-        ? (fs.readdirSync(UPLOAD_DIR, { recursive: true }) as string[]).filter((entry) =>
-            fs.statSync(path.join(UPLOAD_DIR, entry)).isFile()
-          )
-        : [];
+    // What each entry is comes with the list: asked of one after the other, the file the server removes meanwhile is an error.
+    const filesOnDisk = () =>
+      fs.existsSync(UPLOAD_DIR) ? fs.readdirSync(UPLOAD_DIR, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()) : [];
     const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const before = filesOnDisk().length;
 

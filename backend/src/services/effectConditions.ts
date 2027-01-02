@@ -53,7 +53,9 @@ import { endFormsOfRows, isFormRow } from './transform';
 import { resendEffects } from './effects';
 // A cycle too (areaZones.ts imports effects.ts), used at call time only.
 import { aurasAfterEffects, zonesAfterConditions } from './areaZones';
+import { inAntimagic, isMagicEffect } from '../utils/rules/effects/antimagic';
 import { changesSize, settleSizes } from './effectSize';
+import { crosses, endPlanes } from './planes';
 import { effectChangesReach, effectTouchesAura } from '../utils/rules/effects/aura';
 // A cycle (areaConcentration.ts reaches this file), used at call time only.
 import { endConcentrationOfEffects } from './areaConcentration';
@@ -80,7 +82,7 @@ export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId:
 const givenBy = (row: Pick<EndedRow, 'effect' | 'setConditions'>): string[] => [...lower([...row.setConditions, ...effectConditions(readEffects([row.effect])?.[0])])];
 
 /** Whether an ended row still has something to do once its transaction commits: conditions to clear or to bring back, control to give back, an end hook to run, a form to end, an aura to take off, a concentration to end, a summoned creature a made item or a placed area whose time it counted. */
-export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || maySuspend(row) || changesSize(row) || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row) || countsItem(row) || placedAreaOf(row) !== null || inAState(row) || shedsLight(row);
+export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || maySuspend(row) || changesSize(row) || crosses(row) || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row) || countsItem(row) || placedAreaOf(row) !== null || inAState(row) || shedsLight(row);
 /** A state may have others that go with it (services/statePicks.ts). */
 const inAState = (row: Pick<EndedRow, 'effect'>): boolean => !!readEffects([row.effect])?.[0]?.inState;
 
@@ -289,7 +291,7 @@ export async function markConditionsHiddenBefore(campaignIds?: string[]): Promis
 /** Whether an effect may hold conditions back, or stop doing so as it ends: a state a feature waits for, or an effect that suspends by itself. */
 const maySuspend = (row: Pick<EndedRow, 'effect'>): boolean => {
   const effect = readEffects([row.effect])?.[0];
-  return !!effect && (effect.inState !== undefined || effect.modifiers.some((m) => m.kind === 'conditionImmunity' && m.suspends));
+  return !!effect && (effect.inState !== undefined || effect.modifiers.some((m) => (m.kind === 'conditionImmunity' && m.suspends) || (m.kind === 'knack' && m.does === 'noMagic')));
 };
 
 /**
@@ -306,6 +308,9 @@ async function settleSuspended(io: Server, campaignId: string, rows: ReadonlyArr
       let byHand: string[] = [];
       await onTarget(row, async (tx, have, applied, { sheet }) => {
         const held = new Set(collectModifiers({ sheet, applied: applied.map((a) => a.effect) }).flatMap(({ modifier: m }) => (m.kind === 'conditionImmunity' && m.suspends && !m.by ? [...lower(m.conditions)] : [])));
+        // Where no magic works, every condition magic gave is held back (rules/effects/antimagic.ts).
+        const quiet = inAntimagic(applied.map((a) => a.effect));
+        const muted = new Set<string>();
         const on = await tx.activeEffect.findMany({ where: { campaignId, pending: false, ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId }) }, orderBy: { createdAt: 'asc' } });
         const had = lower(have);
         const set = new Set(on.flatMap((r) => r.setConditions));
@@ -313,18 +318,25 @@ async function settleSuspended(io: Server, campaignId: string, rows: ReadonlyArr
           const effect = readEffects([r.effect])?.[0];
           if (!effect) continue;
           // Only what the creature has as the state begins: an effect that came while it holds was refused (setEffectConditions).
-          const goes = effect.modifiers.flatMap((m) => (m.kind === 'condition' && came.length > 0 && !came.includes(r.id) && held.has(m.condition) && had.has(m.condition) ? [m] : []));
-          const returns = (effect.suspended ?? []).filter((m) => !held.has(m.condition));
+          const holds = (condition: string) => held.has(condition) || (quiet && isMagicEffect(effect));
+          const goes = effect.modifiers.flatMap((m) => (m.kind === 'condition' && came.length > 0 && !came.includes(r.id) && holds(m.condition) && had.has(m.condition) ? [m] : []));
+          for (const m of goes) if (!held.has(m.condition) && r.setConditions.includes(m.condition)) muted.add(m.condition);
+          const returns = (effect.suspended ?? []).filter((m) => !holds(m.condition));
           if (goes.length === 0 && returns.length === 0) continue;
           const { suspended: _was, ...rest } = effect;
-          const suspended = [...(effect.suspended ?? []).filter((m) => held.has(m.condition)), ...goes];
+          const suspended = [...(effect.suspended ?? []).filter((m) => holds(m.condition)), ...goes];
           const next: Effect = { ...rest, modifiers: [...effect.modifiers.filter((m) => !(goes as unknown[]).includes(m)), ...returns], ...(suspended.length > 0 && { suspended }) };
           await tx.activeEffect.update({ where: { id: r.id }, data: { effect: toJson(next), setConditions: r.setConditions.filter((c) => !goes.some((m) => m.condition === c)) } });
           changed.push(r);
           if (returns.length > 0) back.push(r.id);
         }
         byHand = came.length > 0 ? [...held].filter((c) => had.has(c) && !set.has(c)) : [];
-        return { next: have.filter((c) => !held.has(c.trim().toLowerCase()) || !set.has(c.trim().toLowerCase())) };
+        // One that something without magic gives as well stays.
+        for (const r of on) {
+          const effect = readEffects([r.effect])?.[0];
+          if (effect && !isMagicEffect(effect)) for (const c of effectConditions(effect)) muted.delete(c);
+        }
+        return { next: have.filter((c) => !muted.has(c.trim().toLowerCase()) && (!held.has(c.trim().toLowerCase()) || !set.has(c.trim().toLowerCase()))) };
       });
       const begun = byHand.length > 0 ? await prisma.activeEffect.findUnique({ where: { id: row.id } }) : null;
       const effect = begun && readEffects([begun.effect])?.[0];
@@ -400,14 +412,15 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
  * gave goes back too (services/effectControl.ts), every end path being here,
  * and the caster's concentration ends where the spell does (services/areaConcentration.ts
  * endConcentrationOfEffects; `spellOver`: whatever spell it is, as Dispel Magic and a long rest end it).
- * `concentration: false`: the caller has settled it.
+ * `concentration: false`: the caller has settled it. `undone`: the DM took the rows back (services/takeBack.ts).
  */
-export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean; concentration?: false; spellOver?: boolean } = {}): Promise<void> {
+export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean; concentration?: false; spellOver?: boolean; undone?: true } = {}): Promise<void> {
   await releaseControl(rows);
   // Before any form ends, here or with the concentration: what these rows keep of a token is of the form it is in (services/effectSize.ts).
   await settleSizes(rows[0]?.campaignId, rows.filter((r) => !r.pending));
   if (opts.concentration !== false) await endConcentrationOfEffects(rows, opts.spellOver);
   // A form the row timed ends with it (Wild Shape's hours, Polymorph's concentration).
+  if (rows.some(crosses)) await endPlanes(rows, opts.undone);
   if (rows.some(isFormRow)) await bestEffort('effects.forms.end', () => endFormsOfRows(getSocketInstance(), rows));
   // A summoned creature goes with the row that counted its time (services/summons.ts).
   await summonsOfEndedRows(rows);

@@ -31,7 +31,7 @@ import * as sheetHp from '../../services/sheetHp';
 import * as unansweredCards from '../../services/unansweredCards';
 import { Server } from 'socket.io';
 import { getState, setState } from '../../websocket/initiativeState';
-import { setSocketInstance } from '../../websocket/utils';
+import * as sockets from '../../websocket/utils';
 import { PRACTICE_CHARACTER_NAME, PRACTICE_NOTE_TITLE, PRACTICE_COURTYARD_NAME, PRACTICE_SCOUT_NAME, PRACTICE_ZONE_LABEL, PRACTICE_CONCENTRATION, PRACTICE_YARD_NAME, practiceTokenId } from '../../services/practiceCampaign';
 import { PRACTICE_YARD_SHEETS } from '../../services/practiceSheets';
 import type { Token } from '../../websocket/shared';
@@ -43,7 +43,7 @@ const app = createTestApp();
 const userIds: string[] = [];
 // A socket server with no one connected, for the reset's live half.
 const io = new Server();
-setSocketInstance(io);
+sockets.setSocketInstance(io);
 
 async function signIn(displayName: string) {
   const user = await createTestUser({ displayName });
@@ -69,6 +69,20 @@ const contentOf = (campaignId: string) =>
 
 /** The courtyard, the practice campaign's first scene, among its maps. */
 const courtyardOf = (campaign: Awaited<ReturnType<typeof contentOf>>) => campaign.maps.find((m) => m.name === PRACTICE_COURTYARD_NAME)!;
+
+/**
+ * Listens until asked: each time the pages are told that the campaign's attacks are gone (`combat.cleared`), with how many it
+ * had then. Told later, it would take the attacks of the new fight off the pages too.
+ */
+function attacksGone(campaignId: string) {
+  const real = sockets.broadcastToCampaign;
+  const heard: Array<Promise<{ attacks: number }>> = [];
+  const spy = jest.spyOn(sockets, 'broadcastToCampaign').mockImplementation((id, event, data) => {
+    if (id === campaignId && event === 'combat.cleared') heard.push(prisma.combatEvent.count({ where: { campaignId } }).then((attacks) => ({ attacks })));
+    real(id, event, data);
+  });
+  return async () => { spy.mockRestore(); return Promise.all(heard); };
+}
 
 describe('POST /api/campaigns/practice', () => {
   it('makes one practice campaign per user and opens it again after', async () => {
@@ -249,8 +263,11 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
       expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(1);
     });
 
+    const gone = attacksGone(campaignId);
+
     const res = await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`);
     expect(res.status).toBe(200);
+    expect(await gone()).toEqual([{ attacks: 0 }]);
     expect(waiting.mock.calls).toEqual([[expect.any(Date), campaignId, true]]);
     waiting.mockRestore();
 
@@ -391,8 +408,10 @@ describe('POST /api/campaigns/:campaignId/practice/fight', () => {
     const messages = await prisma.message.count({ where: { campaignId } });
 
     const told = jest.spyOn(sheetHp, 'emitHitPoints');
+    const gone = attacksGone(campaignId);
     const res = await gm.agent.post(`/api/campaigns/${campaignId}/practice/fight`);
     expect(res.status).toBe(200);
+    expect(await gone()).toEqual([{ attacks: 0 }]);
     expect(told).toHaveBeenCalledWith(io, campaignId, scout.characterId);
     told.mockRestore();
     expect(res.body.mapId).toBe(mapId);

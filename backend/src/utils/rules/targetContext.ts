@@ -476,7 +476,7 @@ export interface AttackSituation {
   ranged: boolean;
   /** Disadvantage at long range, from a hostile beside a ranged attacker, from the scene's conditions; advantage from flanking; what water and sight give (AttackSurroundings). Each a reason the roll counts; a `fail` is a miss. */
   reasons: RollModeReason[];
-  /** The cover the map gives the target (Cover on, a square grid); null where none is worked out. */
+  /** The cover the map gives the target (Cover on); null where none is worked out. */
   cover: CoverLevel | null;
   /** The ally that flanks the target with the attacker, where one does. */
   flankedWith: ContextToken | null;
@@ -705,10 +705,10 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
   const creatures = map.tokens.filter(creatureOnMap);
   const cover = rules.cover ? coverFrom({ token: attacker }, target, map, map.wallSegments ?? [], creatures) : null;
   let flankedWith: ContextToken | null = null;
-  if (rules.flanking && !ranged && attack && !(map.gridType && isHexGrid({ gridType: map.gridType })) && distance <= 5 && canAct(attacker)) {
+  if (rules.flanking && !ranged && attack && distance <= 5 && canAct(attacker)) {
     const mine = sideKnown(attacker, map.sides);
     flankedWith = map.tokens.find((t) => t.id !== attacker.id && t.id !== target.id && creatureOnMap(t)
-      && allied(sideKnown(t, map.sides), mine) && canAct(t) && tokenDistanceFt(t, target, map) <= 5 && oppositeAcross(attacker, t, target)) ?? null;
+      && allied(sideKnown(t, map.sides), mine) && canAct(t) && tokenDistanceFt(t, target, map) <= 5 && oppositeAcross(attacker, t, target, map)) ?? null;
     if (flankedWith) reasons.push({ label: 'Flanking', effect: 'adv' });
   }
   // A shape the players are not told apart (obscured) faces nowhere they can see.

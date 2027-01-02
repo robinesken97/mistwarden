@@ -72,6 +72,19 @@ export function takeCommand(campaignId: string, tokenId: string, id: string, { o
   return taken.ok ? { ok: true, ...(warning && { warning }), undo: () => { releaseCommand(campaignId, tokenId, id); } } : taken;
 }
 
+/** What the act `id` was counted as (combatCosts.ts takeClaim), with the command a companion needs for it: a refusal gives both back, and so does `undo`. */
+export async function withCommand<T extends { ok: true; warnings: string[]; undo: (() => boolean) | null }>(campaignId: string, role: string | undefined, token: Token, settings: CampaignSettings, spend: boolean | undefined, id: string, counted: T): Promise<T | { ok: false; error: string }> {
+  const command = await commandFor(campaignId, role, token, settings, spend);
+  const order = command && takeCommand(campaignId, token.id, id, command);
+  if (!order) return counted;
+  if (!order.ok) {
+    counted.undo?.();
+    return order;
+  }
+  const { undo } = counted;
+  return { ...counted, warnings: [...counted.warnings, ...(order.warning ? [order.warning] : [])], undo: () => { order.undo(); return undo?.() ?? true; } };
+}
+
 /** The act was taken back: the command it was given for too, once it was the last of it. Whether anything changed. */
 export function releaseCommand(campaignId: string, tokenId: string, id: string): boolean {
   const owner = getState(campaignId).combatants.find((c) => { const { commanded } = economyOf(c); return commanded?.tokenId === tokenId && commanded.acts.includes(id); });

@@ -1208,13 +1208,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }, [areaFrame, mapAreas.areas]);
   /** What the token's card says of the ground under it: a square of its footprint difficult, and the area that makes it so. */
   const terrainUnder = (token: Token): string | null => {
-    if (!currentMap || !areaFrame || (currentMap.gridType ?? 'square') !== 'square') return null;
+    if (!currentMap || !areaFrame) return null;
     const painted = difficultCellSet(currentMap.difficultCells);
     const x = Math.round(token.position.x);
     const y = Math.round(token.position.y);
     let difficult = false;
-    for (let dx = 0; dx < Math.max(1, Math.ceil(token.size?.width ?? 1)); dx++) {
-      for (let dy = 0; dy < Math.max(1, Math.ceil(token.size?.height ?? 1)); dy++) {
+    // On a hex map a token of any size stands on one hex.
+    const size = isHexGrid(areaFrame) ? null : token.size;
+    for (let dx = 0; dx < Math.max(1, Math.ceil(size?.width ?? 1)); dx++) {
+      for (let dy = 0; dy < Math.max(1, Math.ceil(size?.height ?? 1)); dy++) {
         const key = `${x + dx},${y + dy}`;
         if (painted.has(key) || areaTerrain.has(key)) difficult = true;
       }
@@ -5509,6 +5511,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           showHpBar: token.showHpBar,
           statBlock,
           sightRadius: token.sightRadius ?? null,
+          ...(token.object && { object: token.object }),
+          ...(token.siege && { siege: token.siege }),
         });
         showToast(`Saved ${tokenDisplayName(token)} as a template${descriptionLost ? ', without its description, which could not be read' : ''}`, descriptionLost ? 'warning' : 'success');
       } catch (err) {
@@ -6433,7 +6437,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     effects: isGM && railPopover === 'effects',
     gm: isGM && stackShown && !(compact && paint.on),
   }) : null;
-  // Terrain only where it is offered (a square grid): a hex map shows Fog in its place.
   // The Spirit tab: where the campaign asks for it, or so nothing is lost while the layer is shown or holds a token.
   const spiritOffered = spiritToolsOffered(campaign, tokens, currentMap);
   const gmTabShown = gmTool && gmTool.kind !== 'shelter' ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind]
@@ -6519,7 +6522,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                   // Nobody stands behind a wall or beside a torch in a hex that is miles wide; what the map already holds stays in reach.
                   ...(!onTravelMap || wallPanel.wallCount > 0 ? [{ value: 'walls' as const, label: 'Walls', icon: BrickWall, count: wallPanel.wallCount, tour: 'walls' }] : []),
                   ...(!onTravelMap || lightSources.length > 0 ? [{ value: 'lights' as const, label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: gmTool ? 'lights in-hand' : 'lights' }] : []),
-                  // Difficult terrain is counted on square grids only (terrain mock 4).
                   ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', icon: Mountain, count: difficultTool.count }] : []),
                   ...(spiritOffered ? [{ value: 'spirit' as const, label: 'Spirit', icon: Ghost }] : []),
                 ]}
