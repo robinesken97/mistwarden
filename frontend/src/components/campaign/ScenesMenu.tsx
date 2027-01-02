@@ -28,12 +28,11 @@ const ROW =
   'flex w-full items-center gap-3 text-left text-ink hover:bg-brand/10 ' +
   'focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ' +
   'disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
-const ROW_SIZE = 'min-h-8 px-4 text-sm';
-const PANEL_ROW_SIZE = 'min-h-8 rounded-lg px-3 py-1 text-base';
-/** A row's words on their cap middle; CUT keeps the ellipsis from clipping the letters. */
-const WORDS = '[text-box:trim-both_cap_alphabetic]';
-const CUT = '-my-1 truncate py-1';
-const LIST = 'fixed z-60 rounded-xl border border-float-edge bg-surface';
+const ROW_SIZE = 'min-h-8 px-4 py-2 text-sm';
+const PANEL_ROW_SIZE = 'min-h-8 rounded-lg px-3 py-2 text-base';
+/** A row's words on their cap middle; a long name wraps. */
+const WORDS = 'min-w-0 flex-1 break-words [text-box:trim-both_cap_alphabetic]';
+const LIST = 'fixed z-60 max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface';
 const LIST_LOOK = 'py-1 shadow-[0_10px_25px_var(--color-canvas)]';
 const PANEL_LIST_LOOK = 'p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)]';
 
@@ -173,7 +172,7 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
               </button>
               {sub.children.map((choice) => (
                 <button key={choice.id} type="button" role="menuitem" data-choice="" onClick={() => run(choice.run)} className={cn(ROW, asPanel ? PANEL_ROW_SIZE : ROW_SIZE)}>
-                  <span className={cn('flex-1', WORDS, !asPanel && CUT)}>{choice.label}</span>
+                  <span className={WORDS}>{choice.label}</span>
                 </button>
               ))}
             </>) : (<>
@@ -205,10 +204,10 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                   className={cn(ROW, item.note ? (asPanel ? 'rounded-lg px-3 py-3 text-base' : 'px-4 py-3 text-sm') : asPanel ? PANEL_ROW_SIZE : ROW_SIZE, item.tone === 'danger' && 'text-danger-ink!')}
                 >
                   {Icon && <Icon className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
-                  {/* Words stand on their capitals, on the icon's middle; a panel's few labels are never cut. */}
+                  {/* Words stand on their capitals, on the icon's middle. */}
                   {item.note
                     ? <MenuNote label={item.label} note={item.note} />
-                    : <span className={cn('flex-1', WORDS, !asPanel && CUT)}>{busy ? item.busy?.label : item.label}</span>}
+                    : <span className={WORDS}>{busy ? item.busy?.label : item.label}</span>}
                   {item.checked && <Check className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />}
                   {item.children && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
                 </button>

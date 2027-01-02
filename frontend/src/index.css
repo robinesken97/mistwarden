@@ -1050,7 +1050,7 @@ select:not([multiple], [size]) {
    areas do not overlap. */
 .row > .row-text { justify-content: center; }
 .row.row-lead > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
-.row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button, a, input, select, textarea, [role=switch], [role=combobox], [role=button]))) { min-height: 2.75rem; }
+.row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button:not([role=combobox]), a, input, textarea, [role=switch], [role=button]))) { min-height: 2.75rem; }
 .row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; text-wrap: pretty; font-weight: 600; }
 /* A pill after the name: in the title's line, 8 px from its last word (a word joiner keeps them together), its box overhanging the capitals by 4 px above and below so the line keeps its height. */
 /* `middle` centres the box on the x-height; the margin-box is lowered by one cap-minus-x-height, so the pill's centre stands on the capitals' (cap/2 against x/2). */
@@ -1076,8 +1076,18 @@ select:not([multiple], [size]) {
    hit area reaches over the first row, the row's control keeps its own: placed (no z-index), it comes later and takes the press. */
 .card-trail .row > .row-trail { width: var(--trail-slot, 2.75rem); justify-content: center; }
 .card-trail .row > .row-trail > * { position: relative; }
-/* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block (one line 34, two lines about 33), so it never sets the row height. */
+/* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block of two lines (34), so it never sets the row height;
+   at a row's end down to less than a line's capitals, so beside a title alone the words keep their 12 px to the lines too. There its 44 px to
+   press reach 4 px over the lines, its fill does not. */
 :is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: -.5rem; }
+.row:not(.row-stack, .row-lead, .row-kv) > .row-text:not(:has(> .row-line)) + .row-trail > [role=combobox]:not(.bg-fill) { margin-block: -1.0625rem; border-block: .25rem solid transparent; background-clip: padding-box; }
+/* On a touch screen it gives back no more than the row's air, so the row is as tall as its 44 px and two neighbours never share a press. */
+@media (pointer: coarse) {
+  .row:not(.row-stack, .row-lead, .row-kv) > .row-text:not(:has(> .row-line)) + .row-trail > [role=combobox]:not(.bg-fill) { margin-block: calc(-1 * var(--row-air)); }
+}
+/* A row's select at its end: values under each other share one line, each word in the middle between the fill's left edge and the chevron's slot.
+   A list with longer words sets --select-col. */
+.row > .row-trail > [role=combobox]:nth-last-child(2):not(.bg-fill) { min-width: var(--select-col, 7rem); text-align: center; }
 /* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
 .row.row-stack { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 .row.row-stack > .row-trail { justify-content: flex-start; }
@@ -1229,6 +1239,8 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
 [data-unfold] + .group-head { transition: margin-top .18s ease-out; }
 [data-unfold]:not([inert]):has(> * > :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > * > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child, > * > :not(.row-list):last-child > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + .group-head,
 [data-unfold]:not([inert]):has(> * > :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > * > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child, > * > :not(.row-list):last-child > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + * > .group-head:first-child { --sub-air: var(--row-air); }
+/* And where the group itself ends with what its head opened (the rules tab). */
+.row-group:has(> [data-unfold]:not([inert]):last-child > * > :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > [data-unfold]:not([inert]):last-child > * > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child, > [data-unfold]:not([inert]):last-child > * > :not(.row-list):last-child > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child, > .row-group:last-child > [data-unfold]:not([inert]):last-child > * > .row-group:last-child > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + .row-group > .group-head:first-child { --sub-air: var(--row-air); }
 /* The sheet in one column: a tab's body under another is no sibling of its last row, and the spells' numbers bring their own air. */
 [data-sheet-block] + [data-sheet-block] > .row-group:first-child > .group-head:first-child,
 [data-sheet-block] + [data-sheet-block] > :first-child > .row-group:first-child > .group-head:first-child,
@@ -1477,7 +1489,7 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
 [data-card-body] { gap: var(--row-in); }
 /* A choice at a row's end in a map card (sketch karte 7, cardParts CardSelect): the row is its 44 px select, without air of its own,
    so two of them stand 16 px of ink from the line between; against a switch's row the line keeps that row's 12. */
-.row.row-kv { padding-block: 0; }
+.row.row-kv { padding-block: 0; min-height: 2.75rem; }
 .row-list:has(> .row-kv:first-child) { margin-top: -.25rem; }
 .group-head + .row-list:has(> .row-kv:first-child) { margin-top: -1rem; }
 .row-list:has(> .row-kv:last-child) { margin-bottom: -1rem; }
@@ -1556,7 +1568,7 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
    values (ROWS above): name 16/20 and line 2 14/20, 12 px of ink apart, 12 px of
    ink above and below; circle and pill are centred on the two, and on a row of
    three lines or more. The pill's
-   column and line 2's are as wide as useLibraryColumns measures. The text sizes are LibraryRow's
+   column is as wide as its words. The text sizes are LibraryRow's
    classes, which the touch rules can read (touchFormControls.test.ts). */
 .library-row {
   display: grid;
@@ -1604,11 +1616,7 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
     border-color: oklch(from var(--type) min(l, 0.6) c h);
   }
 }
-/* Line 2: grey, regular weight, the columns useLibraryColumns measures, one row of cells until then. The cells are
-   flex items on one line (--library-l2-0, -1, ...: a flex each; a cell after the first carries
-   its gap (8 px, the hairline, 8 px) as left padding, the hairline in it). A cell that does not fit wraps onto a
-   second line the row clips, so trailing columns drop whole and never run under the pills; a
-   cell alone on the line truncates with an ellipsis. */
+/* Line 2 of a static row that gives one text and no parts: grey, regular weight. */
 .library-row-l2 {
   grid-column: 2;
   grid-row: 3;
@@ -1628,35 +1636,10 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
   row-gap: var(--row-l2-lh);
   min-width: 0;
 }
-/* Clipped to one line; Options' one free-text cell may wrap instead (below). */
-.library-row > .library-row-l2:not(:has(> :only-child)) { max-height: var(--row-l2-lh); overflow: hidden; padding-block: .125rem .25rem; margin-block: calc(var(--row-l2) - .125rem) -.25rem; }
 .library-row > .library-row-l2 > * { box-sizing: border-box; flex: 0 0 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* In px, as the measured column widths are (LibraryRow CELL_GAP). */
-.library-row > .library-row-l2 > :not(:first-child) { padding-left: 17px; }
-.library-row > .library-row-l2 > :nth-child(1) { flex: var(--library-l2-0, 0 0 auto); }
-.library-row > .library-row-l2 > :nth-child(2) { flex: var(--library-l2-1, 0 0 auto); }
-.library-row > .library-row-l2 > :nth-child(3) { flex: var(--library-l2-2, 0 0 auto); }
-.library-row > .library-row-l2 > :nth-child(4) { flex: var(--library-l2-3, 0 0 auto); }
-.library-row > .library-row-l2 > :nth-child(5) { flex: var(--library-l2-4, 0 0 auto); }
-.library-row > .library-row-l2 > :nth-child(6) { flex: var(--library-l2-5, 0 0 auto); }
 /* No line 2: the name centred on the symbol. */
 .library-row:has(> .library-row-l2 > :only-child:empty) > .library-row-name { grid-row: 1 / -1; align-self: center; }
 .library-row > .library-row-l2:has(> :only-child:empty) { display: none; }
-/* Options: one line of free text (a prerequisite, skills) may wrap rather than run past the pills. */
-.library-rows-wrap .library-row > .library-row-l2 > :only-child { white-space: normal; overflow: visible; }
-.library-rows-wrap .library-row > .library-row-l2 { row-gap: 0; }
-/* A hairline, as tall as the capitals, in the middle of the gap in front of a cell (LibraryRow marks it with data-sep, see separators). The cell's box starts 2 px over its capitals where it is trimmed. */
-.library-row-l2 > [data-sep] { position: relative; }
-.library-row-l2 > [data-sep]::before {
-  content: '';
-  position: absolute;
-  left: 8px;
-  top: .4375rem;
-  width: 1px;
-  height: .625rem;
-  background: var(--color-hairline);
-}
-@supports (text-box: trim-both cap alphabetic) { .library-row-l2 > [data-sep]::before { top: .125rem; height: 1cap; } }
 /* An Items row (ItemRow): ring (its colour the rarity) | name over meta | price. The price column is fixed, 5.75rem = 92 px, room for "1.25k gp".
    Sizes are in rem, so the row scales with the root font size from 1920 px as the rest of the UI does. The meta line: every part carries its hairline in its left pad (8 px on each side of the
    line, as .library-row-l2 draws it); the line is pulled left by the same and clipped at the text edge, so a part that starts a line shows no hairline, and whole
@@ -1686,7 +1669,7 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
 /* Rendered text that opens with a list: its first item's own margin too, so the text starts where the box does. */
 .library-row-details > :is(ul, ol):first-child > li:first-child { margin-top: 0; }
 .library-row-item .library-row-price { grid-column: 3; grid-row: 1 / -1; align-self: center; text-align: right; white-space: nowrap; color: var(--color-ink); font-variant-numeric: lining-nums tabular-nums; }
-:is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts {
+:is(.library-row, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts {
   /* The row's second line (ROWS): 14/20 muted, 12 px of ink under the name; its parts are flex items that wrap whole onto the
      next 20 px line, each cap-trimmed itself, so a part too long for a line wraps inside itself and the row grows downwards (a
      trim on the line would hold one baseline per line, and a two-line part rose over the name). 4 px of padding above and below
@@ -1705,24 +1688,24 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
 /* A symbol (a die, a damage type, an item's) reaches about 1.1 px below the baseline: the last line of parts keeps 12 px of ink to what follows (rules §1). shortcut: any symbol in the parts counts, not only the last line's: a last line with none reads 0.9 px too much (cast sample, opened Longsword), upgrade to measuring the line.
    Masked symbols go by their class: a [style] selector inside :has() makes Chromium restyle the whole page (5 ms) at every inline style change, so at every step of a moving map. */
 .parts-line.parts-ink > .library-row-parts:has(svg, .bg-current) { margin-bottom: calc(-.25rem + .0688rem); }
-:is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
+:is(.library-row, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
   display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: calc(1rem + 1px); overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }
 /* A value beside its symbol looks as an ability's code does (AbilityWord VALUE_WORD; Robin 1.1.2027, B), in every line of parts at once. Left as they are: a sentence of
    rules text (RuleText), the terms a number adds up (TermParts) and what says so itself (data-plain: a roll's result, a phrase, a line of names). In a layer, so that a part's own colour (danger, spirit) wins. */
 @layer base {
-  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line:not(.parts-ink)) > .library-row-parts:not([data-plain]) > :has(.ink-gap):not(:has([data-rule-term], [data-plain])) {
+  :is(.library-row, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line:not(.parts-ink)) > .library-row-parts:not([data-plain]) > :has(.ink-gap):not(:has([data-rule-term], [data-plain])) {
     font-weight: 700; color: var(--color-ink-secondary);
   }
 }
 /* The hairline, as tall as the capitals, 8 px of air on each side (sketches); centred on the 20 px line, or on the capitals where the parts are cap-trimmed (@supports below). */
-:is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before {
+:is(.library-row, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before {
   content: ''; position: absolute; left: .5rem; top: .3125rem; width: 1px; height: .625rem; background: var(--color-hairline);
 }
 /* From one line of parts to the next the same ink as from the name to the first (Robin 15.12.): a part ends at its baseline and starts at its capitals. */
 @supports (text-box: trim-both cap alphabetic) {
-  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts { row-gap: var(--row-l2); }
-  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before { top: 0; height: 1cap; }
+  :is(.library-row, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts { row-gap: var(--row-l2); }
+  :is(.library-row, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before { top: 0; height: 1cap; }
 }
 /* A line of parts centred under a figure (TermParts `center`, the spell tiles): no strip to clip, each part 8 px of air on both sides with its hairline on the left edge, so the line is centred by its words;
    the part that opens a line (marked by TermParts as the line wraps) has no hairline: none starts a line, none ends one. */
@@ -1794,9 +1777,6 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
 :is(.sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > :is(.library-row, .block-stack) { align-self: end; }
 .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) { border-top: 1px solid var(--row-rule); }
 .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > .library-row { border-top: 0; }
-/* useLibraryColumns' hidden copy of the cells it measures. */
-.library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
-.library-row-probe > .library-row-l2 { display: flex; }
 
 /* The map's flickering fire light (map/layers/fireGlow.ts): brightness and a hair of radius, on the compositor alone.
    Laid in map pixels, moved with the view. Under reduced motion none are made (drawLights.ts). */

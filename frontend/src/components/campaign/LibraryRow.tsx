@@ -7,16 +7,14 @@
 // (school). Symbol and pill are centred on the name and line 2. No source
 // pill (Robin 15.12.): a screen reader hears the source, the open row names it
 // in full (SourceHint). Line 2: grey, regular weight,
-// the value then the facts, each column as wide as the widest value the tab
-// may show (useLibraryColumns), the rest of the line for what is left, a
-// hairline in front of a column only where a value stands to its left
-// (separators). Layout: index.css, .library-row. Content per tab:
+// the value then the facts as whole parts, which wrap and are never cut off
+// (.library-row-parts). Layout: index.css, .library-row. Content per tab:
 // utils/libraryRowContent.ts and utils/libraryRowMeta.ts.
 // ============================================
 
 export { Avatar } from '@/components/common/Avatar';
 import Unfold from '@/components/ui/Unfold';
-import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useContext, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Shield, Sparkles, type LucideIcon } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
@@ -24,7 +22,6 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { itemSourceTitle, itemSymbol, itemType, LIBRARY_SORTS, pickSource, SCOPE_WORDS, shortSourceFilter, sourceGroups, sourceHead, type WeaponSide, type LibrarySort, type MetaPart, type RowLine, type RowSource, type RowType, type SourceGroup } from '@/utils/libraryRowContent';
 import { FILTER_SCOPES, type SpellScopeName } from '@/utils/spells';
 import DiceTerm from '@/components/ui/DiceTerm';
-import { separators } from '@/utils/libraryRowMeta';
 import { inkRef } from '@/components/ui/inkInset';
 import Tooltip from '@/components/ui/Tooltip';
 import { Hint } from '@/components/ui/Block';
@@ -35,9 +32,6 @@ import { optionalStorage } from '@/utils/optionalStorage';
 import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { cn } from '@/utils/cn';
 
-/** The most cells a line 2 has (index.css sets a flex for each), and the gap between them in px. */
-const MAX_CELLS = 5;
-const CELL_GAP = 17;
 const LINE_2 = 'library-row-l2 text-sm';
 const TYPE_PILL = 'library-row-type text-[11px] leading-4 font-semibold tracking-[.02em]';
 
@@ -59,8 +53,7 @@ export interface LibraryRowProps {
 }
 
 export default function LibraryRow({ symbol, name, source, type, typeLabel, line, expanded, onToggle, children, className }: LibraryRowProps) {
-  const cells = [line.value, ...line.facts];
-  const lines = separators(cells);
+  const parts = [line.value, ...line.facts].filter(Boolean);
   return (
     <li data-row-item="" className={className}>
       <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row">
@@ -69,9 +62,7 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
         {typeLabel && <span className="sr-only">{typeLabel}</span>}
         {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
         <span className="sr-only">{source.label}</span>
-        <span className={LINE_2}>
-          {cells.map((cell, i) => <span key={i} data-sep={lines[i] || undefined}>{cell}</span>)}
-        </span>
+        {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
       </button>
       <Unfold open={expanded}>{children}</Unfold>
     </li>
@@ -352,65 +343,4 @@ export function SourceFilter({ campaignId, scopes = FILTER_SCOPES, sources, stat
       ))}
     </FilterSelect>
   );
-}
-
-/** Every value a tab's columns may show: line 2's fixed columns (the bold one first), and on Spells its pills. */
-export interface LibraryColumns {
-  line2: string[][];
-  types?: string[];
-  /** No longer drawn; the builder's lists still pass it (builder/libraryEntries.tsx). */
-  sources?: string[];
-}
-
-/**
- * Sets the columns of the rows under the returned ref from every value the
- * tab may show, not the rows in sight, so a search or the next page leaves
- * them where they are: line 2's fixed columns (`--library-l2-0`, `-1`, ...; the
- * one after them the rest), the type pills' (`--library-type`). Measured in a hidden copy of the cells, once per set
- * of values and list element: a panel that closes draws its list anew on the
- * next open, and that one needs them too. A list out of sight (or a test's
- * DOM) measures nothing and tries again on the next render.
- */
-export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns) {
-  const ref = useRef<T>(null);
-  const measured = useRef<{ root: T; key: string } | null>(null);
-  const key = JSON.stringify(columns);
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (!root || (measured.current?.root === root && measured.current.key === key)) return;
-    const probe = document.createElement('div');
-    probe.className = 'library-row-probe';
-    probe.setAttribute('aria-hidden', 'true');
-    root.append(probe);
-    // A list out of sight, or a test's DOM, lays nothing out: try again on the next render.
-    const sample = probe.appendChild(document.createElement('span'));
-    sample.textContent = 'M';
-    if (sample.getBoundingClientRect().width === 0) {
-      probe.remove();
-      return;
-    }
-    sample.remove();
-    const widest = (className: string, values: string[], cell?: number) => Math.max(0, ...values.map((value) => {
-      const box = probe.appendChild(document.createElement('span'));
-      box.className = className;
-      // A line 2 with the value in its own cell, at its place (the cell's own rules, e.g. an item's price in figures of one width, apply).
-      const text = cell === undefined ? box : box.appendChild(document.createElement('span'));
-      if (cell) box.prepend(...Array.from({ length: cell }, () => document.createElement('span')));
-      text.textContent = value;
-      return Math.ceil(text.getBoundingClientRect().width);
-    }));
-    const line2 = columns.line2.map((values, i) => widest(LINE_2, values, i));
-    const type = widest(TYPE_PILL, columns.types ?? []);
-    probe.remove();
-    // Each cell's flex: the measured ones fixed (a cell after the first carries its 17 px gap as padding, for the hairline), the one after them
-    // the rest, at least 6em. Cells that do not fit wrap to a clipped second line, so trailing columns drop whole (index.css, .library-row-l2).
-    for (let i = 0; i <= MAX_CELLS; i++) {
-      const flex = i < line2.length ? `0 0 ${line2[i] + (i > 0 ? CELL_GAP : 0)}px` : i === line2.length ? '1 1 6em' : null;
-      if (flex) root.style.setProperty(`--library-l2-${i}`, flex);
-      else root.style.removeProperty(`--library-l2-${i}`);
-    }
-    if (columns.types) root.style.setProperty('--library-type', `${type}px`);
-    measured.current = { root, key };
-  });
-  return ref;
 }

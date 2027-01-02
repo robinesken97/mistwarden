@@ -67,6 +67,15 @@ describe('the administrator two-factor banner', () => {
     expect(screen.getByText('the page')).toBeInTheDocument();
   });
 
+  it('says how tall it is while it stands, so what hangs from the top of the page ends on the screen', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(45);
+    const { unmount } = signedInAs({ ...base, adminMfaDeadline: new Date().toISOString() });
+    expect(document.documentElement.style.getPropertyValue('--notice-h')).toBe('45px');
+    unmount();
+    expect(document.documentElement.style.getPropertyValue('--notice-h')).toBe('');
+    height.mockRestore();
+  });
+
   it('shows nothing to an administrator with MFA on, or to an ordinary user', () => {
     signedInAs({ ...base, mfaEnabled: true, adminMfaDeadline: null });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();

@@ -74,9 +74,3 @@ export function featMeta(data: Pick<FeatData, 'prerequisite' | 'abilityBonus'>):
   const raises = bonus && bonus.from.length > 0 ? `+${bonus.value} ${bonus.from.map(abilityCode).join(' or ')}` : '';
   return [prerequisiteText(data.prerequisite), raises].filter(Boolean).join(' · ');
 }
-
-/**
- * Where a row's second line draws a hairline: in front of a column that has a value, and only when an earlier column has one. So none stands
- * in front of an empty column, none after the last value, and none in front of the first.
- */
-export const separators = (cells: readonly string[]): boolean[] => cells.map((cell, i) => i > 0 && cell !== '' && cells.slice(0, i).some((c) => c !== ''));
