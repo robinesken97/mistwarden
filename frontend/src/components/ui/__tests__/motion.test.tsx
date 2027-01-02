@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import { StrictMode, useRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import FloatingLayer from '../FloatingLayer';
-import { cardMotion, glide, hintMotion, menuMotion, tokenCardMotion, useMotionRef, type Motion } from '../slideAway';
+import { cardMotion, glide, hintMotion, menuMotion, noticeMotion, tokenCardMotion, useMotionRef, type Motion } from '../slideAway';
 
 type Run = { el: HTMLElement; frames: Keyframe[]; timing: KeyframeAnimationOptions; run: { onfinish: null | (() => void); playState: string } };
 const runs: Run[] = [];
@@ -96,6 +96,35 @@ it('comes and goes at once with reduced motion', async () => {
   await act(async () => view.rerender(<Card open={false} move={menuMotion} />));
   expect(runs).toHaveLength(0);
   expect(ghosts()).toHaveLength(0);
+});
+
+it('puts the copy of a closing menu behind one that opens with the same press', async () => {
+  const Two = ({ second }: { second: boolean }) => <FloatingLayer>{second ? <p key="b">b</p> : <p key="a">a</p>}</FloatingLayer>;
+  const view = render(<Two second={false} />);
+  await finish();
+  await act(async () => view.rerender(<Two second />));
+  const [ghost] = ghosts();
+  expect(ghost.textContent).toBe('a');
+  expect(ghost.compareDocumentPosition(screen.getByText('b'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  await finish();
+  expect([...document.body.childNodes].filter((n) => n.nodeType === Node.COMMENT_NODE)).toHaveLength(0);
+  await act(async () => view.unmount());
+  await finish();
+});
+
+it.each([['seen', 120, 1], ['scrolled out', -80, 0]])('leaves a copy of a notice only where it was %s', async (_, top, copies) => {
+  const host = document.body.appendChild(document.createElement('div'));
+  host.innerHTML = '<div data-notice-host><div class="overflow-y-auto"><p></p></div></div>';
+  const [stack, notice] = [host.querySelector('.overflow-y-auto')!, host.querySelector('p')!];
+  stack.getBoundingClientRect = () => new DOMRect(0, 100, 300, 400);
+  notice.getBoundingClientRect = () => new DOMRect(0, top, 300, 60);
+  const end = noticeMotion(notice);
+  await settle();
+  end?.();
+  notice.remove();
+  await settle();
+  expect(ghosts()).toHaveLength(copies);
+  host.remove();
 });
 
 it('swaps one token card for the next without a movement', async () => {

@@ -659,7 +659,7 @@ export default function DesktopTable({
       const head0 = useTableChrome.getState().sheetHead;
       if (head0?.foot !== head?.foot || head0?.height !== head?.height) useTableChrome.setState({ sheetHead: head });
       // The room between the two top cards, where a notice stands if it fits on one line (ToastContainer): on the wide layout from the travel pace's card on.
-      const cards = bar && (bar.children.length === 2 || layout === 'wide') ? [...bar.querySelectorAll(':scope > [data-table-card], [aria-label="Travel pace"]')].map((c) => c.getBoundingClientRect()).slice(-2) : null;
+      const cards = bar && (bar.querySelectorAll(':scope > :not([inert])').length === 2 || layout === 'wide') ? [...bar.querySelectorAll(':scope > [data-table-card], [aria-label="Travel pace"]:not([inert])')].map((c) => c.getBoundingClientRect()).slice(-2) : null;
       const headerRoom = cards?.length === 2 ? { top: cards[0].top, left: cards[0].right, right: cards[1].left } : null;
       const room0 = useTableChrome.getState().headerRoom;
       if (room0?.top !== headerRoom?.top || room0?.left !== headerRoom?.left || room0?.right !== headerRoom?.right) useTableChrome.setState({ headerRoom });

@@ -81,7 +81,9 @@ export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
   useLayoutEffect(() => {
     const el = ref.current?.offsetParent?.querySelector('[data-token-card]:not([inert])');
     const origin = ref.current?.offsetParent?.getBoundingClientRect(), r = el?.getBoundingClientRect();
-    const now = r && origin ? { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top } : null;
+    // Where it comes to rest, also while it still rises: matrix(a, b, c, d, x, y) of its movement (slideAway.ts).
+    const rise = el ? parseFloat(getComputedStyle(el).transform.split(',')[5]) || 0 : 0;
+    const now = r && origin ? { left: r.left - origin.left, top: r.top - rise - origin.top, right: r.right - origin.left, bottom: r.bottom - rise - origin.top } : null;
     if (JSON.stringify(now) !== JSON.stringify(card)) setCard(now);
   });
   const free = boundsBeside(card, anchor, size, bounds);

@@ -87,25 +87,27 @@ function leave(el: HTMLElement, home: HTMLElement[], go: (ghost: HTMLElement) =>
     if (was instanceof HTMLCanvasElement && was.width && was.height) drawn.push([was, parts[i] as HTMLCanvasElement]);
   });
   const [top, left] = [el.scrollTop, el.scrollLeft];
-  const next = el.nextSibling;
+  // Its place among what comes in the same commit, where a menu that opens then stands over it.
+  const spot = document.createComment('');
+  el.before(spot);
   // One that stood among others keeps its place on the window; what floats keeps its own.
   const pin = !/fixed|absolute/.test(getComputedStyle(el).position) || home[0] !== el.parentElement ? el.getBoundingClientRect() : null;
   queueMicrotask(() => {
     // Still there: React only re-attached the ref (StrictMode).
-    if (el.isConnected) return;
+    if (el.isConnected) return spot.remove();
     const place = home.find((h) => h.isConnected);
     // The whole page went with it.
-    if (!place) return;
+    if (!place) return spot.remove();
     ghost.setAttribute('inert', '');
     ghost.setAttribute('aria-hidden', 'true');
     ghost.setAttribute('data-window-leaving', '');
     ghost.style.pointerEvents = 'none';
-    // Nobody finds the copy for the real one, and its choices do not turn off those of a new one.
-    for (const part of [ghost, ...parts]) for (const name of ['id', 'name', 'data-tour']) part.removeAttribute(name);
+    // Nobody finds or measures the copy for the real one, and its choices do not turn off those of a new one.
+    for (const part of [ghost, ...parts]) for (const name of ['id', 'name', 'aria-label', 'data-tour', 'data-table-card', 'data-stat-id']) part.removeAttribute(name);
     ghost.querySelectorAll('iframe, video, audio').forEach((media) => media.removeAttribute('src'));
     if (pin) Object.assign(ghost.style, { position: 'fixed', margin: '0', inset: 'auto', boxSizing: 'border-box', top: `${pin.top}px`, left: `${pin.left}px`, width: `${pin.width}px`, height: `${pin.height}px`, maxWidth: 'none', maxHeight: 'none' });
-    // Behind what has come since.
-    place.insertBefore(ghost, next?.parentNode === place ? next : null);
+    if (spot.parentNode === place) spot.replaceWith(ghost);
+    else { spot.remove(); place.append(ghost); }
     // Entry animations of its parts would start over in the copy.
     ghost.getAnimations?.({ subtree: true }).forEach((a) => a.cancel());
     if (pin) {
@@ -215,8 +217,13 @@ export const hintMotion = motion(() => HINT);
 /** The token card in the map's corner: under a pointer it only fades, pressed it is a card from below; from token to token it stands. */
 export const tokenCardMotion = motion((el) => ({ ...('tokenHover' in el.dataset ? HINT : BELOW), swaps: '[data-token-hover], [data-token-card]' }));
 
+/** Whether `el` is scrolled out of the stack it stands in: outside it, its copy would show there. */
+function scrolledOut(el: HTMLElement) {
+  const [at, stack] = [el, el.closest('.overflow-y-auto')].map((box) => box?.getBoundingClientRect());
+  return !!at?.height && !!stack && (at.bottom <= stack.top || at.top >= stack.bottom);
+}
 /** A notice in the stack over the map. Its copy goes outside the stack, which at once stands as if it were gone. */
-export const noticeMotion = motion(() => ({ ...BELOW, heavy: false, home: (el) => [el.closest('[data-notice-host]')] }));
+export const noticeMotion = motion(() => ({ ...BELOW, heavy: false, home: (el) => (scrolledOut(el) ? [] : [el.closest('[data-notice-host]')]) }));
 
 /** `change` adds or takes one of `stack`'s children; the others glide to their new places instead of jumping there. */
 export function glide(stack: HTMLElement, change: () => void) {
