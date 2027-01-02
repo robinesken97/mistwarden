@@ -52,29 +52,30 @@ describe('picks that no longer all fit', () => {
   const at = (level: number, cantrips = ['Eldritch Blast']) => ({ classes: [{ name: 'Warlock', level }], level, featuresAndTraits: [], spellcasting: { cantrips, spells: [] } });
   const tome = { action: 'pick' as const, feature: PACT, option: 'Pact of the Tome' };
 
-  it('makes an invocation touched before the pact it needs', () => {
+  it('makes an invocation touched before the pact it needs, which then lacks nothing', () => {
     const picks = { [INVOCATIONS]: [pick('Beast Speech'), pick('Book of Ancient Secrets')], [PACT]: [tome] };
     const made = withPicks(at(3), [], picks);
     expect(made.leftOut).toEqual([]);
-    // Sent in the order the server can make them.
-    expect(made.changes).toEqual([pick('Beast Speech'), tome, pick('Book of Ancient Secrets')]);
+    expect(made.changes).toEqual([pick('Beast Speech'), pick('Book of Ancient Secrets'), tome]);
+    expect(sheetChoices(made.sheet, []).flatMap((v) => v.picked.flatMap((p) => p.unmet ?? []))).toEqual([]);
     expect(picked(made.sheet)).toEqual(['Beast Speech', 'Book of Ancient Secrets']);
   });
 
-  it('keeps what fits at a lower level and names the rest; a further pick forgets the rest', () => {
+  it('keeps a pick past the count or without its level, and names what the level has no choice for', () => {
     const picks = { [INVOCATIONS]: [pick('Beast Speech'), pick("Devil's Sight"), pick('Mire the Mind')], [PACT]: [tome] };
     expect(withPicks(at(5), [], picks).leftOut).toEqual([]);
     const made = withPicks(at(2), [], picks);
-    expect(made.changes).toEqual([pick('Beast Speech'), pick("Devil's Sight")]);
-    expect(made.leftOut).toEqual(['Mire the Mind is left out. Mire the Mind needs level 5.', 'Pact of the Tome is left out. The character has no Pact Boon now.']);
-    expect(made.kept).toEqual({ [INVOCATIONS]: [pick('Beast Speech'), pick("Devil's Sight")] });
+    expect(made.changes).toEqual([pick('Beast Speech'), pick("Devil's Sight"), pick('Mire the Mind')]);
+    expect(made.leftOut).toEqual(['Pact of the Tome is left out. The character has no Pact Boon now.']);
+    expect(made.kept).toEqual({ [INVOCATIONS]: [pick('Beast Speech'), pick("Devil's Sight"), pick('Mire the Mind')] });
+    expect(sheetChoices(made.sheet, []).find((v) => v.feature === INVOCATIONS)).toMatchObject({ over: 1, picked: [{}, {}, { unmet: ['level 5'] }] });
   });
 
-  it('leaves out Agonizing Blast alone once Eldritch Blast is gone', () => {
+  it('keeps Agonizing Blast once Eldritch Blast is gone, with what it lacks', () => {
     const picks = { [INVOCATIONS]: [pick('Agonizing Blast'), pick('Beast Speech')] };
     const made = withPicks(at(2, []), [], picks);
-    expect(made.changes).toEqual([pick('Beast Speech')]);
-    expect(made.leftOut).toEqual(['Agonizing Blast is left out. Agonizing Blast needs Eldritch Blast.']);
+    expect(made.leftOut).toEqual([]);
+    expect(sheetChoices(made.sheet, []).find((v) => v.feature === INVOCATIONS)!.picked).toEqual([{ option: 'agonizing blast', name: 'Agonizing Blast', unmet: ['Eldritch Blast'] }, { option: 'beast speech', name: 'Beast Speech' }]);
   });
 
   it('drops the old class\'s picks and no others', () => {

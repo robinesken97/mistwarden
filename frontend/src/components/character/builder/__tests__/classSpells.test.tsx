@@ -13,6 +13,7 @@ import type { SpeciesRow } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import srd from '@/utils/__tests__/fixtures/srdLibrary.json';
 import ClassSpells from '../ClassSpells';
+import ClassSpellList from '../../ClassSpellList';
 
 const api = vi.hoisted(() => ({ listCampaignSpells: vi.fn(), getCampaignSpell: vi.fn(), getServerConfig: vi.fn() }));
 vi.mock('@/services/api', () => ({ api, default: api }));
@@ -51,6 +52,17 @@ beforeEach(() => {
 });
 
 describe("the builder's spell list", () => {
+  it('the lock of an always prepared spell says that it does not count', async () => {
+    const ctx = { cls: classOf('Cleric') };
+    const { sheet } = previewBuild({ ...emptyBuilderState(), cls: { name: 'Cleric', level: 1, hitDie: 8 } }, ctx);
+    const cls = openSpells(sheet!, LIBRARY, spellRulesOf(ctx)).classes[0];
+    const spell = cls.levels[0].spells[0];
+    Object.assign(spell, { state: 'always', sources: [{ kind: 'always', text: 'Test Domain' }] });
+    render(<QueryClientProvider client={new QueryClient()}><ClassSpellList cls={cls} campaignId={null} sheet={sheet!} chosen={{ count: 0 }} onToggle={() => {}} task={null} /></QueryClientProvider>);
+    fireEvent.mouseEnter(screen.getByRole('img', { name: 'Always prepared' }).parentElement!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Always prepared\. It does not count toward your number\.$/);
+  });
+
   it('chooses by the ring and takes back by it', () => {
     render(<Step name="Cleric" />);
     fireEvent.click(ring('Prepare Rune 0'));
@@ -65,7 +77,7 @@ describe("the builder's spell list", () => {
     for (let i = 0; i < 4; i += 1) fireEvent.click(ring(`Prepare Rune ${i}`));
     expect(screen.queryByText(/prepares 4/)).toBeNull();
     fireEvent.click(ring('Prepare Rune 4'));
-    expect(screen.getByRole('status')).toHaveTextContent('5 of 4 prepared. A Cleric of level 1 with Wisdom 16 prepares 4. Take one away, or keep it if your DM allows it.');
+    expect(screen.getByRole('status')).toHaveTextContent('5 of 4 prepared. A Cleric of level 1 with Wisdom 16 prepares 4. Take one back, or keep it if your DM allows it.');
     expect(picked()).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(picked()).toHaveLength(4);

@@ -1120,7 +1120,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
           {mode === 'feat' ? (
             <>
               <FeatSelect feat={feat} feats={feats} onChange={onFeat} facts={facts} />
-              <FeatDetails feat={feat} feats={feats} onChange={onFeat} />
+              <FeatDetails feat={feat} feats={feats} onChange={onFeat} facts={facts} />
               {offers.map((o) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} className={HEAD_IN_GAP} />)}
             </>
           ) : (

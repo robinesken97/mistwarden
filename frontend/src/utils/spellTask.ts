@@ -41,7 +41,14 @@ export const levelsUpTo = (highest: number) => (highest <= 1 ? '1st level' : hig
 export const listName = (c: Pick<OpenClassSpells, 'lists'>) => c.lists[c.lists.length - 1];
 
 const sentence = (s: string) => s[0].toUpperCase() + s.slice(1);
-const takeAway = (n: number) => (n === 1 ? 'Take one away, or keep it if your DM allows it.' : `Take ${n} away, or keep them if your DM allows it.`);
+/** What to do about `n` too many, in every step that counts. */
+export const takeBack = (n: number) => (n === 1 ? 'Take one back, or keep it if your DM allows it.' : `Take ${n} back, or keep them if your DM allows it.`);
+/** "3 of 2 chosen.": a number gone past, or null. `why`: where the number comes from. */
+export const overNote = (id: string, count: number, limit: number | undefined, said = 'chosen', why = ''): RuleNote | null =>
+  (limit === undefined || count <= limit ? null : { id, text: [`${count} of ${limit} ${said}.`, why].filter(Boolean).join(' '), advice: takeBack(count - limit) });
+/** A choice whose prerequisites are not met, and what it lacks. */
+export const unmetNote = (name: string, lacks: readonly string[]): RuleNote => ({ id: `unmet:${name}`, text: `${name} needs ${listed([...lacks])}.`, advice: 'Take it back, or keep it if your DM allows it.' });
+export const noteWords = (n: RuleNote) => `${n.text} ${n.advice}`;
 /** "a Cleric", "an Artificer". */
 export const aClass = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 const orWords = (words: readonly string[]) => words.map((w) => w.toLowerCase()).join(' or ');
@@ -86,16 +93,17 @@ export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {
   const over = (count: number, limit: number | undefined) => limit !== undefined && count > limit;
   const notes: RuleNote[] = [];
   const tooMany = (id: string, count: number, limit: number | undefined, said: string, why: string) => {
-    if (over(count, limit)) notes.push({ id, text: `${count} of ${limit} ${said}. ${why}`, advice: takeAway(count - limit!) });
+    const note = overNote(id, count, limit, said, why);
+    if (note) notes.push(note);
   };
   tooMany('cantrips', cantrips, known, 'cantrips', whyCantrips);
   tooMany('book', c.way === 'book' ? book : 0, c.book, 'spells in the book', `${sentence(aClass(c.name))} of level ${c.level} starts with ${c.book}.`);
   tooMany('spells', ready, max, c.way === 'known' ? 'known' : 'prepared', whySpells);
   const own = [...c.cantripSpells, ...levelled].filter((s) => !taught?.all.has(spellKey(s.name)));
-  for (const s of own) if (s.note) notes.push({ id: `list:${spellKey(s.name)}`, text: s.note.why, advice: takeAway(1) });
+  for (const s of own) if (s.note) notes.push({ id: `list:${spellKey(s.name)}`, text: s.note.why, advice: takeBack(1) });
   const strange = own.filter((s) => s.otherSchool && !s.note && held(s)).length;
   if (c.schools && strange > (c.anySchool ?? 0)) {
-    notes.push({ id: 'schools', text: `${counted(strange, 'spell')} of another school. ${sentence(aClass(c.name))} of level ${c.level} learns ${orWords(c.schools)}${c.anySchool ? `, and ${c.anySchool} of any school` : ' only'}.`, advice: takeAway(strange - (c.anySchool ?? 0)) });
+    notes.push({ id: 'schools', text: `${counted(strange, 'spell')} of another school. ${sentence(aClass(c.name))} of level ${c.level} learns ${orWords(c.schools)}${c.anySchool ? `, and ${c.anySchool} of any school` : ' only'}.`, advice: takeBack(strange - (c.anySchool ?? 0)) });
   }
 
   const openOf = (limit: number | undefined, count: number) => Math.max(0, (limit ?? 0) - count);

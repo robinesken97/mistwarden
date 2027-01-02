@@ -79,7 +79,7 @@ interface Row {
   details?: ReactElement | SheetDetails | (() => SheetDetails);
   /** In a picker that `toggles`: the row is picked (filled, a check button that takes it back). */
   chosen?: boolean;
-  /** The row's action cannot be pressed (its prerequisite is unmet, or the count is full: the picker's count line says so once for the list). */
+  /** The row's action cannot be pressed (it is taken already, or the count is full: the picker's count line says so once for the list). */
   disabled?: boolean;
   /** The id of the text that says why a disabled row is off, for its button's accessible description. */
   describedBy?: string;
@@ -103,6 +103,8 @@ export interface PickerToggles {
   summary?: React.ReactNode;
   /** The server's refusal, in the status line in place of what the last pick said. */
   problem?: string;
+  /** What the draft goes past in the rules, over the footer: it stops nothing. */
+  warning?: string;
   /** A short list (up to 8 options) needs no search field. */
   noSearch?: boolean;
   /** The choice has a target number: false while a pick is open (the closing button is off), true once it is complete or nothing is left to choose (the button is primary). Left out: no number, the button stays as it is. */
@@ -407,7 +409,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
   // choice is held back by something else) and a replace read "Done", off.
   const off = toggles?.complete === false;
   const count = toggles?.count;
-  const label = off && count && count.picked !== count.of ? `${count.picked} of ${count.of} chosen` : 'Done';
+  const label = off && count && count.picked < count.of ? `${count.picked} of ${count.of} chosen` : 'Done';
   const reasonId = useId();
   // The count said aloud when it changes, never when the dialog opens: "2 of 3 chosen", and "Complete" once nothing is open. The button's own words are read
   // on focus only, so the two never read together.
@@ -537,7 +539,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
       </div>
       </div>
       {/* A refusal or what was done: 16 px of ink under the list's hairline, 12 over the footer's buttons (OVER_FOOTER); empty it takes no room, so the hairline is as far over Done as the card's padding under it, like any dialog's body. */}
-      <Hint role="status" className={cn('mt-4 shrink-0 text-success-ink! empty:mt-0', OVER_FOOTER)}>{refusal ? '' : typeof said === 'string' ? said : ''}</Hint>
+      <Hint role="status" className={cn('mt-4 shrink-0 empty:mt-0', toggles?.warning ? 'text-warning-ink!' : 'text-success-ink!', OVER_FOOTER)}>{refusal ? '' : toggles?.warning || (typeof said === 'string' ? said : '')}</Hint>
       <Hint role="alert" className={cn('mt-4 shrink-0 text-danger-ink! empty:mt-0', OVER_FOOTER)}>{refusal}</Hint>
       {reason && <span id={reasonId} className="sr-only">{reason}</span>}
       {toggles?.offReason && toggles.countId && <span id={toggles.countId} className="sr-only">{toggles.offReason}</span>}

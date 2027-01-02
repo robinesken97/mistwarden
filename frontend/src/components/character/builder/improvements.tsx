@@ -21,13 +21,14 @@ import { AREA_BOX, FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor
 import { cn } from '@/utils/cn';
 import { asiLevels, finalScores, type BuilderFeat, type BuilderState, type Improvement } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
-import { aClass } from '@/utils/spellTask';
+import { aClass, noteWords, unmetNote } from '@/utils/spellTask';
 import { pickedRow } from '@/utils/onePerName';
 import VersionSelect, { SourceLine } from './VersionSelect';
 import type { FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { featStanding } from '@/utils/featPrerequisite';
 import RaiseTiles from '../RaiseTiles';
+import { Warnings } from '../StepTask';
 import { AddRow, PROSE, Ruled } from './lists';
 
 // Where the sketch's words would take a second line (a phone, two columns on an iPad), the last word goes.
@@ -95,7 +96,7 @@ export function FeatSelect({ feat, feats, onChange, className, facts, subtitle }
 }
 
 /** A row's second line: the library feat's prerequisite, fixed bonus and text, or the fields of the player's own. */
-export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat) => void }) {
+export function FeatDetails({ feat, feats, onChange, facts }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat) => void; facts?: FeatFacts }) {
   if (feat && !feat.id) {
     return (
       <>
@@ -107,10 +108,12 @@ export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | nul
   const row = pickedRow(feats, feat?.id ? feat : null);
   const entry = row && feats.find((f) => f.id === row.id || f.versions?.some((v) => v.id === row.id));
   if (!row || (!hasFeatText(row) && !entry?.versions)) return null;
+  const unmet = !!facts?.sheet && featStanding(row, facts.sheet, facts.species, row.name).unmet;
   return (
     <div data-feat-text="" className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted [&>:not(:first-child)]:max-w-[75ch]">
       <div className="mb-3 empty:hidden"><VersionSelect id={`feat-version-${entry?.id}`} entry={entry} value={row.id} onChange={(v) => onChange({ id: v.id, name: v.name, source: v.source })} /></div>
       <FeatText row={row} />
+      <div role="status"><Warnings of={unmet ? [noteWords(unmetNote(row.name, [row.data.prerequisite!.trim().replace(/\.$/, '')]))] : []} className="my-2" /></div>
       <div className="mt-0.5"><SourceLine sources={[row.source]} /></div>
     </div>
   );
@@ -142,7 +145,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
   const featField = (label: string, feat: BuilderFeat | null, onChange: (f: BuilderFeat | null) => void) => (
     <>
       <EditorField label={label}><FeatSelect subtitle={subtitle} facts={facts} feat={feat} feats={feats} onChange={onChange} /></EditorField>
-      <FeatDetails feat={feat} feats={feats} onChange={onChange} />
+      <FeatDetails feat={feat} feats={feats} onChange={onChange} facts={facts} />
     </>
   );
 

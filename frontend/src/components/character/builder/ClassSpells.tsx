@@ -8,7 +8,7 @@ import { SuggestButton, Task, TaskCount } from '@/components/character/StepTask'
 import { pickerSubtitle, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { lessonSpells, type BuilderState, type Lesson } from '@/utils/characterBuilder';
 import { suggestSpells } from '@/utils/spellSuggestions';
-import { aClass, spellKey, type SpellTask, type Taught } from '@/utils/spellTask';
+import { aClass, noteWords, spellKey, type SpellTask, type Taught } from '@/utils/spellTask';
 import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
 import type { SpellSummary } from '@/types/spells';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -52,7 +52,7 @@ export default function ClassSpells({ state, set, campaignId, cls, others, task,
     <ClassSpellList cls={cls} others={others} campaignId={campaignId} sheet={sheet} chosen={task.cantrips} onToggle={toggle} onPrepare={book ? prepare : undefined}
       taught={new Map(lessons.flatMap((l) => lessonSpells(l, state).map((s) => [spellKey(s.name), l.owner] as const)))}
       task={(
-        <Task title={task.title} warnings={task.notes.map((n) => `${n.text} ${n.advice}`)} undo={last?.suggested ? undefined : undo}
+        <Task title={task.title} warnings={task.notes.map(noteWords)} undo={last?.suggested ? undefined : undo}
           end={<>
             {task.counters.map((c) => <TaskCount key={c.word} {...c} />)}
             <SuggestButton label={`Suggest for ${aClass(cls.name)}`} onSuggest={suggest} onUndo={last?.suggested ? undo : undefined} />

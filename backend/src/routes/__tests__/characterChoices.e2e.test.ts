@@ -122,9 +122,9 @@ describe('a change', () => {
     expect((data.featuresAndTraits as Array<{ name: string }>).map((e) => e.name)).toEqual(['Eldritch Invocations', 'Agonizing Blast']);
     expect(res.body.character.data.choices).toEqual(data.choices);
 
-    const refused = await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Mire the Mind' });
+    const refused = await change(owner, { action: 'pick', feature: INVOCATIONS, option: 'Agonizing Blast' });
     expect(refused.status).toBe(400);
-    expect(refused.body.message).toBe('Mire the Mind needs level 5.');
+    expect(refused.body.message).toBe('Agonizing Blast is picked already.');
     expect(await stored()).toEqual(data);
   });
 
@@ -248,11 +248,15 @@ describe("a picker's whole draft in one request (`changes`)", () => {
 
   it('one refusal writes nothing of the list: the good picks before it neither', async () => {
     const before = await stored();
-    const res = await all(owner, [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }, { action: 'pick', feature: INVOCATIONS, option: 'Mire the Mind' }]);
-    expect([res.status, res.body.message]).toEqual([400, 'Mire the Mind needs level 5.']);
-    const past = await all(owner, ['Beast Speech', 'Eldritch Sight', 'Misty Visions'].map((option) => ({ action: 'pick', feature: INVOCATIONS, option })));
-    expect([past.status, past.body.message]).toEqual([400, 'Eldritch Invocations has no picks left.']);
+    const res = await all(owner, [{ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }, { action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }]);
+    expect([res.status, res.body.message]).toEqual([400, 'Beast Speech is picked already.']);
     expect(await stored()).toEqual(before);
+  });
+
+  it('a pick past the count and one without its prerequisite are written, and the choice says both', async () => {
+    const res = await all(owner, ['Beast Speech', 'Eldritch Sight', 'Mire the Mind'].map((option) => ({ action: 'pick', feature: INVOCATIONS, option })));
+    expect(res.status).toBe(200);
+    expect(res.body.choice).toMatchObject({ count: 2, over: 1, picked: [{ name: 'Beast Speech' }, { name: 'Eldritch Sight' }, { name: 'Mire the Mind', unmet: ['level 5'] }] });
   });
 
   it('the same list sent twice (a lost answer) doubles nothing', async () => {
@@ -331,9 +335,9 @@ describe('choices saved with a level-up or a new character (`choiceChanges`)', (
   });
 
   it('one refused pick refuses the whole save', async () => {
-    const res = await save(owner, [pick('Beast Speech'), pick('Chains of Carceri')]);
+    const res = await save(owner, [pick('Beast Speech'), pick('Test Invocation')]);
     expect(res.status).toBe(400);
-    expect(res.body.message).toMatch(/^Chains of Carceri needs/);
+    expect(res.body.message).toMatch(/^Test Invocation is not an option of/);
     expect(await stored()).toEqual(warlockSheet());
   });
 
@@ -354,7 +358,7 @@ describe('choices saved with a level-up or a new character (`choiceChanges`)', (
 
   it("makes a new character's picks, or refuses the character", async () => {
     const create = (option: string) => owner.agent.post('/api/characters').send({ name: 'New Mora', gameSystem: 'FIFTH_EDITION', data: warlockSheet(), choiceChanges: [pick(option)] });
-    expect((await create('Mire the Mind')).status).toBe(400);
+    expect((await create('Test Invocation')).status).toBe(400);
     const res = await create('Beast Speech');
     expect(res.status).toBe(201);
     expect(res.body.character.data.choices).toEqual([{ feature: INVOCATIONS, option: 'beast speech', level: 4 }]);

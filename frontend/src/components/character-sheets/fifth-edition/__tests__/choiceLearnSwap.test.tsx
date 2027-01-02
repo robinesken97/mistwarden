@@ -190,15 +190,14 @@ describe('Replace one (a swap on a class level)', () => {
     expect(within(screen.getByRole('region', { name: 'Others' })).getByText('Choose its replacement.')).toBeInTheDocument();
     expect(screen.getByText('Beast Speech').closest('li')).toHaveClass('[&_.row-title]:line-through');
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
-    // The count is full, yet a replacement can be chosen; an unmet prerequisite still keeps one off.
+    // The count is full, yet a replacement can be chosen; an unmet prerequisite warns and keeps none off.
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Choose Ascendant Step' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose Ascendant Step' })).toBeEnabled();
     expect(within(screen.getByRole('button', { name: 'Choose Ascendant Step' }).closest('li') as HTMLElement).getByText('Needs level 9')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Choose Mire the Mind' }));
     expect(screen.getByText('Replacing Beast Speech with Mire the Mind.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Take back Mire the Mind' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Keep Beast Speech' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Choose Eldritch Sight' })).toBeDisabled();
     expect(spy).not.toHaveBeenCalled();
     // Another one to go out instead: the replacement stays.
     fireEvent.click(screen.getByRole('button', { name: 'Replace Armor of Shadows' }));

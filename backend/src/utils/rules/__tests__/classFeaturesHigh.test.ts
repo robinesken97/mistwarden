@@ -123,7 +123,7 @@ describe('Fiendish Resilience', () => {
     const picked = pickChoice(warlock('Fiendish Resilience'), [], { feature: KEY, option: 'Fire' });
     if (!picked.ok) throw new Error(picked.error);
     expect(taken(picked.sheet, 'fire')).toBe(5);
-    expect(pickChoice(picked.sheet, [], { feature: KEY, option: 'Cold' }).ok).toBe(false);
+    expect(pickChoice(picked.sheet, [], { feature: KEY, option: 'Cold' })).toMatchObject({ ok: true, view: { over: 1 } });
     const open = unpickChoice(picked.sheet, [], { feature: KEY, option: 'Fire' });
     if (!open.ok) throw new Error(open.error);
     const next = pickChoice(open.sheet, [], { feature: KEY, option: 'Cold' });

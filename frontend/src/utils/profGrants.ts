@@ -8,7 +8,8 @@
  * Free entry wins: a grant only ever adds. A proficiency, expertise or box
  * entry the sheet has stays; nothing is taken away, and everything written is
  * a plain value the player can change by hand. Nothing is evaluated later.
- * A pick not made grants nothing, and one that does not fit (a skill held
+ * A pick not made grants nothing, more picks than the count are the DM's to
+ * allow, and one that does not fit (a skill held
  * already, a name outside the list) is dropped, so the level-up can prepare on
  * every render.
  *
@@ -189,14 +190,14 @@ function give(sheet: FifthEditionCharacterData, what: GrantWhat, name: string, e
   return withBoxEntries(sheet, what, [name], chosenFrom);
 }
 
-/** The picks of `ids` that fit `options` (when there is a list): each once, within the count. */
-const fitting = (chosen: readonly string[] | undefined, options: readonly string[] | undefined, count: number): string[] => {
+/** The picks of `ids` that fit `options` (when there is a list), each once. More than the offer's count stay: the picker warns. */
+const fitting = (chosen: readonly string[] | undefined, options: readonly string[] | undefined): string[] => {
   const out: string[] = [];
   for (const c of chosen ?? []) {
     const hit = options ? options.find((o) => lower(o) === lower(c)) : c.trim();
     if (hit && !out.some((o) => lower(o) === lower(hit))) out.push(hit);
   }
-  return out.slice(0, count);
+  return out;
 };
 
 /**
@@ -228,14 +229,14 @@ function run(sheet: FifthEditionCharacterData, sources: readonly GrantSource[], 
         for (const name of twice) {
           const id = `${source.id}/${gi}/${lower(name)}`;
           const options = (grant.what === 'skill' ? allSkills : ALL_TOOLS).filter((s) => !heldAs(out, grant.what, s));
-          const picked = fitting(picks[id], options, 1);
+          const picked = fitting(picks[id], options);
           for (const chosen of picked) out = give(out, grant.what, chosen, false);
           offers.push({ id, feature: source.feature, what: grant.what, expertise, count: 1, from: options, chosen: picked, instead: name });
         }
         if (!grant.pick) return;
         const id = `${source.id}/${gi}`;
         const listed = grant.pick.from ?? (grant.pick.fromClassList && source.classList?.length ? source.classList : undefined);
-        const chosen = (list: readonly string[] | undefined) => fitting(picks[id], list, grant.pick!.count);
+        const chosen = (list: readonly string[] | undefined) => fitting(picks[id], list);
         // Expertise doubles a skill held; a skill pick is one not held; the rest are named by the player or taken from the list.
         const options = grant.what === 'skill'
           ? (expertise ? allSkills.filter((s) => { const k = skillKeyOf(s); return !!k && rankOf(skillRows(out)[k]) === 1; }) : (listed ?? allSkills).filter((s) => !heldAs(out, 'skill', s)))

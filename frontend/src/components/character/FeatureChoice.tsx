@@ -12,15 +12,17 @@ import Button from '@/components/ui/Button';
 import { PartsLine } from '@/components/ui/TermParts';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { choiceDisc } from '@/components/campaign/OptionIcon';
+import { Warnings } from '@/components/character/StepTask';
 import { ChoiceRow, grantIcon, TwoUp } from '@/components/character/builder/lists';
 import { ClassRing } from '@/components/character/builder/originSteps';
 import { EXPERTISE_ICON, PROFICIENCY_ICON } from '@/components/character-sheets/fifth-edition/components/skillIcons';
-import { ChoicePicker, optionParts } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
+import { ChoicePicker, choiceNotes, lacking, optionParts } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 import { changeChoices, type ChoiceOptionView, type ChoiceStep, type ChoiceView, type MappingRow } from '@/utils/rules/effects';
 import { offerHead, offerLabel, type GrantOffer } from '@/utils/profGrants';
 import type { ChoiceChange } from '@/services/api';
 import type { SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
+import { noteWords, overNote } from '@/utils/spellTask';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
@@ -28,10 +30,10 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
 export const HEAD_UNDER_ROW = '[&>.group-head]:[--sub-above:0rem]! [&>.group-head]:[--sub-air:var(--row-air)]!';
 export const HEAD_UNDER_LIST = '[&>.group-head]:[--sub-above:0rem]! [&>.group-head]:[--sub-air:0rem]!';
 
-/** A choice of proficiencies a feature gives: pills up to five, else checked rows (a free line where the feature names none), as many as it allows. Leaving it empty grants nothing; the sheet can be edited by hand. `title`: the head's word where no row above names the feature. */
+/** A choice of proficiencies a feature gives: pills up to five, else checked rows (a free line where the feature names none), and a warning past the number it allows. Leaving it empty grants nothing; the sheet can be edited by hand. `title`: the head's word where no row above names the feature. */
 export function GrantPicker({ offer, onPick, title = offerHead(offer), className }: { offer: GrantOffer; onPick: (names: string[]) => void; title?: string; className?: string }) {
-  const full = offer.chosen.length >= offer.count;
-  const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
+  const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : [...offer.chosen, name]);
+  const over = overNote('count', offer.chosen.length, offer.count);
   const label = `${offer.feature}: choose ${offerLabel(offer)}`;
   const Mark = offer.expertise ? EXPERTISE_ICON : PROFICIENCY_ICON;
   return (
@@ -57,6 +59,7 @@ export function GrantPicker({ offer, onPick, title = offerHead(offer), className
           })}
         </div>
       )}
+      <div role="status"><Warnings of={over ? [noteWords(over)] : []} /></div>
     </RowGroup>
   );
 }
@@ -66,8 +69,8 @@ const WINDOW_FROM = 8;
 
 /**
  * One of the sheet's choices: a short list stands here with each option's prerequisites, a long one (and one whose option
- * takes a text or spells, or may replace a pick) shows what is chosen and opens the picker. Every change is held to the
- * rules on `sheet` (the sheet with the picks so far) before it is kept.
+ * takes a text or spells, or may replace a pick) shows what is chosen and opens the picker. Every change is made on `sheet`
+ * (the sheet with the picks so far) before it is kept. Past the count or without a prerequisite a pick stays, with a warning.
  */
 export function ChoicePart({ choice, sheet, rows, swapOffered, campaignId, onSteps, className, frame }: {
   choice: ChoiceView;
@@ -108,20 +111,15 @@ export function ChoicePart({ choice, sheet, rows, swapOffered, campaignId, onSte
   const inline = ids.length < WINDOW_FROM && !swapOffered && !choice.options.some((o) => o.learn || o.detail) && !choice.picked.some((p) => p.learn || p.detail);
   const lead = (id: string) => <SymbolDisc {...choiceDisc(choice.className, choice.feature, id)} className="size-10" />;
   const line = (id: string) => {
-    const parts = offered.get(id) ? optionParts(offered.get(id)!) : [];
+    const parts = offered.get(id) ? optionParts(offered.get(id)!) : lacking(picked.get(id)?.unmet);
     const detail = picked.get(id)?.detail;
     const all = detail ? [detail, ...parts] : parts;
     return all.length ? <PartsLine parts={all} spoken /> : undefined;
   };
   const toggle = (id: string) => {
     const { feature } = choice;
-    const out = picked.has(id) ? id : choice.picked.length >= choice.count ? choice.picked[choice.picked.length - 1].option : null;
-    if (!picked.has(id) && offered.get(id)?.unmet.length) return;
     setProblem(null);
-    void change([
-      ...(out ? [{ action: 'unpick' as const, feature, option: nameOf(out) }] : []),
-      ...(picked.has(id) ? [] : [{ action: 'pick' as const, feature, option: nameOf(id) }]),
-    ]).catch((e: { response: { data: { message: string } } }) => setProblem(e.response.data.message));
+    void change([{ action: picked.has(id) ? 'unpick' as const : 'pick' as const, feature, option: nameOf(id) }]).catch((e: { response: { data: { message: string } } }) => setProblem(e.response.data.message));
   };
 
   const open = choice.open > 0 ? 'Choose' : 'Change';
@@ -134,10 +132,14 @@ export function ChoicePart({ choice, sheet, rows, swapOffered, campaignId, onSte
     <BlockRows>{choice.picked.map((p) => <ChoiceRow key={p.option} lead={lead(p.option)} title={p.name} line={line(p.option)} selected onClick={() => setPicking(true)} />)}</BlockRows>
   ) : null;
   const count = `${choice.picked.length} of ${choice.count}`;
-  const alert = problem && <p role="alert" className="mt-2 text-sm text-danger-ink">{problem}</p>;
+  const notes = choiceNotes(choice.count, choice.picked).map(noteWords);
+  const alert = <>
+    <div role="status"><Warnings of={notes} /></div>
+    {problem && <p role="alert" className="mt-2 text-sm text-danger-ink">{problem}</p>}
+  </>;
   const picker = picking && <ChoicePicker choice={choice} campaignId={campaignId} change={change} onSpell={(s) => spells.current.set(s.id, s)} onClose={() => setPicking(false)} />;
 
-  if (frame) return <>{frame(`${count} chosen`, inline ? undefined : button(), (list || alert) ? <>{list}{alert}</> : undefined)}{picker}</>;
+  if (frame) return <>{frame(`${count} chosen`, inline ? undefined : button(), (list || notes.length > 0 || problem) ? <>{list}{alert}</> : undefined)}{picker}</>;
   return (
     <RowGroup as="div" headAs="h4" title="Options" count={count} className={className}>
       {list}
