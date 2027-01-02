@@ -41,6 +41,7 @@
 
 import { passPotions } from './potions';
 import { dueSaves, passBurning, passWaking } from './timePassing';
+import { holdMinutes } from './calendar';
 import { strainNight } from './nightWatch';
 import { clearPace } from './travelPace';
 import { sheetPlayers, standInOf, tokenPlayers } from '../utils/standIns';
@@ -1117,6 +1118,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
   const minutes = part ? part.minutes : rest
     ? restMinutes(tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).restVariant, rest)
     : (input as { minutes: number }).minutes;
+  await holdMinutes(campaignId, minutes);
   // A rest a sheet took before these minutes is no longer the one the DM passes next (services/restOffers.ts).
   if (!rest) forgetTakenRests(campaignId);
   const withConditions: EndedRow[] = [];

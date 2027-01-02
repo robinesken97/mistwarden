@@ -1,7 +1,7 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 import { AT_ZERO } from '../services/bindingConditions';
 import { ASLEEP } from '../services/nightWatch';
-import { sendCalendar } from '../services/calendar';
+import { heldDates, releaseClock, sendCalendar } from '../services/calendar';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -271,8 +271,10 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     const readable = new Map(await Promise.all(memberships.map(async (m) => [m.campaignId, await readableSheetIds(m.campaignId, { userId, role: m.role })] as const)));
     // The GM's alone, for the dashboard's tile: a player must not see a map without its fog.
     const scenes = await scenePictures(memberships.filter((m) => m.role === 'GM').map((m) => m.campaign.currentMapId));
+    const held = await heldDates(memberships.filter((m) => m.role !== 'GM').map((m) => m.campaignId));
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
+      ...(held.has(m.campaignId) && { calendar: held.get(m.campaignId) }),
       vibeSettings: vibeSettingsFor(m.campaign.vibeSettings, m.role === 'GM'),
       memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role }, readable.get(m.campaignId))),
       ...(m.role === 'GM' && m.campaign.currentMapId && { currentMapImageUrl: scenes.get(m.campaign.currentMapId) }),
@@ -576,9 +578,11 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     const characters = owned.filter((c) => readable(reader, c)).map(({ npc: _npc, ...c }) => ({ ...c, standIn: standInView(standInOf(c.id)), ...(played && { npc: !played.has(c.id) }) }));
     const readableIds = new Set(characters.map((c) => c.id));
 
+    const held = role === 'GM' ? null : await heldDates([campaignId]);
     return res.status(200).json({
       campaign: {
         ...campaignRest,
+        ...(held?.has(campaignId) && { calendar: held.get(campaignId) }),
         vibeSettings: vibeSettingsFor(campaignRest.vibeSettings, role === 'GM'),
         memberships: campaignRest.memberships.map((m) => membershipForReader(m, reader, readableIds)),
         maps,
@@ -1020,7 +1024,10 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
       }
     }
 
-    if (calendar !== undefined) sendCalendar(campaignId, campaign.calendar);
+    if (calendar !== undefined) {
+      await releaseClock(campaignId);
+      sendCalendar(campaignId, campaign.calendar);
+    }
 
     // Death saves rolled under "propose" wait for no answer under another rule; the order sent below has their turns' marks given back.
     if (automation !== undefined && deathSavesMode(automation) !== 'suggest') await closeRollProposals(campaignId, { again: true });

@@ -76,6 +76,7 @@ import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { afterEncounterSettings } from '../services/encounters';
+import { releaseClock } from '../services/calendar';
 import { endStealthElsewhere } from '../services/stealth';
 import { paceAtScene } from '../services/travelPace';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
@@ -3048,6 +3049,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Hidden or shown, its name decides whether the effects on its sheet go by the sheet or by the token (services/effects.ts projectEffects).
     if (updatedToken.characterId && (updatedToken.nameHidden === true) !== (existingToken.nameHidden === true)) await resendEffects(campaignId);
 
+    // Shown in the night it broke off, it says so itself (services/calendar.ts).
+    if (updatedToken.visible !== false && existingToken.visible === false) await releaseClock(campaignId);
     if ((updatedToken.visible !== false) !== (existingToken.visible !== false) || (updatedToken.obscured === true) !== (existingToken.obscured === true)) {
       await bestEffort('auras after a token was hidden or shown', () => aurasAfterShown(getSocketInstance(), campaignId, mapId, [tokenId]));
     }

@@ -3293,8 +3293,8 @@ describe('a hidden creature near the party, and its attack before the fight', ()
 
 /**
  * What happened before a fight (services/nightWatch.ts, travelPace.ts, 2027-01-02): a night an encounter broke off, the pace of a travel, and the
- * hidden creature as it comes into sight of a running fight and joins it. The GM is told of each; the members of none, live or as a page joins,
- * but for who is put to sleep once the fight runs.
+ * hidden creature as it comes into sight of a running fight and joins it. The GM is told of each; the members of none, live, as a page joins or as it
+ * loads, but for who is put to sleep once the fight runs. The hour the night was broken off is the GM's until then too (services/calendar.ts).
  */
 describe('a broken night, the travel pace and a second group in a fight', () => {
   const DOOR = { id: randomUUID(), x1: 300, y1: 0, x2: 300, y2: 600 };
@@ -3303,6 +3303,9 @@ describe('a broken night, the travel pace and a second group in a fight', () => 
   const calm = {} as Record<Who, Array<[string, unknown]>>;
   const joined = {} as Record<Who, Array<[string, unknown]>>;
   const refusals: unknown[] = [];
+  const EVENING = { day: 4711, minute: 1200 };
+  let real: unknown;
+  const loads = {} as Record<Who, string>;
   let fight: ReturnType<typeof getState>;
   let before: Prisma.MapGetPayload<object>;
   const snap = (into: typeof calm) => { for (const who of WHO) { into[who] = [...heard[who]]; heard[who] = []; } };
@@ -3317,6 +3320,7 @@ describe('a broken night, the travel pace and a second group in a fight', () => 
       tokens: toJson(tokens().filter((t) => ['pc', 'bob', HIDDEN_TOKEN].includes(t.id)).map((t) => (t.id === HIDDEN_TOKEN ? { ...t, position: { x: 9, y: 2 } } : t))),
       lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ ...DOOR, type: 'door-closed' }]),
     } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { calendar: toJson(EVENING) } });
     await barrier();
     for (const who of WHO) heard[who] = [];
     await setPace(campaignId, 'slow');
@@ -3325,6 +3329,14 @@ describe('a broken night, the travel pace and a second group in a fight', () => 
     expect(await ask('gm', 'time.pass', { rest: 'long', anyway: true, watch: [[wizardId]] })).toMatchObject({ ok: true, night: { asleep: [{ characterId: bobPcId }] } });
     for (const who of WHO) sockets[who].emit('initiative.request_state');
     await until(() => of('gm', 'rest.night').length > 1, 'the night, live and again');
+    // Nobody is told of ten minutes beside it either, which also keeps it from being broken off in the evening's own minute.
+    await ask('gm', 'time.pass', { minutes: 10 });
+    real = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).calendar;
+    for (const who of WHO) {
+      const agent = request.agent(app);
+      await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD }).expect(200);
+      loads[who] = JSON.stringify([(await agent.get('/api/campaigns').expect(200)).body, (await agent.get(`/api/campaigns/${campaignId}`).expect(200)).body]);
+    }
     for (const who of MEMBERS) refusals.push(await ask(who, 'rest.wake', { characterId: bobPcId, tokenId: who === 'alice' ? 'pc' : 'bob' }), await ask(who, 'travel.pace.clear', {}));
     await backgroundWork.finished();
     await barrier();
@@ -3350,7 +3362,7 @@ describe('a broken night, the travel pace and a second group in a fight', () => 
     clearState(campaignId);
     setState(campaignId, fight);
     await prisma.campaignTable.deleteMany({ where: { campaignId } });
-    await prisma.campaign.update({ where: { id: campaignId }, data: { beforeFight: Prisma.DbNull } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { beforeFight: Prisma.DbNull, calendar: Prisma.DbNull } });
     await prisma.activeEffect.deleteMany({ where: { campaignId, effect: { path: ['name'], equals: 'Asleep' } } });
     const bob = await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } });
     await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...(bob.data as object), conditions: [] }) } });
@@ -3370,6 +3382,19 @@ describe('a broken night, the travel pace and a second group in a fight', () => 
     expect(JSON.stringify(calm[who])).not.toMatch(/asleep":|Asleep/);
     expect(JSON.stringify([calm[who], joined[who]])).not.toContain(ROW);
     expect(found(JSON.stringify([calm[who], joined[who]]), HIDDEN_FORMS)).toEqual([]);
+  });
+
+  it('keeps the hour of the night the GM\'s until the fight', () => {
+    const date = JSON.stringify(real);
+    expect(real).not.toEqual(EVENING);
+    expect(loads.gm).toContain(`"calendar":${date}`);
+    expect(JSON.stringify(calm.gm)).toContain('"calendar.updated"');
+    for (const who of MEMBERS) {
+      expect(loads[who].match(/"calendar":\{[^}]*\}/g)).toEqual([expect.stringContaining(JSON.stringify(EVENING)), expect.stringContaining(JSON.stringify(EVENING))]);
+      expect(loads[who]).not.toMatch(/beforeFight|"held"/);
+      expect(calm[who].filter(([e]) => e === 'calendar.updated')).toEqual([]);
+      expect(joined[who].filter(([e]) => e === 'calendar.updated').map(([, p]) => (p as { calendar: unknown }).calendar)).toEqual([real]);
+    }
   });
 
   it('answers every member alike, whoever sleeps', () => {

@@ -970,7 +970,9 @@ In place of `delta`, `character.hp.update` takes `parts`: `[{ amount, type? }]`,
 
 **The night watch (5E).** `time.pass { rest: 'long', watch, anyway? }` says who is awake in the night: `watch` is a list of turns of equal length (at most 8), each a list of character ids (at most 20, of those the rest is offered to); `[]` means that everybody sleeps, and one list that those are awake all night. Left out, the rest passes as above. With it each check on the table **Random encounters** has a minute of the night, rolled within its four hours, and its own line to the GMs (`effect.hook`), which says who is awake then. A check comes to something where its row gives creatures or has a text that does not begin with "No", "None", "Nothing" or "Quiet". Then the rest is broken off (`services/nightWatch.ts`): the time up to that minute has passed, no card is offered, and the answer is `{ ok: true, ended, night }` without `offered`.
 
-`rest.night { night, canWatch }`, to the GMs alone, each time the night changes and on every `initiative.request_state`. `night` is `{ restMinutes, restedMinutes, brokenMinutes, awake, asleep }`, with `{ characterId, name }` for each character, or `null` where no rest waits. `canWatch` is `[{ characterId, name, hidden? }]`, whom `watch` may name in a rest that begins now; `hidden: true` where the character's tokens on the table's map are kept from the players. It follows no token that moves: a page asks with `initiative.request_state` as it opens the choice. The night is stored and outlasts a restart.
+`rest.night { night, canWatch }`, to the GMs alone, each time the night changes and on every `initiative.request_state`. `night` is `{ restMinutes, restedMinutes, brokenMinutes, by?, awake, asleep }`, with `by: { text, creatures?: [{ count, name }] }` for what broke the rest (the row of the encounter table and the creatures it rolled) and `{ characterId, name }` for each character, or `null` where no rest waits. `canWatch` is `[{ characterId, name, hidden? }]`, whom `watch` may name in a rest that begins now; `hidden: true` where the character's tokens on the table's map are kept from the players. It follows no token that moves: a page asks with `initiative.request_state` as it opens the choice. The night is stored and outlasts a restart.
+
+While a broken night waits, its time is the GMs' alone: `calendar.updated` goes to them at once and to the others when the night goes on or is over, a fight begins, the GM sets a date or shows a creature on the map. Until then the others keep the date from before the rest, also in `GET /api/campaigns` and `GET /api/campaigns/:id`, and what is left of effects, forms and burning lights is sent to them as of that date. An effect or a light that runs out in those hours ends for everybody.
 
 A night that waits is over (`night: null`) once the GM ends it (`rest.wake { end: true }`), a day of travel is stored, a player's character takes a long rest from its sheet without a card (`restOffer` is an earlier night's), or the GM passes another rest. Beginning another rest with a `watch` while one waits is answered `{ ok: false, anyway: true, error }` and goes on with `anyway: true`, so a request sent twice begins one night.
 
@@ -1911,7 +1913,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `atmosphere.listeners` | Members the handler picks | `atmosphere.ts` |
 | `atmosphere.state` | Members the handler picks; one socket | `nowPlaying.ts` |
 | `authenticated` | The sender | `events.ts` |
-| `calendar.updated` | The campaign | `calendar.ts` |
+| `calendar.updated` | Members the handler picks; the campaign | `calendar.ts` |
 | `campaign.access.revoked` | One socket | `utils.ts` |
 | `campaign.dm.transferred` | The campaign | `campaigns.ts` |
 | `campaign.gm.transferred` | The campaign | `campaigns.ts` |

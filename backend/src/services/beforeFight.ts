@@ -7,14 +7,29 @@
 
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
+import type { GameDate } from '../utils/calendar';
 import { toJson } from '../utils/prisma-json';
 import type { TravelPace } from '../utils/rules/worldRules';
+// A cycle (services/calendar.ts imports this one), used at call time only.
+import { tellClock } from './calendar';
 
 /** `fresh`: no scene was opened since that travel. */
 export interface KeptPace { pace: TravelPace; fresh?: true }
 
+/** What broke it off: the creatures its row rolled, and the row in words. */
+export interface NightCause { text: string; creatures?: Array<{ count: number; name: string }> }
+
+/**
+ * The clock as the players know it while the night waits (services/calendar.ts): the hour of the encounter would tell them of it. `minutes` have
+ * passed since `date`, and since `at` (epoch ms) what runs down has run on by them.
+ */
+export interface HeldClock { date: GameDate | null; minutes: number; at: number }
+
 /** A long rest an encounter broke off. */
 export interface Night {
+  by?: NightCause;
+  /** None: the players know the time. */
+  held?: HeldClock;
   /** Who is on watch, one list of character ids for each turn of equal length; none: everybody sleeps. */
   turns: string[][];
   /** The minutes rested. */
@@ -35,15 +50,20 @@ export async function beforeFight(campaignId: string): Promise<BeforeFight> {
   return read((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { beforeFight: true } }))?.beforeFight);
 }
 
-/** Change it under the campaign's row lock: `change` answers what is kept from now on, or null for no change. True where it was written. Asked once without the lock, as mostly nothing is kept and nothing changes. */
+/** Change it under the campaign's row lock, and tell the players the time where the clock is held for them no longer: `change` answers what is kept from now on, or null for no change. True where it was written. Asked once without the lock, as mostly nothing is kept and nothing changes. */
 export async function changeBeforeFight(campaignId: string, change: (now: BeforeFight) => BeforeFight | null): Promise<boolean> {
   if (!change(await beforeFight(campaignId))) return false;
-  return prisma.$transaction(async (tx) => {
+  let released = false;
+  const changed = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
     const row = await tx.campaign.findUnique({ where: { id: campaignId }, select: { beforeFight: true } });
-    const next = row && change(read(row.beforeFight));
+    const now = read(row?.beforeFight);
+    const next = row && change(now);
     if (!next) return false;
+    released = !!now.night?.held && !next.night?.held;
     await tx.campaign.update({ where: { id: campaignId }, data: { beforeFight: next.pace || next.night ? toJson(next) : Prisma.DbNull }, select: { id: true } });
     return true;
   });
+  if (released) await tellClock(campaignId);
+  return changed;
 }

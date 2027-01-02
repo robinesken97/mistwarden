@@ -319,7 +319,9 @@ fields, its `owner` and every member in `memberships`, and two fields about the
 caller: `userRole` (`GM`, `PLAYER` or `SPECTATOR`; there is no `role` here) and
 `characterIds`, the characters they bring to it. To the GM alone a campaign with a
 current scene also carries `currentMapImageUrl`, that scene's picture (its
-thumbnail where it has one). Emails are never included. The example is
+thumbnail where it has one). While a broken long rest waits, `calendar` keeps the
+date from before it for everybody but the GM, here and in `GET /api/campaigns/:id`.
+Emails are never included. The example is
 shortened; the OpenAPI file has the full shapes.
 
 ```json

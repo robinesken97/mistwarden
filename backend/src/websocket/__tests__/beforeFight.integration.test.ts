@@ -146,7 +146,7 @@ afterAll(async () => {
 });
 
 describe('the night watch', () => {
-  const table = (text: string) => prisma.campaignTable.create({ data: { campaignId, name: 'Random encounters', die: 'd6', rows: toJson([{ from: 1, to: 6, text }]) } });
+  const table = (text: string, gives?: object) => prisma.campaignTable.create({ data: { campaignId, name: 'Random encounters', die: 'd6', rows: toJson([{ from: 1, to: 6, text, ...(gives && { gives }) }]) } });
   const rest = (more: object = {}) => call(gm, 'time.pass', { rest: 'long', ...more });
   const names = (list: Named[] | undefined) => list?.map((c) => c.name);
   const minutesPassed = async () => { const { calendar } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } }); const { day, minute } = calendar as { day: number; minute: number }; return (day - 1) * 1440 + minute; };
@@ -163,6 +163,90 @@ describe('the night watch', () => {
     expect(await minutesPassed()).toBe(night.restedMinutes);
     expect(await asleepOnSheet(israId)).toBe(false);
     await quiet();
+  });
+
+  it('says what broke it: the creatures its row rolled, else the row in words', async () => {
+    expect((await broken(brannId)).by).toEqual({ text: 'Wolves' });
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    await table('Something hunts', { creatures: [{ name: 'Wolf', count: 3 }] });
+    const { night } = await rest({ watch: [], anyway: true });
+    expect(night!.by).toMatchObject({ creatures: [{ count: 3, name: 'Wolf' }] });
+  });
+
+  describe('the hour of a broken night', () => {
+    const dates = (socket = player) => of<{ calendar: unknown }>(socket, 'calendar.updated').map((d) => d.calendar);
+    const now = async () => (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).calendar;
+    /** The date in both answers a page loads with. */
+    const loaded = async (userId: string) => {
+      const agent = await signedIn(userId);
+      const [list, one] = [await agent.get('/api/campaigns'), await agent.get(`/api/campaigns/${campaignId}`)];
+      return [(list.body.campaigns as Array<{ id: string; calendar: unknown }>).find((c) => c.id === campaignId)?.calendar, one.body.campaign.calendar];
+    };
+    const evening = { day: 1, minute: 0 };
+    /** A night broken at some minute after the first. */
+    const brokenLate = async (...watch: string[]) => { for (;;) { const night = await broken(...watch); if (night.restedMinutes > 0) return night; await call(gm, 'rest.wake', { end: true }); await prisma.campaignTable.deleteMany({ where: { campaignId } }); await campaign({ calendar: evening }); await settled(); for (const l of heard.values()) l.length = 0; } };
+
+    it('is the DM\'s until the night is over', async () => {
+      const night = await brokenLate(brannId);
+      await settled();
+      const real = { day: 1, minute: night.restedMinutes };
+      expect([await now(), dates(gm), dates(), await loaded(gmId), await loaded(playerId)]).toEqual([real, [real], [], [real, real], [evening, evening]]);
+      // Time that passes beside it is not told either.
+      await call(gm, 'time.pass', { minutes: 10 });
+      await settled();
+      expect([dates(gm).length, dates(), (await loaded(playerId))[0]]).toEqual([2, [], evening]);
+      await call(gm, 'rest.wake', { end: true });
+      await settled();
+      expect([dates(), await loaded(playerId)]).toEqual([[await now()], [await now(), await now()]]);
+    });
+
+    it('is told as the night goes on, as combat begins and as the DM sets a date', async () => {
+      await brokenLate(brannId);
+      await prisma.campaignTable.deleteMany({ where: { campaignId } });
+      await rest({ resume: true });
+      await settled();
+      expect(dates().at(-1)).toEqual({ day: 1, minute: 480 });
+      await campaign({ calendar: evening });
+
+      await brokenLate(brannId);
+      heard.get(player)!.length = 0;
+      await fight('brann', 'goblin');
+      expect(dates()).toEqual([await now()]);
+      await endCombat(server.io, dm());
+      await call(gm, 'rest.wake', { end: true });
+      await prisma.campaignTable.deleteMany({ where: { campaignId } });
+      await campaign({ calendar: evening });
+
+      await brokenLate(brannId);
+      heard.get(player)!.length = 0;
+      await (await signedIn(gmId)).put(`/api/campaigns/${campaignId}`).send({ calendar: { day: 3, minute: 5 } }).expect(200);
+      await settled();
+      expect([dates().at(-1), (await loaded(playerId))[0]]).toEqual([{ day: 3, minute: 5 }, { day: 3, minute: 5 }]);
+    });
+
+    it('is told as the DM shows a creature', async () => {
+      await set({ tokens: toJson([brann(), isra(), goblin('goblin', 6, { visible: false })]) });
+      await brokenLate(brannId);
+      heard.get(player)!.length = 0;
+      await (await signedIn(gmId)).put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/goblin`).send({ visible: true }).expect(200);
+      await settled();
+      expect(dates()).toEqual([await now()]);
+    });
+
+    it('is not to be read from an effect or a light that runs down', async () => {
+      await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: brannId, appliedById: gmId, remainingRounds: 6000, effect: toJson({ name: 'Ward', source: { kind: 'spell', name: 'Ward' }, modifiers: [], duration: { rounds: 6000 } }) } });
+      const left = (socket: ClientSocket) => of<{ effects: Array<{ remainingRounds: number }> }>(socket, 'effects.state').at(-1)?.effects[0]?.remainingRounds;
+      const night = await brokenLate(brannId);
+      await settled();
+      expect([left(gm), left(player)]).toEqual([6000 - night.restedMinutes * 10, 6000]);
+      await prisma.timeClock.create({ data: { campaignId, key: `light:${brannId}:Lamp`, minutes: night.restedMinutes + 5, source: 'Lamp' } });
+      const lamp = async (socket: ClientSocket) => ((await call(socket, 'item.burning', { characterId: brannId })) as { left?: { lamp: number } }).left?.lamp;
+      expect((await lamp(player))! - (await lamp(gm))!).toBe(night.restedMinutes);
+      await call(gm, 'rest.wake', { end: true });
+      await settled();
+      expect([left(player), await lamp(player)]).toEqual([6000 - night.restedMinutes * 10, await lamp(gm)]);
+      await prisma.timeClock.deleteMany({ where: { campaignId } });
+    });
   });
 
   it('has everybody asleep with nobody on watch', async () => {
@@ -283,12 +367,12 @@ describe('the night watch', () => {
   it.each([
     ['a fight of an hour', async () => { await fight('brann', 'isra'); setState(campaignId, { ...getState(campaignId), round: 600 }); await endCombat(server.io, dm()); }],
     ['an hour the DM lets pass', async () => { await call(gm, 'time.pass', { minutes: 30 }); await call(gm, 'time.pass', { minutes: 30 }); }],
-  ])('has to begin anew after %s', async (_what, strain) => {
+  ])('starts over after %s', async (_what, strain) => {
     await broken(brannId);
     await strain();
     await settled();
     expect(of(gm, 'rest.night').at(-1)).toMatchObject({ night: null });
-    expect(lines().join()).toContain('begin anew');
+    expect(lines().join()).toContain('starts over');
     expect(await rest({ resume: true })).toMatchObject({ ok: false });
   });
 

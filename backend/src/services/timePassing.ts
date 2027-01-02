@@ -35,6 +35,8 @@ import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { suspendedRows } from './afflictions';
 import { sheetAtZero } from './bindingConditions';
 import { afterMaps } from './effectConditions';
+import type { NightCause } from './beforeFight';
+import { minutesHeld } from './calendar';
 import { inForce } from './effects';
 import { tellGms } from './falls';
 import { clockWritesSheets } from './featureTurn';
@@ -93,14 +95,27 @@ const burnedOf = (held: { minutes: number; source: string | null } | null | unde
 
 /** The minutes each light of a character's gear still burns, by the word its "Burn time" line has (`item.burning`). Empty where the campaign counts no time. */
 export type MinutesLeft = Record<string, number>;
-export async function burningLeft(campaignId: string, characterId: string): Promise<MinutesLeft> {
+/** `role`: who is told; not a DM, as of the time they know (services/calendar.ts). */
+export async function burningLeft(campaignId: string, characterId: string, role: string | undefined): Promise<MinutesLeft> {
   if (!(await clockWritesSheets(campaignId))) return {};
+  const behind = role === 'GM' ? 0 : (await minutesHeld(campaignId)).minutes;
   const labels = [...Object.values(BURNING_GEAR), 'Lantern'];
   const held = await prisma.timeClock.findMany({ where: { campaignId, key: { in: labels.map((l) => lightKeyOf(characterId, l)) } } });
   return Object.fromEntries(labels.map((label) => {
     const total = gearLightNamed(label)!.hours * 60;
-    return [label.toLowerCase(), total - burnedOf(held.find((h) => h.key === lightKeyOf(characterId, label)), label, total)];
+    const burned = burnedOf(held.find((h) => h.key === lightKeyOf(characterId, label)), label, total);
+    return [label.toLowerCase(), total - Math.max(0, burned - behind)];
   }));
+}
+
+/** Send what is left to the DM and to who plays each: of these characters, or of all whose gear has burned. */
+export async function tellBurning(io: Server, campaignId: string, characterIds?: readonly string[]): Promise<void> {
+  const ids = characterIds ?? (await prisma.timeClock.findMany({ where: { campaignId, key: { startsWith: 'light:' } }, select: { key: true } })).map((c) => c.key.split(':')[1]);
+  for (const { id, userId } of await prisma.character.findMany({ where: { id: { in: [...new Set(ids)] }, campaignId }, select: { id: true, userId: true } })) {
+    const [all, told] = await Promise.all([burningLeft(campaignId, id, 'GM'), burningLeft(campaignId, id, 'PLAYER')]);
+    const holder = { controlledBy: userId, characterId: id };
+    await emitToTokenPeople(io, campaignId, [holder], 'item.burning', (role: string) => ({ characterId: id, left: role === 'GM' ? all : told }));
+  }
 }
 
 /** A light to speak of: `characterId` where its character's own gear set it. */
@@ -148,10 +163,7 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
     });
     if (said.some((l) => l.left === 0)) await afterMaps(campaignId, [mapId]);
     for (const line of said) await bestEffort('time.burning.one', () => sayBurned(io, campaignId, line));
-    for (const { id, userId } of await prisma.character.findMany({ where: { id: { in: [...holders] }, campaignId }, select: { id: true, userId: true } })) {
-      const holder = { controlledBy: userId, characterId: id };
-      await emitToTokenPeople(io, campaignId, [holder], 'item.burning', { characterId: id, left: await burningLeft(campaignId, id) });
-    }
+    await tellBurning(io, campaignId, [...holders]);
   });
 }
 
@@ -253,11 +265,12 @@ export async function encounterTable(campaignId: string): Promise<{ table: Store
 }
 
 /** One check on that table: its line, and whether anything comes up (utils/travelMap.ts walksOn). */
-export async function rollCheck(campaignId: string, userId: string, { table, tables }: NonNullable<Awaited<ReturnType<typeof encounterTable>>>): Promise<{ text: string; comesUp: boolean }> {
+export async function rollCheck(campaignId: string, userId: string, { table, tables }: NonNullable<Awaited<ReturnType<typeof encounterTable>>>): Promise<{ text: string; comesUp: boolean; by: NightCause }> {
   const { steps, creatures } = await rollForGm(campaignId, userId, table, tables, false);
   const text = steps.map((s) => s.result).join(', ');
   const with_ = creatures?.length ? ` (${creatures.map((c) => `${c.count} ${c.name}`).join(', ')})` : '';
-  return { text: `${steps[0] ? `${steps[0].roll}: ` : ''}${text || 'no row'}${with_}`, comesUp: !walksOn(text, creatures?.filter((c) => c.count > 0)) };
+  const came = creatures?.filter((c) => c.count > 0).map(({ count, name }) => ({ count, name })) ?? [];
+  return { by: { text, ...(came.length > 0 && { creatures: came }) }, text: `${steps[0] ? `${steps[0].roll}: ` : ''}${text || 'no row'}${with_}`, comesUp: !walksOn(text, came) };
 }
 
 export async function checkEncounters(campaignId: string, userId: string, minutes: number): Promise<void> {

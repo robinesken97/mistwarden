@@ -90,6 +90,7 @@ import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { byHand, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
+import { releaseClock } from './calendar';
 import { nightAfterFight, sleepersIntoFight } from './nightWatch';
 import { clearPace } from './travelPace';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
@@ -534,6 +535,7 @@ export async function askInitiative(io: Server, campaignId: string, tokenIds?: r
     state.asked = [...new Set([...(state.asked ?? []), ...asked])];
     setCombatState(campaignId, state);
     await broadcastInitiativeState(io, campaignId);
+    await releaseClock(campaignId);
   }
   return { ok: true, asked, unasked };
 }
