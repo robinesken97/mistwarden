@@ -1,12 +1,17 @@
 // Added for Mistwarden on 2026-12-12.
 /** The GM's Pass time window: three spans of minutes and two rests as rows, every one sending its own `time.pass`. */
-import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { NOTHING_BEFORE, useBeforeFight } from '@/stores/beforeFightStore';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import PassTime from '../PassTime';
 
 const emitTimePass = vi.fn((_request: unknown): Promise<{ ok: boolean; error?: string; anyway?: true; offered?: number }> => Promise.resolve({ ok: true }));
-vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitTimePass } }) }));
+const { wake, emitInitiativeRequestState, listCampaignTables } = vi.hoisted(() => ({ wake: vi.fn(), emitInitiativeRequestState: vi.fn(), listCampaignTables: vi.fn(async (): Promise<object[]> => []) }));
+vi.mock('@/services/api', () => ({ default: { listCampaignTables } }));
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitTimePass, wake, emitInitiativeRequestState } }) }));
 const seat = vi.hoisted(() => ({ role: 'GM', gameSystem: 'FIFTH_EDITION' }));
 const showToast = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
@@ -25,9 +30,10 @@ vi.mock('../Downtime', () => ({
   newDowntime: () => ({ unsure: false }),
 }));
 
+const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
 const open = (rules?: unknown) => {
   const onClose = vi.fn();
-  render(<PassTime open rules={rules} onClose={onClose} />);
+  render(<PassTime open rules={rules} onClose={onClose} />, { wrapper });
   return onClose;
 };
 
@@ -85,6 +91,60 @@ describe('PassTime', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Rest anyway' }));
     expect(emitTimePass).toHaveBeenLastCalledWith({ rest: 'long', anyway: true });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  describe('the night', () => {
+    const canWatch = [{ characterId: 'a', name: 'Aria' }, { characterId: 'b', name: 'Borin' }];
+    const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+    afterEach(() => act(() => useBeforeFight.setState(NOTHING_BEFORE, true)));
+
+    it('asks who is on watch without having to be answered, and keeps the answer through the question of a second rest', async () => {
+      emitTimePass.mockClear();
+      useBeforeFight.setState({ canWatch });
+      open();
+      await press(/^Long rest/);
+      expect(screen.getByText('Nobody is on watch. Everybody sleeps.')).toBeInTheDocument();
+      await press(/^Long rest/);
+      expect(emitTimePass).toHaveBeenLastCalledWith({ rest: 'long', watch: [] });
+      await press(/^Long rest/);
+      await userEvent.click(screen.getByRole('combobox', { name: 'Watches' }));
+      await userEvent.click(screen.getByRole('option', { name: '2 watches' }));
+      expect(screen.getByText('Each lasts 4 hours.')).toBeInTheDocument();
+      await userEvent.click(within(screen.getByRole('group', { name: 'Awake in watch 2' })).getByRole('button', { name: 'Borin' }));
+      expect(screen.getByText('After 4 hours.')).toBeInTheDocument();
+      emitTimePass.mockResolvedValueOnce({ ok: false, anyway: true, error: 'A long rest waits to go on. Begin another in its place?' });
+      await press(/^Long rest/);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Begin another in its place?');
+      await press('Rest anyway');
+      expect(emitTimePass).toHaveBeenLastCalledWith({ rest: 'long', anyway: true, watch: [[], ['b']] });
+    });
+
+    it('asks who can stand watch as the window opens, and says what a random encounter does where the table for it exists', async () => {
+      open();
+      expect(emitInitiativeRequestState).toHaveBeenCalled();
+      useBeforeFight.setState({ canWatch });
+      await press(/^Long rest/);
+      expect(screen.getByText('Nobody is on watch. Everybody sleeps.')).toBeInTheDocument();
+      expect(screen.queryByText(/is rolled every 4 hours/)).toBeNull();
+      cleanup();
+      listCampaignTables.mockResolvedValueOnce([{ id: 't', name: 'random encounters ' }]);
+      open();
+      await press(/^Long rest/);
+      expect(await screen.findByText(/Your table "Random encounters" is rolled every 4 hours: an encounter on it breaks the rest off\.$/)).toBeInTheDocument();
+    });
+
+    it('goes on with a night that was broken, or ends it', async () => {
+      useBeforeFight.setState({ canWatch, night: { restMinutes: 480, restedMinutes: 180, brokenMinutes: 0, awake: [], asleep: canWatch } });
+      open();
+      await press(/^Go on resting/);
+      await press(/^Go on resting/);
+      expect(emitTimePass).toHaveBeenLastCalledWith({ rest: 'long', resume: true });
+      wake.mockResolvedValueOnce({ ok: true, woken: [] });
+      await press(/^End the night/);
+      await press(/^End the night/);
+      expect(wake).toHaveBeenCalledWith({ end: true });
+      await waitFor(() => expect(showToast).toHaveBeenLastCalledWith('The night is over, without a long rest.', 'success'));
+    });
   });
 
   it('goes back without letting any time pass', async () => {

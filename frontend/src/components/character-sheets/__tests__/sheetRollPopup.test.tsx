@@ -337,7 +337,7 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
     const onDropDie = vi.fn();
     open(withFeatures(), 'Athletics', { automation: { conditionsOnRolls: 'manual' } }, onDropDie);
     expect(rows()).toEqual(['']); // the X alone: the die's row is no button
-    expect(document.querySelector('[data-roll-dice]')).toHaveTextContent('Add d4 (Guidance from Cleo)Roll it at the table. The X removes it.');
+    expect(document.querySelector('[data-roll-dice]')).toHaveTextContent('Roll it at the table. The X removes it.Add d4 (Guidance from Cleo)');
     fireEvent.click(screen.getByRole('button', { name: 'Remove the d4 (Guidance from Cleo)' }));
     expect(onDropDie).toHaveBeenCalledWith(expect.objectContaining({ die: 4, from: 'Cleo', index: 0 }));
   });
@@ -366,16 +366,16 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
   });
 
   it('draws a die rolled already as the die it is, and says what a press does', () => {
-    const faces = (sides?: number) => {
+    const faces = (rolled?: { sides: number; value: number; group: string }) => {
       const { unmount } = render(<SheetRollPopup at={at(40, 40)} expression="1d20+2" purpose="Dexterity Save" gameSystem="FIFTH_EDITION" onRoll={vi.fn()}
-        dice={[{ key: 'a', label: 'Add 4 (Test Gift, rolled ahead)', sides }]} onDie={vi.fn()} onClose={vi.fn()} />);
+        dice={[{ key: 'a', label: 'Add 4', rolled }]} onDie={vi.fn()} onClose={vi.fn()} />);
       expect(screen.getByText('Press a die to roll this save with it.')).toBeInTheDocument();
       const drawn = screen.getByRole('button', { name: /^Add 4/ }).closest('.row')!.querySelector('svg')!.outerHTML;
       unmount();
       return drawn;
     };
-    expect(faces(6)).not.toBe(faces());
-    expect(faces(20)).toBe(faces());
+    expect(faces({ sides: 6, value: 4, group: 'Test Gift, rolled ahead' })).toContain('d6-4');
+    expect(faces()).not.toContain('d6-4');
   });
 
   it('gives up a held die without a roll, on its row alone', () => {

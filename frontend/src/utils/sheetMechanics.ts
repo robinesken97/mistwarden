@@ -938,9 +938,9 @@ export function concentrationOnCast(mode: SlotAutomation, held: FifthEditionConc
 export type HandEffectUntil = 'short' | 'long' | 'manual';
 
 const UNTIL_WORDS: Record<NonNullable<FifthEditionActiveEffect['until']>, string> = {
-  short: 'until a short rest', long: 'until a long rest', dawn: 'until dawn', concentration: 'while concentrating', manual: 'until ended',
+  short: 'Until a short rest', long: 'Until a long rest', dawn: 'Until dawn', concentration: 'While concentrating', manual: 'Until ended',
 };
-/** "until a long rest"; "until ended" for an effect that names none. */
+/** "Until a long rest"; "Until ended" for an effect that names none. */
 export const effectUntil = (effect: Pick<FifthEditionActiveEffect, 'until'>): string => UNTIL_WORDS[effect.until ?? 'manual'];
 
 /**

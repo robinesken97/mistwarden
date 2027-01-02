@@ -93,6 +93,7 @@ import { ledMounts, seatInOrder } from './riding';
 import { onTurnChange } from './effectClock';
 import { byHand, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
+import { releaseClock } from './calendar';
 // A cycle (chase.ts passes the turn here), used at call time only.
 import { chaseFollowsFight } from './chase';
 import { nightAfterFight, sleepersIntoFight } from './nightWatch';
@@ -544,6 +545,7 @@ export async function askInitiative(io: Server, campaignId: string, tokenIds?: r
     state.asked = [...new Set([...(state.asked ?? []), ...asked])];
     setCombatState(campaignId, state);
     await broadcastInitiativeState(io, campaignId);
+    await releaseClock(campaignId);
   }
   return { ok: true, asked, unasked };
 }
@@ -568,7 +570,10 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
   }
   if (next) await settleAfterFight(actor.campaignId, before.combatants.filter((c) => c.tokenId === tokenId));
   // The last one left: the fight is over.
-  if (before.active && next && !next.active) await nightAfterFight(actor.campaignId, before.round);
+  if (before.active && next && !next.active) {
+    await forgetEncounters(io, actor.campaignId, 'ended');
+    await nightAfterFight(actor.campaignId, before.round);
+  }
   await chaseFollowsFight(io, actor.campaignId);
   return { ok: true, removed: next !== null };
 }

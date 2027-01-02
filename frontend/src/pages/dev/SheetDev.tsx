@@ -31,7 +31,7 @@ const Q = new URLSearchParams(window.location.search);
 function Case({ character, ...props }: Omit<ComponentProps<typeof Sheet>, 'onRoll'>) {
   const [now, setNow] = useState(character);
   const recordRiders = async (uses: readonly RiderSpend[]) => { setNow((c) => ({ ...c, data: recordRiderUses(c.data as FifthEditionCharacterData, [...uses]) })); return true; };
-  return <Sheet character={now} onRoll={() => {}} live={{ ...LIVE, recordRiders }} wide={Q.has('wide')} {...props} />;
+  return <Sheet character={now} onRoll={() => {}} rollWithDie={() => {}} live={{ ...LIVE, recordRiders }} wide={Q.has('wide')} {...props} />;
 }
 
 const WIDTH = Number(Q.get('w')) || 384;

@@ -7,7 +7,7 @@ import reptileTail from './reptile-tail.svg?url';
 
 // An item's name ("Horn of Blasting") is no creature's attack.
 const CREATURE_ATTACKS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^bite\b/i, fangs],
+  [/^(?:bite|fangs)\b/i, fangs],
   [/^claws?\b/i, clawSlashes],
   [/^(?:hoof|hooves)\b(?! of\b)/i, horseshoe],
   [/^horns?\b(?! of\b)/i, bullHorns],

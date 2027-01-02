@@ -11,6 +11,9 @@ import type { EconomySetRequest } from '@/types/economy';
 import type { TokenFallRequest, TokenUnseatRequest } from '@/types/effects';
 import type { AfflictionAdvanceRequest, AfflictionApplyRequest, ConditionSourceRequest, WeaknessRequest, FactShareRequest } from '@/types/creatureActions';
 import type { CheckRequest } from '@/types/tableCards';
+import type { RestWakeEvent } from '@/types/beforeFight';
+import type { TimePassRequest } from '@/types/effects';
+import type { EncounterStartEvent } from '@/types/encounters';
 import type { CreatureUpdateRequest, FormStartRequest } from '@/services/socket';
 
 /** A stand-in socket.io Socket: records each acknowledged emit and answers it with `answer`. */
@@ -164,12 +167,24 @@ describe('the combat event methods', () => {
     current().answer = { ok: false, error: 'Token not found' };
     for (const request of payloads['check.request']) await client.requestCheck(request as CheckRequest);
     await client.compareStealth();
-    for (const { tokenId } of payloads['stealth.clear'] as Array<{ tokenId?: string }>) await client.clearStealth(tokenId);
+    for (const { tokenId, party } of payloads['stealth.clear'] as Array<{ tokenId?: string; party?: true }>) await (party ? client.stopPartyStealth() : client.clearStealth(tokenId));
     await client.suggestSurprise();
     const events = ['check.request', 'stealth.compare', 'stealth.clear', 'surprise.suggest'] as const;
     expect(current().asked).toEqual(events.flatMap((event) => (payloads[event] as unknown[]).map((data) => ({ event, data }))));
     // The caller says it, once.
     expect(said).toEqual([]);
+  });
+
+  it('sends what the DM does before a fight as the fixture has it', async () => {
+    current().answer = { ok: true };
+    await client.askPartyStealth();
+    await client.rollStealthGroup((payloads['stealth.roll.group'][0] as { tokenIds: string[] }).tokenIds);
+    await client.clearTravelPace();
+    for (const wake of payloads['rest.wake']) await client.wake(wake as RestWakeEvent);
+    for (const join of payloads['encounter.join']) await client.joinEncounter(join as EncounterStartEvent);
+    for (const pass of payloads['time.pass']) await client.emitTimePass(pass as TimePassRequest);
+    const events = ['stealth.ask.party', 'stealth.roll.group', 'travel.pace.clear', 'rest.wake', 'encounter.join', 'time.pass'] as const;
+    expect(current().asked).toEqual(events.flatMap((event) => (payloads[event] as unknown[]).map((data) => ({ event, data }))));
   });
 
   it("sends the DM's actions on a creature as the fixture has them, and says no refusal of its own", async () => {

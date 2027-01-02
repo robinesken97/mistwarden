@@ -68,7 +68,7 @@ describe('a feature that asks for a save', () => {
   it('takes the creature on the map, and leaves the use to the server', async () => {
     show(berserker);
     await userEvent.click(button('Use Intimidating Presence'));
-    expect(screen.getByText('Choose a target on the map.')).toBeInTheDocument();
+    expect(screen.getByText('Choose an enemy within 30 feet.')).toBeInTheDocument();
     expect(socket.requestCombat).not.toHaveBeenCalled();
     await press('orc');
     expect(sentAt()).toMatchObject({ kind: 'save', feature: { index: 0, name: 'Intimidating Presence' }, targetTokenIds: ['orc'] });

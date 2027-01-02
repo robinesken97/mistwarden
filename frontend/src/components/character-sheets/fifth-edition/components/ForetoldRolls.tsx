@@ -13,9 +13,9 @@
 import { useId, useState } from 'react';
 import { Check, CircleCheck, Pencil, RefreshCw, X } from 'lucide-react';
 import { DieIcon } from '@/components/ui/DieButton';
+import RolledDie from '@/components/ui/RolledDie';
 import { cn } from '@/utils/cn';
 import { parseForetoldInput } from '@/utils/foretold';
-import { dieForExpression } from '@/utils/rollFormula';
 import type { RollAhead } from '@/utils/rules/effects/model';
 import { CAP, EX, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON } from '../sheetStyle';
 
@@ -79,11 +79,11 @@ export function ForetoldRolls({ name, values, actions, ahead }: { name: string; 
           aria-label={`${word} ${value}`} title={ahead ? "Pick it for a roll, or use it from a roll's menu." : "Pick it to replace someone else's d20, or use it from a roll's menu."}
           onClick={() => setArmed(armed === value ? null : value)}
           className={cn(SHEET_PILL, ahead ? 'size-11' : 'min-w-11', 'shrink-0 px-0 lining-nums tabular-nums', armed === value ? SHEET_PILL_ON : SHEET_PILL_OFF)}>
-          <span className={CAP}>{value}</span>
+          {ahead ? <span aria-hidden="true" className="flex"><RolledDie faces={ahead.sides} value={value} size={28} /></span> : <span className={CAP}>{value}</span>}
         </button>
       ) : (
         // Not to be pressed here, so nothing that looks like a choice.
-        <span key={`${i}-${value}`} className="flex shrink-0 items-center gap-1.5 pr-1.5 text-base font-semibold text-ink lining-nums tabular-nums"><DieIcon face={dieForExpression(`d${ahead?.sides ?? 20}`)!} /><span className={CAP}>{value}</span></span>
+        <span key={`${i}-${value}`} className="flex shrink-0 items-center gap-1.5 pr-1.5 text-base font-semibold text-ink lining-nums tabular-nums">{ahead ? <RolledDie faces={ahead.sides} value={value} size={28} /> : <><DieIcon face={20} /><span className={CAP}>{value}</span></>}</span>
       )))}
       {actions && (
         <span className="ml-auto flex shrink-0 items-center gap-1.5">

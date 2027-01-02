@@ -35,6 +35,9 @@ export interface CombatEventsState {
   /** The events whose "not set" card this tab closed: an applied event comes again after a reload while its round runs. */
   closed: readonly string[];
   close: (id: string) => void;
+  /** The applied event whose card the DM opened from the log: it stands open until it is closed, however old. */
+  undoAsked: string | null;
+  askUndo: (event: CombatEventSent) => void;
   eventArrived: (event: CombatEventSent) => void;
   promptArrived: (prompt: CombatSavePrompt) => void;
   /** This member's own answer was taken (an ok `combat.save` ack): the prompt closes before the event comes again. */
@@ -75,10 +78,10 @@ export const behind = (event: CombatEventSent, kept: CombatEventSent | undefined
   !!kept && COMBAT_EVENT_STAGES.indexOf(event.stage) < COMBAT_EVENT_STAGES.indexOf(kept.stage)
   && !(kept.stage === 'awaitingReaction' && ((event.awaitsDamage && !kept.damage) || asksAfterHit(event)));
 
-/** `events` with `event` put in, the oldest dropped past MAX_EVENTS. */
-function withEvent(events: CombatEventsState['events'], event: CombatEventSent): CombatEventsState['events'] {
+/** `events` with `event` put in, the oldest dropped past MAX_EVENTS, never `kept`. */
+function withEvent(events: CombatEventsState['events'], event: CombatEventSent, kept?: string | null): CombatEventsState['events'] {
   const next = { ...events, [event.id]: event.area ? { ...event, at: events[event.id]?.at ?? Date.now() } : event };
-  const ids = Object.keys(next);
+  const ids = Object.keys(next).filter((id) => id !== kept);
   if (ids.length <= MAX_EVENTS) return next;
   const oldest = ids.sort((a, b) => next[a].createdAt.localeCompare(next[b].createdAt)).slice(0, ids.length - MAX_EVENTS);
   for (const id of oldest) delete next[id];
@@ -99,13 +102,19 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
   close: (id) => set((s) => {
     const closed = [...s.closed, id].slice(-50);
     optionalSessionStorage.setItem(CLOSED_KEY, JSON.stringify(closed));
-    return { closed };
+    return { closed, ...(s.undoAsked === id && { undoAsked: null }) };
+  }),
+  undoAsked: null,
+  askUndo: (event) => set((s) => {
+    const closed = s.closed.filter((id) => id !== event.id);
+    optionalSessionStorage.setItem(CLOSED_KEY, JSON.stringify(closed));
+    return { closed, undoAsked: event.id, events: withEvent(s.events, event, event.id) };
   }),
   eventArrived: (event) => set((s) => {
     if (behind(event, s.events[event.id])) return s;
     // A prompt of this event closes once the event says its target no longer waits.
     const prompts = Object.fromEntries(Object.entries(s.prompts).filter(([, p]) => p.eventId !== event.id || stillPending(event, p.tokenId)));
-    return { events: withEvent(s.events, event), prompts };
+    return { events: withEvent(s.events, event, s.undoAsked), prompts };
   }),
   promptArrived: (prompt) => set((s) => {
     // A prompt that comes after its event already said the save is answered (a late resend) stays closed.
@@ -132,8 +141,8 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
     return { moments };
   }),
   // `later` stays: a card the DM put aside must not come back with every reconnect, and its ids are never used again.
-  reset: () => set({ events: {}, prompts: {}, offers: {}, moments: {} }),
-  fightEnded: () => set((s) => ({ events: Object.fromEntries(Object.entries(s.events).filter(([, e]) => e.round === null || e.stage !== 'applied')) })),
+  reset: () => set({ events: {}, prompts: {}, offers: {}, moments: {}, undoAsked: null }),
+  fightEnded: () => set((s) => ({ events: Object.fromEntries(Object.entries(s.events).filter(([id, e]) => e.round === null || e.stage !== 'applied' || id === s.undoAsked)) })),
 }));
 
 type Slice = Pick<CombatEventsState, 'events' | 'prompts' | 'offers'>;

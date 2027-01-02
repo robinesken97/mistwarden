@@ -69,12 +69,15 @@ import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
 import type { FlatMenuItem, MenuItem } from '@/components/ui/menu';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
+import PartySneak from '@/components/campaign/PartySneak';
 import PassTime from '@/components/campaign/PassTime';
 import AskCheckDialog from '@/components/campaign/AskCheckDialog';
 import AwardXp, { type XpCreature } from '@/components/campaign/AwardXp';
 import EncounterLine from '@/components/campaign/EncounterLine';
 import StealthWindow from '@/components/campaign/StealthWindow';
 import TurnLine from '@/components/campaign/TurnLine';
+import { HIDE, hideWithStealth, STOP_HIDING, stopHiding } from '@/components/campaign/sneaking';
+import { useBeforeFight } from '@/stores/beforeFightStore';
 import { openSheet } from '@/stores/openSheetStore';
 import { pressTarget, takesCreatures, useTargets } from '@/stores/targetStore';
 
@@ -251,9 +254,11 @@ interface CombatantRowProps {
   /** The menu offers the combatant's character sheet. */
   hasSheet: boolean;
   /** Open the row's menu at a point; `byKeyboard` puts the cursor in it. */
-  onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean) => void;
+  onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean, above?: number) => void;
   /** Who controls the creature now through an effect (Dominate Person). */
   controller?: string;
+  /** The character this companion stands right behind in the order (told to the GM alone). */
+  after?: string;
   states: TokenState[];
   /** The GM's opened row: the hit points under it, with the row's whole menu behind "...". */
   open: boolean;
@@ -270,10 +275,10 @@ interface CombatantRowProps {
  * Where a right-click opens the menu. One from the keyboard (the menu key, or
  * Shift+F10) has no pointer position, so the menu opens under the element.
  */
-function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boolean } {
+function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boolean; above?: number } {
   if (e.clientX === 0 && e.clientY === 0) {
     const rect = (e.target as HTMLElement).getBoundingClientRect();
-    return { x: rect.left, y: rect.bottom, byKeyboard: true };
+    return { x: rect.left, y: rect.bottom, byKeyboard: true, above: rect.top };
   }
   return { x: e.clientX, y: e.clientY, byKeyboard: false };
 }
@@ -281,7 +286,7 @@ function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boo
 function CombatantRow({
   token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, onTyped, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onDragStart, onDragOver, onDrop, onDragEnd, onMove,
-  hasMenu, hasSheet, onOpenMenu, controller, states, open, onToggle, more, editRequested, onEditStarted,
+  hasMenu, hasSheet, onOpenMenu, controller, after, states, open, onToggle, more, editRequested, onEditStarted,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
@@ -420,7 +425,7 @@ function CombatantRow({
         if (longPress.takeContextMenu(e)) return;
         e.preventDefault();
         const at = menuPoint(e);
-        onOpenMenu(entry.tokenId, at.x, at.y, at.byKeyboard);
+        onOpenMenu(entry.tokenId, at.x, at.y, at.byKeyboard, at.above);
       } : undefined}
       // No text selection or callout from a held finger; a value being
       // typed stays selectable.
@@ -458,7 +463,7 @@ function CombatantRow({
                 onClick: (e) => {
                   if (e.detail > 1) return;
                   const rect = e.currentTarget.getBoundingClientRect();
-                  onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
+                  onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0, rect.top);
                 },
               })
               : <span className={NAME_TRIM}>{name}</span>}
@@ -466,7 +471,7 @@ function CombatantRow({
           <StateMarks states={states} />
         </span>
       )}
-      line={(shown || hidden || controller || entry.form) && (
+      line={(shown || hidden || controller || after || entry.form) && (
         <span className="library-row-parts">
           {shown && (
             <span title={entry.hp!.form ? `Hit points ${entry.form ? `as ${entry.form}` : 'of the form'}.` : undefined}>
@@ -481,6 +486,7 @@ function CombatantRow({
           {entry.hp?.form && <span title={`${name}’s own hit points, kept while the form lasts.`}>Own {entry.hp.current}</span>}
           {hidden && <HiddenMark />}
           {controller && <span>Controlled by {controller}</span>}
+          {after && <span>Acts after {after}</span>}
         </span>
       )}
       trailing={(
@@ -596,6 +602,7 @@ export default function InitiativeTracker() {
   const tokens = useTokenListIgnoringMovement();
   const { socket } = useWebSocket();
   const { showToast } = useToast();
+  const hiding = useBeforeFight((s) => s.hiding);
   const tableRoll = useTableRoll(socket);
   // Combat state is mirrored into the game store by useInitiativeSync(), which
   // CampaignPage owns — the map's active-token ring reads the same snapshot,
@@ -662,7 +669,7 @@ export default function InitiativeTracker() {
   // `opening` counts the menus opened, so each is a menu of its own, placed
   // at its point: a long-press on another row brings no mousedown to close
   // the one open.
-  const [menu, setMenu] = useState<{ tokenId: string; x: number; y: number; byKeyboard: boolean; opening: number } | null>(null);
+  const [menu, setMenu] = useState<{ tokenId: string; x: number; y: number; above?: number; byKeyboard: boolean; opening: number } | null>(null);
   const menuOpenings = useRef(0);
   const [characterRolls, setCharacterRolls] = useState<{ tokenId: string; characterId: string; x: number; y: number } | null>(null);
   const [creatureRolls, setCreatureRolls] = useState<{ tokenId: string; x: number; y: number } | null>(null);
@@ -738,6 +745,13 @@ export default function InitiativeTracker() {
         run: () => void socket?.setEconomy({ tokenId: entry.tokenId, patch: { surprised: !entry.surprised } })
           .then((answer) => { if (!answer.ok) showToast(answer.error, 'error'); }),
       });
+      if (is5e && token && token.type !== TokenType.OBJECT) {
+        const hides = hiding.hidden.some((h) => h.tokenId === token.id);
+        items.push({
+          kind: 'command', id: 'hide', label: hides ? STOP_HIDING : HIDE,
+          run: () => { if (socket) void (hides ? stopHiding : hideWithStealth)(socket, [token.id], showToast); },
+        });
+      }
       // The die stands where the value would be: typing one by hand is a row of the menu.
       if (entry.initiative === null) items.push({ kind: 'command', id: 'set-initiative', label: 'Set initiative', run: () => setTypeValueFor(entry.tokenId) });
       items.push(
@@ -1071,7 +1085,7 @@ export default function InitiativeTracker() {
   // A long order scrolls: the row whose turn it is stays in sight, and is there when another tab showed meanwhile.
   useEffect(() => {
     scrollToRow(listRef.current?.querySelector('[aria-current="true"]'));
-  }, [combatState.currentTokenId, combatState.lairStop]);
+  }, [combatState.currentTokenId, combatState.lairStop?.turnId]);
 
   const note = !hasCombatants
     ? (isGM ? 'No combatants yet. Add tokens from the map to begin.' : 'No combatants yet.')
@@ -1106,11 +1120,12 @@ export default function InitiativeTracker() {
         onMove={moveCombatant}
         hasMenu={items.length > 0}
         hasSheet={offersSheet(entry)}
-        onOpenMenu={(tokenId, x, y, byKeyboard) => {
+        onOpenMenu={(tokenId, x, y, byKeyboard, above) => {
           menuOpenings.current += 1;
-          setMenu({ tokenId, x, y, byKeyboard, opening: menuOpenings.current });
+          setMenu({ tokenId, x, y, above, byKeyboard, opening: menuOpenings.current });
         }}
         controller={controllerOf(entry)}
+        after={entry.follows && combatState.combatants.find((c) => c.characterId === entry.follows)?.name}
         states={token && isDrawn(token.id) ? tokenStates(token, effects) : []}
         open={opens && openRow === entry.tokenId}
         onToggle={opens ? () => setOpenRow((now) => (now === entry.tokenId ? null : entry.tokenId)) : undefined}
@@ -1198,6 +1213,8 @@ export default function InitiativeTracker() {
               )}
             </div>
           </RowGroup>
+          {/* In a fight only who still hides. */}
+          {isGM && is5e && socket && (!combatState.active || hiding.hidden.length > 0) && <PartySneak socket={socket} byHand={campaign?.automation?.standardActions === 'manual'} />}
         </div>
       </div>
       {foot && <div data-initiative-foot="" data-tour="turn-foot" className="shrink-0 border-t border-hairline p-4">{foot}</div>}
@@ -1225,6 +1242,7 @@ export default function InitiativeTracker() {
             key={menu.opening}
             x={menu.x}
             y={menu.y}
+            above={menu.above}
             autoFocus={menu.byKeyboard}
             items={combatantMenuItems(entry)}
             onClose={closeMenu}
@@ -1291,7 +1309,7 @@ export default function InitiativeTracker() {
                   // The combat list's picture (at the slot's 40 px) and masked name, brand ink and bold as the list's names; a creature someone else controls (Dominate Person) carries the same badge as there.
                   lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
                   // "Down" behind the name, as in the list: the dimmed picture says why.
-                  title={<span className="flex flex-wrap items-center gap-x-2">{tokenDisplayName(c)}<DownMark entry={c} /></span>}
+                  title={<span className="flex flex-wrap items-center gap-x-2 gap-y-3"><span className={NAME_TRIM}>{tokenDisplayName(c)}</span><DownMark entry={c} className={TRIM} /></span>}
                   pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
                   line={surpriseReason(c)}
                   trailing={(

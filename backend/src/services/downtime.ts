@@ -46,6 +46,7 @@ import { passControlTime } from './effectControl';
 import { passLongRests } from './longRest';
 import { clearPace } from './travelPace';
 import { passCalendar } from './calendar';
+import { endNight } from './nightWatch';
 import { passSceneTime } from './sceneSaves';
 import { typedExpression, typedWords } from './typedRolls';
 import { firstDieIs } from '../utils/foretold';
@@ -99,6 +100,8 @@ async function passDays(campaignId: string, userId: string, days: number): Promi
     const minutes = days * DAY;
     const rest = restMinutes(tableRulesOf(rules).restVariant, 'long');
     const io = getSocketInstance();
+    // A night that waits is over before the days pass.
+    await endNight(campaignId);
     if (minutes > rest) await passTime(io, campaignId, { minutes: minutes - rest });
     await passTime(io, campaignId, minutes >= rest ? { rest: 'long' } : { minutes });
     await passSceneTime(campaignId, minutes);

@@ -81,6 +81,8 @@ export interface MaskableToken {
   down?: boolean;
   /** Worked out by tokenSentTo, never stored: the stat block's actions, bonus actions and reactions, for the controller alone. */
   statActions?: StatAction[];
+  /** It acts only for its owner's bonus action (a stat block's `growth.bond`): sent to its controller alone. */
+  onCommand?: true;
   /** Mistwarden, 2027-01-02: the facts of its stat block the GM shares with the players (services/sharedFacts.ts); itself never sent. */
   sharedFacts?: unknown;
   /** In another creature's form by a spell: its stat block is not its own just now. Never sent. */
@@ -159,6 +161,9 @@ function siegeSent(stored: unknown): SiegeSent | null {
 export interface StatAction { kind: 'action' | 'bonus' | 'reaction'; name: string; description: string }
 
 const ACTION_LISTS = [['actions', 'action'], ['bonusActions', 'bonus'], ['reactions', 'reaction']] as const;
+
+/** Whether a stat block's creature waits for its owner's command (backend services/companionTurn.ts). */
+const onCommand = (statBlock: unknown): boolean => (statBlock as { growth?: { bond?: { command?: unknown } } } | null | undefined)?.growth?.bond?.command === 'bonus';
 
 /** The actions, bonus actions and reactions of a stat block, in that order, as `statActions`. */
 export function statBlockActions(statBlock: unknown): StatAction[] {
@@ -364,6 +369,7 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   else if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
   const actions = own ? statBlockActions(token.statBlock) : [];
   if (actions.length > 0) sent.statActions = actions;
+  if (own && onCommand(token.statBlock)) sent.onCommand = true;
   const facts = factsSent(token);
   if (facts.length > 0) sent.facts = facts;
   const summon = own ? summonSent(token.summon) : null;

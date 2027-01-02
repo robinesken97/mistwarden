@@ -581,7 +581,7 @@ describe('what the old sheet did', () => {
   it('says what Death Ward does, on an effect and by hand, and draws a hand spell in its ring', () => {
     const panel = show({ ...aldric, concentration: undefined, activeEffects: [{ id: 'h1', name: 'Mage Armor', until: 'long' }, { id: 'h2', name: 'Death Ward', until: 'manual' }] }, {}, live());
     expect(row(panel, 'Death Ward').textContent).toContain('1 HP instead of 0, once');
-    expect(row(panel, 'Death Ward').textContent).not.toContain('until ended');
+    expect(row(panel, 'Death Ward').textContent).not.toMatch(/until ended/i);
     expect(row(panel, 'Mage Armor').querySelector('.border-ring-help')).toBeTruthy();
     cleanup();
     useGameStore.setState({ effects: [] } as never);
