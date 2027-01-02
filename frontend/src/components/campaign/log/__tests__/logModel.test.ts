@@ -487,6 +487,7 @@ describe('a plain roll', () => {
 
   it('is marked where the players are not sent it', () => {
     expect(rollEntry('k', { ...attackRoll, secret: true }).dmOnly).toBe(true);
+    expect(rollEntry('k', { ...attackRoll, secret: true, toMembers: true }).dmOnly).toBe(false);
     expect(rollEntry('k', attackRoll).dmOnly).toBe(false);
   });
 });

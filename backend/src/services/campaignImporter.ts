@@ -36,7 +36,7 @@ import { shortenFileName, MAX_ORIGINAL_NAME_LENGTH } from '../validators/assets'
 import { ASSET_LIMITS } from '../validators/assetLimits';
 import { MAX_PINNED_SCENES } from '../validators/maps';
 import { mapRef } from './travelArchive';
-import { forgetSceneIn } from './travelScenes';
+import { forgetScenesIn } from './travelScenes';
 import { MAX_TABLES } from '../validators/randomTables';
 import { MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
 import { importedEventPrompts } from './eventPrompts';
@@ -964,7 +964,10 @@ export async function importCampaign(
           // Each map's id beforehand: a place of a travel map may open a scene that comes after it.
           const mapIds = Array.from({ length: manifestData.mapCount }, () => randomUUID());
           const written = new Set<string>();
-          const sceneOf = (file: string | null | undefined) => mapIds.find((_, i) => file === mapRef(i)) ?? null;
+          // Asked for every token of every map: looked up, and none for a file the archive does not hold.
+          const held = new Set(directory.files.map((f) => f.path));
+          const byFile = new Map(mapIds.flatMap((id, i) => (held.has(`maps/map-${i}.json`) ? [[mapRef(i), id] as const] : [])));
+          const sceneOf = (file: string | null | undefined) => (file ? byFile.get(file) ?? null : null);
           for (let i = 0; i < manifestData.mapCount; i++) {
             const mapEntry = directory.files.find((f) => f.path === `maps/map-${i}.json`);
             if (!mapEntry) {
@@ -1024,7 +1027,7 @@ export async function importCampaign(
             tokenCount += prepared.tokenCount;
           }
           // A map left out is no scene a place could open, nor one a journey could go back to.
-          for (const missing of mapIds.filter((id) => !written.has(id))) await forgetSceneIn(tx, newCampaignId, missing);
+          await forgetScenesIn(tx, newCampaignId, [...byFile.values()].filter((id) => !written.has(id)));
           // The first scene imported is the one the campaign opens on.
           if (firstMapId) {
             await tx.campaign.update({ where: { id: newCampaignId }, data: { currentMapId: firstMapId } });

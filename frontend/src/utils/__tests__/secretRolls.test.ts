@@ -104,3 +104,13 @@ describe('visibleRolls', () => {
     expect(visibleRolls([], ME, false, true)).toEqual([]);
   });
 });
+
+describe('a roll kept from some members alone', () => {
+  const shared = roll({ secret: true, toMembers: true });
+  it('stays in the DM\'s list with the secret rolls hidden', () => {
+    expect(visibleRolls([shared, roll({ secret: true })], ME, true, false)).toEqual([shared]);
+  });
+  it('is still drawn for no player it reached by mistake', () => {
+    expect(mayDisplayRoll(shared, ME, false)).toBe(false);
+  });
+});

@@ -10,6 +10,7 @@ import { combatEventRows, eventWord, notSetOn, rowCreature, type CombatEventHead
 import { NOT_CONFIRMED, type CombatConsequence, type CombatEventSent, type CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { HitPart } from '@/utils/rules/effects/res';
 import { rollKindLabel } from '@/utils/rollKinds';
+import { isHiddenRoll } from '@/utils/secretRolls';
 import { spellKind } from '@/utils/spellKinds';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import type { LogCaption, LogDetails, LogEntry, LogMiddle, LogName, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRoller, LogRow, LogState } from './model';
@@ -255,7 +256,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     key,
     at: event.createdAt,
     who: null,
-    dmOnly: head.secret || castRolls.some((r) => r.secret === true),
+    dmOnly: head.secret || castRolls.some(isHiddenRoll),
     joined: false,
     status: statusOf(head, viewer),
     head: headed && !alone ? headRow() : null,
