@@ -419,6 +419,8 @@ describe('a class that prepares from its whole list', () => {
     await userEvent.click(button('Command'));
     expect(screen.queryByText(/^Library changed/)).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Remove|Cast|Concentrate)/ })).toBeNull();
+    await userEvent.click(button('Cure Wounds')); // on the sheet: the ring takes it back
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search spells' }), 'steed');
     expect(screen.queryByRole('checkbox', { name: 'Prepare Command' })).toBeNull();
     expect(ring('Find Steed')).toBeInTheDocument();

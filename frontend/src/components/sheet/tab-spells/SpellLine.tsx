@@ -238,7 +238,8 @@ function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId,
   const placed = !prepare && area ? <PlaceAreaButton area={area} /> : null;
   /** A row of the class's whole list that the sheet does not have. */
   const listOnly = !!row.list && row.index < 0;
-  const removable = !!live?.changeSpells && !innate && !row.slotsBy && !listOnly;
+  // On the class's list the ring takes a spell back; Remove would save at once beside an unsaved choice.
+  const removable = !!live?.changeSpells && !innate && !row.slotsBy && !(prepare && row.list);
   const repick = live?.changeSpells && innate?.pick ? () => onRepick(innate.key) : undefined;
 
   const concentrate = live && !prepare && spell.concentration && !running ? () => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined }) : undefined;
