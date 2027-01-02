@@ -120,7 +120,8 @@ function groups(data: FifthEditionCharacterData, undone: { sheet: FifthEditionCh
     ...gone(data.featuresAndTraits, undone.sheet.featuresAndTraits).map((name, i) => ({ id: `feature-${i}`, symbol: <Feather aria-hidden="true" />, title: name })),
     ...spells.map((name, i) => ({ id: `spell-${i}`, symbol: <DiscContent {...spellSymbol({ name })} />, title: name })),
   ];
-  const kept: ListRow[] = [...new Set(undone.kept.map(fieldName))].map((name) => ({ id: name, symbol: <PenLine aria-hidden="true" />, title: name }));
+  // Which pick came from where is no field the sheet shows.
+  const kept: ListRow[] = [...new Set(undone.kept.filter((path) => !path.startsWith('originPicks')).map(fieldName))].map((name) => ({ id: name, symbol: <PenLine aria-hidden="true" />, title: name }));
   return { back, removed, kept };
 }
 

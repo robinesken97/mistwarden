@@ -248,6 +248,130 @@ describe('what a level-up entry may say', () => {
   });
 });
 
+describe('another species or class, for a player in a campaign', () => {
+  const race = (source: string, amount: number): ScoreBonus => ({ kind: 'race', source, what: 'Ability Score Increase', amount });
+  const levels = (asi: number[], more: Record<number, string[]> = {}) => Array.from({ length: 20 }, (_, i) => ({ features: [...(asi.includes(i + 1) ? ['Ability Score Improvement'] : []), ...(more[i + 1] ?? [])] }));
+  const species = (name: string, data: Record<string, unknown>) => ({ name, source: 'custom', campaignId, gameSystem: GameSystem.FIFTH_EDITION, description: '', featureTexts: {}, data: toJson({ abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: [], subspecies: [], ...data }) });
+  const classRow = (name: string, progression: Record<string, unknown>) => ({ name, source: 'custom', campaignId, gameSystem: GameSystem.FIFTH_EDITION, description: '', featureTexts: {}, progression: toJson({ hitDie: 8, savingThrows: [], casterKind: 'none', subclassLevel: 3, ...progression }) });
+
+  beforeAll(async () => {
+    await prisma.speciesTemplate.createMany({ data: [
+      species('Elf', { abilityBonuses: [{ ability: 'dexterity', value: 2 }], subspecies: [{ name: 'High Elf', abilityBonuses: [{ ability: 'intelligence', value: 1 }], skills: [], languages: [], proficiencies: [], traits: [] }] }),
+      species('Half-Orc', { abilityBonuses: [{ ability: 'strength', value: 2 }, { ability: 'constitution', value: 1 }] }),
+      species('Half-Elf', { abilityBonuses: [{ ability: 'charisma', value: 2 }], abilityChoices: 2 }),
+    ] });
+    await prisma.classTemplate.createMany({ data: [
+      classRow('Wizard', { levels: levels([4, 8, 12, 16, 19]) }), classRow('Fighter', { levels: levels([4, 6, 8, 12, 14, 16, 19]) }), classRow('Barbarian', { levels: levels([4, 8, 12, 16, 19], { 20: ['Primal Champion'] }) }),
+    ] });
+  });
+  afterAll(async () => {
+    await prisma.speciesTemplate.deleteMany({ where: { campaignId } });
+    await prisma.classTemplate.deleteMany({ where: { campaignId } });
+  });
+
+  type Parts = Record<string, [number, ScoreBonus[]]>;
+  const sum = (bonuses: ScoreBonus[]) => bonuses.reduce((n, b) => n + b.amount, 0);
+  const made = (parts: Parts, over: Record<string, unknown> = {}) => sheet({
+    stats: { ...sheet().stats, ...Object.fromEntries(Object.entries(parts).map(([a, [base, bonuses]]) => [a, score(base + sum(bonuses))])) },
+    scoreParts: Object.fromEntries(Object.entries(parts).map(([a, [base, bonuses]]) => [a, { base, bonuses }])), ...over,
+  });
+  const keep = async (data: Sheet) => { await prisma.character.update({ where: { id }, data: { data: toJson(data) } }); return data; };
+  const elf = () => keep(made({ dexterity: [14, [race('High Elf', 2)]], intelligence: [15, [race('High Elf', 1)]], strength: [10, []] }, { race: 'High Elf' }));
+
+  it('lets through exactly what the new species gives', async () => {
+    await elf();
+    const orc = made({ dexterity: [14, []], intelligence: [15, []], strength: [10, [race('Half-Orc', 2)]], constitution: [10, [race('Half-Orc', 1)]] }, { race: 'Half-Orc' });
+    const res = await put(player, orc);
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('scoreBonusesKept');
+    const now = await stored();
+    expect(now.scoreParts).toEqual(orc.scoreParts);
+    expect([now.stats.strength.score, now.stats.dexterity.score]).toEqual([12, 14]);
+  });
+
+  it.each<[string, string, Parts]>([
+    ['more than it gives', 'Half-Orc', { strength: [10, [race('Half-Orc', 4)]], constitution: [10, [race('Half-Orc', 1)]], dexterity: [14, []], intelligence: [15, []] }],
+    ['a bonus to another score', 'Half-Orc', { strength: [10, [race('Half-Orc', 2)]], constitution: [10, [race('Half-Orc', 1)]], dexterity: [14, []], intelligence: [15, [race('Half-Orc', 1)]] }],
+    ['the old one’s beside its own', 'Half-Orc', { strength: [10, [race('Half-Orc', 2)]], constitution: [10, [race('Half-Orc', 1)]], dexterity: [14, [race('High Elf', 2)]], intelligence: [15, []] }],
+    ['three of its two free ones', 'Half-Elf', { charisma: [10, [race('Half-Elf', 2)]], strength: [10, [race('Half-Elf', 1)]], dexterity: [14, [race('Half-Elf', 1)]], intelligence: [15, [race('Half-Elf', 1)]] }],
+    ['a bonus of a species the library lacks', 'Star Child', { strength: [10, [race('Star Child', 2)]], dexterity: [14, []], intelligence: [15, []] }],
+  ])('puts the old bonuses back for %s', async (_what, name, parts) => {
+    await elf();
+    const res = await put(player, made(parts, { race: name }));
+    expect(res.status).toBe(200);
+    expect(res.body.scoreBonusesKept).toEqual(expect.arrayContaining(['strength']));
+    const now = await stored();
+    expect(now.stats.strength.score).toBe(10);
+    expect([now.scoreParts!.dexterity.bonuses, now.scoreParts!.intelligence.bonuses]).toEqual([[race('High Elf', 2)], [race('High Elf', 1)]]);
+  });
+
+  it('takes the free ones within their number, and a name alone moves nothing', async () => {
+    await elf();
+    const half = made({ charisma: [10, [race('Half-Elf', 2)]], dexterity: [14, [race('Half-Elf', 1)]], intelligence: [15, []], strength: [10, []] }, { race: 'Half-Elf' });
+    expect((await put(player, half)).body).not.toHaveProperty('scoreBonusesKept');
+    expect((await stored()).scoreParts).toEqual(half.scoreParts);
+    expect((await put(player, { ...half, race: 'Half-Orc' })).body).not.toHaveProperty('scoreBonusesKept');
+    expect((await stored()).scoreParts).toEqual(half.scoreParts);
+  });
+
+  it('beside the same species no bonus moves', async () => {
+    const was = await elf();
+    const res = await put(player, { ...was, stats: { ...was.stats, strength: score(12) }, scoreParts: { ...was.scoreParts, strength: { base: 10, bonuses: [race('High Elf', 2)] } } });
+    expect(res.body.scoreBonusesKept).toEqual(['strength']);
+    expect((await stored()).stats.strength.score).toBe(10);
+  });
+
+  it('the DM changes them as they like', async () => {
+    await elf();
+    const any = made({ strength: [10, [race('Half-Orc', 5)]] }, { race: 'Half-Orc' });
+    expect((await put(gm, any)).body).not.toHaveProperty('scoreBonusesKept');
+    expect((await stored()).stats.strength.score).toBe(15);
+  });
+
+  const better = (source: string, amount = 2): ScoreBonus => ({ kind: 'improvement', source, what: 'Ability Score Improvement', amount, level: Number(source.split(' ')[1]) });
+  const fighter = () => keep(made({ strength: [15, [better('Fighter 4'), better('Fighter 6')]] }, { class: 'Fighter', level: 6, classes: [{ name: 'Fighter', level: 6 }], levelUps: [] }));
+  const asWizard = (bonuses: ScoreBonus[]) => made({ strength: [15, bonuses] }, { class: 'Wizard', level: 6, classes: [{ name: 'Wizard', level: 6 }], levelUps: [] });
+
+  it('a class change is no level-up: it needs no approval and uses none up', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { requireLevelUpApproval: true } });
+    await fighter();
+    await prisma.character.update({ where: { id }, data: { levelUpApproved: true } });
+    const res = await put(player, asWizard([better('Wizard 4')]));
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('scoreBonusesKept');
+    expect((await stored()).scoreParts!.strength).toEqual({ base: 15, bonuses: [better('Wizard 4')] });
+    expect((await prisma.character.findUniqueOrThrow({ where: { id } })).levelUpApproved).toBe(true);
+    // And a level does not come along with one.
+    await prisma.character.update({ where: { id }, data: { levelUpApproved: false } });
+    const more = await put(player, { ...asWizard([better('Wizard 4')]), class: 'Fighter', level: 7, classes: [{ name: 'Fighter', level: 7 }] });
+    expect(more.body).toMatchObject({ code: 'LEVEL_UP_APPROVAL_REQUIRED' });
+  });
+
+  it('a class change brings an improvement only at a level the old class had none, and two points of it', async () => {
+    await keep(asWizard([better('Wizard 4')]));
+    const asFighter = (bonuses: ScoreBonus[]) => made({ strength: [15, bonuses] }, { class: 'Fighter', level: 6, classes: [{ name: 'Fighter', level: 6 }], levelUps: [] });
+    expect((await put(player, asFighter([better('Fighter 4'), better('Fighter 6', 3)]))).body.scoreBonusesKept).toEqual(['strength']);
+    expect((await stored()).stats.strength.score).toBe(17);
+    await keep(asWizard([better('Wizard 4')]));
+    expect((await put(player, asFighter([better('Fighter 4'), better('Fighter 6')]))).body).not.toHaveProperty('scoreBonusesKept');
+    expect((await stored()).stats.strength.score).toBe(19);
+    await keep(asWizard([]));
+    expect((await put(player, asFighter([better('Fighter 4')]))).body.scoreBonusesKept).toEqual(['strength']);
+  });
+
+  it('a class change brings the raise of a feature the new class has', async () => {
+    const twenty = { level: 20, levelUps: [] };
+    const might = (amount: number): ScoreBonus => ({ kind: 'feature', source: 'Barbarian 20', what: 'Primal Champion', amount, level: 20 });
+    const barbarian = (amount: number) => made({ strength: [15, [might(amount)]] }, { ...twenty, class: 'Barbarian', classes: [{ name: 'Barbarian', level: 20 }] });
+    const before = made({ strength: [15, []] }, { ...twenty, class: 'Fighter', classes: [{ name: 'Fighter', level: 20 }] });
+    await keep(before);
+    expect((await put(player, barbarian(8))).body.scoreBonusesKept).toEqual(['strength']);
+    await keep(before);
+    expect((await put(player, barbarian(4))).body).not.toHaveProperty('scoreBonusesKept');
+    expect((await stored()).stats.strength.score).toBe(19);
+  });
+});
+
 describe('a sheet that goes elsewhere', () => {
   it('keeps its parts made anew from a file, copied and as a template', async () => {
     const made = await player.post('/api/characters').send({ name: 'Elowen', gameSystem: 'FIFTH_EDITION', campaignId, data: await stored() });

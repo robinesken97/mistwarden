@@ -232,6 +232,8 @@ describe('what stays the player\'s', () => {
     }],
     ['take a level', async (who) => save(who, { data: { ...(await stored()), classes: [{ name: 'Fighter', level: 4 }], level: 4 } })],
     ['write another class', async (who) => save(who, { data: { ...(await stored()), class: 'Wizard' } })],
+    ['write another species', async (who) => save(who, { data: { ...(await stored()), race: 'Half-Orc' } })],
+    ['write another background', async (who) => save(who, { data: { ...(await stored()), background: 'Acolyte' } })],
     ['take a subclass', async (who) => save(who, { data: { ...(await stored()), classes: [{ name: 'Fighter', level: 3, subclass: 'Champion' }] } })],
     ['copy it', (who) => who.agent.post(`/api/characters/${mira}/copy`).send({})],
     ['take it out of the campaign', (who) => who.agent.post(`/api/characters/${mira}/assign`).send({ campaignId: null })],

@@ -46,7 +46,7 @@ import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import { collectSheetFeatures, readFeatureEntries, type FeatureEntry, type FeatureUses, type ListSpell } from '@/utils/featureEntries';
-import { classFeatId, withPickRecords } from '@/utils/originPicks';
+import { classFeatId, originId, withPickRecords } from '@/utils/originPicks';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, recountedUses, resolveMapping, withAlwaysPrepared, withoutLaterSpells, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
@@ -892,6 +892,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   const offers = grantOffers(derived, sources, choices.grantPicks, carried);
   const result = applyGrants(derived, sources, choices.grantPicks, carried);
   const records = [
+    ...(!existing && before.length > 0 ? [{ id: originId('class', levelled.name, 'origin'), names: [levelled.name] }] : []),
     ...offers.map((o) => ({ id: o.id, names: o.chosen })),
     ...(choices.feat ? [{ id: classFeatId(levelled.name, preview.classLevel), names: [choices.feat.name] }] : []),
   ].filter((p) => p.names.length > 0);

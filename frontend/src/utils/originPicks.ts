@@ -10,7 +10,10 @@ import type { FifthEditionCharacterData, OriginPick } from '@/types/game-systems
 
 const lower = (s: string | undefined) => (s ?? '').trim().toLowerCase();
 
-/** What a row lets the player pick or gives beside its features. `origin`: the species and subspecies by name, which the sheet's text runs together. `gear`: each with its number before it. */
+/**
+ * What a row lets the player pick or gives beside its features. `origin`: the name itself (a species' with its subspecies, which the
+ * sheet's text runs together); where it stands, the other picks of that row are on record too. `gear`: each with its number before it.
+ */
 export type OriginPart = 'origin' | 'skills' | 'languages' | 'feats' | 'gear';
 
 export const originId = (kind: 'species' | 'class' | 'background', owner: string, part: OriginPart) => `${kind}:${lower(owner)}:${part}`;

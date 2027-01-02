@@ -777,11 +777,13 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
       { id: originId('species', state.species.name, 'feats'), names: chosenSpeciesFeats(state, numbers).map((f) => f.name) },
     ] : []),
     ...(state.background ? [
+      { id: originId('background', state.background.name, 'origin'), names: [state.background.name] },
       { id: originId('background', state.background.name, 'skills'), names: backgroundSkillPicks(state, numbers, background) },
       { id: originId('background', state.background.name, 'languages'), names: state.languages.slice(ownLanguages) },
       { id: originId('background', state.background.name, 'gear'), names: takesWealth(state, prog) ? [] : gear(startingItems(state, undefined, background, ctx.items)) },
     ] : []),
     ...(state.cls ? [
+      { id: originId('class', state.cls.name, 'origin'), names: [state.cls.name] },
       { id: originId('class', state.cls.name, 'skills'), names: state.classSkills },
       { id: originId('class', state.cls.name, 'gear'), names: gear(startingItems(state, ctx.cls, undefined, ctx.items)) },
     ] : []),
