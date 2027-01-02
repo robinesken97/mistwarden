@@ -91,7 +91,7 @@ interface RowProps extends Shared {
 }
 
 /** A feature's blocks, and behind their "..." the correction of its counter by hand: one at a time, or the field (`pooled`) of points spent in any amount. */
-function OpenedBlocks({ counter, elsewhere, pooled, ...blocks }: Parameters<typeof featureBlocks>[0] & { counter: FlatMenuItem[]; /** Gives back what another feature paid. */ elsewhere: FlatMenuItem[]; pooled: ReactNode }) {
+function OpenedBlocks({ counter, elsewhere, pooled, ...blocks }: Parameters<typeof featureBlocks>[0] & { counter: FlatMenuItem[]; /** Gives back what it cost another feature. */ elsewhere: FlatMenuItem[]; pooled: ReactNode }) {
   const [asked, setAsked] = useState(false);
   const items: FlatMenuItem[] = [...(pooled ? [{ kind: 'command' as const, id: 'points', label: 'Change the points', run: () => setAsked(true) }] : counter), ...elsewhere];
   return (
@@ -193,7 +193,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     ...(spendHere ? [{ kind: 'command' as const, id: 'use', label: 'Use one', disabled: count.left <= 0, run: spendHere }] : []),
     ...(giveBack && spentSome ? [{ kind: 'command' as const, id: 'back', label: 'Give one back', run: giveBack }] : []),
   ];
-  // Paid from another feature's points or uses: given back to that one.
+  // Costs another feature's points or uses: given back to that one.
   const features = collectSheetFeatures(data);
   const elsewhere: FlatMenuItem[] = !hasBlocks ? [] : givenBack(data, feature).flatMap(({ index: at, name, amount, unit }) => {
     const { pool: points, uses: own } = features[at];

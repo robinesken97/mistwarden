@@ -110,7 +110,7 @@ describe('a price that is chosen', () => {
     expect(sent()).toEqual([{ do: 'spend', points: 3 }]);
   });
 
-  it('gives the points back to the feature that paid, from the menu beside the button', async () => {
+  it('gives the points back to the feature they came from, from the menu beside the button', async () => {
     await open(sheetOf([pool(2), gift({ ...heal, least: 2 }, {})]));
     expect(screen.getByText(/3 points left\./)).toBeInTheDocument();
     await press(`More for ${NAME}`);

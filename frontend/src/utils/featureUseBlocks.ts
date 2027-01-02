@@ -182,7 +182,7 @@ export function aheadRule(sheet: Sheet, die: Pick<AheadDie, 'feature' | 'sides'>
 const priceOfBlock = (sheet: Sheet, feature: FeatureEntry, block: Of<BlockKind>): Price =>
   (block.kind === 'chosenCost' ? spendPrice(sheet, feature, block) : block.kind === 'slotTrade' && block.slot ? slotPrice(sheet, feature, block) : priceOf(sheet, feature, block.kind === 'rollAhead' || block.kind === 'slotTrade' ? {} : block));
 
-/** The other features this one's blocks are paid from, and what one press gives back to each: as much as a use takes, never more than is spent. */
+/** The other features this one's blocks cost points or uses of, and what one press gives back to each: as much as a use takes, never more than is spent. */
 export function givenBack(sheet: Sheet, feature: FeatureEntry): Array<{ index: number; name: string; amount: number; unit: Unit }> {
   const features = collectSheetFeatures(sheet);
   const found = new Map<number, { index: number; name: string; amount: number; unit: Unit }>();
