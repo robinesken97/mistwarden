@@ -1923,7 +1923,7 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
     return traitReasons(block, { kind: 'attack' }, facts);
   };
   const reasons = await reasonsAmong(table.tokens.filter((t) => t.id === token.id || readers.every((m) => drawn.get(m.userId)?.tokenIds.has(t.id))), true);
-  // The DM's switch for its Reckless, for its melee attacks on its own turn (services/creatureCombat.ts setReckless).
+  // The DM's switch for its Reckless, for its melee attacks on its own turn (effects/attacks.ts recklessEffect, put on from the token's menu).
   const fight = getCombatState(campaignId);
   const wild = !actorSheet && kind === 'melee' && (!fight.active || fight.currentTokenId === actor.id) && recklessTrait(block);
   if (wild && own.some((h) => h.effect.name === RECKLESS && h.effect.source.name === wild)) reasons.push({ label: wild, effect: 'adv' });

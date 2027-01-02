@@ -5094,6 +5094,45 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/loot/hoard:
+    post:
+      tags:
+        - Campaigns
+      summary: Roll a hoard by challenge rating
+      description: |
+        GM only. Coins, gems, art objects and magic items by rarity, rolled on the app's own
+        tables; the magic items come from the library this campaign lists, without families of
+        items and cursed ones. Nobody is given anything: `loot/give` takes the coins and items.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: rollHoard
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeRating]
+              properties:
+                challengeRating: { description: '0 to 30, or "1/8", "1/4" or "1/2".', oneOf: [{ type: number, minimum: 0, maximum: 30 }, { type: string }] }
+      responses:
+        '200':
+          description: '`challengeRating`, `coins`, `items` (`{ kind: gem or art, name, quantity, value }` with the value in gold pieces, or `{ kind: magic, itemId, name, rarity, quantity }`) and `missing`, the magic items that came up and the library has none of, as `{ rarity, count }`.'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/{campaignId}/event-prompts:
     get:
       tags:
@@ -14139,6 +14178,48 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/maps/{id}/weather/roll:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - $ref: '#/components/parameters/MapId'
+    post:
+      tags:
+        - Maps
+      summary: Roll random weather for a map (GM)
+      description: |
+        GM only. Three d20, for the sky, the wind and the temperature, on the app's own tables by
+        climate and season. Nothing is stored: `PUT /maps/{id}` with the answer's `weather` and
+        `sceneConditions` keeps it. The list holds the map's other conditions too, and the next
+        roll takes the place of this one's.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: rollMapWeather
+      security:
+        - cookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [climate, season]
+              properties:
+                climate: { type: string, enum: [arctic, temperate, coastal, mountain, desert, tropical] }
+                season: { type: string, enum: [Spring, Summer, Autumn, Winter] }
+      responses:
+        '200':
+          description: '`climate`, `season`, `dice` (`{ sky, wind, temperature }`), `words`, `weather`, `sceneConditions` and `leftOut`, the labels the list of 5 had no room for.'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':

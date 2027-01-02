@@ -406,6 +406,14 @@ describe('the automation settings', () => {
     expect(followUps(event)[0]).toMatchObject({ result: 'byHand', notes: ['Roll its damage by hand', expect.any(String)] });
   });
 
+  it('names a fixed damage there, which has nothing to roll', async () => {
+    await automation({ attackDamage: 'manual' });
+    const flat = [{ ...SPIDER[0], description: SPIDER[0].description.replace('9 (2d8) poison', '3 poison') }];
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'spider' ? { ...t, statBlock: { ...(t as { statBlock?: object }).statBlock, actions: flat } } : t))) } });
+    const event = await eventAt(await strike('spider', 'Bite'), 'applied');
+    expect(followUps(event)[0].notes![0]).toMatch(/^Deal its 3 poison damage by hand/);
+  });
+
   it('a damage that could not be stored takes the follow-up back with it, and the next apply lands both once', async () => {
     const lift = await refuseEventWrites(campaignId, `NEW.data->'targets'->0->'damage'->>'applied' = 'true'`);
     let id: string;
