@@ -225,6 +225,17 @@ describe('other values taken back', () => {
     expect(turned({ saves: [a] }, { saves: [a, b] }, { saves: [a] }).left).toHaveLength(1);
   });
 
+  it('one of two equal entries, as often as it goes and comes', () => {
+    const d = { die: 6, from: 'Vela' };
+    const list = differences({ dice: [d, d] }, { dice: [d] });
+    const root = { dice: [d] };
+    const sizes = [false, true, false].map((again) => { turnBack(root, list, again); return root.dice.length; });
+    expect(sizes).toEqual([2, 1, 2]);
+    // Put back by hand since: not a third one.
+    turnBack(root, list);
+    expect(root.dice).toHaveLength(2);
+  });
+
   it('a feature by its name, wherever it stands now', () => {
     const f = (name: string, used: number) => ({ name, uses: { used } });
     expect(turned({ l: [f('A', 0), f('B', 0)] }, { l: [f('A', 0), f('B', 1)] }, { l: [f('B', 1), f('A', 1)] }).root).toEqual({ l: [f('B', 0), f('A', 1)] });

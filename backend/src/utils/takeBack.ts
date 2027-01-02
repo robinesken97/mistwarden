@@ -224,7 +224,7 @@ export function savesOwed(saves: readonly PendingConcentrationSave[], were: read
 
 type Key = string | { at: number; named: string };
 /** One place that changed. `was` or `is` missing: nothing stood there. `gone` and `came`: what left a list and what joined it. */
-export type Difference = { path: Key[] } & ({ was?: unknown; is?: unknown } | { gone: Array<{ at: number; item: unknown }>; came: unknown[]; /** There was no list before, or is none after. */ none?: 'was' | 'is' });
+export type Difference = { path: Key[] } & ({ was?: unknown; is?: unknown } | { gone: Array<{ at: number; item: unknown; /** How many equal ones the list held; missing: 1. */ held?: number }>; came: unknown[]; /** There was no list before, or is none after. */ none?: 'was' | 'is' });
 
 type Plain = Record<string, unknown>;
 const isPlain = (v: unknown): v is Plain => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -232,6 +232,8 @@ const nameOf = (v: unknown): string => { const { id, name } = isPlain(v) ? v : {
 /** A concentration is one value while it is not the same spell still: another one never takes over parts of it. */
 const oneValue = (key: Key | undefined, was: unknown, is: unknown): boolean =>
   key === 'concentration' && !(isPlain(was) && isPlain(is) && was.spell === is.spell && was.startedAt === is.startedAt);
+
+const equalIn = (list: readonly unknown[], item: unknown): number => list.filter((v) => isDeepStrictEqual(v, item)).length;
 
 /** What differs between two values; `skip`: places that are looked after elsewhere, as "hp.current". */
 export function differences(was: unknown, is: unknown, skip: ReadonlySet<string> = new Set(), path: Key[] = []): Difference[] {
@@ -241,7 +243,7 @@ export function differences(was: unknown, is: unknown, skip: ReadonlySet<string>
       return [...new Set([...Object.keys(was), ...Object.keys(is)])].flatMap((key) => differences(was[key], is[key], skip, [...path, key]));
     }
     if ((was === undefined && Array.isArray(is)) || (is === undefined && Array.isArray(was))) {
-      const list = { path, gone: (was as unknown[] | undefined ?? []).map((item, at) => ({ at, item })), came: (is as unknown[] | undefined) ?? [] };
+      const list = { path, gone: (was as unknown[] | undefined ?? []).map((item, at, all) => { const held = equalIn(all, item); return { at, item, ...(held > 1 && { held }) }; }), came: (is as unknown[] | undefined) ?? [] };
       return [{ ...list, none: was === undefined ? 'was' : 'is' }];
     }
     if (Array.isArray(was) && Array.isArray(is)) {
@@ -249,11 +251,28 @@ export function differences(was: unknown, is: unknown, skip: ReadonlySet<string>
         return was.flatMap((v, i) => differences(v, is[i], skip, [...path, { at: i, named: nameOf(v) }]));
       }
       const rest = [...is] as unknown[];
-      const gone = (was as unknown[]).flatMap((item, at) => { const i = rest.findIndex((r) => isDeepStrictEqual(r, item)); if (i === -1) return [{ at, item }]; rest.splice(i, 1); return []; });
+      const gone = (was as unknown[]).flatMap((item, at) => {
+        const i = rest.findIndex((r) => isDeepStrictEqual(r, item));
+        if (i !== -1) { rest.splice(i, 1); return []; }
+        const held = equalIn(was, item);
+        return [{ at, item, ...(held > 1 && { held }) }];
+      });
       return [{ path, gone, came: rest }];
     }
   }
   return [{ path, ...(was !== undefined && { was }), ...(is !== undefined && { is }) }];
+}
+
+/**
+ * `list` as it is to be taken back while `earlier` ones of other events are taken back already: what those had taken out of the same place was there
+ * then too, and what they had put in was not. So of two equal entries that went one by one each comes back, in any order.
+ */
+export function withEarlier(list: readonly Difference[], earlier: readonly Difference[]): Difference[] {
+  return list.map((d) => {
+    if (!('gone' in d)) return d;
+    const same = earlier.flatMap((e) => ('gone' in e && isDeepStrictEqual(e.path, d.path) ? [e] : []));
+    return same.length === 0 ? d : { ...d, gone: d.gone.map((g) => ({ ...g, held: (g.held ?? 1) + same.reduce((n, e) => n + equalIn(e.gone.map((x) => x.item), g.item) - equalIn(e.came, g.item), 0) })) };
+  });
 }
 
 /** Places that count something, where a change goes by its difference. */
@@ -277,10 +296,10 @@ export function turnBack(root: Plain, list: readonly Difference[], again = false
     if ('gone' in d) {
       const list = Array.isArray(now) ? [...now as unknown[]] : now === undefined ? [] : null;
       if (!list) { left.push(d); continue; }
-      const [out, back] = again ? [d.gone.map((g) => g.item), d.came.map((item) => ({ at: list.length, item }))] : [d.came, d.gone];
+      const [out, back] = again ? [d.gone.map((g) => g.item), d.came.map((item) => ({ at: list.length, item, held: 1 }))] : [d.came, d.gone];
       let missed = false;
       for (const item of out) { const i = list.findIndex((v) => isDeepStrictEqual(v, item)); if (i === -1) missed = true; else list.splice(i, 1); }
-      for (const { at: place, item } of back) if (!list.some((v) => isDeepStrictEqual(v, item))) list.splice(Math.min(place, list.length), 0, item);
+      for (const { at: place, item, held = 1 } of back) if (equalIn(list, item) < held) list.splice(Math.min(place, list.length), 0, item);
       if (list.length === 0 && d.none === (again ? 'is' : 'was')) delete at[last];
       else at[last] = list;
       // What had come and is gone by itself needs no taking out; the caller says so where it matters (a save rolled since).

@@ -30,7 +30,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { readEffects } from '../utils/rules/effects/model';
 import { deathSavesMode, effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import type { CombatEvent, CombatLeftAsIs, CombatTarget } from '../utils/rules/effects/combatEvent';
-import { replay, savesOwed, turnBack, type Difference, type HpLink, type Link, type Pools, type WardLeft } from '../utils/takeBack';
+import { replay, savesOwed, turnBack, withEarlier, type Difference, type HpLink, type Link, type Pools, type WardLeft } from '../utils/takeBack';
 import type { CombatUndo } from '../validators/combatEvent';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { getState } from '../websocket/initiativeState';
@@ -185,10 +185,18 @@ class Turn {
     for (const c of changes.filter((c) => c.kind === 'sheet' || c.kind === 'token')) await this.values(tx, c);
     for (const c of changes.filter((c) => c.kind === 'effect' || c.kind === 'area')) await this.row(tx, c);
     await this.hitPoints(tx, numbers, stood);
+    await this.stays(tx, changes.filter((c) => c.kind === 'ranOn'));
     for (const c of changes.filter((c) => c.kind === 'reaction')) {
       this.reactions.push({ tokenId: c.rowId, turnsBegun: (c.change as unknown as { turnsBegun: number }).turnsBegun });
       await this.store(tx, c, c.change as unknown as Change);
     }
+  }
+
+  /** What was answered on a card, or rolled as a save of its own, is nobody's to turn: told in one line. */
+  private async stays(tx: Tx, changes: readonly AppliedChange[]): Promise<void> {
+    const named = new Set([...changes].sort((a, b) => a.id - b.id).map((c) => (c.change as unknown as { says: string }).says));
+    if (named.size > 0 && !this.again) this.say({ targetId: null }, `Answered on a card or rolled as a save of its own, so it stays: ${[...named].join(', ')}. Take it back by hand.`);
+    for (const c of changes) await this.store(tx, c, c.change as unknown as Change);
   }
 
   private async store(tx: Tx, { id }: Pick<AppliedChange, 'id'>, change: Change, undone = !this.again): Promise<void> {
@@ -231,7 +239,11 @@ class Turn {
       return this.store(tx, c, change);
     }
     const list = this.again ? change.differences.filter((d) => !change.kept?.some((k) => JSON.stringify(k) === JSON.stringify(d))) : c.undone ? change.kept ?? [] : change.differences;
-    const left = turnBack(root, c.kind === 'token' && this.effectSizes ? list.filter((d) => d.path[0] !== 'size') : list, this.again, this.changedToo);
+    const own = c.kind === 'token' && this.effectSizes ? list.filter((d) => d.path[0] !== 'size') : list;
+    const earlier = this.again || !own.some((d) => 'gone' in d && d.gone.length > 0) ? []
+      : (await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, kind: c.kind, rowId: c.rowId, undone: true, id: { lt: c.id } }, select: { change: true } }))
+        .flatMap(({ change: e }) => ('differences' in (e as object) ? (e as unknown as Differing).differences : []));
+    const left = turnBack(root, withEarlier(own, earlier), this.again, this.changedToo);
     if (found) {
       this.tokens.get(found.mapId)![found.at] = root as unknown as Token;
       this.touchedMaps.add(found.mapId);

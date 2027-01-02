@@ -32,18 +32,19 @@ import { getState } from '../websocket/initiativeState';
 import { wardOf } from './pointWards';
 
 type Plain = Record<string, unknown>;
-export type ChangeKind = 'sheet' | 'token' | 'effect' | 'area' | 'hitPoints' | 'reaction' | 'ward';
+export type ChangeKind = 'sheet' | 'token' | 'effect' | 'area' | 'hitPoints' | 'reaction' | 'ward' | 'ranOn';
 /**
  * AppliedChange.change, by its kind: the differences of a sheet, a token or an effect that went on (`kept`: those an undo left alone); a whole
  * token, effect or area that came (`was` null) or went (`is` null), an effect with the fight's round then; a link of the hit points' chain,
  * of a sheet or a token; the turn a reaction belongs to. A `ward` is the row of one that damage used up: no change to take back by itself, as the chain
- * says what is left of a ward, but what it is made of again.
+ * says what is left of a ward, but what it is made of again. A `ranOn` changed nothing of the event's: it names what stays (`ranOnLater`).
  */
 export type Change =
   | { differences: Difference[]; kept?: Difference[] }
   | { was: Plain | null; is: Plain | null; round?: number }
   | (HpLink & { of: 'sheet' | 'token' })
-  | { turnsBegun: number };
+  | { turnsBegun: number }
+  | { says: string };
 
 interface Recording { campaignId: string; eventId: string; targets: ReadonlyArray<{ tokenId: string; characterId?: string }>; on?: string; spent?: true; whole: { over?: true; did?: Said; /** The wards whose rows the chain looks after: those of the last hit. */ wards?: ReadonlySet<string> } }
 interface Said { rowId: string; change: Extract<HpChange, { amount: number }>; /** The effects that are wards, as they stood before; null where wards do not count. */ wards: WardLeft[] | null; saves: boolean }
@@ -305,6 +306,17 @@ export async function noteReaction(campaignId: string, event: Pick<CombatEvent, 
   if (!event.targets.some((t) => t.creature.tokenId === tokenId)) return;
   const change: Change = { turnsBegun: getState(campaignId).turnsBegun?.[tokenId] ?? 0 };
   await prisma.appliedChange.create({ data: { campaignId, eventId: event.id, targetId: tokenId, kind: 'reaction', rowId: tokenId, change: toJson(change), spent: true } });
+}
+
+/**
+ * For what the event being applied sets off that goes its own way, a card or a save of its own: keeps its name, for the DM's line when the event is
+ * taken back. Null outside an event. To be asked for while it lands; the answer may be used long after.
+ */
+export function ranOnLater(): ((says: string) => Promise<void>) | null {
+  const now = recordings.getStore();
+  if (!now || now.whole.over) return null;
+  const { campaignId, eventId, on } = now;
+  return async (says) => { await prisma.appliedChange.create({ data: { campaignId, eventId, targetId: on ?? null, kind: 'ranOn', rowId: eventId, change: toJson({ says: says.slice(0, 200) }), spent: true } }); };
 }
 
 /** An applied event that changed something says so, for the DM's card. */

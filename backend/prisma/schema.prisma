@@ -1442,9 +1442,9 @@ model AppliedChange {
   event      CombatEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   /// The event's target (a token id) it came of; null where it came of the event as a whole
   targetId   String?
-  /// What it wrote: `sheet`, `token`, `effect`, `area`, `hitPoints` or `reaction`
+  /// What it wrote: `sheet`, `token`, `effect`, `area`, `hitPoints` or `reaction`; `ranOn` names what it set off and did not write itself
   kind       String
-  /// The id of the sheet, token, effect or area
+  /// The id of the sheet, token, effect or area; the event's for `ranOn`
   rowId      String
   mapId      String?
   /// services/appliedChanges.ts Change
