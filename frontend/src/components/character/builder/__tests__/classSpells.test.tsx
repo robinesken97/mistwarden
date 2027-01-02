@@ -78,6 +78,17 @@ describe("the builder's spell list", () => {
     expect(picked()).toEqual([]);
   });
 
+  it('the read spell has a button that says what it does, and the slots say what they are', async () => {
+    render(<Step name="Cleric" />);
+    expect(screen.getByText(/^“2 slots” beside a level is how many you have\./)).toBeTruthy();
+    fireEvent.click(screen.getByText('Rune 0'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Prepare' }));
+    expect(picked()).toEqual(['Rune 0']);
+    fireEvent.click(screen.getByRole('button', { name: 'Take back' }));
+    expect(picked()).toEqual([]);
+    expect(screen.getByRole('button', { name: '2 slots' })).toBeTruthy();
+  });
+
   it('suggests what is open and takes the suggestion back', () => {
     render(<Step name="Cleric" />);
     fireEvent.click(ring('Prepare Rune 7'));

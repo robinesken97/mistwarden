@@ -3,7 +3,7 @@
 
 import { useOriginWords } from '@/hooks/useOriginWords';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Dices, Languages, Lock, Minus, PencilLine, Plus, Sigma, Star, X, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, Dices, Languages, Lock, Minus, PencilLine, Plus, Sigma, Star, X, type LucideIcon } from 'lucide-react';
 import { Input, Select } from '@/components/ui/Input';
 import NumberField from '@/components/ui/NumberField';
 import Button from '@/components/ui/Button';
@@ -224,6 +224,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
                 className="relative flex items-center gap-2 before:absolute before:-inset-x-3 before:-inset-y-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
                 <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
                 {main.has(a) && <span className={cn(CAP, 'text-sm font-semibold text-brand-ink')}>Main</span>}
+                <ChevronDown className={cn('size-4 text-ink-muted', uses && 'rotate-180')} aria-hidden="true" />
               </button>
               {/* Beside each other on a low window, so the six tiles stand whole with their controls. */}
               <span className="contents short:flex short:items-center short:gap-2">
@@ -241,16 +242,20 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
   );
 
   const gives = [...numbers.abilityBonuses.map((b) => `${signed(b.value)} ${capital(b.ability)}`), ...(freeChoices ? [`+1 to ${NUMBER_WORDS[freeChoices] ?? freeChoices}${numbers.abilityBonuses.length ? ' other' : ''} ${freeChoices === 1 ? 'ability' : 'abilities'} you choose`] : [])];
+  const listed = (all: readonly string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0]);
+  /** What a custom origin takes the place of: "+2, +1 and +1", a human's "+1 to all six". */
+  const values = [...numbers.abilityBonuses.map((b) => b.value), ...Array<number>(numbers.abilityChoices ?? 0).fill(1)].sort((a, b) => b - a).map(signed);
+  const given = values.length === 6 && new Set(values).size === 1 ? `${values[0]} to all six` : listed(values);
   const bonusText = state.customOrigin ? '' // the row under it says what it does
     : numbers.flexibleAbilities ? `Your ${words.one} places its bonuses freely: +2 and +1 to two scores, or +1 to three.`
-      : gives.length ? `Your ${words.one} gives ${gives.length > 1 ? `${gives.slice(0, -1).join(', ')} and ${gives[gives.length - 1]}` : gives[0]}.`
+      : gives.length ? `Your ${words.one} gives ${listed(gives)}.`
         : speciesName ? `Your ${words.one} gives no ability bonus.` : `Choose a ${words.one} first, its bonus is then added here.`;
   const terms: readonly Term[] = uses
     ? abilityUses(clsName).map(([a, text]) => [capital(a), nameSymbol(a, { what: 'ability' }), text])
     : [
-      ['Base', <PencilLine key="i" aria-hidden="true" />, `The number you give an ability here, without the ${words.one} bonus.`],
-      ['Total', <Sigma key="i" aria-hidden="true" />, `Your base and the ${words.one} bonus together.`],
-      ['Modifier', <Dices key="i" aria-hidden="true" />, 'Added to d20 rolls. A total of 10 or 11 gives +0, every 2 more give +1, 8 or 9 gives\u00a0−1.'],
+      ['Modifier', <Dices key="i" aria-hidden="true" />, 'The big number. It is added to d20 rolls: a total of 10 or 11 gives +0, every 2 more give +1, 8 or 9 gives\u00a0−1.'],
+      ['Total', <Sigma key="i" aria-hidden="true" />, `The number under it: your base and the ${words.one} bonus together.`],
+      ['Base', <PencilLine key="i" aria-hidden="true" />, 'The number at the bottom, which you set here.'],
     ];
 
   const extras = (
@@ -322,7 +327,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
         )}
         {/* Kept while on, so a custom origin set before a flexible subspecies was chosen can still be turned off. */}
         {(!numbers.flexibleAbilities || state.customOrigin) && (
-          <SettingsRow label="Custom origin" hint="Place +2 and +1 where you like, if your DM allows it." className="mt-3">
+          <SettingsRow label="Custom origin" hint={`${given && given !== '+2 and +1' ? `Replaces ${given} with` : 'Place'} +2 and +1 where you like, if your DM allows it.`} className="mt-3">
             <OnOff label="Custom origin" checked={!!state.customOrigin} onChange={(on) => set({ customOrigin: on ? {} : null })} />
           </SettingsRow>
         )}

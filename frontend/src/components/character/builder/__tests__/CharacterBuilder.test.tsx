@@ -775,7 +775,7 @@ describe('scores from paper', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Abilities' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
     expect(screen.getByText('Type the scores your DM gives you.')).toBeInTheDocument();
-    expect(screen.getByText('The number you give an ability here, without the race bonus.')).toBeInTheDocument();
+    expect(screen.getByText('The number at the bottom, which you set here.')).toBeInTheDocument();
     const box = screen.getByRole('spinbutton', { name: 'Dexterity score' });
     await userEvent.clear(box);
     await userEvent.type(box, '17');

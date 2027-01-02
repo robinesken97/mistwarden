@@ -79,7 +79,7 @@ export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {
       book: `Write ${c.book} ${list} spells of ${levels} into your book with the first circle, then choose ${max ?? 'some'} of them to prepare with the second.`,
     }[c.way],
     schools ?? '',
-    `Press a spell to read it${c.way === 'book' ? '' : ', press the circle at the right to choose it'}.`,
+    `Press a spell to read it, press its circle ${c.way === 'book' ? 'again' : 'to choose it or'} to take it back.`,
   ].filter(Boolean).join(' ');
 
   const over = (count: number, limit: number | undefined) => limit !== undefined && count > limit;

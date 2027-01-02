@@ -131,10 +131,15 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
   const pact = sheet.spellcasting?.pactSlots;
   const slotsAt = (level: number) => (pact?.level === level ? pact.total : 0) + (sheet.spellcasting?.slots?.[level as 1]?.total ?? 0);
 
+  const slotWords = (level: number) => `${slotsAt(level)} ${slotsAt(level) === 1 ? 'slot' : 'slots'}`;
+  const rest = pact?.total ? 'short rest' : 'long rest';
+  const slotted = all.find((s) => slotsAt(s.level))?.level;
+
   const row = (s: Entry) => (
     <SheetRow key={s.name} symbol={symbolOf(s)} tone={s.spell && ringOf(s.spell)} mark={markOf(s.spell?.castingTime)} title={s.name} warnings={s.note ? [s.note.why] : undefined} parts={partsOf(s)}
       details={{ facts: s.spell && spellFacts(s.spell), actions: textOf(s) }} open={one && read === s.name} onToggle={() => setRead(one && read === s.name ? null : s.name)}
-      rowProps={{ className: !one && read === s.name ? 'mx-[-0.5rem] rounded-xl bg-fill-on px-2 [&>:first-child]:border-t-transparent! [&+[data-row-item]>:first-child]:border-t-transparent!' : undefined }}
+      // The first row's fill ends 8 px under the head's word.
+      rowProps={{ className: !one && read === s.name ? 'first:[clip-path:inset(4px_0_0_round_0.75rem)] mx-[-0.5rem] rounded-xl bg-fill-on px-2 [&>:first-child]:border-t-transparent! [&+[data-row-item]>:first-child]:border-t-transparent!' : undefined }}
       trailing={<>
         <span className="w-23 text-center text-sm text-ink-muted max-sm:hidden">{sourceOf(s)}</span>
         <span className="-mr-2.5 flex">{ringsOf(s)}</span>
@@ -147,8 +152,13 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
     const list = held.filter(shows).sort((a, b) => Number(given(b)) - Number(given(a)) || a.name.localeCompare(b.name));
     if (!list.length) return null;
     const half = two ? Math.ceil(list.length / 2) : list.length;
+    const slots = slotsAt(level) ? (
+      <Tooltip content={`Casting a spell uses one. A ${rest} brings ${slotsAt(level) === 1 ? 'it' : 'them all'} back.`}>
+        <button type="button">{slotWords(level)}</button>
+      </Tooltip>
+    ) : undefined;
     return (
-      <RowGroup key={level} title={level === 0 ? 'Cantrips' : ordinalLevel(level)} count={level === 0 ? cantrips : slotsAt(level) ? `${slotsAt(level)} ${slotsAt(level) === 1 ? 'slot' : 'slots'}` : undefined}>
+      <RowGroup key={level} title={level === 0 ? 'Cantrips' : ordinalLevel(level)} count={level === 0 ? cantrips : slots}>
         <div className={cn(two && 'grid grid-cols-2 items-start gap-x-6')}>
           <BlockRows>{list.slice(0, half).map(row)}</BlockRows>
           {half < list.length && <BlockRows>{list.slice(half).map(row)}</BlockRows>}
@@ -165,16 +175,18 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
       : ['Prepared', <BookOpenCheck key="i" />, `Ready to cast today. Choose again after each long rest${book ? ', from the spells in your book' : ''}.`],
     ...(giver ? [['Always prepared', <Lock key="i" />, `Given by ${sourceOf(giver)}. Does not count toward your ${cls.max ?? 'number'}.`] as const] : []),
     ['Spell level', <ChartNoAxesColumnIncreasing key="i" />, 'How strong a spell is. It is not your character’s level.'],
-    ['Slot', <SlotGem key="i" left />, pact?.total ? 'Casting a spell uses one. A short rest brings them all back.' : 'Casting a spell uses one of its level or higher. A long rest brings them all back.'],
+    ['Slot', <SlotGem key="i" left />, `${slotted ? `“${slotWords(slotted)}” beside a level is how many you have. ` : ''}Casting a spell uses one${pact?.total ? '' : ' of its level or higher'}, a ${rest} brings them all back.`],
     ['Concentration', <Target key="i" />, 'Only one such spell at a time. Damage can end it.'],
     ['Symbol colour', <span key="i" className="size-3 rounded-full border-[1.5px] border-ring-harm" />, 'Red harms, green heals or helps, grey does neither.'],
   ];
 
+  // A wizard's two buttons are too wide beside the name: they fill a line of their own.
+  const inked = (s: Entry) => book && s.level > 0 && !given(s);
   const control = (s: Entry) => {
     if (given(s)) return <span className="flex items-center gap-1.5 text-sm font-semibold text-brand-ink"><Lock className="size-4" aria-hidden="true" />{standing(s)}</span>;
-    const button = (active: boolean, [off, done]: readonly [string, string], press: () => void) => <Button type="button" variant={active ? 'soft' : 'soft-accent'} aria-pressed={active} onClick={press}>{active ? done : off}</Button>;
-    if (book && s.level > 0) return <>{button(inBook(s), ['Add to book', 'In the book'], () => onToggle(s))}{inBook(s) && button(s.state === 'prepared', ['Prepare', 'Prepared'], () => onPrepare?.(s))}</>;
-    return button(on(s), s.level > 0 && cls.way === 'list' ? ['Prepare', 'Prepared'] : ['Choose', 'Chosen'], () => onToggle(s));
+    const button = (active: boolean, verb: string, press: () => void, undo = 'Take back') => <Button type="button" variant={active ? 'soft' : 'soft-accent'} onClick={press}>{active ? undo : verb}</Button>;
+    if (inked(s)) return <>{button(inBook(s), 'Add to book', () => onToggle(s), 'Take out of book')}{inBook(s) && button(s.state === 'prepared', 'Prepare', () => onPrepare?.(s))}</>;
+    return button(on(s), s.level > 0 && cls.way === 'list' ? 'Prepare' : 'Choose', () => onToggle(s));
   };
   const aside = !one && (
     <div style={ACCENT} className="grid gap-x-12 min-[140rem]:grid-cols-2 min-[140rem]:[&>.row-group>.group-head]:[--sub-above:1rem]">
@@ -183,12 +195,13 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
       {spell && (
         <RowGroup title={spell.level === 0 ? 'Cantrip' : `${ordinalLevel(spell.level)} spell`} as="div">
           <Row lead={<span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', RING_TONE[(spell.spell && ringOf(spell.spell)) ?? 'plain'])}>{symbolOf(spell)}</span>}
-            title={spell.name} line={given(spell) ? `From ${sourceOf(spell)}` : spell.sources.some((x) => x.kind === 'list') ? `From the ${listName(cls)} list` : sourceOf(spell)} trailing={control(spell)} />
+            title={spell.name} line={given(spell) ? `From ${sourceOf(spell)}` : spell.sources.some((x) => x.kind === 'list') ? `From the ${listName(cls)} list` : sourceOf(spell)} trailing={inked(spell) ? undefined : control(spell)} />
+          {inked(spell) && <div className="mb-3 grid auto-cols-fr grid-flow-col gap-2">{control(spell)}</div>}
           {spell.note && <p className="mb-3 text-sm leading-5 text-warning-ink">{spell.note.why}</p>}
           {spell.spell && (
-            <FactList ruled="closed" className="mt-1">
+            <div><FactList ruled="closed">
               {spellFacts(spell.spell).map((f) => <Fact key={f.label} icon={<span className={cn(FACT_ICON, '[&>svg]:size-3.5')}>{f.icon}</span>} label={f.label}>{f.label === 'Components' ? <Tooltip content={meaning(String(f.value))}><button type="button" className="underline decoration-dotted underline-offset-4">{f.value}</button></Tooltip> : f.value}</Fact>)}
-            </FactList>
+            </FactList></div>
           )}
           <div className="mt-4 max-w-[40rem]">{textOf(spell)}</div>
         </RowGroup>
@@ -202,9 +215,9 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
     <StepColumns task={task} left={two ? '55rem' : 'minmax(0,1.3fr)'} aside={aside}>
       <div>
         {one && <div style={ACCENT} className="mb-4 [&_.group-head]:[--sub-above:1rem]"><HowItWorks rows={terms} start={false} /></div>}
-        {first}
+        <div className="mb-6 empty:hidden">{first}</div>
         <div className="flex gap-4 max-sm:flex-col">
-          <SearchBox value={search} onChange={setSearch} placeholder="Search spells" aria-label="Search spells" />
+          <SearchBox value={search} onChange={setSearch} placeholder="Search" aria-label="Search spells" />
           <div className="shrink-0 sm:w-80"><LibraryFilterRow>
             <FilterSelect aria-label="School" widest={WIDEST} short={school ? capital(school) : 'School'} value={school} onChange={(e) => setSchool(e.target.value)}>
               <option value="">All schools</option>{schools.map((x) => <option key={x} value={x}>{capital(x)}</option>)}
