@@ -197,17 +197,18 @@ export async function keptPrepared(campaignId: string, sheet: unknown, name: str
 }
 
 /**
- * preparedProblem, and for a spell the sheet has no row for: one of the list of a class that prepares from it, or that no book of
- * the sheet holds, is not prepared either (rules/classSpells.ts unpreparedOfList). One a feature keeps always prepared is, by the
+ * preparedProblem, and for a spell the sheet has no row for: one of the list of a class that prepares from it, or a
+ * ritual no wizard's book of the sheet holds, is not prepared either (rules/classSpells.ts unpreparedOfList). One a feature keeps always prepared is, by the
  * campaign's own mappings too. Not in a 2024 campaign, where a sheet lists what it casts.
  */
 export async function unpreparedProblem(campaignId: string, sheet: unknown, spell: { id?: string; name: string }, row: Pick<CostRow, 'level' | 'classes' | 'ritual'> | null, castFrom: CastFrom | undefined, bySlot = false): Promise<string | null> {
   const listed = preparedProblem(sheet, spell, row, castFrom, undefined, bySlot);
   if (listed || !row || (castFrom && castFrom !== 'ritual')) return listed;
   const asked = { ...spell, level: row.level, classes: row.classes };
-  if (!unpreparedOfList(sheet, asked)) return null;
+  const ritual = castFrom === 'ritual';
+  if (!unpreparedOfList(sheet, asked, { ritual })) return null;
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { edition: true } });
-  return unpreparedOfList(sheet, asked, { edition: campaign?.edition, mappings: await rowsInPlay(campaignId, sheet) }) ? `${spell.name} is not prepared` : null;
+  return unpreparedOfList(sheet, asked, { ritual, edition: campaign?.edition, mappings: await rowsInPlay(campaignId, sheet) }) ? `${spell.name} is not prepared` : null;
 }
 
 /** The slot a casting time names; a minute or longer takes the action each turn (SRD 5.1, Longer Casting Times); null where none is known. */

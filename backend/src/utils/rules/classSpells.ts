@@ -40,8 +40,8 @@ const same = (a: unknown, b: unknown): boolean => lower(a) !== '' && lower(a) ==
 /** A spell's name as the library's lists compare it (utils/onePerName.ts): case and punctuation aside. */
 const keyOf = (name: string): string => nameKey({ name });
 const ordinal = (n: number): string => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
-/** "A cleric of level 3". */
-const aClass = (name: string, level: number): string => `${/^[aeiou]/i.test(name) ? 'An' : 'A'} ${name.toLowerCase()} of level ${level}`;
+/** "A Cleric of level 3". */
+const aClass = (name: string, level: number): string => `${/^[aeiou]/i.test(name) ? 'An' : 'A'} ${name} of level ${level}`;
 const counted = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
 
 // ---------------------------------------------------------------------------
@@ -185,7 +185,7 @@ export interface SpellCount {
   count: number;
   /** Null where no table says. */
   limit: number | null;
-  /** The reason with its numbers: "A cleric of level 3 with Wisdom 16 prepares 6." Empty without a limit. */
+  /** The reason with its numbers: "A Cleric of level 3 with Wisdom 16 prepares 6." Empty without a limit. */
   why: string;
 }
 
@@ -201,7 +201,7 @@ const countOf = (count: number, limit: number | null | undefined, why: string): 
 export function spellNote(data: unknown, way: ClassSpells, spell: { name: string; level: number; classes?: readonly string[] | null }, mappings: readonly MappingRow[] = []): SpellNote | null {
   if (!spell.classes?.length || alwaysFromFeatures(data, mappings).some((s) => keyOf(s.name) === keyOf(spell.name) && s.classes.some((c) => same(c, way.name)))) return null;
   const on = spellLists(data, spell);
-  if (!way.lists.some((l) => on.some((o) => same(o, l)))) return { kind: 'not on the list', why: `${spell.name} is not on the ${way.lists[way.lists.length - 1].toLowerCase()} spell list.` };
+  if (!way.lists.some((l) => on.some((o) => same(o, l)))) return { kind: 'not on the list', why: `${spell.name} is not on the ${way.lists[way.lists.length - 1]} spell list.` };
   if (spell.level <= way.highest) return null;
   return { kind: 'not on the list', why: `${spell.name} is of ${ordinal(spell.level)} level. ${aClass(way.name, way.level)} ${way.way === 'known' ? 'learns' : 'prepares'} ${way.highest ? `spells up to ${ordinal(way.highest)} level` : 'cantrips only'}.` };
 }
@@ -321,7 +321,7 @@ const RECHARGE: Readonly<Record<string, string>> = { short: 'back after a short 
 /** An innate spell's own rule, in words. */
 function ruleOf(s: InnateSpell): string {
   const uses = !s.uses ? 'at will' : s.cost ? `for ${s.cost.amount} of ${s.cost.names[0]}` : [s.uses.max === 1 ? 'once' : `${s.uses.max} times`, RECHARGE[s.uses.recharge]].filter(Boolean).join(', ');
-  return [s.ritualOnly ? 'as a ritual only' : s.pactSlot ? `${uses}, with a warlock slot` : uses, ...(s.slotsToo ? ['or with a slot'] : [])].join(', ');
+  return [s.ritualOnly ? 'as a ritual only' : s.pactSlot ? `${uses}, with a Warlock slot` : uses, ...(s.slotsToo ? ['or with a slot'] : [])].join(', ');
 }
 
 /** The feature a choice's key names, as words: "subclass:circle of the land:circle spells" is "Circle Spells". */
@@ -571,14 +571,15 @@ export function prepareSpell<T>(data: T, way: Pick<ClassSpells, 'name' | 'way' |
 }
 
 /**
- * Whether a cast of a spell the sheet has no row for needs it prepared: it is on the list of a class of the sheet that prepares (a
- * class beside it that knows its spells has a row for each). Not for one a feature gives or keeps always prepared, and not in the 2024 edition. `lists`: the
+ * Whether a cast of a spell the sheet has no row for needs it prepared: it is on the list of a class of the sheet that prepares from it
+ * (a class beside it that knows its spells has a row for each). As a `ritual` also on a wizard's, whose book is the rows; a wizard's
+ * other casts are left to the table, as the sheet does not say. Not for one a feature gives or keeps always prepared, and not in the 2024 edition. `lists`: the
  * library's class lists of the spell.
  */
-export function unpreparedOfList(data: unknown, spell: { id?: string | null; name: string; level: number; classes: readonly string[] }, rules: Pick<SpellRules, 'mappings' | 'edition'> = {}): boolean {
+export function unpreparedOfList(data: unknown, spell: { id?: string | null; name: string; level: number; classes: readonly string[] }, rules: Pick<SpellRules, 'mappings' | 'edition'> & { ritual?: boolean } = {}): boolean {
   if (spell.level < 1 || rules.edition === '2024' || listedSpellsNamed(data, spell).length > 0) return false;
   const lists = spellLists(data, spell);
-  if (!classSpells(data).some((c) => c.way !== 'known' && lists.some((l) => same(l, c.name)))) return false;
+  if (!classSpells(data).some((c) => (c.way === 'list' || (c.way === 'book' && rules.ritual)) && lists.some((l) => same(l, c.name)))) return false;
   return !alwaysFromFeatures(data, rules.mappings).some((s) => s.classes.length > 0 && keyOf(s.name) === keyOf(spell.name));
 }
 
@@ -654,7 +655,7 @@ export function spellGain(before: unknown, after: unknown, className: string, ru
   };
   const learn: SpellLimit = now.way === 'known' ? limit(now.max, was?.max, false)
     : now.way === 'book' ? { count: was ? 2 : now.book!, why: was ? 'A level adds two spells to the spellbook.' : `A new spellbook holds ${now.book} spells.` }
-      : { count: 0, why: `${some} prepares from the whole ${now.name.toLowerCase()} spell list and learns no single spells.` };
+      : { count: 0, why: `${some} prepares from the whole ${now.name} spell list and learns no single spells.` };
   const swaps = now.way === 'known' && !!was && SPELL_SWAPPERS.has(lower(now.name)) && heldOf(before, className, false) > 0;
   const swap: SpellLimit = swaps ? { count: 1, why: 'One spell you know may be changed for another at each level.' }
     : { count: 0, why: now.way !== 'known' ? `${some} prepares its spells and changes them after a long rest.` : was ? `${some} changes no spell it knows here.` : 'There is no spell to change yet.' };
@@ -662,7 +663,7 @@ export function spellGain(before: unknown, after: unknown, className: string, ru
   const prepare = now.way !== 'known' && now.max !== undefined ? { max: now.max, more: now.max - (was?.max ?? 0) } : undefined;
   const opens = now.highest > (was?.highest ?? 0) ? now.highest : undefined;
   const lines = [
-    ...(opens ? [now.way === 'list' ? `All ${ordinal(opens)}-level spells of the ${now.name.toLowerCase()} spell list are open now.` : `Spells of ${ordinal(opens)} level are open now.`] : []),
+    ...(opens ? [now.way === 'list' ? `All ${ordinal(opens)}-level spells of the ${now.name} spell list are open now.` : `Spells of ${ordinal(opens)} level are open now.`] : []),
     ...(prepare && prepare.more > 0 ? [was ? `You can prepare ${prepare.more} more: ${counted(prepare.max, 'spell')} in all.` : `You can prepare ${counted(prepare.max, 'spell')}.`] : []),
     ...(learn.count ? [now.way === 'book' ? `Add ${counted(learn.count, 'spell')} to the spellbook.` : `Learn ${counted(learn.count, 'spell')}.`] : []),
     ...(cantrips.count ? [`Learn ${counted(cantrips.count, 'cantrip')}.`] : []),

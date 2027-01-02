@@ -33,6 +33,8 @@ it('a ritual goes by the class\'s rule: prepared for a cleric, in the book for a
   expect(ritualCastable(on, { ...row, prepared: false })).toBe(false);
   const asked = { name: 'Detect Magic', level: 1, classes: ['Cleric', 'Wizard'] };
   const book = (spells: unknown[]) => sheet([{ name: 'Wizard', level: 3 }], spells);
-  expect(unpreparedOfList(book([]), asked)).toBe(true);
-  expect(unpreparedOfList(book([{ name: 'Detect Magic', level: 1, prepared: false, ritual: true, concentration: true }]), asked)).toBe(false);
+  expect(unpreparedOfList(book([]), asked, { ritual: true })).toBe(true);
+  // Cast with a slot, a wizard's spell without a row is the table's to judge, as it was.
+  expect(unpreparedOfList(book([]), asked)).toBe(false);
+  expect(unpreparedOfList(book([{ name: 'Detect Magic', level: 1, prepared: false, ritual: true, concentration: true }]), asked, { ritual: true })).toBe(false);
 });

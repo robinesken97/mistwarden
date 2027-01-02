@@ -276,8 +276,8 @@ describe('preparing', () => {
     const one = sheet([{ name: 'Cleric', level: 1 }], { stats: { wisdom: score(10) } });
     const names = ['Bless', 'Command'].map((name) => ({ target: find(one, name)!, on: true }));
     const [found] = open(prepareListSpells(one, CLERIC, names)).classes;
-    expect(found).toMatchObject({ max: 1, counts: { spells: { kind: 'over', count: 2, limit: 1, why: 'A cleric of level 1 with Wisdom 10 prepares 1.' } } });
-    expect(open(sheet([{ name: 'Cleric', level: 3 }])).classes[0].counts).toEqual({ cantrips: { kind: 'open', count: 0, limit: 3, why: 'A cleric of level 3 knows 3 cantrips.' }, spells: { kind: 'open', count: 0, limit: 6, why: 'A cleric of level 3 with Wisdom 16 prepares 6.' } });
+    expect(found).toMatchObject({ max: 1, counts: { spells: { kind: 'over', count: 2, limit: 1, why: 'A Cleric of level 1 with Wisdom 10 prepares 1.' } } });
+    expect(open(sheet([{ name: 'Cleric', level: 3 }])).classes[0].counts).toEqual({ cantrips: { kind: 'open', count: 0, limit: 3, why: 'A Cleric of level 3 knows 3 cantrips.' }, spells: { kind: 'open', count: 0, limit: 6, why: 'A Cleric of level 3 with Wisdom 16 prepares 6.' } });
     expect(open({ ...one, preparedMaxMode: 'manual', preparedMax: 7 }).classes[0]).toMatchObject({ max: 7, counts: { spells: { limit: 7, why: 'The maximum typed on the sheet is 7.' } } });
   });
 
@@ -298,12 +298,12 @@ describe('a spell that is not open to the class', () => {
   const note = (name: string, s: unknown = cleric) => spellNote(s, classSpells(s, RULES)[0], LIBRARY.find((x) => x.name === name)!);
 
   it('can be taken, and is said with its reason', () => {
-    expect(note('Fireball')).toEqual({ kind: 'not on the list', why: 'Fireball is not on the cleric spell list.' });
-    expect(note('Revivify')).toEqual({ kind: 'not on the list', why: 'Revivify is of 3rd level. A cleric of level 3 prepares spells up to 2nd level.' });
+    expect(note('Fireball')).toEqual({ kind: 'not on the list', why: 'Fireball is not on the Cleric spell list.' });
+    expect(note('Revivify')).toEqual({ kind: 'not on the list', why: 'Revivify is of 3rd level. A Cleric of level 3 prepares spells up to 2nd level.' });
     expect(note('Bless')).toBeNull();
     expect(spellNote(cleric, classSpells(cleric)[0], { name: 'My Own', level: 1, classes: [] })).toBeNull();
     const taken = prepareSpell(cleric, { name: 'Cleric', way: 'list' }, { name: 'Fireball', level: 3, spell: LIBRARY.find((x) => x.name === 'Fireball') }, true);
-    expect(find(taken, 'Fireball')).toMatchObject({ state: 'prepared', counts: true, note: { kind: 'not on the list', why: 'Fireball is not on the cleric spell list.' } });
+    expect(find(taken, 'Fireball')).toMatchObject({ state: 'prepared', counts: true, note: { kind: 'not on the list', why: 'Fireball is not on the Cleric spell list.' } });
     expect(find(taken, 'Bless')?.note).toBeUndefined();
   });
 
@@ -317,7 +317,7 @@ describe('the picks of a new character that start prepared', () => {
   const picks = ['Bless', 'Command', 'Cure Wounds', 'Detect Magic', 'Aid'].map((name) => ({ name, level: 1 }));
   const of = (s: unknown) => pickedPrepared(s, classSpells(s, RULES)[0], [{ name: 'Light', level: 0 }, ...picks]);
   it('are all of them for a class that prepares from its list, over the maximum too, with the reason', () => {
-    expect(of(sheet([{ name: 'Cleric', level: 1 }]))).toEqual({ prepared: picks.map((p) => p.name), count: { kind: 'over', count: 5, limit: 4, why: 'A cleric of level 1 with Wisdom 16 prepares 4.' } });
+    expect(of(sheet([{ name: 'Cleric', level: 1 }]))).toEqual({ prepared: picks.map((p) => p.name), count: { kind: 'over', count: 5, limit: 4, why: 'A Cleric of level 1 with Wisdom 16 prepares 4.' } });
     // What the domain keeps prepared is none of them.
     expect(of(sheet([{ name: 'Cleric', level: 1, subclass: 'Life Domain' }], LIFE))).toMatchObject({ prepared: ['Command', 'Detect Magic', 'Aid'], count: { kind: 'open', count: 3 } });
   });
@@ -348,9 +348,9 @@ describe('what a level brings', () => {
 
   it('is one more to prepare and a level of spells for a class that prepares from its list, and nothing to learn', () => {
     expect(gain('Cleric', 3)).toMatchObject({ way: 'list', learn: { count: 0 }, swap: { count: 0 }, prepare: { max: 6, more: 1 }, opens: 2 });
-    expect(gain('Cleric', 3).lines).toEqual(['All 2nd-level spells of the cleric spell list are open now.', 'You can prepare 1 more: 6 spells in all.', 'Learn 3 cantrips.']);
+    expect(gain('Cleric', 3).lines).toEqual(['All 2nd-level spells of the Cleric spell list are open now.', 'You can prepare 1 more: 6 spells in all.', 'Learn 3 cantrips.']);
     expect(gain('Cleric', 4).opens).toBeUndefined();
-    expect(limitCount(gain('Druid', 2).learn, 1)).toEqual({ kind: 'over', count: 1, limit: 0, why: 'A druid prepares from the whole druid spell list and learns no single spells.' });
+    expect(limitCount(gain('Druid', 2).learn, 1)).toEqual({ kind: 'over', count: 1, limit: 0, why: 'A Druid prepares from the whole Druid spell list and learns no single spells.' });
     expect(gain('Paladin', 2)).toMatchObject({ prepare: { max: 4, more: 4 }, opens: 1, cantrips: { count: 0 } });
     expect(spellGain(sheet([{ name: 'Fighter', level: 1 }]), sheet([{ name: 'Fighter', level: 2 }]), 'Fighter', RULES)).toBeNull();
   });
@@ -365,7 +365,7 @@ describe('what a level brings', () => {
     expect(bard).toMatchObject({ way: 'known', learn: { count: 1 }, swap: { count: 1 }, opens: 3 });
     expect(bard.prepare).toBeUndefined();
     expect(limitCount(bard.learn, 1).kind).toBe('open');
-    expect(limitCount(bard.learn, 2)).toEqual({ kind: 'over', count: 2, limit: 1, why: 'A bard of level 5 knows 8 spells, 1 more than before: 1 to learn now.' });
+    expect(limitCount(bard.learn, 2)).toEqual({ kind: 'over', count: 2, limit: 1, why: 'A Bard of level 5 knows 8 spells, 1 more than before: 1 to learn now.' });
     // Fewer on the sheet than the table says: what is missing may be caught up; more, and the level still gives its own.
     expect(gain('Bard', 5, known(5)).learn.count).toBe(3);
     expect(gain('Bard', 5, known(12)).learn.count).toBe(1);
