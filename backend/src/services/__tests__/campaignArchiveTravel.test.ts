@@ -18,6 +18,8 @@ import { prepareCampaignExport } from '../campaignExporter';
 import { ImportReport, prepareMap } from '../campaignImportContent';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { asked, countQueries } from '../../__tests__/helpers/askedQueries';
+import { writeZip } from '../../__tests__/helpers/zipFixtures';
 import { openArchiveFile, readArchiveEntry, UnpackedTotal } from '../../utils/archive';
 import type { MapTravel } from '../../utils/travelMap';
 
@@ -73,6 +75,24 @@ it('takes the journey and its places along, each id the new campaign\'s', async 
 });
 
 describe('an archive from elsewhere', () => {
+  it('that names maps it does not hold, or that cannot be read, loses them in one step, and no place opens one', async () => {
+    countQueries();
+    const scene = (sceneId: string) => JSON.stringify({ ...base, name: 'Road', feetPerSquare: 1320, tokens: [token('a', { sceneId })], travel: { trail: [{ x: 3, y: 2 }], lastSceneId: sceneId }, travelFrom: { mapId: sceneId, name: 'x' } });
+    const imported = async (mapCount: number) => {
+      const file = path.join(SCRATCH, `named-${mapCount}.mistwarden`);
+      await writeZip(file, [
+        { name: 'manifest.json', data: JSON.stringify({ formatVersion: 1, exportedAt: '2027-01-01T00:00:00.000Z', exportedFrom: 'test', campaignName: 'Named', gameSystem: 'FIFTH_EDITION', mapCount, tokenCount: 0, creatureCount: 0, tokenTemplateCount: 0, assetCount: 0, includesAudio: false, totalSizeBytes: 0 }) },
+        { name: 'campaign.json', data: JSON.stringify({ name: 'Named', gameSystem: 'FIFTH_EDITION' }) },
+        { name: 'maps/map-0.json', data: scene('map-1') }, { name: 'maps/map-1.json', data: '{}' }, { name: 'maps/map-2.json', data: scene('map-3') },
+      ]);
+      Object.assign(asked, { on: true, queries: 0 });
+      const { campaignId } = await importCampaign(file, userId).finally(() => { asked.on = false; });
+      const maps = await prisma.map.findMany({ where: { campaignId } });
+      expect(maps.map((m) => [readTokens(m.tokens)[0]!.sceneId ?? null, (m.travel as unknown as MapTravel).lastSceneId, m.travelFrom])).toEqual([[null, undefined, null], [null, undefined, null]]);
+      return asked.queries;
+    };
+    expect(await imported(300)).toBe(await imported(4));
+  });
   const ctx = (importTokens = true) => ({ index: 0, importTokens, remapAsset: () => null, isMapPicture: () => false, isTokenPicture: () => false, sceneOf: (file?: string | null) => (file === 'map-1' ? 'new-1' : null), report: new ImportReport() });
   const map = (more: object) => ({ name: 'V', width: 20, height: 20, gridSize: 50, feetPerSquare: 1320, tokens: [token('a', { party: true }), token('b', { party: true, hiddenGround: 'x', sceneId: 'map-1' }), token('c', { sceneId: 'map-7' })], ...more });
 

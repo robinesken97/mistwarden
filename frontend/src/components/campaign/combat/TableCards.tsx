@@ -202,7 +202,7 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
     <PromptCard
       title={save ? 'Saving throw' : 'Check'}
       icon={save ? ShieldCheck : Dices}
-      lead={<LeadWithDc dc={prompt.dc ?? null} ability={check.ability} save={save}>You are asked for {aOrAn(prompt.label)} <What>{prompt.label}</What></LeadWithDc>}
+      lead={<LeadWithDc dc={prompt.dc ?? null} ability={check.ability} save={save} beside>You are asked for {aOrAn(prompt.label)} <What>{prompt.label}</What></LeadWithDc>}
       row={<>
         <StaticLibraryRow
           symbol={<CreatureSymbol tokenId={prompt.tokenId} name={name} />}
@@ -223,7 +223,7 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
       primary={{ label: byHand || entered ? 'Use total' : 'Roll', onClick: roll, disabled: busy || total === null || (byHand && total === undefined) }}
       className={CARD}
     >
-      <Hint>{total === null ? TOTAL_WRONG : totalHint(ruling?.mode, { said: prompt.helped, floor: known?.floor })}</Hint>
+      <Hint>{total === null ? TOTAL_WRONG : totalHint(ruling?.mode, { said: prompt.helped, floor: known?.floor, byHand, noBonus: sheet ? !known : !prompt.characterId, die })}</Hint>
       {offers.length > 0 && <RollSituationRows value={situation} onChange={setSituation} frightened={false} attack={false} offers={offers} />}
     </PromptCard>
   );
@@ -245,10 +245,13 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
   const contests = outcomes.flatMap((o, i) => (o?.kind === 'contest' ? [{ name: creatures[i].name, ...o }] : []));
   // One against one says who wins; of several the rows do.
   const duel = contests.length === 1 && creatures.length === 2 ? contests[0] : undefined;
+  /** Whether its check succeeded; null: nothing says so, and the total stands alone. */
+  const successOf = (c: CheckState['creatures'][number], outcome: CheckOutcome | undefined) => (outcome?.kind === 'hidden' && outcome.creatures.length > 0 ? outcome.found : c.result!.success);
+  const contested = (c: CheckState['creatures'][number], outcome: CheckOutcome | undefined) => outcome?.kind === 'contest' || (!!c.against && !!duel);
   const resultOf = (c: CheckState['creatures'][number], outcome: CheckOutcome | undefined): ReactNode => {
     if (outcome?.kind === 'contest') { const [word, tone] = CONTEST_WORD[outcome.result]; return <Word tone={tone}>{word}</Word>; }
     if (c.against && duel) { const [word, tone] = CONTEST_WORD[duel.result === 'won' ? 'lost' : duel.result === 'lost' ? 'won' : 'tie']; return <Word tone={tone}>{word}</Word>; }
-    const success = outcome?.kind === 'hidden' && outcome.creatures.length > 0 ? outcome.found : c.result!.success;
+    const success = successOf(c, outcome);
     return success === null ? <Word tone="text-ink">{String(c.result!.total)}</Word> : <OutcomeWord outcome={success ? 'success' : 'fail'} />;
   };
   const nobodyHides = !open && outcomes.length > 0 && outcomes.every((o) => o?.kind === 'hidden' && o.creatures.length === 0);
@@ -264,13 +267,12 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
     if (creatures.some((c) => c.outcome?.kind === 'disarm' && c.outcome.disarm)) void socket.closeCheck(requestId);
     useTableCards.getState().requestClosed(requestId);
   };
-  const noBonus = open ? waiting.find((c) => c.creatureId === unread) : undefined;
-  const inWords = `${creatures.length - waiting.length} of ${creatures.length} have rolled${successes !== null ? `, ${successes} with success` : ''}.`;
+  const inWords = `${creatures.length - waiting.length} of ${creatures.length} ${creatures.length - waiting.length === 1 ? 'has' : 'have'} rolled${successes !== null ? `, ${successes} with success` : ''}.`;
   return (
     <PromptCard
       title={request.label}
       icon={check.kind === 'save' ? ShieldCheck : Dices}
-      lead={<LeadWithDc dc={dc} ability={check.ability} save={check.kind === 'save'}>{duel ? (duel.result === 'tie' ? <><Who>{duel.name}</Who> and <Who>{duel.against.name}</Who> tie, nothing changes</> : <><Who>{duel.result === 'won' ? duel.name : duel.against.name}</Who> wins against <Who>{duel.result === 'won' ? duel.against.name : duel.name}</Who></>) : verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
+      lead={<LeadWithDc dc={dc} ability={check.ability} save={check.kind === 'save'} beside>{duel ? (duel.result === 'tie' ? <><Who>{duel.name}</Who> and <Who>{duel.against.name}</Who> tie, nothing changes</> : <><Who>{duel.result === 'won' ? duel.name : duel.against.name}</Who> wins against <Who>{duel.result === 'won' ? duel.against.name : duel.name}</Who></>) : verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
       note={open && waiting.length > 0 ? `${inWords} Waiting for ${listed(waiting.map((c) => c.name))}.` : `${inWords}${nobodyHides ? ' Nobody is hiding there.' : ''}`}
       row={(
         <TargetList>
@@ -279,11 +281,15 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
               <StaticLibraryRow key={c.creatureId} data-check-creature={c.creatureId}
                 symbol={<CreatureSymbol tokenId={c.tokenId} name={c.name} />}
                 name={c.name}
-                parts={[...(c.label && c.label !== request.label ? [c.label] : []), ...(c.helped ? ['Helped'] : []), ...(c.result ? [c.result.total === null ? ((c.check ?? check).kind === 'save' ? 'Decided by a condition' : 'Automatic success') : `Rolled ${c.result.total}${c.result.byRule ? ', automatic success' : ''}`] : open && c.label && c.label !== request.label ? [] : ['Has not rolled'])]}
+                parts={[...(c.label && c.label !== request.label ? [c.label] : []), ...(c.helped ? ['Helped'] : []), ...(c.result ? successOf(c, outcomes[i]) === null && !contested(c, outcomes[i]) ? [] : [c.result.total === null ? ((c.check ?? check).kind === 'save' ? 'Decided by a condition' : 'Automatic success') : `Rolled ${c.result.total}${c.result.byRule ? ', automatic success' : ''}`] : open && c.label && c.label !== request.label ? [] : ['Has not rolled'])]}
                 slots={[
-                  inSlot(!c.result ? (open && <Word>Waiting</Word>) : resultOf(c, outcomes[i])),
-                  ...(open ? [{ width: 44, center: true, node: !c.result && <IconButton icon={Dices} label={`Roll for ${c.name}`} title={`Roll for ${c.name}`} size="hit" disabled={busy} onClick={() => void roll(c.creatureId)} /> }] : []),
-                ]} />
+                  inSlot(c.result ? resultOf(c, outcomes[i]) : open && (c.creatureId === unread
+                    ? <form className="w-20" onSubmit={(e) => { e.preventDefault(); void roll(c.creatureId, bonus); }}><NumberField aria-label={`Bonus of ${c.name}`} value={bonus} onChange={setBonus} signed fallback={0} className="input-field input-field-number min-h-11 text-center" /></form>
+                    : <Word>Waiting</Word>)),
+                  ...(open ? [{ width: 44, center: true, node: !c.result && <IconButton icon={Dices} label={`Roll for ${c.name}`} title={`Roll for ${c.name}`} size="hit" disabled={busy} onClick={() => void roll(c.creatureId, c.creatureId === unread ? bonus : undefined)} /> }] : []),
+                ]}>
+                {open && !c.result && c.creatureId === unread && <Hint role="status" className="pb-3 pl-13">The app cannot read this bonus. Type it, then roll.</Hint>}
+              </StaticLibraryRow>
             ))}
           </ul>
           <CheckFindings outcomes={outcomes} socket={socket} campaignId={campaignId} />
@@ -295,14 +301,7 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
       aria-label={`${request.label}, ${open ? 'asked' : 'result'}`}
       className={WIDE_CARD}
     >
-      {open ? <>
-        {noBonus && <form className="flex items-center gap-3" onSubmit={(e) => { e.preventDefault(); void roll(noBonus.creatureId, bonus); }}>
-          <div className="w-20 shrink-0"><NumberField aria-label={`Bonus of ${noBonus.name}`} value={bonus} onChange={setBonus} signed fallback={0} className="input-field input-field-number min-h-11 text-center" /></div>
-          <Hint className="min-w-0 flex-1">{`The app cannot read the bonus of ${noBonus.name}. Type it.`}</Hint>
-          <Button type="submit" variant="soft" disabled={busy}>Roll</Button>
-        </form>}
-        <Hint>End closes it with what was rolled. Withdraw takes it back.</Hint>
-      </> : null}
+      {open ? <Hint>End closes it with what was rolled. Withdraw takes it back.</Hint> : null}
     </PromptCard>
   );
 }
@@ -603,6 +602,8 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
     return { id: `${key}:${i}`, key, due, tokenId: token?.id ?? null, name: token ? tokenDisplayName(token) : event.text.split(': ')[0] };
   }));
   const open = rows.filter((r) => r.due.count > 0);
+  // What still asks for a press first, so that none of it lies under the list's fade.
+  const inOrder = [...open, ...rows.filter((r) => r.due.count === 0)];
   const left = open.reduce((n, r) => n + r.due.count, 0);
 
   /** One save; what is still owed of it, or null where the server took none. */
@@ -631,11 +632,11 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
       title="Saves due"
       icon={ShieldCheck}
       lead={left === 0 ? 'Every save is rolled.' : <><What>{many(left, 'save')}</What> against diseases and poisons {left === 1 ? 'is' : 'are'} due.</>}
-      note={left === 0 ? undefined : <>{atTable && open.some((r) => !r.due.byHand) && 'Rolled at the table? Press the result. '}If you choose Not now, they stay in each creature's effects.</>}
+      note={left === 0 ? undefined : <>{atTable && open.some((r) => !r.due.byHand) && 'Rolled at the table? Press the result. '}If you choose Not now, {open.length === 1 ? <>it stays in the creature's effects</> : <>they stay in each creature's effects</>}.</>}
       row={(
         <TargetList>
           <ul>
-            {rows.map(({ id, key, due, tokenId, name }) => {
+            {inOrder.map(({ id, key, due, tokenId, name }) => {
               const who = `${due.name} of ${name}`;
               const byHand = due.count > 0 && (atTable || !!due.byHand);
               return (
@@ -643,13 +644,13 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
                   symbol={<CreatureSymbol tokenId={tokenId} name={name} />}
                   name={name}
                   parts={[due.name, ...(due.hidden ? [<HiddenMark key="hidden" words="Hidden from the players" />] : []), ...(due.count > 0 ? [<DcPart key="dc" dc={due.dc} ability={abilityOf(due.ability)} save symbols={18} />] : []), ...(due.count > 1 ? [`${due.count} saves due`] : []), ...(typeof due.total === 'number' ? [`Rolled ${due.total}`] : [])]}
-                  // Under the facts in the text block itself: symbol and button stand on the middle of it all.
-                  extra={(due.text || (byHand && due.byHand)) && <span className="flex flex-col gap-3">{due.text && <Hint>{due.text}</Hint>}{byHand && due.byHand && <Hint>The app does not know this save bonus. Roll it at the table, then press the result.</Hint>}</span>}
                   slots={due.count > 0 && due.byHand ? [] : [inSlot(due.count > 0
                     ? <Button variant={left === 1 ? 'soft-accent' : 'soft'} className="w-full" aria-label={`Roll ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due))}>Roll</Button>
                     : due.count === 0 && due.passed !== undefined && <OutcomeWord outcome={due.passed ? 'success' : 'fail'} />)]}>
+                  {/* What it came to is a sentence or two: the card's full width, not the column beside the result. */}
+                  {(due.text || (byHand && due.byHand)) && <div className="flex flex-col gap-3 pb-3">{due.text && <Hint>{due.text}</Hint>}{byHand && due.byHand && <Hint>The app does not know this save bonus. Roll it at the table, then press the result.</Hint>}</div>}
                   {byHand && (
-                    <div className="grid grid-cols-2 gap-2 pb-3 pl-13">
+                    <div className="grid grid-cols-2 gap-2 pb-3">
                       <Button variant="soft" aria-label={`Success, ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due, 'success'))}>Success</Button>
                       <Button variant="soft" aria-label={`Fail, ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due, 'failure'))}>Fail</Button>
                     </div>

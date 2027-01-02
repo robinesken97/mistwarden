@@ -92,7 +92,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   socket.on('effect.escape', (data: unknown, ack?: unknown) => handle('effect.escape', EffectEscapeSchema, data, ack, (d) => escapeEffect(io, actor(), d)));
 
   /** REACTION.RESOLVE — the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). */
-  socket.on('reaction.resolve', (data: unknown, ack?: unknown) => handle('reaction.resolve', ReactionResolveSchema, data, ack, (d) => resolveReaction(io, actor(), d.id, d.choice, { option: d.option, slotLevel: d.slotLevel })));
+  socket.on('reaction.resolve', (data: unknown, ack?: unknown) => handle('reaction.resolve', ReactionResolveSchema, data, ack, (d) => resolveReaction(io, actor(), d.id, d.choice, { option: d.option, slotLevel: d.slotLevel, typed: d.typed })));
 
   /** READY.FIRE — the DM says a readied trigger happened, and the token's player is offered the reaction (ReadyFireSchema). */
   socket.on('ready.fire', (data: unknown, ack?: unknown) => {

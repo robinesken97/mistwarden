@@ -31,7 +31,7 @@ import { eventsWithoutSecret, rollKey } from '@/utils/diceLog';
 import { errorMessage, errorSummary } from '@/utils/errors';
 import { mergeMessages } from '@/utils/messageMerge';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import { mayDisplayRoll, visibleRolls } from '@/utils/secretRolls';
+import { isHiddenRoll, mayDisplayRoll, visibleRolls } from '@/utils/secretRolls';
 import { controlsToken } from '@/utils/tokenOwnership';
 
 const PAGE_SIZE = 50;
@@ -197,7 +197,7 @@ export function useLogStream(campaignId: string | undefined) {
       came(key);
       const { held } = log.current;
       const next = rollArrived(held, roll);
-      if (next !== held) hold(next, { latest: { key, own: roll.userId === userId, secret: !!roll.secret } });
+      if (next !== held) hold(next, { latest: { key, own: roll.userId === userId, secret: isHiddenRoll(roll) } });
     };
     const audited = (roll: DiceRolledSecretEvent) => { if (isGm) rolled({ ...roll, secret: true }); };
     const event = (sent: CombatEventSent) => {
@@ -349,7 +349,7 @@ export function useLogStream(campaignId: string | undefined) {
   const [showSecret, setShowSecret] = useState(true);
   const { held } = state;
   const rolls = useMemo(() => visibleRolls(held.rolls, userId, isGm, true), [held.rolls, userId, isGm]);
-  const hasSecret = useMemo(() => rolls.some((r) => r.secret) || Object.values(held.events).some((e) => e.secret), [rolls, held.events]);
+  const hasSecret = useMemo(() => rolls.some(isHiddenRoll) || Object.values(held.events).some((e) => e.secret), [rolls, held.events]);
   const since = sinceOf(held);
   const items = useMemo(() => {
     const shown = visibleRolls(rolls, userId, isGm, showSecret);
