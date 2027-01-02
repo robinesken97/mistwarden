@@ -24,6 +24,7 @@ const client = {
   updateCreature: vi.fn(async () => ({ ok: true })),
   fall: vi.fn(async (_: unknown): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
   off: vi.fn((event: string) => handlers.delete(event)),
+  unseat: vi.fn(async (_: unknown) => ({ ok: true })),
   emitEffectsRequestState: vi.fn(() => { client.requests += 1; }),
 };
 let joinedEpoch = 1;
@@ -161,6 +162,16 @@ describe('the button on a notice', () => {
     drawn.rerender(<>{result.current}</>);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });
     expect(client.fall).toHaveBeenCalledTimes(1);
+  });
+
+  it('brings a rider down, and puts it back', async () => {
+    renderHook(() => useEffectsSync());
+    const ride = (more: object) => action({ effect: 'Mount', text: 'Aldra comes off', tokenId: 'hero', ride: more })!;
+    const down = ride({ id: 'r1' });
+    await act(async () => down.onClick());
+    const back = ride({ undo: 'r1' });
+    await act(async () => back.onClick());
+    expect([down.label, back.label, client.unseat.mock.calls]).toEqual(['Bring it down', 'Take back', [[{ id: 'r1' }], [{ undo: 'r1' }]]]);
   });
 
   it('is not there for a player, nor where the server only says the fall', () => {

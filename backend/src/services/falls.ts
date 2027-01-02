@@ -63,6 +63,9 @@ export function heldAloft(campaignId: string, tokenId: string): void {
   seen.set(campaignId, known.set(tokenId, { flew: true, told: true }));
 }
 
+/** Whether the creature was seen to fall and is not down yet. */
+export const fallsNow = (campaignId: string, tokenId: string): boolean => seen.get(campaignId)?.get(tokenId)?.told === true;
+
 /** Begin the fall of each of these creatures that falls now, all of one call together. Reads and marks in one step, so two sends at once begin it once. */
 export function noticeFalls(campaignId: string, tokens: readonly Token[], movers: ReadonlyMap<string, { speeds: CreatureSpeeds; flight: Flight }>): void {
   const known = seen.get(campaignId) ?? new Map<string, { flew: boolean; told: boolean }>();

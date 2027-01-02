@@ -634,6 +634,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsHurt: 'against a creature that misses hit points',
   vsAlone: 'against a creature with none of its side within 5 feet',
   aloneWithTarget: 'when only the target is within 5 feet',
+  vsSmallerThanMount: 'from a mount, against an unmounted creature smaller than it',
   notVsMarker: 'against another creature than the one this came from',
   markerWithin5ft: 'when that creature is within 5 feet',
   thrown: 'with a thrown weapon',

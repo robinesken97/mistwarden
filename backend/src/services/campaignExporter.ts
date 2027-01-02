@@ -284,6 +284,7 @@ export async function prepareCampaignExport(
       delete token.revealedTo;
       // The importer gives every token a new id, so a rider would name nothing.
       delete token.mountedOn;
+      delete token.mountActs;
       if (token.sceneId) token.sceneId = fileOf.get(token.sceneId) ?? null;
     }
     totalTokenCount += tokens.length;

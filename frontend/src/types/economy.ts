@@ -27,6 +27,8 @@ export interface TurnEconomy {
   movementFt: number;
   /** The creatures a won overrun lets it move through this turn, by token id; the DM and the token's player see it. */
   passes?: string[];
+  /** It got on or off a mount this turn, for the DM and the token's player: the feet that took. Taken back with `undo: { ride: true }` while it stands where that left it. */
+  rode?: { feet: number; to: { x: number; y: number } };
   /**
    * The feet it may move this turn, its speed with Dash, as the server holds it to them; null for an unknown speed.
    * Sent in a running fight to the DM and the token's player alone, and only while the movement rule is on.
@@ -189,7 +191,7 @@ export interface EconomySetRequest {
     /** DM only: the combatant is surprised (no move, action or reaction on its first turn). */
     surprised?: boolean;
     /** Take the last Dash, Disengage or Dodge back and free the slot it marked; `of` is how many there are, so it happens once. */
-    undo?: { action: TakenMove['action']; of: number; slot?: 'bonus' } | { event: string };
+    undo?: { action: TakenMove['action']; of: number; slot?: 'bonus' } | { event: string } | { ride: true };
   };
 }
 

@@ -109,6 +109,7 @@ import { readMovers, turnSpeed, type CreatureSpeeds, type Mover } from './creatu
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '../utils/movementCost';
 import { rollForMember } from './dice';
 import { checkFoe, checkReads, d20Ruling, skillCheck, type D20Ruling } from './effectClock';
+import { ledRefusal, takeBackRide } from './riding';
 import { resendInitiativeState } from './initiative';
 import { getState, setState, economyOf, freshEconomy, type TakenMove, type TurnEconomy } from '../websocket/initiativeState';
 import { promptSurprise } from './surprise';
@@ -336,6 +337,8 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
   if (surprised) return refuse(surprised);
   if (data.action === 'standUp') return standUp(io, actor, found.token, settings);
+  const led = await ledRefusal(actor.campaignId, found.mapId, data.tokenId, data.action);
+  if (led && actor.role !== 'GM') return refuse(led);
   const { refusal, warning } = await incapacitatedRefusal(actor.campaignId, actor.role, found.token);
   if (refusal) return refuse(refusal);
   if (data.action === 'mark') return markFoe(io, actor, data, found.mapId, settings, warning);
@@ -387,7 +390,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   }
   const search = data.action === 'search' ? await searchAction(io, actor, found.token, mode, data) : null;
   afterUse(io, actor.campaignId, { token: found.token, mapId: found.mapId }, [data.action], { secret: found.token.visible === false });
-  const told = [warning, barred].filter(Boolean).join('. ');
+  const told = [warning, barred, led].filter(Boolean).join('. ');
   return { ...changed, ...(search && { search }), ...(told && { warning: told }) };
 }
 
@@ -546,7 +549,7 @@ const TAKEN_BACK = 'Already taken back.';
  * refusal where the sender's count is stale. `standsAt` is the token's square where the movement is counted. A Dodge
  * taken back on another creature's turn frees nothing: only the Dodging ends.
  */
-function takeBack(e: TurnEconomy, undo: NonNullable<EconomySet['patch']['undo']>, standsAt?: TakenMove['at'], otherTurn?: boolean): { economy: TurnEconomy; ki?: true } | string {
+function takeBack(e: TurnEconomy, undo: Exclude<NonNullable<EconomySet['patch']['undo']>, { ride: true }>, standsAt?: TakenMove['at'], otherTurn?: boolean): { economy: TurnEconomy; ki?: true } | string {
   if ('event' in undo) {
     const economy = giveBack(e, undo.event);
     // Flurry of Blows: its ki comes back once no strike of it is left (a pair costs 1).
@@ -583,7 +586,13 @@ function keptMoves(taken: TakenMove[], patch: { action?: boolean; bonus?: boolea
 export async function setEconomy(io: Server, actor: EconomyActor, data: EconomySet): Promise<Outcome<{ economy: TurnEconomy; ki?: true }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
-  const { readied, casting, moving, surprised, undo, ...patch } = data.patch;
+  const { readied, casting, moving, surprised, undo: asked, ...patch } = data.patch;
+  if (asked && 'ride' in asked) {
+    const back = await takeBackRide(actor.campaignId, found.token, found.mapId);
+    if (back.ok) await resendInitiativeState(io, actor.campaignId);
+    return back;
+  }
+  const undo = asked;
   if (surprised !== undefined && actor.role !== 'GM') return refuse('Only the DM can mark a creature surprised');
   // Surprise alone may be marked before the fight starts, as the DM sets the order up.
   if (surprised !== undefined && readied === undefined && casting === undefined && moving === undefined && !undo && Object.keys(patch).length === 0 && !getState(actor.campaignId).active) {

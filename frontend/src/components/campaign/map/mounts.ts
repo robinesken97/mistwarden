@@ -4,7 +4,7 @@
 // (backend/src/utils/mounts.ts). Pure: no React, no DOM.
 // ============================================
 
-import type { Position, Token } from '@/types';
+import type { CombatState, Position, Token } from '@/types';
 import { isHexGrid, nearestHexOnMap, shiftCell, type GridFrame } from '@/utils/tokenCentre';
 import { gridFrame, type MapGrid } from './layers/types';
 import { roundTokenPosition } from '@/utils/tokenCopy';
@@ -136,4 +136,10 @@ export function shiftFollowers(
     else next[id] = at;
   }
   return next;
+}
+
+/** Whether the token got on or off a mount this turn and stands where that left it, so that it can be taken back. */
+export function rideToTakeBack(token: Token, combat: Pick<CombatState, 'active' | 'currentTokenId' | 'combatants'>): boolean {
+  const rode = combat.active && combat.currentTokenId === token.id ? combat.combatants.find((c) => c.tokenId === token.id)?.economy?.rode : undefined;
+  return !!rode && rode.to.x === token.position.x && rode.to.y === token.position.y;
 }

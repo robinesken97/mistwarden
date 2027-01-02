@@ -415,7 +415,7 @@ function inSight(tokens: Token[], sight: PlayerSight): Token[] {
   const seenIds = new Set(seen.map((t) => t.id));
   return seen.map((t) => {
     if (!t.mountedOn || seenIds.has(t.mountedOn)) return t;
-    const { mountedOn: _unseen, ...rest } = t;
+    const { mountedOn: _unseen, mountActs: _acts, ...rest } = t;
     return rest;
   });
 }

@@ -878,6 +878,15 @@ A token can ride another, a rider on a horse or a driver on a cart. Right-click 
 
 You may couple any two tokens. A player may couple only two tokens they control, and may always take their own rider off. Coupling is how a player moves a mount they do not control: once you put their character on your horse, dragging their character takes the horse along. The horse itself still answers only to you. Giving either token a new controller, sending either to the other plane, removing the mount or moving only one of them to another map ends the coupling.
 
+**In a 5E fight**, riding follows the rules for mounted combat:
+
+- **Getting on or off.** It takes half the rider's speed, once on its turn, and the mount must be next to it. A player's mount must be at least one size larger than the rider. You are not held to either. **Dismount** then puts the rider beside the mount. While the rider has not moved on, **Take back mounting** or **Take back dismounting** in its menu undoes it.
+- **How the mount acts.** A horse, or any creature with an Intelligence below 6, moves on its rider's turn, by its own speed, with Dash, Disengage and Dodge alone. It stands right before its rider in the initiative order, and its turn passes by itself. Any other mount keeps its own turn. **Mount acts alone** in the rider's menu changes it, for you and for the rider's player.
+- **Staying mounted.** When something pushes the mount, or the rider is knocked prone, the rider makes a DC 10 Dexterity save or falls off and lies prone beside the mount. A military saddle, in use on the rider's sheet or carried on the mount's, gives advantage. When the mount is knocked prone, a card asks the rider to land on their feet with their reaction. Otherwise they fall prone.
+- **Opportunity attacks** on a mount with a rider let the attacker choose either.
+
+How much of it happens by itself is **Effects on others** and **Reactions** under **Automation in detail**, as for falls. By hand you have **Save to stay mounted**, **Falls off its mount** and **Lands beside its mount** under **More** in the rider's menu. **Take back** on the notice puts a rider back.
+
 A hidden mount stays hidden: its rider is still shown to the table and moves as usual, while the horse beneath it moves unseen. Duplicating a rider, or saving it with **Save to Library**, gives a token that rides nothing, and a campaign export leaves couplings out.
 
 ### Taking a Grappled Creature Along

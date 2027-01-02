@@ -21,3 +21,16 @@ export const TokenFallSchema = z.union([
   z.object({ mapId: id, tokenId: id, feet: z.number().int().min(1).max(100_000).optional(), typed }).strict(),
 ], { error: 'Name a fall, or the map and the token that falls' });
 export type TokenFall = z.infer<typeof TokenFallSchema>;
+
+/**
+ * `token.unseat` (services/unseating.ts), one of:
+ * - `{ id }`: bring down the rider the server told of;
+ * - `{ undo }`: put a rider back that came off;
+ * - `{ mapId, tokenId, prone? }`: a rider off its mount by hand, prone unless `prone` is false; with `save` it is asked for the save instead.
+ */
+export const TokenUnseatSchema = z.union([
+  z.object({ id }).strict(),
+  z.object({ undo: id }).strict(),
+  z.object({ mapId: id, tokenId: id, prone: z.boolean().optional(), save: z.literal(true).optional() }).strict(),
+], { error: 'Name the rider and its map, or what to take back' });
+export type TokenUnseat = z.infer<typeof TokenUnseatSchema>;

@@ -19,7 +19,7 @@ import { FormCharacterSchema, FormOptionsSchema, FormStartSchema } from '../tran
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
 import { DoorNoticeSchema } from '../traps';
 import { AreaMoveSchema } from '../movement';
-import { TokenFallSchema } from '../falls';
+import { TokenFallSchema, TokenUnseatSchema } from '../falls';
 import { DiceRollSchema } from '../dice';
 import { CheckRequestSchema } from '../rollRequests';
 import { PerceptionSchema, StealthClearSchema } from '../stealth';
@@ -48,6 +48,7 @@ const SCHEMAS: Record<string, ZodType> = {
   'initiative.lair.set': InitiativeLairSetSchema,
   'breath.out': BreathOutSchema,
   'token.fall': TokenFallSchema,
+  'token.unseat': TokenUnseatSchema,
   'undead.weakness': UndeadWeaknessSchema,
   'affliction.apply': AfflictionApplySchema,
   'affliction.advance': AfflictionAdvanceSchema,

@@ -9,7 +9,7 @@ import { api } from '@/services/api';
 import type { ToastAction } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { CampaignAutomation } from '@/types/librarySources';
-import type { EffectHookEvent, TokenFallRequest } from '@/types/effects';
+import type { EffectHookEvent, TokenFallRequest, TokenUnseatRequest } from '@/types/effects';
 import type { CharacterDiedEvent, CurseNoticeEvent, CurseRevealedEvent, IdentifyAskedEvent } from '@/types/tableCards';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
@@ -96,6 +96,11 @@ export function hookAction(socket: typeof socketClient, event: EffectHookEvent, 
       const total = fall.types && fall.expression ? await askTotal(fall.expression) : undefined;
       if (total !== null) await send({ fallId: fall.id, ...(total !== undefined && { typed: { total } }) });
     }, `fall:${fall.id}`);
+  }
+  if (event.ride) {
+    const { ride } = event;
+    const send = (label: string, request: TokenUnseatRequest) => act(label, async () => { const answer = await socket.unseat(request); if (!answer.ok) throw new Error(answer.error); });
+    return 'undo' in ride ? send('Take back', { undo: ride.undo }) : send('Bring it down', { id: ride.id });
   }
   if (event.ask) {
     const { ask } = event;

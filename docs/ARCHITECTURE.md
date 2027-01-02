@@ -1739,6 +1739,10 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `{ kind: 'weaponType', type: 'radiant', on: 'melee', when: ['state:<key>'] }`: the damage of these weapons is of that type. `on` and `onWeapon` narrow it, and without them it is every weapon.
 - `{ kind: 'spellMod', mod: { do: 'saveHinder' } }`: everyone else has disadvantage on saves against the holder's spells.
 - `{ kind: 'knack', does: 'noCriticals' }`: a critical hit against the holder is a normal hit. An effect hidden from the players stays out of a roll they read, and the DM is told.
+- `{ kind: 'knack', does: 'mountEvades' }`: the holder's mount takes no damage where it makes a Dexterity save that halves it, and half where it fails.
+- `{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsSmallerThanMount', 'byMelee'] }`: with melee attacks from a mount against an unmounted creature smaller than the mount.
+- `{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'divert', to: 'holder', free: true } }`: a card before the roll of an attack on the holder's mount, which can turn it on the holder. Without `free` it costs the reaction.
+- `{ kind: 'reaction', reaction: { on: 'falls', do: 'soften', amount: 10 } }`: less damage from the holder's own fall. Or `do: 'float', creatures: 5, feet: 60`: falling creatures that near land unhurt.
 - `{ kind: 'reach', feet: 5, ownTurn: true }`: melee attacks reach that much farther. Without `ownTurn` opportunity attacks do too.
 - `{ kind: 'spellMod', mod: { do: 'noConcentration', spell: 'bless' } }`: the holder casts that spell without concentration.
 - `{ kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } }`: that spell reaches so far where its own range is shorter.

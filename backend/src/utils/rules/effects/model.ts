@@ -120,6 +120,8 @@ export const CONTEXT_TAGS = [
   'vsSurprised', 'vsHurt', 'vsAlone',
   // The target is within 5 feet and no creature but the target is within 5 feet of the attacker (targetContext.ts).
   'aloneWithTarget',
+  // The attacker rides a mount that is larger than the target, which rides none (targetContext.ts).
+  'vsSmallerThanMount',
   // Of a mark on the attacker that hinders it against others: the target is not the creature the mark comes from, and that one can act within 5 feet of it (targetContext.ts markReasons, the only reader that knows).
   'notVsMarker', 'markerWithin5ft',
   // An attack with a thrown weapon: of a `bonus` to every attack or damage roll alone (attacks.ts thrownBonuses), which no other reader counts.
@@ -438,10 +440,11 @@ export type Modifier =
  *   larger than itself. Each stands beside the rule that nobody hides from who sees it clearly (services/stealth.ts hidingPlaces);
  * - `nimble`: it moves through the space of any creature larger than itself, a foe's too (moveSpaces.ts creatureSpaces);
  * - `markMoves`: once the creature a state names falls, the state stays and may name another one (services/unconsciousStates.ts); `when` says which state.
+ * - `mountEvades`: the mount it rides takes no damage on a Dexterity save that halves it, and half on a failed one (services/combatEvents.ts evadesSave);
  * - `noCriticals`: a critical hit against it is a normal hit, as against who wears adamantine armor (services/combatEvents.ts resolveAttack);
  * - `guardAfterHit`: once a creature has hit it, +4 Armor Class against that one's attacks for the rest of the turn (services/combatEvents.ts resolveAttack).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals', 'hidesInDim', 'hidesBehind'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals', 'hidesInDim', 'hidesBehind', 'mountEvades'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -909,6 +912,7 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `attacked` too: `divert`, the attack is made on another creature, as the card names it: `cover`, one within 5 feet that gives the holder
  *   cover against it, as the holder picks; or `nearest`, where the attacker fails a save against the DC as below, the one nearest to it,
  *   within its reach. One immune to `immuneTo` is as one that saved; who saved is safe for `oncePerTarget`;
+ * - `allyAttacked` too: `divert` to the `holder`, an attack on the mount the holder rides is made on the holder in its place; with `free` at no reaction;
  * - `missed`, an attack missed it: `redirect`, the attacker repeats that attack against another creature of the holder's choice
  *   (Stand Against the Tide), at no cost of the attacker's;
  * - `saveAsked`, a foe asks the holder for a save, before it is rolled: `attack`, as above, on that foe, and where it hits the save succeeds;
@@ -958,6 +962,7 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'castSpell'; do: 'save'; ability: AbilityKey | 'casting'; dc?: AbilityKey; alone?: true; spares?: true }
   | { on: 'attacked'; do: 'd20'; free?: true }
   | { on: 'attacked'; do: 'divert'; to: 'cover' }
+  | { on: 'allyAttacked'; do: 'divert'; to: 'holder'; free?: true }
   | { on: 'attacked'; do: 'divert'; to: 'nearest'; ability: AbilityKey; dc?: AbilityKey; immuneTo?: 'charmed' | 'frightened'; oncePerTarget?: OncePer }
   | { on: 'missed'; do: 'redirect' }
   | { on: 'saved'; do: 'evade' }

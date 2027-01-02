@@ -207,7 +207,7 @@ describe('tokenSentTo', () => {
     const everything = {
       ...token, characterId: 'char-1', type: 'npc' as const, disposition: 'hostile' as const, initiative: 12,
       displayMode: 'pog' as const, creatureTemplateId: 'tmpl-1', showHpBar: true,
-      light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, mountedOn: 'horse', icon: 'beast',
+      light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, mountedOn: 'horse', mountActs: 'withRider' as const, icon: 'beast',
       visionEnabled: true, revealedTo: ['user-b'], elevation: 30, hiddenConditions: [],
       blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true, formSight: { darkvision: 0, blindsight: 6, truesight: 0 },
       // Everyone knows the party's marker on a travel map; what a place opens, and the ground it keeps covered, is the GM's alone.
@@ -260,9 +260,10 @@ describe('tokenSentTo', () => {
   });
 
   it('names a rider\'s mount only when the recipient is sent the mount too', () => {
-    const rider = { ...token, mountedOn: 'horse' };
+    const rider = { ...token, mountedOn: 'horse', mountActs: 'alone' as const };
     expect(tokenSentTo(rider, true, true).mountedOn).toBe('horse');
     expect(tokenSentTo(rider, true)).not.toHaveProperty('mountedOn');
+    expect(tokenSentTo(rider, true)).not.toHaveProperty('mountActs');
     expect(tokenSentTo({ ...rider, obscured: true }, false, true)).not.toHaveProperty('mountedOn');
   });
 

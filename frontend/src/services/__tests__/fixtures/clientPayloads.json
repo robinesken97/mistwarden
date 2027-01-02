@@ -457,6 +457,24 @@
       "undo": "fall-1"
     }
   ],
+  "token.unseat": [
+    {
+      "id": "ride-1"
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "ogre",
+      "save": true
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "ogre",
+      "prone": false
+    },
+    {
+      "undo": "ride-1"
+    }
+  ],
   "undead.weakness": [
     {
       "mapId": "map-1",

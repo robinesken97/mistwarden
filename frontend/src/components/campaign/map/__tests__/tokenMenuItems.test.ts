@@ -25,7 +25,7 @@ function actions(): Record<Exclude<keyof TokenMenuActions, 'statBlock'>, Mock<(.
   return {
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
-    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), placeCreatures: spy(), push: spy(),
+    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), setMountActs: spy(), takeBackRide: spy(), unseat: spy(), remove: spy(), teleport: spy(), placeCreatures: spy(), push: spy(),
     rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), applyEffect: spy(), lastingChange: spy(), senseTraps: spy(), setTakeAlong: spy(),
   };
 }
@@ -457,6 +457,28 @@ describe('riding', () => {
     expect(ids(items)).not.toContain('mount-on');
     press(items, 'dismount');
     expect(ctx.actions.dismount).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-1' }));
+  });
+
+  it('says how the mount acts, and lets the DM bring the rider down by hand', () => {
+    const rider = token({ mountedOn: 'horse', mountActs: 'alone' });
+    const player = context({ role: CampaignRole.PLAYER, mayDismount: true, ridesInFight: true });
+    const own = tokenMenuItems(rider, player);
+    expect(commandOf(own, 'mount-acts').checked).toBe(true);
+    press(own, 'mount-acts');
+    expect(player.actions.setMountActs).toHaveBeenCalledWith(rider, 'withRider');
+    expect(allIds(own).some((id) => id.startsWith('unseat:'))).toBe(false);
+    const gm = context({ mayDismount: true, ridesInFight: true });
+    const all = tokenMenuItems(rider, gm);
+    expect(allIds(all).filter((id) => id.startsWith('unseat:'))).toEqual(['unseat:save', 'unseat:prone', 'unseat:feet']);
+    expect(allIds(tokenMenuItems(rider, context({ mayDismount: true }))).filter((id) => /^unseat|mount-acts/.test(id))).toEqual([]);
+  });
+
+  it('takes the getting on or off of this turn back', () => {
+    const ctx = context({ role: CampaignRole.PLAYER, rodeNow: true });
+    const items = tokenMenuItems(token(), ctx);
+    expect(commandOf(items, 'take-back-ride').label).toBe('Take back dismounting');
+    press(items, 'take-back-ride');
+    expect(ctx.actions.takeBackRide).toHaveBeenCalled();
   });
 
   it('offers neither with nothing to mount', () => {

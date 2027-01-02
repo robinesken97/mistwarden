@@ -395,6 +395,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
       z.object({ on: z.literal('attacked'), do: z.literal('d20'), free: z.literal(true).optional(), ...reactionNeeds }).strict(),
       z.discriminatedUnion('to', [
         z.object({ on: z.literal('attacked'), do: z.literal('divert'), to: z.literal('cover'), ...reactionNeeds }).strict(),
+        z.object({ on: z.literal('allyAttacked'), do: z.literal('divert'), to: z.literal('holder'), free: z.literal(true).optional(), ...reactionNeeds }).strict(),
         z.object({ on: z.literal('attacked'), do: z.literal('divert'), to: z.literal('nearest'), ability: abilityKey, dc: abilityKey.optional(), immuneTo: z.enum(['charmed', 'frightened']).optional(), oncePerTarget: z.enum(ONCE_PER).optional(), ...reactionNeeds }).strict(),
       ]),
       z.object({ on: z.literal('missed'), do: z.literal('redirect'), ...reactionNeeds }).strict(),

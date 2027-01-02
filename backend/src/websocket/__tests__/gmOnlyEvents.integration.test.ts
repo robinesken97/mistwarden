@@ -66,6 +66,8 @@ const tokenD = randomUUID();
 let pendingEffectId = '';
 /** A cleric's token, and the card of its Turn Undead that waits for the GM (services/turnUndead.ts), made fresh before each test. */
 const tokenE = randomUUID();
+/** Rides token D. */
+const tokenF = randomUUID();
 let clericId = '';
 let turnCardId = '';
 /** A check asked of token D (services/rollRequests.ts) that waits for its roll, made fresh before each test. */
@@ -180,6 +182,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'trap.sense': () => ({ tokenId: tokenA }),
   'trap.state': () => ({ areaId: trapId, disabled: true }),
   'token.fall': () => ({ mapId, tokenId: tokenA, feet: 10 }),
+  'token.unseat': () => ({ mapId, tokenId: tokenF }),
   'undead.turn.resolve': () => ({ id: turnCardId, choice: 'skip' }),
   'undead.weakness': () => ({ mapId, tokenId: tokenC, weakness: 'runningWater' }),
   'vibe.update': () => ({ period: 'night' }),
@@ -205,6 +208,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'check.close': 'check.over',
   'check.request': 'check.prompt',
   'token.fall': 'effects.state',
+  'token.unseat': 'map.changed',
   'stealth.ask.party': 'check.prompt',
   'combat.apply': 'combat.event',
   'combat.resolve': 'combat.event',
@@ -338,7 +342,7 @@ beforeEach(async () => {
   // Every case joins anew: more joins in ten seconds than one user is allowed, and no limit is what this file is about.
   jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   // Token A is the player's, for the reaction card ready.fire offers.
-  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1], layer: 'token', position: { x: 5, y: 5 }, size: { width: 1, height: 1 } }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1], layer: 'token', position: { x: 5, y: 5 }, size: { width: 1, height: 1 } }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }, { ...token(tokenF), layer: 'token', position: { x: 8, y: 8 }, size: { width: 1, height: 1 }, mountedOn: tokenD }]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });

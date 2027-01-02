@@ -1357,7 +1357,7 @@ export async function restartPracticeFight(campaignId: string, gmId: string): Pr
     const seeded = linkScout(campaignId, fresh.data.tokens as unknown as Token[], scoutId, player?.userId ?? null).map((t) => {
       const was = held.get(t.name);
       if (!was) return t;
-      const { hiddenConditions: _hidden, elevation: _elevation, mountedOn: _mount, creatureState: _state, ...kept } = was;
+      const { hiddenConditions: _hidden, elevation: _elevation, mountedOn: _mount, mountActs: _acts, creatureState: _state, ...kept } = was;
       return { ...kept, id: t.id, position: t.position, layer: t.layer, hp: t.hp, conditions: t.conditions, characterId: t.characterId, controlledBy: was.controlledBy ?? t.controlledBy };
     });
     const replaced = new Set([...held.values()].map((t) => t.id));

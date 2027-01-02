@@ -12,7 +12,7 @@
 
 import type { Token } from '../websocket/shared';
 import { clampTokenPosition, roundTokenPosition } from './mapTokens';
-import { isHexGrid, nearestHexOnMap, shiftCell, type GridFrame } from './tokenCentre';
+import { hexDistance, isHexGrid, nearestHexOnMap, shiftCell, type GridFrame } from './tokenCentre';
 
 /**
  * The ids that move with `tokenId`, itself included, in list order: a
@@ -100,17 +100,53 @@ export function mountRefusal(tokens: readonly Token[], rider: Token, mount: Toke
 }
 
 /**
- * The list with `riderId` on `mountId`: on the mount's square, and drawn
+ * The list with `riderId` on `mountId`: on the mount's square and at its height, and drawn
  * after the mount and its other riders, so it is drawn above it and a click
  * there picks it first (array order is z-order).
  */
-export function mount(tokens: readonly Token[], riderId: string, mountId: string): Token[] {
+export function mount(tokens: readonly Token[], riderId: string, mountId: string, acts?: Token['mountActs']): Token[] {
   const rider = tokens.find((t) => t.id === riderId);
   const mountToken = tokens.find((t) => t.id === mountId);
   if (!rider || !mountToken) return [...tokens];
   const rest = tokens.filter((t) => t.id !== riderId);
   let at = rest.findIndex((t) => t.id === mountId);
   while (at + 1 < rest.length && rest[at + 1].mountedOn === mountId) at++;
-  rest.splice(at + 1, 0, { ...rider, mountedOn: mountId, position: { ...mountToken.position } });
+  rest.splice(at + 1, 0, { ...rider, mountedOn: mountId, ...(acts && { mountActs: acts }), position: { ...mountToken.position }, ...((rider.elevation ?? 0) !== (mountToken.elevation ?? 0) && { elevation: mountToken.elevation ?? 0 }) });
   return rest;
+}
+
+/** The mount this token rides and leads, so that it acts on the rider's turn; null where it rides none, or one that acts alone. Of several riders the first in the list who leads it does. */
+export function ledMount(tokens: readonly Token[], riderId: string | null): Token | null {
+  const rider = tokens.find((t) => t.id === riderId);
+  const mounted = rider?.mountedOn ? tokens.find((t) => t.id === rider.mountedOn) : undefined;
+  return mounted && riderLeading(tokens, mounted.id)?.id === riderId ? mounted : null;
+}
+
+/** The rider who leads this mount, or undefined. */
+export const riderLeading = (tokens: readonly Token[], mountId: string): Token | undefined => tokens.find((t) => t.mountedOn === mountId && t.mountActs !== 'alone');
+
+type Pt = { x: number; y: number };
+const sizeOf = (t: Pick<Token, 'size'>) => ({ width: t.size?.width ?? 1, height: t.size?.height ?? 1 });
+
+/**
+ * The places within 5 feet of a mount where a rider can come to stand, the nearest to where it is first: on the map, off the
+ * mount's own space and off every token of `others`. On a hex map the hexes next to the mount's.
+ */
+export function placesBeside(rider: Pick<Token, 'position' | 'size'>, mounted: Pick<Token, 'position' | 'size'>, others: readonly Pick<Token, 'position' | 'size'>[], map: GridFrame): Pt[] {
+  const own = sizeOf(rider);
+  const under = sizeOf(mounted);
+  const meets = (a: Pt, as: typeof own, b: Pt, bs: typeof own) => a.x < b.x + bs.width && b.x < a.x + as.width && a.y < b.y + bs.height && b.y < a.y + as.height;
+  const found = new Map<string, Pt>();
+  const hex = isHexGrid(map);
+  for (let dx = -Math.ceil(own.width); dx <= Math.ceil(under.width); dx++) {
+    for (let dy = -Math.ceil(own.height); dy <= Math.ceil(under.height); dy++) {
+      const raw = { x: mounted.position.x + dx, y: mounted.position.y + dy };
+      const at = hex ? nearestHexOnMap(raw, map) : clampTokenPosition(raw, own, map);
+      if (hex ? hexDistance(at, mounted.position, map) !== 1 : at.x !== raw.x || at.y !== raw.y || meets(at, own, mounted.position, under)) continue;
+      if (others.some((t) => (hex ? hexDistance(at, t.position, map) === 0 : meets(at, own, t.position, sizeOf(t))))) continue;
+      found.set(`${at.x}/${at.y}`, at);
+    }
+  }
+  const away = (p: Pt) => (p.x - rider.position.x) ** 2 + (p.y - rider.position.y) ** 2;
+  return [...found.values()].sort((a, b) => away(a) - away(b));
 }

@@ -212,7 +212,7 @@ export const HiddenGroundSchema = z.number().int().min(1).max(3);
  * Each field is optional, so a partial update is checked only on what it
  * actually carries. `null` is accepted where a token records having none:
  * `hp`, `statBlock`, `sightRadius`, `light`, `notes`, `imageUrl`, `initiative`,
- * `mountedOn`, `icon`, `summon`, `boons`, `object`, and the three ids.
+ * `mountedOn`, `mountActs`, `icon`, `summon`, `boons`, `object`, and the three ids.
  *
  * Returns the parsed values rather than the raw ones, so callers store what the
  * schema produced — a trimmed condition list, a position that is only its
@@ -240,6 +240,7 @@ export type TokenShapes = {
   characterId?: string | null;
   creatureTemplateId?: string | null;
   mountedOn?: string | null;
+  mountActs?: 'withRider' | 'alone' | null;
   name?: string;
   notes?: string | null;
   imageUrl?: string | null;
@@ -356,6 +357,9 @@ export function validateTokenShapes(
   const mountedOn = check('mountedOn', z.string().min(1).max(100), true);
   if ('failed' in mountedOn) return { ok: false, message: mountedOn.failed };
   if (mountedOn.parsed !== undefined) value.mountedOn = mountedOn.parsed;
+  const mountActs = check('mountActs', z.enum(['withRider', 'alone'], { error: 'mountActs is withRider or alone' }), true);
+  if ('failed' in mountActs) return { ok: false, message: mountActs.failed };
+  if (mountActs.parsed !== undefined) value.mountActs = mountActs.parsed;
 
   const name = check('name', TokenNameSchema);
   if ('failed' in name) return { ok: false, message: name.failed };

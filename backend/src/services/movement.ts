@@ -12,7 +12,8 @@
  *
  * - Only in an active fight, and only the combatant whose turn it is: a token
  *   moved on another's turn (the DM placing it, a shove) costs nothing.
- * - A rider carried by its mount moves nothing itself.
+ * - A rider carried by its mount moves nothing itself. Where it leads that mount (services/riding.ts) the move on its turn is the
+ *   mount's: counted on the mount's speed and its own economy. Getting on or off costs half the speed, once a turn (reserveRide).
  * - A teleport costs no movement, nor does a token the GM puts somewhere over
  *   REST or with "Place anyway" (token.move.end `placeAnyway`).
  * - Each square costs the map's feet per square, double where the token's
@@ -62,14 +63,14 @@
 import type { Prisma } from '@prisma/client';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { prisma } from '../config/database';
-import { hexDistance, isHexGrid, straightDirection, type GridFrame } from '../utils/tokenCentre';
+import { hexDistance, isHexGrid, straightDirection, type GridFrame, type GridType } from '../utils/tokenCentre';
 import { type CreatureSize } from '../utils/rules/targetContext';
 import { creatureSpaces, entersSpaces, ownTiny, sameHeight, sharesSpace, standsInTheWay } from '../utils/moveSpaces';
 import { opposed } from '../utils/rules/effects/aura';
-import { cheapestWay, difficultCellSet, isFreeArea, moveIsSlowed, movementBudgetFt, movementRule, pathCostFt, straightPath, wallSteps, type Cell, type MoveMode, type MoveRules } from '../utils/movementCost';
+import { cheapestWay, difficultCellSet, isFreeArea, moveIsSlowed, movementBudgetFt, movementRule, pathCostFt, standUpSpeedFt, straightPath, wallSteps, type Cell, type MoveMode, type MoveRules } from '../utils/movementCost';
 import { readTokens } from '../utils/prisma-json';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
-import { coupledIds } from '../utils/mounts';
+import { coupledIds, ledMount } from '../utils/mounts';
 import { currentHpInPlay } from '../utils/characterHp';
 import { sheetIsDead } from '../utils/rules/hitPoints';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -88,11 +89,14 @@ import { overlaps } from './forcedMove';
 import { formCreatureOf } from './transform';
 import { traitNamed } from '../utils/creatureForms';
 import { forgetFlyers, noticeFalls, tellGms } from './falls';
+import { noticeRiders } from './unseating';
 import { seenBy } from './effects';
+// A cycle (reactions.ts reaches this file), used at call time only.
+import { withinReach } from './reactions';
 import { sidesKnownTo, sidesOf } from './sides';
 
 /** Feet counted for a move that is about to be written; releaseMove gives them back. */
-export interface ReservedMove { campaignId: string; tokenId: string; feet: number; turn: string; /** The speed it was counted by. */ kind: MoveMode; /** The straight walk before it. */ was?: StraightWalk }
+export interface ReservedMove { campaignId: string; tokenId: string; feet: number; turn: string; /** The speed it was counted by. */ kind: MoveMode; /** The straight walk before it. */ was?: StraightWalk; /** It was the getting on or off a mount. */ rode?: true }
 
 /**
  * The straight walk after a move (rules/effects/bonusAttacks.ts, "in a straight line"): on from the one before where it goes
@@ -162,7 +166,8 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
   if (!state.active || !state.currentTokenId) return null;
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, ...GRID_FRAME_SELECT, feetPerSquare: true, campaign: { select: { automation: true } } } });
   const tokens = readTokens(map?.tokens);
-  const acting = tokens.find((t) => t.id === state.currentTokenId);
+  const onTurn = tokens.find((t) => t.id === state.currentTokenId);
+  const acting = ledMount(tokens, onTurn?.id ?? null) ?? onTurn;
   if (!map || !acting || !moving.some((id) => coupledIds(tokens, id).includes(acting.id)) || movementRule(map.campaign.automation) === 'manual') return null;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
   const [seen, sheets, sides] = await Promise.all([seenBy(campaignId, members), sheetsOf(campaignId, tokens), sidesOf(campaignId, tokens)]);
@@ -170,7 +175,7 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
   const own = acting.characterId ? sheets.get(acting.characterId) : undefined;
   const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, s.sent]));
   const readers = [...shown].filter(([userId, sent]) => sent.has(acting.id) || userId === by.userId).map(([userId]) => sidesKnownTo(userId, tokens, sides));
-  const foes = tokens.filter((t) => (readers.length > 0 ? readers : [sides]).every((known) => opposed(known.get(t.id), known.get(acting.id))));
+  const foes = tokens.filter((t) => (readers.length > 0 ? readers : [sides]).every((known) => opposed(known.get(t.id), known.get(onTurn!.id))));
   const sized = [acting, ...foes];
   const sizeEffects = await sizeEffectsOnAll(campaignId, sized);
   return {
@@ -207,9 +212,15 @@ const MOVE_STOPPED = 'It cannot move there now';
  */
 export async function reserveMove(tx: Prisma.TransactionClient, campaignId: string, mapId: string, before: readonly Token[], after: readonly Token[], sight: MoveSight | null, drag?: { ids: readonly string[]; halved: boolean }, /** The map's walls, where the caller has read them under the same lock. */ stored?: Prisma.JsonValue): Promise<{ refused: string } | { reserved: ReservedMove | null; told?: MoveNotice; way?: WalkedWay }> {
   const free = { reserved: null };
-  const tokenId = getState(campaignId).active ? getState(campaignId).currentTokenId : null;
-  const token = before.find((t) => t.id === tokenId);
+  const turnOfId = getState(campaignId).active ? getState(campaignId).currentTokenId : null;
+  const acts = before.find((t) => t.id === turnOfId);
+  const led = ledMount(before, turnOfId);
+  // One that is not in the fight has no feet to count.
+  const token = led && getState(campaignId).combatants.some((c) => c.tokenId === led.id) ? led : acts;
+  const tokenId = token?.id ?? null;
   const next = after.find((t) => t.id === tokenId);
+  const rides = after.find((t) => t.id === turnOfId);
+  if (acts && rides && (acts.mountedOn ?? null) !== (rides.mountedOn ?? null)) return reserveRide(tx, campaignId, mapId, acts, rides, after, false);
   if (!token || !next || token.mountedOn || drag?.ids.includes(token.id)) return free;
   const to = next.position;
   const shifted = token.position.x !== to.x || token.position.y !== to.y;
@@ -227,7 +238,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   // A surprised creature moves not at all on its first turn (SRD 5.1, Surprise), whether or not the feet are counted.
   const rules = map.campaign.rules && typeof map.campaign.rules === 'object' && !Array.isArray(map.campaign.rules) ? map.campaign.rules as Record<string, unknown> : {};
   const surprised = surpriseRefusal(getState(campaignId).combatants.find((c) => c.tokenId === token.id), rules, 'act');
-  if (surprised && getState(campaignId).currentTokenId === token.id) return { refused: surprised };
+  if (surprised && getState(campaignId).currentTokenId === turnOfId) return { refused: surprised };
   const walkedFt = Math.round(isHexGrid(map)
     ? hexDistance(token.position, to, map) * (map.feetPerSquare || 5)
     : pathCostFt(token.position, straightPath(token.position, to), { feetPerSquare: map.feetPerSquare || 5, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult: new Set(), costly: new Map(), size: token.size, slowed: false }));
@@ -237,7 +248,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     let was: StraightWalk | undefined;
     let own = false;
     const kept = changeEconomy(campaignId, token.id, (e) => {
-      if (getState(campaignId).currentTokenId !== token.id) return null;
+      if (getState(campaignId).currentTokenId !== turnOfId) return null;
       own = true;
       was = e.straight;
       return withWalk(e, walk(e));
@@ -262,7 +273,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const inTheEnd = sight && !sight.enters
     ? others.filter((t) => !sharesSpace(t.statBlock) && !ownTiny(token, t, feetPerSquare) && meets(to, t) && (shifted || !sameHeight(token, t, feetPerSquare)))
     : [];
-  if (inTheEnd.some((t) => !sight!.mover || shownTo(sight!.mover, t)) && getState(campaignId).currentTokenId === token.id) return { refused: SPACE_TAKEN };
+  if (inTheEnd.some((t) => !sight!.mover || shownTo(sight!.mover, t)) && getState(campaignId).currentTokenId === turnOfId) return { refused: SPACE_TAKEN };
   // The feet moved are read by every player who is sent the mover: a creature one of them does not see would show in them.
   const readers = sight ? [...sight.players.filter((p) => p.has(token.id)), ...(sight.mover ? [sight.mover] : [])] : [];
   const counts = (t: Token) => readers.every((p) => shownTo(p, t));
@@ -304,7 +315,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const counted = changeEconomy(campaignId, token.id, (e) => {
     const state = getState(campaignId);
     // The turn passed while this read: the move is no longer its own.
-    if (state.currentTokenId !== token.id) return null;
+    if (state.currentTokenId !== turnOfId) return null;
     const usedOf = ({ speeds, conditions }: Pick<Mover, 'speeds' | 'conditions'>) => {
       const kinds = moveKinds(speeds, e.moving, conditions).map((real) => {
         // Every player reads the feet: they cost only what the open conditions and speeds explain.
@@ -355,6 +366,53 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   };
 }
 
+/**
+ * Getting on or off a mount on the rider's own turn: half its walking speed, once a turn, and a mount within 5 feet (SRD 5.1,
+ * Mounting and Dismounting). `rider` and `next` are the token around the write. The GM is never refused: what is left is what it costs then.
+ */
+export async function reserveRide(tx: Prisma.TransactionClient, campaignId: string, mapId: string, rider: Token, next: Token, after: readonly Token[], gm: boolean): Promise<{ refused: string } | { reserved: ReservedMove | null }> {
+  const free = { reserved: null };
+  if (!getState(campaignId).active || getState(campaignId).currentTokenId !== rider.id) return free;
+  const map = await tx.map.findUnique({ where: { id: mapId }, select: { ...GRID_FRAME_SELECT, feetPerSquare: true, diagonalRule: true, campaign: { select: { gameSystem: true, automation: true, rules: true } } } });
+  if (!map || (map.campaign.gameSystem ?? 'FIFTH_EDITION') !== 'FIFTH_EDITION' || movementRule(map.campaign.automation) === 'manual') return free;
+  const rules = map.campaign.rules && typeof map.campaign.rules === 'object' && !Array.isArray(map.campaign.rules) ? map.campaign.rules as Record<string, unknown> : {};
+  const surprised = surpriseRefusal(getState(campaignId).combatants.find((c) => c.tokenId === rider.id), rules, 'act');
+  if (surprised && !gm) return { refused: surprised };
+  const mounted = next.mountedOn ? after.find((t) => t.id === next.mountedOn) : undefined;
+  if (!gm && mounted && !withinReach(rider, mounted, 5, { ...map, gridType: map.gridType as GridType, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat' })) return { refused: MOUNT_TOO_FAR };
+  const left = !mounted && rider.mountedOn ? after.find((t) => t.id === rider.mountedOn) : undefined;
+  if (!gm && left && !withinReach(next, left, 5, { ...map, gridType: map.gridType as GridType, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat' })) return { refused: 'It gets off within 5 feet of its mount' };
+  const mover = (await readMovers(tx, campaignId, [rider], map.campaign.rules)).get(rider.id)!;
+  const costBy = ({ speeds }: Pick<Mover, 'speeds'>, e: TurnEconomy): number | string => {
+    const best = turnSpeed(speeds, undefined);
+    const speed = standUpSpeedFt(speeds.walk, best);
+    if (speed === null || best === null) return 0;
+    const cost = Math.floor(speed / 2);
+    const left = Math.max(0, movementBudgetFt(best, e) - e.movementFt);
+    if (gm) return Math.min(cost, left);
+    if (speed === 0) return 'Speed 0: it can neither get on nor off a mount';
+    return left < cost ? `Getting on or off a mount takes ${cost} ft of movement: ${left} ft left this turn` : cost;
+  };
+  let feet = 0;
+  let turn = '';
+  const counted = changeEconomy(campaignId, rider.id, (e) => {
+    const state = getState(campaignId);
+    if (state.currentTokenId !== rider.id) return null;
+    if (e.rode && !gm) return 'It got on or off a mount this turn already';
+    const cost = costBy(mover, e);
+    if (typeof cost === 'string') {
+      const said = costBy(mover.told, e);
+      return typeof said === 'string' ? said : MOVE_STOPPED;
+    }
+    feet = cost;
+    turn = turnOf(state);
+    return withWalk({ ...e, movementFt: Math.min(10000, e.movementFt + cost), rode: { feet: cost, from: rider.mountedOn ?? null, at: { ...rider.position }, to: { ...next.position } } }, undefined);
+  });
+  if (!counted.ok) return getState(campaignId).combatants.some((c) => c.tokenId === rider.id) ? { refused: counted.error } : free;
+  return { reserved: turn ? { campaignId, tokenId: rider.id, feet, turn, kind: 'walk', rode: true } : null };
+}
+export const MOUNT_TOO_FAR = 'A mount must stand within 5 feet';
+
 /** Tell the GMs what a move that is written now met and its player is not to know (reserveMove's `told`). */
 export async function tellMove(campaignId: string, told: MoveNotice | undefined): Promise<void> {
   if (told) await tellGms(campaignId, 'Movement', told.text, told.tokenId);
@@ -363,21 +421,23 @@ export async function tellMove(campaignId: string, told: MoveNotice | undefined)
 /** Give back the feet of a move whose write failed, unless its turn is over (the next one starts at nothing). */
 export function releaseMove(move: ReservedMove | null): void {
   if (!move || turnOf(getState(move.campaignId)) !== move.turn) return;
-  changeEconomy(move.campaignId, move.tokenId, (e) => withWalk({ ...e, movementFt: Math.max(0, e.movementFt - move.feet) }, move.was));
+  changeEconomy(move.campaignId, move.tokenId, ({ rode, ...e }) => withWalk({ ...e, ...(rode && !move.rode && { rode }), movementFt: Math.max(0, e.movementFt - move.feet) }, move.was));
 }
 
 type Budgets = Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides' | 'free' | 'rises' | 'nimble'>>;
 
-/** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed: `gm` the true ones, `told` without what only the DM knows (Mover). Undefined while the campaign's movement rule is off. A flyer that cannot stay up is told of here (services/falls.ts). */
+/** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed: `gm` the true ones, `told` without what only the DM knows (Mover). Undefined while the campaign's movement rule is off. A flyer that cannot stay up, and a rider or a mount knocked prone, is noticed here (services/falls.ts, services/unseating.ts). */
 export async function budgetsOf(campaignId: string, state: CombatState, tokens: readonly Token[], settings: { automation?: unknown; rules?: unknown } | null): Promise<{ gm: Budgets; told: Budgets } | undefined> {
   if (!state.active || movementRule(settings?.automation) === 'manual') {
     forgetFlyers(campaignId);
+    noticeRiders(campaignId, state, tokens);
     return undefined;
   }
   const entries = new Map(state.combatants.map((c) => [c.tokenId, c]));
   const fighting = tokens.filter((t) => entries.has(t.id));
   const movers = await readMovers(prisma, campaignId, fighting, settings?.rules);
   noticeFalls(campaignId, fighting, movers);
+  noticeRiders(campaignId, state, tokens);
   const budgets = (of: (mover: Mover) => Pick<Mover, 'speeds' | 'strides' | 'free' | 'runs' | 'rises' | 'nimble'>): Budgets => new Map([...movers].map(([id, mover]) => {
     const { speeds: s, strides, free, runs, rises, nimble } = of(mover);
     const economy = economyOf(entries.get(id)!);

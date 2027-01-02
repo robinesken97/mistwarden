@@ -341,7 +341,8 @@ describe('another creature\'s space', () => {
   it('a second rider gets on a mount that carries one already', async () => {
     await stage([brann(1, 1), tok('horse', 2, 1, { ...mine(), size: { width: 2, height: 2 } }), tok('odo', 2, 1, { ...mine(), mountedOn: 'horse' })]);
     expect((await put('p', 'brann', { mountedOn: 'horse' })).status).toBe(200);
-    expect(moved('brann')).toBe(5);
+    // Half its speed, whatever lies between (SRD 5.1, Mounting and Dismounting).
+    expect(moved('brann')).toBe(15);
   });
 
   it('of a Tiny creature of his own a player may stop in, not of a larger one or another\'s', async () => {

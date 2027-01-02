@@ -53,6 +53,7 @@ import { placedTokens } from './fogCover';
 import { playersSeeing, sightAudience } from './forcedMove';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, whoNotices, type EventCardClose } from './reactions';
 import { sidesOf } from './sides';
+import { comeOff } from './unseating';
 import { afterTokenMoved } from './tokenMoved';
 import { campaignSettings, isProne, mapTokens, modeOf, type Outcome } from './turnEconomy';
 
@@ -297,6 +298,8 @@ async function land(io: Server, fall: Falling, typed?: { total: number }): Promi
     await say(fall, `${who} is down. The damage was not rolled (${expression}): deal it by hand.`, { undo: fall.id });
     return { ok: true, fallId: fall.id };
   }
+  // Its mount fell with it: on the ground the two are apart.
+  if (token.mountedOn) await comeOff(io, campaignId, mapId, tokenId, { prone: false, words: '', quiet: true });
   const taken = await hurt(io, campaignId, mapId, token, Math.max(0, total - fall.softened));
   // One that keeps no hit points here is hurt all the same where anything is left of the damage.
   const hit = (taken ?? total - fall.softened) > 0;

@@ -77,6 +77,7 @@ export const EQUIP_COUNT_MAX = 20;
  * `economy.set`: the economy by hand; `readied: null` drops a readied action; `moving` the kind of move (null: not
  * chosen). `surprised` is the combatant's, not the turn's, and the DM's alone to set (services/turnEconomy.ts).
  * `undo` with `event` takes back what the attack or cast of that combat event took (services/turnCosts.ts giveBack); the event itself stands.
+ * `undo` with `ride` takes back getting on or off a mount this turn (services/riding.ts), alone in its patch.
  * Else `undo` takes the last Dash, Disengage or Dodge back; `of` is how many the sender saw, so it happens once.
  * With `slot` (the bonus action field tapped) it is the one that marked it, and where that one was walked with already
  * the slot alone is freed.
@@ -100,6 +101,7 @@ export const EconomySetSchema = z.object({
     undo: z.union([
       z.object({ action: z.enum(['dash', 'disengage', 'dodge']), of: z.number().int().min(1), slot: z.literal('bonus').optional() }).strict(),
       z.object({ event: id }).strict(),
+      z.object({ ride: z.literal(true) }).strict(),
     ]).optional(),
   }).strict(),
 }).strict();

@@ -5,7 +5,7 @@ import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import { diceOfToken } from '@/utils/diceWord';
-import type { AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, TokenFallAck, TokenFallRequest, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, TokenFallAck, TokenFallRequest, TokenUnseatRequest, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type { LastingChange, LastingEnd, LastingSpell } from '@/utils/rules/effects/lasting';
 import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
@@ -1125,6 +1125,11 @@ class SocketClient {
   /** The DM lands a fall, lets a creature fall or takes a fall back. */
   fall(request: TokenFallRequest): Promise<TokenFallAck> {
     return this.askFor<TokenFallAck>('token.fall', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM brings a rider off its mount, asks it for the save to stay on, or puts one back. */
+  unseat(request: TokenUnseatRequest): Promise<DoneAck> {
+    return this.askFor<DoneAck>('token.unseat', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The DM says sunlight, running water or a stake befalls a creature; answered with what it did. */
