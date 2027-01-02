@@ -26,6 +26,8 @@ export interface LogViewer {
   players?: ReadonlySet<string>;
   /** The play page: who pressed this roll, said in the head. The table says none. */
   rolledBy?: (roll: DiceRolledEvent) => LogRoller | null;
+  /** The roll whose dice still roll over the map (dice/rolling.ts). */
+  rolling?: string | null;
 }
 
 export const nameOf = (c: Pick<RowCreature, 'name' | 'realName'>): LogName => (c.realName ? { text: c.realName, hidden: true } : { text: c.name });
