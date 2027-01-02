@@ -138,6 +138,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'effect.accept': () => ({ id: pendingEffectId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
   'encounter.dismiss': () => ({ encounterId: randomUUID() }),
+  'encounter.join': () => ({ mapId, tokenIds: [tokenD] }),
   'encounter.reset': () => ({}),
   'encounter.start': () => ({ mapId, tokenIds: [tokenD] }),
   'event.prompt.close': () => ({ id: randomUUID() }),
@@ -172,6 +173,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'time.pass': () => ({ minutes: 1 }),
   'token.creature.get': () => ({ mapId, tokenId: tokenB }),
   'token.creature.update': () => ({ mapId, tokenId: tokenB, legendary: { spend: 'Detect' } }),
+  'travel.pace.clear': () => ({}),
   'token.damage': () => ({ mapId, tokenId: tokenC, parts: [{ amount: 1, type: 'fire' }] }),
   'trap.disarm': () => ({ areaId: trapId, tokenId: tokenA, total: 20, how: 'tools' }),
   'trap.notice': () => ({ areaId: trapId }),
@@ -209,6 +211,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'effect.hide': 'effects.state',
   'exploration:reset': 'exploration:state',
   'fog:operation': 'fog:cells',
+  'encounter.join': 'initiative.state',
   'encounter.start': 'initiative.state',
   'initiative.add': 'initiative.state',
   'initiative.end': 'initiative.state',
@@ -246,10 +249,10 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * before and still see closed after (services/doorLocks.ts), who notices a
  * hidden creature or would be surprised (services/stealth.ts), and a Turn
  * Undead card let pass (services/turnUndead.ts), a stat block creature out of breath (services/suffocating.ts), what the DM asks and changes of a trap the players do not have
- * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts). Answered to the
+ * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts), and the pace the group travelled at (services/travelPace.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
+const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {

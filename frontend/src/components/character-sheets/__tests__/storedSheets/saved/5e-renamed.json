@@ -564,6 +564,12 @@
         "spell": "spell 3921",
         "level": 2
       },
+      "madeBy": {
+        "feature": "feature 9003",
+        "id": "id 9004",
+        "maker": "maker 9005",
+        "at": 1798848000000
+      },
       "itemSpellIds": [
         "item spell id 9001"
       ]
@@ -1033,6 +1039,14 @@
       ]
     }
   ],
+  "originPicks": [
+    {
+      "id": "originPicks 3320",
+      "names": [
+        "originPicks name 3321"
+      ]
+    }
+  ],
   "concentration": {
     "spell": "name 3193",
     "librarySpellId": "0a1b2c3d-0000-4000-8000-000000003194",
@@ -1097,6 +1111,14 @@
   "foretoldRolls": [
     3,
     17
+  ],
+  "aheadDice": [
+    {
+      "id": "id 9001",
+      "sides": 6,
+      "value": 4,
+      "feature": "feature 9002"
+    }
   ],
   "grantedDice": [
     {

@@ -60,7 +60,7 @@ export async function featuresOf(characterId: string): Promise<FeatureEntry[]> {
 }
 
 /** Locks the rows (in id order, so two requests over the same pair cannot wait on each other) and reads them afresh. */
-async function lockAndRead(tx: Prisma.TransactionClient, ids: string[]): Promise<Map<string, Character>> {
+export async function lockAndRead(tx: Prisma.TransactionClient, ids: string[]): Promise<Map<string, Character>> {
   const sorted = [...new Set(ids)].sort();
   for (const id of sorted) await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
   const rows = await tx.character.findMany({ where: { id: { in: sorted } } });
@@ -114,6 +114,15 @@ export function oneUseSpent(entry: FeatureEntry): FeatureEntry | string {
   if (!uses) return `${entry.name} has no count of uses`;
   if (uses.used >= uses.max) return `No uses of ${entry.name} left`;
   return { ...entry, uses: { ...uses, used: uses.used + 1 } };
+}
+
+/** Spends one of the feature's own uses, under the row's lock: refused where the feature is not there by that name, or has none left. The caller has checked who may. */
+export async function takeOwnUse(tx: Prisma.TransactionClient, characterId: string, index: number, name: string): Promise<Spent> {
+  const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
+  if (!fresh) return notHere;
+  const data = withFeature(sheetOf(fresh), index, name, oneUseSpent);
+  if (typeof data === 'string') return refused(data);
+  return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }) };
 }
 
 /**
@@ -221,7 +230,7 @@ export async function takeInnate(tx: Prisma.TransactionClient, characterId: stri
 }
 
 /** The sheet's features written back as the editor writes them (featuresAndTraits, `features` folded in). */
-function withFeatures(sheet: Record<string, unknown>, features: FeatureEntry[]): Record<string, unknown> {
+export function withFeatures(sheet: Record<string, unknown>, features: FeatureEntry[]): Record<string, unknown> {
   const { features: _templates, ...rest } = sheet;
   return { ...rest, featuresAndTraits: features };
 }

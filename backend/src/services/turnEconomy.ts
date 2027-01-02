@@ -174,6 +174,8 @@ export function surpriseRefusal(entry: { surprised?: true } | undefined, rules: 
     : 'Surprised: no move and no action on its first turn';
 }
 
+/** What a player is told where the reason is the DM's alone. */
+export const CANNOT_ACT = 'It cannot act now';
 /**
  * Why a creature can take no action, bonus action or reaction and start no contest now, or null (SRD 5.1, Incapacitated;
  * a condition that incapacitates says so itself): its token's and its sheet's conditions, or a sheet at 0 hit points or dead of exhaustion. A
@@ -184,14 +186,14 @@ export function surpriseRefusal(entry: { surprised?: true } | undefined, rules: 
  */
 export async function incapacitatedRefusal(campaignId: string, role: string | undefined, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions' | 'statBlock' | 'creatureState'>): Promise<{ refusal?: string; warning?: string }> {
   const form = formOfToken(token);
-  if (form?.noActions) return role === 'GM' ? { warning: `In ${form.name} form: no actions` } : { refusal: 'It cannot act now' };
+  if (form?.noActions) return role === 'GM' ? { warning: `In ${form.name} form: no actions` } : { refusal: CANNOT_ACT };
   const sheet = await tokenSheet(campaignId, token);
   const conditions = [...(token.conditions ?? []), ...(sheet ? sheetConditions('FIFTH_EDITION', sheet) : [])];
   const why = incapacitating(conditions);
   const down = !!sheet && sheetAtZero(sheet);
   const dead = !!sheet && diedOfExhaustion((sheet as { exhaustionLevel?: unknown }).exhaustionLevel);
   if (!why && !down && !dead) return {};
-  const said = (reason: string | null) => (reason ? `${reason}: no actions` : down ? 'At 0 hit points: no actions' : dead ? 'Dead: no actions' : 'It cannot act now');
+  const said = (reason: string | null) => (reason ? `${reason}: no actions` : down ? 'At 0 hit points: no actions' : dead ? 'Dead: no actions' : CANNOT_ACT);
   if (role === 'GM') return { warning: said(why) };
   const secret = new Set([...(token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()), ...hiddenSheetConditions(sheet)]);
   return { refusal: said(incapacitating(conditions.filter((c) => !secret.has(c.trim().toLowerCase())))) };

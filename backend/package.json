@@ -15,7 +15,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "prisma:seed": "ts-node prisma/seed.ts",
-    "migrate:characters": "ts-node src/scripts/migrate-characters.ts",
+    "migrate:characters": "ts-node --files src/scripts/migrate-characters.ts",
     "validate:characters": "ts-node src/scripts/validate-characters.ts",
     "migrate:avatar-scope": "ts-node src/scripts/migrate-avatar-scope.ts",
     "migrate:sheet-fields": "ts-node src/scripts/migrate-sheet-fields.ts",

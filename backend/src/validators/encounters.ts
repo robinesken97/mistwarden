@@ -13,7 +13,7 @@ export const EncounterDismissSchema = z.object({ encounterId: id }).strict();
 /** `encounter.reset` and `initiative.ask.all`: nothing to say. */
 export const NothingSchema = z.object({}).strict();
 
-/** `encounter.start`: who joins the fight, which of them are shown to the players first, and which are surprised. */
+/** `encounter.start` and `encounter.join`: who joins the fight, which of them are shown to the players first, and which are surprised. */
 export const EncounterStartSchema = z.object({
   mapId: id,
   tokenIds: among.min(1, 'Choose at least one creature'),

@@ -112,6 +112,7 @@ import { blocksSight } from '../utils/raycasting';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
 import { allied, auraGrantEffect, auraHolderOf, auraReaches, effectChangesReach, effectGivesAura, effectTouchesAura, type AuraGrantEffect, type Side } from '../utils/rules/effects/aura';
+import { ownRow, placedAreaOf, placedGrants, placers } from './placedAuras';
 import { sidesForSight, sidesOf } from './sides';
 import { hiddenSheetConditions, immuneConditions, sheetConditions, type HeldEffect } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -194,9 +195,10 @@ export function zoneEffect(area: Pick<MapArea, 'id' | 'label' | 'effect' | 'dama
  * auraReaches), an area that follows a creature on all but that side, any other on everyone. An object is hit only by damage that is no aura's, and only
  * where the DM says so. `sides`: those of the map's tokens (services/sides.ts).
  */
-export function zoneTouches(area: Pick<MapArea, 'effect' | 'followTokenId'> & Partial<Pick<MapArea, 'damage'>> & { reach?: AuraReach }, token: Token, follow: Token | undefined, sides: ReadonlyMap<string, Side>): boolean {
+export function zoneTouches(area: Pick<MapArea, 'effect' | 'followTokenId'> & Partial<Pick<MapArea, 'damage'>> & { reach?: AuraReach; placedBy?: PlacedBy }, token: Token, follow: Token | undefined, sides: ReadonlyMap<string, Side>): boolean {
   if (token.type === 'object') return objectOf(token)?.takesAreas === true && !!area.damage && !area.followTokenId;
   const [own, theirs] = [sides.get(token.id), follow && sides.get(follow.id)];
+  if (area.placedBy) return auraReaches(area.reach, own, area.placedBy.side ?? undefined, !!token.characterId && token.characterId === area.placedBy.characterId);
   if (area.effect === 'aura') return !!follow && auraReaches(area.reach, own, theirs, token.id === follow.id);
   if (area.effect === 'protection' || area.effect === 'courage') return !!follow && (token.id === follow.id || allied(own, theirs));
   if (area.followTokenId) return !!follow && token.id !== follow.id && !allied(own, theirs);
@@ -214,7 +216,7 @@ const targetKey = (t: { characterId?: string | null; tokenId?: string | null }) 
  * it (its character where `characters` holds it, else the token).
  */
 export function zoneTargets(
-  areas: ReadonlyArray<MapArea & { reach?: AuraReach }>,
+  areas: ReadonlyArray<MapArea & { reach?: AuraReach; placedBy?: PlacedBy }>,
   tokens: readonly Token[],
   frame: AreaFrame,
   characters: ReadonlySet<string>,
@@ -321,8 +323,10 @@ export function sheetAuras(sheet: unknown, applied: readonly Effect[] = []): Fea
   return auraHolderConscious(sheet) ? featureAuras(collectModifiers({ sheet, applied }), sheet) : [];
 }
 
+export interface PlacedBy { side: Side | null; characterId: string | null }
+
 /** An aura as an area that is never stored: with a generic aura's reach and grants, worked out on its holder's sheet. */
-export type AuraArea = MapArea & { reach?: AuraReach; grant?: AuraGrantEffect } & Pick<AuraGrants, 'onlyIf' | 'spares'>;
+export type AuraArea = MapArea & { reach?: AuraReach; grant?: AuraGrantEffect; /** An aura a feature placed at a point (services/placedAuras.ts): its holder's side and character, in place of a token it follows. */ placedBy?: PlacedBy } & Pick<AuraGrants, 'onlyIf' | 'spares'>;
 
 /** An area about a token that is worked out and never stored: a sphere of `feet` that follows it and does nothing yet (feature auras; a creature's trait, services/monsterTraits.ts). */
 export const unstoredArea = (mapId: string, id: string, token: Pick<Token, 'id'>, centre: Pt, feet: number): MapArea => ({
@@ -472,7 +476,17 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
     const sheets = new Map(boundRows.filter((c) => c.gameSystem === 'FIFTH_EDITION').map((c) => [c.id, sheetAsRead(c.gameSystem, c.data)]));
     const frame = await coveredFrame(tx, map);
     const applied = await appliedAurasOn(tx, campaignId, [...sheets.keys()], tokens.filter((t) => !t.characterId).map((t) => t.id));
-    const zones: AuraArea[] = [...areas, ...featureAuraAreas(mapId, tokens, sheets, frame, applied)];
+    // Those a feature placed at a point: what they give stands on the effect that counts their time, which ends where its area is gone.
+    const placing = await placers(tx, campaignId);
+    await endRows(tx, { id: { in: placing.filter((r) => !campaignAreas.has(placedAreaOf(r)!)).map((r) => r.id) } }, ended);
+    // Only the effect of who placed the area speaks for it: another's that names it counts for nothing.
+    const casters = new Map(areas.map((a) => [a.id, a.casterCharacterId]));
+    const placedHere = placedGrants(placing.filter((r) => ownRow(r) && casters.get(placedAreaOf(r)!) === r.targetCharacterId));
+    const asPlaced = (area: MapArea): AuraArea => {
+      const aura = placedHere.get(area.id)?.aura;
+      return aura ? { ...area, effect: 'aura', grant: { modifiers: aura.modifiers, hooks: aura.hooks, holderHooks: [], ...(aura.harmful && { harmful: true }) }, ...(aura.reach && { reach: aura.reach }), placedBy: { side: aura.side, characterId: area.casterCharacterId } } : area;
+    };
+    const zones: AuraArea[] = [...areas.map(asPlaced), ...featureAuraAreas(mapId, tokens, sheets, frame, applied)];
     const byId = new Map(tokens.map((t) => [t.id, t]));
     let renamed = false;
     const effects = new Map<string, Effect>();
@@ -569,7 +583,7 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
         return heldOf(w) === 'no' || spares(w) ? null : { effect: effects.get(area.id)!, hidden: hiddenOf(w), targetCharacterId: characterId ?? null, targetTokenId: characterId ? null : token.id };
       },
     };
-    return { entered, changed: count > 0 || entered.length > 0 || renamed, seen };
+    return { entered, changed: count > 0 || ended.length > 0 || entered.length > 0 || renamed, seen };
   });
   if (result.changed) {
     await resendEffects(campaignId, io);

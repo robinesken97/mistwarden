@@ -44,6 +44,8 @@ import { afterFogChange, afterFogEdited, fogChange, sendFogChange, type FogChang
 import { rollForGm } from './libraryTables';
 import { offerRests } from './restOffers';
 import { checkEncounters, encounterTable } from './timePassing';
+import { endNight } from './nightWatch';
+import { clearPace, setPace } from './travelPace';
 import { applyPart, inTurn, passHours, routeSpeed, sayMiles, type PartOfDay } from './travelDay';
 import { afterTokenMoved, onTokenMoved } from './tokenMoved';
 import { forgetSceneOn, scenesNaming } from './travelScenes';
@@ -249,7 +251,9 @@ export async function walkRoute(campaignId: string, userId: string, mapId: strin
         if (plan.restedMinutes > 0) await bestEffort('the night before a walk', () => sleep(campaignId, userId, plan.restedMinutes));
         const day = await dayOf(campaignId, userId, asked, done.day);
         if (asked.announce && done.day.miles > 0) await bestEffort('the miles of a walk', () => sayMiles(campaignId, done.day.miles, asked.pace, asked.by));
-        if (done.day.timePassed) await bestEffort('the hours of a walk', () => passHours(campaignId, userId, done.day.minutes));
+        if (done.day.timePassed) await bestEffort('the hours of a walk', async () => { await passHours(campaignId, userId, done.day.minutes); });
+        await endNight(campaignId);
+        await setPace(campaignId, asked.by === 'ship' ? null : asked.pace);
         return day;
       });
       await bestEffort('what takes a walk back', () => keepUndo(campaignId, mapId, asked.dayId, writes, { was: done.calendar, left: done.date ?? done.calendar }));
@@ -297,6 +301,7 @@ export async function takeBackTravel(campaignId: string, userId: string, mapId: 
       await tellGmsTravel(campaignId, mapId);
       return refuse(409, SOMETHING_SINCE);
     }
+    await clearPace(campaignId);
     await tellWalk(campaignId, userId, mapId, was, await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: WALK_READ }));
     return { message: 'The last walk is taken back' };
   });

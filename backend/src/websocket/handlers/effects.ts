@@ -11,23 +11,25 @@
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectEndSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
+import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectEndSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, RestWakeSchema, TimePassSchema } from '../../validators/effects';
 import { effectInFormRefusal, putOnWithCast } from '../../services/combatEvents';
 import { moveMark, switchOn, undoSwitch } from '../../services/featureStates';
 import { endSheetRage, SHEET_RAGE } from '../../services/unconsciousStates';
 import { acceptEffect, endEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
-import { passTime } from '../../services/effectClock';
 import { passCalendar } from '../../services/calendar';
+import { passHours } from '../../services/travelDay';
+import { passNight, wakeSleeper } from '../../services/nightWatch';
+import { clearPaceOf } from '../../services/travelPace';
 import { checkEncounters } from '../../services/timePassing';
 import { dispelEffect } from '../../services/effectDispel';
-import { passSceneTime } from '../../services/sceneSaves';
-import { giveBackControl, passControlTime } from '../../services/effectControl';
+import { giveBackControl } from '../../services/effectControl';
 import { grantEffectTempHp } from '../../services/effectTempHp';
 import { campaignSettings, type EconomyActor } from '../../services/turnEconomy';
 import { restMinutes, tableRulesOf } from '../../utils/rules/tableRules';
 import { claimsServerSource, setConditionSource } from '../../services/bindingSources';
-import { passLongRests, tooSoonToRest } from '../../services/longRest';
+import { tooSoonToRest } from '../../services/longRest';
 import { declineRest, forgetTakenRests, offerRests } from '../../services/restOffers';
+import { NothingSchema } from '../../validators/encounters';
 import { RestDeclineSchema } from '../../validators/rests';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
@@ -239,6 +241,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   /**
    * TIME.PASS — the GM lets time pass outside a fight.
    * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. A long rest within 24 hours of a character's last one is refused with `anyway: true` and goes on when the request says `anyway`. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it. A rest is also offered to each player's 5E character (`rest.offer`); the answer's `offered` counts the cards. Saves of the current map's scene conditions that come due are told to the DM as `effect.hook`, as are a stable creature that regains 1 hit point, a carried torch or lamp that burns out and the rolls on a table named "Random encounters".
+   * A long rest may name its `watch` (character ids, in turns; `[]`: everybody sleeps): an encounter then breaks it off, answered with `night` in place of `offered`, and `{ rest: 'long', resume: true }` goes on with it (services/nightWatch.ts).
    */
   socket.on('time.pass', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -248,24 +251,28 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!withinCeiling(socket, 'time.pass', ack)) return;
       if (socket.role !== 'GM') { refuse('Only the DM can let time pass'); return; }
       const parsed = TimePassSchema.safeParse(data);
-      if (!parsed.success) return refuse('minutes (1 to 1440) or rest (short or long) is required');
+      if (!parsed.success) return refuse('minutes (1 to 1440) or rest (short or long, a long one with watch or resume) is required');
       const settings = await campaignSettings(socket.campaignId);
       const rest = 'rest' in parsed.data ? parsed.data : null;
-      const soon = rest?.rest === 'long' && !rest.anyway ? await tooSoonToRest(socket.campaignId, settings.rules) : null;
+      const resume = !!rest && 'resume' in rest;
+      const soon = rest?.rest === 'long' && !resume && !('anyway' in rest && rest.anyway) ? await tooSoonToRest(socket.campaignId, settings.rules) : null;
       if (soon) return ack ? ack({ ok: false, error: soon, anyway: true }) : refuse(soon);
-      const ended = await passTime(io, socket.campaignId, parsed.data);
+      const passer = { campaignId: socket.campaignId, userId: socket.userId! };
+      if (rest && (resume || 'watch' in rest)) {
+        const night = await passNight(io, passer, settings.rules, { watch: 'watch' in rest ? (rest.watch as string[][] | undefined) : undefined, ...(resume && { resume }), ...('anyway' in rest && { anyway: rest.anyway as true | undefined }) });
+        if (!night.ok) return ack && night.anyway ? ack(night) : refuse(night.error);
+        if (night.night) forgetTakenRests(socket.campaignId);
+        ack?.(night);
+        return;
+      }
       // A rest is as long as the campaign's variant says, as passTime has it.
       const minutes = 'rest' in parsed.data ? restMinutes(tableRulesOf(settings.rules).restVariant, parsed.data.rest) : parsed.data.minutes;
-      await passSceneTime(socket.campaignId, minutes);
-      await passLongRests(socket.campaignId, socket.userId!, settings.rules, minutes, rest?.rest === 'long');
-      // The control an effect hands over counts its own rounds (services/effectControl.ts).
-      await passControlTime(socket.campaignId, minutes);
-      await passCalendar(socket.campaignId, minutes);
+      const ended = await passHours(passer.campaignId, passer.userId, minutes, rest?.rest);
+      await passCalendar(passer.campaignId, minutes);
       await checkEncounters(socket.campaignId, socket.userId!, minutes);
       // What the rest gives back on a sheet is its player's to take (services/restOffers.ts).
       let offered: number | undefined;
       if (rest) offered = await offerRests(io, socket.campaignId, rest.rest);
-      else forgetTakenRests(socket.campaignId);
       ack?.({ ok: true, ended, ...(offered !== undefined && { offered }) });
     } catch (error) {
       logger.error('time.pass failed', { err: error });
@@ -287,6 +294,42 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       ack?.(done);
     } catch (error) {
       logger.error('rest.decline failed', { err: error });
+      refuse('That did not work. Try again.');
+    }
+  });
+
+  /** REST.WAKE — a creature asleep in a broken long rest wakes (RestWakeSchema, services/nightWatch.ts): one or all by the DM's word, or one by the action of the creature `tokenId` beside it, which a player names; answered with who woke. */
+  socket.on('rest.wake', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId || !socket.userId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'rest.wake', ack)) return;
+      const parsed = RestWakeSchema.safeParse(data ?? {});
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'Name the creature to wake');
+      const done = await wakeSleeper(io, { campaignId: socket.campaignId, userId: socket.userId, role: socket.role }, parsed.data);
+      if (!done.ok) return refuse(done.error);
+      ack?.(done);
+    } catch (error) {
+      logger.error('rest.wake failed', { err: error });
+      refuse('That did not work. Try again.');
+    }
+  });
+
+  /** TRAVEL.PACE.CLEAR — the GM forgets the pace of the last travel (services/travelPace.ts); answered with whether one was kept. */
+  socket.on('travel.pace.clear', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId || !socket.userId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'travel.pace.clear', ack)) return;
+      if (socket.role !== 'GM') { refuse('Only the DM can clear the travel pace'); return; }
+      if (!NothingSchema.safeParse(data ?? {}).success) return refuse('Clearing the pace takes no fields');
+      const done = await clearPaceOf({ campaignId: socket.campaignId, userId: socket.userId, role: socket.role });
+      if (!done.ok) return refuse(done.error);
+      ack?.(done);
+    } catch (error) {
+      logger.error('travel.pace.clear failed', { err: error });
       refuse('That did not work. Try again.');
     }
   });
