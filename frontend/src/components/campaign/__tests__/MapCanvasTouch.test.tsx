@@ -2486,6 +2486,18 @@ describe('a second finger', () => {
 });
 
 describe('a pen', () => {
+  it('that goes twice leaves one timer for the night it pointed at, and none once the map is gone', () => {
+    const set = vi.spyOn(globalThis, 'setTimeout'), clear = vi.spyOn(globalThis, 'clearTimeout');
+    const { unmount } = render(<MapCanvas />);
+    for (const _ of [1, 2]) fireEvent.pointerOut(surface(), { pointerType: 'pen', buttons: 0, relatedTarget: document.body });
+    unmount();
+    const timers = set.mock.results.filter((_, i) => set.mock.calls[i][1] === 4000).map((r) => r.value);
+    expect(timers).toHaveLength(2);
+    for (const timer of timers) expect(clear).toHaveBeenCalledWith(timer);
+    set.mockRestore();
+    clear.mockRestore();
+  });
+
   it('reaches the tools at once, with no slop: a light moves by 4 pixels', () => {
     const lamp: LightSource = { id: 'l1', x: 250, y: 250, brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
     h.set({ currentMap: mapWith({ lights: [lamp] }) });

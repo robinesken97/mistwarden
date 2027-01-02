@@ -22,7 +22,9 @@ const client = {
   emitEffectEnd: vi.fn(async (_id: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
   endSheetRage: vi.fn(async (_id: string) => ({ ok: true })),
   updateCreature: vi.fn(async () => ({ ok: true })),
+  fall: vi.fn(async (_: unknown): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
   off: vi.fn((event: string) => handlers.delete(event)),
+  unseat: vi.fn(async (_: unknown) => ({ ok: true })),
   emitEffectsRequestState: vi.fn(() => { client.requests += 1; }),
 };
 let joinedEpoch = 1;
@@ -32,8 +34,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: c
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast, dismissToast }) }));
 const table = vi.hoisted(() => ({ userRole: 'GM' as string, automation: {} as Record<string, string> }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => ({ userRole: table.userRole, campaign: { automation: table.automation } }) }));
-const mocks = vi.hoisted(() => ({ dealFall: vi.fn(async (..._: unknown[]) => 14), getCharacter: vi.fn(), updateCharacter: vi.fn(async (..._: unknown[]) => ({})) }));
-vi.mock('@/components/campaign/tokenCard/dealFall', () => ({ dealFall: mocks.dealFall }));
+const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn(async (..._: unknown[]) => ({})) }));
 vi.mock('@/services/api', () => ({ api: { getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter } }));
 
 import { useEffectsSync } from '../useEffectsSync';
@@ -129,32 +130,40 @@ describe('the notices nobody heard', () => {
 });
 
 describe('the button on a notice', () => {
-  const FALL = { effect: 'Falling', text: 'Harpy falls 30 ft: it is prone.', tokenId: 'harpy' };
-  const harpy = { id: 'harpy', name: 'Harpy' };
+  const FALL = { effect: 'Falling', text: 'Harpy falls 30 ft: it is prone.', tokenId: 'harpy', fall: { id: 'f1', expression: '3d6' } };
   const action = (event: unknown): { label: string; toastId?: string; onClick: () => void } | undefined => { act(() => handlers.get('effect.hook')!(event as never)); return showToast.mock.lastCall![3]; };
-  beforeEach(() => useGameStore.setState({ tokens: { harpy } as never, tokensMapId: 'm1' }));
+  beforeEach(() => client.fall.mockClear());
 
-  it('deals the damage of the height the line says, and says why where it did not work', async () => {
+  it('a fall that waits is a card, which goes as the fall is over, and the notice takes it back', async () => {
+    useTableCards.getState().reset(true);
     renderHook(() => useEffectsSync());
-    const button = action(FALL)!;
-    expect(button.label).toBe('Apply fall damage');
-    button.onClick();
-    expect(mocks.dealFall).toHaveBeenCalledExactlyOnceWith(client, harpy, 'm1', 30);
-    mocks.dealFall.mockRejectedValueOnce(new Error('The fall was not rolled. Deal the damage by hand'));
-    await act(async () => button.onClick());
-    expect(showToast).toHaveBeenLastCalledWith('The fall was not rolled. Deal the damage by hand', 'error');
+    showToast.mockClear();
+    act(() => handlers.get('effect.hook')!(FALL as never));
+    expect([showToast.mock.calls, Object.values(useTableCards.getState().told)]).toEqual([[], [FALL]]);
+    const back = action({ ...FALL, fall: { undo: 'f1' } })!;
+    expect([back.label, useTableCards.getState().told]).toEqual(['Take back', {}]);
+    await act(async () => back.onClick());
+    expect(client.fall).toHaveBeenLastCalledWith({ undo: 'f1' });
+    client.fall.mockResolvedValueOnce({ ok: false, error: 'That fall is taken back already, or too long ago' });
+    await act(async () => back.onClick());
+    expect(showToast).toHaveBeenLastCalledWith('That fall is taken back already, or too long ago', 'error');
   });
 
-  it('is not there for a player, under 10 feet, for a creature not on this screen, or where the campaign keeps effects by hand', () => {
-    renderHook(() => useEffectsSync()).unmount();
+  it('brings a rider down, and puts it back', async () => {
     renderHook(() => useEffectsSync());
-    expect(action({ ...FALL, text: 'Harpy falls 5 ft: it is prone.' })).toBeUndefined();
-    expect(action({ ...FALL, tokenId: 'gone' })).toBeUndefined();
-    table.automation = { effects: 'manual' };
-    const byHand = renderHook(() => useEffectsSync());
-    expect(action(FALL)).toBeUndefined();
-    byHand.unmount();
-    table.automation = {};
+    const ride = (more: object) => action({ effect: 'Mount', text: 'Aldra comes off', tokenId: 'hero', ride: more })!;
+    const down = ride({ id: 'r1' });
+    await act(async () => down.onClick());
+    const back = ride({ undo: 'r1' });
+    await act(async () => back.onClick());
+    expect([down.label, back.label, client.unseat.mock.calls]).toEqual(['Bring it down', 'Take back', [[{ id: 'r1' }], [{ undo: 'r1' }]]]);
+  });
+
+  it('is not there for a player, nor where the server only says the fall', () => {
+    renderHook(() => useEffectsSync()).unmount();
+    const said = renderHook(() => useEffectsSync());
+    expect(action({ ...FALL, fall: undefined })).toBeUndefined();
+    said.unmount();
     table.userRole = 'PLAYER';
     renderHook(() => useEffectsSync());
     expect(action(FALL)).toBeUndefined();
