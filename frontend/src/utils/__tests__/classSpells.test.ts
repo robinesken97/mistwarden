@@ -10,7 +10,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { addSpells } from '../levelUp';
 import { prepareListSpells } from '../sheetSpells';
 import {
-  classSpells, limitRefusal, onlyPrepared, openSpells, prepareSpell, spellGain, unpreparedOfList,
+  classSpells, limitCount, onlyPrepared, openSpells, pickedPrepared, prepareSpell, spellGain, spellNote, unpreparedOfList,
   type LibrarySpell, type OpenSpell, type SpellClassRow, type SpellRules, type SpellSubclassRow,
 } from '../rules/classSpells';
 import { fifthEditionPreparedMax } from '../rules/fifthEdition';
@@ -98,7 +98,7 @@ describe('how a class comes by its spells, at levels 1, 2, 3, 5, 11, 17 and 20 (
     const rules = { classes: CLASSES, subclasses: [knight] };
     expect(classSpells(sheet([{ name: 'Fighter', level: 2, subclass: 'Spell Knight' }]), rules)).toEqual([]);
     const at4 = sheet([{ name: 'Fighter', level: 4, subclass: 'Spell Knight' }]);
-    expect(classSpells(at4, rules)).toEqual([{ name: 'Fighter', level: 4, way: 'known', cantrips: 2, max: 4, highest: 1, ability: 'int', lists: ['Fighter', 'Wizard'], schools: ['Evocation'], anySchool: 1 }]);
+    expect(classSpells(at4, rules)).toMatchObject([{ name: 'Fighter', level: 4, way: 'known', cantrips: 2, max: 4, highest: 1, ability: 'int', lists: ['Fighter', 'Wizard'], schools: ['Evocation'], anySchool: 1 }]);
     expect(find(at4, 'Magic Missile', 0, rules)?.otherSchool).toBeUndefined();
     expect(find(at4, 'Charm Person', 0, rules)).toMatchObject({ otherSchool: true, state: 'open' });
   });
@@ -135,7 +135,9 @@ describe('the spells open to a class', () => {
     expect(find(s, 'Not Shown', 0, rules)).toMatchObject({ level: 1, state: 'always' });
     expect(find(s, 'Not Shown', 0, rules)?.spell).toBeUndefined();
     expect(find(s, 'Fireball', 0, rules)).toBeUndefined();
-    expect(open(s, rules).classes[0].chosen.spells).toBe(0);
+    const [way] = classSpells(s, rules);
+    expect([spellNote(s, way, LIBRARY.find((x) => x.name === 'Burning Hands')!, domain), spellNote(s, way, LIBRARY.find((x) => x.name === 'Fireball')!, domain)?.kind]).toEqual([null, 'not on the list']);
+    expect(open(s, rules).classes[0].counts.spells.count).toBe(0);
     expect(() => prepareSpell(s, { name: 'Cleric', way: 'list' }, find(s, 'Burning Hands', 0, rules)!, false, domain)).toThrow('Burning Hands is always prepared.');
     expect(prepareSpell(s, { name: 'Cleric', way: 'list' }, find(s, 'Burning Hands', 0, rules)!, true, domain)).toBe(s);
   });
@@ -177,10 +179,10 @@ describe('the spells open to a class', () => {
     const wizard = sheet([{ name: 'Wizard', level: 5 }], { spellcasting: { class: 'Wizard', ability: 'Intelligence', spells, cantrips: ['Fire Bolt'] } });
     expect(['Detect Magic', 'Magic Missile', 'Fireball', 'Fire Bolt'].map((n) => { const s = find(wizard, n)!; return [s.state, s.castable, s.ritual]; }))
       .toEqual([['book', false, true], ['prepared', true, false], ['open', false, false], ['known', true, false]]);
-    expect(open(wizard).classes[0].chosen).toEqual({ cantrips: 1, spells: 1 });
+    expect(open(wizard).classes[0].counts).toMatchObject({ cantrips: { count: 1 }, spells: { count: 1 } });
     const sorcerer = sheet([{ name: 'Sorcerer', level: 5 }], { spellcasting: { spells } });
     expect(['Detect Magic', 'Fireball'].map((n) => { const s = find(sorcerer, n)!; return [s.state, s.castable, s.ritual]; })).toEqual([['known', true, false], ['open', false, false]]);
-    expect(open(sorcerer).classes[0].chosen.spells).toBe(2);
+    expect(open(sorcerer).classes[0].counts.spells.count).toBe(2);
   });
 
   it('are one for each name: the campaign\'s own before the server\'s, a book\'s and the SRD\'s, whose lists stand in where it has none', () => {
@@ -264,18 +266,19 @@ describe('preparing', () => {
     const on = prepareSpell(both, CLERIC, find(both, 'Detect Magic')!, true);
     const [forCleric, forWizard] = open(on).classes;
     expect([all(forCleric), all(forWizard)].map((l) => l.find((s) => s.name === 'Detect Magic')?.state)).toEqual(['prepared', 'open']);
-    expect([forCleric, forWizard].map((c) => [c.chosen.spells, c.max])).toEqual([[1, 6], [0, 6]]);
+    expect([forCleric, forWizard].map((c) => [c.counts.spells.count, c.max])).toEqual([[1, 6], [0, 6]]);
     expect(fifthEditionPreparedMax(on).byClass).toEqual([{ name: 'Cleric', max: 6, prepared: 1 }, { name: 'Wizard', max: 6, prepared: 0 }]);
-    expect(() => prepareSpell(on, { name: 'Wizard', way: 'book' }, find(on, 'Detect Magic', 1)!, true)).toThrow('Detect Magic is not in the spellbook.');
+    // Not in the book yet: written into it, and nothing is refused.
+    expect(find(prepareSpell(on, { name: 'Wizard', way: 'book' }, find(on, 'Detect Magic', 1)!, true), 'Detect Magic', 1)).toMatchObject({ state: 'prepared' });
   });
 
   it('goes over the maximum, and says so', () => {
     const one = sheet([{ name: 'Cleric', level: 1 }], { stats: { wisdom: score(10) } });
     const names = ['Bless', 'Command'].map((name) => ({ target: find(one, name)!, on: true }));
     const [found] = open(prepareListSpells(one, CLERIC, names)).classes;
-    expect(found).toMatchObject({ max: 1, chosen: { spells: 2 }, over: '2 prepared, 1 more than the 1 a Cleric of level 1 prepares' });
-    expect(open(sheet([{ name: 'Cleric', level: 1 }])).classes[0].over).toBeUndefined();
-    expect(open({ ...one, preparedMaxMode: 'manual', preparedMax: 7 }).classes[0].max).toBe(7);
+    expect(found).toMatchObject({ max: 1, counts: { spells: { kind: 'over', count: 2, limit: 1, why: 'A cleric of level 1 with Wisdom 10 prepares 1.' } } });
+    expect(open(sheet([{ name: 'Cleric', level: 3 }])).classes[0].counts).toEqual({ cantrips: { kind: 'open', count: 0, limit: 3, why: 'A cleric of level 3 knows 3 cantrips.' }, spells: { kind: 'open', count: 0, limit: 6, why: 'A cleric of level 3 with Wisdom 16 prepares 6.' } });
+    expect(open({ ...one, preparedMaxMode: 'manual', preparedMax: 7 }).classes[0]).toMatchObject({ max: 7, counts: { spells: { limit: 7, why: 'The maximum typed on the sheet is 7.' } } });
   });
 
   it('is refused for a cantrip and for a class that knows its spells', () => {
@@ -287,6 +290,41 @@ describe('preparing', () => {
     const on = prepareSpell(sheet([{ name: 'Tinker', level: 3 }]), { name: 'Tinker', way: 'list', ability: 'int' }, bless, true);
     expect(on.spellcasting?.spells?.[0]).toMatchObject({ class: 'Tinker', ability: 'int' });
     expect(onlyPrepared(on.spellcasting!.spells![0])).toBe(true);
+  });
+});
+
+describe('a spell that is not open to the class', () => {
+  const cleric = sheet([{ name: 'Cleric', level: 3 }]);
+  const note = (name: string, s: unknown = cleric) => spellNote(s, classSpells(s, RULES)[0], LIBRARY.find((x) => x.name === name)!);
+
+  it('can be taken, and is said with its reason', () => {
+    expect(note('Fireball')).toEqual({ kind: 'not on the list', why: 'Fireball is not on the cleric spell list.' });
+    expect(note('Revivify')).toEqual({ kind: 'not on the list', why: 'Revivify is of 3rd level. A cleric of level 3 prepares spells up to 2nd level.' });
+    expect(note('Bless')).toBeNull();
+    expect(spellNote(cleric, classSpells(cleric)[0], { name: 'My Own', level: 1, classes: [] })).toBeNull();
+    const taken = prepareSpell(cleric, { name: 'Cleric', way: 'list' }, { name: 'Fireball', level: 3, spell: LIBRARY.find((x) => x.name === 'Fireball') }, true);
+    expect(find(taken, 'Fireball')).toMatchObject({ state: 'prepared', counts: true, note: { kind: 'not on the list', why: 'Fireball is not on the cleric spell list.' } });
+    expect(find(taken, 'Bless')?.note).toBeUndefined();
+  });
+
+  it('is not one a feature adds or keeps prepared', () => {
+    const fiend = sheet([{ name: 'Warlock', level: 5, subclass: 'The Fiend' }], { featuresAndTraits: [{ name: 'Expanded Spell List', description: '', origin: { kind: 'subclass', owner: 'The Fiend', level: 1 } }] });
+    expect([note('Fireball', fiend), note('Magic Missile', fiend)?.kind]).toEqual([null, 'not on the list']);
+  });
+});
+
+describe('the picks of a new character that start prepared', () => {
+  const picks = ['Bless', 'Command', 'Cure Wounds', 'Detect Magic', 'Aid'].map((name) => ({ name, level: 1 }));
+  const of = (s: unknown) => pickedPrepared(s, classSpells(s, RULES)[0], [{ name: 'Light', level: 0 }, ...picks]);
+  it('are all of them for a class that prepares from its list, over the maximum too, with the reason', () => {
+    expect(of(sheet([{ name: 'Cleric', level: 1 }]))).toEqual({ prepared: picks.map((p) => p.name), count: { kind: 'over', count: 5, limit: 4, why: 'A cleric of level 1 with Wisdom 16 prepares 4.' } });
+    // What the domain keeps prepared is none of them.
+    expect(of(sheet([{ name: 'Cleric', level: 1, subclass: 'Life Domain' }], LIFE))).toMatchObject({ prepared: ['Command', 'Detect Magic', 'Aid'], count: { kind: 'open', count: 3 } });
+  });
+  it('are none of a full book, whose choice is the player\'s, and none for a class that knows its spells', () => {
+    expect(of(sheet([{ name: 'Wizard', level: 1 }])).prepared).toEqual([]);
+    expect(of(sheet([{ name: 'Wizard', level: 2 }])).prepared).toHaveLength(5);
+    expect(of(sheet([{ name: 'Bard', level: 1 }])).prepared).toEqual([]);
   });
 });
 
@@ -312,7 +350,7 @@ describe('what a level brings', () => {
     expect(gain('Cleric', 3)).toMatchObject({ way: 'list', learn: { count: 0 }, swap: { count: 0 }, prepare: { max: 6, more: 1 }, opens: 2 });
     expect(gain('Cleric', 3).lines).toEqual(['All 2nd-level spells of the cleric spell list are open now.', 'You can prepare 1 more: 6 spells in all.', 'Learn 3 cantrips.']);
     expect(gain('Cleric', 4).opens).toBeUndefined();
-    expect(limitRefusal(gain('Druid', 2).learn, 0)).toBe('A Druid prepares from the whole druid spell list and learns no single spells.');
+    expect(limitCount(gain('Druid', 2).learn, 1)).toEqual({ kind: 'over', count: 1, limit: 0, why: 'A druid prepares from the whole druid spell list and learns no single spells.' });
     expect(gain('Paladin', 2)).toMatchObject({ prepare: { max: 4, more: 4 }, opens: 1, cantrips: { count: 0 } });
     expect(spellGain(sheet([{ name: 'Fighter', level: 1 }]), sheet([{ name: 'Fighter', level: 2 }]), 'Fighter', RULES)).toBeNull();
   });
@@ -326,8 +364,8 @@ describe('what a level brings', () => {
     const bard = gain('Bard', 5, known(7));
     expect(bard).toMatchObject({ way: 'known', learn: { count: 1 }, swap: { count: 1 }, opens: 3 });
     expect(bard.prepare).toBeUndefined();
-    expect(limitRefusal(bard.learn, 0)).toBeNull();
-    expect(limitRefusal(bard.learn, 1)).toBe('A Bard of level 5 knows 8 spells, 1 more than before: 1 to learn now.');
+    expect(limitCount(bard.learn, 1).kind).toBe('open');
+    expect(limitCount(bard.learn, 2)).toEqual({ kind: 'over', count: 2, limit: 1, why: 'A bard of level 5 knows 8 spells, 1 more than before: 1 to learn now.' });
     // Fewer on the sheet than the table says: what is missing may be caught up; more, and the level still gives its own.
     expect(gain('Bard', 5, known(5)).learn.count).toBe(3);
     expect(gain('Bard', 5, known(12)).learn.count).toBe(1);
@@ -336,9 +374,9 @@ describe('what a level brings', () => {
     expect(gain('Ranger', 2)).toMatchObject({ learn: { count: 2 }, swap: { count: 0 }, opens: 1 });
   });
 
-  it('holds nothing back where no table says a number', () => {
+  it('says nothing of a number where no table says a number', () => {
     const { learn, cantrips } = gain('Bard', 5, {}, {});
-    expect([limitRefusal(learn, 99), limitRefusal(cantrips, 99)]).toEqual([null, null]);
+    expect([limitCount(learn, 99), limitCount(cantrips, 99)]).toMatchObject([{ kind: 'open', limit: null }, { kind: 'open', limit: null }]);
   });
 });
 
