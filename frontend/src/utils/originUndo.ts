@@ -17,12 +17,12 @@ type Sheet = FifthEditionCharacterData;
 /** What each part of the sheet is called; `null` for what an undo leaves as it is now: play state, loot, and what the server alone writes. The inventory: gearStays. */
 const PARTS: Record<keyof Sheet, string | null> = {
   conditions: null, exhaustionLevel: null, needsExhaustion: null, chaseExhaustion: null, daysWithoutFood: null, deathSaves: null, inspiration: null, currency: null,
-  downtime: null, lastTravelDay: null, aheadDice: null,
+  downtime: null, lastTravelDay: null, aheadDice: null, typedNames: null,
   hp: 'Hit point maximum', hitDice: 'Hit Dice', hitDiceTreated: 'Hit Dice', hitDiceAction: 'Hit Dice', songOfRestHeard: 'Hit Dice',
   class: 'Class', classes: 'Class', level: 'Level', levelUps: 'Level', experiencePoints: 'Experience points', race: 'Race', background: 'Background',
   characterName: 'Name', playerName: 'Player name', alignment: 'Alignment', portraitUrl: 'Picture', themeColor: 'Theme color',
   stats: 'Ability scores', scoreParts: 'Ability scores', savingThrows: 'Saving throws', skills: 'Skills', customSkills: 'Skills', passivePerception: 'Skills', passivePerceptionBonus: 'Skills',
-  proficiencyBonus: 'Proficiencies', proficiencies: 'Proficiencies', proficienciesAndLanguages: 'Proficiencies', typedNames: 'Proficiencies',
+  proficiencyBonus: 'Proficiencies', proficiencies: 'Proficiencies', proficienciesAndLanguages: 'Proficiencies',
   armorClass: 'Armor Class', acMode: 'Armor Class', initiative: 'Initiative', initiativeBonus: 'Initiative', initiativeAdvantage: 'Initiative',
   speed: 'Speed', baseSpeed: 'Speed', speedMode: 'Speed', darkvisionFeet: 'Darkvision',
   featuresAndTraits: 'Features', additionalFeaturesAndTraits: 'Features', choices: 'Features', originPicks: 'Features', riderUses: 'Features', zeroHpSaves: 'Features', overchannelUsed: 'Features',

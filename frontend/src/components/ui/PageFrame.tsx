@@ -50,20 +50,20 @@ export function FrameTop({ name, logo, back, end, className }: Pick<PageFramePro
   }, []);
   return (
     <>
-    <header className={cn('mx-auto flex w-[calc(100%_-_1rem)] shrink-0 items-start justify-between gap-2 pt-2 md:pb-2', className)}>
-      {/* Without a name (the play page on a phone) the card is its back button alone. */}
-      <div className={cn(CARD, name ? 'min-w-0 gap-2 pr-4 max-md:pr-2.75' : 'shrink-0')}>
-        {back && (
-          <button type="button" onClick={back.onClick} aria-label={`Back to ${back.label}`} title={`Back to ${back.label}.`} className={FRAME_BUTTON}>
-            <ChevronLeft className="size-5" aria-hidden="true" />
-          </button>
-        )}
-        {logo && <span className="ml-2.25 flex shrink-0">{logo}</span>}
-        {name && <span className={cn('mr-1 min-w-0 truncate text-base font-bold leading-5 text-ink md:ml-1', !logo && !back && 'ml-3')}>{name}</span>}
-      </div>
-      {end}
-    </header>
-    <div ref={slot} data-toast-slot="" className="shrink-0 px-2" />
+      <header className={cn('mx-auto flex w-[calc(100%_-_1rem)] shrink-0 items-start justify-between gap-2 pt-2 md:pb-2', className)}>
+        {/* Without a name (the play page on a phone) the card is its back button alone. */}
+        <div className={cn(CARD, name ? 'min-w-0 gap-2 pr-4 max-md:pr-2.75' : 'shrink-0')}>
+          {back && (
+            <button type="button" onClick={back.onClick} aria-label={`Back to ${back.label}`} title={`Back to ${back.label}.`} className={FRAME_BUTTON}>
+              <ChevronLeft className="size-5" aria-hidden="true" />
+            </button>
+          )}
+          {logo && <span className="ml-2.25 flex shrink-0">{logo}</span>}
+          {name && <span className={cn('mr-1 min-w-0 truncate text-base font-bold leading-5 text-ink md:ml-1', !logo && !back && 'ml-3')}>{name}</span>}
+        </div>
+        {end}
+      </header>
+      <div ref={slot} data-toast-slot="" className="shrink-0 px-2" />
     </>
   );
 }

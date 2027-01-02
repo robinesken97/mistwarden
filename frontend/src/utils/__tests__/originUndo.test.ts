@@ -210,6 +210,11 @@ describe('undo after a later save: what was changed since is named, and the shee
     expect(changedSince(third, second)).toEqual(expect.arrayContaining(['Race', 'Features', 'Ability scores', 'Hit point maximum']));
     expect(back(third, second, first)).toEqual(first);
   });
+  it('the note of typed names, which the server writes with every save, is no change of its own', () => {
+    const saved = changedBy(played(build('Fighter', 5)), toRace('Dwarf', 'Hill Dwarf'));
+    const now = edited(saved, (s) => { s.typedNames = ['features|blessing of the harbour']; s.featuresAndTraits.push({ name: 'Blessing of the Harbour', description: 'Typed.' }); });
+    expect(changedSince(now, saved)).toEqual(['Features']);
+  });
   it('a language and a cantrip added again are there once', () => {
     const before = played(build('Cleric', 5));
     const { undone } = asked(before, toClass('Wizard', 5), (s) => {

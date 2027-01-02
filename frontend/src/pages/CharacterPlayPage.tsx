@@ -230,7 +230,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
             <PlayLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={!campaignId || role === 'GM'} userId={me.id} sheetName={character.name} sheet={data} spells={library.data} ownerId={character.userId} gmUserIds={gmUserIds} where={where} problem={host.actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
           </div>
         } />
-      <main id="main-content" className={cn('flex min-h-0 flex-1 flex-col max-md:pt-2 [[data-toast-slot]:not(:empty)+&]:-mt-4', wide ? 'px-2 pb-2' : 'sm:pb-2')}>
+      <main id="main-content" className={cn('flex min-h-0 flex-1 flex-col max-md:pt-2 [[data-toast-slot]:not(:empty)+&]:-mt-3.5', wide ? 'px-2 pb-2' : 'sm:pb-2')}>
         {!host.canEdit && <p className="mx-auto pb-2 text-sm text-ink-secondary">{characterEditRefusal(me, character)} The sheet is read only here.</p>}
         <div data-play-sheet className={cn('min-h-0 w-full flex-1', wide ? 'overflow-hidden rounded-2xl border border-float-edge' : 'mx-auto max-w-[30rem] overflow-hidden border-float-edge sm:rounded-2xl sm:border')}>
           <EditionContext.Provider value={campaign?.edition}>

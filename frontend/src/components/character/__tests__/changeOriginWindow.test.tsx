@@ -116,6 +116,7 @@ it('names the cantrip that goes, and an open row does not say its features twice
   const before = made('Fighter', 5);
   open('species', {
     ...before, originPicks: [...before.originPicks ?? [], { id: 'lesson:high elf:cantrip', names: ['Fire Bolt'] }],
+    spellcasting: { ...before.spellcasting, spells: [...before.spellcasting?.spells ?? [], { name: 'Fire Bolt', level: 0, ability: 'int' }] } as never,
     featuresAndTraits: before.featuresAndTraits!.map((f) => ((typeof f === 'string' ? f : f.name) === 'Cantrip' ? { ...(typeof f === 'string' ? { name: f } : f), description: 'You know one cantrip.' } : f)),
   });
   expect(within(dialog()).queryByText(/Nothing is saved yet/)).toBeInTheDocument();
