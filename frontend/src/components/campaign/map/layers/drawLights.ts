@@ -188,6 +188,7 @@ const blanked = new WeakSet<HTMLCanvasElement>();
 
 function ensureCanvas(holder: CanvasHolder, w: number, h: number): HTMLCanvasElement {
   if (!holder.current || holder.current.width !== w || holder.current.height !== h) {
+    if (holder.current) releaseCanvas(holder.current);
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;

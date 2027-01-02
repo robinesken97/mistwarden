@@ -86,11 +86,18 @@ export function placeFlames(
     const last = painted.get(flame);
     if (last?.length === from.length && from.every((value, i) => value === last[i])) continue;
     const side = Math.min(FLAME_PIXELS, Math.ceil(2 * r));
-    flame.width = side;
-    flame.height = side;
+    // Only a new size sizes it: that drops the canvas's pixels for new ones, which Safari keeps until it collects them, and a
+    // token's step paints every flame again.
+    const sized = flame.width === side && flame.height === side;
+    if (!sized) {
+      flame.width = side;
+      flame.height = side;
+    }
     Object.assign(flame.style, { left: `${light.x - r}px`, top: `${light.y - r}px`, width: `${2 * r}px`, height: `${2 * r}px` });
     const ctx = flame.getContext('2d');
     if (!ctx) continue;
+    ctx.save();
+    if (sized) ctx.clearRect(0, 0, side, side);
     const scale = side / (2 * r);
     ctx.setTransform(scale, 0, 0, scale, -scale * (light.x - r), -scale * (light.y - r));
     clip(ctx);
@@ -102,6 +109,7 @@ export function placeFlames(
     }
     ctx.globalCompositeOperation = 'lighter';
     paintGlow(ctx, light, gridSize, FLAME_STRENGTH);
+    ctx.restore();
     painted.set(flame, from);
   }
   for (const flame of left.values()) {
