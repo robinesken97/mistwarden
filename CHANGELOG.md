@@ -184,6 +184,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A new blank 5E sheet works Armor Class and speed out from the scores and the armor filled in. It kept Armor Class 10 as if somebody had typed it, until **Back to Armor Class** was pressed.
 - A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.
 - A menu that opens upwards near the lower edge of the screen no longer covers the row or button it belongs to, in the Party and on the character sheet.
 - Words in tabs and buttons keep at least 8 px to the edge of their own field: **Handouts** in the table's tab column and the open tab on a phone, the filters of Handouts and Notes, **Choose** and **Change** on a phone's character sheet, and the buttons beside the hit points.
