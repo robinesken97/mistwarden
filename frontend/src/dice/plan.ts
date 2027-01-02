@@ -1,7 +1,6 @@
 // Ported for Mistwarden on 2026-11-27 from the author's earlier mistwarden-vtt (apps/client/src/dice), same author.
-// Roll plan: turns the server result into a fixed sequence - which dice fly, where to,
-// how they spin and which face they end on. Everything depends only on the roll, so
-// every device shows the same flight. No rendering, no dependencies.
+// Roll plan: turns the server result into the dice that are thrown (throw.ts) and the face each ends on.
+// No rendering, no dependencies.
 
 /** One term of a server roll: only dice terms with `sides` and `results` are animated. */
 export interface RollTerm {
@@ -10,31 +9,16 @@ export interface RollTerm {
   results?: number[];
 }
 
-import { type DieKind, norm, type Vec } from './geometry';
+import type { DieKind } from './geometry';
 
 /** Rolls with more dice than this are not animated; the result then only appears in the log. */
 export const MAX_ANIMATED_DICE = 20;
-/** Flight duration of a die and gap between starts, in milliseconds. */
-export const FLIGHT_MS = 1300;
-const STAGGER_MS = 80;
-/** Spacing of the resting spots in pixels. */
-const SPACING = 96;
-const PER_ROW = 5;
-
 export interface PlannedDie {
   kind: DieKind;
   /** Label of each face. */
   labels: string[];
   /** Index of the face that ends up on top. */
   face: number;
-  /** Start and target relative to the center of the play area, in pixels (y down). */
-  from: { x: number; y: number };
-  to: { x: number; y: number };
-  /** Tumble axis and total angle in radians. */
-  axis: Vec;
-  spin: number;
-  /** Start delay in milliseconds. */
-  delay: number;
 }
 
 const KINDS: readonly number[] = [4, 6, 8, 10, 12, 20];
@@ -44,10 +28,8 @@ const TENS = Array.from({ length: 10 }, (_, i) => `${i}0`);
 const ONES = Array.from({ length: 10 }, (_, i) => String(i));
 
 /** Dice of a result: the d100 flies as a tens die and a ones die. */
-function diceOf(
-  terms: RollTerm[],
-): Pick<PlannedDie, 'kind' | 'labels' | 'face'>[] {
-  const out: Pick<PlannedDie, 'kind' | 'labels' | 'face'>[] = [];
+function diceOf(terms: RollTerm[]): PlannedDie[] {
+  const out: PlannedDie[] = [];
   for (const term of terms) {
     if (term.type !== 'dice' || !term.sides || !term.results) continue;
     for (const result of term.results) {
@@ -85,49 +67,8 @@ export function seeded(seed: string): () => number {
   };
 }
 
-/**
- * Plan for a roll, or null if nothing is animated (no matching dice or
- * more than `MAX_ANIMATED_DICE`). `seed` is the roll's ID.
- */
-export function planRoll(terms: RollTerm[], seed: string): PlannedDie[] | null {
+/** The dice of a roll, or null if nothing is animated (no matching dice or more than `MAX_ANIMATED_DICE`). */
+export function planRoll(terms: RollTerm[]): PlannedDie[] | null {
   const dice = diceOf(terms);
-  if (dice.length === 0 || dice.length > MAX_ANIMATED_DICE) return null;
-  const random = seeded(seed);
-  const rows = Math.ceil(dice.length / PER_ROW);
-  const stagger = Math.min(STAGGER_MS, 600 / dice.length);
-  return dice.map((die, i): PlannedDie => {
-    const row = Math.floor(i / PER_ROW);
-    const inRow = Math.min(PER_ROW, dice.length - row * PER_ROW);
-    const to = {
-      x: ((i % PER_ROW) - (inRow - 1) / 2) * SPACING + (random() - 0.5) * 14,
-      y: (row - (rows - 1) / 2) * SPACING + (random() - 0.5) * 14,
-    };
-    return {
-      ...die,
-      to,
-      // The dice enter the picture from the bottom left.
-      from: { x: to.x - 220, y: to.y + 420 },
-      axis: norm([random() - 0.5, random() - 0.5, random() - 0.5]),
-      spin: 11 + random() * 5,
-      delay: i * stagger,
-    };
-  });
-}
-
-/** Pose of a die `ms` milliseconds after the roll started. */
-export function poseAt(
-  die: PlannedDie,
-  ms: number,
-): { x: number; y: number; z: number; angle: number; done: boolean } {
-  const p = Math.max(0, Math.min(1, (ms - die.delay) / FLIGHT_MS));
-  const ease = 1 - (1 - p) ** 3;
-  return {
-    x: die.from.x + (die.to.x - die.from.x) * ease,
-    y: die.from.y + (die.to.y - die.from.y) * ease,
-    // An arc that flattens out toward the end.
-    z: Math.sin(Math.min(1, p * 1.25) * Math.PI) * 150 * (1 - p),
-    // The tumble fades out; at 0 the die is in its rest pose.
-    angle: (1 - ease) * die.spin,
-    done: p >= 1,
-  };
+  return dice.length === 0 || dice.length > MAX_ANIMATED_DICE ? null : dice;
 }

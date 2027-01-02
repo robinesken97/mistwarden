@@ -1,13 +1,14 @@
 // The look of a die: a body with rounded edges, and one picture of its faces whose numbers are cut into the surface.
 import { BufferGeometry, CanvasTexture, Float32BufferAttribute, SRGBColorSpace } from 'three';
-import { add, cross, dot, mul, norm, sub, type DieKind, type Vec } from '../geometry';
+import { add, cross, dot, mul, norm, sub, type DieKind, type Vec } from './geometry';
+import { faceNumbers } from './numbers';
 import { bodyOf } from './throw';
 
 const CELL = 256;
 /** Steps over a rounded edge. */
 const STEPS = 4;
-/** Size of a number as a share of its cell, one and two digits. */
-const DIGITS: Record<DieKind, [number, number]> = { 4: [0.25, 0.2], 6: [0.58, 0.44], 8: [0.42, 0.3], 10: [0.42, 0.34], 12: [0.52, 0.45], 20: [0.42, 0.37] };
+/** A face's farthest corner from the middle of its cell. */
+const REACH = 0.48 * CELL;
 
 const grid = (faces: number) => { const cols = Math.ceil(Math.sqrt(faces + 1)); return { cols, rows: Math.ceil((faces + 1) / cols) }; };
 
@@ -22,7 +23,7 @@ export function roundedBody(kind: DieKind, scale: number): BufferGeometry {
   const plain: [number, number] = [((faces.length % cols) + 0.5) / cols, 1 - (Math.floor(faces.length / cols) + 0.5) / rows];
   const same = (a: Vec, b: Vec) => dot(sub(a, b), sub(a, b)) < 1e-4;
   faces.forEach((f, i) => {
-    const k = (0.48 * CELL) / f.R;
+    const k = REACH / f.R;
     const spot = (l: [number, number]): [number, number] => [((i % cols) + 0.5 + (l[0] * shrink * k) / CELL) / cols, 1 - (Math.floor(i / cols) + 0.5 - (l[1] * shrink * k) / CELL) / rows];
     for (let j = 1; j < f.pts.length - 1; j++) for (const c of [0, j, j + 1]) put(f.pts[c], f.n, spot(f.loc[c]));
     f.pts.forEach((a, j) => {
@@ -54,7 +55,7 @@ export function roundedBody(kind: DieKind, scale: number): BufferGeometry {
 }
 const lean = (a: Vec, b: Vec, t: number): Vec => norm(add(mul(a, 1 - t), mul(b, t)));
 
-/** The faces' colours, and in a second picture their depth (red, 0 is deep) and how dull they are (green): glossy body, dull numbers. `result` is the face a d4 shows: its number stands out at all three corners. */
+/** The faces' colours, and in a second picture their depth (red, 0 is deep) and how dull they are (green): glossy body, dull numbers. `result` as in faceNumbers. */
 export function facePictures(kind: DieKind, labels: readonly string[], color: string, ink: string, result: number): { map: CanvasTexture; depth: CanvasTexture } {
   const { faces } = bodyOf(kind, 100);
   const { cols, rows } = grid(faces.length);
@@ -71,32 +72,24 @@ export function facePictures(kind: DieKind, labels: readonly string[], color: st
   };
   const front = sheet(color), deep = sheet('rgb(255, 92, 0)');
   deep.g.filter = 'blur(1.5px)';
-  faces.forEach((f, i) => {
+  faces.forEach((_, i) => {
     const cx = ((i % cols) + 0.5) * CELL, cy = (Math.floor(i / cols) + 0.5) * CELL;
-    const write = (label: string, x: number, y: number, turn: number, faint: boolean) => {
-      // The tens die of a d100 has two wide digits on every narrow face.
-      const size = Math.round(CELL * (labels[0] === '00' ? 0.27 : DIGITS[kind][label.length > 1 ? 1 : 0]));
+    for (const { text, x, y, turn, size: share, faint, underlined } of faceNumbers(kind, faces, labels, i, result)) {
+      const size = Math.round(REACH * share);
       for (const { g, fill } of [{ g: front.g, fill: ink }, { g: deep.g, fill: 'rgb(0, 235, 0)' }]) {
         g.save();
-        g.translate(x, y);
+        g.translate(cx + x * REACH, cy - y * REACH);
         g.rotate(turn);
         g.font = `800 ${size}px system-ui, sans-serif`;
         g.fillStyle = fill;
         g.globalAlpha = faint ? 0.42 : 1;
         // Centred on the digits themselves, not on the line of text.
-        const m = g.measureText(label);
-        g.fillText(label, 0, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
-        if ((label === '6' || label === '9') && kind > 6) g.fillRect(-size * 0.24, size * 0.46, size * 0.48, size * 0.08);
+        const m = g.measureText(text);
+        g.fillText(text, 0, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+        if (underlined) g.fillRect(-size * 0.24, size * 0.46, size * 0.48, size * 0.08);
         g.restore();
       }
-    };
-    if (kind !== 4) { write(labels[i], cx, cy, 0, false); return; }
-    f.loc.forEach((l, c) => {
-      // The corner's number is that of the face opposite to it.
-      const number = faces.findIndex((o) => dot(o.n, f.pts[c]) < 0);
-      const k = (0.48 * CELL * 0.5) / f.R;
-      write(labels[number], cx + l[0] * k, cy - l[1] * k, Math.atan2(l[0], l[1]), number !== result);
-    });
+    }
   });
   const texture = (canvas: HTMLCanvasElement) => { const t = new CanvasTexture(canvas); t.anisotropy = 4; return t; };
   const map = texture(front.canvas);

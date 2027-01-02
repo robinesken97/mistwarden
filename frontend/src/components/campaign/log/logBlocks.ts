@@ -12,7 +12,7 @@ import type { DiceRolledEvent } from '@/types';
 import { rowCreature, type MergedLogItem } from '@/utils/combatEventRows';
 import { rollKindLabel } from '@/utils/rollKinds';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import type { LogBlock, LogEntry, LogGroup, LogName, LogRoller, LogRoundHead, LogSaid, LogSum } from './model';
+import type { LogBlock, LogEntry, LogGroup, LogName, LogRoller, LogRoundHead, LogRow, LogSaid, LogSum } from './model';
 import { eventEntry, nameOf, ringOf, rollName, type LogViewer } from './eventEntry';
 import { rollEntry } from './rollEntry';
 
@@ -51,6 +51,16 @@ const lacksAmount = (event: CombatEventSent, { isGm }: LogViewer): boolean => ev
 
 /** Damage or healing rolled by itself: who took how much of it is not told. */
 const rolledAlone = (roll: DiceRolledEvent) => ['damage', 'heal'].includes(rollKindLabel(roll).kind ?? '');
+
+/** Which of an entry's rows wait for the dice of roll `key`, see LogRow `late`. `hungOn`: the damage that stands in an attack's row. */
+function lateRow(item: MergedLogItem<DiceRolledEvent>, entry: LogEntry, hungOn: string | undefined, key: string): (row: LogRow, i: number) => LogRow['late'] {
+  if (item.kind === 'roll') return () => (entry.key === key ? 'all' : hungOn === key ? 'result' : undefined);
+  const { event, rolls } = item;
+  if (event.roll?.rollId === key) return () => 'all';
+  if (event.damage?.rollId === key || event.heal?.rollId === key) return (row) => (event.against?.kind === 'ac' || (entry.head && row !== entry.head) ? 'result' : 'all');
+  if (event.targets.length === 0) return () => (rolls.some((r) => r.id === key) ? 'all' : undefined);
+  return (row, i) => (row !== entry.head && event.targets[i].roll?.rollId === key ? 'all' : undefined);
+}
 
 interface Listed { entry: LogEntry; subject: Subject | null; lacks: boolean }
 
@@ -168,6 +178,14 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
         { entry: rollEntry(item.key, item.roll, hung[0]?.roll), subject, lacks: hung.length > 0 || rolledAlone(item.roll) },
         ...hung.slice(1).map((d) => ({ entry: rollEntry(d.key, d.roll), subject: rollSubject(d.roll, viewer), lacks: true })),
       ];
+    if (viewer.rolling) {
+      const key = viewer.rolling;
+      made.forEach((l, n) => {
+        const late = lateRow(item, l.entry, n === 0 ? hung[0]?.key : undefined, key);
+        const mark = (row: LogRow, i: number) => { const is = late(row, i); return is ? { ...row, late: is } : row; };
+        l.entry = { ...l.entry, head: l.entry.head && mark(l.entry.head, 0), rows: l.entry.rows.map(mark) };
+      });
+    }
     for (const l of made) {
       // Whose it is, where the head names someone else.
       const who = l.subject && !(open.subject && same(l.subject, open.subject)) ? l.subject.name : null;
@@ -189,7 +207,8 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
     const found = ringOf(subject.tokenId, viewer);
     // Outside a fight a roll names no token: a player's still wears their ring.
     const ring = found.kind === 'creature' && !found.token && subject.userId && viewer.players?.has(subject.userId) ? { ...found, player: true as const } : found;
-    group.head = { name: subject.name, ring, at, dmOnly, ...(dmOnly && !viewer.isGm && { own: true }), ...(subject.roller && { by: subject.roller }), sum: sumOf(all, dmOnly) };
+    const sum = sumOf(all, dmOnly), waits = sum && group.entries.some((e) => e.head?.late || e.rows.some((r) => r.late));
+    group.head = { name: subject.name, ring, at, dmOnly, ...(dmOnly && !viewer.isGm && { own: true }), ...(subject.roller && { by: subject.roller }), sum: waits ? { ...sum, late: true } : sum };
   }
   return blocks;
 }

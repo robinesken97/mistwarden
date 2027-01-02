@@ -2,20 +2,25 @@
 // lifted and turned to the viewer, held alive, flown into the log. No moment of it stands still.
 import { keptD20 } from '@/utils/rollKinds';
 import type { DiceRollBreakdown } from '@/types';
-import { restPose, type DieKind, type Vec, add, mul, norm, sub, dot } from '../geometry';
-import { planRoll, type PlannedDie, type RollTerm } from '../plan';
+import { restPose, type DieKind, type Vec, add, mul, norm, sub, dot } from './geometry';
+import { planRoll, type PlannedDie, type RollTerm } from './plan';
 import { between, bodyOf, FRAME_MS, mix, rotate, STRIDE, times, type Quat, type Throw } from './throw';
 
-export const REST_MS = 30;
+/** A die lifts this long after it has come to lie, whatever the others still do. */
+const REST_MS = 60;
 export const LIFT_MS = 300;
 /** Lifting, turning and breathing together. */
-export const SHOW_MS = 850;
-export const FLY_MS = 330;
-/** All dice leave for the log within this time. */
-const LEAVE_MS = 70;
+const SHOW_MS = 850;
+const FLY_MS = 330;
+/** The dice leave for the log one after the other, the one nearest to it first. Many leave closer together, */
+const LEAVE_MS = 30, LEAVE_ALL_MS = 400;
+/** and begin earlier: the last one always leaves this long after the show. */
+const LAST_MS = 70;
 /** The camera looks down at a slant, so that a bounce is seen and the table lies flat. */
 export const TILT = (24 * Math.PI) / 180;
 export const DISTANCE = 950;
+/** Below this width the whole table is drawn smaller. */
+export const FULL_WIDTH = 620;
 const PER_ROW = 5;
 
 export interface ShownDie extends PlannedDie { kept: boolean }
@@ -30,7 +35,7 @@ export interface Look {
 /** The dice of a roll, or null where nothing is thrown (see planRoll). */
 export function showOf(breakdown: DiceRollBreakdown | undefined, seed: string): Show | null {
   const rolls = (breakdown?.rolls ?? []) as (RollTerm & { kept?: number[] })[];
-  const plan = planRoll(rolls, seed);
+  const plan = planRoll(rolls);
   if (!plan) return null;
   const kept = rolls.flatMap((term) => {
     const left = term.kept?.slice();
@@ -96,23 +101,43 @@ function places(show: Show, thrown: Throw): { x: number; y: number }[] {
   return out;
 }
 
-export interface Played { show: Show; thrown: Throw; places: { x: number; y: number }[]; /** When the dice lift, leave, and are gone. */ liftAt: number; leaveAt: number; endAt: number }
-export function playOf(show: Show, thrown: Throw): Played {
-  const liftAt = thrown.settledMs + REST_MS, leaveAt = liftAt + SHOW_MS;
-  return { show, thrown, places: places(show, thrown), liftAt, leaveAt, endAt: leaveAt + FLY_MS + (show.dice.length > 1 ? LEAVE_MS : 0) };
+/** When die `i` has come to lie: from then on it moves less than a quarter of a pixel a frame. */
+function lies({ frames, count }: Throw, n: number, i: number, scale: number): number {
+  const still = (k: number) => {
+    const a = (k * n + i) * STRIDE, b = a - n * STRIDE, d = (c: number) => frames[a + c] - frames[b + c];
+    return Math.hypot(d(0), d(1), d(2)) + Math.hypot(d(3), d(4), d(5), d(6)) * 2 * scale < 0.25;
+  };
+  let k = count - 1;
+  while (k > 0 && still(k)) k--;
+  return k * FRAME_MS;
 }
+
+export interface Played {
+  show: Show; thrown: Throw; places: { x: number; y: number }[];
+  /** When each die lifts, and the last of them. */
+  lifts: number[]; liftAt: number;
+  /** When the first one leaves and the last one is gone. */
+  leaveAt: number; endAt: number;
+}
+export function playOf(show: Show, thrown: Throw): Played {
+  const n = show.dice.length;
+  const lifts = show.dice.map((_, i) => lies(thrown, n, i, show.scale) + REST_MS);
+  const liftAt = Math.max(...lifts), last = liftAt + SHOW_MS + (n > 1 ? LAST_MS : 0);
+  return { show, thrown, places: places(show, thrown), lifts, liftAt, leaveAt: last - stagger(n) * (n - 1), endAt: last + FLY_MS };
+}
+const stagger = (n: number) => Math.min(LEAVE_MS, LEAVE_ALL_MS / Math.max(1, n - 1));
 
 /** Die `i` at `ms`; `target` is where the log is, from the middle of the dice, in pixels with y down. */
 export function lookAt(play: Played, i: number, ms: number, target: { x: number; y: number }): Look {
-  const { show, thrown, liftAt, leaveAt } = play;
+  const { show, thrown, lifts, leaveAt } = play;
   const die = show.dice[i], n = show.dice.length, f = thrown.frames;
   const t = Math.max(0, Math.min(thrown.count - 1, ms / FRAME_MS)), k = Math.floor(t), part = t - k;
   const a = k * n * STRIDE + i * STRIDE, b = Math.min(thrown.count - 1, k + 1) * n * STRIDE + i * STRIDE;
   const p: Vec = [0, 1, 2].map((c) => f[a + c] + (f[b + c] - f[a + c]) * part) as Vec;
   const q = mix([f[a + 3], f[a + 4], f[a + 5], f[a + 6]], [f[b + 3], f[b + 4], f[b + 5], f[b + 6]], part);
   const look: Look = { p, q, size: 1, alpha: clamp(ms / 70), glow: 0, dark: 0 };
-  const shown = ms - liftAt;
-  if (show.mood === 'fumble' && die.kept) look.dark = smooth((ms - thrown.settledMs) / 260);
+  const shown = ms - lifts[i];
+  if (show.mood === 'fumble' && die.kept) look.dark = smooth((shown + REST_MS) / 260);
   if (shown <= 0) return look;
 
   const alone = n <= 2;
@@ -129,7 +154,10 @@ export function lookAt(play: Played, i: number, ms: number, target: { x: number;
   if (!die.kept) look.alpha = 1 - 0.68 * up;
   if (show.mood === 'crit' && die.kept) look.glow = smooth(shown / 160) * (1 - 0.75 * smooth((shown - 260) / 600));
 
-  const going = ms - leaveAt - (n > 1 ? (i / (n - 1)) * LEAVE_MS : 0);
+  if (ms <= leaveAt) return look;
+  const far = (k: number) => Math.hypot(play.places[k].x - target.x, play.places[k].y - target.y);
+  const mine = far(i), before = play.places.filter((_, k) => far(k) < mine || (far(k) === mine && k < i)).length;
+  const going = ms - leaveAt - before * stagger(n);
   if (going <= 0) return look;
   const g = clamp(going / FLY_MS);
   if (!die.kept) { look.alpha *= 1 - clamp(g * 2.5); return look; }

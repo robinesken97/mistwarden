@@ -9,6 +9,7 @@
 //   ?ground=dungeon|meadow
 //   ?tab=<rail word>  which tab is open on the left (default party); handouts has the sketch's own content
 //   ?quiet           no combat events in the log and no cards of them (dice-motion)
+//   ?dice            the app's dice over the map (dice-motion)
 //   ?scene=fight|night         the README's scenes (themes/readmeScenes.ts): their cast, map, areas and lights
 //   ?scene=travel&s=empty|route|stopped|arrived   a day's journey on a travel map (themes/travelScene.ts)
 //   ?player          the table as a player sees it
@@ -63,6 +64,7 @@ import MapCanvas from '@/components/campaign/MapCanvas';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import PreparingBanner from '@/components/campaign/PreparingBanner';
 import AtmosphereYouTube from '@/components/campaign/AtmosphereYouTube';
+import DiceOverlay from '@/components/campaign/DiceOverlay';
 import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { useToast } from '@/contexts/ToastContext';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
@@ -417,7 +419,8 @@ function Inner() {
     }, 1200) : 0;
     // The sample rolls (as the server sends them) and the areas, once the panels listen.
     const id = TRAVEL ? 0 : window.setTimeout(() => {
-      for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
+      // With ?dice they would all be thrown: the log's history has them.
+      if (!Q.has('dice')) for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
       fire('onAreasState', { mapId: 'keep', areas: AREAS });
       // Selecting an own token brings its sheet forward: another player's stays only without that.
       if (SHEET !== 'reader' && !ENCOUNTER) useGameStore.getState().selectToken(TURN);
@@ -472,6 +475,7 @@ function Inner() {
       {Q.has('conc') && <WebSocketContext.Provider value={bus as never}><TableCharacterNotices userId="p1" mine={new Set(['char-aria'])} isGm={false} /></WebSocketContext.Provider>}
       <TableTurnPrompts userId={PLAYER ? 'p1' : 'dm'} isGm={!PLAYER} automation={campaign.automation} />
       {ENCOUNTER && <EncounterSample state={ENCOUNTER} player={PLAYER} strip={Q.has('strip')} />}
+      {Q.has('dice') && <WebSocketContext.Provider value={bus as never}><DiceOverlay /></WebSocketContext.Provider>}
       {Q.has('video') && <WebSocketContext.Provider value={bus as never}><AtmosphereYouTube fromGM={false} /></WebSocketContext.Provider>}
     </div>
   );

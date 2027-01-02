@@ -3,9 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { DiceRollBreakdown } from '@/types';
 import { rollDice } from '@/utils/dice-parser';
 import { cross, dot, norm, sub, type DieKind, type Vec } from '../geometry';
-import { bodyOf, FRAME_MS, rotate, shownFace, STRIDE, support, throwDice, type Body, type Quat, type Throw } from '../show/throw';
-import { CAMERA, lookAt, playOf, showOf, type Show } from '../show/timeline';
-import { loadCannon, throwWithCannon } from '@/pages/dev/diceMotion/cannon';
+import { bodyOf, FRAME_MS, rotate, shownFace, STRIDE, support, throwDice, type Body, type Quat, type Throw } from '../throw';
+import { CAMERA, lookAt, playOf, showOf, type Show } from '../timeline';
 
 const KINDS: DieKind[] = [4, 6, 8, 10, 12, 20];
 const SEEDS = 200;
@@ -33,19 +32,14 @@ function inside(body: Body, a: { p: Vec; q: Quat }, b: { p: Vec; q: Quat }): num
   return least;
 }
 
-const cannon = await loadCannon();
-const WAYS: [string, ((show: Show) => Throw) | null][] = [
-  ['A, own motion', (s) => throwDice(s.dice, s.seed, s.scale)],
-  // Only where VITE_DICE_PHYSICS names the package (see cannon.ts).
-  ['B, physics package', cannon && ((s) => throwWithCannon(cannon, s.dice, s.seed, s.scale))],
-];
+const make = (s: Show): Throw => throwDice(s.dice, s.seed, s.scale);
 
-for (const [name, make] of WAYS) describe.skipIf(!make)(name, () => {
+describe('the throw', () => {
   for (const kind of KINDS) it(`d${kind}: the result is on top, above the table, in ${SEEDS} throws`, () => {
     let worst = 0;
     for (let s = 0; s < SEEDS; s++) {
       const value = (s % kind) + 1;
-      const show = made(kind, [value], `seed-${s}`), body = bodyOf(kind, show.scale), t = make!(show);
+      const show = made(kind, [value], `seed-${s}`), body = bodyOf(kind, show.scale), t = make(show);
       const end = pose(t, 1, t.count - 1, 0);
       const top = shownFace(body, end.q);
       expect(show.dice[0].labels[top.index]).toBe(String(value));
@@ -61,7 +55,7 @@ for (const [name, make] of WAYS) describe.skipIf(!make)(name, () => {
     let deepest = 0;
     for (const [count, sides] of [[2, 20], [8, 6], [20, 6], [20, 20], [12, 4]] as [number, DieKind][]) for (let s = 0; s < 25; s++) {
       const values = Array.from({ length: count }, (_, i) => ((i * 7 + s) % sides) + 1);
-      const show = made(sides, values, `many-${s}`), body = bodyOf(sides, show.scale), t = make!(show);
+      const show = made(sides, values, `many-${s}`), body = bodyOf(sides, show.scale), t = make(show);
       const at = values.map((_, i) => pose(t, count, t.count - 1, i));
       at.forEach((die, i) => expect(show.dice[i].labels[shownFace(body, die.q).index]).toBe(String(values[i])));
       for (let i = 0; i < count; i++) for (let j = 0; j < i; j++) deepest = Math.max(deepest, inside(body, at[i], at[j]));
@@ -71,7 +65,7 @@ for (const [name, make] of WAYS) describe.skipIf(!make)(name, () => {
 
   it('the same roll is the same throw', () => {
     const show = made(6, [1, 2, 3, 4, 5, 6], 'again');
-    expect(make!(show)).toEqual(make!(show));
+    expect(make(show)).toEqual(make(show));
   });
 });
 

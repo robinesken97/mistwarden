@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useRef, type SyntheticEvent } from 'react';
 import { useToast } from '@/contexts/ToastContext';
+import { useRollingDice } from '@/dice/rolling';
 import { diceLogOnScreen } from '@/utils/diceLogOnScreen';
 import { isHiddenRoll } from '@/utils/secretRolls';
 import type { DiceRolledEvent } from '@/types';
@@ -54,6 +55,11 @@ export function useRollFeedback(socket: typeof socketClient | null | undefined):
 
   const say = useCallback((label: string, roll: DiceRolledEvent) => {
     if (diceLogOnScreen()) return;
+    // Its dice still roll over the map: they say it first.
+    if (useRollingDice.getState().key === roll.id) {
+      const stop = useRollingDice.subscribe(() => { stop(); say(label, roll); });
+      return;
+    }
     showToast(`${label}: ${roll.result}${isHiddenRoll(roll) ? ' (secret)' : ''}`, 'info', ROLL_MESSAGE_MS);
   }, [showToast]);
 

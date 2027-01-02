@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-05.
 /**
- * A short dice rattle when a roll lands on this screen, off unless this
- * device turned it on (Display on this device › Dice sound).
+ * The sound of a roll on this screen: every knock of the dice thrown over the
+ * map (hits.ts), or a short rattle where none are. Off unless this device
+ * turned it on (Display on this device › Dice sound).
  *
  * Synthesised with the Web Audio API, so there is no audio file to ship or
  * license. iOS only lets a page make sound once a tap or key has unlocked its
@@ -11,6 +12,9 @@
  */
 
 import { optionalStorage } from '@/utils/optionalStorage';
+import { soundThrow } from './hits';
+import type { Throw } from './throw';
+import type { Show } from './timeline';
 
 export const DICE_SOUND_KEY = 'mistwarden.diceSound';
 
@@ -41,17 +45,30 @@ export function unlockDiceSound(): void {
   }
 }
 
-/** One rattle for one roll, when the setting is on, the tab visible and audio unlocked. */
-export function playDiceSound(now = Date.now()): boolean {
-  if (!diceSoundOn() || document.visibilityState !== 'visible' || ctx?.state !== 'running') return false;
-  if (now - lastAt < DICE_SOUND_GAP_MS) return false;
+/** The context where a roll may sound now: the setting is on, the tab visible, audio unlocked, and no other roll just before. */
+function ready(now: number): AudioContext | null {
+  if (!diceSoundOn() || document.visibilityState !== 'visible' || ctx?.state !== 'running') return null;
+  if (now - lastAt < DICE_SOUND_GAP_MS) return null;
   lastAt = now;
+  return ctx;
+}
+
+/** One rattle for a roll that is not thrown over the map. */
+export function playDiceSound(now = Date.now()): boolean {
+  const audio = ready(now);
+  if (!audio) return false;
   try {
-    rattle(ctx);
+    rattle(audio);
     return true;
   } catch {
     return false;
   }
+}
+
+/** The knocks of a throw as it is drawn; returns what stops them. */
+export function playThrowSound(thrown: Throw, { mood }: Show, now = Date.now()): () => void {
+  const audio = ready(now);
+  return audio ? soundThrow(audio, audio.destination, thrown, mood, Math.random, audio.currentTime) : () => {};
 }
 
 /** Four to six short noise clicks with small random gaps, about 0.3–0.45 s, as one buffer. */

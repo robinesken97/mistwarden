@@ -183,10 +183,10 @@ function Part({ part }: { part: LogPart }) {
     case 'mark': {
       const { word, icon } = CONSEQUENCE_MARKS[part.mark];
       return (
-        <>
+        <span data-log-mark="" className="flex items-center gap-[0.3125rem]">
           <LineSymbol>{part.mark === 'resistance' ? <ShieldHalf {...STROKE} /> : <ElementIcon name={icon} size={18} />}</LineSymbol>
           <span className={CAP}>{part.mark === 'half' ? 'Half' : part.mark === 'resistance' ? 'Resists' : word}</span>
-        </>
+        </span>
       );
     }
     default:
@@ -313,6 +313,11 @@ const GRID = 'grid w-full grid-cols-[2.5rem_minmax(0,1fr)_1px_6.25rem_1px_5.125r
 // As tall as the tallest column; the ring is left out of that (it takes no height), as the sketch has it.
 const LINE_DOWN = 'w-px self-stretch bg-hairline';
 
+// What the dice still keep to themselves: unseen, not gone, so nothing moves when it comes and a screen reader has it at once.
+const LATE = '[&_:is([data-log-result],[data-state],[data-log-mark],[data-log-details])]:opacity-0';
+const LATE_ALL = '[&_[data-log-middle]]:opacity-0';
+const COMES = 'transition-opacity duration-180 ease-out';
+
 interface LogRowProps {
   row: LogRowData;
   open: boolean;
@@ -330,7 +335,8 @@ interface LogRowProps {
 
 function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, className }: LogRowProps) {
   const detailsId = useId();
-  const { ring, name, states, second, middle, result, tint, details } = row;
+  const { ring, name, states, second, middle, result, details, late } = row;
+  const tint = late === 'all' ? null : row.tint;
   const opens = details !== null;
   const Tag = opens ? 'button' : 'div';
   const beside = useStatesBelow(states);
@@ -351,6 +357,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
       data-log-row={row.key}
       data-open={open && opens ? '' : undefined}
       data-tint={tint ?? undefined}
+      data-late={late}
       className={cn(
         'relative transition-[background-color,box-shadow] duration-180 ease-out',
         ruled && 'before:absolute before:top-0 before:right-2 before:left-14 before:h-px before:bg-hairline @max-[23.125rem]/log:before:left-12',
@@ -358,6 +365,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
           : tint === 'fumble' ? cn('bg-danger-ink/14', opens && 'hover:bg-danger-ink/22')
             : open && opens ? 'bg-fill-on' : opens && 'hover:bg-fill-on',
         open && opens && 'ring-1 ring-brand-ink/50 ring-inset',
+        late && LATE, late === 'all' && LATE_ALL,
         className,
       )}
     >
@@ -375,11 +383,11 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
         </span>
         {!bare && <>
           <span aria-hidden="true" className={line} />
-          <span data-log-middle="" className="flex min-w-0 flex-col items-center gap-2.5">{middle && <Middle middle={middle} />}</span>
+          <span data-log-middle="" className={cn('flex min-w-0 flex-col items-center gap-2.5', COMES)}>{middle && <Middle middle={middle} />}</span>
             {/* The second line goes where no result stands beside it (a cast without a roll). */}
           <span aria-hidden="true" className={cn(line, !result && 'invisible')} />
           {/* A word keeps 8 px to the line and to the box's edge; a figure's split types may use the room. */}
-          <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && result.word !== ONE_LINE && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
+          <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', COMES, result?.kind === 'word' && result.word !== ONE_LINE && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
         </>}
       </Tag>
       {details && <Unfold open={open}><div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div></Unfold>}

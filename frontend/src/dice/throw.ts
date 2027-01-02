@@ -2,8 +2,8 @@
 // Rigid bodies on a table with gravity, friction and bounces. Only + - * / and Math.sqrt on numbers from the seed, which every
 // browser rounds the same way, so every screen shows the same throw. Afterwards the body of each die is turned by one of its own
 // symmetries, so that the face the server rolled is the one that ends on top. Units: CSS pixels and seconds, z up, y up.
-import { dieFaces, type DieKind, type Face, type Vec, cross, dot, sub, mul, norm } from '../geometry';
-import { seeded, type PlannedDie } from '../plan';
+import { dieFaces, type DieKind, type Face, type Vec, cross, dot, sub, mul, norm } from './geometry';
+import { seeded, type PlannedDie } from './plan';
 
 export type Quat = [number, number, number, number];
 /** One knock: on the table or of two dice. `force` 0 to 1. */
@@ -16,16 +16,16 @@ export const FRAME_MS = 1000 / 120;
 export const STRIDE = 7;
 const SUBSTEPS = 3;
 const DT = 1 / 360;
-export const GRAVITY = 5200;
+const GRAVITY = 5200;
 /** The table's edge, where the dice turn back. */
-export const WALL = { x: 290, y: 190 };
+const WALL = { x: 290, y: 190 };
 /** From here the dice are helped onto their nearest face, and here every throw is over. */
-export const HELP_S = 0.62;
-export const END_S = 1.2;
-/** Resistance to turning as a share of mass times half diameter squared. */
+const HELP_S = 0.62;
+const END_S = 1.2;
 /** All dice this slow (squared) and this flat: the throw is over, the last bit is laid down in `finish`. Waiting for less looks like a freeze. */
-export const CALM = { v: 900, w: 4, flat: 0.994 };
-export const INERTIA: Record<DieKind, number> = { 4: 0.14, 6: 0.22, 8: 0.2, 10: 0.24, 12: 0.29, 20: 0.31 };
+const CALM = { v: 900, w: 4, flat: 0.994 };
+/** Resistance to turning as a share of mass times half diameter squared. */
+const INERTIA: Record<DieKind, number> = { 4: 0.14, 6: 0.22, 8: 0.2, 10: 0.24, 12: 0.29, 20: 0.31 };
 
 export const rotate = (q: Quat, v: Vec): Vec => {
   const [x, y, z, w] = q;
@@ -54,13 +54,16 @@ export const mix = (a: Quat, b: Quat, t: number): Quat => {
   return unit([a[0] * (1 - t) + b[0] * s, a[1] * (1 - t) + b[1] * s, a[2] * (1 - t) + b[2] * s, a[3] * (1 - t) + b[3] * s]);
 };
 
-/** A die with rounded edges: a smaller body inside (`corners`) with a skin of `round` pixels around it. */
+/** A die with rounded edges, `scale` its half diameter: a smaller body inside (`corners`) with a skin of `round` pixels around it. */
 export interface Body { kind: DieKind; scale: number; faces: Face[]; corners: Vec[]; round: number; inradius: number }
+/** A d4 is mostly corners: as wide as the others it looks a size smaller. */
+const D4_SIZE = 1.2;
 const bodies = new Map<string, Body>();
-export function bodyOf(kind: DieKind, scale: number): Body {
-  const key = `${kind}/${scale}`;
+export function bodyOf(kind: DieKind, size: number): Body {
+  const key = `${kind}/${size}`;
   let body = bodies.get(key);
   if (!body) {
+    const scale = kind === 4 ? size * D4_SIZE : size;
     const faces = dieFaces(kind, scale);
     const inradius = dot(faces[0].n, faces[0].c);
     const round = inradius * (kind === 4 ? 0.16 : 0.12);
@@ -88,7 +91,7 @@ export function shownFace(body: Body, q: Quat): { index: number; normal: Vec } {
 }
 
 /** The die's own symmetry that carries face `from` onto face `to`. */
-export function symmetry(body: Body, from: number, to: number): Quat {
+function symmetry(body: Body, from: number, to: number): Quat {
   const a = body.faces[from], b = body.faces[to];
   const lay = between(a.n, b.n);
   const arm = norm(rotate(lay, sub(a.pts[0], a.c)));
@@ -102,9 +105,9 @@ export function symmetry(body: Body, from: number, to: number): Quat {
   throw new Error('no symmetry');
 }
 
-export interface Start { p: Vec; v: Vec; q: Quat; w: Vec }
+interface Start { p: Vec; v: Vec; q: Quat; w: Vec }
 /** How the handful leaves the hand: from below, a little from the left, side by side, each with its own tumble. */
-export function launch(count: number, scale: number, random: () => number): Start[] {
+function launch(count: number, scale: number, random: () => number): Start[] {
   const around = () => random() * 2 - 1;
   const dir = norm([0.42 + around() * 0.16, 0.9, 0]);
   const over: Vec = [-dir[1], dir[0], 0];
@@ -127,14 +130,14 @@ export function launch(count: number, scale: number, random: () => number): Star
 }
 
 /** Pulls a slow die onto its nearest face, harder towards the end; returns the turn to add to its spin. */
-export function help(body: Body, q: Quat, seconds: number): Vec {
+function help(body: Body, q: Quat, seconds: number): Vec {
   const t = Math.max(0, Math.min(1, (seconds - HELP_S) / (END_S - HELP_S)));
   if (t === 0) return [0, 0, 0];
   return mul(cross(shownFace(body, q).normal, [0, 0, 1]), 9 * t);
 }
 
 /** Turns a simulated run into the finished throw: nothing under the table, flat at the end, the server's faces on top. */
-export function finish(dice: readonly Pick<PlannedDie, 'face'>[], body: readonly Body[], raw: number[], hits: Hit[]): Throw {
+function finish(dice: readonly Pick<PlannedDie, 'face'>[], body: readonly Body[], raw: number[], hits: Hit[]): Throw {
   const n = dice.length, width = n * STRIDE, recorded = raw.length / width;
   const BLEND = 10;
   const count = recorded + BLEND;
@@ -161,7 +164,7 @@ export function finish(dice: readonly Pick<PlannedDie, 'face'>[], body: readonly
   return { frames, count, hits, settledMs: (count - 1) * FRAME_MS, residual };
 }
 
-/** Variant A: our own small solver. Dice knock each other as balls, the table is met with every rounded corner. */
+/** Our own small solver. Dice knock each other as balls, the table is met with every rounded corner. */
 export function throwDice(dice: readonly PlannedDie[], seed: string, scale: number): Throw {
   const random = seeded(`throw/${seed}`);
   const body = dice.map((d) => bodyOf(d.kind, scale));
@@ -182,7 +185,7 @@ export function throwDice(dice: readonly PlannedDie[], seed: string, scale: numb
     const seconds = step * DT;
     state.forEach((s, i) => {
       const b = body[i];
-      const invI = 1 / (INERTIA[b.kind] * scale * scale);
+      const invI = 1 / (INERTIA[b.kind] * b.scale * b.scale);
       s.v[2] -= GRAVITY * DT;
       const arms = s.p[2] > reach[i] ? [] : b.corners.map((c) => { const r = rotate(s.q, c); r[2] -= b.round; return r; }).filter((r) => s.p[2] + r[2] < 0.05);
       // A few rounds over all touching corners, so that an edge and a face carry the die evenly.
@@ -246,4 +249,4 @@ export function throwDice(dice: readonly PlannedDie[], seed: string, scale: numb
   return finish(dice, body, raw, hits);
 }
 /** The ball around a die that no part of it leaves. */
-export const ballOf = (b: Body): number => b.scale * (1 - b.round / b.inradius) + b.round;
+const ballOf = (b: Body): number => b.scale * (1 - b.round / b.inradius) + b.round;
