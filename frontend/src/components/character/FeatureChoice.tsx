@@ -35,7 +35,7 @@ export function GrantPicker({ offer, onPick, title = offerHead(offer), className
   const label = `${offer.feature}: choose ${offerLabel(offer)}`;
   const Mark = offer.expertise ? EXPERTISE_ICON : PROFICIENCY_ICON;
   return (
-    <RowGroup as="div" headAs="h4" title={title} icon={Mark} count={`${offer.chosen.length} of ${offer.count}`} note="Optional, you can also pick it later in Edit, under All fields." className={className}>
+    <RowGroup as="div" headAs="h4" title={title} icon={Mark} count={`${offer.chosen.length} of ${offer.count}`} note="You can pick this later in Edit, under All fields." className={className}>
       {!offer.from ? (
         <Input aria-label={label} className="min-h-11" maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'}
           defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />

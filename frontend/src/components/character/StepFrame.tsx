@@ -125,8 +125,8 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   if (!count && !mark) return null;
   return (
     <span aria-hidden="true" title={count ? `${count} ${count > 1 ? 'choices' : 'choice'} open.` : undefined}
-      className={cn('absolute -right-[15px] -bottom-0.5 flex size-3.5 items-center justify-center rounded-full shadow-[0_0_0_2px_var(--color-surface)]',
-        count || mark === 'done' ? 'bg-accent text-accent-text' : 'bg-fill-on text-ink-muted')}>
+      className={cn('absolute left-[calc(100%+1px)] -bottom-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full shadow-[0_0_0_2px_var(--color-surface)]',
+        (count ?? 0) > 9 && 'px-1', count || mark === 'done' ? 'bg-accent text-accent-text' : 'bg-fill-on text-ink-muted')}>
       {count ? <span className={cn(CAP, 'text-[11px] leading-none font-bold')}>{count}</span>
         : mark === 'done' ? <Check className="size-2.5" strokeWidth={3.5} /> : <Minus className="size-2.5" strokeWidth={3.5} />}
     </span>
