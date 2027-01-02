@@ -10,7 +10,9 @@ import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { createTestUser } from '../../__tests__/helpers/db';
 import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { holdOwnerCreates } from '../../utils/ownerLimit';
 import { recordSpent } from '../../services/appliedChanges';
 import { clearOffers } from '../../services/reactions';
 import { takeSpellSlot } from '../../utils/featureSpend';
@@ -75,6 +77,8 @@ const hit = async (target: string, amount: number, over: object = {}): Promise<s
   expect(done).toMatchObject({ ok: true });
   return done.eventId!;
 };
+/** A form as services/transform.ts keeps it on the sheet. */
+const FORM = { creatureId: 'gone', name: 'Bear', current: 9, maximum: 20, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', looks: [] as object[] };
 /** Fire that Brannoc lets happen to him, whatever his Armor Class is in a form. */
 const burn = async (amount: number): Promise<string> => {
   const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc2', targetTokenIds: ['bob'], ability: 'dex', dc: 35, damage: { expression: `1d1+${amount - 1}`, parts: [{ expression: `1d1+${amount - 1}`, type: 'fire' }] } });
@@ -170,7 +174,7 @@ describe('hit points', () => {
   });
 
   it('temporary hit points and the pool of a form', async () => {
-    const form = { name: 'Bear', creatureId: null, current: 9, maximum: 20, mind: 'own' };
+    const form = FORM;
     await sheet(rogueId, rogue({ hp: { maximum: 30, current: 30, temporary: 3, form } }));
     const id = await burn(7);
     expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 30, temporary: 0, form: { current: 5 } });
@@ -178,15 +182,23 @@ describe('hit points', () => {
     expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 30, temporary: 3, form: { current: 9 } });
   });
 
-  it('a form the hit ended is back with its hit points', async () => {
-    const form = { name: 'Bear', creatureId: null, current: 9, maximum: 20, mind: 'own' };
+  it('a form the hit ended is back: its hit points, its look on the map and the row that times it', async () => {
+    const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: rogueId, sourceCharacterId: rogueId, remainingRounds: 50, effect: toJson({ name: 'Wild Shape', source: { kind: 'feature', name: 'Wild Shape' }, modifiers: [] }) } });
+    const form = { ...FORM, effectId: row.id, looks: [{ tokenId: 'bob', imageUrl: '', size: { width: 1, height: 1 } }] };
     await sheet(rogueId, rogue({ hp: { maximum: 30, current: 30, temporary: 0, form } }));
+    await changed({ bob: { size: { width: 2, height: 2 } } });
     const id = await burn(12);
+    await quiet();
     expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 27 });
     expect((await sheetNow(rogueId)).hp.form).toBeUndefined();
+    expect([(await token('bob')).size.width, await rows()]).toEqual([1, []]);
     expect(await undo(id)).toEqual({ ok: true });
     expect(last('gm', id)!.targets[0].leftAsIs).toBeUndefined();
-    expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 30, form: { current: 9, maximum: 20, name: 'Bear' } });
+    expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 30, form: { current: 9, maximum: 20, name: 'Bear', effectId: row.id } });
+    expect([(await token('bob')).size.width, await rows()]).toEqual([2, [['Wild Shape', rogueId]]]);
+    expect(await undo(id, { again: true })).toEqual({ ok: true });
+    expect((await sheetNow(rogueId)).hp.form).toBeUndefined();
+    expect([(await sheetNow(rogueId)).hp.current, (await token('bob')).size.width, await rows()]).toEqual([27, 1, []]);
   });
 
   it('of an object', async () => {
@@ -382,6 +394,37 @@ describe('who and when', () => {
     const hits = [await hit('orc', 10), await hit('orc', 10)];
     expect(await Promise.all([undo(hits[0]), undo(hits[1], {}, 'gm2')])).toEqual([{ ok: true }, { ok: true }]);
     expect((await token('orc')).hp).toMatchObject({ current: 15 });
+  });
+
+  describe('an effect that changes at the same moment', () => {
+    /** Somebody else's transaction, held open while `meanwhile` begins; what that answers once it is let go. */
+    const beside = async <T>(write: (tx: Prisma.TransactionClient) => Promise<unknown>, meanwhile: () => Promise<T>): Promise<T> => {
+      let answer!: Promise<T>;
+      let answered = false;
+      await prisma.$transaction(async (tx) => {
+        await write(tx);
+        answer = meanwhile().finally(() => { answered = true; });
+        await quiet(600);
+        expect(answered).toBe(false);
+      }, { timeout: 10_000 });
+      return answer;
+    };
+    const held = { name: 'Hunter\'s Mark', source: { kind: 'spell', name: 'Hunter\'s Mark' }, modifiers: [] };
+
+    it('keeps both changes of a row that stands', async () => {
+      const id = await hit('orc', 8);
+      const row = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', remainingRounds: 4, effect: toJson({ ...held, note: 'hit' }) } });
+      await prisma.appliedChange.create({ data: { campaignId, eventId: id, targetId: 'orc', kind: 'effect', rowId: row.id, change: { differences: [{ path: ['effect', 'note'], was: 'before', is: 'hit' }] } } });
+      expect(await beside((tx) => tx.$executeRaw`UPDATE "ActiveEffect" SET "effect" = jsonb_set("effect", '{markTargetId}', '"orc2"'), "remainingRounds" = 3 WHERE id = ${row.id}`, () => undo(id))).toEqual({ ok: true });
+      expect(await prisma.activeEffect.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ remainingRounds: 3, effect: { note: 'before', markTargetId: 'orc2' } });
+    });
+
+    it('a row put back waits for whoever is putting effects on', async () => {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'wis', dc: 35, spell: { name: 'Hold Person', slotLevel: 2 } });
+      expect(await undo(eventId!)).toEqual({ ok: true });
+      expect(await beside((tx) => holdOwnerCreates(tx, 'activeEffect', campaignId), () => undo(eventId!, { again: true }))).toEqual({ ok: true });
+      expect(await rows()).toEqual([['Hold Person', 'orc']]);
+    });
   });
 
   it('no player', async () => {

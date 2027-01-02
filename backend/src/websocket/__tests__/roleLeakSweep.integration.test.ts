@@ -40,6 +40,7 @@ import path from 'path';
 import { Prisma } from '@prisma/client';
 import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
+import { sendEffectsState } from '../../services/effects';
 import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { mountedRoutes, routeKey, runs } from '../../__tests__/helpers/routeInventory';
@@ -10181,12 +10182,15 @@ describe('a hit that waits for its damage on a creature with a sheet and a type,
  */
 describe('hits taken back, on an NPC sheet, on a creature nobody is sent, and a hidden effect', () => {
   const live = {} as Record<'sheet' | 'hidden' | 'effect', Record<Who, CombatEventSent[]>>;
+  /** All that came to each while it was taken back, and the stored event's times and told copies before and after. */
+  const all = {} as Record<'sheet' | 'hidden' | 'effect', Record<Who, string[]>>;
+  const kept = {} as Record<'sheet' | 'hidden' | 'effect', unknown[]>;
   const NOW = 7719;
   let before: unknown;
   beforeAll(async () => {
     before = (await prisma.character.findUniqueOrThrow({ where: { id: npcId } })).data;
     await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson(tokens()) } });
-    const back = async (payload: object, between: (eventId: string) => Promise<unknown> = async () => undefined) => {
+    const back = async (which: keyof typeof live, payload: object, between: (eventId: string) => Promise<unknown> = async () => undefined) => {
       for (const who of WHO) heard[who] = [];
       const { eventId } = await ask('gm', 'combat.request', { ...payload, mapId }) as Reply & { eventId: string };
       await ask('gm', 'combat.resolve', { eventId });
@@ -10194,19 +10198,31 @@ describe('hits taken back, on an NPC sheet, on a creature nobody is sent, and a 
       await between(eventId);
       await barrier();
       for (const who of WHO) heard[who] = [];
+      const times = () => prisma.combatEvent.findUniqueOrThrow({ where: { id: eventId }, select: { createdAt: true, updatedAt: true, told: true } });
+      kept[which] = [await times()];
+      // Only the DM's own answer: what the barrier sends is told apart by coming without an undo too.
+      await barrier();
+      const ofBarrier = new Set(WHO.flatMap((who) => heard[who].map(([event]) => event)));
+      for (const who of WHO) heard[who] = [];
       expect(await ask('gm', 'combat.undo', { eventId })).toEqual({ ok: true });
       await barrier();
+      all[which] = Object.fromEntries(WHO.map((who) => [who, heard[who].map(([event]) => event).filter((event) => !ofBarrier.has(event) && !event.startsWith('ack:'))])) as Record<Who, string[]>;
+      kept[which].push(await times());
       const rows = await prisma.combatEvent.findMany({ where: { id: eventId }, select: { id: true, data: true, unansweredAt: true } });
       return Object.fromEntries(await Promise.all(WHO.map(async (who) => [who, [...combatEvents(heard[who], eventId), ...(await pastCombatEvents(campaignId, { userId: ids[who], role: ROLE[who] }, rows)).sent.values()]]))) as Record<Who, CombatEventSent[]>;
     };
-    live.sheet = await back(attack('pc', 'warden', 110), async () => {
+    live.sheet = await back('sheet', attack('pc', 'warden', 110), async () => {
       const { data } = await prisma.character.findUniqueOrThrow({ where: { id: npcId } });
       const sheet = data as { hp: object };
       await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...sheet, hp: { ...sheet.hp, maximum: 9000, current: NOW } }) } });
     });
-    live.hidden = await back(attack('orc', HIDDEN_TOKEN, 110));
-    live.effect = await back({ kind: 'save', actorTokenId: 'orc', targetTokenIds: ['pc'], ability: 'wis', dc: 40, spell: { name: 'Hold Person', slotLevel: 2 } }, (id) => prisma.$executeRaw`
-      UPDATE "CombatEvent" SET data = jsonb_set(data, '{targets,0,consequences,0,hidden}', 'true') WHERE id = ${id}`);
+    live.hidden = await back('hidden', attack('orc', HIDDEN_TOKEN, 110));
+    live.effect = await back('effect', { kind: 'save', actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'wis', dc: 40, spell: { name: 'Slow', slotLevel: 3 } }, async (id) => {
+      // The DM hides what it left: the row, and the word of it in the event.
+      await prisma.activeEffect.updateMany({ where: { campaignId, targetTokenId: 'orc' }, data: { hidden: true } });
+      await prisma.$executeRaw`UPDATE "CombatEvent" SET data = jsonb_set(data, '{targets,0,consequences,0,hidden}', 'true') WHERE id = ${id}`;
+      await sendEffectsState(getSocketInstance(), campaignId);
+    });
   });
   afterAll(async () => {
     await prisma.character.update({ where: { id: npcId }, data: { data: toJson(before) } });
@@ -10228,6 +10244,22 @@ describe('hits taken back, on an NPC sheet, on a creature nobody is sent, and a 
   it.each(MEMBERS)('%s hears nothing of the hidden creature, nor that a hidden effect went', (who) => {
     expect(live.hidden[who]).toEqual([]);
     expect(JSON.stringify(live.effect[who])).not.toContain('takenBack');
+  });
+
+  it('the DM is sent the event and the effects again, so that nothing below is an empty list by chance', () => {
+    expect(all.hidden.gm).toEqual(expect.arrayContaining(['combat.event', 'character.hp.updated']));
+    expect(all.effect.gm).toEqual(expect.arrayContaining(['combat.event', 'effects.state']));
+    expect(all.sheet.alice).toContain('combat.event');
+  });
+
+  it.each(MEMBERS)('%s is sent nothing at all where their own copies are as before', (who) => {
+    expect({ hidden: all.hidden[who], effect: all.effect[who] }).toEqual({ hidden: [], effect: [] });
+  });
+
+  it('the log keeps its place and, for who was sent nothing, its copy', () => {
+    for (const which of ['hidden', 'effect'] as const) expect(kept[which][1]).toEqual(kept[which][0]);
+    const [before, after] = kept.sheet as Array<{ createdAt: Date; updatedAt: Date }>;
+    expect([after.createdAt, after.updatedAt]).toEqual([before.createdAt, before.updatedAt]);
   });
 });
 

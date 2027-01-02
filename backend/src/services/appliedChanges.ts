@@ -138,10 +138,7 @@ async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: 
         const pools = !!a.turned === !!b.turned ? linkOf(tokenPools(a), tokenPools(b), didTo(id)) : null;
         if (pools) await store('hitPoints', id, { of: 'token', ...pools }, of, mapId);
         const rest = differences(a, b, !!a.turned === !!b.turned && tokenPools(a) ? NOT_OF_A_TOKEN : CONDITIONS);
-        // An effect that changes the size settles it itself (services/effectSize.ts); a form that came or went is the token's own.
-        const ownSize = rest.some((d) => d.path[0] === 'turned' || d.path[0] === 'imageUrl');
-        const kept = ownSize ? rest : rest.filter((d) => d.path[0] !== 'size');
-        if (kept.length > 0) await store('token', id, { differences: kept }, of, mapId);
+        if (rest.length > 0) await store('token', id, { differences: rest }, of, mapId);
       }
     }
     return;

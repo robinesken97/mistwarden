@@ -717,18 +717,21 @@ const readsSaveOf = (viewer: CombatViewer, tokenId: string) => viewer.seen?.toke
  * Send `event` to each socket of the campaign as its member may see it, nothing to one it projects to nothing, and keep
  * what each member who is no GM was sent, connected or not (keepTold): the past reads that copy (pastCombatEvents).
  * `restDecided`: it goes on from what was left to the DM (`open`), and who reads it as applied already hears nothing.
+ * `was`: the event before a change that some may not know of (services/takeBack.ts): who would read both alike is sent nothing, and keeps the copy they have.
  */
-export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent, toldAlready = false, restDecided = false): Promise<void> {
+export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent, toldAlready = false, restDecided = false, was?: CombatEvent): Promise<void> {
   const members = [...(await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })), PLAIN_PLAYER];
   const viewerOf = await viewersFor(campaignId, event, members);
   const gms = new Set(members.flatMap((m) => (m.role === 'GM' ? [m.userId] : [])));
-  const copies = new Map(members.map((m) => [m.userId, projectCombatEvent(event, viewerOf(m))]));
+  // Both by what they see now, so that nothing but the change itself counts.
+  const alike = (m: Member) => !!was && m.role !== 'GM' && JSON.stringify(projectCombatEvent(was, viewerOf(m))) === JSON.stringify(projectCombatEvent(event, viewerOf(m)));
+  const copies = new Map(members.filter((m) => !alike(m)).map((m) => [m.userId, projectCombatEvent(event, viewerOf(m))]));
   const ended = await outlinesEnded(event.id, [...copies].flatMap(([userId, copy]) => (copy || gms.has(userId) ? [] : [userId])))
     .catch((err) => { logger.warn('combat event: whose outline ended not read', { err, campaignId, eventId: event.id }); return new Map<string, CombatEventSent>(); });
   // A copy that could not be kept is no reason to tell the table nothing.
   await keepTold(event.id, [...copies, ...ended].filter(([userId]) => !gms.has(userId)))
     .catch((err) => logger.warn('combat event: what was told not kept', { err, campaignId, eventId: event.id }));
-  await noteOutcome(io, campaignId, event, copies);
+  if (!was) await noteOutcome(io, campaignId, event, copies);
   const again = new Set(restDecided ? members.flatMap((m) => (restTold(event, viewerOf(m)) ? [m.userId] : [])) : []);
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { userId = '', role } = s as unknown as AuthenticatedFields;

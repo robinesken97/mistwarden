@@ -71,7 +71,7 @@ import type { RollTerm } from '../utils/rules/effects/rollTerms';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
-import type { ChangedOnly } from '../websocket/changedOnly';
+import { ChangedOnly } from '../websocket/changedOnly';
 import { followEffects } from './effectFollow';
 import { resendInitiativeState } from './initiative';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -558,7 +558,7 @@ export async function memberToldLevel(member: EffectMember, row: ActiveEffect): 
  * while this reads starts its own send, and this one is dropped. `changed`:
  * a member is sent it only where their copy changed (websocket/changedOnly.ts).
  */
-export async function sendEffectsState(io: Server, campaignId: string, only?: EffectsRecipient[], changed?: ChangedOnly): Promise<void> {
+export async function sendEffectsState(io: Server, campaignId: string, only?: EffectsRecipient[], changed: ChangedOnly | undefined = only ? undefined : ChangedOnly.now()): Promise<void> {
   const sendNumber = only ? (sends.get(campaignId) ?? 0) : (sends.get(campaignId) ?? 0) + 1;
   if (!only) sends.set(campaignId, sendNumber);
   if (!only && !changed) owedToAll.add(campaignId);

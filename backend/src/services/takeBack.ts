@@ -10,35 +10,40 @@
  *
  * What ran on from it and is not the event's own (a concentration save rolled since, experience given) stays, and is said in a line (`ranOn`).
  *
- * All that is stored goes in one transaction, under the locks of the maps, then the sheets, then the event, as it was written; two DMs, or an
- * event applied at the same moment, wait for each other there. Conditions follow the effects that gave them (services/effectConditions.ts).
- * The event stays `applied`: its targets say `takenBack`, and every member is sent the same entry again.
+ * All that is stored goes in one transaction, under the locks of the maps, then the campaign's effects (services/effects.ts applyEffect), the sheets, the
+ * effects and areas themselves and the event; two DMs, or an event applied at the same moment, wait for each other there. Conditions follow the effects that gave them (services/effectConditions.ts).
+ * The event stays `applied` and as old as it was: its targets say `takenBack`. It, the map, the effects, the order, the sheets and the areas go again to
+ * the members whose own copy changed and to the GMs, so that nobody can tell that something they are not shown was taken back (websocket/changedOnly.ts).
  * shortcut: kept a day (KEPT_MS): purged as the next event is taken back; give it a clock of its own once a campaign piles up more than that.
  */
 
-import { Prisma, type AppliedChange, type Character } from '@prisma/client';
+import { Prisma, type ActiveEffect, type AppliedChange, type Character } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { withMapsLocked } from '../utils/mapTokens';
+import { holdOwnerCreates } from '../utils/ownerLimit';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { readEffects } from '../utils/rules/effects/model';
 import { deathSavesMode } from '../utils/rules/hitPoints';
 import type { CombatEvent, CombatLeftAsIs, CombatTarget } from '../utils/rules/effects/combatEvent';
 import { replay, turnBack, type Difference, type HpLink, type Pools } from '../utils/takeBack';
 import type { CombatUndo } from '../validators/combatEvent';
+import type { ChangedOnly } from '../websocket/changedOnly';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { sheetPools, tokenPools, type Change } from './appliedChanges';
 import { syncZones } from './areaZones';
 import { settleHitPoints } from './bindingConditions';
-import { oneAtATime, readEvent, sendCombatEvent, storeEvent, type CombatMember, type CombatOutcomeOf } from './combatEvents';
+import { oneAtATime, readEvent, sendCombatEvent, type CombatMember, type CombatOutcomeOf } from './combatEvents';
 import { afterMaps, clearEffectConditions, setEffectConditions, type EndedRow } from './effectConditions';
+import { changesSize } from './effectSize';
 import { endRows, resendEffects, startAuras } from './effects';
 import { resendInitiativeState } from './initiative';
 import { resendAreas } from './mapAreas';
 import { emitHitPoints } from './sheetHp';
 import { changeEconomy } from './turnEconomy';
+import { viewsBefore } from './turnUndead';
 
 type Plain = Record<string, unknown>;
 type Tx = Prisma.TransactionClient;
@@ -74,12 +79,33 @@ export async function undoEvent(io: Server, member: CombatMember, { eventId, tar
     if (changes.length === 0) return refuse(NOTHING);
     if (scope.length === 0) return refuse(again ? 'That is applied as it is' : changedToo ? 'Nothing was left as it is' : 'That is taken back already');
     await prisma.appliedChange.deleteMany({ where: { campaignId, eventId: { not: eventId }, createdAt: { lt: new Date(Date.now() - KEPT_MS) } } });
-    const done = await new Turn(campaignId, event, marked, scope, again, changedToo).run();
-    if (!done) return refuse(NOTHING);
-    await done.tell(io, member.userId);
-    await sendCombatEvent(io, campaignId, event);
-    return { ok: true };
+    const was = JSON.parse(JSON.stringify(event)) as CombatEvent;
+    const told = await copiesBefore(io, campaignId, eventId, member.userId);
+    return told.during(async () => {
+      const done = await new Turn(campaignId, event, marked, scope, again, changedToo).run();
+      if (!done) return refuse(NOTHING);
+      await done.tell(io, member.userId);
+      await sendCombatEvent(io, campaignId, event, false, false, was);
+      return { ok: true as const };
+    });
   });
+}
+
+/** What every member is sent now of all that taking this event back may send again. */
+async function copiesBefore(io: Server, campaignId: string, eventId: string, userId: string): Promise<ChangedOnly> {
+  const rows = await prisma.appliedChange.findMany({ where: { eventId }, select: { kind: true, rowId: true, mapId: true, change: true } });
+  const told = await viewsBefore(io, campaignId);
+  const on = ({ was, is }: Partial<Whole>) => { const id = (was ?? is)?.targetCharacterId; return typeof id === 'string' ? [id] : []; };
+  const sheets = new Set(rows.flatMap((r) => (r.kind === 'effect' ? on(r.change as unknown as Partial<Whole>) : r.kind === 'sheet' || r.kind === 'hitPoints' ? [r.rowId] : [])));
+  const maps = new Set(rows.flatMap((r) => (r.kind === 'area' && r.mapId ? [r.mapId] : [])));
+  await told.during(() => told.prime(async () => {
+    for (const row of await prisma.character.findMany({ where: { campaignId, id: { in: [...sheets] } } })) {
+      await emitCharacterUpdated(campaignId, row, { characterId: row.id, userId, tokensChanged: false });
+      await emitHitPoints(io, campaignId, row.id);
+    }
+    for (const mapId of maps) await resendAreas(campaignId, mapId);
+  }));
+  return told;
 }
 
 /** One press of Undo, or of the same again. */
@@ -91,6 +117,7 @@ class Turn {
   private readonly ended: EndedRow[] = [];
   private readonly back: string[] = [];
   private effects = false;
+  private effectSizes = false;
   private readonly reactions: Array<{ tokenId: string; turnsBegun: number }> = [];
   private readonly left = new Map<CombatTarget, CombatLeftAsIs[]>();
   private readonly ranOn = new Map<CombatTarget, Set<string>>();
@@ -106,12 +133,16 @@ class Turn {
     const all = await prisma.appliedChange.findMany({ where: { eventId: this.event.id }, orderBy: { id: 'asc' } });
     const mine = all.filter((c) => (c.targetId === null ? whole : ids.has(c.targetId)));
     if (!mine.some((c) => !c.spent)) return null;
+    // An effect that changes a size settles it as it comes and goes (services/effectSize.ts); any other size is a form's, and goes back by itself.
+    this.effectSizes = mine.some((c) => c.kind === 'effect' && [(c.change as unknown as Whole).was, (c.change as unknown as Whole).is].some((r) => !!r && changesSize(r as unknown as ActiveEffect)));
     const turned = mine.filter((c) => (this.again ? c.undone : !c.undone || (this.changedToo && !!(c.change as unknown as Differing).kept?.length)));
     const maps = await prisma.map.findMany({ where: { campaignId: this.campaignId }, select: { id: true, tokens: true } });
     const onMap = new Map(maps.flatMap((m) => readTokens(m.tokens).map((t) => [t.id, m.id] as const)));
     const mapIds = [...new Set(turned.flatMap((c) => (onMap.get(c.rowId) ?? c.mapId) ?? []))].filter((id) => maps.some((m) => m.id === id));
     await withMapsLocked(mapIds, async (tx) => {
       for (const m of await tx.map.findMany({ where: { id: { in: mapIds } }, select: { id: true, tokens: true } })) this.tokens.set(m.id, readTokens(m.tokens));
+      // One writer of effects at a time, as where they are put on.
+      await holdOwnerCreates(tx, 'activeEffect', this.campaignId);
       const sheetIds = [...new Set(turned.flatMap((c) => (c.kind === 'sheet' || (c.kind === 'hitPoints' && (c.change as unknown as { of: string }).of === 'sheet') ? [c.rowId] : [])))].sort();
       for (const id of sheetIds) {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
@@ -119,11 +150,16 @@ class Turn {
         const data = JSON.parse(JSON.stringify(row?.data ?? null)) as Plain | null;
         if (row && data) this.sheets.set(id, { row, data, stood: sheetPools(row.gameSystem, data)?.current ?? null });
       }
+      // The turn clock and a moved mark change a row without the lock above: read here, they wait until this is written.
+      const ids = (kind: string) => turned.filter((c) => c.kind === kind).map((c) => c.rowId);
+      await tx.$queryRaw`SELECT id FROM "ActiveEffect" WHERE id = ANY(${ids('effect')}) ORDER BY id FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "MapArea" WHERE id = ANY(${ids('area')}) ORDER BY id FOR UPDATE`;
       await this.turn(tx, this.again ? turned : [...turned].reverse());
       for (const [id, { data }] of this.sheets) await tx.character.update({ where: { id }, data: { data: toJson(data) } });
       for (const id of this.touchedMaps) await tx.map.update({ where: { id }, data: { tokens: toJson(this.tokens.get(id)!) } });
       this.mark();
-      await storeEvent(this.campaignId, this.event, tx);
+      // Without `updatedAt`, which says when it was applied: what outlives "Clear history" goes by it.
+      await tx.$executeRaw`UPDATE "CombatEvent" SET "data" = ${JSON.stringify(this.event)}::jsonb WHERE id = ${this.event.id}`;
     });
     return this;
   }
@@ -179,7 +215,7 @@ class Turn {
       return this.store(tx, c, change);
     }
     const list = this.again ? change.differences.filter((d) => !change.kept?.some((k) => JSON.stringify(k) === JSON.stringify(d))) : c.undone ? change.kept ?? [] : change.differences;
-    const left = turnBack(root, list, this.again, this.changedToo);
+    const left = turnBack(root, c.kind === 'token' && this.effectSizes ? list.filter((d) => d.path[0] !== 'size') : list, this.again, this.changedToo);
     if (found) {
       this.tokens.get(found.mapId)![found.at] = root as unknown as Token;
       this.touchedMaps.add(found.mapId);
@@ -303,7 +339,7 @@ class Turn {
       const root = live && (JSON.parse(JSON.stringify(live)) as Plain);
       if (root) {
         turnBack(root, change.differences, this.again);
-        await this.write(tx, c, root);
+        await this.rewrite(tx, c, root, change.differences);
       }
       return this.store(tx, c, change);
     }
@@ -352,9 +388,19 @@ class Turn {
       || this.tokenNow(String(row.targetTokenId)) !== null;
   }
 
+  /** A row that stands, its changed columns alone and in its place: a writer that waits for it still finds it. */
+  private async rewrite(tx: Tx, c: AppliedChange, row: Plain, changed: readonly Difference[]): Promise<void> {
+    const table = Prisma.raw(c.kind === 'effect' ? '"ActiveEffect"' : '"MapArea"');
+    const columns = [...new Set(changed.map((d) => String(d.path[0])))].filter((name) => /^\w+$/.test(name));
+    if (columns.length === 0) return;
+    const set = Prisma.raw(columns.map((name) => `"${name}" = n."${name}"`).join(', '));
+    await tx.$executeRaw`UPDATE ${table} t SET ${set} FROM jsonb_populate_record(NULL::${table}, ${JSON.stringify(row)}::jsonb) n WHERE t.id = ${c.rowId}`;
+    if (c.kind === 'area') this.areasOf.add(String(row.mapId));
+  }
+
+  /** A row that is gone, back. */
   private async write(tx: Tx, c: AppliedChange, row: Plain): Promise<void> {
     const table = Prisma.raw(c.kind === 'effect' ? '"ActiveEffect"' : '"MapArea"');
-    await tx.$executeRaw`DELETE FROM ${table} WHERE id = ${c.rowId}`;
     await tx.$executeRaw`INSERT INTO ${table} SELECT * FROM jsonb_populate_record(NULL::${table}, ${JSON.stringify(row)}::jsonb)`;
     if (c.kind === 'area') this.areasOf.add(String(row.mapId));
   }
