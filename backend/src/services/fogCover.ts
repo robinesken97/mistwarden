@@ -97,6 +97,16 @@ export async function fogCoversOf(campaignId: string, tokens: readonly Token[], 
   return maps.map((m) => (m.fogEnabled ? coverWith(m, belonging) : NO_COVER));
 }
 
+/** Which of a map's tokens are not the DM's alone: a player controls it, its sheet is a member's, or it is a player's character. */
+export async function playedAmong(campaignId: string, tokens: readonly Token[], db: Db = prisma): Promise<(token: Token) => boolean> {
+  const [{ ownerOf, isParty }, members] = await Promise.all([
+    belongingOf(db, campaignId, tokens),
+    db.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
+  ]);
+  const roleOf = new Map(members.map((m) => [m.userId, m.role]));
+  return (t) => roleOf.get(t.controlledBy ?? '') === 'PLAYER' || roleOf.has(ownerOf.get(t.characterId ?? '') ?? '') || isParty(t);
+}
+
 /**
  * A map's tokens as the rules read them: one under the fog that is therefore sent to no player (nobody but the DM controls it,
  * its sheet, if any, is no player's, and it is no player's character) with `visible` off, as one hidden by hand. Never to be written back.
@@ -106,12 +116,7 @@ export async function asHidden(campaignId: string, map: FoggedMap, tokens: Token
   const under = underFogOf(map);
   // Read with every move: whose a token is matters only for one under the fog.
   if (!tokens.some((t) => t.visible !== false && under(t))) return tokens;
-  const [{ ownerOf, isParty }, members] = await Promise.all([
-    belongingOf(db, campaignId, tokens),
-    db.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
-  ]);
-  const roleOf = new Map(members.map((m) => [m.userId, m.role]));
-  const somebodys = (t: Token) => roleOf.get(t.controlledBy ?? '') === 'PLAYER' || roleOf.has(ownerOf.get(t.characterId ?? '') ?? '') || isParty(t);
+  const somebodys = await playedAmong(campaignId, tokens, db);
   return tokens.map((t) => (t.visible !== false && under(t) && !somebodys(t) ? { ...t, visible: false } : t));
 }
 
