@@ -180,7 +180,7 @@ describe('the steps', () => {
     expect((await token('engine')).siege?.done).toBe(2);
     // Every member who is sent the weapon sees how far it is, without its numbers.
     await until(() => JSON.stringify(heard).includes('"done":2'), 'the weapon as the player is sent it');
-    expect(JSON.stringify(heard)).not.toMatch(/siegeLog|"shot"|"bonus"|4d8/);
+    expect(JSON.stringify(heard)).not.toMatch(/siegeLog|"shot"|"bonus"|\b4d8\b/);
   });
 
   it('are taken by a creature beside it that the asker plays', async () => {

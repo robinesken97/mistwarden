@@ -79,7 +79,7 @@ export function RulePart({ text, term, figure }: RuleTextPart) {
   if (!term) return <>{text}</>;
   if (figure) return <><RulePart text={text} term={term} /><Figure of={figure} /></>;
   if (term.kind === 'castingModifier' || term.kind === 'spellAttack') return <>{text}</>;
-  if (term.kind === 'die') return <span data-rule-term="dice" className="whitespace-nowrap"><TextDie expression={text} className={SYMBOL} />{text}</span>;
+  if (term.kind === 'die') return <span data-rule-term="dice" className="whitespace-nowrap"><TextDie expression={text} className={SYMBOL} /><span className="font-medium text-ink-secondary">{text}</span></span>;
   if (term.kind === 'dice') {
     // Where Markdown cuts a term in two ("1d6 **+ 3**"), the space at the cut is the text's.
     const dice = text.trimEnd();

@@ -12,6 +12,6 @@ export default function TotalField({ label, value, onChange, onEnter, invalid, d
   return (
     // A phone's number pad has no minus.
     <Input data-total-field="" aria-label={label} inputMode="text" autoComplete="off" placeholder="Total" maxLength={3} value={value} disabled={disabled} autoFocus={autoFocus} aria-invalid={invalid || undefined}
-      onChange={(e) => onChange(e.target.value.trim())} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter?.(); } }} className="min-h-11 text-center" />
+      onChange={(e) => onChange(e.target.value.trim())} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter?.(); } }} className="min-h-11 text-center text-base" />
   );
 }

@@ -310,7 +310,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       const points = Math.max(0, formulaValue(a.amount ?? 0, sheet));
       return { ...base, refill: { ward: a.refill, points }, does: cut(`refills ${a.refill} by ${points}`), notes: [] };
     }
-    if ('table' in a) return { ...base, table: a.table, does: `rolls 1d${a.table.sides} on its table`, notes: [] };
+    if ('table' in a) return { ...base, table: a.table, does: `roll 1d${a.table.sides} on its table`, notes: [] };
     if ('heal' in a || 'tempHp' in a) {
       const plan = { ...base, ...save, gains: 'heal' in a ? { expression: diceText(a.heal, sheet) } : { expression: diceText(a.tempHp, sheet), temp: true as const } };
       return { ...plan, does: wordsOf(plan), notes: [] };

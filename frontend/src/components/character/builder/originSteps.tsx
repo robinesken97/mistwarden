@@ -142,7 +142,7 @@ function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn
 }) {
   return (
     <>
-      <SearchBox value={search} onChange={onSearch} aria-label={`Search ${plural}`} placeholder={`Search ${plural}`} />
+      <SearchBox value={search} onChange={onSearch} aria-label={`Search ${plural}`} placeholder={`Search ${plural}`} well />
       <RowGroup title={group} count={count} as="div">{children}</RowGroup>
       {onOwn && (
         <RowGroup title="Your own" as="div">
@@ -177,10 +177,10 @@ export const Detail = ({ label, empty, children }: { label: string; empty: strin
 
 /** What the choice gives: its facts, then its features (`rows`), then the book's text. Where the details are wide the features stand beside the rest. */
 export const DetailParts = ({ facts, rows, story }: { facts: ReactNode; rows: ReactNode; story?: ReactNode }) => (
-  <div className={cn(DETAIL_COLUMN, '@min-[672px]:grid @min-[672px]:grid-cols-2 @min-[672px]:grid-rows-[auto_1fr] @min-[672px]:items-start @min-[672px]:gap-x-12')}>
+  <div className={cn(DETAIL_COLUMN, '@min-[672px]:grid @min-[672px]:grid-cols-2 @min-[672px]:grid-rows-[auto_1fr] @min-[672px]:mt-3 @min-[672px]:items-start @min-[672px]:gap-x-12')}>
     <div className={DETAIL_COLUMN}>{facts}</div>
-    {/* Its first head's line stands on the line over the facts. */}
-    {rows && <div className={cn(DETAIL_COLUMN, '@min-[672px]:col-start-2 @min-[672px]:row-span-2 @min-[672px]:row-start-1 @min-[672px]:[&>.row-group:first-child>.group-head]:mt-[-.5cap]!')}>{rows}</div>}
+    {/* Its first head's line stands on the line over the facts; a hairline in the middle of the gap parts the two. */}
+    {rows && <div className={cn(DETAIL_COLUMN, '@min-[672px]:relative @min-[672px]:self-stretch @min-[672px]:before:absolute @min-[672px]:before:inset-y-0 @min-[672px]:before:-left-6 @min-[672px]:before:w-px @min-[672px]:before:bg-hairline', '@min-[672px]:col-start-2 @min-[672px]:row-span-2 @min-[672px]:row-start-1 @min-[672px]:[&>.row-group:first-child>.group-head]:mt-[-.5cap]!')}>{rows}</div>}
     {story && <div className={DETAIL_COLUMN}>{story}</div>}
   </div>
 );
@@ -203,8 +203,8 @@ export function SpeciesStep({ state, set, stored, another, species }: OriginStep
 
   const marks = [
     ...numbers.abilityBonuses.map((b) => abilityBonus(b.ability, b.value)),
-    numbers.abilityChoices ? `+1 to ${numbers.abilityChoices} of your choice` : null,
-    numbers.flexibleAbilities ? '+2 and +1, or +1 to three, of your choice' : null,
+    numbers.abilityChoices ? `+1 to ${COUNT_WORDS[numbers.abilityChoices] ?? numbers.abilityChoices} ${numbers.abilityChoices === 1 ? 'ability' : 'abilities'} of your choice` : null,
+    numbers.flexibleAbilities ? '+2 and +1, or +1 to three abilities, of your choice' : null,
   ].filter(Boolean);
   // What the library does not say has no row.
   const facts = row && !!(row.data.size || row.data.speed || numbers.darkvision) && (
@@ -219,7 +219,7 @@ export function SpeciesStep({ state, set, stored, another, species }: OriginStep
   const named = row?.data.subspecies.some((s) => s.from);
   const subBook = named && sub ? sub.from?.source ?? row!.source : undefined;
   const pick = !stored && row && row.data.subspecies.length > 0 && (
-    <EditorField label={words.SubOne} htmlFor="builder-subspecies" hint={named ? `${words.SubMany} from all books are listed.` : undefined}>
+    <EditorField label={words.SubOne} htmlFor="builder-subspecies" hint={named ? `${words.SubMany} from all books are listed. Base means none of them.` : `Base means no ${words.SubOne.toLowerCase()}.`}>
       <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} display={subBook && <FitText full={`${sub!.name} (${title(subBook)})`} short={`${sub!.name} (${sourceName(subBook)})`} />}
         onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
         <option value="">Base</option>
@@ -263,7 +263,7 @@ export function SpeciesStep({ state, set, stored, another, species }: OriginStep
               <DetailParts facts={(
                 <>
                   {facts}
-                  <RowGroup title="Ability scores" as="div">{marks.length ? <Marks>{marks}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
+                  <RowGroup title="Ability Score Increase" as="div">{marks.length ? <Marks>{marks}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
                   <RowGroup title="Languages" as="div">{languages.length ? <Marks>{languages}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
                 </>
               )}

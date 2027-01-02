@@ -44,6 +44,11 @@
   margin: 0.6em 0;
 }
 
+/* A quote that opens a text keeps the text's own distance to its head. */
+.prose-notes > blockquote:first-child > :first-child {
+  margin-top: 0;
+}
+
 .prose-notes ul,
 .prose-notes ol {
   margin: 0.6em 0;
@@ -100,28 +105,34 @@
 }
 
 .prose-notes .table-scroll {
-  margin: 0.7em 0;
+  margin: 0.75rem 0;
   overflow-x: auto;
 }
 
 .prose-notes table {
-  border-collapse: collapse;
+  /* Collapsed, WebKit paints the see-through line between two cells twice. */
+  border-collapse: separate;
+  border-spacing: 0;
+  border: solid var(--color-hairline);
+  border-width: 1px 0 0 1px;
   width: 100%;
 }
 
 .prose-notes th,
 .prose-notes td {
-  border: 1px solid var(--color-hairline);
-  padding: 0.3em 0.5em;
+  border: solid var(--color-hairline);
+  border-width: 0 1px 1px 0;
+  padding: 0.25rem 0.5rem;
   text-align: left;
   /* A word or a die ("d8") is never cut in two. */
   word-break: normal;
   overflow-wrap: normal;
 }
 
-/* A column that only counts (utils/figureColumn.ts): as wide as its longest entry, the figures in its middle. */
+/* A column that only counts (utils/figureColumn.ts): as wide as a die with two figures ("d12") or its longest entry, so the tables of
+   one text share their line; the figures in its middle. */
 .prose-notes [data-figures] {
-  width: 1px;
+  width: 4rem;
   text-align: center;
 }
 .prose-notes td[data-figures] {

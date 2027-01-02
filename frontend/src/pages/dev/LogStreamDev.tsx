@@ -31,7 +31,8 @@ import { EVENING } from './logRows/samples';
 document.documentElement.dataset.scheme = 'dark';
 
 const viewer = PLAYER ? 'caster' : 'gm';
-const EVENTS = Object.values(sampleEvents(viewer));
+// The DM may take back what is applied: the entry's menu.
+const EVENTS = Object.values(sampleEvents(viewer)).map((e) => (PLAYER || e.stage !== 'applied' ? e : { ...e, undoable: true as const }));
 // The sample's rolls under the harness' members, so a player's roll is known as a player's.
 const MEMBER: Record<string, string> = { 'u-dm': 'dm', 'u-ilse': 'p1', 'u-odo': 'p2', 'u-brann': 'p3' };
 const ROLLS = sampleRolls(viewer).map((r): ReturnType<typeof sampleRolls>[number] => ({ ...r, userId: MEMBER[r.userId ?? ''] ?? r.userId }));
@@ -122,7 +123,7 @@ function Live() {
   }, []);
   return (
     <Profiler id="log" onRender={(_id, _phase, actual) => { rendering += actual; }}>
-      <LogList {...log} onWhisperBack={(m) => console.info('whisper back', m.id)} />
+      <LogList {...log} onUndo={(e) => console.info('undo', e.id)} onWhisperBack={(m) => console.info('whisper back', m.id)} />
     </Profiler>
   );
 }

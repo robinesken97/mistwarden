@@ -74,13 +74,15 @@ export default function EffectRow({ icon, bare, ring, disc, tier, name, parts, c
       parts={parts ?? []}
       extra={chips}
       // A row with no control at all lets its name and meta run into the empty slots (mock d02e3236, `.erow:has(>.slot:empty)`).
+      // Button to button 8 px where the row's columns stand 12 apart: a second one's slot is 4 px narrower and the button reaches over that.
       slots={(actions?.some(Boolean) ? actions : []).map((action, i) => ({
-        width: Array.isArray(slotWidth) ? slotWidth[i] ?? 64 : slotWidth,
+        width: (Array.isArray(slotWidth) ? slotWidth[i] ?? 64 : slotWidth) - (i > 0 ? 4 : 0),
         node: action && (() => {
+          const wide = i > 0 ? 'w-[calc(100%+0.25rem)] shrink-0' : 'w-full';
           const button = (
             <Button
               variant="soft"
-              className={cn('w-full px-0! aria-pressed:text-brand-ink', action.reason && 'opacity-50 cursor-not-allowed')}
+              className={cn('px-0! aria-pressed:text-brand-ink', action.reason ? 'w-full' : wide, action.reason && 'opacity-50 cursor-not-allowed')}
               aria-label={action.ariaLabel ?? `${action.label} ${name}`}
               aria-pressed={action.pressed}
               aria-disabled={action.reason ? true : undefined}
@@ -90,7 +92,7 @@ export default function EffectRow({ icon, bare, ring, disc, tier, name, parts, c
               {action.label}
             </Button>
           );
-          return action.reason ? <Tooltip content={action.reason} tap className="w-full">{button}</Tooltip> : button;
+          return action.reason ? <Tooltip content={action.reason} tap className={wide}>{button}</Tooltip> : button;
         })(),
       }))}
     >

@@ -204,7 +204,7 @@ describe('New character', () => {
     await userEvent.click(await screen.findByText('Elf'));
     expect(screen.queryByLabelText('Version')).toBeNull();
     expect(optionLabels(screen.getByLabelText('Subrace'))).toEqual(['Base', 'Marsh Elf (Guide of Hidden Isles)']);
-    expect(screen.getByText('Subraces from all books are listed.')).toBeInTheDocument();
+    expect(screen.getByText('Subraces from all books are listed. Base means none of them.')).toBeInTheDocument();
     // The entry ends with its book, and the one the chosen subspecies is from.
     expect(screen.getByText('Source:').parentElement).toHaveTextContent('Source: ABC, Guide of Hidden Isles');
     unmount();
@@ -217,6 +217,16 @@ describe('New character', () => {
     chooseOption(within(dialog).getByLabelText('Version'), 'elf-other');
     expect(within(dialog).getByText('35 ft')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Version')).toHaveValue('elf-other');
+  });
+
+  it.each([[1, '+1 to one ability of your choice'], [2, '+1 to two abilities of your choice']])('says in words where a species lets %i abilities be chosen', async (abilityChoices, words) => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [{ ...ELF, data: { ...ELF.data, abilityChoices } }], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    api.getStarterSheet.mockResolvedValue({ data: STARTER });
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.click(await screen.findByText('Elf'));
+    expect(screen.getByText('Ability Score Increase')).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
   });
 
   it("picks a background's skills in selects, each offered once", async () => {
@@ -531,7 +541,7 @@ describe('the draft on this device', () => {
     await chooseElf();
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
     wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} />);
-    expect(await screen.findByText('No longer in the library, choose again: Elf.')).toBeInTheDocument();
+    expect(await screen.findByText('No longer in the library: Elf. Pick something else instead.')).toBeInTheDocument();
   });
 
   it('says where a choice is from another book now', async () => {

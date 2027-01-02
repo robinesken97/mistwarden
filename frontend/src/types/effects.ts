@@ -1,4 +1,5 @@
 // Added for Mistwarden on 2026-12-12.
+import type { ResumedRestEvent, WatchedRestEvent } from './beforeFight';
 import type { LastingSpell, LastingKind } from '@/utils/rules/effects/lasting';
 import type { TypedRoll } from '@/types';
 import type { CheckOutcome, CheckRequest } from './tableCards';
@@ -103,8 +104,8 @@ export type TokenUnseatRequest = { id: string } | { mapId: string; tokenId: stri
 export type TokenFallAck = { ok: true; fallId: string; waits?: true; taken?: number; prone?: boolean } | { ok: false; error: string };
 
 /** What `time.pass` takes. */
-/** `anyway`: a long rest also where a character finished one within 24 hours. */
-export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long'; anyway?: true };
+/** `anyway`: a long rest also where a character finished one within 24 hours, or while a broken one waits. */
+export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long'; anyway?: true } | WatchedRestEvent | ResumedRestEvent;
 
 /** A creature named to the server: a character, or a token without one. */
 export type CreatureRef = { characterId: string } | { tokenId: string };

@@ -436,7 +436,7 @@ describe('a selection of several tokens', () => {
     expect(h.updateToken.mock.calls.map((c) => [c[2], c[3]])).toEqual([['a', { visible: false }], ['b', { visible: false }]]);
   });
 
-  it('offers on its bar only Hide and Remove, and Remove asks once for all of them', () => {
+  it('offers on its bar only Hide from Players and Remove, and Remove asks once for all of them', () => {
     render(<MapCanvas />);
     show(token('a', 0, 19), token('b', 1, 19));
     select('a', 'b');

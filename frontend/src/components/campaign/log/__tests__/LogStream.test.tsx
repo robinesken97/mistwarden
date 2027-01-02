@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { knownStateIcon } from '@/utils/tokenStates';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import type { LogBlock, LogRollLine } from '../model';
 import LogStream from '../LogStream';
 import { rollEntry } from '../rollEntry';
@@ -27,6 +28,36 @@ describe('the log rows', () => {
     fireEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(row(container, 'brann-longsword').querySelector('[data-ledger]')).toBeNull();
+  });
+
+  it('has a menu with Undo on an entry the DM may take back, by right click and by "..." in the open row, and on no other', () => {
+    const event = { id: 'e1' } as CombatEventSent;
+    const blocks = EVENING.map((b) => (b.kind === 'group' ? { ...b, entries: b.entries.map((e) => (e.rows.some((r) => r.key === 'brann-longsword') ? { ...e, undo: event } : e)) } : b));
+    const onUndo = vi.fn();
+    const { container, rerender } = render(<LogStream blocks={blocks} onUndo={onUndo} />);
+    fireEvent.contextMenu(row(container, 'brann-critical'));
+    expect(screen.queryByRole('menuitem')).toBeNull();
+    fireEvent.contextMenu(row(container, 'brann-longsword'), { button: 2, clientX: 40, clientY: 40 });
+    fireEvent.click(screen.getByText('Undo this hit: 17 damage'));
+    expect(onUndo).toHaveBeenLastCalledWith(event);
+    expect(screen.queryByText('Undo this hit: 17 damage')).toBeNull();
+    fireEvent.click(row(container, 'brann-longsword').querySelector('button')!);
+    expect(row(container, 'brann-longsword').querySelector('[data-ledger="damage"]')).toContainElement(screen.getByRole('button', { name: 'More for Bandit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More for Bandit' }));
+    fireEvent.click(screen.getByText('Undo this hit: 17 damage'));
+    expect(onUndo).toHaveBeenCalledTimes(2);
+    rerender(<LogStream blocks={blocks} />);
+    expect(screen.queryByRole('button', { name: 'More for Bandit' })).toBeNull();
+  });
+
+  it('has "..." on an undoable entry with nothing to open, so a keyboard reaches its menu', () => {
+    const event = { id: 'e2' } as CombatEventSent;
+    const blocks = EVENING.map((b) => (b.kind === 'group' ? { ...b, entries: b.entries.map((e) => (e.rows.some((r) => r.key === 'misty') ? { ...e, undo: event } : e)) } : b));
+    const onUndo = vi.fn();
+    const { container } = render(<LogStream blocks={blocks} onUndo={onUndo} />);
+    fireEvent.click(row(container, 'misty').querySelector('button')!);
+    fireEvent.click(screen.getByText('Undo this'));
+    expect(onUndo).toHaveBeenCalledWith(event);
   });
 
   it('names a row by its whole content', () => {

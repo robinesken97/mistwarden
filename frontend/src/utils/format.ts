@@ -108,6 +108,8 @@ export function formatFileSize(bytes: number, options: FileSizeOptions = {}): st
   return `${(bytes / 1024 ** i).toFixed(decimals)} ${unit}`;
 }
 
+export const aOrAn = (label: string): string => (/^[AEIOU]/i.test(label) ? 'an' : 'a');
+
 /** Words of the server's as a sentence: with a period where they end without one. */
 export const asSentence = (words: string): string => (/[.!?]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`);
 

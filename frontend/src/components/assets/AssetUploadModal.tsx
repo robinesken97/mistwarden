@@ -111,6 +111,8 @@ export default function AssetUploadModal({
   const [assetType, setAssetType] = useState<AssetType>(defaultType ?? AssetType.MAP);
   const [assetScope, setAssetScope] = useState<AssetScope>(computeDefaultScope);
   const [name, setName] = useState('');
+  /** The name the file gave. */
+  const [fileName, setFileName] = useState('');
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
@@ -175,6 +177,7 @@ export default function AssetUploadModal({
     setAssetType(defaultType ?? AssetType.MAP);
     setAssetScope(computeDefaultScope());
     setName('');
+    setFileName('');
     setDescription('');
     setTags([]);
     setTagInput('');
@@ -227,7 +230,9 @@ export default function AssetUploadModal({
     setError(null);
 
     if (!name) {
-      setName(assetNameFrom(file.name.replace(/\.[^/.]+$/, '')));
+      const given = assetNameFrom(file.name.replace(/\.[^/.]+$/, ''));
+      setName(given);
+      setFileName(given);
     }
   };
 
@@ -345,8 +350,8 @@ export default function AssetUploadModal({
     }
   };
 
-  // The name is filled in from the file, so a picked file alone asks nothing.
-  const unsaved = useUnsaved(isOpen && (description !== '' || tags.length > 0 || tagInput !== ''), handleClose, { busy: uploading });
+  // The name is filled in from the file, so a picked file alone asks nothing, a name typed over it does.
+  const unsaved = useUnsaved(isOpen && ((name.trim() !== '' && name !== fileName) || description !== '' || tags.length > 0 || tagInput !== ''), handleClose, { busy: uploading });
 
   if (!isOpen) return null;
 

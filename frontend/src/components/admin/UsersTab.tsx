@@ -359,8 +359,10 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     const add = (id: string, label: string, run: () => void, more: Partial<MenuItem> = {}) =>
       items.push({ kind: 'command', id, label, run, ...more } as MenuItem);
     if (u.platformRole !== PlatformRole.ADMIN) {
-      add('global', 'Manage global assets', () => void handleToggleGlobalAssets(u), { checked: u.globalAssetManager, disabled: isSelf || togglingGlobalAssets === u.id, note: 'Upload files everyone can see, change and delete their own.' });
+      add('global', 'Manage global assets', () => void handleToggleGlobalAssets(u), { checked: u.globalAssetManager, disabled: isSelf || togglingGlobalAssets === u.id, note: 'Upload files for everyone. Change and delete only their own uploads.' });
       add('templates', 'Edit all templates', () => void handleToggleTemplateEditor(u), { checked: u.templateEditor, disabled: isSelf || togglingTemplateEditor === u.id, note: "Change and delete anyone's character templates." });
+      // What the account may do, then what is done to it.
+      items.push({ kind: 'separator', id: 'after-rights' });
     }
     // A waiting account's row holds Approve where the role stands.
     if (u.isApproved === false) add('role', u.platformRole === PlatformRole.ADMIN ? 'Remove admin rights' : 'Make administrator', () => openRoleChange(u), { disabled: isSelf });

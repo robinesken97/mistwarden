@@ -94,6 +94,7 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
         </>
       }
     >
+      {unsaved.dialog}
       <div ref={listRef} role="group" aria-label="Folders" className={cn('row-list row-list-ruled mt-1! mb-3! max-h-60 overflow-y-auto', scrollFade(more, { axis: 'y' }))}>
         {row('', noneLabel)}
         {folders.map((f) => row(f, f.split('/').join(' / ')))}

@@ -80,6 +80,14 @@ function summon() {
   );
 }
 
+it('tells who controls a companion on command what it does by itself', () => {
+  const wolf = token('wolf', 1, { statActions: [{ kind: 'action', name: 'Bite', description: 'Bite.' }] } as Partial<Token>);
+  const { rerender } = render(<ToastProvider><ActionsSlot token={wolf} interactive gmView={false} docked={false} onRoll={vi.fn()} /></ToastProvider>);
+  expect(screen.queryByText(/bonus action/)).toBeNull();
+  rerender(<ToastProvider><ActionsSlot token={{ ...wolf, onCommand: true }} interactive gmView={false} docked={false} onRoll={vi.fn()} /></ToastProvider>);
+  expect(screen.getByText(/Anything else takes its owner's bonus action/)).toBeInTheDocument();
+});
+
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();

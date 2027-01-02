@@ -12,7 +12,7 @@ import type { AutomationDice, AutomationMode, AutomationRule, CampaignAutomation
 export type AutomationKey = AutomationRule | 'dice';
 export type AutomationPreset = 'digital' | 'hybrid' | 'table' | 'custom';
 /** Every setting with a value: what the Rules tab and the presets work with. */
-export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice; reactionTimeout: ReactionTimeout; playerResults: PlayerResults; encounters?: EncounterMode };
+export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice; reactionTimeout: ReactionTimeout; playerResults: PlayerResults; encounters?: EncounterMode; encountersNear?: EncounterMode };
 /** What a preset sets: everything but the time to react and the player results, which no preset changes. */
 export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout' | 'playerResults' | 'encounters' | 'encountersNear'>;
 
@@ -64,7 +64,7 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
     { key: 'reactions', label: 'Reactions', note: 'Asks when a trigger fits a reaction (Shield, Parry).' },
   ] },
   { title: 'Effects', rules: [
-    { key: 'effects', label: 'Effects on others', note: "A player's spell or feature on another creature." },
+    { key: 'effects', label: 'Effects on others', note: "A player's spell or feature on another creature, and what a feature asks as it begins." },
   ] },
 ];
 

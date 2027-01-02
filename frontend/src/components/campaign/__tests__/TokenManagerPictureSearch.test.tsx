@@ -84,3 +84,24 @@ it('says when the pictures could not be loaded', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Browse assets' }));
   expect(await screen.findByText('Failed to load token assets.')).toBeInTheDocument();
 });
+
+it('closes without a question while the name is the one a picture gave, after a second picture too, and asks once it is typed over', async () => {
+  api.listAssets.mockResolvedValue({ assets: [picture('g1', 'Goblin'), picture('o1', 'Ogre')], pagination: { page: 1, limit: 50, total: 2, totalPages: 1 } });
+  render(<TokenManager isOpen onClose={() => {}} />);
+  const pickTwo = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'New token' }));
+    for (const name of ['Goblin', 'Ogre']) {
+      await userEvent.click(await screen.findByRole('button', { name: 'Browse assets' }));
+      await userEvent.click(await screen.findByAltText(name));
+    }
+  };
+  await pickTwo();
+  expect(screen.getByPlaceholderText('e.g. Goblin, Party Wizard')).toHaveValue('Goblin');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('dialog', { name: /Add token|Discard changes/ })).not.toBeInTheDocument();
+
+  await pickTwo();
+  await userEvent.type(screen.getByPlaceholderText('e.g. Goblin, Party Wizard'), ' chief');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByRole('dialog', { name: 'Discard changes?' })).toBeInTheDocument();
+});

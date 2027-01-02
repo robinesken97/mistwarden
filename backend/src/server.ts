@@ -20,6 +20,7 @@ import { setupTokenHint } from './services/setupToken';
 import { backupsInProgress } from './services/backupsInProgress';
 import { personalFilesBeingRemoved } from './services/accountDeletion';
 import { makeDummyPasswordHash } from './services/auth';
+import { passReleased } from './services/calendar';
 import { backgroundWork, inBackground } from './utils/backgroundWork';
 import { convertStoredHorrorD100SheetsAtStart } from './legacy/storedHorrorD100Sheets';
 import { loadCombatStates } from './websocket/initiativeState';
@@ -83,6 +84,8 @@ async function start(): Promise<void> {
   // Before anyone reads a sheet or a token; a failure is logged and the server starts all the same.
   await markConditionsHiddenBefore();
   await endTokenFormsWithoutRow().catch((err: unknown) => logger.error('Could not end the forms left over at start', { err }));
+  // The hours of a broken night that was let go as the server stopped.
+  await passReleased();
   setInterval(() => inBackground('forgotten sessions ended', async () => { await endForgottenSessions(); await closeUnanswered(); }), 5 * 60_000).unref();
   httpServer.listen(PORT, () => {
     logger.info(`Mistwarden Backend running on port ${PORT}`);

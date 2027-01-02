@@ -348,7 +348,7 @@ const HEIGHT = 'Height (On the ground) ▸';
 /** The DM's menu: the token's play, the fight, its place, what players see, the token itself, Remove. */
 const gm = (play: string[] = ['Roll'], mount = false) => [
   ...play, 'Apply effect',
-  '---', 'Add to Initiative',
+  '---', 'Add to Initiative', 'Hide',
   '---', ROTATE, SIZE, HEIGHT, ...(mount ? [MOUNT] : []), 'Move to scene ▸',
   '---', 'Players see ▸',
   '---', 'Edit', 'More ▸',
@@ -433,13 +433,13 @@ describe("the DM's token menu", () => {
     expect(rows()).toEqual(gm([], true));
   });
 
-  it('on an object: no Roll, no push and no crossing to the spirit layer', () => {
+  it('on an object: no Roll, no hiding, no push and no crossing to the spirit layer', () => {
     render(<MapCanvas />);
     show(goblin({ type: TokenType.OBJECT }));
     rightClick(0, 19);
 
     // An object is never pushed (D2), has no afflictions and does not fly.
-    expect(rows()).toEqual(gm([]).filter((r) => r !== HEIGHT));
+    expect(rows()).toEqual(gm([]).filter((r) => r !== HEIGHT && r !== 'Hide'));
     expect(submenuOf('More')).toEqual(['› Teleport', '› ---', '› Duplicate', '› Save to Library']);
   });
 

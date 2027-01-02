@@ -7,11 +7,12 @@
 
 import type { TargetChoice } from '@/stores/targetStore';
 import type { Token } from '@/types';
+import { allied, opposed, sideKnown } from '@/utils/rules/effects/aura';
 import { tokenDistanceFt, type ContextMap } from '@/utils/rules/targetContext';
 import { mapRgb } from '../themeRgb';
 import { mapSizePx, type Viewport } from './types';
 
-/** Can be taken, is marked, or is out of reach. */
+/** Can be taken, is marked, or is out of reach or not one it is for. */
 export type TargetMark = 'can' | 'picked' | 'dim';
 
 export interface TargetLook {
@@ -21,10 +22,21 @@ export interface TargetLook {
   marks: ReadonlyMap<string, TargetMark>;
   /** How many rays each token takes; null where the marks are checks. */
   rays: ReadonlyMap<string, number> | null;
+  /** Why a token is dimmed, where it is not the reach ("Not an ally"): spoken to a screen reader, the bar tells the rest whom it is for. */
+  barred: ReadonlyMap<string, string>;
 }
+
+const NOT_FOR = { ally: 'Not an ally', foe: 'Not an enemy' } as const;
 
 /** A target out of reach is drawn this faded (sketch bogen-final, "ablauf"). */
 export const TARGET_DIM_ALPHA = 0.35;
+
+/** Whether a token is not one the choice is for, as far as this page knows its side: one it does not know stays as it is, and the server judges. */
+const notFor = (side: TargetChoice['side'], t: Token, actor: Token | undefined, sides: ContextMap['sides']): boolean => {
+  if (!side || !actor || t.id === actor.id) return false;
+  if (t.type === 'object') return true;
+  return (side === 'ally' ? opposed : allied)(sideKnown(actor, sides), sideKnown(t, sides));
+};
 
 /** What is marked for a choice; null for an area, whose squares say it, and with no choice. */
 export function targetLook(choice: TargetChoice | null, picked: readonly string[], drawn: readonly Token[], actor: Token | undefined, map: Omit<ContextMap, 'tokens'>): TargetLook | null {
@@ -36,7 +48,8 @@ export function targetLook(choice: TargetChoice | null, picked: readonly string[
     .filter((t) => (choice.self || t.id !== choice.actorTokenId) && (only?.includes(t.id) ?? true))
     .map((t) => {
       const feet = from.length ? Math.min(...from.map((f) => tokenDistanceFt(f, t, { ...map, tokens: drawn }))) : 0;
-      return { id: t.id, feet, out: reach !== null && feet > reach };
+      const barred = notFor(choice.side, t, actor, map.sides);
+      return { id: t.id, feet, barred, out: barred || (reach !== null && feet > reach) };
     })
     .sort((a, b) => Number(a.out) - Number(b.out) || a.feet - b.feet);
   const rays = choice.need.kind === 'rays' ? new Map<string, number>() : null;
@@ -45,6 +58,7 @@ export function targetLook(choice: TargetChoice | null, picked: readonly string[
     shade: choice.need.kind === 'one' && reach !== null,
     marks: new Map(judged.map(({ id, out }) => [id, picked.includes(id) ? 'picked' : out ? 'dim' : 'can'])),
     rays,
+    barred: new Map(judged.flatMap(({ id, barred }) => (barred ? [[id, NOT_FOR[choice.side!]]] : []))),
   };
 }
 

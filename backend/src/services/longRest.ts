@@ -45,11 +45,13 @@ export async function tooSoonToRest(campaignId: string, rules: unknown): Promise
   return `One long rest in 24 hours. ${soon.join('. ')}`;
 }
 
-/** Count passed time on. `rest`: it is a long rest's. Never throws: the time has passed. */
-export async function passLongRests(campaignId: string, userId: string, rules: unknown, minutes: number, rest: boolean): Promise<void> {
+/** Count passed time on. `rest`: it is a long rest's. `before`: by character, how many of the minutes were before its last one. Never throws: the time has passed. */
+export async function passLongRests(campaignId: string, userId: string, rules: unknown, minutes: number, rest: boolean, before: Readonly<Record<string, number>> = {}): Promise<void> {
   if (minutes < 1 || !counts(rules)) return;
   await bestEffort('rests.passed', async () => {
     for (const { id } of await rested(campaignId)) {
+      const since = minutes - (before[id] ?? 0);
+      if (since < 1) continue;
       let played = 0;
       const written = await prisma.$transaction(async (tx): Promise<Character | null> => {
         if ((await holdCharacter(tx, id))?.campaignId !== campaignId) return null;
@@ -58,7 +60,7 @@ export async function passLongRests(campaignId: string, userId: string, rules: u
         const last = lastLongRestOf(data);
         if (!last) return null;
         const { longRest: _last, ...sheet } = data as Record<string, unknown>;
-        const after = longRestAfter(last, minutes, rest);
+        const after = longRestAfter(last, since, rest);
         return tx.character.update({ where: { id }, data: { data: toJson({ ...sheet, ...(after && { longRest: after }) }) } });
       });
       if (written) counted.set(id, { written: written.updatedAt.getTime(), played });

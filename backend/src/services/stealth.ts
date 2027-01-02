@@ -69,7 +69,7 @@ import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from 
 import { asHidden, asHiddenOn, fogCoverOf, FOG_SELECT } from './fogCover';
 import { auraHolderConscious, tokenHolderConscious, withAreaWalls } from './areaZones';
 import { charmReason } from './bindingSources';
-import { tellGms } from './falls';
+import { tellGms, toGms } from './falls';
 import { rolledToken, rollForMember } from './dice';
 import { skillCheck } from './effectClock';
 import { sizeEffectsOn } from './effectSize';
@@ -327,6 +327,27 @@ function tellSheets(campaignId: string, token: Hiding, by: readonly string[], ke
   });
 }
 
+/** `stealth.hiding`: every total kept on the map shown, for the GMs' pages: whoever rolled it. */
+export interface StealthHiding { mapId: string | null; hidden: Array<{ tokenId: string; total: number }> }
+
+const telling = new Set<string>();
+/** Tell the GMs of every total kept as they stand now; many changes at once are told once. */
+function tellHiding(campaignId: string): void {
+  if (telling.has(campaignId)) return;
+  telling.add(campaignId);
+  setImmediate(() => {
+    telling.delete(campaignId);
+    void bestEffort('stealth.hiding', async () => {
+      const view = await hidingNow(campaignId);
+      await toGms(campaignId, 'stealth.hiding', (s) => s.emit('stealth.hiding', view));
+    });
+  });
+}
+export async function hidingNow(campaignId: string): Promise<StealthHiding> {
+  const map = await shownMap(campaignId);
+  return { mapId: map?.mapId ?? null, hidden: [...standing(campaignId, map)].map(([tokenId, total]) => ({ tokenId, total })) };
+}
+
 /** `stealth.kept`: a token's total as it stands now, to its roller. */
 export interface StealthKept { tokenId: string; mapId: string; total: number }
 
@@ -357,6 +378,7 @@ export function keepStealth(campaignId: string, { token, mapId }: { token: Token
   before.delete(by);
   totals.set(campaignId, kept.set(token.id, { mapId, total, by, before }));
   tellSheets(campaignId, token, [by], { tokenId: token.id, mapId, total });
+  tellHiding(campaignId);
   for (const listener of keptListeners) listener(campaignId, token);
   // After the answer, so that its time tells a player nothing of who watches.
   void bestEffort('stealth.view', () => sayInView(campaignId, mapId, token));
@@ -369,6 +391,7 @@ function endStealth(campaignId: string, token: Hiding): void {
   if (!old) return;
   totals.get(campaignId)!.delete(token.id);
   tellSheets(campaignId, token, [...old.before.keys(), old.by], null);
+  tellHiding(campaignId);
 }
 
 /** The totals a member rolled, of each token that still hides: their own, also where another's roll took its place, which they are not told. For a page that opens (`reactions.request_state`). */
@@ -407,7 +430,7 @@ export async function endStealthElsewhere(campaignId: string): Promise<void> {
 
 /** Forget a campaign's Stealth totals (the end of the fight). */
 export function clearStealth(campaignId: string): void {
-  totals.delete(campaignId);
+  if (totals.delete(campaignId)) tellHiding(campaignId);
   ambushes.delete(campaignId);
 }
 

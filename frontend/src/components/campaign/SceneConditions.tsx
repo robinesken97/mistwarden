@@ -189,6 +189,7 @@ function ConditionDialog({ initial, sceneName, onClose, onSave }: { initial: Sce
 
   return (
     <Modal mid open onClose={unsaved.close} title={initial ? 'Edit condition' : 'Add condition'} subtitle={sceneName} icon={CloudSun} layer="overlay" closeDisabled={busy} fitContent panelClassName="p-u16 border-float-edge bg-surface sm:max-w-md" footer={footer}>
+      {unsaved.dialog}
       <BlockStack className="min-h-0 overflow-y-auto overscroll-contain">
         <Block>
           <FieldLabel htmlFor={nameId}>Name</FieldLabel>
