@@ -338,6 +338,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           const heading = it.group !== undefined && it.group !== lastGroup ? it.group : undefined;
           lastGroup = it.group;
           const lone = dots && !it.hint && !it.icon;
+          // A plain name with no tag of its own runs on through the tags' column before it wraps.
+          const untagged = hints && !it.hint && !it.value && !it.icon && !it.line;
           return (
             <Fragment key={i}>
               {heading !== undefined && (look?.captions ? (
@@ -399,14 +401,14 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   </span>
                 ) : (
                   // Beside a tag the words are one of two text parts: the cap band, as the tag's (x-height only for a lone word by a dot).
-                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', lone ? EX : CAP)}>{it.label}</span>
+                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', lone ? EX : CAP, untagged && 'col-span-2')}>{it.label}</span>
                 )}
                 {/*
                   The tag in the words' size, muted: two text parts share baseline and cap top (Robin 14.12.; a 13 px tag sat 2.5 px low at
                   the top). At the top of the row's track, which is the words' box (content-center, the check no taller than a capital), so it
                   stays on the first line of a title that wraps.
                 */}
-                {hints && it.value ? <span aria-hidden="true" className={cn('flex items-center whitespace-nowrap text-ink-muted [font-variant-numeric:lining-nums_tabular-nums]', tight ? 'justify-end' : 'justify-center')}>{it.value}</span> : hints && (
+                {hints && it.value ? <span aria-hidden="true" className={cn('flex items-center whitespace-nowrap text-ink-muted [font-variant-numeric:lining-nums_tabular-nums]', tight ? 'justify-end' : 'justify-center')}>{it.value}</span> : hints && !untagged && (
                   // Tight: the hint is smaller than the words, so the two share the middle of their capitals.
                   <span className={cn('justify-self-end whitespace-nowrap', tight ? 'text-sm' : !it.icon && 'self-start', CAP)}>
                     {it.hint && <span aria-hidden="true" className="text-ink-muted [font-variant-numeric:lining-nums]">{it.hint}</span>}

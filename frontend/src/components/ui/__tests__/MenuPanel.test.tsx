@@ -125,4 +125,10 @@ describe('a menu that scrolls or has group heads', () => {
     rerender(<Menu items={ROLLS} look={{ compact: true }} />);
     expect(screen.getByRole('option', { name: /^Club/ })).not.toHaveClass('pointer-coarse:border-y-6');
   });
+
+  it('lets a name with no tag run on through the tags\' column', () => {
+    render(<Menu items={[{ label: 'Pond by the road', hint: 'Last used', selected: true }, { label: 'Camp under the pines', selected: false }]} />);
+    expect(screen.getByText('Camp under the pines')).toHaveClass('col-span-2');
+    expect(screen.getByText('Pond by the road')).not.toHaveClass('col-span-2');
+  });
 });

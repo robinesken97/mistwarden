@@ -215,7 +215,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   const { body, buttons, first } = moment();
 
   return (
-    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={strip && chooses ? 'max-h-[80cqh]!' : undefined}
+    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={strip && (chooses || first) ? 'max-h-[80cqh]!' : undefined}
       // Always in reach: on a phone the card is half a screen and its rows scroll under them.
       foot={(buttons || journey?.canTakeBack) && (
         // 16 from the last words to the first button, the body's own padding: without the row's air.
