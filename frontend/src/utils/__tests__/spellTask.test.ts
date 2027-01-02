@@ -113,7 +113,7 @@ describe('the suggestion', () => {
 });
 
 describe('what a level gained asks for', () => {
-  const gain = (over: Partial<SpellGain> = {}): SpellGain => ({ className: 'Cleric', level: 4, way: 'list', cantrips: { count: 1, why: 'Table.' }, learn: { count: 0, why: '' }, swap: false, prepare: { max: 7, more: 1 }, lines: [], ...over });
+  const gain = (over: Partial<SpellGain> = {}): SpellGain => ({ className: 'Cleric', level: 4, way: 'list', cantrips: { count: 1, why: 'Table.' }, learn: { count: 0, why: '' }, swap: { count: 0, why: '' }, prepare: { max: 7, more: 1 }, lines: [], ...over });
 
   it('names what is new, counts the sheet’s own prepared spells and only the new cantrips', () => {
     const task = levelTask(open('Cleric', 4, names(1, 6)), gain(), []);

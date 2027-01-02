@@ -131,7 +131,7 @@ const spell = (name: string, level: number, school: string, range: string) =>
 const OWN = [spell('Burning Hands', 1, 'Evocation', 'Self'), spell('Shatter', 2, 'Evocation', '60 ft.'), spell('Invisibility', 2, 'Illusion', 'Touch'), spell('Suggestion', 2, 'Enchantment', '30 ft.'), spell('Healing Word', 1, 'Evocation', '60 ft.'), spell('Vicious Mockery', 0, 'Enchantment', '60 ft.')];
 /** The Bard's SRD spells among the Cleric sample's. */
 const BARDS = new Set(['Mending', 'Bane', 'Detect Magic', 'Blindness/Deafness', 'Calm Emotions', 'Enhance Ability', 'Locate Object', 'Zone of Truth', 'Faerie Fire']);
-const SPELLS = [...CLERIC_SPELLS.map((s) => (BARDS.has(s.name) && !s.classes.includes('Bard') ? { ...s, classes: [...s.classes, 'Bard'] } : s)), ...OWN.filter((s) => !CLERIC_SPELLS.some((c) => c.name === s.name))];
+const SPELLS = [...CLERIC_SPELLS.map((s) => (BARDS.has(s.name) && !s.classes?.includes('Bard') ? { ...s, classes: [...(s.classes ?? []), 'Bard'] } : s)), ...OWN.filter((s) => !CLERIC_SPELLS.some((c) => c.name === s.name))];
 
 // Dev only: the API answered from memory, so the page needs no server or sign-in.
 Object.assign(api, {
