@@ -278,7 +278,7 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
   const inspirationEffect = shown.inspirationEffect ?? campaign.inspirationEffect ?? 'reroll';
   const inspirationAsPoints = shown.inspirationAsPoints ?? campaign.inspirationAsPoints ?? false;
   const playersMayDraw = shown.playersMayDraw ?? campaign.playersMayDraw ?? true;
-  const useCreatureSize = shown.useCreatureSize ?? campaign.useCreatureSize ?? false;
+  const useCreatureSize = shown.useCreatureSize ?? campaign.useCreatureSize ?? true;
   const spiritLayerTool = shown.spiritLayerTool ?? campaign.spiritLayerTool ?? false;
   const trackEncumbrance = shown.trackEncumbrance ?? campaign.trackEncumbrance ?? true;
   const optionalRules = optionalRulesOf({ ...campaign.optionalRules, ...shown.optionalRules });
@@ -535,7 +535,7 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
 
   // ---- map ----
   onOff('useCreatureSize', 'map', 'Creature size from stat block', 'Large takes 2 by 2 squares, and so on.', useCreatureSize,
-    (v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized.', v ? 'Creatures are placed at their stat block size now.' : 'Creatures are placed at one square now.'), { changed: useCreatureSize });
+    (v) => void save({ useCreatureSize: v }, 'Could not change how creatures are sized.', v ? 'Creatures are placed at their stat block size now.' : 'Creatures are placed at one square now.'), { changed: !useCreatureSize });
   onOff('spiritLayerTool', 'map', 'Spirit layer', 'Adds a Spirit tab to the DM tools, for ghosts and other planes.', spiritLayerTool,
     (v) => void save({ spiritLayerTool: v }, 'Could not change the spirit layer setting.', v ? 'The DM tools have a Spirit tab now.' : 'The DM tools have no Spirit tab now.'), { changed: spiritLayerTool });
 
