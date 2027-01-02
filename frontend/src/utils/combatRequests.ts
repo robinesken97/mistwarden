@@ -504,12 +504,16 @@ export interface SpellCastInput {
 
 const ABILITY_BY_WORD: Record<string, AbilityKey> = Object.fromEntries(ABILITY_KEYS.map((k) => [ABILITY_LABELS[k].toLowerCase(), k]));
 
+/** Whether the spell's darts hit by themselves (Magic Missile): no attack roll and no save. */
+export const hasDarts = (linked: Pick<SpellSummary, 'projectiles' | 'attackType' | 'saveAbility'>): boolean => !!linked.projectiles && !linked.attackType && !linked.saveAbility;
+/** How many rays or darts a spell of several has at this level; 1 where its row names none. */
+export const projectilesAt = (linked: Pick<SpellSummary, 'projectiles' | 'projectilesPerSlot'>, above: number): number => (linked.projectiles ? linked.projectiles + (linked.projectilesPerSlot ?? 0) * Math.max(0, above) : 1);
+
 export const NO_ROW = 'The spell has no library row to read its mechanics from';
 
 /** Why no request says what this spell does, whatever it asks for; null where one may. */
 export function spellBar(name: string, linked: SpellSummary, mappings: readonly SpellMappingRow[] = []): string | null {
   if (spellVariantsFor(name, mappings).length > 0) return `${name} comes in several effects and the request carries no choice`;
-  if (linked.projectiles && !linked.attackType) return 'Darts that hit by themselves are not a request yet';
   if (linked.missEffect) return 'What a missed spell attack still deals is not carried';
   if (linked.delayedDamage) return 'Damage at the end of the next turn is not carried';
   return linked.hpPool ? 'A pool of hit points is not a request yet' : null;
@@ -520,7 +524,7 @@ export const spellSent = (spell: { name: string }, linked: Pick<SpellSummary, 'i
   ({ ...(linked.id && { id: linked.id }), name: spell.name, ...(slotLevel !== null && slotLevel >= 1 && { slotLevel }) });
 
 /**
- * A spell at its targets: one save request for all of them, or one attack request per attack (each ray of a spell of
+ * A spell at its targets: one save request for all of them, one request for darts that hit by themselves (a target named once a dart), or one attack request per attack (each ray of a spell of
  * several; the later ones go out in the first one's group, which castWithTargets sets). Never guessed: a spell the
  * request cannot say gives a reason and the sheet's own cast stays.
  */
@@ -556,7 +560,8 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   if (!linked) return refused(NO_ROW);
   const bar = spellBar(i.spell.name, linked, i.mappings);
   if (bar) return refused(bar);
-  if (!!linked.saveAbility === !!linked.attackType) return refused(linked.saveAbility ? 'A spell with an attack and a save is not carried' : 'The spell makes no attack and asks for no save');
+  const darts = hasDarts(linked);
+  if (!darts && !!linked.saveAbility === !!linked.attackType) return refused(linked.saveAbility ? 'A spell with an attack and a save is not carried' : 'The spell makes no attack and asks for no save');
   if (i.targets.length === 0 && !(i.area && linked.saveAbility)) return refused('Pick a target first');
 
   const level = i.slotLevel ?? i.spell.level;
@@ -600,7 +605,18 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   }
 
   // Attacks: the first creates the cast, the later ones are sent with its group.
-  const rays = linked.projectiles ? linked.projectiles + (linked.projectilesPerSlot ?? 0) * Math.max(0, level - i.spell.level) : 1;
+  const rays = projectilesAt(linked, level - i.spell.level);
+  if (darts) {
+    if (!damage) return refused('The library row has no damage for a dart');
+    if (i.targets.length !== rays) return refused(`Name a target for each of the ${rays} darts`);
+    const at = new Map<string, number>();
+    for (const id of i.targets) at.set(id, (at.get(id) ?? 0) + 1);
+    for (const id of at.keys()) {
+      const cover = coverOf(i.situations?.[id] ?? {});
+      if ('reason' in cover) return refused(cover.reason);
+    }
+    return { ok: true, requests: [{ kind: 'darts', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [...at.keys()], darts: [...at.values()], damage, spell, ...casting, ...secretOf(ctx) }], notCarried };
+  }
   if (i.targets.length !== rays) return refused(`Name a target for each of the ${rays} attack${rays === 1 ? '' : 's'}`);
   const requests: CombatRequest[] = [];
   const laterDamage = damageOf(partsOf(true)) ?? damage;

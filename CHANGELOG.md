@@ -191,6 +191,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- 5E: Magic Missile is aimed on the map: a target for each dart, no attack roll and no save, one damage roll for all darts, and the slot goes only once it is cast. Shield stops it, each dart asks for a concentration save of its own, and real dice, the automation modes, creatures that cast it and **Undo** work with it.
+- 5E: a Wizard with Sculpt Spells is asked whom an evocation spell spares once its area is placed, from the creatures in it they see. The DM can correct it on the card until the result is applied.
 - A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.
 - A menu that opens upwards near the lower edge of the screen no longer covers the row or button it belongs to, in the Party and on the character sheet.
 - Words in tabs and buttons keep at least 8 px to the edge of their own field: **Handouts** in the table's tab column and the open tab on a phone, the filters of Handouts and Notes, **Choose** and **Change** on a phone's character sheet, and the buttons beside the hit points.

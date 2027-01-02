@@ -149,12 +149,12 @@ import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, kep
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { reflectedDamage, reflectsOn, type Blow, type Reflect } from '../utils/rules/effects/reflect';
-import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, type ReactionOption } from '../utils/rules/effects/reactions';
+import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, SHIELD_KEY, shieldStops, type ReactionOption } from '../utils/rules/effects/reactions';
 import { featuresOf, slotsOnCastMode, spellcastingAfterSlot, spendRefusal, takeGrantedDie, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
 import { conditionsOnRollsMode, formatModifier, rollModeFor, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import type {
-  CombatAnnounced, CombatAreaMoment, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatDamageAsked, CombatEvent, CombatEventSent, CombatHit,
-  CombatOnSuccess, CombatReaction, CombatRequest, CombatRollDice, CombatSaveAnswer, CombatSavePrompt, CombatSaveRequest, CombatTarget,
+  CombatAnnounced, CombatAreaMoment, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatDamageAsked, CombatDartsRequest, CombatEvent, CombatEventSent, CombatHit,
+  CombatOnSuccess, CombatReaction, CombatRequest, CombatRollDice, CombatSaveAnswer, CombatSavePrompt, CombatSaveRequest, CombatSpare, CombatTarget,
 } from '../utils/rules/effects/combatEvent';
 import { ANNOUNCED_MOMENTS, NOT_CONFIRMED, shapeStands, TURN_CARDS_OPEN } from '../utils/rules/effects/combatEvent';
 import { CombatEventSchema, CombatRequestSchema, EFFECT_DICE_MAX, type TurnFields } from '../validators/combatEvent';
@@ -318,6 +318,7 @@ async function wholeByLibrary(campaignId: string, event: CombatEvent, tokens: re
   if (against?.kind === 'ac') return !!row.attackType && !row.saveAbility;
   if (against?.kind === 'dc') return !row.attackType && !against.abilities && row.saveAbility?.toLowerCase().slice(0, 3) === against.ability;
   if (row.attackType || row.saveAbility) return false;
+  if (ofDarts(event)) return !!row.projectiles;
   return event.kind === 'heal' ? !!row.healing : !row.damage || row.noCastDamage === true;
 }
 
@@ -330,8 +331,8 @@ interface Casting {
   names: string[];
 }
 
-/** The damage a request names; a cast with neither an attack nor a save has none. */
-const damageOf = (request: CombatRequest) => (request.kind === 'attack' || request.kind === 'save' ? request.damage : undefined);
+/** The damage a request names; healing, an effect and a cast only told have none. */
+const damageOf = (request: CombatRequest) => (request.kind === 'attack' || request.kind === 'save' || request.kind === 'darts' ? request.damage : undefined);
 
 /**
  * A request's casting options checked against the actor's 5E sheet and the spell's row (castingOptions.ts): known
@@ -341,6 +342,7 @@ const damageOf = (request: CombatRequest) => (request.kind === 'attack' || reque
  * target of the event are left alone. Null where the request has none.
  */
 const creatures = (n: number) => `${n} creature${n === 1 ? '' : 's'}`;
+const SPARES_OTHERS = `${SCULPT_SPELLS} is for other creatures than the caster`;
 
 async function castingOf(campaignId: string, request: CombatRequest, actor: Token | null, sheet: unknown, rayOfThisTurn = false): Promise<Casting | string | null> {
   const form = request.spell && sheet !== null ? formOf(sheet) : null;
@@ -368,6 +370,8 @@ async function castingOf(campaignId: string, request: CombatRequest, actor: Toke
     level, range: row?.range, duration: row?.duration, castingTime: row?.castingTime, save, damage, area,
   });
   if (problem) return problem;
+  // SRD 5.1: "a spell that targets only one creature", and darts may go to several at any level.
+  if (metamagic.includes('Twinned Spell') && request.kind === 'darts') return 'Twinned Spell needs a spell on one creature';
   if (metamagic.includes('Twinned Spell') && request.kind !== 'attack' && request.targetTokenIds.length > 2) return 'Twinned Spell names at most two creatures';
   if ((c.careful?.length ?? 0) > 0 && !metamagic.includes('Careful Spell')) return 'Name the creatures of Careful Spell with Careful Spell';
   if (c.heightened && !metamagic.includes('Heightened Spell')) return 'Name the creature of Heightened Spell with Heightened Spell';
@@ -376,6 +380,8 @@ async function castingOf(campaignId: string, request: CombatRequest, actor: Toke
     if (!save) return `${SCULPT_SPELLS} is for a spell that asks for a save`;
     const sculpt = sculptProblem(sheet, row?.school);
     if (sculpt) return sculpt;
+    // "Other creatures that you can see" (SRD 5.1).
+    if (actor && c.sculpt.includes(actor.id)) return SPARES_OTHERS;
     if (c.sculpt.length > sculptCount(level)) return `${SCULPT_SPELLS} protects at most ${creatures(sculptCount(level))}`;
   }
   if (c.overchannel) {
@@ -986,6 +992,9 @@ async function damageTarget(campaignId: string, event: CombatEvent, token: Token
   const oiled = acts && await withOil(campaignId, target, token, taken.parts, hit);
   if (oiled) hit = await defend(campaignId, token, oiled, traits, acts, attacker, ofHit);
   if (acts) hit = spared(event, token, hit, event.flask ? (await sheetOf(campaignId, token))?.data : undefined);
+  // Each dart met the defenses on its own.
+  const { darts = 1 } = target;
+  if (darts > 1) hit = { ...hit, amount: hit.amount * darts, parts: hit.parts.map((p) => ({ ...p, amount: p.amount * darts, from: p.from * darts })) };
   target.damage = {
     amount: hit.amount, applied: false, ...(taken.half && { half: true }),
     defenses: acts ? defenseLevels(hit.parts) : [], parts: hit.parts,
@@ -1091,6 +1100,11 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     request = { ...ask.request };
   }
 
+  if (request.kind === 'darts') {
+    const wrong = await dartsProblem(campaignId, request);
+    if (wrong) return refuse(wrong);
+  }
+
   let groupId: string | null = null;
   // Whether the group began in this turn of the fight (its round and acting creature): what Wild Shape lets go on.
   let groupThisTurn = false;
@@ -1157,11 +1171,11 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const event: CombatEvent = {
     id: randomUUID(),
     // A spell is a cast whether it makes an attack or asks for a save; `against` says which (#392). One with neither keeps its request's word.
-    kind: rolled && request.spell ? 'cast' : request.kind,
+    kind: (rolled && request.spell) || request.kind === 'darts' ? 'cast' : request.kind,
     stage: 'rolled',
     groupId,
     actor: actor ? creatureOf(actor, mapId) : null,
-    targets: targets.map(({ token, added }) => ({ creature: creatureOf(token, mapId), ...(added && { added: true }), ...(asReaction?.redirected?.note && { byTraits: [asReaction.redirected.note] }) })),
+    targets: targets.map(({ token, added }, i) => ({ creature: creatureOf(token, mapId), ...(request.kind === 'darts' && { darts: request.darts[i] }), ...(added && { added: true }), ...(asReaction?.redirected?.note && { byTraits: [asReaction.redirected.note] }) })),
     against: rolled ? { kind: 'ac' } : null,
     ...(request.spell && { spell: { id: request.spell.id ?? null, name: request.spell.name, slotLevel: request.spell.slotLevel ?? null, ...(request.kind === 'cast' && request.said?.from && { from: request.said.from }), ...(request.kind === 'cast' && request.castFrom === 'ritual' && { ritual: true as const }) } }),
     ...(request.kind === 'attack' && request.weapon && { weapon: { name: request.weapon.name } }),
@@ -1212,10 +1226,16 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   if (cast) {
     event.options = cast.names;
     for (const target of event.targets) {
-      const by = cast.passes.get(target.creature.tokenId);
+      const named = cast.passes.get(target.creature.tokenId);
+      // Sculpt Spells is for creatures the caster sees; one it does not is left as any other, and nothing says so.
+      const by = named === SCULPT_SPELLS && checked.seen && !checked.seen.tokenIds.has(target.creature.tokenId) ? undefined : named;
       if (by && request.kind === 'save') target.passedBy = by;
       else if (cast.heightened === target.creature.tokenId && request.kind === 'save') target.disadvantage = 'Heightened Spell';
     }
+  }
+  if (request.kind === 'save' && request.spell && actorSheet) {
+    const row = await spellRowOf(campaignId, request.spell);
+    if (!sculptProblem(actorSheet.data, row?.school)) event.spares = sculptCount(Math.max(request.spell.slotLevel ?? 0, row?.level ?? 0));
   }
   if (request.kind === 'cast' && request.said?.options?.length) event.options = [...new Set([...event.options ?? [], ...request.said.options])];
   // A new cast: not one gone on with, nor a later attack of it, nor a readied spell let go, which was cast as it was readied.
@@ -1525,6 +1545,10 @@ async function carryOut(
     await settle(io, campaignId, event);
     return { ok: true };
   }
+  if (request.kind === 'darts') {
+    await strikeDarts(io, asked, event, request, mode, cast, at, atOnce);
+    return { ok: true };
+  }
   const audience = await audiences(campaignId, event);
   if (request.kind === 'heal' && !(await rollHealing(io, asked, event, request.heal, audience.event, cast))) {
     await prisma.combatEvent.delete({ where: { id: event.id } });
@@ -1690,6 +1714,74 @@ async function rollHealing(io: Server, asked: Asked, event: CombatEvent, { expre
   }
   await settle(io, asked.member.campaignId, event);
   return true;
+}
+
+// ── Darts that hit by themselves ──
+
+/** Whether darts strike this event's targets: no roll against a number, and so nothing that answers an attack or a save. */
+const ofDarts = (event: CombatEvent): boolean => event.targets.some((t) => t.darts !== undefined);
+
+/** Why these darts are not the spell's, or null: it has some that need no attack and ask for no save, and every one of them strikes somebody (SRD 5.1, Magic Missile: three, one more for each slot level above 1st). */
+async function dartsProblem(campaignId: string, { spell, darts, damage, typed }: CombatDartsRequest): Promise<string | null> {
+  const row = await spellRowOf(campaignId, spell);
+  if (!row) return `${spell.name} needs its entry in the library: it says how many darts there are`;
+  if (!row.projectiles || row.attackType || row.saveAbility) return `${spell.name} has no darts that hit by themselves`;
+  const count = raysOf(row, spell, null, false);
+  if (darts.reduce((sum, n) => sum + n, 0) !== count) return `${spell.name} has ${count} darts at this level: give each a target`;
+  const thrown = typed && badDice([damage.expression]) === null ? typedDamage(damageThrows(damage, false), typed) : null;
+  return typeof thrown === 'string' ? thrown : null;
+}
+
+/** Whether a Shield already up keeps this spell's darts from the creature (SRD 5.1, Shield: "until the start of your next turn ... you take no damage from magic missile"). */
+const shieldUp = async (campaignId: string, event: CombatEvent, token: Token): Promise<boolean> =>
+  shieldStops(event.spell?.name) && (await heldOn(campaignId, token)).some(({ effect }) => !effect.off && effect.source.kind === 'spell' && effect.source.name.trim().toLowerCase() === 'shield');
+
+/** The darts strike: each creature is hit but one behind a Shield. Who can cast it is asked before the damage is rolled, as before the damage of a hit. */
+async function strikeDarts(io: Server, asked: Asked, event: CombatEvent, request: CombatDartsRequest, mode: ReturnType<typeof attackDamageMode>, cast: CastDice | null, at: CardMoment, atOnce: boolean): Promise<void> {
+  const { campaignId } = asked.member;
+  for (const target of event.targets) {
+    const token = asked.table.tokens.find((t) => t.id === target.creature.tokenId)!;
+    const stopped = await shieldUp(campaignId, event, token);
+    target.outcome = stopped ? 'miss' : 'hit';
+    if (stopped) target.byTraits = [...(target.byTraits ?? []), 'Shield: no damage from it'];
+  }
+  if (mode !== 'manual' && event.targets.some((t) => t.outcome === 'hit')) {
+    event.hit = {
+      by: asked.member.userId, damage: request.damage, traits: spellTraits(true), ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }),
+      ...(request.typed && { thrown: request.typed }), goesOn: true, ...at,
+    };
+  }
+  if (!atOnce && (await openReactionWindow(io, campaignId, event, at, 'ac'))) return;
+  const problem = event.hit ? await damageWaitingHit(io, asked.member, event) : null;
+  if (problem) logger.warn('the damage of darts was not rolled', { campaignId, eventId: event.id, problem });
+  await settle(io, campaignId, event);
+}
+
+/** Roll the damage of one dart, once for all of them: "if a spell deals damage to more than one target at the same time, roll the damage once for all of them" (SRD 5.1). As damageWaitingHit answers. */
+async function dartsDamage(io: Server, member: CombatMember, event: CombatEvent): Promise<string | null> {
+  const { campaignId } = member;
+  const { hit } = event;
+  const table = await tableMap(campaignId, event.targets[0].creature.mapId);
+  const struck = event.targets.flatMap((target) => {
+    const token = target.outcome === 'hit' && table?.tokens.find((t) => t.id === target.creature.tokenId);
+    return token ? [{ target, token }] : [];
+  });
+  if (!hit || !table || struck.length === 0) return TARGET_GONE;
+  const { terms: made, ...plain } = hit.damage;
+  // Overchannel deals the most there is: nothing was thrown for it.
+  const thrown = hit.thrown && !hit.overchannel ? typedDamage(damageThrows(hit.damage, false), hit.thrown) : null;
+  if (typeof thrown === 'string') return thrown;
+  const asked: EventRoller = { member, table, actor: table.tokens.find((t) => t.id === event.actor?.tokenId) ?? null, ...alsoNamesOf(event) };
+  const rolled = await rollDamage(io, asked, event.id, (await audiences(campaignId, event)).event, thrown ?? { ...plain, ...(made && (member.role === 'GM' || hit.by === member.userId) && { terms: made }) },
+    labelOf(event.spell?.name) ?? 'Dart', false, event.secret, hit.traits, 0, hit);
+  if (!rolled) return 'The damage could not be rolled';
+  event.damage = rolled;
+  const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
+  for (const { target, token } of struck) await damageTarget(campaignId, event, token, target, rolled.parts, 'full', hit.traits, acts, false);
+  delete event.hit;
+  event.stage = 'resolved';
+  await storeEvent(campaignId, event);
+  return null;
 }
 
 /** An attack's damage with the dice an extra attack adds, of the weapon's type, and their name in the log. */
@@ -2130,7 +2222,7 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
     const rolled = await rollDamage(io, asked, event.id, reads, request.damage, labelOf(request.spell?.name ?? event.feature?.name) ?? 'Save', false, event.secret, spellTraits(!!request.spell), 0, cast);
     if (rolled) event.damage = rolled;
   }
-  const players = new Set((await prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true } })).map((m) => m.userId));
+  const players = await playersOf(campaignId);
   for (const target of event.targets) {
     const token = asked.table.tokens.find((t) => t.id === target.creature.tokenId)!;
     // One the feature leaves out: a success to everyone but the DM.
@@ -2139,7 +2231,7 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
     else if (target.passedBy) {
       target.outcome = 'success';
       await saveDamage(campaignId, event, target, token);
-    } else if (token.controlledBy && players.has(token.controlledBy) && !event.secret && !objectOf(token)) target.pending = true;
+    } else if (asksPlayer(event, token, players)) target.pending = true;
     else await rollSave(io, campaignId, event, target, token, undefined, audience.target(token.id), asked.table.tokens);
   }
   await storeEvent(campaignId, event);
@@ -2150,6 +2242,11 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
   }
   if (atOnce || !(await openSavedWindow(io, campaignId, event))) await settle(io, campaignId, event);
 }
+
+const playersOf = async (campaignId: string): Promise<ReadonlySet<string>> =>
+  new Set((await prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true } })).map((m) => m.userId));
+/** Whether this creature's save waits for its player. */
+const asksPlayer = (event: CombatEvent, token: Token, players: ReadonlySet<string>): boolean => !!token.controlledBy && players.has(token.controlledBy) && !event.secret && !objectOf(token);
 
 /** Whether an event is aimed at one creature alone: one target, no area, and no ray or beam of several (each is an event of its own, of one `groupId`). */
 async function aimedAtOne(campaignId: string, { targets, area, spell, groupId }: CombatEvent): Promise<boolean> {
@@ -2635,35 +2732,67 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   // Read before the change: its transaction holds one connection and must not wait for another.
   const rule = token && !objectOf(token) && (await zeroRuleOf(campaignId, token));
   const ended: EndedRow[] = [];
+  // Darts strike at the same moment, and each is a hit of its own: a save each for who concentrates, a failed death save each at 0 hit points.
+  // Together they bring a character down in one blow, so none of them meets it at 0 already.
+  // shortcut: where a ward (Arcane Ward) takes so much that they do not bring it down after all, they stay one blow; ask the wards once a table meets it.
+  const { darts = 1 } = target;
+  let struck = damage.struck ?? { darts: 0, amount: 0, told: 0, warded: 0 };
+  let blow = null as typeof struck | null;
+  const apart = darts > 1 && damage.amount > 0 && !!before && (!creature.characterId || struck.darts > 0 || !zeroOf(before, damage.amount, rule || 'monster', false));
   const dealt = (tx: Prisma.TransactionClient, amount: number, told = amount, keptBy: string | null = null, outright = false, warded = 0) => landed(tx, event.id, async (stored) => {
     const t = stored.targets[index];
     if (t.damage?.applied !== false) throw new Error('that damage is dealt already');
     if (target.oil && (await endRows(tx, { campaignId, id: target.oil })) === 0) throw new Error('the oil burnt meanwhile');
     if (target.marks && (await endRows(tx, { campaignId, id: { in: target.marks } }, ended)) < target.marks.length) throw new Error('the mark was used meanwhile');
-    t.damage = { ...t.damage, applied: true, amount, ...(told !== amount && { told }), ...(warded > 0 && { warded }) };
+    const { struck: _struck, ...sent } = t.damage;
+    t.damage = { ...sent, applied: true, amount, ...(told !== amount && { told }), ...(warded > 0 && { warded }) };
     if (keptBy) t.byTraits = [...(t.byTraits ?? []), keptBy];
     if (!rule) return;
     // shortcut: a knock-out is known only from a `down` already proposed; a blow that becomes a drop only while it waits reads `killed`.
-    const zero = keptBy ? null : outright ? 'killed' : zeroOf(before, amount - warded, rule, t.consequences?.some((c) => c.kind === 'down') === true);
+    const zero = keptBy ? null : outright ? 'killed' : zeroOf(before, amount - warded - (damage.struck ? damage.struck.amount - damage.struck.warded : 0), rule, t.consequences?.some((c) => c.kind === 'down') === true);
     // A creature just killed takes no condition: what was proposed while it was well is dropped.
     const rest: CombatConsequence[] = (t.consequences ?? []).filter((c) => !isZero(c) && !(zero === 'killed' && putsOn(c)));
     if (zero) rest.unshift({ kind: zero, status: 'applied' });
     if (rest.length > 0) t.consequences = rest;
     else delete t.consequences;
   });
+  /** One blow landed: the last of them closes the target's damage, those before are counted, so that a failure between two deals none twice. */
+  const landsBlow = (tx: Prisma.TransactionClient, amount: number, told = amount, keptBy: string | null = null, outright = false, warded = 0) => {
+    const sum = { darts: struck.darts + 1, amount: struck.amount + amount, told: struck.told + told, warded: struck.warded + warded };
+    blow = sum;
+    return !apart || sum.darts === darts ? dealt(tx, sum.amount, sum.told, keptBy, outright, sum.warded) : landed(tx, event.id, (stored) => {
+      const t = stored.targets[index];
+      if (t.damage?.applied !== false || (t.damage.struck?.darts ?? 0) !== struck.darts) throw new Error('that damage is dealt already');
+      t.damage = { ...t.damage, struck: sum };
+      if (keptBy) t.byTraits = [...(t.byTraits ?? []), keptBy];
+    });
+  };
+  /** Every blow through `land`, one after the other, until one does not land: the creature is gone, or keeps no hit points. */
+  const inBlows = async (land: () => Promise<unknown>) => {
+    for (let left = apart ? darts - struck.darts : 1; left > 0; left--) {
+      blow = null;
+      await land();
+      if (!blow) return;
+      struck = blow;
+    }
+  };
+  /** What one blow has of a number that is the whole's. */
+  const ofBlow = (n: number) => (apart ? n / darts : n);
   const credited = event.actor?.characterId ?? undefined;
   if (damage.amount === 0) {
     await prisma.$transaction((tx) => dealt(tx, 0));
     // No hit points change, so nothing below tells the DM's own rules of it (services/eventPrompts.ts).
     if (target.critical && token && before) await promptBluntedCritical(io, campaignId, creature.mapId, token);
   } else if (creature.characterId) {
-    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told, keptBy, killed, warded }) => dealt(tx, taken, told, keptBy, killed, warded), target.knockOut === true, (damage.parts ?? []).flatMap((p) => (p.type && p.amount > 0 ? [p.type] : [])));
+    const { characterId } = creature;
+    await inBlows(() => changeCharacterHitPoints(io, campaignId, characterId, -ofBlow(damage.amount), undefined, credited, target.critical === true, (tx, { taken, told, keptBy, killed, warded }) => landsBlow(tx, taken, told, keptBy, killed, warded), target.knockOut === true, (damage.parts ?? []).flatMap((p) => (p.type && p.amount > 0 ? [p.type] : []))));
   } else {
     // The parts before the defenses: damageToken acts them itself.
-    const parts = (damage.parts ?? []).filter((p) => !wasSpared(event, p)).map((p) => ({ amount: p.from, type: p.type ?? null }));
+    const parts = (damage.parts ?? []).filter((p) => !wasSpared(event, p)).map((p) => ({ amount: ofBlow(p.from), type: p.type ?? null }));
     const ofHit = event.against?.kind === 'ac' && event.actor && token ? await wardedByMark(campaignId, tokens, event.actor.tokenId, token) : [];
     if (target.marks && token) ofHit.push(...(await doubledByMark(campaignId, token, target.marks)).map((m) => m.held));
-    await damageToken(io, campaignId, { ofHit, mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? spellTraits(!!event.spell), attacker: await attackerOf(campaignId, event, tokens), attackerCharacterId: credited, critical: target.critical === true, knockOut: target.consequences?.some((c) => c.kind === 'down') === true }, undefined, (tx, amount, keptBy, warded) => dealt(tx, amount, amount, keptBy, false, warded));
+    const attacker = await attackerOf(campaignId, event, tokens);
+    await inBlows(() => damageToken(io, campaignId, { ofHit, mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? spellTraits(!!event.spell), attacker, attackerCharacterId: credited, critical: target.critical === true, knockOut: target.consequences?.some((c) => c.kind === 'down') === true }, undefined, (tx, amount, keptBy, warded) => landsBlow(tx, amount, amount, keptBy, false, warded)));
   }
   if (target.oil || target.marks) await sendEffectsState(io, campaignId);
   if (ended.length > 0) await clearEffectConditions(ended);
@@ -2843,7 +2972,7 @@ async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promi
   if (passed && event.against) {
     for (const t of event.targets) if (t.outcome === 'success' && !t.leftOut && !t.consequences?.some((c) => c.kind === 'killed')) t.consequences = [...(t.consequences ?? []), { kind: 'effect', name: passed.name, status: 'proposed' }];
   }
-  const caught = event.targets.filter((t) => (!event.against || t.outcome === (event.against.kind === 'dc' ? 'fail' : 'hit')) && !t.consequences?.some((c) => c.kind === 'killed'));
+  const caught = event.targets.filter((t) => (!event.against ? t.outcome !== 'miss' : t.outcome === (event.against.kind === 'dc' ? 'fail' : 'hit')) && !t.consequences?.some((c) => c.kind === 'killed'));
   if (event.spell && transformSpell(event.spell.name)) {
     for (const target of await transformable(campaignId, event, caught)) target.consequences = [...(target.consequences ?? []), { kind: 'effect', name: event.spell.name, status: 'proposed' }];
     return;
@@ -3363,7 +3492,8 @@ const harmedWords = (own: boolean, near: Protector['near'], dm: boolean): string
  * before its damage: `ac` before it is rolled, `damage` (halved, less) after it.
  */
 async function openReactionWindow(io: Server, campaignId: string, event: CombatEvent, at: CardMoment, only?: 'ac' | 'damage'): Promise<boolean> {
-  const hits = event.against?.kind === 'ac' ? event.targets.filter((t) => t.outcome === 'hit') : [];
+  const darts = ofDarts(event);
+  const hits = event.against?.kind === 'ac' || darts ? event.targets.filter((t) => t.outcome === 'hit') : [];
   if (hits.length === 0 || !getCombatState(campaignId).active) return false;
   const { automation, rules } = await campaignSettings(campaignId);
   const mode = modeOf(automation, 'reactions');
@@ -3371,7 +3501,8 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
   const tokens = await eventTokens(campaignId, event);
   const rows = await mappingRows();
   const cards: Array<EventCard & { target: CombatTarget }> = [];
-  const fits = (o: ReactionOption, target: CombatTarget) => (!only || onDamage(o) === (only === 'damage')) && (!onDamage(o) || (!!event.damage && !!target.damage)) && (!CHANGES_HIT.has(o.hook.do) || beforeDamage(event, o));
+  // Darts are no attack: of what answers a hit, Shield alone names them.
+  const fits = (o: ReactionOption, target: CombatTarget) => (!darts || (o.key === SHIELD_KEY && shieldStops(event.spell?.name))) && (!only || onDamage(o) === (only === 'damage')) && (!onDamage(o) || (!!event.damage && !!target.damage)) && (!CHANGES_HIT.has(o.hook.do) || beforeDamage(event, o));
   for (const target of hits) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     // A secret attack is the GM's and its actor's alone: a player's creature is not asked (it would tell them).
@@ -3383,7 +3514,7 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
     const options = open.length > 0 ? await withPicks(campaignId, event, token, await neededHold(campaignId, event, 'hit', token, open, tokens.find((t) => t.id === event.actor?.tokenId))) : [];
     if (options.length > 0) cards.push({ target, token, options, near: [] });
   }
-  for (const { token, near: all } of await protectorsOf(campaignId, event, 'allyHit', hits, rules, rows, fits)) {
+  for (const { token, near: all } of darts ? [] : await protectorsOf(campaignId, event, 'allyHit', hits, rules, rows, fits)) {
     const near = (await Promise.all(all.map(async ({ ally, options }) => ({ ally, options: await withPicks(campaignId, event, token, options) })))).filter((n) => n.options.length > 0);
     if (near.length > 0) cards.push({ target: hits[0], token, options: [], near });
   }
@@ -4298,7 +4429,7 @@ async function closeCard(io: Server, campaignId: string, card: ReactionOffer, ch
   if (eventOffers(campaignId, event.id).length > 0) {
     await storeEvent(campaignId, event);
     await sendCombatEvent(io, campaignId, event);
-  } else if (event.hit && event.targets[0].outcome !== 'miss') {
+  } else if (event.hit && event.targets.some((t) => t.outcome !== 'miss')) {
     await goOnToDamage(io, campaignId, event);
   } else {
     await settleHit(io, campaignId, event);
@@ -4676,6 +4807,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
       hitToMiss(event, target);
     }
   } else if (hook.do === 'ac' && target) {
+    const darts = target.darts !== undefined;
     const dice = thrown ? String(thrown.total) : hook.dice && reactionDice({ dice: hook.dice, ...(option.granted && { amount: hook.amount }) }, sheet?.data);
     const roll = dice ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression: dice, kind: 'custom', purpose: `${option.name}${thrown ? ' (typed)' : ''}` }) : null;
     const ac = typeof target.ac === 'number' ? target.ac + (hook.amount === undefined || option.granted ? roll?.result ?? 0 : formulaValue(hook.amount, sheet?.data)) : null;
@@ -4685,8 +4817,9 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     const sure = target.critical === true || event.roll?.face === 20;
     const stands = sure || ac === null || !event.roll || event.roll.total >= ac;
     const halves = hook.orHalve === true && stands && (!!event.damage || !!event.hit);
-    add(target, { ...(ac !== null && { ac }), ...(roll && { rollId: roll.id }), ...(halves && { damage: 'half' as const }) });
+    add(target, { ...(darts && { damage: 'none' as const }), ...(ac !== null && { ac }), ...(roll && { rollId: roll.id }), ...(halves && { damage: 'half' as const }) });
     if (halves && target.damage) await redamageAfterReactions(campaignId, event, target, harmed ?? token);
+    if (darts) target.outcome = 'miss';
     // A critical hit (the attacker's crit range too) hits whatever the AC; any other hit below the new AC misses.
     if (ac !== null && !sure && event.roll && event.roll.total < ac) {
       hitToMiss(event, target);
@@ -4824,6 +4957,51 @@ async function afterAnswer(io: Server, campaignId: string, event: CombatEvent, a
   if (atOnce || !(await openSavedWindow(io, campaignId, event))) await settle(io, campaignId, event);
 }
 
+/**
+ * The GM corrects whom Sculpt Spells spares (`combat.spare`), as long as nothing of the event is applied. One spared passes without a roll and
+ * takes nothing; one no longer spared makes its save as the others did: its player is asked, the server rolls for any other.
+ */
+export async function spareTarget(io: Server, member: CombatMember, { eventId, tokenId, on }: CombatSpare): Promise<CombatOutcomeOf> {
+  if (member.role !== 'GM') return refuse('Only the DM can change whom a spell spares');
+  const { campaignId } = member;
+  return oneAtATime(eventId, async () => {
+    const event = await readEvent(campaignId, eventId);
+    const target = event?.targets.find((t) => t.creature.tokenId === tokenId);
+    const tokens = event ? await eventTokens(campaignId, event) : [];
+    const token = tokens.find((t) => t.id === tokenId);
+    if (!event?.spares || !target || !token) return refuse(`${SCULPT_SPELLS} does nothing for that creature`);
+    if (event.stage === 'applied' || event.targets.some((t) => t.damage?.applied || t.consequences?.some((c) => c.status === 'applied'))) return refuse('That event is applied already');
+    if (event.stage === 'awaitingReaction') return refuse('That event still waits for reactions');
+    if ((target.passedBy === SCULPT_SPELLS) === on) return { ok: true };
+    const spared = event.targets.filter((t) => t.passedBy === SCULPT_SPELLS).length;
+    if (on && tokenId === event.actor?.tokenId) return refuse(SPARES_OTHERS);
+    if (on && spared >= event.spares) return refuse(`${SCULPT_SPELLS} protects at most ${creatures(event.spares)}`);
+    const settled = event.stage === 'resolved';
+    if (settled) {
+      // What a failed save leaves is worked out again as it is closed; who reacts to its rolls was asked already.
+      for (const t of event.targets) {
+        const rest = t.consequences?.filter((c) => !putsOn(c));
+        if (rest?.length) t.consequences = rest;
+        else delete t.consequences;
+      }
+      event.stage = 'rolled';
+      event.targetAsked = true;
+    }
+    for (const key of ['pending', 'counter', 'roll', 'ability', 'outcome', 'damage', 'consequences', 'automatic', 'byTraits', 'traitsNotRolled', 'reactions', 'passedBy'] as const) delete target[key];
+    const others = (event.options ?? []).filter((o) => o !== SCULPT_SPELLS);
+    event.options = on || spared > 1 ? [...others, SCULPT_SPELLS] : others;
+    if (on) Object.assign(target, { passedBy: SCULPT_SPELLS, outcome: 'success' });
+    else if (asksPlayer(event, token, await playersOf(campaignId))) {
+      target.pending = true;
+      await storeEvent(campaignId, event);
+      await promptSave(io, campaignId, event, target, tokens);
+    } else await rollSave(io, campaignId, event, target, token, undefined, (await audiences(campaignId, event)).target(tokenId), tokens);
+    if (on && settled) await settle(io, campaignId, event);
+    else await afterAnswer(io, campaignId, event);
+    return { ok: true };
+  });
+}
+
 /** A waiting hit's damage with what is added to it, an addition without a type of the attack's own. */
 function hitWith({ damage }: CombatHit, additions: readonly CombatDamageAddition[]): { expression: string; parts?: DamageRollPart[] } {
   const own = damage.parts ?? [{ expression: damage.expression, type: null }];
@@ -4840,6 +5018,7 @@ const TARGET_GONE = 'The target is gone: no damage was rolled';
  * (nothing of the event changed). The target's defenses, form and hit points are read now, its Armor Class was the hit's.
  */
 async function damageWaitingHit(io: Server, member: CombatMember, event: CombatEvent, additions: readonly CombatDamageAddition[] = [], slots?: { characterId: string | null; levels: number[] }, totals?: readonly number[]): Promise<string | null> {
+  if (ofDarts(event)) return dartsDamage(io, member, event);
   const { campaignId } = member;
   const hit = event.hit;
   const target = event.targets[0];

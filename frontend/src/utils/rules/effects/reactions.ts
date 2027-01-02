@@ -61,6 +61,11 @@ export const SPELL_REACTIONS: ReadonlyMap<string, ReactionHook> = new Map<string
   ['hellish rebuke', { on: 'damaged', do: 'save', ability: 'dex', dice: { count: 2, sides: 10 }, type: 'fire', perSlot: 1, half: true, feet: 60, sees: true }],
 ]);
 
+/** The key of the reaction that is the spell Shield (ReactionOption `key`). */
+export const SHIELD_KEY = 'spell:shield';
+/** Whether Shield keeps this spell from the one who casts it: "you take no damage from magic missile", and it may be cast "when you are ... targeted by the magic missile spell" (SRD 5.1). */
+export const shieldStops = (spell: string | null | undefined): boolean => spell?.trim().toLowerCase() === 'magic missile';
+
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const hasRoom = (raw: unknown): boolean => {
   const slot = rec(raw);
