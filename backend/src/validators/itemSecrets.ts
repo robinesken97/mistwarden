@@ -6,7 +6,10 @@
 
 import { z } from 'zod';
 import { GiveItemSchema } from './items';
+import { artifactPropertySchema, itemMindSchema } from './game-systems/fifthEdition.schema';
 import { SHEET_SHORT_TEXT_MAX } from './game-systems/sheetLimits';
+import { MIND_FIELDS } from '../utils/rules/itemLore';
+import { ARTIFACT_PROPERTIES_MAX } from '../utils/rules/effects/artifacts';
 
 const place = z.number().int().min(0).max(10_000);
 /** A row's name as it is stored: as long as the sheet allows, and compared as it is, so never trimmed. */
@@ -74,3 +77,32 @@ export const SetCurseSchema = z.union([z.object({ ...theRow, curse: CurseSchema 
   { error: 'Send curse, with inventoryIndex and expectedName or with secretId' });
 export const RevealCurseSchema = z.object({ secretId: z.uuid(), ...theRow }).strict();
 export const LiftCurseSchema = z.object(theRow).strict();
+
+// ── Sentient items and artifacts (services/itemLore.ts) ──
+
+/** The item meant: the row at a place, or an entry of the DM's list. */
+const eitherRef = <B extends z.ZodRawShape>(body: B) => [z.object({ ...theRow, ...body }).strict(), z.object({ secretId: z.uuid(), ...body }).strict()] as const;
+
+/** A mind as the DM writes it, whole: `scores: 'roll'` has the server roll them, and null takes the mind away. */
+const keptMindSchema = itemMindSchema.extend({ scores: z.union([itemMindSchema.shape.scores, z.literal('roll')]), controlUsed: z.literal(true).optional() }).strict();
+export type SentMind = z.infer<typeof keptMindSchema>;
+/** An artifact's properties, all of them: one without an id is new, one left out goes, and null or none takes all away. */
+const keptProperties = z.array(artifactPropertySchema.extend({ id: artifactPropertySchema.shape.id.optional() })).max(ARTIFACT_PROPERTIES_MAX)
+  .refine((all) => { const ids = all.flatMap((p) => p.id ?? []); return new Set(ids).size === ids.length; }, { message: 'Two properties have the same id' });
+/** What is left out stays as it is. */
+export const SetLoreSchema = z.union(eitherRef({ mind: keptMindSchema.nullable().optional(), artifact: keptProperties.nullable().optional() }), { error: 'Send mind or artifact, with inventoryIndex and expectedName or with secretId' })
+  .refine((d) => d.mind !== undefined || d.artifact !== undefined, { message: 'Send mind or artifact' });
+/** What the row at a place shows from now on: of a mind and of an artifact each all that is named and no more; the one of the two left out stays as it is. */
+export const ShowLoreSchema = z.object({ secretId: z.uuid(), ...theRow, mind: z.array(z.enum(MIND_FIELDS)).max(MIND_FIELDS.length).optional(), artifact: z.array(z.string().min(1).max(100)).max(ARTIFACT_PROPERTIES_MAX).optional() }).strict()
+  .refine((d) => d.mind !== undefined || d.artifact !== undefined, { message: 'Send mind or artifact' });
+
+const total = z.number().int().min(-50).max(100);
+/** What the item asks for, in the DM's words. */
+const demand = z.string().trim().min(1).max(500);
+/** The contest of a thwarted item with its owner. `typed`: both totals as they were rolled at the table. */
+export const MindContestSchema = z.object({ secretId: z.uuid(), demand: demand.optional(), typed: z.object({ item: total, owner: total }).strict().optional() }).strict();
+/** It tries to take control. `result`: how the save went, by hand, with the hours a failure lasts; `repeat`: the save again, after damage. */
+export const MindControlSchema = z.object({
+  secretId: z.uuid(), repeat: z.literal(true).optional(),
+  result: z.object({ passed: z.boolean(), hours: z.number().int().min(1).max(12).optional() }).strict().optional(),
+}).strict();

@@ -11,6 +11,8 @@
 import { prisma } from '../config/database';
 import { advanceDate, gameDateOf } from '../utils/calendar';
 import { toJson } from '../utils/prisma-json';
+// A cycle (itemLore.ts reaches this file), used at call time only.
+import { restMinds } from './itemLore';
 import { bestEffort, broadcastToCampaign } from '../websocket/utils';
 import { beforeFight, changeBeforeFight, type BeforeFight, type HeldClock } from './beforeFight';
 import { toGms } from './falls';
@@ -20,6 +22,12 @@ import { passHours } from './travelDay';
 
 export function sendCalendar(campaignId: string, stored: unknown): void {
   broadcastToCampaign(campaignId, 'calendar.updated', { campaignId, calendar: gameDateOf(stored) });
+}
+
+/** A later day than before has its dawn: what may be done again then may (services/itemLore.ts). Never throws. */
+export async function dawnAfter(campaignId: string, before: unknown, after: unknown): Promise<void> {
+  const [was, now] = [gameDateOf(before), gameDateOf(after)];
+  if (was && now && now.day > was.day) await bestEffort('calendar.dawn', () => restMinds(campaignId));
 }
 
 /** `minutes` have passed. Never throws: the time has passed. */
@@ -33,11 +41,13 @@ export async function passCalendar(campaignId: string, minutes: number): Promise
       if (!date) return null;
       const next = advanceDate(date, minutes);
       await tx.campaign.update({ where: { id: campaignId }, data: { calendar: toJson(next) }, select: { id: true } });
-      return next;
+      return { was: date, next };
     });
     if (!moved) return;
-    if (await heldClock(campaignId)) await toGms(campaignId, 'calendar.updated', (s) => s.emit('calendar.updated', { campaignId, calendar: moved }));
-    else sendCalendar(campaignId, moved);
+    // A held clock's dawn waits with its hours (passHeld).
+    if (await heldClock(campaignId)) return toGms(campaignId, 'calendar.updated', (s) => s.emit('calendar.updated', { campaignId, calendar: moved.next }));
+    sendCalendar(campaignId, moved.next);
+    await dawnAfter(campaignId, moved.was, moved.next);
   });
 }
 
@@ -67,9 +77,13 @@ export async function releaseClock(campaignId: string): Promise<void> {
 }
 
 /** The clock was let go: its minutes pass for all but the date, which they have passed for, and everybody is told that. Never throws. */
-export async function passHeld(campaignId: string, { userId, waiting }: HeldClock): Promise<void> {
+export async function passHeld(campaignId: string, { date, userId, waiting }: HeldClock): Promise<void> {
   await bestEffort('calendar.held', async () => { await passHours(campaignId, userId, 0, 'long', { over: false, waiting }); });
-  await bestEffort('calendar.told', async () => sendCalendar(campaignId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { calendar: true } }))?.calendar));
+  await bestEffort('calendar.told', async () => {
+    const now = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { calendar: true } }))?.calendar;
+    sendCalendar(campaignId, now);
+    await dawnAfter(campaignId, date, now);
+  });
 }
 
 /** The dates a player's answer has in place of the stored ones, by campaign. */

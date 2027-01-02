@@ -1,7 +1,7 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 import { AT_ZERO } from '../services/bindingConditions';
 import { ASLEEP } from '../services/nightWatch';
-import { heldDates, releaseClock, sendCalendar } from '../services/calendar';
+import { dawnAfter, heldDates, releaseClock, sendCalendar } from '../services/calendar';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -935,6 +935,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (spiritLayerStyle !== undefined) updateData.spiritLayerStyle = spiritLayerStyle;
     if (spiritLayerTool !== undefined) updateData.spiritLayerTool = spiritLayerTool;
     if (calendar !== undefined) updateData.calendar = calendar ?? Prisma.DbNull;
+    const dateBefore = calendar ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { calendar: true } }))?.calendar : null;
     if (chatCooldownEnabled !== undefined) updateData.chatCooldownEnabled = chatCooldownEnabled;
     if (chatCooldownSeconds !== undefined) updateData.chatCooldownSeconds = chatCooldownSeconds;
     if (playersMayDraw !== undefined) updateData.playersMayDraw = playersMayDraw;
@@ -1027,6 +1028,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (calendar !== undefined) {
       await releaseClock(campaignId);
       sendCalendar(campaignId, campaign.calendar);
+      await dawnAfter(campaignId, dateBefore, campaign.calendar);
     }
 
     // Death saves rolled under "propose" wait for no answer under another rule; the order sent below has their turns' marks given back.
@@ -1435,8 +1437,8 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
       // Its hidden concentration saves were its GM's (utils/concentrationSaves.ts sheetWithoutHiddenSaves elsewhere).
       prisma.$executeRaw`
         UPDATE "Character"
-        SET data = jsonb_set(data::jsonb, '{concentration,pendingSaves}', jsonb_path_query_array(data::jsonb, '$.concentration.pendingSaves[*] ? (!(@.hidden == true))')), "updatedAt" = NOW()
-        WHERE "campaignId" = ${campaignId} AND jsonb_path_exists(data::jsonb, '$.concentration.pendingSaves[*] ? (@.hidden == true)')`,
+        SET data = jsonb_set(data::jsonb, '{concentration,pendingSaves}', jsonb_path_query_array(data::jsonb, '$.concentration.pendingSaves[*] ? (!(@.hidden == true || (@.total == null && !(@.own == true))))')), "updatedAt" = NOW()
+        WHERE "campaignId" = ${campaignId} AND jsonb_path_exists(data::jsonb, '$.concentration.pendingSaves[*] ? (@.hidden == true || (@.total == null && !(@.own == true)))')`,
       // So were the conditions its hidden effects gave (utils/sheetConditions.ts sheetWithoutHiddenConditions elsewhere).
       prisma.$executeRaw`
         UPDATE "Character"

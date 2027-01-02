@@ -23,13 +23,14 @@ import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
 import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
+import { ABILITY_LABELS } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { characterInCampaign } from '../utils/characterCampaign';
 import type { CharacterHpInfo } from '../utils/characterHp';
 import { rollDice } from '../utils/dice-parser';
 import { readJsonObject, toJson } from '../utils/prisma-json';
 import {
-  endedByRest, endedBySpell, lastingAfter, lastingChanges, lastingEntry, lastingKind, lastingName, lastingScore, lastingSpellOf, loweredFurther, withoutLasting,
+  LASTING_RESULTS, endedByRest, endedBySpell, lastingAfter, lastingChanges, lastingEntry, lastingKind, lastingName, lastingScore, lastingSpellOf, loweredFurther, resultAfter, withoutLasting,
   type LastingChange, type LastingEnd, type LastingEntry, type LastingKind,
 } from '../utils/rules/effects/lasting';
 import type { LastingEndRequest, LastingGive } from '../validators/effects';
@@ -37,7 +38,10 @@ import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '../validators/game-systems/she
 import { getState } from '../websocket/initiativeState';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { answeredOnce } from './answeredOnce';
-import { campaignEffectsMode, type EffectMember, type EffectOutcome } from './effects';
+import { campaignEffectsMode, endEffect, type EffectMember, type EffectOutcome } from './effects';
+import { endedOn } from './spellResults';
+// A cycle (effectClock.ts imports this file), used at call time only.
+import { rollRowSave } from './effectClock';
 import { toGms, tellGms } from './falls';
 import { resendInitiativeState } from './initiative';
 import { emitHitPoints, hitPointsSent, hpMaxBonuses, withinMaximum } from './sheetHp';
@@ -101,7 +105,8 @@ export async function giveLasting(
 ): Promise<{ error: string } | { id: string; hp: CharacterHpInfo | null; dies: boolean; character: Character }> {
   const entry = lastingEntry(change, { id: randomUUID(), source: given.source, ends: given.ends, givenAt: new Date().toISOString() });
   const outcome = await changeSheet<{ id: string }>(campaignId, characterId, (sheet) => {
-    const borne = change.kind === 'curse' ? lastingChanges(sheet).find((e) => e.name === change.name && e.lasting.ends === given.ends) : undefined;
+    const borne = change.kind === 'curse' ? lastingChanges(sheet).find((e) => e.name === change.name && e.lasting.ends === given.ends)
+      : change.kind === 'spell' ? lastingChanges(sheet).find((e) => e.lasting.spell?.key === change.spell) : undefined;
     if (borne) return { sheet, answer: { id: borne.id } };
     const next = holdsEntry(sheet, entry);
     return 'error' in next ? next : { ...next, answer: { id: entry.id } };
@@ -149,6 +154,12 @@ async function end(io: Server, member: EffectMember, data: LastingEndRequest): P
   });
   if ('error' in outcome) return refuse(outcome.error);
   const { ended } = outcome.answer;
+  // What a spell left as an effect of the table ends with them (Geas): only where a spell ends it, by the ids offered.
+  if (data.by && data.ids) {
+    for (const row of await endedOn(member.campaignId, data.by, { characterIds: [data.characterId] })) {
+      if (data.ids.includes(row.id) && (await endEffect(io, member, row.id)).ok) ended.push(row.id);
+    }
+  }
   answered.acted({ ok: true, ended, hp: null });
   const hp = ended.length > 0 ? await sendSheet(io, member.campaignId, outcome.character, numbers) : (await hitPointsSent(member.campaignId, [outcome.character]))(data.characterId, true);
   if (ended.length > 0 || data.eventId) await sayClosed(member.campaignId, data.characterId, ended, data.eventId);
@@ -184,16 +195,22 @@ function choicesOf(entries: readonly LastingEntry[]): LastingChoice[] {
  * asks, as a player's combat event waits for the DM; manual does nothing. The caster is told nothing: their answer is the same
  * with and without a change.
  */
-export async function endBySpell(io: Server, campaignId: string, spell: string, characterIds: readonly string[], cast: { eventId: string; byDm: boolean }): Promise<void> {
+export async function endBySpell(io: Server, campaignId: string, spell: string, characterIds: readonly string[], cast: { eventId: string; byDm: boolean }, /** Its targets without a character. */ tokenIds: readonly string[] = []): Promise<void> {
   const by = lastingSpellOf(spell);
-  if (!by || characterIds.length === 0) return;
+  if (!by || characterIds.length + tokenIds.length === 0) return;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return;
+  const rows = await endedOn(campaignId, by, { characterIds, tokenIds });
+  for (const row of rows.filter((r) => r.tokenId)) {
+    const ends = mode === 'auto' && cast.byDm && (await endEffect(io, { campaignId, userId: '', role: 'GM' }, row.id)).ok;
+    await tellGms(campaignId, spell, `${spell} ends ${row.name} on its target${ends ? '' : '. End it by hand'}.`, row.tokenId!);
+  }
   const sheets = await prisma.character.findMany({ where: { id: { in: [...characterIds] }, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, name: true, gameSystem: true, data: true } });
   for (const { id, name, gameSystem, data } of sheets) {
     const fits = lastingChanges(sheetAsRead(gameSystem, data)).filter((e) => endedBySpell(e, by));
-    if (fits.length === 0) continue;
-    const changes = choicesOf(fits);
+    const left = rows.filter((r) => r.characterId === id);
+    if (fits.length + left.length === 0) continue;
+    const changes: LastingChoice[] = [...choicesOf(fits), ...left.map((r) => ({ id: r.id, ids: [r.id], name: r.name, source: 'A spell', kind: 'curse' as const }))];
     if (mode === 'auto' && cast.byDm && changes.length === 1) {
       const ended = await endLastingChange(io, { campaignId, userId: '', role: 'GM' }, { characterId: id, ids: changes[0].ids, by });
       if (ended.ok) await tellGms(campaignId, spell, `${spell} ends ${changes[0].name} on ${name}.`);
@@ -204,13 +221,32 @@ export async function endBySpell(io: Server, campaignId: string, spell: string, 
   }
 }
 
+/** The saves a spell's result asks for every 30 days (Feeblemind): rolled, and a success ends it, by `automation.effects` as a turn's save is. */
+async function repeatSave(io: Server, campaignId: string, character: Pick<Character, 'id' | 'name'>, { entry, saves }: { entry: LastingEntry; saves: number }): Promise<void> {
+  const { key, dc } = entry.lasting.spell!;
+  const { name, ability, days } = LASTING_RESULTS[key];
+  const mode = await campaignEffectsMode(campaignId);
+  const asks = `${name} on ${character.name}: ${days} days have passed`;
+  const byHand = () => tellGms(campaignId, name, `${asks}. Its ${ABILITY_LABELS[ability]} save${dc === null ? '' : `, DC ${dc},`} is due${saves > 1 ? ` ${saves} times` : ''}. A success ends it.`);
+  if (mode === 'manual') return byHand();
+  // shortcut: a year of saves at once ends the matter for any table.
+  for (let i = 0; i < Math.min(saves, 12); i++) {
+    const saved = await rollRowSave(io, campaignId, { targetCharacterId: character.id, targetTokenId: null, hidden: false }, ability, name, dc);
+    if (!saved || saved.passed === null) return byHand();
+    if (!saved.passed) continue;
+    const ended = mode === 'auto' && (await endLastingChange(io, { campaignId, userId: '', role: 'GM' }, { characterId: character.id, id: entry.id })).ok;
+    return tellGms(campaignId, name, `${asks}, and its save succeeds. ${ended ? 'It ends.' : 'End it by hand.'}`);
+  }
+  await tellGms(campaignId, name, `${asks}, and its save fails. It goes on.`);
+}
+
 /**
  * Time the DM lets pass (effectClock.ts passTime), on every character of the campaign: a rest ends the lasting changes it ends,
  * and a curse with a `daily` loss takes it for each 24 hours that are full. `byHand` (`automation.effectClock` manual) changes
  * neither: the DM is told. How many ended.
  */
 export async function passLasting(io: Server, campaignId: string, { minutes, rest, byHand }: { minutes: number; rest: 'short' | 'long' | null; byHand: boolean }): Promise<number> {
-  const meant = (e: LastingEntry) => (!!rest && endedByRest(e, rest)) || !!e.lasting.daily;
+  const meant = (e: LastingEntry) => (!!rest && endedByRest(e, rest)) || !!e.lasting.daily || !!e.lasting.spell;
   const sheets = await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, name: true, gameSystem: true, data: true } });
   let count = 0;
   for (const sheet of sheets) {
@@ -219,16 +255,20 @@ export async function passLasting(io: Server, campaignId: string, { minutes, res
     await bestEffort('lasting.time', async () => {
       const was = (await hitPointsSent(campaignId, [sheet]))(id, true)?.max ?? 0;
       let numbers = false;
-      const outcome = await changeSheet<{ ended: string[]; said: Array<{ source: string; text: string }>; lowered?: string }>(campaignId, id, (stored) => {
+      const outcome = await changeSheet<{ ended: string[]; said: Array<{ source: string; text: string }>; lowered?: string; due?: { entry: LastingEntry; saves: number } }>(campaignId, id, (stored) => {
         const said: Array<{ source: string; text: string }> = [];
         const over = (e: LastingEntry) => !!rest && endedByRest(e, rest);
         if (byHand) for (const e of lastingChanges(stored).filter(over)) said.push({ source: e.source, text: `${name}, ${e.name}: a ${rest} rest ends it. End it by hand.` });
         const { sheet, ended } = byHand ? { sheet: stored, ended: [] } : withoutLasting(stored, over);
         numbers = ended.some(numbered);
         let lowered: string | undefined;
+        let due: { entry: LastingEntry; saves: number } | undefined;
         const kept = new Set<unknown>(lastingChanges(sheet));
         const activeEffects = (Array.isArray(sheet.activeEffects) ? sheet.activeEffects : []).map((e: unknown) => {
           if (!kept.has(e)) return e;
+          const result = resultAfter(e as LastingEntry, minutes);
+          if (result.saves > 0) due = result;
+          if (result.entry.lasting.spell) return result.entry;
           const { entry, days } = lastingAfter(e as LastingEntry, minutes);
           if (days === 0) return entry;
           const dice = entry.lasting.daily!.dice;
@@ -241,7 +281,7 @@ export async function passLasting(io: Server, campaignId: string, { minutes, res
           lowered = entry.source;
           return loweredFurther(entry, loss);
         });
-        return { sheet: { ...sheet, activeEffects }, answer: { ended: ended.map((e) => e.id), said, ...(lowered && { lowered }) } };
+        return { sheet: { ...sheet, activeEffects }, answer: { ended: ended.map((e) => e.id), said, ...(lowered && { lowered }), ...(due && { due }) } };
       });
       if ('error' in outcome) return;
       const { ended, said, lowered } = outcome.answer;
@@ -249,6 +289,7 @@ export async function passLasting(io: Server, campaignId: string, { minutes, res
       const hp = await sendSheet(io, campaignId, outcome.character, numbers || !!lowered);
       if (ended.length > 0) await sayClosed(campaignId, id, ended);
       for (const { source, text } of said) await tellGms(campaignId, source, text);
+      if (outcome.answer.due) await repeatSave(io, campaignId, outcome.character, outcome.answer.due);
       if (lowered && was > 0 && hp?.max === 0) await sayMaximumZero(campaignId, name, lowered);
     });
   }

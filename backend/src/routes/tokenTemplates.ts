@@ -133,6 +133,8 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
         showHpBar: data.showHpBar,
         statBlock: jsonOrNull(data.statBlock),
         sightRadius: data.sightRadius ?? null,
+        object: jsonOrNull(data.type === 'object' ? data.object : null),
+        siege: jsonOrNull(data.type === 'object' ? data.siege : null),
         createdById: userId,
         campaignId,
       },
@@ -191,6 +193,10 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         ...(data.showHpBar !== undefined && { showHpBar: data.showHpBar }),
         ...(data.statBlock !== undefined && { statBlock: jsonOrNull(data.statBlock) }),
         ...(data.sightRadius !== undefined && { sightRadius: data.sightRadius }),
+        ...(data.object !== undefined && { object: jsonOrNull((data.type ?? existing.type) === 'object' ? data.object : null) }),
+        ...(data.siege !== undefined && { siege: jsonOrNull((data.type ?? existing.type) === 'object' ? data.siege : null) }),
+        // Made a creature, it is neither any more.
+        ...(data.type !== undefined && data.type !== 'object' && { object: jsonOrNull(null), siege: jsonOrNull(null) }),
       },
     });
 
@@ -267,6 +273,8 @@ router.post('/from-token', campaignGM, async (req: AuthenticatedRequest, res: Re
         showHpBar: data.showHpBar,
         statBlock: jsonOrNull(data.statBlock),
         sightRadius: data.sightRadius ?? null,
+        object: jsonOrNull(data.type === 'object' ? data.object : null),
+        siege: jsonOrNull(data.type === 'object' ? data.siege : null),
         createdById: userId,
         campaignId,
       },
@@ -349,6 +357,8 @@ router.post('/:id/copy-to/:targetCampaignId', campaignGM, async (req: Authentica
         showHpBar: source.showHpBar,
         statBlock: jsonOrNull(source.statBlock),
         sightRadius: source.sightRadius,
+        object: jsonOrNull(source.object),
+        siege: jsonOrNull(source.siege),
         createdById: userId,
         campaignId: targetCampaignId,
       },

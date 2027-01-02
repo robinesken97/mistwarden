@@ -360,6 +360,20 @@ describe('the night watch', () => {
         expect([await now(), await clocks(), dates()]).toEqual([{ day: 1, minute: night.restedMinutes + 10 }, after(night.restedMinutes + 10), [await now()]]);
       });
 
+      it('has its dawn wait with them', async () => {
+        const mind = await prisma.itemSecret.create({ data: { campaignId, characterId: brannId, kind: 'lore', visibleName: 'Sword', trueRow: toJson({ mind: { controlUsed: true } }) } });
+        const tried = async () => (await prisma.itemSecret.findUniqueOrThrow({ where: { id: mind.id } })).trueRow;
+        await brokenLate(brannId);
+        await campaign({ calendar: { day: 1, minute: 1435 } });
+        await call(gm, 'time.pass', { minutes: 10 });
+        await settled();
+        expect([await now(), await tried()]).toEqual([{ day: 2, minute: 5 }, { mind: { controlUsed: true } }]);
+        await call(gm, 'rest.wake', { end: true });
+        await settled();
+        expect(await tried()).toEqual({ mind: {} });
+        await prisma.itemSecret.delete({ where: { id: mind.id } });
+      });
+
       it('passes them once as the fight starts, before anybody is laid down asleep', async () => {
         await stage();
         await set({ tokens: toJson([{ ...brann(), ...lit(LAMP, 'Torch') }, isra(), goblin()]) });

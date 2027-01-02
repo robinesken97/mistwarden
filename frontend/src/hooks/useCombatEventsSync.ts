@@ -28,6 +28,7 @@ import { NOTHING_BEFORE, useBeforeFight } from '@/stores/beforeFightStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useGameStore } from '@/stores/gameStore';
+import { clearTargetResult } from '@/stores/targetStore';
 import type { CombatAreaMoment, CombatEventSent, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { CreatureConcentration } from '@/types';
 import type { ReactionOffer } from '@/types/economy';
@@ -56,6 +57,9 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     socket.onCombatSavePrompt(prompt);
     socket.onReactionOffer(offered);
     socket.onReactionResolved(resolved);
+    // The server deleted every attack of the campaign (a practice campaign put back): nothing of them stands on the table any more.
+    const cleared = () => { store().reset(); clearTargetResult(); };
+    socket.on('combat.cleared', cleared);
     const shown = ({ tokenId }: { tokenId: string }) => forget(tokenId);
     socket.onStealthKept(keep);
     socket.onStealthEnded(shown);
@@ -63,6 +67,7 @@ export function useCombatEventsSync(campaignId: string | undefined) {
       socket.off('stealth.kept', keep);
       socket.off('stealth.ended', shown);
       socket.off('combat.event', event);
+      socket.off('combat.cleared', cleared);
       socket.off('combat.area', wentOff);
       socket.off('combat.save.prompt', prompt);
       socket.off('reaction.offer', offered);
