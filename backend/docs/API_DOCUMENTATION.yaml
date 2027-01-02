@@ -17282,8 +17282,9 @@ paths:
       tags: [Items]
       summary: Import the SRD items
       description: |
-        Fetch the SRD 5.1 weapons, armor and magic items from Open5e
-        (`/v1/weapons/`, `/v1/armor/`, `/v1/magicitems/`, each
+        Fetch the SRD 5.1 weapons, armor, magic items, adventuring gear,
+        equipment packs and tools from Open5e (`/v1/weapons/`, `/v1/armor/`,
+        `/v1/magicitems/` and, for the last three, `/v1/sections/`, each
         `?document__slug=wotc-srd`) and store them with no campaign, which every
         campaign lists. **Platform admins only.** Pages as the spell import
         reads them; anything it will not follow answers 502 having written
@@ -23043,6 +23044,13 @@ components:
             +1, +2, or +3", and Weapon, Shield, Ammunition), which the lists
             leave out and which is given only on a base item. Sent by the
             lists and by GET of one item.
+        sameAs:
+          type: string
+          format: uuid
+          description: >-
+            On gear or a tool of the server whose name another of its entries
+            has too: the id of the one that says more and stands for this one.
+            Absent on every other row. Sent by the lists.
     ItemTemplate:
       allOf:
         - $ref: '#/components/schemas/ItemSummary'

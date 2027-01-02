@@ -229,3 +229,50 @@ export const HEALERS_KIT_USES = 10;
 
 /** Antitoxin: advantage on saving throws against poison, for this many hours; nothing for these creature types. */
 export const ANTITOXIN = { hours: 1, noBenefit: ['undead', 'construct'] } as const;
+
+// ---------------------------------------------------------------------------
+// Equipment packs, and ammunition by the bundle
+// ---------------------------------------------------------------------------
+
+/** One thing in a pack: an item of the Adventuring Gear or Tools table by its name there, or one no table has ("Vestments"). */
+export interface PackItem { name: string; quantity: number; /** Strapped to the side: not in the pack's own container. */ outside?: true }
+
+const ROPE: PackItem = { name: 'Rope, hempen (50 feet)', quantity: 1, outside: true };
+const packed = (things: Record<string, number>, ...more: PackItem[]): PackItem[] => [...Object.entries(things).map(([name, quantity]) => ({ name, quantity })), ...more];
+
+/** SRD 5.1, Equipment Packs: what is in each, its container first. */
+export const PACK_CONTENTS: Readonly<Record<string, readonly PackItem[]>> = {
+  "burglar's pack": packed({
+    Backpack: 1, 'Ball bearings (bag of 1,000)': 1, 'String (10 feet)': 1, Bell: 1, Candle: 5, Crowbar: 1, Hammer: 1, Piton: 10,
+    'Lantern, hooded': 1, 'Oil (flask)': 2, 'Rations (1 day)': 5, Tinderbox: 1, Waterskin: 1,
+  }, ROPE),
+  "diplomat's pack": packed({
+    Chest: 1, 'Case, map or scroll': 2, 'Clothes, fine': 1, 'Ink (1 ounce bottle)': 1, 'Ink pen': 1, Lamp: 1, 'Oil (flask)': 2,
+    'Paper (one sheet)': 5, 'Perfume (vial)': 1, 'Sealing wax': 1, Soap: 1,
+  }),
+  "dungeoneer's pack": packed({ Backpack: 1, Crowbar: 1, Hammer: 1, Piton: 10, Torch: 10, Tinderbox: 1, 'Rations (1 day)': 10, Waterskin: 1 }, ROPE),
+  "entertainer's pack": packed({ Backpack: 1, Bedroll: 1, 'Clothes, costume': 2, Candle: 5, 'Rations (1 day)': 5, Waterskin: 1, 'Disguise kit': 1 }),
+  "explorer's pack": packed({ Backpack: 1, Bedroll: 1, 'Mess kit': 1, Tinderbox: 1, Torch: 10, 'Rations (1 day)': 10, Waterskin: 1 }, ROPE),
+  "priest's pack": packed({
+    Backpack: 1, Blanket: 1, Candle: 10, Tinderbox: 1, 'Alms box': 1, 'Block of incense': 2, Censer: 1, Vestments: 1, 'Rations (1 day)': 2, Waterskin: 1,
+  }),
+  "scholar's pack": packed({
+    Backpack: 1, Book: 1, 'Ink (1 ounce bottle)': 1, 'Ink pen': 1, 'Parchment (one sheet)': 10, 'Little bag of sand': 1, 'Small knife': 1,
+  }),
+};
+const PACKS = new Map(Object.entries(PACK_CONTENTS));
+/** What is in the pack of this name; null for an item that is none. */
+export const packContentsOf = (name: string): readonly PackItem[] | null => PACKS.get(gearKey(name)) ?? null;
+
+const BUNDLE = /^(arrows|blowgun needles|crossbow bolts|sling bullets)\s*\((\d{1,4})\)$/i;
+/**
+ * The ammunition the SRD sells by the bundle, a piece of it: "Arrows (20)" is twenty "Arrows" on a sheet, each with a twentieth of the
+ * weight and the price, as each shot takes one. Any other item is itself, one piece.
+ */
+export function inPieces<T extends { name: string; costCp: number | null; weightLb: number | null }>(item: T): { item: T; pieces: number } {
+  const bundle = BUNDLE.exec(item.name.trim());
+  const pieces = Number(bundle?.[2] ?? 1);
+  if (!bundle || pieces < 1) return { item, pieces: 1 };
+  const each = (n: number | null) => (n === null ? null : n / pieces);
+  return { item: { ...item, name: bundle[1], costCp: each(item.costCp), weightLb: each(item.weightLb) }, pieces };
+}

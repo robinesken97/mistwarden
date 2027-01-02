@@ -13,6 +13,7 @@ import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
 import type { SpellPressInput } from '@/components/sheet/target/request';
 import { useTargets } from '@/stores/targetStore';
+import { hasDarts } from '@/utils/combatRequests';
 import { needCount, saidWithoutTarget, type AimedCast, type SpellAim } from '@/components/sheet/target/useSpellAim';
 import TogglePill from '@/components/ui/TogglePill';
 import { AutomationHint, Block, BlockStack, Button, DamageTypeIcon, Hint, OnOff, RollEntry, damageTypeName } from '@/components/ui';
@@ -576,7 +577,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
       const taken = await live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }), ...((lacks || owed) && { agreed: true }), ...(aim?.area && !keep && { takenLater: offerArea }) });
       if (taken !== false && !keep) offerArea();
       // After the cast, which puts away what the bar said.
-      if (decision?.way === 'plain' && decision.hint) saidWithoutTarget();
+      if (decision?.way === 'plain' && decision.hint) saidWithoutTarget(!!linked?.damage && !linked.healing);
     });
   };
   /** A lasting area is offered to be placed once its cast is taken (Web). */
@@ -621,7 +622,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const pressCast = () => {
     // Pressed again while the bar waits for a target: the choice is over.
     if (aim?.to.cancel(aim.source.key)) return;
-    if (aim && linked && aimText === undefined && !linked.attackType && !(linked.saveAbility && linked.area)
+    if (aim && linked && aimText === undefined && !linked.attackType && !hasDarts(linked) && !(linked.saveAbility && linked.area)
       && aim.to.look({ ...pressAt(slotless ? null : spell.level), targets: { base: 1, per: 0 } }).way === 'event') {
       refocus.current = true;
       return void casting.run('cast', () => aim.to.read(linked.id)).then((text) => {

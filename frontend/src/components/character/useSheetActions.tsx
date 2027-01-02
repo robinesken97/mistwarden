@@ -34,6 +34,8 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { RollMode } from '@/utils/rollModes';
 import { apiErrorMessage, apiErrorCode, apiErrorStatus } from '@/utils/errors';
 import type { ChoiceChange } from '@/services/api';
+import { HitDice } from '@/components/sheet/tab-sheet/Rest';
+import { hitDiceViews } from '@/components/sheet/tab-sheet/rest/model';
 import RestWindow from './RestWindow';
 import { ChoicePart } from './FeatureChoice';
 import { addPicks, withPicks, type FeaturePicks } from '@/utils/featureChoices';
@@ -1225,6 +1227,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           problem={sheetProblem}
           busy={resting}
           {...(recovered && restRecovers.length ? { recovery: { name: recovered.name, budget: recovered.budget, spent: restRecovers, chosen: restChosen, onChange: setRestSlots } } : {})}
+          hitDice={rest === 'short' && !preview.refused && hitDiceViews(sheetNow).length > 0 && sheetProps.onSpendHitDie && <div className="mt-4"><HitDice data={sheetNow} onSpendHitDie={sheetProps.onSpendHitDie} realDice={!!askTotal} /></div>}
           choices={restChoices.map((choice) => (
             <ChoicePart key={choice.feature} choice={choice} sheet={remade!.sheet} rows={mappings ?? []} campaignId={character.campaignId ?? null} className="mt-4"
               onSteps={(feature, steps) => setRestPicks((picks) => addPicks(picks, feature, steps))} />

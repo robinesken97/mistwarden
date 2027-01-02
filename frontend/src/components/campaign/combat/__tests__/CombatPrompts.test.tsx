@@ -28,6 +28,7 @@ const socket = {
   resolveCombatEvent: vi.fn(async (_: string) => ok),
   applyCombatEvent: vi.fn(async (_: string) => ok),
   undoCombatEvent: vi.fn(async (_: string, _how?: object) => ok),
+  spareCombatTarget: vi.fn(async (_: string, _tokenId: string, _on: boolean) => ok),
 };
 const store = () => useCombatEvents.getState();
 const creature = (id: string, name: string) => ({ tokenId: id, mapId: 'm1', name });
@@ -474,6 +475,49 @@ describe('a result of several damage types', () => {
     typed([{ amount: 12, type: 'slashing' }, { amount: 10, type: 'fire' }]);
     expect(column()).toHaveTextContent(/^22\s*12 Slashing, 10 Fire damage$/);
     expect(document.querySelector('[data-damage-types]')).toBeNull();
+  });
+});
+
+describe('whom Sculpt Spells spares, and darts that hit by themselves', () => {
+  const spared = { creature: creature('orc', 'Grak'), outcome: 'success', passedBy: 'Sculpt Spells' };
+  const burnt = (id: string, name: string, over: object = {}) => ({ creature: creature(id, name), outcome: 'fail', damage: { amount: 28, applied: false }, ...over });
+
+  it('the DM puts one under it and takes it off, while nothing is applied; the caster has no button', async () => {
+    store().eventArrived(resolved({ spares: 4, targets: [spared, burnt('imp', 'Imp'), burnt('maren', 'Maren')] as CombatTargetSent[] }));
+    gm();
+    expect(screen.getByRole('region', { name: 'Fireball, result' })).toHaveTextContent('Sculpt Spells');
+    await userEvent.click(button('Spare Imp'));
+    expect(socket.spareCombatTarget).toHaveBeenLastCalledWith('e1', 'imp', true);
+    await userEvent.click(button('Stop sparing Grak'));
+    expect(socket.spareCombatTarget).toHaveBeenLastCalledWith('e1', 'orc', false);
+    expect(screen.queryByRole('button', { name: /[Ss]par.* Maren/ })).toBeNull();
+    act(() => store().eventArrived(resolved({ spares: 1, targets: [spared, burnt('imp', 'Imp')] as CombatTargetSent[] })));
+    expect(screen.queryByRole('button', { name: 'Spare Imp' })).toBeNull();
+    act(() => store().eventArrived(resolved({ spares: 4, targets: [spared, burnt('imp', 'Imp', { damage: { amount: 28, applied: true } })] as CombatTargetSent[] })));
+    expect(screen.queryByRole('button', { name: 'Stop sparing Grak' })).toBeNull();
+  });
+
+  it('offers it beside the roll while the saves come in, and never for a cast without the feature', async () => {
+    store().eventArrived(event({ spares: 4 }));
+    gm();
+    await userEvent.click(button('Spare Grak'));
+    expect(socket.spareCombatTarget).toHaveBeenLastCalledWith('e1', 'orc', true);
+    expect(button('Roll the save for Grak')).toBeInTheDocument();
+    act(() => store().eventArrived(event()));
+    expect(screen.queryByRole('button', { name: 'Spare Grak' })).toBeNull();
+  });
+
+  it('darts: how many struck whom, one roll for all, and the one a Shield stopped', () => {
+    store().eventArrived(resolved({
+      kind: 'cast', spell: { id: null, name: 'Magic Missile', slotLevel: 1 }, against: null, onSuccess: undefined, damage: { rollId: null, total: 4, parts: [{ amount: 4, type: 'force' }] },
+      targets: [{ creature: creature('orc', 'Grak'), outcome: 'hit', darts: 2, damage: { amount: 8, applied: false } }, { creature: creature('imp', 'Imp'), outcome: 'miss', darts: 1 }] as CombatTargetSent[],
+    }));
+    gm();
+    const card = screen.getByRole('region', { name: 'Magic Missile, result' });
+    expect(card).toHaveTextContent(/4\s+force damage rolled for each dart\./);
+    expect(card).toHaveTextContent(/Grak\s*2 darts/);
+    expect(card).toHaveTextContent(/Imp\s*1 dart\s*Stopped/);
+    expect(button('Apply 8 damage')).toBeInTheDocument();
   });
 });
 

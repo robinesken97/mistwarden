@@ -421,6 +421,10 @@ The sheet rolls at the table. Click an ability, a saving throw, a skill or an at
 
 **Attacks and spells on a target.** With your 5E character's token on the map, an attack can ask for its target first: press the creature on the map, or press **Without target** at the foot of the sheet just to roll. A spell works the same: after **Cast** on the **Spells** tab, the foot of the sheet asks whom it is for, or where its area goes. A spell for several creatures is sent with **Cast on** and their number, and the slot counts only once the cast is taken. What a hit or a spell does waits until the DM applies it, unless the campaign applies players' results at once. A Sorcerer picks **Metamagic** in the menu **Cast** opens, and **Careful** and **Heightened** ask first whom they are for.
 
+**Magic Missile** asks for a target for each dart: press a creature once for every dart it gets, three in all and one more for each slot level above the 1st, then **Cast**. Nobody rolls to hit and nobody saves. The damage of one dart is rolled once and counts for all of them. With real dice you type what the one die shows. Who can cast Shield is asked before that roll, and takes nothing from the darts.
+
+**Sparing creatures in your spell (Sculpt Spells).** A Wizard of the School of Evocation with the feature places the area of an evocation spell with a save as always. Then the foot of the sheet lists the creatures in it that you see. Mark up to one more than the spell's level and press **Spare**, or go on with **Spare nobody**. They take no damage. Nothing is cast and no slot is spent before that, and the **✕** leaves it.
+
 **Damage that is no dice.** Damage the dice can't roll, such as `1d8 slashing`, stays on the sheet as text: pointing at it or clicking it says why, and nothing is rolled. In the editor of a 5E or Fantasy d20 sheet, put just the dice in the damage roll box, such as `1d8+3`, and the type in the damage type box.
 
 **Away from the map.** From the **My characters** page a 5E sheet opens on a page of its own and rolls there too: a character in a campaign rolls at its table, one without rolls on that page alone. Another system's sheet opened from there doesn't roll.
@@ -689,6 +693,8 @@ If your DM marked your character **surprised** when the fight started, you can't
 
 **Lights.** Open a torch, candle, lamp or hooded lantern in your Inventory and press **Light**: your token on the map gives light, and **Put out** ends it. A hooded lantern also has **Hood down** (dim light for 5 feet) and **Hood up**. Where your DM lets time pass in the app, the row says how long it still burns, a card tells you ten minutes before it goes out, and a torch or candle that has burned out is taken off your list.
 
+**Packs.** Open an equipment pack, such as an explorer's pack, in your sheet's **Inventory** tab and press **Unpack**. Each thing in it becomes an item of its own, and what you carry already gets more. **Undo** in the message puts the pack back together.
+
 **Gear on others.** Open a healer's kit in your sheet's **Inventory** tab, press **Use on** and press the creature on the map. **Without target** opens a list instead. An antitoxin works the same way, but only for your own characters. **Coat a weapon** puts an injury poison, such as basic poison or Serpent Venom, on a weapon or ammunition you carry. When you then hit a target with it, the creature makes its save and the poison does its work by itself. Basic poison lasts a minute. Any other is gone with the hit that delivers it, and coated ammunition is gone once it is shot. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
 
 **Gear in play.** Some gear does its work once your token is on the map: press **Use**, or **Use on** for what goes on somebody else.
@@ -812,7 +818,7 @@ For a character in a campaign, choose **Level up** in the sheet's **...** menu. 
 
 To take a level in another class, pick it in the first step. A class is greyed out where your campaign asks for its minimum ability scores and you do not meet them, and its line says what is missing.
 
-You can also set the numbers by hand. Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. That is all it changes: hit points, features and spells come with **Level up**. If your table uses a different bonus, type it in the box and it stays as you set it. The sheet shows what your level gives under the box, with a button to go back to it.
+You can also set the numbers by hand. Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. On a sheet you started blank, the hit point maximum and the Hit Dice go along too, by the class's average, while nobody has typed them. Wounds and spent Hit Dice stay as they are. A character from the builder gets hit points with **Level up**, and so do features and spells on every sheet. A new Constitution changes the hit points on any sheet of one class. If your table uses a different bonus, type it in the box and it stays as you set it. The sheet shows what your level gives under the box, with a button to go back to it.
 
 ### Going back to the worked-out value (5E)
 

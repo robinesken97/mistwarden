@@ -244,6 +244,13 @@ it('opens the full head from the shrunk one, keeps its end button its own, and n
   }
 });
 
+it('keeps the shrunk head\'s own button above the one that opens the head', () => {
+  render(<HeadShrunk name="Ogre" onOpen={() => {}} end={<button type="button">Close</button>} creature />);
+  // The opening button is positioned and comes first, so whatever is to be pressed over it has to be positioned too.
+  expect(screen.getByRole('button', { name: 'Show the whole head of Ogre' })).toHaveClass('absolute');
+  expect(screen.getByRole('button', { name: 'Close' }).parentElement).toHaveClass('relative', 'pointer-events-auto');
+});
+
 it('shows no turn symbols outside a fight', () => {
   render(<HeadShrunk name="Aldric" onOpen={() => {}} />);
   expect(screen.queryByRole('img', { name: /Action/ })).toBeNull();

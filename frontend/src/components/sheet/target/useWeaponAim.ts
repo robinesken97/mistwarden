@@ -17,14 +17,15 @@ import type { WeaponAttackInput, WeaponAttackOptions } from '@/utils/combatReque
 import { attackerWeapon } from '@/utils/rules/attackAutomation';
 import { carriedFlask, type AttackReach } from '@/utils/rules/effects/attacks';
 import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
+import type { AreaSpec } from '@/utils/areaGeometry';
 import { effectsOn } from '@/utils/rules/targetContext';
 import type { RollMode } from '@/utils/rollModes';
 import { requestWithTerms } from '@/utils/sheetRollTerms';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
-import { judgeTarget, reachFtOf, reachOfAll, spellStandsAt } from './reach';
+import { caughtIn, judgeTarget, reachFtOf, reachOfAll, spellStandsAt } from './reach';
 import { whenHit } from './hits';
-import { withFaces } from './TypedDice';
+import { dartThrows, withFaces } from './TypedDice';
 import { decidePress, sendPress, weaponPress, type HitAsk, type NoPress, type Pressed, type PressBuilt, type PressSend } from './request';
 
 /** The row as it would roll at this target (null: a stand-in, to see whether it can be sent at all). */
@@ -59,8 +60,14 @@ export const drawnTable = (table: RollTable): RollTable => {
   return drawn ? { ...table, map: { ...table.map, tokens: table.map.tokens.filter((t) => t.id === table.attacker.id || drawn.has(t.id)) } } : table;
 };
 
-/** Asks in the bar for the d20s of a press's attacks. */
+/** Asks in the bar for the d20s of a press's attacks, or for the one damage roll of its darts; Overchannel deals the most, so nothing is thrown for it. */
 const throwD20s: NonNullable<PressSend['thrown']> = async (requests) => {
+  const [first] = requests;
+  if (first?.kind === 'darts') {
+    if (first.casting?.overchannel || !dartThrows(first.damage).some((p) => p.dice)) return [...requests];
+    const typed = await askThrow([], first.damage);
+    return typed && [{ ...first, typed }];
+  }
   const attacks = requests.flatMap((r) => (r.kind === 'attack' ? [r] : []));
   const faces = attacks.length ? await askThrow(attacks) : [];
   return faces && withFaces(requests, faces);
@@ -100,6 +107,8 @@ export function useAimPlace(props: { character: { id: string }; rollRules?: Shee
       /** Real dice: what sendPress asks before an attack goes. */
       ...(realDice && { thrown: throwD20s }),
       standsAt: (spell: string) => spellStandsAt(drawnTable(table), surroundings?.areas ?? [], spell),
+      /** The creatures an area placed for this spell catches, of those drawn. */
+      caught: (area: AreaSpec, spell: string) => caughtIn(drawnTable(table), area, spell, surroundings?.rules),
       /** Past the far end of `reach`, as the map says it. */
       outOf: (targetId: string, reach: AttackReach) => reachOfAll(drawnTable(table), reach).get(targetId) === 'out',
       decide: (press: Pressed | NoPress) => decidePress({ gameSystem: 'FIFTH_EDITION', role, automation, onMap: true }, press),
