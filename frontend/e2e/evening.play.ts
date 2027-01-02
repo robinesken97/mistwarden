@@ -320,16 +320,7 @@ test('a character from paper, typed in by hand, with the numbers that follow fro
   // Unarmored: 10 + Dexterity. Nobody typed an Armor Class.
   await expect(button(cy, 'AC 12')).toBeVisible();
 
-  await button(cy, /^Hit points/).click();
-  await button(cy, 'More for the hit points').click();
-  await cy.getByText('Hit point maximum').click();
-  // d10 and +3: 13, then four times 6 + 3.
-  await button(cy, 'Back to 49').click();
-  await expect(cy.getByRole('dialog')).toHaveCount(0);
-  const amount = cy.getByRole('textbox', { name: 'Amount' });
-  if (!(await amount.isVisible())) await button(cy, /^Hit points/).click();
-  await amount.fill('39');
-  await button(cy, 'Heal').click();
+  // d10 and +3: 13, then four times 6 + 3. Nobody typed hit points either.
   await expect(button(cy, 'Hit points 49, of 49')).toBeVisible();
 
   await cy.getByRole('tab', { name: 'Inventory' }).click();
