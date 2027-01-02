@@ -19,6 +19,7 @@ import { clearEncounters, lookForEncounters, type EncounterNear, type EncounterS
 import { addCombatants, endCombat, removeCombatant, startCombat } from '../../services/initiative';
 import { passTime } from '../../services/effectClock';
 import { ASLEEP } from '../../services/nightWatch';
+import { offerRests } from '../../services/restOffers';
 import { clearStealth } from '../../services/stealth';
 import * as timePassing from '../../services/timePassing';
 import { applyTravel } from '../../services/travelDay';
@@ -302,6 +303,17 @@ describe('the night watch', () => {
     const { character } = (await sheet.get(`/api/characters/${israId}`)).body;
     const saved = await sheet.put(`/api/characters/${israId}`).send({ data: character.data, rest: 'long' });
     expect([saved.status, (await kept())?.night]).toEqual([200, undefined]);
+  });
+
+  it('goes on waiting where a player takes the card of an earlier night', async () => {
+    await offerRests(server.io, campaignId, 'long');
+    await until(() => of(other, 'rest.offer').length > 0);
+    const { offerId } = of<{ offerId: string }>(other, 'rest.offer')[0];
+    await broken(brannId);
+    const sheet = await signedIn(otherId);
+    const { character } = (await sheet.get(`/api/characters/${israId}`)).body;
+    await sheet.put(`/api/characters/${israId}`).send({ data: character.data, rest: 'long', restOffer: offerId, updatedAt: character.updatedAt }).expect(200);
+    expect((await kept())?.night).toMatchObject({ asleep: [israId] });
   });
 
   it('has everybody awake once time passes outside a fight, and the rest still waiting', async () => {
