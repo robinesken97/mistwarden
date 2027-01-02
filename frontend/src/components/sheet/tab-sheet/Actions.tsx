@@ -15,7 +15,9 @@ import { Fragment, useId, useState, type FC, type HTMLAttributes, type ReactNode
 import { Ellipsis, Footprints, Hourglass } from 'lucide-react';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
+import { Hint } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
+import TotalField from '@/components/ui/TotalField';
 import ActionIcon from '@/components/ui/ActionIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import { escapeWords, holdSymbol, useEscape } from '@/components/character/useEscape';
@@ -42,6 +44,7 @@ import type { TurnEconomy } from '@/types/economy';
 import type { BonusAction } from '@/utils/bonusMoves';
 import { activeUntil, OPTIONAL_ROWS, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
+import { typedTotal, TOTAL_HINT, TOTAL_WRONG } from '@/utils/typedTotal';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
 import { useHiding } from './hiding';
@@ -291,13 +294,20 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
     if (after && action === 'hide' && !await hiding.roll() && !before && after[slot]) said(await socket.setEconomy({ tokenId, patch: { [slot]: false } }));
   };
   // What this turn's Search came to, or that the DM was told of it: forgotten as the action comes back.
+  const [searchText, setSearchText] = useState('');
   const [searched, setSearched] = useState<number | 'asked' | null>(null);
   if (searched !== null && !economy.action) setSearched(null);
   /** The server rolls Search only where it plays the actions itself and the dice are its own. */
-  const asksDm = !isGm && (mode === 'suggest' || (mode === 'auto' && !!byHand));
+  const asksDm = !isGm && (mode === 'suggest' || (mode === 'auto' && !!byHand && !searchText));
+  /** Where the server plays the actions itself, real dice go beside the button. */
+  const typesSearch = mode === 'auto';
+  const tableDice = typesSearch && !isGm && campaign?.campaign?.automation?.dice === 'table';
+  const searchTotal = searchText ? typedTotal(searchText) : undefined;
   const search = async () => {
-    const answer = await socket.takeStandardAction({ tokenId, action: 'search' });
+    if (searchTotal === null || (tableDice && searchTotal === undefined)) return;
+    const answer = await socket.takeStandardAction({ tokenId, action: 'search', ...(typesSearch && searchTotal !== undefined && { typed: { total: searchTotal } }) });
     said(answer);
+    if (answer.ok) setSearchText('');
     if (answer.ok && mode !== 'manual') setSearched(answer.search?.total ?? 'asked');
   };
   const searchLine = searched === 'asked' ? 'The DM was told.' : <span className="text-brand-ink">Perception {searched}</span>;
@@ -402,7 +412,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
     const asks = key === 'search' && asksDm;
     return (
       <Button variant="soft" aria-label={asks ? 'Search: ask the DM' : `Use ${name}`} aria-expanded={key === 'ready' || (key === 'shove' && !marksOnly) ? asking === key : undefined}
-        disabled={gone} onClick={() => use(key)} className={asks ? 'px-3 text-sm' : look}>{label ?? (asks ? 'Ask the DM' : 'Use')}</Button>
+        disabled={gone || (key === 'search' && (searchTotal === null || (tableDice && searchTotal === undefined)))} onClick={() => use(key)} className={asks ? 'px-3 text-sm' : look}>{label ?? (asks ? 'Ask the DM' : 'Use')}</Button>
     );
   };
 
@@ -449,7 +459,9 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
           // Each row under a hairline, the first too: the buttons are no group head. The last gives its air to the next head.
           <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0!">
             <SheetRow symbol={<ActionIcon name={actionIcon(key)} size={20} />} title={name} dim={dim} {...(openRow && opening(key, rules?.[key], openRow))}
-              parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total, inLine(rules?.hide?.value)) : key === 'search' && searched !== null ? searchLine : byHand && (key === 'grapple' || key === 'shove') ? byHand : inLine(rules?.[key]?.value) ?? meta]} trailing={button(key, name)} />
+              parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total, inLine(rules?.hide?.value)) : key === 'search' && searched !== null ? searchLine : byHand && (key === 'grapple' || key === 'shove') ? byHand : inLine(rules?.[key]?.value) ?? meta]}
+              trailing={key === 'search' && typesSearch && !actionGone ? <span className="flex items-center gap-2"><span className="w-18"><TotalField label="Total of Search" value={searchText} onChange={setSearchText} onEnter={() => void search()} invalid={searchTotal === null} /></span>{button(key, name)}</span> : button(key, name)} />
+            {key === 'search' && typesSearch && !actionGone && <Hint className="pb-3 pl-13">{searchTotal === null ? TOTAL_WRONG : TOTAL_HINT}</Hint>}
             {asking === 'ready' && key === 'ready' && (
               <form className="flex flex-col gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim(), ...(spell && { spell }) }); }}>
                 <span className="flex gap-3">

@@ -83,8 +83,8 @@ export function useLights(socket: typeof socketClient, characterId: string): { l
   return { lit, hooded: token?.light?.brightRadius === 0, left };
 }
 
-/** How one use is sent. `dice`: a potion's, whose total is asked for with real dice. */
-interface GearUse { targetTokenId?: string; weapon?: string; spend?: boolean; slot?: 'bonus'; light?: LanternMode; fire?: 'reload' | 'spray'; dice?: { expression: string; icon: ReactElement } }
+/** How one use is sent. `dice`: a potion's, whose `typed` total is sent, or asked for with real dice. `byHand`: the campaign takes none off the list itself. */
+interface GearUse { targetTokenId?: string; weapon?: string; spend?: boolean; slot?: 'bonus'; light?: LanternMode; fire?: 'reload' | 'spray'; dice?: { expression: string; icon: ReactElement; typed?: number | null }; byHand?: boolean }
 
 /** `askTotal`: the player rolls real dice. */
 export function useTableItems(socket: typeof socketClient | undefined, characterId: string, askTotal?: ReturnType<typeof useAskRoll>['total']) {
@@ -99,20 +99,21 @@ export function useTableItems(socket: typeof socketClient | undefined, character
     try { await work(); } finally { out.current = false; setBusy(false); }
   };
   /** Sends one use and says what came of it; true where the server took it, null where the player left the question for their dice. */
-  const use = async (index: number, name: string, { dice, ...how }: GearUse, onWhom: string, refused = (text: string) => void showToast(text, 'error')): Promise<boolean | null> => {
+  const use = async (index: number, name: string, { dice, byHand, ...how }: GearUse, onWhom: string, refused = (text: string) => void showToast(text, 'error')): Promise<boolean | null> => {
     let done: boolean | null = false;
     await once(async () => {
-      const total = dice && askTotal ? await askTotal(dice.expression, itemDisplayName(name), { icon: dice.icon }) : undefined;
+      const total = dice?.typed ?? (dice && askTotal ? await askTotal(dice.expression, itemDisplayName(name), { icon: dice.icon }) : undefined);
       if (total === null) { done = null; return; }
       // Sent again after no answer came, the same use has the same id, whatever total is typed: the server gives its first answer and takes no second piece.
       const kept = sending(JSON.stringify(['item.use', characterId, name]), [index, how]);
-      const answer = await socket!.applyItem({ characterId, itemIndex: index, itemName: name, ...how, ...(total !== undefined && { typed: { total } }), requestId: kept.id });
+      // Put out without its row: the server finds the light on any map, also once the last torch has left the list.
+      const answer = await socket!.applyItem({ characterId, ...(how.light !== 'out' && { itemIndex: index, itemName: name }), ...how, ...(total !== undefined && { typed: { total } }), requestId: kept.id });
       kept.answered({ lost: !answer.ok && answer.local, taken: answer.ok });
       if (!answer.ok) { refused(sentence(answer.error)); return; }
       done = true;
       if (answer.repeated) showToast(`${EARLIER_COUNTED}: ${answer.left} left.`, 'success');
       else if (answer.done && how.fire) showToast(how.fire === 'reload' ? `${itemDisplayName(name)} reloaded.` : `A spray from ${itemDisplayName(name)}.`, 'success');
-      else if (answer.done && answer.item === 'healingPotion') showToast(`${answer.healed !== undefined ? `${onWhom} regains ${answer.healed} hit point${answer.healed === 1 ? '' : 's'}` : `${itemDisplayName(name)} given to ${onWhom}: ${answer.rolled} rolled`}.${answer.spent ? ` Potions left: ${answer.left}.` : ''}`, 'success');
+      else if (answer.done && answer.item === 'healingPotion') showToast(`${answer.healed !== undefined ? `${onWhom} regains ${answer.healed} hit point${answer.healed === 1 ? '' : 's'}` : `${itemDisplayName(name)} given to ${onWhom}: ${answer.rolled} rolled`}.${answer.spent ? ` Potions left: ${answer.left}.` : byHand ? ' Take one off by hand.' : ''}`, 'success');
       else if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : answer.item === 'huntingTrap' ? `${itemDisplayName(name)} is set` : answer.item === 'climbersKit' ? `${onWhom} is anchored` : how.light ? `${itemDisplayName(name)} ${LIGHT_SAID[how.light]}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
       if (answer.warning) showToast(sentence(answer.warning), 'warning');
     });

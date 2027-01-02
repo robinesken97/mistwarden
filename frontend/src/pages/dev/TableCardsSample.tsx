@@ -19,7 +19,7 @@ import type { ReactionOffer } from '@/types/economy';
 import type { CheckOutcome, CheckPrompt, CheckState, EventPromptCard, LairNotice, UndeadTurnCard } from '@/types/tableCards';
 
 const ok = async () => ({ ok: true as const });
-const SOCKET = { requestCheck: ok, answerCheck: ok, closeCheck: ok, closeEventPrompt: ok, markLairAction: ok, resolveTurning: ok, grantDie: ok, setTrapState: ok, showDoor: ok, disarmTrap: ok, advanceAffliction: ok, on: () => {}, off: () => {} } as unknown as TableCardSocket;
+const SOCKET = { requestCheck: ok, answerCheck: ok, closeCheck: ok, closeEventPrompt: ok, markLairAction: ok, resolveTurning: ok, grantDie: ok, setTrapState: ok, showDoor: ok, disarmTrap: ok, advanceAffliction: ok, clearStealth: ok, on: () => {}, off: () => {} } as unknown as TableCardSocket;
 const none = () => undefined;
 
 const CHECK: CheckPrompt = { requestId: 'q1', creatureId: 'char-brann', characterId: 'char-brann', tokenId: 'brann', name: 'Brann', check: { kind: 'skill', ability: 'str', skill: 'athletics' }, label: 'Strength (Athletics) Check' };
@@ -80,6 +80,7 @@ const STATES: Array<[string, ReactNode]> = [
   ['check', <CheckPromptCard prompt={CHECK} socket={SOCKET} atTable={false} />],
   ['check-dc', <CheckPromptCard prompt={{ ...CHECK, dc: 13, check: { kind: 'save', ability: 'dex' }, label: 'Dexterity Save' }} socket={SOCKET} atTable />],
   ['check-helped', <CheckPromptCard prompt={{ ...CHECK, ...PERCEPTION, helped: true, d20: { mode: 'advantage' } }} socket={SOCKET} atTable={false} />],
+  ['check-table', <CheckPromptCard prompt={{ ...CHECK, ...PERCEPTION, helped: true, d20: { mode: 'advantage' } }} socket={SOCKET} atTable />],
   ['request', <CheckRequestCard request={REQUEST} socket={SOCKET} />],
   ['request-done', <CheckRequestCard request={DONE} socket={SOCKET} />],
   ['found-trap', <CheckRequestCard request={found('q-pit', [['brann', 'Brann', 17, { kind: 'trap', found: true, areaId: 'pit', mapId: 'm1', name: 'Spiked pit' }, true], ['odo', 'Odo', 8, { kind: 'trap', found: false }, false]], { dc: 15, successes: 1 })} socket={SOCKET} />],
@@ -91,6 +92,7 @@ const STATES: Array<[string, ReactNode]> = [
   ['burn-out', <BurnCard event={burning(0)} onClose={none} />],
   ['saves-due', <SavesDueCard told={DUE} socket={SOCKET} atTable={false} onClose={none} />],
   ['saves-rolled', <SavesDueCard told={ROLLED} socket={SOCKET} atTable={false} onClose={none} />],
+  ['saves-one', <SavesDueCard told={DUE.slice(0, 1)} socket={SOCKET} atTable={false} onClose={none} />],
   ['saves-table', <SavesDueCard told={DUE.slice(0, 2)} socket={SOCKET} atTable onClose={none} />],
   ['reminder', <EventCard card={EVENT} socket={SOCKET} campaignId="dev" />],
   ['summoned', <EventCard card={ARRIVED} socket={SOCKET} campaignId="dev" />],

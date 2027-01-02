@@ -30,23 +30,23 @@ import { isUnfoundDoor } from '@/utils/doorLocks';
 import { apiErrorMessage } from '@/utils/errors';
 import { asSentence } from '@/utils/format';
 
-export type OutcomeSocket = Pick<typeof socketClient, 'setTrapState' | 'showDoor' | 'disarmTrap'>;
+export type OutcomeSocket = Pick<typeof socketClient, 'setTrapState' | 'showDoor' | 'disarmTrap' | 'clearStealth'>;
 
 // Behind a wall or out of the light the players may still not see it.
 const SEEN = 'No longer hidden.';
 const LIGHT = { dim: 'Dim light', dark: 'Darkness, by hearing alone', blocked: 'Behind a wall' } as const;
 
 /** One row: what it is, what can be done with it. `done`: what the line says once it is. */
-function FindingRow({ lead, title, line, act, done, doneLabel, run }: {
-  lead: ReactNode; title: string; line?: ReactNode; /** The button's words; none: nothing to press. */ act?: { label: string; aria?: string; off?: boolean };
-  done: string | null; doneLabel?: string; run?: () => Promise<boolean>;
+function FindingRow({ lead, title, line, act, done, doneLabel, beside, run }: {
+  lead: ReactNode; title: string; line?: ReactNode; /** The button's words; none: nothing to press. */ act?: { label: string; off?: boolean };
+  done: string | null; doneLabel?: string; /** The button stays beside the name on a phone too. */ beside?: boolean; run?: () => Promise<boolean>;
 }) {
   const [busy, setBusy] = useState(false);
   const press = async () => { setBusy(true); await run!(); setBusy(false); };
   return (
-    <Row as="li" lead={lead} title={title} stack="phone" data-finding
+    <Row as="li" lead={lead} title={title} stack={beside ? undefined : 'phone'} data-finding
       line={done !== null ? <span role="status">{done}</span> : line}
-      trailing={act && <Button variant="soft-accent" disabled={busy || done !== null || act.off} aria-label={done === null ? act.aria : undefined} onClick={() => void press()}>{done !== null ? doneLabel : act.label}</Button>} />
+      trailing={act && <Button variant="soft-accent" disabled={busy || done !== null || act.off} onClick={() => void press()}>{done !== null ? doneLabel : act.label}</Button>} />
   );
 }
 
@@ -56,6 +56,8 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
   const { tokens, tokensMapId } = useGameStore();
   /** What a disarm sent from here came to, by trap. */
   const [sent, setSent] = useState<Record<string, string>>({});
+  /** What was shown from here: a trap of another scene is not on this screen, and no Stealth total is on any DM's. */
+  const [shown, setShown] = useState<readonly string[]>([]);
   const findings = findingsOf(outcomes);
   if (findings.length === 0) return null;
 
@@ -65,8 +67,8 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
       const area = areas.find((a) => a.id === f.areaId);
       return (
         <FindingRow key={f.key} lead={<HandoutRing icon={Bomb} />} title={area ? trapName(area) : f.name ?? 'Trap'} line="Still hidden from the players."
-          act={{ label: 'Show the trap' }} done={area && playersHave(area) ? SEEN : null} doneLabel="Shown"
-          run={async () => { const answer = await socket.setTrapState({ areaId: f.areaId, hidden: false }); return answer.ok || refused(answer.error); }} />
+          act={{ label: 'Show the trap' }} done={(area ? playersHave(area) : shown.includes(f.key)) ? SEEN : null} doneLabel="Shown"
+          run={async () => { const answer = await socket.setTrapState({ areaId: f.areaId, hidden: false }); if (answer.ok) setShown((was) => [...was, f.key]); return answer.ok || refused(answer.error); }} />
       );
     }
     if (f.kind === 'door') {
@@ -80,17 +82,25 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
     }
     if (f.kind === 'creature') {
       const token = tokens[f.tokenId];
+      const label = `Show ${f.name}`;
       return (
         <FindingRow key={f.key} lead={<TokenSymbolAvatar token={token} name={f.name} type={token?.type ?? TokenType.NPC} disposition={token?.disposition} className="size-10" />} title={f.name}
-          line={token ? <span className="library-row-parts"><span>Stealth {f.stealth}</span>{f.light && <span>{LIGHT[f.light]}</span>}</span> : 'It is on another scene. Open that scene to show it.'}
-          act={{ label: 'Show', aria: `Show ${f.name}`, off: !token || !campaignId || !tokensMapId }} done={token?.visible ? SEEN : null} doneLabel="Shown"
+          line={token ? <span className="library-row-parts"><span>Stealth {f.stealth}</span>{f.light && <span>{LIGHT[f.light]}</span>}<span>{token.visible ? 'Still hiding.' : 'Still hidden from the players.'}</span></span> : 'It is on another scene. Open that scene to show it.'}
+          act={{ label, off: !token || !campaignId || !tokensMapId }} beside={label.length <= 14} done={shown.includes(f.key) ? SEEN : null} doneLabel="Shown"
           run={async () => {
             const { patchToken } = useGameStore.getState();
-            patchToken(f.tokenId, { visible: true }, tokensMapId!);
-            try { await api.updateToken(campaignId!, tokensMapId!, f.tokenId, { visible: true }); return true; } catch (err) {
-              patchToken(f.tokenId, { visible: false }, tokensMapId!);
-              return refused(apiErrorMessage(err) ?? 'Could not show the creature.');
+            if (!token.visible) {
+              patchToken(f.tokenId, { visible: true }, tokensMapId!);
+              try { await api.updateToken(campaignId!, tokensMapId!, f.tokenId, { visible: true }); } catch (err) {
+                patchToken(f.tokenId, { visible: false }, tokensMapId!);
+                return refused(apiErrorMessage(err) ?? 'Could not show the creature.');
+              }
             }
+            // Its Stealth total would keep it hidden in the next comparison, surprise and search.
+            const answer = await socket.clearStealth(f.tokenId);
+            if (!answer.ok) return refused(answer.error);
+            setShown((was) => [...was, f.key]);
+            return true;
           }} />
       );
     }

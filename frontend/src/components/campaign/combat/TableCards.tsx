@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 // ============================================
 // The table's other cards, each on PromptCard in a table notice (TurnPrompts.tsx mounts them), read from stores/tableCardsStore:
-// - CheckPromptCard: a check or save the DM asks of a player's creature. Roll, or the d20 typed in where the campaign rolls at the table.
-//   With the character's switch for real dice, Roll asks what the die shows and the app adds what the sheet says, in every campaign.
+// - CheckPromptCard: a check or save the DM asks of a player's creature. Roll, or the total of real dice typed in the row beside it.
+//   Where the campaign rolls its dice at the table, or the character's switch says real dice, the total alone.
 // - RestOfferCard: the DM's rest, for one character: its sheet's rest window, or not now.
 // - CheckRequestCard: the DM's running request: a line a creature, a die to roll for one, End and Withdraw, then the result.
 // - EventCard: a moment of the DM's own rules: its label and whom it concerns, Ask for the save, Roll on table, Close. One about summoned creatures: what a feature gives them, Apply.
@@ -31,12 +31,12 @@ import RuleText from '@/components/ui/RuleText';
 import Button from '@/components/ui/Button';
 import { HiddenMark } from '@/components/ui/HiddenMark';
 import DcPart from '@/components/ui/DcPart';
-import { DieIcon } from '@/components/ui/DieButton';
 import { What, Who } from '@/components/ui/FeedLine';
 import IconButton from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import NumberField from '@/components/ui/NumberField';
 import PromptCard from '@/components/ui/PromptCard';
+import TotalField, { TOTAL_SLOT } from '@/components/ui/TotalField';
 import TogglePill from '@/components/ui/TogglePill';
 import { Row } from '@/components/ui/Row';
 import { useToast } from '@/contexts/ToastContext';
@@ -44,8 +44,7 @@ import type socketClient from '@/services/socket';
 import { api } from '@/services/api';
 import { checkKey, shownOnCard, turningKey, useTableCards, type DueSave, type ToldEvent } from '@/stores/tableCardsStore';
 import RollSituationRows from '@/components/character-sheets/RollSituationRows';
-import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
-import { useAskRoll } from '@/components/sheet/useAskRoll';
+import { addedWords, askedRoll, ruledD20, totalHint } from '@/components/sheet/askedRoll';
 import { openRest } from '@/stores/openSheetStore';
 import { useSheetView } from '@/components/sheet/useSheetView';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
@@ -58,6 +57,7 @@ import { asSentence } from '@/utils/format';
 import type { CheckOutcome, CheckPrompt, CheckState, EventAsks, EventPromptCard, LairNotice, LegendaryNotice, RestOffer, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
+import { typedTotal, TOTAL_WRONG } from '@/utils/typedTotal';
 import { heldGrantedDice } from '@/utils/featureBlocks';
 import { knowsSpell } from '@/utils/rules/effects/choices';
 import { spellDie } from '@/utils/rules/effects/dice';
@@ -140,7 +140,7 @@ function useLiveSheet(characterId: string | null, socket: Pick<TableCardSocket, 
   return sheet;
 }
 
-export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckPrompt; socket: TableCardSocket; /** The campaign rolls its dice at the table: the d20 may be typed in. */ atTable: boolean }) {
+export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckPrompt; socket: TableCardSocket; /** The campaign rolls its dice at the table: the total is typed, nothing is rolled here. */ atTable: boolean }) {
   const { showToast } = useToast();
   const { busy, ask } = useAsk();
   const [entered, setEntered] = useState('');
@@ -148,12 +148,10 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
   // The creature's own switch: a creature without a sheet has none.
   const { realDice } = useSheetView(prompt.characterId ?? '');
   const effects = useEffectsOfToken({ id: prompt.tokenId ?? prompt.creatureId, characterId: prompt.characterId });
-  const asked = useAskRoll();
   const sheet = useLiveSheet(prompt.characterId, socket);
   const [pickedDie, setPickedDie] = useState<number | null>(null);
-  const typed = atTable && !realDice ? entered : '';
-  const face = Number(typed);
-  const valid = /^\d{1,2}$/.test(typed) && face >= 1 && face <= 20;
+  const byHand = atTable || realDice;
+  const total = entered ? typedTotal(entered) : undefined;
   const { requestId, creatureId, name, check, offers = [] } = prompt;
   const on = offers.filter((o) => situation.told?.includes(o.key));
   const save = check.kind === 'save';
@@ -165,7 +163,7 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
   const cantrip = spellDie(save ? 'Resistance' : 'Guidance')!;
   const canCast = sheet !== null && prompt.characterId !== null && knowsSpell(sheet as unknown as Record<string, unknown>, cantrip.name) && !diceHeld.some((d) => d.featureName === cantrip.name);
   const cast = async () => { const done = await ask(socket.grantDie({ fromCharacterId: prompt.characterId!, toCharacterId: prompt.characterId!, spell: cantrip.name })); if (done?.warning) showToast(asSentence(done.warning), 'warning'); };
-  const send = async (rolled: { face?: number; typed?: TypedRoll }) => {
+  const send = async (rolled: { typed?: TypedRoll }) => {
     // Over, or answered elsewhere: no event comes to close it.
     const done = await ask(socket.answerCheck({
       requestId, creatureId, ...rolled,
@@ -178,19 +176,16 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
     if (typeof done.success === 'boolean') showToast(`${name}: ${prompt.label}, ${done.total === null ? '' : `${done.total}, `}${done.success ? 'success' : 'fail'}.`, done.success ? 'success' : 'info');
   };
   const withDie = (expression: string) => (die ? withGrantedDie(expression, die.die) : expression);
-  const byHand = async () => {
-    const now = await api.getCharacter(prompt.characterId!).then((r) => r.character.data as FifthEditionCharacterData, () => null);
-    const known = now && askedRoll(now, check, effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect));
-    const ruling = on.some((o) => o.does === 'adv') ? prompt.d20Told : prompt.d20;
-    const rolled = await asked.typedRoll(known ? withDie(ruledD20(withTold(known.expression, '', on).expression, ruling)) : null, prompt.label, { icon: save ? ShieldCheck : Dices }, known?.floor, withDie(ruledD20('1d20', ruling)));
-    if (rolled) await send({ typed: rolled });
-  };
+  // What is added to real dice, as the server adds it to its own.
+  const known = sheet && askedRoll(sheet, check, effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect));
+  const ruling = on.some((o) => o.does === 'adv') ? prompt.d20Told : prompt.d20;
+  const added = known ? addedWords(withDie(ruledD20(withTold(known.expression, '', on).expression, ruling))) : die && `Add 1d${die.die}`;
   const notes = [
     ...[usedWords(check, (key) => FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.label ?? key) ?? []].flat(),
     ...(check.sight ? ['It needs sight.'] : []),
     ...(prompt.helped ? ['Helped: roll two d20, the higher counts.'] : []),
   ];
-  const roll = () => void (realDice ? byHand() : send(typed ? { face } : {}));
+  const roll = () => { if (!busy && total !== null && (!byHand || total !== undefined)) void send(total === undefined ? {} : { typed: { total } }); };
   return (
     <PromptCard
       title={save ? 'Saving throw' : 'Check'}
@@ -201,8 +196,8 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
         <StaticLibraryRow
           symbol={<CreatureSymbol tokenId={prompt.tokenId} name={name} />}
           name={name}
-          parts={[]}
-          slots={[inSlot(<Word tone="text-warning-ink">{save ? 'Your save' : 'Your check'}</Word>)]}
+          parts={added ? [<span key="added" data-plain="">{added}</span>] : []}
+          slots={[{ width: TOTAL_SLOT, center: true, node: <TotalField label={`Total of ${name}`} value={entered} onChange={setEntered} onEnter={roll} invalid={total === null} /> }]}
         />
         {(diceHeld.length > 0 || canCast) && (
           <li className="flex list-none flex-wrap items-center gap-2 pt-1 pb-3" role="group" aria-label="Dice to add" data-held-dice>
@@ -214,17 +209,11 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
         )}
       </>}
       note={notes.length > 0 ? notes.join(' ') : undefined}
-      primary={{ label: typed && valid ? `Roll with a ${face}` : 'Roll', onClick: roll, disabled: busy || (typed !== '' && !valid) }}
+      primary={{ label: byHand || entered ? 'Use total' : 'Roll', onClick: roll, disabled: busy || total === null || (byHand && total === undefined) }}
       className={CARD}
     >
-      {asked.dialog}
+      <Hint>{total === null ? TOTAL_WRONG : totalHint(ruling?.mode, { said: prompt.helped, floor: known?.floor })}</Hint>
       {offers.length > 0 && <RollSituationRows value={situation} onChange={setSituation} frightened={false} attack={false} offers={offers} />}
-      {atTable && !realDice && (
-        <form className="flex items-center gap-3" data-by-hand onSubmit={(e) => { e.preventDefault(); if (valid && !busy) roll(); }}>
-          <div className="w-20 shrink-0"><Input aria-label="d20 rolled by hand" inputMode="numeric" autoComplete="off" placeholder="d20" maxLength={2} value={typed} onChange={(e) => setEntered(e.target.value.trim())} className="min-h-11 text-center" /></div>
-          <Hint className="min-w-0 flex-1"><span className="inline-flex items-center gap-u4"><DieIcon face={20} size={14} className="shrink-0" />{typed && !valid ? 'A d20 shows 1 to 20.' : 'Real dice? Type the d20.'}</span></Hint>
-        </form>
-      )}
     </PromptCard>
   );
 }
@@ -623,33 +612,35 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
   const rollAll = () => run(async () => {
     for (const { key, due } of open) for (let owed: DueSave | null = due; owed && owed.count > 0;) owed = await roll(key, owed);
   });
-  const askable = open.some((r) => !r.due.byHand);
+  // A single one has its button in the row.
+  const rollsAll = left > 1 && open.some((r) => !r.due.byHand);
 
   return (
     <PromptCard
       title="Saves due"
       icon={ShieldCheck}
       lead={left === 0 ? 'Every save is rolled.' : <><What>{many(left, 'save')}</What> against diseases and poisons {left === 1 ? 'is' : 'are'} due.</>}
-      note={left === 0 ? undefined : "Not now leaves each one in the creature's effects."}
+      note={left === 0 ? undefined : "If you choose Not now, they stay in each creature's effects."}
       row={(
         <TargetList>
           <ul>
             {rows.map(({ id, key, due, tokenId, name }) => {
               const who = `${due.name} of ${name}`;
+              const byHand = due.count > 0 && (atTable || !!due.byHand);
               return (
                 <StaticLibraryRow key={id} data-save-due
                   symbol={<CreatureSymbol tokenId={tokenId} name={name} />}
                   name={name}
-                  parts={[due.name, ...(due.count > 0 ? [<DcPart key="dc" dc={due.dc} ability={abilityOf(due.ability)} save />] : []), ...(due.count > 1 ? [`${due.count} saves`] : []), ...(typeof due.total === 'number' ? [`Rolled ${due.total}`] : []), ...(due.hidden ? [<HiddenMark key="hidden" />] : [])]}
-                  slots={[inSlot(due.count > 0 && !due.byHand
-                    ? <Button variant="soft" className="w-full" aria-label={`Roll ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due))}>Roll</Button>
+                  parts={[due.name, ...(due.hidden ? [<HiddenMark key="hidden" words="Hidden from the players" />] : []), ...(due.count > 0 ? [<DcPart key="dc" dc={due.dc} ability={abilityOf(due.ability)} save symbols={18} />] : []), ...(due.count > 1 ? [`${due.count} saves due`] : []), ...(typeof due.total === 'number' ? [`Rolled ${due.total}`] : [])]}
+                  // Under the facts in the text block itself: symbol and button stand on the middle of it all.
+                  extra={(due.text || byHand) && <span className="flex flex-col gap-3">{due.text && <Hint>{due.text}</Hint>}{byHand && <Hint>{due.byHand ? 'The app does not know this save bonus. Roll it at the table, then press the result.' : 'Rolled at the table? Press the result.'}</Hint>}</span>}
+                  slots={due.count > 0 && due.byHand ? [] : [inSlot(due.count > 0
+                    ? <Button variant={left === 1 ? 'soft-accent' : 'soft'} className="w-full" aria-label={`Roll ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due))}>Roll</Button>
                     : due.count === 0 && due.passed !== undefined && <OutcomeWord outcome={due.passed ? 'success' : 'fail'} />)]}>
-                  {due.text && <Hint className="pb-3 pl-13">{due.text}</Hint>}
-                  {due.count > 0 && (atTable || due.byHand) && (
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-3 pb-3 pl-13">
-                      <Hint className="min-w-0 basis-full sm:flex-1 sm:basis-0">{due.byHand ? 'The app cannot roll this one.' : 'Rolled at the table?'}</Hint>
-                      <Button variant="soft" className="flex-1 sm:flex-none" aria-label={`Success, ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due, 'success'))}>Success</Button>
-                      <Button variant="soft" className="flex-1 sm:flex-none" aria-label={`Fail, ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due, 'failure'))}>Fail</Button>
+                  {byHand && (
+                    <div className="grid grid-cols-2 gap-2 pb-3 pl-13">
+                      <Button variant="soft" aria-label={`Success, ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due, 'success'))}>Success</Button>
+                      <Button variant="soft" aria-label={`Fail, ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due, 'failure'))}>Fail</Button>
                     </div>
                   )}
                 </StaticLibraryRow>
@@ -659,8 +650,8 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
         </TargetList>
       )}
       ruled
-      primary={left === 0 || !askable ? { label: left === 0 ? 'Done' : 'Not now', onClick: onClose, disabled: busy, soft: left > 0 } : { label: left === 1 ? 'Roll' : 'Roll all', onClick: () => void rollAll(), disabled: busy }}
-      secondary={left > 0 && askable ? { label: 'Not now', onClick: onClose, disabled: busy } : undefined}
+      primary={!rollsAll ? { label: left === 0 ? 'Done' : 'Not now', onClick: onClose, disabled: busy, soft: left > 0 } : { label: 'Roll all', onClick: () => void rollAll(), disabled: busy }}
+      secondary={rollsAll ? { label: 'Not now', onClick: onClose, disabled: busy } : undefined}
       className={WIDE_CARD}
     />
   );

@@ -272,23 +272,30 @@ describe('a healing potion', () => {
     expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ ...sent, targetTokenId: 't3' });
   });
 
-  it('asks for the total with real dice, takes none back as no use, and sends a repeated total with the same id', async () => {
+  it('takes the total of real dice beside Drink, a whole number only, and sends a repeated one with the same id', async () => {
     socket.applyItem.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
-    show({ rows, realDice: true });
+    show({ rows });
     open('Potion of Healing');
-    press('Drink Potion of Healing');
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(socket.applyItem).not.toHaveBeenCalled();
-    for (const shown of ['5', '4']) {
+    expect(document.body).toHaveTextContent(/Heals ?2d4 \+ 2/);
+    const field = screen.getByRole('textbox', { name: /^Total/ });
+    fireEvent.change(field, { target: { value: '1x' } });
+    expect(screen.getByRole('button', { name: 'Drink Potion of Healing' })).toBeDisabled();
+    for (const total of [7, 6]) {
+      fireEvent.change(field, { target: { value: String(total) } });
       press('Drink Potion of Healing');
-      fireEvent.change(await screen.findByRole('textbox'), { target: { value: shown } });
-      fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button').slice(-1)[0]!);
-      await waitFor(() => expect(socket.applyItem).toHaveBeenLastCalledWith({ ...sent, typed: { total: Number(shown) + 2 } }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(socket.applyItem).toHaveBeenLastCalledWith({ ...sent, typed: { total } }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Drink Potion of Healing' })).toBeEnabled());
     }
     const [first, second] = socket.applyItem.mock.calls.map(([d]) => (d as { requestId: string }).requestId);
     expect(second).toBe(first);
+  });
+
+  it('says to take one off where ammunition and charges are counted by hand', async () => {
+    socket.applyItem.mockResolvedValueOnce({ ok: true, done: true, spent: false, item: 'healingPotion', rolled: 7, healed: 7 });
+    show({ rows, live: fake({ ammoCharges: 'manual' }) });
+    open('Potion of Healing');
+    press('Drink Potion of Healing');
+    await said(/Take one off by hand\./);
   });
 
   it('asks whether it counts where the campaign asks, and is the sheet\'s own on a character\'s own page', async () => {
@@ -331,7 +338,7 @@ describe('a light', () => {
     expect(shown('Torch')).toContain('38 minutes left');
     press('Put out Torch');
     await said('Torch is out.');
-    expect(socket.applyItem).toHaveBeenLastCalledWith(expect.objectContaining({ light: 'out' }));
+    expect(socket.applyItem).toHaveBeenLastCalledWith({ characterId: 'c1', light: 'out', requestId: expect.any(String) });
     // Put out half burned, it still says what is left.
     burn(undefined);
     await waitFor(() => expect(shown('Torch')).not.toContain('Lit'));

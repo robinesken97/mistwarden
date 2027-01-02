@@ -19,6 +19,7 @@ import type { CreatureRef } from '@/types/effects';
 import type { CheckAsk, CheckPurpose, CheckRequest } from '@/types/tableCards';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { Block, BlockHeader, BlockStack } from '@/components/ui/Block';
+import ElementIcon from '@/components/ui/ElementIcon';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import Field from '@/components/ui/Field';
@@ -254,7 +255,7 @@ export default function AskCheckDialog({ disarm, onClose }: { /** Opened for one
             </>
           )}
           {!noDc && (
-            <Field label="DC" icon={<ShieldCheck />} error={badDc ? `A whole number from 1 to ${DC_MAX}.` : null} hint={dcHint}>
+            <Field label="DC" icon={kind === 'save' ? <ShieldCheck /> : <ElementIcon name="dc" />} error={badDc ? `A whole number from 1 to ${DC_MAX}.` : null} hint={dcHint}>
               {(control) => (
                 <div className="relative">
                   <Input {...control} inputMode="numeric" className={`${NUMBER_BOX} w-full`} value={dc} maxLength={2} onChange={(e) => setDc(e.target.value)} />
@@ -263,26 +264,28 @@ export default function AskCheckDialog({ disarm, onClose }: { /** Opened for one
               )}
             </Field>
           )}
-          {disarming && <EditorSwitch label="Failure sets it off" hint="A missed check springs the trap." checked={setsOff} onChange={setSetsOff} />}
-          {kind !== 'save' && asked.length > 0 && (
-            <div>
-              <EditorSwitch label="Somebody helps" hint={asked.length > 1 && helps ? 'Whoever is helped rolls two d20, the higher counts. Choose who.' : 'Whoever is helped rolls two d20, the higher counts.'} checked={helps} onChange={setHelps} />
-              {helps && asked.length > 1 && (
-                <ul aria-label="Who is helped" className="mt-3 border-t border-hairline">
-                  {asked.map((a) => {
-                    const token = 'tokenId' in a.ref ? tokens[a.ref.tokenId] : undefined;
-                    return (
-                      <Row as="li" key={a.id} title={a.name}
-                        lead={<TokenSymbolAvatar token={token} name={a.name} characterId={'characterId' in a.ref ? a.ref.characterId : undefined} type={token?.type ?? TokenType.PLAYER} disposition={token?.disposition ?? null} className="size-10" />}
-                        trailing={<OnOff label={`${a.name} is helped`} checked={helpedIds.includes(a.id)} onChange={(on) => setHelpedIds((list) => (on ? [...list, a.id] : list.filter((id) => id !== a.id)))} />} />
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          )}
-          {kind !== 'save' && <EditorSwitch label="Needs sight" hint="A blinded creature fails it." checked={sight} onChange={setSight} />}
-          {canShow && <EditorSwitch label="Show the DC" hint={hasDc ? 'The players asked see it, and whether they made it.' : 'Needs a DC.'} checked={hasDc && showDc} disabled={!hasDc} onChange={setShowDc} />}
+          <div className="flex flex-col gap-3 empty:hidden [&>*+*]:border-t [&>*+*]:border-hairline [&>*+*]:pt-3">
+            {disarming && <EditorSwitch label="Failure sets it off" hint="A missed check springs the trap." checked={setsOff} onChange={setSetsOff} />}
+            {kind !== 'save' && asked.length > 0 && (
+              <div>
+                <EditorSwitch label="Somebody helps" hint={asked.length > 1 && helps ? 'Whoever is helped rolls two d20, the higher counts. Choose who.' : 'Whoever is helped rolls two d20, the higher counts.'} checked={helps} onChange={setHelps} />
+                {helps && asked.length > 1 && (
+                  <ul aria-label="Who is helped" className="mt-3 border-t border-hairline">
+                    {asked.map((a) => {
+                      const token = 'tokenId' in a.ref ? tokens[a.ref.tokenId] : undefined;
+                      return (
+                        <Row as="li" key={a.id} title={a.name}
+                          lead={<TokenSymbolAvatar token={token} name={a.name} characterId={'characterId' in a.ref ? a.ref.characterId : undefined} type={token?.type ?? TokenType.PLAYER} disposition={token?.disposition ?? null} className="size-10" />}
+                          trailing={<OnOff label={`${a.name} is helped`} checked={helpedIds.includes(a.id)} onChange={(on) => setHelpedIds((list) => (on ? [...list, a.id] : list.filter((id) => id !== a.id)))} />} />
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+            {kind !== 'save' && <EditorSwitch label="Needs sight" hint="A blinded creature fails it." checked={sight} onChange={setSight} />}
+            {canShow && <EditorSwitch label="Show the DC" hint={hasDc ? 'The players asked see it, and whether they made it.' : 'Needs a DC.'} checked={hasDc && showDc} disabled={!hasDc} onChange={setShowDc} />}
+          </div>
         </BlockStack>
       </ListScroll>
       {error && <p role="alert" className={cn(OVER_FOOTER, 'shrink-0 pt-3 text-sm text-danger-ink')}>{error}</p>}
