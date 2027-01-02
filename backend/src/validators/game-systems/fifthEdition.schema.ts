@@ -774,6 +774,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   overchannelUsed: z.number().int().min(0).max(20).optional(),
   // Mistwarden (2026-12-25): the saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts): each raises the next one's DC.
   zeroHpSaves: z.record(z.string().max(200), z.number().int().min(0).max(100)).optional(),
+  // Mistwarden (2027-01-02): the names typed onto the sheet that open no DM only entry (services/heldEntries.ts withTypedNames). The server's: what a client sends is ignored.
+  typedNames: z.array(z.string().max(1200)).max(5000).optional(),
   // Mistwarden (2026-12-22): what damage rolls used of feature riders (once per turn, spell slots), each use counted once by its id.
   riderUses: z.array(z.object({ id: z.string().max(64), name: z.string().max(200), turn: z.string().max(64).optional() })).max(20).optional(),
   deathSaves: deathSavesSchema.optional(),

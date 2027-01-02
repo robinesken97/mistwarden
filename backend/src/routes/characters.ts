@@ -8,7 +8,7 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie, passInspiration } from '../utils/featureSpend';
 import { choiceRowsFor, mappingRowsFor, syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
-import { sheetForReader, withoutForeignSources } from '../services/heldEntries';
+import { sheetForReader, withTypedNames, withoutForeignSources } from '../services/heldEntries';
 import { libraryReader, readsInstanceText } from '../services/libraryText';
 import type { LibraryReader } from '../services/librarySources';
 import { FeatureSyncSchema } from '../validators/featureMappings';
@@ -374,6 +374,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         sheetData = await withEffectsOnSave(null, sheetData, () => mappingRowsFor(campaignId ?? null, libraryReaderOf(req, membershipToJoin?.role === 'GM'), async () => []));
         // Before anything is worked out from the sheet: it names no DM only entry's book its maker may not see.
         const maker = libraryReaderOf(req, membershipToJoin?.role === 'GM');
+        sheetData = await withTypedNames(campaignId ?? null, maker, null, sheetData);
         sheetData = await withoutForeignSources(campaignId ?? null, maker, null, sheetData);
         sheetData = await withItemSpellLinks(campaignId ?? null, maker, null, sheetData);
         // Its own lasting changes and items: an imported file is held to the maximum they leave, as a save is.
@@ -873,6 +874,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         const editor = libraryReaderOf(req, isGm);
         sheetData = await withEffectsOnSave(character.data, sheetData, () => mappingRowsFor(character.campaignId, editor, async () => [character.data]));
         // Before anything is worked out from the sheet, its choices first: a player's save names no DM only entry's book the stored sheet does not.
+        sheetData = await withTypedNames(character.campaignId, editor, character.data, sheetData);
         sheetData = await withoutForeignSources(character.campaignId, editor, character.data, sheetData);
         sheetData = await withItemSpellLinks(character.campaignId, editor, character.data, sheetData);
       }

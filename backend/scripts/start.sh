@@ -108,16 +108,43 @@ done
 
 echo "✅ Database connection successful"
 
+# What to do about a failed migration, read from what Prisma printed ($1).
+# Prisma keeps a note of the migration that stopped, and every later start
+# stops at it until the note is cleared. Its name stands in the last line of
+# either kind: the first failure's, or that of a start which found the note.
+explain_failed_migration() {
+  local failed
+  failed=$(sed -nE 's/^(Applying migration|The) `([0-9]{14}_[A-Za-z0-9_]+)`.*/\2/p' "$1" 2>/dev/null | tail -n 1)
+  echo "   Do not reset or delete anything: the data is still there."
+  if grep -q "No space left on device" "$1" 2>/dev/null; then
+    echo "   The disk the database is on is full. Free some space on it first."
+  fi
+  if [ -n "$failed" ]; then
+    echo "   It stopped at $failed. Once the cause is removed, run on the host:"
+    echo "   docker compose run --rm -u appuser --entrypoint ./node_modules/.bin/prisma backend migrate resolve --rolled-back $failed"
+    echo "   docker compose up -d"
+  fi
+}
+
 echo ""
 echo "🔄 Running database migrations..."
 
 # The project's own Prisma: npx writes to the home folder, which is read-only
-# in the production image.
-if ./node_modules/.bin/prisma migrate deploy; then
+# in the production image. What it prints is shown and kept for the advice
+# above; Prisma's own status counts, as a full /tmp fails only the copy.
+MIGRATE_LOG=$(mktemp 2>/dev/null || echo /dev/null)
+set +e
+./node_modules/.bin/prisma migrate deploy 2>&1 | tee "$MIGRATE_LOG"
+MIGRATED=${PIPESTATUS[0]}
+set -e
+if [ "$MIGRATED" -eq 0 ]; then
   echo "✅ Migrations completed successfully"
+  [ "$MIGRATE_LOG" = /dev/null ] || rm -f "$MIGRATE_LOG"
 else
   echo "❌ Error: Migration failed"
-  echo "   The first failure above names the cause. To list the migrations while the backend restarts, run on the host:"
+  explain_failed_migration "$MIGRATE_LOG"
+  [ "$MIGRATE_LOG" = /dev/null ] || rm -f "$MIGRATE_LOG"
+  echo "   The first failure in this log names the cause. To list the migrations while the backend restarts, run on the host:"
   echo "   docker compose run --rm -u appuser --entrypoint ./node_modules/.bin/prisma backend migrate status"
   echo "   How to recover: docs/DEPLOYMENT.md, 'The backend keeps restarting, and its log says Migration failed'"
   exit 1

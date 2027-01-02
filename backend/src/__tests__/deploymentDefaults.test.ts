@@ -52,8 +52,9 @@
  * and no more.
  */
 
-import { spawnSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 const root = path.resolve(__dirname, '../../..');
@@ -279,6 +280,42 @@ describe('the containers', () => {
     expect(script).toContain(`docs/DEPLOYMENT.md, '${heading.replace(/`/g, '')}'`);
   });
 
+  describe('name the migration that stopped and the command that clears it', () => {
+    const body = /^explain_failed_migration\(\) \{\n[\s\S]*?^\}$/m.exec(read('backend/scripts/start.sh'))?.[0];
+    const advice = (printed: string): string => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mistwarden-advice-'));
+      try {
+        fs.writeFileSync(path.join(dir, 'log'), printed);
+        return execFileSync('bash', ['-c', `set -e\n${body}\nexplain_failed_migration "$1"`, 'bash', path.join(dir, 'log')], { encoding: 'utf8' });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const resolve = (name: string) => `backend migrate resolve --rolled-back ${name}\n`;
+
+    // As Prisma 7.10.1 prints them.
+    it('at the first failure, and on a full disk, where Prisma names no migration in its error', () => {
+      const applying = 'Applying migration `20261227100000_spirit_layer_tool`\nApplying migration `20270101000000_member_color`\n';
+      const first = advice(`${applying}Error: P3018\n\nMigration name: 20270101000000_member_color\n\nDatabase error code: P0001\n`);
+      expect(first).toContain(resolve('20270101000000_member_color'));
+      expect(first).not.toMatch(/disk/);
+      const full = advice(`${applying}Error: ERROR: could not extend file "base/16385/16925": No space left on device\nHINT: Check free disk space.\n`);
+      expect(full).toMatch(/is full\. Free some space/);
+      expect(full).toContain(resolve('20270101000000_member_color'));
+    });
+
+    it('at a later start, which only finds the note', () => {
+      const later = advice('136 migrations found in prisma/migrations\n\nError: P3009\n\nmigrate found failed migrations in the target database\nThe `20270101120000_scene_weather` migration started at 2027-01-02 00:03:42.943520 UTC failed\n');
+      expect(later).toContain(resolve('20270101120000_scene_weather'));
+      expect(later).toMatch(/Do not reset or delete anything/);
+    });
+
+    it('and leaves the command out where no migration was reached', () => {
+      const none = advice('Error: P1000: Authentication failed against database server\n');
+      expect(none).not.toMatch(/resolve/);
+    });
+  });
+
   it('give the frontend a read-only filesystem, with room for the files nginx writes as it runs', () => {
     const frontend = service('docker-compose.yml', 'frontend');
     expect(frontend).toMatch(/\n {4}read_only: true\n/);
@@ -387,7 +424,9 @@ describe('the containers', () => {
 
     it("runs the project's own Prisma, without npx, which writes to the home folder", () => {
       expect(lines.filter((line) => /\bnpx\b/.test(line))).toEqual([]);
-      expect(script).toMatch(/^if \.\/node_modules\/\.bin\/prisma migrate deploy; then$/m);
+      expect(script).toMatch(/^\.\/node_modules\/\.bin\/prisma migrate deploy 2>&1 \| tee "\$MIGRATE_LOG"$/m);
+      // Prisma's status, not tee's.
+      expect(script).toMatch(/^MIGRATED=\$\{PIPESTATUS\[0\]\}$/m);
     });
 
     it('removes the dumps a stopped backup or restore left in /tmp, which outlives the container, before the app starts', () => {
