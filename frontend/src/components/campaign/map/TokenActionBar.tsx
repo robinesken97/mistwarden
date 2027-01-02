@@ -36,7 +36,7 @@ export function barPlace(
   const roof = (bounds.top ?? 0) + GAP;
   const floor = bounds.height - bar.height - GAP;
   // Over a token below the free map (under the prompts at its foot) the bar stands at the free map's foot.
-  const top = above >= roof ? Math.max(roof, Math.min(above, floor)) : Math.min(anchor.bottom + GAP, floor);
+  const top = above >= roof ? Math.max(roof, Math.min(above, floor)) : Math.max(roof, Math.min(anchor.bottom + GAP, floor));
   return { left, top };
 }
 
@@ -58,11 +58,18 @@ export function boundsBeside(card: Box | null, anchor: { x: number; top: number;
   return on ? { ...bounds, left: Math.max(bounds.left ?? 0, card.right) } : bounds;
 }
 
+/** The part of the map the bar has under the notices at its top: all of `bounds` where the bar ends left of them. */
+export function boundsUnder(notices: { left: number; foot: number } | undefined, anchor: { x: number; top: number; bottom: number }, bar: { width: number; height: number }, bounds: BarBounds): BarBounds {
+  return notices && barPlace(anchor, bar, bounds).left + bar.width > notices.left - GAP ? { ...bounds, top: Math.max(bounds.top ?? 0, notices.foot) } : bounds;
+}
+
 /** The bar beside the token at `anchor` (the token's centre x and its top and bottom edges on the map). */
-export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
+export function TokenActionBar({ actions, anchor, bounds, notices, label, caption }: {
   actions: BarAction[];
   anchor: { x: number; top: number; bottom: number };
   bounds: BarBounds;
+  /** The notices over the map (ToastContainer): their left edge and how far down they reach, in the map's pixels. */
+  notices?: { left: number; foot: number };
   label: string;
   /** Shown before the buttons: how many tokens a selection of several holds. */
   caption?: string;
@@ -86,7 +93,8 @@ export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
     const now = r && origin ? { left: r.left - origin.left, top: r.top - rise - origin.top, right: r.right - origin.left, bottom: r.bottom - rise - origin.top } : null;
     if (JSON.stringify(now) !== JSON.stringify(card)) setCard(now);
   });
-  const free = boundsBeside(card, anchor, size, bounds);
+  const under = (free: BarBounds) => boundsUnder(notices, anchor, size, free);
+  const free = under(boundsBeside(card, anchor, size, under(bounds))); // again where the card has moved it to the right
   const place = barPlace(anchor, size, free);
   return (
     <div

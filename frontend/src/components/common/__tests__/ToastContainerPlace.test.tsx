@@ -42,10 +42,20 @@ describe('a notice at the table', () => {
   it('stands on top of the card column when one line does not fit the row, and says the room it takes', () => {
     oneLine(500);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(54);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(700, 8, 380, 54));
     const box = show();
     expect(box.style.left).toBe('');
     expect(box.style.right).not.toBe('');
     expect(useTableChrome.getState().toastRoom).toBe(62);
+    expect(useTableChrome.getState().toastLeft).toBe(700);
+  });
+
+  it('grows out of the column to keep its one line, but not without end', () => {
+    oneLine(490);
+    expect(show().style.width).toContain('max(24rem, 491px)');
+    cleanup();
+    oneLine(700);
+    expect(show().style.width).toContain('max(24rem, 0px)');
   });
 
   it('stands under the top cards where a line over the whole page (two-factor) pushes them down', () => {

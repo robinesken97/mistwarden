@@ -86,7 +86,8 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
         {/* 44 px boxes 4 px apart, as the frame sketch, also where the caller's button is 40. They take 40 px of height (-my-0.5), so they
             never decide the head's height: that is the tile, 16 px from the top and from the line under it.
             On the narrowest phones two or three of them close up, so that the line under the title stays one line; the tile's
-            12 px to the title stay longer, as long as that line fits with them (the log's down to 346 px). */}
+            12 px to the title stay longer, as long as that line fits with them (the log's down to 346 px).
+            The icon ones show the 32 px round their glyph, the last of them in the column of a dialog's X (index.css [data-head-actions]). */}
         {actions != null && <div data-head-actions="" className="-my-0.5 flex shrink-0 items-center gap-u4 [&>button]:size-11 max-[374px]:has-[>:nth-child(2)]:-mx-2 max-[374px]:has-[>:nth-child(2)]:gap-0">{actions}</div>}
       </div>
     );
