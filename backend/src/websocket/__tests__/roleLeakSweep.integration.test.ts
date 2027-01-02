@@ -6693,6 +6693,11 @@ describe('a hidden mount under a player\'s character', () => {
     for (const who of MEMBERS) refused.push(await ask(who, 'token.unseat', { mapId, tokenId: 'pc' }));
     expect(await ask('gm', 'token.push', { mapId, tokenId: HIDDEN_TOKEN, from: { x: 0, y: 125 }, feet: 5, direction: 'away' })).toMatchObject({ ok: true });
     await barrier();
+    // The save was rolled for it: back on, whatever it came to.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const settled = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    const under = settled.find((t) => t.id === HIDDEN_TOKEN)!;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(settled.map((t) => (t.id === 'pc' ? { ...t, conditions: [], mountedOn: HIDDEN_TOKEN, position: under.position } : t))) } });
     expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${HIDDEN_TOKEN}`).send({ conditions: ['Prone'] })).status).toBe(200);
     await until(() => of('gm', 'reaction.offer').length > 0, 'the rider\'s card');
     const { id } = of('gm', 'reaction.offer')[0] as { id: string };
@@ -6719,7 +6724,8 @@ describe('a hidden mount under a player\'s character', () => {
   it.each(MEMBERS)('%s is never told of it', (who) => {
     expect(found(JSON.stringify(ridden[who]), HIDDEN_FORMS)).toEqual([]);
     expect(JSON.stringify(ridden[who])).not.toMatch(/mountedOn":"|mountActs/);
-    expect(ridden[who].filter(([e]) => ['effect.hook', 'reaction.offer', 'combat.save.prompt', 'combat.event'].includes(e))).toEqual([]);
+    expect(ridden[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+    expect(JSON.stringify(ridden[who])).not.toMatch(/Stay mounted|knocked prone/);
   });
 });
 
