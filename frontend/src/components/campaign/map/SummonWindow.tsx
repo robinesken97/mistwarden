@@ -28,6 +28,7 @@ import type { CreatureTemplate } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { creatureTypeWord } from '@/utils/rules/fifthEdition';
 import { levelName } from '@/utils/sheetMechanics';
+import { cn } from '@/utils/cn';
 import { creaturesFor, crWord, summonCr, summonOptions, summonSpell, SUMMON_SPELLS, type SummonCast } from '@/utils/summoning';
 import type { SummonPick } from './useSummon';
 import { selectSymbol, symbolOf } from '@/components/ui/TermParts';
@@ -97,7 +98,7 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
         </>
       )}>
       <div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-1.5">
-        <div>
+        <div className="[--select-col:11.5rem]">
           {cast.spell === null && (
             <SettingsRow label="Spell" hint="The one that was cast.">
               <Select aria-label="Spell" value={spell.name} onChange={(e) => { setAsked(e.target.value); setAt(null); }} optionIcon={(name, closed) => selectSymbol(symbolOf({ kind: 'spell', label: name, amount: 0 }), closed)} className={GHOST_IN_ROW}>
@@ -106,7 +107,7 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
             </SettingsRow>
           )}
           <SettingsRow label={slotPart('Slot')} hint="The level it was cast at.">
-            <Select aria-label="Slot" value={slotLevel} onChange={(e) => { setSlot(Number(e.target.value)); setAt(null); }} className={GHOST_IN_ROW}>
+            <Select aria-label="Slot" value={slotLevel} onChange={(e) => { setSlot(Number(e.target.value)); setAt(null); }} className={cn(GHOST_IN_ROW, cast.spell === null && 'pl-8.5!')}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelName(level)}</option>)}
             </Select>
           </SettingsRow>
