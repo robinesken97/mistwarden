@@ -176,6 +176,8 @@ describe('a character at 0 hit points', () => {
     ['a natural 20', () => damage(cleric, 20), async () => {
       player.emit('deathSave.roll', { characterId: cleric, result: 20 });
       await until('1 hit point', async () => (await stored()).hp.current === 1);
+      // Written after the hit points, and nothing answers the roll.
+      await until('the conditions of 0 hit points to go', async () => (await named(AT_ZERO.name)).length === 0 && !(await conditions()).includes('unconscious'));
       await quiet();
     }],
     ['a natural 20 accepted from its proposal', async () => { await automation({ effects: 'auto', deathSaves: 'suggest' }); await damage(cleric, 20); }, async () => {
@@ -185,6 +187,8 @@ describe('a character at 0 hit points', () => {
       const [{ id }] = await openProposals(campaignId, cleric);
       player.emit('deathSave.accept', { characterId: cleric, proposalId: id });
       await until('1 hit point', async () => (await stored()).hp.current === 1);
+      // Written after the hit points, and nothing answers the roll.
+      await until('the conditions of 0 hit points to go', async () => (await named(AT_ZERO.name)).length === 0 && !(await conditions()).includes('unconscious'));
       await quiet();
     }],
   ];

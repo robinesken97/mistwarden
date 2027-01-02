@@ -16,6 +16,8 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { prisma } from '../../config/database';
 import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import logger from '../../utils/logger';
+import { backgroundWork } from '../../utils/backgroundWork';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { clearContests } from '../../services/turnEconomy';
@@ -75,6 +77,8 @@ const grapples = () => prisma.activeEffect.count({ where: { campaignId, effect: 
 
 /** Drop a token; the refusal the sender reads, or null once the move is confirmed. */
 async function drop(socket: ClientSocket, tokenId: string, to: Square, extra: Record<string, unknown> = {}): Promise<string | null> {
+  // The server tells the move first and what came of it after; this line is its last, so it says when all of it is told.
+  const ends = jest.spyOn(logger, 'debug');
   const reason = await new Promise<string | null>((resolve) => {
     const done = (why: string | null) => {
       socket.off('token.moved', confirmed); socket.off('token.move.refused', asked); socket.off('error', told);
@@ -87,8 +91,19 @@ async function drop(socket: ClientSocket, tokenId: string, to: Square, extra: Re
     socket.on('token.moved', confirmed); socket.on('token.move.refused', asked); socket.on('error', told);
     socket.emit('token.move.end', { tokenId, mapId, ...to, ...extra });
   });
-  await sleep(200);
+  if (reason === null) await until(() => (ends.mock.calls as unknown[][]).some(([what, about]) => what === 'token.move.end' && (about as { tokenId: string }).tokenId === tokenId), `the end of ${tokenId}'s move`);
+  ends.mockRestore();
+  await backgroundWork.finished();
+  await heardAll();
   return reason;
+}
+/** Every socket has what it was sent before now: a round trip of its own. */
+const heardAll = () => Promise.all([gm, player, other].map((s) => new Promise<void>((resolve) => { s.once('pong', () => resolve()); s.emit('ping'); })));
+async function until(check: () => boolean, what: string): Promise<void> {
+  for (const end = Date.now() + 10_000; !check();) {
+    if (Date.now() > end) throw new Error(`waited for ${what}`);
+    await sleep(20);
+  }
 }
 
 /** What the table heard of `event` since the last test began. */
