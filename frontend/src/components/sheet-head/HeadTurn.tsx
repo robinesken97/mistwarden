@@ -97,6 +97,7 @@ export default function HeadTurn({ turn, menu, creature }: HeadTurnProps) {
           key={open.slot}
           x={Math.max(row.left, Math.min(at.left + at.width / 2 - 6.25 * rem, row.right - 12.5 * rem))}
           y={at.top + at.height / 2 + 1.625 * rem}
+          above={at.top + at.height / 2 - 1.625 * rem}
           items={menu(open.slot)}
           title={turnSlotName(open.slot)}
           autoFocus={open.byKeyboard}
