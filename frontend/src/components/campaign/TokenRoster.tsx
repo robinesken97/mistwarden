@@ -220,7 +220,7 @@ function TokenRow({ token, spiritOffered, campaignId, mapId, onEditToken, menu, 
     hpLabel(token),
     token.conditions?.length ? (
       <span aria-label={`Conditions of ${token.name}`} role="group" className="flex flex-wrap items-center gap-x-2 gap-y-3">
-        {token.conditions.map((c) => <Fragment key={c}>{marked(<StateIcon name={conditionState(c).icon} size={18} className="-my-1 shrink-0" />, c)}</Fragment>)}
+        {token.conditions.map((c) => <Fragment key={c}>{marked(<StateIcon name={conditionState(c).icon} size={18} className="ink-gap -my-1 shrink-0" />, c)}</Fragment>)}
       </span>
     ) : null,
     !token.visible && marked(<EyeOff className="-my-1 size-4.5 shrink-0" aria-hidden="true" />, 'Hidden'),
@@ -241,10 +241,10 @@ function TokenRow({ token, spiritOffered, campaignId, mapId, onEditToken, menu, 
           <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className={cn('size-10', dim && 'opacity-55')} />
         )}
         title={(
-          <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className={cn(!token.visible && 'text-ink-muted')}>{token.name}</span>
-            {dead ? <span className="text-sm font-semibold text-ink-muted">Dead</span> : down && <span className="text-sm font-semibold text-danger-ink">Down</span>}
-          </span>
+          <>
+            <span className={cn(!token.visible && 'text-ink-muted')}>{token.name}</span>{' '}
+            {dead ? <span className="ml-1 text-sm font-semibold text-ink-muted">Dead</span> : down && <span className="ml-1 text-sm font-semibold text-danger-ink">Down</span>}
+          </>
         )}
         line={parts.length > 0 ? <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span> : undefined}
         fill={open ? 'before:bg-fill' : 'hover:before:bg-ink/[.06]'}
