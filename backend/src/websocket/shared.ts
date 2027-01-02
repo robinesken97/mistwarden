@@ -525,6 +525,8 @@ export const SOCKET_CEILINGS = {
   },
   'time.pass': gmEvent('time passes'),
   'rest.decline': gmEvent('rest answers'),
+  'rest.wake': gmEvent('creatures woken'),
+  'travel.pace.clear': gmEvent('changes to the pace'),
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
   'economy.use': gmEvent('actions'),
   'economy.set': gmEvent('changes to the turn'),
@@ -545,6 +547,7 @@ export const SOCKET_CEILINGS = {
   'surprise.suggest': gmEvent('surprise checks'),
   // An encounter in sight, and the players asked for initiative (services/encounters.ts).
   'encounter.start': gmEvent('encounters started'),
+  'encounter.join': gmEvent('creatures joining the fight'),
   'encounter.dismiss': gmEvent('encounters dismissed'),
   'encounter.reset': gmEvent('encounters reset'),
   'initiative.ask.all': gmEvent('requests for initiative'),

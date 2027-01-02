@@ -89,6 +89,7 @@ import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { byHand, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
+import { nightAfterFight, sleepersIntoFight } from './nightWatch';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
@@ -101,7 +102,7 @@ import { rollFactsSentTo, type StoredRollFacts } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 import { typedExpression, typedWords } from './typedRolls';
 // Cycles (both import this file), used at call time only.
-import { forgetEncounters } from './encounters';
+import { forgetEncounters, lookFromStart } from './encounters';
 import { actTraps, trapsDue, trapsInOrder } from './trapTurns';
 import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
 import { skipCardsOpen, turnPassRefusal } from './combatEvents';
@@ -448,9 +449,10 @@ export async function addCombatant(io: Server, actor: InitiativeActor, data: { t
 
 /**
  * Add tokens of one map to the combatant list in one change, sent once: `added` are those that were not in it, `missing` those no longer
- * on the map, left out. Of the added, those of `surprised` are marked so, which the start of the fight keeps (startCombat). `beforeFight`: refused once the fight runs.
+ * on the map, left out. Of the added, those of `surprised` are marked so, which the start of the fight keeps (startCombat). `fight`: refused where the
+ * fight runs (`before`) or does not (`running`), and while it runs nobody who is in the order already is marked.
  */
-export async function addCombatants(io: Server, actor: InitiativeActor, data: { tokenIds: readonly string[]; mapId: string; surprised?: ReadonlySet<string>; beforeFight?: true }): Promise<InitiativeOutcome<{ added: string[]; missing: string[] }>> {
+export async function addCombatants(io: Server, actor: InitiativeActor, data: { tokenIds: readonly string[]; mapId: string; surprised?: ReadonlySet<string>; fight?: 'before' | 'running' }): Promise<InitiativeOutcome<{ added: string[]; missing: string[] }>> {
   const { mapId } = data;
   const map = await prisma.map.findUnique({ where: { id: mapId } });
   if (!map || map.campaignId !== actor.campaignId) return refuse(404, 'Map not found');
@@ -462,10 +464,11 @@ export async function addCombatants(io: Server, actor: InitiativeActor, data: { 
   if (tokens.length === 0) return refuse(404, 'Token not found');
 
   const state = getCombatState(actor.campaignId);
-  if (data.beforeFight && state.active) return refuse(409, FIGHT_RUNS);
+  if (data.fight === 'before' && state.active) return refuse(409, FIGHT_RUNS);
+  if (data.fight === 'running' && !state.active) return refuse(409, NO_FIGHT);
   const joining = tokens.filter((t) => !state.combatants.some((c) => c.tokenId === t.id));
-  for (const c of state.combatants) if (data.surprised?.has(c.tokenId)) c.surprised = true;
-  if (joining.length === 0 && !data.surprised?.size) return { ok: true, added: [], missing };
+  if (!state.active) for (const c of state.combatants) if (data.surprised?.has(c.tokenId)) c.surprised = true;
+  if (joining.length === 0 && (state.active || !data.surprised?.size)) return { ok: true, added: [], missing };
 
   const entries = joining.map((token): CombatantEntry => ({
     tokenId: token.id,
@@ -494,6 +497,7 @@ export async function addCombatants(io: Server, actor: InitiativeActor, data: { 
   state.combatants = sortCombatants([...state.combatants, ...entries]);
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
+  if (state.active) await sleepersIntoFight(actor.campaignId, entries);
   logger.debug('initiative.add', { names: joining.map((t) => t.name), campaignId: actor.campaignId });
   return { ok: true, added: joining.map((t) => t.id), missing };
 }
@@ -527,6 +531,7 @@ export async function askInitiative(io: Server, campaignId: string, tokenIds?: r
   return { ok: true, asked, unasked };
 }
 export const FIGHT_RUNS = 'The fight has started already';
+export const NO_FIGHT = 'No fight is running';
 
 /** Remove a token from the combatant list; `removed` is false when it was not in it. */
 export async function removeCombatant(io: Server, actor: InitiativeActor, data: { tokenId: string }): Promise<InitiativeOutcome<{ removed: boolean }>> {
@@ -545,6 +550,8 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
     await promptDeathSave(io, actor.campaignId);
   }
   if (next) await settleAfterFight(actor.campaignId, before.combatants.filter((c) => c.tokenId === tokenId));
+  // The last one left: the fight is over.
+  if (before.active && next && !next.active) await nightAfterFight(actor.campaignId, before.round);
   return { ok: true, removed: next !== null };
 }
 
@@ -1203,6 +1210,8 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   await broadcastInitiativeState(io, actor.campaignId);
   // Whoever meets after this fight meets anew.
   await forgetEncounters(io, actor.campaignId, 'started');
+  lookFromStart(actor.campaignId);
+  await sleepersIntoFight(actor.campaignId, state.combatants);
   if (lair) await sendLairNotice(io, actor.campaignId, lair);
   await onCreatureCombatStart(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
@@ -1446,7 +1455,7 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
 
 /** End combat and clear the order. */
 export async function endCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
-  const { active, combatants } = getCombatState(actor.campaignId);
+  const { active, combatants, round } = getCombatState(actor.campaignId);
   // What waits for an open card (a cast, its effect) would wait until somebody asked again: closed while the fight still stands.
   if (active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
   clearCombatState(actor.campaignId);
@@ -1457,6 +1466,7 @@ export async function endCombat(io: Server, actor: InitiativeActor): Promise<Ini
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
   await broadcastInitiativeState(io, actor.campaignId);
   await settleAfterFight(actor.campaignId, combatants);
+  if (active) await nightAfterFight(actor.campaignId, round);
   logger.info('initiative.end', { campaignId: actor.campaignId });
   return { ok: true };
 }

@@ -40,6 +40,7 @@ import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
 import { passLongRests } from './longRest';
 import { passCalendar } from './calendar';
+import { setPace } from './travelPace';
 import { passSceneTime } from './sceneSaves';
 import { checkEncounters } from './timePassing';
 import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withinMaximum } from './sheetHp';
@@ -251,6 +252,8 @@ async function store(campaignId: string, userId: string, dayId: string, writes: 
 /** What follows the first store of a day: its hours pass, its miles are said. True where the time passed. */
 async function afterStore(campaignId: string, userId: string, request: { passTime?: boolean; announce?: boolean } & Route, miles: number | null, pace?: TravelPace): Promise<boolean> {
   const { hours = 0, by } = request;
+  // What the pace does in the scene it leads to (services/travelPace.ts). A day without an hour of travel has none.
+  if (pace && request.hours !== 0) await setPace(campaignId, by === 'ship' ? null : pace);
   if (request.announce && pace && miles) {
     const manner = by === 'ship' ? 'by ship' : `${by === 'mount' ? 'mounted ' : by === 'swim' ? 'swimming ' : ''}at a ${pace} pace`;
     await sendSystemMessage(campaignId, `The group travels ${miles} ${miles === 1 ? 'mile' : 'miles'} ${manner}.`);

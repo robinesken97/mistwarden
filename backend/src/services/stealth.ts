@@ -25,6 +25,10 @@
  * longer the one the table is on or its token is gone. A Stealth check the DM asked for (services/rollRequests.ts) is kept here too. Every
  * page of who rolled a total is told as it is kept and as it ends: `stealth.kept`, `stealth.ended` (tellSheets).
  *
+ * After a travel (services/travelPace.ts), while no fight runs: a fast pace takes 5 off the passive Perception of whoever travelled, and at a
+ * normal or fast one their totals are kept and do not count (`standing`, `sneaking`). A character asleep in a broken long rest
+ * (services/nightWatch.ts) is unaware.
+ *
  * A passive Perception that cannot be read is null, never 10: a sheet with neither a Wisdom score nor a Perception bonus, a
  * stat block that neither names it in its senses nor lists the Perception skill, a creature of another game system.
  */
@@ -49,6 +53,7 @@ import {
   ABILITY_LABELS, abilityModifier, breakdown, FIFTH_EDITION_SKILLS, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionSkillBreakdown,
   findSkill, formatModifier, skillLabel, passiveScore, rollModeFor, type Breakdown, type FifthEditionAbilityName, type RollModeReason, type SkillDefinition,
 } from '../utils/rules/fifthEdition';
+import type { TravelPace } from '../utils/rules/worldRules';
 import { collectModifiers, formSenses, hasKnack, liveSenses, printedSenses, sensingSheet, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { readEffects, type AbilityKey, type Effect, type Knack, type StatTarget } from '../utils/rules/effects/model';
 import type { CheckRoll } from '../validators/checks';
@@ -75,15 +80,17 @@ import { formCreatureOf, formOf, formViewOf } from './transform';
 import { campaignSettings, incapacitatedRefusal, mapTokens, modeOf, surpriseSkipsTurn, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
 import { playsToken } from '../utils/standIns';
 import { groupsOf } from '../utils/tokenGroups';
+import { beforeFight } from './beforeFight';
+import { paceName, slowedEyes, tooFastToSneak } from './travelPace';
 import logger from '../utils/logger';
 
 const refuse = (error: string) => ({ ok: false as const, error });
 
 export type PerceptionMode = 'normal' | 'advantage' | 'disadvantage';
 /** A passive Perception with its advantage or disadvantage counted; null where it cannot be read. `unaware`: it notices nothing, whatever the score. */
-export interface Passive { score: number | null; mode: PerceptionMode; unaware?: true }
+export interface Passive { score: number | null; mode: PerceptionMode; unaware?: true; /** What else counted in the score, by its label: the travel pace, and against a place or a hiding creature the scene's conditions. */ reasons?: string[] }
 /** The same against one hiding creature: `byHearingOnly` where that one stands in darkness to the watcher, which the score does not count. */
-export type PassiveAgainst = Passive & { byHearingOnly?: true; /** The scene's conditions counted in the score, by their labels. */ reasons?: string[] };
+export type PassiveAgainst = Passive & { byHearingOnly?: true };
 
 // ── The comparison ──
 
@@ -96,7 +103,7 @@ export interface Watcher { /** Never surprised while it is aware, by a feature. 
 /** An attack out of hiding while no fight ran: the total, and by token id each opponent there that did not notice the attacker, as it stood then. */
 export interface Ambush { total: number; missed: ReadonlyMap<string, Noticing> }
 
-/** `unaware`: unconscious or petrified; `alert`: never surprised, by a feature; `notAllSneak`: some on the other side sneak, and one that does not is noticed. */
+/** `unaware`: unconscious, petrified or asleep; `alert`: never surprised, by a feature; `notAllSneak`: some on the other side sneak, and one that does not is noticed. */
 export type SurpriseReason = 'nobodySneaks' | 'notAllSneak' | 'noticed' | 'noneNoticed' | 'unaware' | 'alert' | 'unknown';
 /** Why a creature is surprised or not; `surprised` null where that is unknown. Each opponent as `stealth.compare` names one: `total` null where it does not sneak, `notices` whether this creature notices it. */
 export interface SurpriseWhy {
@@ -200,7 +207,7 @@ const total = (targets: readonly StatTarget[], mods: readonly SourcedModifier[],
 const PERCEPTION_TARGETS: StatTarget[] = ['skill.perception', 'check.wis', 'check.all'];
 
 /** What the numbers are read from: the token, its character's sheet where it has one, and the table's effects on it. */
-interface Creature { token: Token; character: { gameSystem: string | null; data: unknown } | null; applied: Effect[] }
+interface Creature { token: Token; character: { gameSystem: string | null; data: unknown } | null; applied: Effect[]; /** Asleep in a broken long rest. */ asleep?: true; /** What the travel pace takes from its passive Perception. */ pace?: { amount: number; label: string } }
 
 /** Its features' and the table's effects' modifiers, as its passive Perception reads them. */
 const modsOf = ({ character, applied }: Creature) => collectModifiers({ sheet: character?.data, applied, mind: character ? formOf(character.data)?.mind : undefined });
@@ -210,7 +217,9 @@ const dimFor = (creature: Creature): RollModeReason[] => (hasKnack(modsOf(creatu
 /** The creatures of these tokens. `hiddenToo` false leaves out the effects only the GM knows of. */
 async function creaturesOf(campaignId: string, tokens: readonly Token[], hiddenToo: boolean): Promise<Creature[]> {
   const ids = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
-  const [characters, rows] = await Promise.all([
+  const before = beforeFight(campaignId);
+  const [{ night }, slowed, characters, rows] = await Promise.all([
+    before, slowedEyes(campaignId, tokens, before),
     prisma.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, gameSystem: true, data: true } }),
     prisma.activeEffect.findMany({
       where: { ...inForce(campaignId), ...(!hiddenToo && { hidden: false }), OR: [{ targetCharacterId: { in: ids } }, { targetTokenId: { in: tokens.map((t) => t.id) } }] },
@@ -222,11 +231,14 @@ async function creaturesOf(campaignId: string, tokens: readonly Token[], hiddenT
     token,
     character: (token.characterId && byId.get(token.characterId)) || null,
     applied: rows.filter((r) => (token.characterId ? r.targetCharacterId === token.characterId : r.targetTokenId === token.id)).flatMap((r) => readEffects([r.effect]) ?? []),
+    ...(!!token.characterId && night?.asleep.includes(token.characterId) && { asleep: true as const }),
+    ...(slowed?.ids.has(token.id) && { pace: slowed }),
   }));
 }
 
-/** Whether a creature is unaware of its surroundings (SRD 5.1, Conditions: unconscious, petrified), 0 hit points among them. */
-function isUnaware({ token, character }: Creature): boolean {
+/** Whether a creature is unaware of its surroundings (SRD 5.1, Conditions: unconscious, petrified), 0 hit points and sleep among them. */
+function isUnaware({ token, character, asleep }: Creature): boolean {
+  if (asleep) return true;
   const sheet = character?.gameSystem === 'FIFTH_EDITION' ? character.data : null;
   const conditions = sheet ? rec(sheet).conditions : token.conditions;
   return !(sheet ? auraHolderConscious(sheet) : tokenHolderConscious(token))
@@ -269,7 +281,8 @@ export async function passivePerception(creature: Creature, table: CampaignSetti
     }),
   });
   // SRD 5.1, Passive Checks: advantage adds 5, disadvantage subtracts 5.
-  return { score: score === null ? null : score + modifier + (mode === 'advantage' ? 5 : mode === 'disadvantage' ? -5 : 0), mode, ...(isUnaware(creature) && { unaware: true as const }) };
+  const pace = counts ? creature.pace : undefined;
+  return { score: score === null ? null : score + modifier + (pace?.amount ?? 0) + (mode === 'advantage' ? 5 : mode === 'disadvantage' ? -5 : 0), mode, ...(isUnaware(creature) ? { unaware: true as const } : pace && { reasons: [pace.label] }) };
 }
 
 /** A creature's bonus with a skill, its effects' numbers in it, or null where neither its sheet nor its stat block gives one. */
@@ -318,9 +331,9 @@ export function onStealthKept(listener: (campaignId: string, token: Token) => vo
   return () => { keptListeners.delete(listener); };
 }
 
-/** Whether one of these tokens of the map shown hides. */
-export const anyHiding = (campaignId: string, map: { mapId: string; tokens: readonly Token[] }, among: readonly Token[]): boolean => {
-  const stands = standing(campaignId, map);
+/** Whether one of these tokens of the map shown hides, its pace allowing it. */
+export const anyHiding = async (campaignId: string, map: { mapId: string; tokens: readonly Token[] }, among: readonly Token[]): Promise<boolean> => {
+  const { stands } = await sneaking(campaignId, map);
   return among.some((t) => stands.has(t.id));
 };
 
@@ -341,6 +354,7 @@ export function keepStealth(campaignId: string, { token, mapId }: { token: Token
   for (const listener of keptListeners) listener(campaignId, token);
   // After the answer, so that its time tells a player nothing of who watches.
   void bestEffort('stealth.view', () => sayInView(campaignId, mapId, token));
+  void bestEffort('stealth.pace', () => sayTooFast(campaignId, token));
 }
 
 /** Forget a token's total, if it has one, and tell the sheets that show it. */
@@ -405,7 +419,8 @@ export function clearAllStealth(): void {
  */
 export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'name' | 'visible' | 'controlledBy' | 'characterId' | 'summon'>, by: 'attack' | 'spell', target?: Token): Promise<void> {
   // Read before it is known whether the creature hides, so that the time the answer takes does not tell.
-  const mode = modeOf((await campaignSettings(campaignId)).automation, 'standardActions');
+  const [settings, fast] = await Promise.all([campaignSettings(campaignId), tooFastToSneak(campaignId, [token as Token])]);
+  const mode = modeOf(settings.automation, 'standardActions');
   const { total, mapId } = totals.get(campaignId)?.get(token.id) ?? {};
   if (total === undefined || mode === 'manual') return;
   if (by === 'spell' && mode === 'suggest') {
@@ -413,8 +428,8 @@ export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'n
     return;
   }
   endStealth(campaignId, token);
-  // An ambush: the fight it opens has not started, and who did not notice it coming is still surprised.
-  const ambush = by === 'attack' && !getState(campaignId).active;
+  // An ambush: the fight it opens has not started, and who did not notice it coming is still surprised. None by who travelled too fast to sneak.
+  const ambush = by === 'attack' && !getState(campaignId).active && !fast?.ids.has(token.id);
   if (ambush) {
     const missed = missedBy(campaignId, mapId!, token.id, target?.id, total).catch((err: unknown) => {
       logger.error('Who did not notice an ambush could not be worked out', { err, campaignId });
@@ -457,6 +472,32 @@ function standing(campaignId: string, map: { mapId: string; tokens: readonly Tok
   const here = new Set(map?.tokens.map((t) => t.id));
   for (const [tokenId, t] of kept ?? []) if (t.mapId !== map?.mapId || !here.has(tokenId)) kept!.delete(tokenId);
   return new Map([...(kept ?? [])].map(([tokenId, t]) => [tokenId, t.total]));
+}
+
+/**
+ * The totals that count on the map shown: those that stand, without those of who travels at a pace nobody sneaks at (`held` has them, and `pace`
+ * names it). By `automation.standardActions`, which Hide goes by: in `manual` every total counts.
+ */
+async function sneaking(campaignId: string, map: { mapId: string; tokens: readonly Token[] } | null): Promise<{ stands: Map<string, number>; held: ReadonlyMap<string, number>; pace?: TravelPace }> {
+  const hiding = map?.tokens.filter((t) => totals.get(campaignId)?.has(t.id)) ?? [];
+  const fast = hiding.length > 0 ? await paceHolds(campaignId, hiding) : null;
+  const stands = standing(campaignId, map);
+  const held = new Map([...stands].filter(([id]) => fast?.ids.has(id)));
+  for (const id of held.keys()) stands.delete(id);
+  return { stands, held, ...(held.size > 0 && { pace: fast!.pace }) };
+}
+
+/** Who of these travels at a pace nobody sneaks at, where the campaign applies it. */
+const paceHolds = async (campaignId: string, tokens: readonly Token[]) =>
+  (modeOf((await campaignSettings(campaignId)).automation, 'standardActions') === 'manual' ? null : tooFastToSneak(campaignId, tokens));
+
+/** Whether this creature's total counts for nothing now, its travel pace being too fast to sneak. */
+export const sneaksTooFast = async (campaignId: string, token: Token): Promise<boolean> => (await paceHolds(campaignId, [token]))?.ids.has(token.id) ?? false;
+
+/** Tells the DMs of a total kept that does not count, its creature travelling too fast to sneak; nobody else. */
+async function sayTooFast(campaignId: string, token: Token): Promise<void> {
+  const fast = await paceHolds(campaignId, [token]);
+  if (fast?.ids.has(token.id)) await tellGms(campaignId, 'Hiding', `${token.name} hides, but the group travels at a ${fast.pace} pace and does not sneak: its Stealth counts once you clear the pace.`, token.id);
 }
 
 /** One answer whether a token is another's, hidden or not there: it tells nobody which. */
@@ -635,7 +676,7 @@ export async function whoSeesWhom(campaignId: string, mapId: string, looking: re
   const all = [...new Map(looking.flatMap((l) => [l.viewer, ...l.targets]).map((t) => [t.id, t])).values()];
   const creatures = new Map((await creaturesOf(campaignId, all, true)).map((c) => [c.token.id, c]));
   const out = new Set([...creatures.values()].filter((c) => isOut(c, played.has(c.token.id))).map((c) => c.token.id));
-  const stands = standing(campaignId, { mapId, tokens });
+  const { stands } = await sneaking(campaignId, { mapId, tokens });
   const hiding = all.filter((t) => stands.has(t.id)).map((t) => t.id);
   const passives = hiding.length > 0
     ? await passivesOf(campaignId, looking.filter((l) => l.targets.some((t) => stands.has(t.id))).map((l) => l.viewer), await campaignSettings(campaignId), undefined, { mapId, hiding })
@@ -881,7 +922,9 @@ export interface HiddenAgainst {
   tokenId: string;
   name: string;
   total: number;
-  /** `reasons`: the scene's conditions counted, by their labels. `passive` is null where it is unknown, and `notices` then too; `mode` is counted in `passive` already. `unaware`: unconscious or petrified, so it notices nothing. `byHearingOnly`: the hidden one stands in darkness to it. `inView`, `hiddenBy`: whether it can hide from it at all (HidingFrom). */
+  /** It travels at this pace and does not sneak: the total counts for nothing, and who is aware notices it. */
+  pace?: TravelPace;
+  /** `reasons`: the scene's conditions and the travel pace counted, by their labels. `passive` is null where it is unknown, and `notices` then too; `mode` is counted in `passive` already. `unaware`: unconscious or petrified, so it notices nothing. `byHearingOnly`: the hidden one stands in darkness to it. `inView`, `hiddenBy`: whether it can hide from it at all (HidingFrom). */
   opponents: Array<{ tokenId: string; name: string; passive: number | null; mode: PerceptionMode; unaware?: true; byHearingOnly?: true; reasons?: string[]; inView?: true; hiddenBy?: string; notices: boolean | null }>;
 }
 
@@ -891,7 +934,8 @@ const DM_ONLY = 'Only the DM can compare Stealth and Perception';
 export async function compareStealth(actor: EconomyActor, data: PerceptionAsk): Promise<Outcome<{ hidden: HiddenAgainst[]; hints?: string[] }>> {
   if (actor.role !== 'GM') return refuse(DM_ONLY);
   const map = await shownMap(actor.campaignId);
-  const stands = standing(actor.campaignId, map);
+  const { stands: counting, held, pace } = await sneaking(actor.campaignId, map);
+  const stands = new Map([...counting, ...held]);
   const creatures = (map?.tokens ?? []).filter((t) => t.type !== 'object');
   const hiding = creatures.filter((t) => stands.has(t.id));
   const sides = await sidesOf(actor.campaignId, creatures);
@@ -907,11 +951,12 @@ export async function compareStealth(actor: EconomyActor, data: PerceptionAsk): 
       tokenId: h.id,
       name: h.name,
       total: stands.get(h.id)!,
+      ...(held.has(h.id) && { pace }),
       opponents: watching.filter((t) => against(h, t)).map((t) => {
         const passive = passiveAgainst(t.id, h.id);
         const { score, mode, unaware, byHearingOnly, reasons } = passive;
         const { inView, by } = (!unaware && places?.(t.id, h.id)) || {};
-        return { tokenId: t.id, name: t.name, passive: score, mode, ...(inView && { inView }), ...(by && { hiddenBy: by }), ...(unaware && { unaware }), ...(byHearingOnly && { byHearingOnly }), ...(reasons && { reasons }), notices: notices(passive, stands.get(h.id)!) };
+        return { tokenId: t.id, name: t.name, passive: score, mode, ...(inView && { inView }), ...(by && { hiddenBy: by }), ...(unaware && { unaware }), ...(byHearingOnly && { byHearingOnly }), ...(reasons && { reasons }), notices: held.has(h.id) ? !unaware : notices(passive, stands.get(h.id)!) };
       }),
     })),
   };
@@ -1001,7 +1046,7 @@ async function sayInView(campaignId: string, mapId: string, token: Token): Promi
   await tellGms(campaignId, 'Hiding', `${token.name} hides in clear view of ${shown}. Nobody can hide from a creature that sees it clearly: whether the check counts is yours to say.`, token.id);
 }
 
-/** The passive Perception of each of these tokens: `plain`, and `against` one of the creatures hiding on the map shown, the light on that one's square and the scene's conditions counted (not within the watcher's blindsight), those only the DM knows of too: the DM alone reads it. `counted`: the labels of the conditions any answer of `against` counted. */
+/** The passive Perception of each of these tokens: `plain`, and `against` one of the creatures hiding on the map shown, the light on that one's square and the scene's conditions counted (not within the watcher's blindsight), those only the DM knows of too: the DM alone reads it. `counted`: the labels of what any answer of `against` counted. */
 async function passivesOf(
   campaignId: string, tokens: readonly Token[], table: CampaignSettings, modes: PerceptionAsk['modes'], shown: { mapId: string; hiding: readonly string[] } | null,
 ): Promise<{ plain: (watcherId: string) => Passive; against: (watcherId: string, hidingId: string) => PassiveAgainst; counted: () => string[]; knack: (watcherId: string, does: Knack) => boolean }> {
@@ -1017,7 +1062,7 @@ async function passivesOf(
   for (const c of tokens.length ? await creaturesOf(campaignId, tokens, true) : []) {
     const mode = chosen.get(c.token.id);
     const plain = await passivePerception(c, table, mode);
-    const named = scene.length > 0 && !plain.unaware && { reasons: scene };
+    const named = scene.length > 0 && !plain.unaware && { reasons: [...(plain.reasons ?? []), ...scene] };
     scores.set(c.token.id, {
       creature: c, plain,
       bright: scene.length ? { ...(await passivePerception(c, table, mode, inScene)), ...named } : plain,
@@ -1027,11 +1072,11 @@ async function passivesOf(
   // One line of sight a watcher, however many hide from it.
   const sights = new Map<string, { sees: ReturnType<typeof noticingOf>; felt: ReturnType<typeof feltBy> }>();
   const plain = (watcherId: string) => scores.get(watcherId)!.plain;
-  let counted = false;
-  const looking = (passive: PassiveAgainst): PassiveAgainst => { counted ||= !!passive.reasons; return passive; };
+  const counted = new Set<string>();
+  const looking = (passive: PassiveAgainst): PassiveAgainst => { passive.reasons?.forEach((reason) => counted.add(reason)); return passive; };
   return {
     plain,
-    counted: () => (counted ? scene : []),
+    counted: () => [...counted],
     knack: (watcherId, does) => hasKnack(modsOf(scores.get(watcherId)!.creature), does),
     against: (watcherId, hidingId) => {
       const own = plain(watcherId);
@@ -1041,9 +1086,9 @@ async function passivesOf(
       const { sees, felt } = sights.get(watcherId) ?? { sees: noticingOf(lit, creature, judged), felt: feltBy(lit, creature) };
       sights.set(watcherId, { sees, felt });
       const at = places.get(hidingId);
-      if (at && felt(tokenCentre(at, lit))) return own;
+      if (at && felt(tokenCentre(at, lit))) return looking(own);
       const seen = at ? sees(tokenCentre(at, lit)) : 'clear';
-      return seen === 'dark' ? { ...own, byHearingOnly: true } : looking(scores.get(watcherId)![seen === 'dim' ? 'dim' : 'bright']);
+      return seen === 'dark' ? looking({ ...own, byHearingOnly: true }) : looking(scores.get(watcherId)![seen === 'dim' ? 'dim' : 'bright']);
     },
   };
 }
@@ -1066,7 +1111,7 @@ export async function passivesAgainstPlaces(campaignId: string, mapId: string, w
   for (const c of map ? await creaturesOf(campaignId, watchers, true) : []) {
     const scoresWith = async (keen: readonly RollModeReason[]) => {
       const plain = await passivePerception(c, table, undefined, keen);
-      const named = scene.length > 0 && !plain.unaware && { reasons: scene };
+      const named = scene.length > 0 && !plain.unaware && { reasons: [...(plain.reasons ?? []), ...scene] };
       const bright: PassiveAgainst = { ...(await passivePerception(c, table, undefined, [...keen, ...inScene])), ...named };
       const dim: PassiveAgainst = { ...(await passivePerception(c, table, undefined, [...keen, ...dimFor(c), ...inScene])), ...named };
       return { plain, bright, dim };
@@ -1085,7 +1130,7 @@ export async function passivesAgainstPlaces(campaignId: string, mapId: string, w
   return (watcherId, placeId) => out.get(`${watcherId}|${placeId}`) ?? { score: null, mode: 'normal', light: 'clear' };
 }
 
-/** Who a start of combat would mark surprised, as surprisedOf has it. `reasons`: the scene's conditions counted, by their labels. */
+/** Who a start of combat would mark surprised, as surprisedOf has it. `reasons`: the scene's conditions and the travel pace counted, by their labels. */
 export type SurpriseSuggestion = ReturnType<typeof surprisedOf> & { reasons?: string[] };
 
 /** The combatants a start of combat would mark surprised, and those it cannot tell (`unknown`). The DM's alone. */
@@ -1106,7 +1151,7 @@ export async function surpriseAmong(campaignId: string, creatures: ReadonlyArray
   const map = await shownMap(campaignId);
   const ambushers = new Map(await Promise.all([...(ambushes.get(campaignId) ?? [])].filter(([, a]) => a.mapId === map?.mapId)
     .map(async ([tokenId, a]): Promise<[string, Ambush]> => [tokenId, { total: a.total, missed: await a.missed }])));
-  const stands = standing(campaignId, map);
+  const { stands, held, pace } = await sneaking(campaignId, map);
   const maps = await prisma.map.findMany({ where: { id: { in: [...new Set(creatures.map((c) => c.mapId))] }, campaignId }, select: { id: true, tokens: true } });
   const byMap = new Map(maps.map((m) => [m.id, new Map(readTokens(m.tokens).map((t) => [t.id, t]))]));
   const fighting = creatures.flatMap(({ tokenId, mapId }) => {
@@ -1120,7 +1165,8 @@ export async function surpriseAmong(campaignId: string, creatures: ReadonlyArray
     ...(mapId === map?.mapId && { against: (hidingId: string) => passives.against(token.id, hidingId) }),
   }));
   const [found, why] = [surprisedOf(watchers), surpriseWhy(watchers)];
-  const reasons = passives.counted();
+  // A total left out for its pace is a reason too, where it is one of these creatures'.
+  const reasons = [...passives.counted(), ...(pace && all.some((t) => held.has(t.id)) ? [`${paceName(pace)}: no sneaking`] : [])];
   return { suggestion: { ...found, ...(reasons.length && { reasons }) }, why };
 }
 
@@ -1133,7 +1179,7 @@ export interface HiddenSought { tokenId: string; name: string; stealth: number; 
 export interface StealthTotals { mapId: string; totals: ReadonlyMap<string, number> }
 export async function stealthKept(campaignId: string): Promise<StealthTotals | null> {
   const map = await shownMap(campaignId);
-  return map && { mapId: map.mapId, totals: standing(campaignId, map) };
+  return map && { mapId: map.mapId, totals: (await sneaking(campaignId, map)).stands };
 }
 
 /** A check's total against these totals of who hides and is not of this creature's own side, a neutral creature too, or of the one named: a contest, so a tie finds nothing. For the DM alone. */

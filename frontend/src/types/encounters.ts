@@ -27,11 +27,13 @@ export interface EncounterSpottedEvent {
   surprise: { surprised: string[]; unknown: string[]; byHearingOnly?: string[]; reasons?: string[] };
   /** Why each of them is surprised or not. Empty where the campaign's surprise rule marks nobody. */
   surpriseWhy: SurpriseWhy[];
+  /** A fight runs and the creatures are not in it: `encounter.join` adds them. `surprise` and `surpriseWhy` are of them alone. */
+  duringFight?: true;
 }
 
 /**
  * `surprised` null: unknown. `reason`: `nobodySneaks` on the other side; `notAllSneak`, one that does not is noticed; `noticed`, all sneak and a
- * passive Perception is above a total; `noneNoticed`; `unaware`, unconscious or petrified; `alert`, never surprised by a feature; `unknown`.
+ * passive Perception is above a total; `noneNoticed`; `unaware`, unconscious, petrified or asleep; `alert`, never surprised by a feature; `unknown`.
  */
 export interface SurpriseWhy {
   tokenId: string;
@@ -55,7 +57,7 @@ export interface EncounterNearEvent {
 export interface EncounterAttackEvent { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string } }
 
 /** `encounter.closed`, for either. `spotted`, `sneaking` and `gone` (its creatures are dead, deleted or more than 90 feet away): a hint alone. */
-export interface EncounterClosedEvent { encounterId: string; reason: 'spotted' | 'sneaking' | 'gone' | 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off' }
+export interface EncounterClosedEvent { encounterId: string; reason: 'spotted' | 'sneaking' | 'gone' | 'dismissed' | 'reset' | 'started' | 'joined' | 'ended' | 'map' | 'session' | 'off' }
 
 /** `encounter.dismiss`; `dismissed` false: it was not open any more. */
 export interface EncounterDismissEvent { encounterId: string }
@@ -77,6 +79,10 @@ export type EncounterStartAck = {
   asked: string[];
   failed: Array<{ step: 'show' | 'add' | 'surprise' | 'ask' | 'roll'; tokenIds: string[]; error: string }>;
 } | Refused;
+
+/** `encounter.join`: creatures into the fight that runs. One in it already is named in `failed`, and so is a player's, who rolls in the tracker; `asked` is empty. */
+export type EncounterJoinEvent = EncounterStartEvent;
+export type EncounterJoinAck = EncounterStartAck;
 
 /** `initiative.ask`, to each player: their own creatures that still have to roll, the whole list each time; empty closes the card. Answered with `initiative.roll`. */
 export interface InitiativeAskEvent { tokens: Array<{ tokenId: string; mapId: string }> }
