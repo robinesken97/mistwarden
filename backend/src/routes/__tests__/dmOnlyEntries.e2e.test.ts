@@ -908,6 +908,17 @@ describe('the options of a choice', () => {
         await change(body);
         expect([typed, body, (await library()).includes(HIDDEN)]).toEqual([typed, body, false]);
       }
+      // A name without a note holds an option only as a whole part of it: "Uncanny Dodge" is no word for the typed "Alpha (Dodge)".
+      for (const [own, held] of [[`Greater ${HIDDEN}`, false], [`Guard (Left, ${HIDDEN}: both hands)`, true], [`Guard: ${HIDDEN} (2/rest)`, true]] as const) {
+        const before = [...fighter().featuresAndTraits, { name: own, description: '', origin }, { name: 'Beta', description: '', origin }];
+        await prisma.character.update({ where: { id }, data: { data: fighter({ featuresAndTraits: before }) as never } });
+        expect((await agents.player.put(`/api/characters/${id}`).send({ data: fighter({ featuresAndTraits: [...before, { name: `Alpha (${HIDDEN})`, description: '', origin }] }) })).status).toBe(200);
+        await change({ action: 'pick', feature: 'class:fighter:beta', option: 'One' });
+        expect([own, (await library()).includes(HIDDEN)]).toEqual([own, held]);
+      }
+      await prisma.character.update({ where: { id }, data: { data: fighter() as never } });
+      expect((await agents.player.put(`/api/characters/${id}`).send({ data: fighter({ featuresAndTraits: [...fighter().featuresAndTraits, ...[`Alpha (${HIDDEN})`, 'Beta'].map((name) => ({ name, description: '', origin }))] }) })).status).toBe(200);
+      await change({ action: 'pick', feature: 'class:fighter:alpha', option: 'Left' });
       // The DM gives it: taken back and picked, in one go and one after the other.
       const given = { feature: 'class:fighter:alpha', option: HIDDEN };
       const typedOne = (await prisma.character.findUniqueOrThrow({ where: { id } })).data;
