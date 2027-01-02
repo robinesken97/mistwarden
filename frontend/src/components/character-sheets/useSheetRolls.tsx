@@ -19,8 +19,8 @@
 
 import { useState, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useLongPress } from '@/hooks/useLongPress';
-import { applyRollMode, getModeLabels, type RollConditions, type RollMode } from '@/utils/rollModes';
-import { waitsOnContext } from '@/utils/rules/effects/evaluate';
+import { applyRollMode, getModeLabels, selectorOf, type RollConditions, type RollMode } from '@/utils/rollModes';
+import { situationOffers, waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { conditionsOnRollsMode } from '@/utils/rules/fifthEdition';
 import { FORETOLD_D20 } from '@/utils/foretold';
@@ -227,6 +227,7 @@ export function useSheetRolls(
       automation: conditionsOnRollsMode(conditions.automation),
       frightened: (conditions.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened'),
       sunlight: waitsOnContext(conditions.effects ?? [], 'inSunlight'),
+      offers: test?.kind === 'check' ? situationOffers(conditions.sheet, selectorOf(test), conditions.effects ?? []) : [],
       roll: (mode, situation, target) => applyRollMode(open.expression, open.purpose, mode, gameSystem, { ...counted, kind, ...(test?.kind === kind && test), situation, target }),
       sheet: conditions.sheet,
       characterId,

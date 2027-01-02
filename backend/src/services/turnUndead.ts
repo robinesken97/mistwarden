@@ -66,6 +66,7 @@ import { sendInitiativeState, type Recipient } from './initiative';
 import { canControlToken, canReadMap } from './permissions';
 import { canReact } from './reactions';
 import { formOf } from './transform';
+import { afterUse } from './moments';
 import { campaignSettings, mapTokens, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 
 const refuse = (error: string) => ({ ok: false as const, error });
@@ -271,6 +272,7 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
     }
   }
   answer({ ok: true, ...(warning && { warning }) });
+  afterUse(io, campaignId, { token: cleric, mapId: data.mapId }, [feature.name], { secret: cleric.visible === false });
 
   const mode = await campaignEffectsMode(campaignId);
   const targets = await undeadNear(cleric, map, !feature.destroys || replaced.has('cleric:destroy undead') ? null : destroysUpTo(level), feature, data.target);

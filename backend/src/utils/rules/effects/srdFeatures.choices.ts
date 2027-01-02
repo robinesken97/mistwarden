@@ -115,6 +115,11 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
         { name: 'Humanoids', detail: 'required' },
       ],
     },
+    // Advantage on Wisdom (Survival) checks to track them, and on Intelligence checks to recall information about them: whether a check is one, the player says.
+    effects: [{ name: 'Favored Enemy', source: { kind: 'feature', name: 'Favored Enemy' }, modifiers: [
+      { kind: 'situation', on: { kind: 'check', ability: 'wis', skill: 'survival' }, does: 'adv', text: 'to track a favored enemy' },
+      { kind: 'situation', on: { kind: 'check', ability: 'int' }, does: 'adv', text: 'to recall something about a favored enemy' },
+    ] }],
   },
   // Natural Explorer, 1st level, one more at 6th and 10th: a favored terrain.
   'class:ranger:natural explorer': {
@@ -123,6 +128,8 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
       count: { class: 'ranger', steps: [{ level: 1, value: 1 }, { level: 6, value: 2 }, { level: 10, value: 3 }] },
       options: named('Arctic', 'Coast', 'Desert', 'Forest', 'Grassland', 'Mountain', 'Swamp'),
     },
+    // The proficiency bonus doubled on an Intelligence or Wisdom check related to it, with a skill the ranger is proficient in.
+    effects: [{ name: 'Natural Explorer', source: { kind: 'feature', name: 'Natural Explorer' }, modifiers: (['int', 'wis'] as const).map((ability) => ({ kind: 'situation', on: { kind: 'check', ability }, does: 'double', text: 'related to a favored terrain' })) }],
   },
   // Circle Spells (Circle of the Land), from 3rd level: "Choose that land": its spells are always prepared, by druid level.
   'subclass:circle of the land:circle spells': {

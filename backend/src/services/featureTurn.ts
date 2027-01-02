@@ -29,6 +29,7 @@ import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocke
 import { effectsOn } from './effectClock';
 import { idleTurnEnd, knownIdle, type PassedBy } from './idleTurn';
 import { inForce } from './effects';
+import { holderOfCharacter, rolled } from './moments';
 import { campaignSettings } from './turnEconomy';
 import { readEffects } from '../utils/rules/effects/model';
 import { RAGE_STATE } from '../utils/rules/effects/states';
@@ -96,13 +97,25 @@ export async function onFeatureTurn(io: Server, campaignId: string, change: { pr
     const begun = await fiveE(campaignId, characterOf(campaignId, change.next));
     if (!begun) return;
     const auto = await clockWritesSheets(campaignId);
-    for (const { name, amount } of turnStartHealing(begun.sheet)) {
+    // A state the DM keeps hidden counts for nothing here: the owner is told what the feature gives.
+    const shown = await effectsOn(campaignId, { targetCharacterId: begun.id, targetTokenId: null }, false);
+    const open = JSON.stringify(turnStartHealing(begun.sheet, shown));
+    for (const more of turnStartHealing(begun.sheet, await effectsOn(campaignId, { targetCharacterId: begun.id, targetTokenId: null }, true)).filter((h) => !open.includes(JSON.stringify(h)))) {
+      await say(io, campaignId, begun, more.name, `heals ${[more.dice, more.amount || null].filter(Boolean).join(' + ')}, by an effect hidden from its player (apply it by hand)`, true);
+    }
+    for (const { name, amount: fixed, dice } of turnStartHealing(begun.sheet, shown)) {
+      const holder = dice ? await holderOfCharacter(campaignId, begun.id) : null;
+      const parts = dice && auto && holder ? await rolled(io, campaignId, holder, [{ expression: `${dice}${fixed > 0 ? `+${fixed}` : ''}`, type: null }], 'heal', name) : null;
+      if (dice && !parts) {
+        await say(io, campaignId, begun, name, `heals ${dice}${fixed > 0 ? ` + ${fixed}` : ''} (apply it by hand)`);
+        continue;
+      }
+      const amount = parts ? parts.reduce((sum, p) => sum + p.amount, 0) : fixed;
       const done = auto && (await changeCharacterHitPoints(io, campaignId, begun.id, amount));
       if (done && done.dead) continue;
       await say(io, campaignId, begun, name, `heals ${amount}${done ? '' : ' (apply it by hand)'}`);
     }
-    // A state the DM keeps hidden counts for nothing here: the owner is told what the feature gives.
-    const temp = bestFeatureTempHp(begun.sheet, 'turnStart', rollOneDie, await effectsOn(campaignId, { targetCharacterId: begun.id, targetTokenId: null }, false));
+    const temp = bestFeatureTempHp(begun.sheet, 'turnStart', rollOneDie, shown);
     if (temp) {
       const got = auto ? await grantCharacterTemporaryHp(io, campaignId, begun.id, temp.amount) : null;
       await say(io, campaignId, begun, temp.name, got
