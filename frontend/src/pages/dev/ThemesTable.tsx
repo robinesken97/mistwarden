@@ -30,6 +30,7 @@
 //   ?npc=<token id>  the DM's NPC editor open on that token (ogre), as the campaign page lays it over the table
 // ============================================
 
+import { atTable } from '@/utils/pageMarks';
 import { COMPACT_LAYOUT_QUERY, PHONE_QUERY, SIDEWAYS_QUERY, type TableLayout } from '@/constants/layout';
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { CampaignRole, CampaignStatus, TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
@@ -454,7 +455,7 @@ function Inner() {
   }), []);
   if (!campaign || !ready) return null;
   const page = (
-    <div data-table-page="" className="flex h-dvh min-h-0 flex-col bg-canvas">
+    <div ref={atTable} data-table-page="" className="flex h-dvh min-h-0 flex-col bg-canvas">
       <SpellAreaCampaign.Provider value={CAMPAIGN_ID}>
         <TableHosts parts={parts}>
           {/* ?offline=1 shows the top bar without its connection. */}

@@ -18,7 +18,7 @@ import SheetHost from '../SheetHost';
 const said = vi.hoisted(() => ({
   logLine: undefined as ((text: string) => Promise<boolean>) | undefined,
   rollTotal: undefined as ((expression: string, purpose: string) => Promise<number | null>) | undefined,
-  visible: undefined as boolean | undefined,
+  shown: undefined as { now: () => boolean } | undefined,
 }));
 const rollDice = vi.fn();
 const sendChatMessage = vi.fn();
@@ -55,7 +55,7 @@ vi.mock('@/services/api', () => ({ api: { getUser: vi.fn().mockRejectedValue(new
 vi.mock('@/components/character/useSheetActions', async (original) => {
   const real = await original<typeof import('@/components/character/useSheetActions')>();
   return { ...real, useSheetActions: (options: Parameters<typeof real.useSheetActions>[0]) => {
-    Object.assign(said, { logLine: options.logLine, rollTotal: options.rollTotal, visible: options.visible });
+    Object.assign(said, { logLine: options.logLine, rollTotal: options.rollTotal, shown: options.shown });
     return real.useSheetActions(options);
   } };
 });
@@ -237,10 +237,10 @@ describe('a sheet that stays open', () => {
   it('tells whether it is on screen', async () => {
     const { again } = await mount();
     await ask({ characterId: 'aldric' });
-    expect(said.visible).toBe(true);
+    expect(said.shown?.now()).toBe(true);
     await act(async () => useTableChrome.setState({ sheetShown: false }));
     await again();
-    expect(said.visible).toBe(false);
+    expect(said.shown?.now()).toBe(false);
   });
 
   it('is read again when the character changes hands', async () => {

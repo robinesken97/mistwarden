@@ -170,6 +170,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Players and spectators no longer find a campaign's token pictures and sounds in the asset library and its pickers, except those they uploaded: the names told them what is to come. The map still shows the pictures, and the music still plays.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
 - While nothing plays, the **Music** button in the table's top bar is the music note alone, and thin lines part the bar's groups of buttons.
+- Changing tabs at the table and opening the map's tools answers much faster, above all on a tablet: a press shows at once, a tab draws only its own panel and not the whole page and the map, and the browser no longer works out the styles of the whole page at every press.
 
 ### Fixed
 

@@ -20,6 +20,7 @@ import { cn } from '@/utils/cn';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { useDismiss } from '../TopBarMenu';
+import { useShowsFirst } from '@/hooks/useAfterPaint';
 import { still, UNFOLD_MS } from '../../ui/Unfold';
 
 /** How long a finger holds a cell before its name shows. */
@@ -53,7 +54,7 @@ export interface RailCellProps {
   children?: ReactNode;
 }
 
-export function RailCell({ label, icon: Icon, onClick, shortcut, pressed, expanded, quiet, disabled, tour, buttonRef, iconClassName, onNameHeld, children }: RailCellProps) {
+export function RailCell({ label, icon: Icon, onClick, shortcut, pressed: isPressed, expanded: isExpanded, quiet, disabled, tour, buttonRef, iconClassName, onNameHeld, children }: RailCellProps) {
   const [named, setNamed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -70,6 +71,11 @@ export function RailCell({ label, icon: Icon, onClick, shortcut, pressed, expand
     clear();
     timer.current = setTimeout(() => setNamed(false), ms);
   };
+  // A tool's own cell shows the press at once; the tool, which draws the map's whole component, comes right after that frame.
+  const turns = isPressed !== undefined || (isExpanded !== undefined && !quiet);
+  const [turned, press] = useShowsFirst(false);
+  const pressed = turned ? isPressed !== undefined ? !isPressed : undefined : isPressed;
+  const expanded = turned ? isExpanded !== undefined ? !isExpanded : undefined : isExpanded;
   const opened = expanded === true && !quiet;
   const on = pressed === true || opened;
 
@@ -90,7 +96,8 @@ export function RailCell({ label, icon: Icon, onClick, shortcut, pressed, expand
           // A press held up to the name does nothing else.
           if (held.current) { held.current = false; return; }
           setNamed(false);
-          onClick();
+          if (turns) press(true, onClick);
+          else onClick();
         }}
         onPointerEnter={(e) => { if (e.pointerType === 'mouse') showLater(400); }}
         onPointerLeave={(e) => { if (e.pointerType === 'mouse') { clear(); setNamed(false); } }}

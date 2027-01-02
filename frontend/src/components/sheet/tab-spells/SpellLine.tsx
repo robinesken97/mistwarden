@@ -41,7 +41,7 @@ import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
 import { removeSpell } from '@/utils/sheetSpells';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
-import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '@/utils/rules/fifthEdition';
+import { castAttack, castSaveDC } from '@/utils/castNumbers';
 import { spellKind } from '@/utils/spellKinds';
 import { durationInBrief, higherLevelLine, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { ClassMark } from './ClassHead';
@@ -131,7 +131,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const dice = cast.heal ? [{ expression: rollHeadline(cast.heal.expression) }]
     : cast.damage.length ? cast.damage.map(({ expression, type }) => ({ expression, type }))
       : fixed ? [{ expression: fixed[1]!, type: fixed[2]! }] : null;
-  const dc = fifthEditionSpellSaveDC(castSheet);
+  const dc = castSaveDC(castSheet);
   const save = linked?.saveAbility;
   const reach = range ? rangeInBrief(range) : null;
 
@@ -190,7 +190,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   ] as const).flatMap(([label, Icon, value]) => (value ? [{ icon: <Icon aria-hidden="true" />, label, value }] : []));
   if (castWith) {
     const by = spellcastingAbilityKey(castSheet.spellcasting?.ability) as Ability | null | undefined;
-    const hit = fifthEditionSpellAttackBonus(castSheet);
+    const hit = castAttack(castSheet).total;
     facts.push({
       icon: cls ? <ClassMark name={cls} className="size-3.5" />
         : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>,
@@ -213,7 +213,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const higher = paragraph ?? (/\s[a-z]/i.test(linked?.higherLevel ?? '') ? linked!.higherLevel
     : higherLevelLine({ level }, linked?.higherLevel)?.replace(/^At higher levels: /, ''));
   const text = description && paragraph ? withoutHigherLevels(description) : description;
-  const bonus = fifthEditionSpellAttackBonus(castSheet);
+  const bonus = castAttack(castSheet).total;
   const d20 = `1d20${bonus >= 0 ? '+' : ''}${bonus}`;
   // The description says "your spellcasting ability modifier": the sheet's own numbers stand behind such words (Robin 25.12.).
   const figuresKey = JSON.stringify(spellFigures(castSheet, linked, cast.heal?.terms ?? [], cast.damage));

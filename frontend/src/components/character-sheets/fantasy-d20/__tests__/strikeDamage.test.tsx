@@ -68,6 +68,6 @@ describe("a strike's damage on the sheet", () => {
     const row = damage.closest('[data-roll]') as HTMLElement;
     expect(row.className).toContain('hover:not-has-[[data-not-a-roll]:hover]:bg-accent/10');
     expect(row.className).not.toMatch(/(^|\s)hover:bg-accent\/10/);
-    expect(row.querySelector('svg.lucide-dices')?.getAttribute('class')).toContain('group-hover:not-group-has-[[data-not-a-roll]:hover]:opacity-60');
+    expect(row.querySelector('svg.lucide-dices')?.getAttribute('class')).toContain('group-hover:opacity-60 [@media(hover:hover)]:group-has-[[data-not-a-roll]:hover]:opacity-0');
   });
 });
