@@ -58,10 +58,10 @@ const STARTER = {
   stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score: 10, modifier: 0 }])),
   hp: { maximum: 10, current: 10, temporary: 0 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 1, remaining: 1 }],
   currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, inventory: [], featuresAndTraits: [], proficienciesAndLanguages: [],
-  spellcasting: { class: '', ability: '', cantrips: [], spells: [], slots: {} },
+  spellcasting: { class: '', ability: '', cantrips: [], spells: [], slots: {} }, acMode: 'computed', baseSpeed: 30, speedMode: 'computed',
 } as unknown as FifthEditionCharacterData;
 
-const state = (over: Partial<BuilderState>): BuilderState => ({ ...emptyBuilderState(), ...over });
+const state = (over: Partial<BuilderState>): BuilderState => ({ ...emptyBuilderState(), method: 'standard', base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 }, ...over });
 
 describe('ability scores', () => {
   it('costs a point buy as the SRD does, and refuses a score outside 8–15', () => {
@@ -181,7 +181,7 @@ describe('buildCharacter', () => {
   it('keeps a typed Armor Class where the gear holds armor the SRD table does not name', () => {
     const magic = { ...WIZARD, progression: { ...WIZARD.progression, startingEquipment: [['Armor (plate)']] } };
     const sheet = buildCharacter(STARTER, choices, { species: ELF, background: ACOLYTE, cls: magic, library: [magic] });
-    expect(sheet.acMode).toBeUndefined();
+    expect(sheet.acMode).toBe('manual');
     expect(fifthEditionArmorClass(sheet).mode).toBe('manual');
   });
 
@@ -419,7 +419,7 @@ describe('improvements and feats', () => {
     });
 
     it('stop at 20 and never lower a higher score', () => {
-      const base = { ...emptyBuilderState().base, dexterity: 19, constitution: 22 };
+      const base = { ...state({}).base, dexterity: 19, constitution: 22 };
       const s = built(fighter(8, { base, extraFeats: [hearty, whistler('dexterity')], improvements: { ...at(4, whistler('dexterity')), ...at(8, hearty) } })).stats;
       expect(s).toMatchObject({ dexterity: { score: 20, modifier: 5 }, constitution: { score: 22 } });
     });

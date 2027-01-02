@@ -106,8 +106,9 @@ describe('what the builder saves', () => {
     await goTo(dialog, 'Background');
     await click(within(dialog).getByText('Acolyte'));
     await goTo(dialog, 'Abilities');
-    pick(dialog, 'Intelligence score', '15');
-    await click(within(dialog).getByRole('button', { name: 'Bonus with a custom source' }));
+    await click(within(dialog).getByRole('radio', { name: 'Standard' }));
+    pick(dialog, 'Intelligence score', '15, now STR');
+    await click(within(dialog).getByRole('button', { name: 'Bonus from something else' }));
     await type(dialog, 'Source', 'A blessing');
     await click(within(dialog).getByRole('button', { name: 'Add' }));
     await goTo(dialog, 'Skills');

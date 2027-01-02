@@ -36,7 +36,7 @@ interface Built { sheet: FifthEditionCharacterData; level: number }
 
 function stateFor(cls: LibraryClass, species: SpeciesRow, subspecies: string | undefined): BuilderState {
   return {
-    ...emptyBuilderState(),
+    ...emptyBuilderState(), method: 'standard', base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 },
     species: { name: species.name, id: species.name, subspecies },
     cls: { name: cls.name, id: cls.name, level: 1, hitDie: cls.progression.hitDie, subclass: cls.progression.subclassLevel === 1 ? subclassOf(cls).name : undefined },
     background: { name: BACKGROUND.name, id: BACKGROUND.name },
@@ -253,10 +253,10 @@ describe.each(CLASSES.map((c) => [c.name, c] as const))('%s', (name, cls) => {
     const prepares = ['Cleric', 'Druid', 'Wizard'].includes(name);
     expect(rowFor?.prepared ?? false).toBe(prepares);
     if (prepares) expect(fifthEditionPreparedMax(sheet).max).toBeGreaterThanOrEqual(1);
-    // More than it can prepare: none is chosen for the player.
+    // More than it can prepare: a class that prepares from its list keeps them, the step warns. Out of a wizard's book none is chosen for the player.
     const many = Array.from({ length: 12 }, (_, i) => ({ name: `Test spell ${i}`, level: 1 }));
     const full = buildCharacter(structuredClone(blank) as unknown as FifthEditionCharacterData, { ...state, spells: many }, contextFor(cls, SPECIES[0]));
-    expect(full.spellcasting?.spells?.filter((s) => s.prepared && !s.alwaysPrepared)).toEqual([]);
+    expect(full.spellcasting?.spells?.filter((s) => s.prepared && !s.alwaysPrepared)).toHaveLength(['Cleric', 'Druid'].includes(name) ? 12 : 0);
   });
 });
 

@@ -1442,10 +1442,11 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
 .library-filter-track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .125rem; padding: .125rem; border-radius: 10px; background-color: var(--color-fill); }
 .library-filter-track > .library-filter { position: relative; }
 .library-filter-track > .library-filter + .library-filter::before { content: ''; position: absolute; left: -.125rem; top: .375rem; width: 1px; height: 1.75rem; background-color: var(--color-hairline); }
-.library-filter-track > .library-filter > [role=combobox] { justify-content: center; }
+/* Under a step's centred fields (.fields-mid) too, whose selects hold their chevron at the edge. */
+.library-filter-track > .library-filter > [role=combobox] { display: flex; justify-content: center; }
 .library-filter-track [role=combobox] { width: 100%; height: 2.5rem; gap: .375rem; border-radius: .5rem; padding-inline: .25rem; font-weight: 600; color: var(--color-ink-secondary); }
 .library-filter-track [role=combobox] > span { flex: none; font-weight: 600; text-box: trim-both cap alphabetic; }
-.library-filter-track [role=combobox] svg { width: .875rem; height: .875rem; margin: 0; }
+.library-filter-track > .library-filter > [role=combobox] > svg { width: .875rem; height: .875rem; margin: 0; }
 .library-filter-track [role=combobox][aria-expanded=true] { background-color: var(--color-fill-on); }
 .library-filter-track > [data-set] [role=combobox] { background-color: var(--color-fill-on); color: var(--color-ink); }
 .library-filter-track > [data-set] [role=combobox] span { color: var(--color-ink); }
