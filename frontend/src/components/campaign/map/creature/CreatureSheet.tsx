@@ -29,7 +29,7 @@ import HeadName from '@/components/sheet-head/HeadName';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
 import HeadFacts, { type HeadFact } from '@/components/sheet-head/HeadFacts';
 import HeadAbilities from '@/components/sheet-head/HeadAbilities';
-import HeadTabs from '@/components/sheet-head/HeadTabs';
+import PressedTabs from '@/components/sheet-head/PressedTabs';
 import HeadTurn from '@/components/sheet-head/HeadTurn';
 import { StandardActionParts, TurnActions } from '@/components/sheet/tab-sheet/Actions';
 import { turnMovement, type Turn } from '@/components/sheet-head/turnState';
@@ -238,7 +238,7 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
         {abilities && <HeadAbilities creature abilities={abilities} saves={saves} />}
         <CreatureTurn token={token} />
       </div>
-      <HeadTabs id={id} tabs={tabs} active={tab} onSelect={setTab} label={`${name} stat block`} />
+      <PressedTabs id={id} tabs={tabs} active={tab} onSelect={setTab} label={`${name} stat block`} />
       <div ref={panel} {...sheetTabPanel(id, tab)} className={cn('flex-1 px-4 pb-4', grip && cn('min-h-48 overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })))}>
         {tab === 'block' && (
           <BlockTab source={token.id} statBlock={statBlock} creature={creature} onRoll={onOwnPage ? undefined : onRoll} aim={onOwnPage ? null : aim} running={onOwnPage ? [] : runningAttacks(effects, creature?.casting ?? [], statBlock)}
