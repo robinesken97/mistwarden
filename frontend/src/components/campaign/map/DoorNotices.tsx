@@ -64,7 +64,6 @@ export function DoorNoticeCard({ findDc, characters, unasked = false, onClose }:
         : <>Who notices the <What>secret door</What> in passing.</>}
       note={findDc === null ? 'It has no DC to find it.'
         : <TrapDc dc={findDc} />}
-      leadAir
       row={characters.length > 0 ? characters.map((c) => <NoticerRow key={c.tokenId} character={c} />) : undefined}
       primary={{ label: 'Done', onClick: onClose }}
     >

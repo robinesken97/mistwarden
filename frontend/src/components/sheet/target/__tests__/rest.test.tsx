@@ -14,7 +14,7 @@ import Sheet from '../../Sheet';
 
 const table = vi.hoisted(() => ({ map: { id: 'm', gridSize: 50, width: 1000, height: 1000 } as object | null }));
 const socket = vi.hoisted(() => ({
-  healByFeature: vi.fn(), requestCombat: vi.fn(), answerDamage: vi.fn(), applyItem: vi.fn(), setEconomy: vi.fn(), turnUndead: vi.fn(), takeStandardAction: vi.fn(),
+  healByFeature: vi.fn(), requestCombat: vi.fn(), answerDamage: vi.fn(), applyItem: vi.fn(), burningLeft: vi.fn(async () => ({ ok: true, left: {} })), setEconomy: vi.fn(), turnUndead: vi.fn(), takeStandardAction: vi.fn(),
   rollStealth: vi.fn(), clearStealth: vi.fn(), isConnected: () => true, on: vi.fn(), off: vi.fn(), emitEffectEnd: vi.fn(),
 }));
 vi.mock('@/contexts/WebSocketContext', async (real) => ({ ...(await real<object>()), useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));

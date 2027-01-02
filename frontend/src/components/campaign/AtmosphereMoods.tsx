@@ -89,7 +89,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
   return (
     <RowGroup title="Moods" className="@container [&_.group-note]:text-center" note={moods === null && !error && 'Loading moods.'}>
       {moods && (
-        <div data-box="" className="grid auto-rows-fr grid-cols-2 gap-1 @min-[26rem]:grid-cols-3" {...handlers}>
+        <div data-box="" className="grid grid-cols-2 gap-1 @min-[30rem]:grid-cols-3" {...handlers}>
           {moods.map((mood) => {
             const on = mood.id === activeId;
             const Weather = mood.effect ? WEATHER_ICONS[mood.effect] : undefined;

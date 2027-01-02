@@ -456,7 +456,7 @@ export default function SpellAreaCard({
           </Select>
         </Block>
         {/* Stays on the map: Duration and Follows as settings rows, the control at the right (terrain mock 17). */}
-        <Block>
+        <Block className={choices.unit === 'none' ? '[--select-col:8.25rem]' : undefined}>
           <BlockHeader as="h4" tone="sub">Stays on the map</BlockHeader>
           <BlockRows>
             <BlockRow

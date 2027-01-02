@@ -300,6 +300,16 @@ describe("the DM's drag of a character onto the map", () => {
     expect(document.querySelector('.row-details-grip, .row-grip')).toBeNull();
   });
 
+  it('moves the grip inside an opened row, whose edge would cross it', async () => {
+    onATouchScreen();
+    render(<CampaignRoster />);
+    await screen.findByText("Ash's hero");
+    fireEvent.click(screen.getAllByTitle('Change hit points')[0]);
+
+    expect(classesOf(grip())).toContain('left-0');
+    expect(classesOf(grip())).not.toContain('-left-[1.875rem]');
+  });
+
   // A picture is a drag of its own to a browser, which on an iPad lifts it
   // at about the time a long-press would open the menu.
   it("keeps the character's picture from starting a drag of its own on a touch screen only", async () => {

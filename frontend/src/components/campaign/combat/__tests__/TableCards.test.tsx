@@ -4,7 +4,7 @@
  * the event did not carry, and goes away when it is closed elsewhere. What comes again after a rejoin does not stand twice.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ToastContainer from '@/components/common/ToastContainer';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
@@ -13,7 +13,9 @@ import { useGameStore } from '@/stores/gameStore';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useOpenSheet } from '@/stores/openSheetStore';
 import type { Token } from '@/types';
-import type { CheckPrompt, CheckState, LairNotice, UndeadTurnCard } from '@/types/tableCards';
+import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
+import type { MapArea } from '@/types/areas';
+import type { CheckOutcome, CheckPrompt, CheckState, LairNotice, UndeadTurnCard } from '@/types/tableCards';
 
 const rollCampaignTable = vi.hoisted(() => vi.fn());
 const getCharacter = vi.hoisted(() => vi.fn());
@@ -24,7 +26,7 @@ import { lairOptions, TableCards, type TableCardSocket } from '../TableCards';
 
 type Answer = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 const send = () => vi.fn(async (..._: unknown[]): Promise<Answer> => ({ ok: true }));
-const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), declineRest: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send() };
+const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), declineRest: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send(), grantDie: send(), advanceAffliction: send(), takeStandardAction: send(), setTrapState: send(), showDoor: send(), disarmTrap: send(), clearStealth: send(), on: send(), off: send() };
 const store = () => useTableCards.getState();
 const show = (isGm: boolean, dice: 'app' | 'table' = 'app') => render(
   <ToastProvider><ToastContainer /><TableNoticeHost /><TableCards socket={socket as unknown as TableCardSocket} isGm={isGm} campaignId="c1" automation={{ dice }} /></ToastProvider>,
@@ -49,6 +51,7 @@ const TURNING: UndeadTurnCard = {
 beforeEach(() => {
   for (const mock of Object.values(socket)) { mock.mockReset(); mock.mockResolvedValue({ ok: true }); }
   rollCampaignTable.mockReset();
+  getCharacter.mockRejectedValue(new Error('no'));
   store().reset(true);
   useGameStore.getState().clearGameState();
   useGameStore.setState({ tokens: { wight: { id: 'wight', name: 'Wight', type: 'npc' } as unknown as Token, cleric: { id: 'cleric', name: 'Ilse', type: 'player' } as unknown as Token } });
@@ -124,7 +127,7 @@ describe('a check the DM asks for', () => {
     const card = screen.getByRole('region', { name: 'Check' });
     expect(card).toHaveTextContent('You are asked for a Strength (Athletics) Check');
     expect(card).not.toHaveTextContent('DC');
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(card).toHaveTextContent('Real dice? Type the total with your bonus.');
     socket.answerCheck.mockResolvedValue({ ok: true, creatureId: 'brann', total: 14 });
     await press('Roll');
     expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann' });
@@ -133,17 +136,32 @@ describe('a check the DM asks for', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('takes the d20 of real dice, 1 to 20, with the DC where it is sent, and says how it went', async () => {
+  it('takes the total of real dice beside Roll, in every campaign', async () => {
+    store().checkAsked(PROMPT);
+    show(false);
+    const field = screen.getByRole('textbox', { name: 'Total of Brann' });
+    await userEvent.type(field, '1x');
+    expect(screen.getByRole('button', { name: 'Use total' })).toBeDisabled();
+    expect(screen.getByText('A total is a whole number from -20 to 99.')).toBeInTheDocument();
+    await userEvent.clear(field);
+    expect(screen.getByRole('button', { name: 'Roll' })).toBeEnabled();
+    await userEvent.type(field, '19');
+    await press('Use total');
+    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 19 } });
+  });
+
+  it('takes nothing but the total where the campaign rolls at the table, with the DC where it is sent, and says how it went', async () => {
     store().checkAsked({ ...PROMPT, dc: 13, check: { kind: 'save', ability: 'dex' }, label: 'Dexterity Save' });
     show(false, 'table');
     expect(screen.getByRole('region', { name: 'Saving throw' })).toHaveTextContent(/DC 13/);
-    const field = screen.getByRole('textbox', { name: 'd20 rolled by hand' });
-    await userEvent.type(field, '21');
-    expect(screen.getByRole('button', { name: 'Roll' })).toBeDisabled();
-    await userEvent.clear(field);
+    expect(screen.queryByRole('button', { name: 'Roll' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Use total' })).toBeDisabled();
+    const field = screen.getByRole('textbox', { name: 'Total of Brann' });
+    await userEvent.type(field, '{Enter}');
+    expect(socket.answerCheck).not.toHaveBeenCalled();
     socket.answerCheck.mockResolvedValue({ ok: true, creatureId: 'brann', total: 16, success: true });
-    await userEvent.type(field, '15{Enter}');
-    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', face: 15 });
+    await userEvent.type(field, '16{Enter}');
+    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 16 } });
     expect(screen.getByRole('alert')).toHaveTextContent('Brann: Dexterity Save, 16, success.');
   });
 
@@ -198,75 +216,48 @@ describe('a check the DM asks for, with the character\'s switch for real dice', 
     store().checkAsked(prompt);
     show(false, dice);
   };
-  const type = async (shown: string) => {
-    await press('Roll');
-    await userEvent.type(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), `${shown}{Enter}`);
-  };
+  const card = () => screen.getByRole('region');
   beforeEach(() => { getCharacter.mockReset(); getCharacter.mockResolvedValue({ character: { data: SHEET } }); });
   afterEach(() => localStorage.clear());
 
-  it('adds what a switch gives to the total', async () => {
-    const key = 'Stonecunning: about old stonework';
-    asked({ ...PROMPT, offers: [{ key, name: 'Stonecunning', text: 'about old stonework', does: 'double', plus: 3 }] });
-    await userEvent.click(screen.getByRole('switch', { name: 'Stonecunning' }));
-    await type('12');
-    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 22 }, told: [key] });
-  });
-
-  it.each(['app', 'table'] as const)('asks what the d20 shows and adds the bonus (dice in the %s)', async (dice) => {
+  it.each(['app', 'table'] as const)('takes only the total and says the bonus that belongs to it (dice in the %s)', async (dice) => {
     asked(PROMPT, dice);
-    expect(screen.queryByRole('textbox')).toBeNull();
-    await type('12');
     // Strength +4 and proficiency +3.
+    expect(await screen.findByText('Bonus +7')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Roll' })).toBeNull();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Total of Brann' }), '19{Enter}');
     expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 19 } });
     expect(cards()).toHaveLength(0);
   });
 
-  it('does the same for a save, a plain ability check and the d20\'s own 20', async () => {
-    asked({ ...PROMPT, check: { kind: 'save', ability: 'dex' }, label: 'Dexterity Save' });
-    await type('20');
-    expect(socket.answerCheck).toHaveBeenLastCalledWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 24, natural: 20 } });
-    act(() => store().checkAsked({ ...PROMPT, requestId: 'q2', check: { kind: 'ability', ability: 'str' }, label: 'Strength Check' }));
-    await type('10');
-    expect(socket.answerCheck).toHaveBeenLastCalledWith({ requestId: 'q2', creatureId: 'brann', typed: { total: 14 } });
+  it('counts what a switch gives into the bonus, and sends the switch with the total', async () => {
+    const key = 'Stonecunning: about old stonework';
+    asked({ ...PROMPT, offers: [{ key, name: 'Stonecunning', text: 'about old stonework', does: 'double', plus: 3 }] });
+    await screen.findByText('Bonus +7');
+    await userEvent.click(screen.getByRole('switch', { name: 'Stonecunning' }));
+    expect(screen.getByText('Bonus +10')).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Total of Brann' }), '22{Enter}');
+    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 22 }, told: [key] });
   });
 
-  it('counts a low d20 as 10 where Reliable Talent does, and says so', async () => {
+  it('says that a low d20 counts as 10 where Reliable Talent does', async () => {
     getCharacter.mockResolvedValue({ character: { data: { ...SHEET, proficiencyBonus: 4, class: 'Rogue', level: 11, classes: [{ name: 'Rogue', level: 11 }] } } });
     asked(PROMPT);
-    await press('Roll');
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('A d20 under 10 counts as 10.');
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Total rolled' }), '3{Enter}');
-    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 18 } });
+    expect(await screen.findByText(/A d20 under 10 counts as 10\./)).toBeInTheDocument();
   });
 
-  it('asks for two d20 and the one the server rules, with its flat number added', async () => {
+  it('asks for two d20 and the one the server rules, its flat number in the bonus', async () => {
     asked({ ...PROMPT, d20: { mode: 'disadvantage', modifier: -4 } });
-    await press('Roll');
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('Roll the d20 twice and type the lower. 3 is added.');
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Total rolled' }), '12{Enter}');
     // Strength +4 and proficiency +3, less 4 for exhaustion.
-    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 15 } });
+    expect(await screen.findByText('Bonus +3')).toBeInTheDocument();
+    expect(card()).toHaveTextContent('Roll the d20 twice and type the total of the lower with your bonus.');
   });
 
-  it('says the higher of two where the total is typed whole', async () => {
+  it('names no bonus where the sheet cannot be read, and still says which of two counts', async () => {
     getCharacter.mockRejectedValue(new Error('no'));
     asked({ ...PROMPT, d20: { mode: 'advantage' } });
-    await press('Roll');
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Roll the d20 twice and type the total of the higher with your bonus.');
-  });
-
-  it('asks for the whole total where the sheet cannot be read, and Cancel sends nothing', async () => {
-    getCharacter.mockRejectedValue(new Error('no'));
-    asked(PROMPT);
-    await press('Roll');
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
-    expect(socket.answerCheck).not.toHaveBeenCalled();
-    expect(screen.getByRole('region', { name: 'Check' })).toBeInTheDocument();
-    await type('17');
-    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 17 } });
+    expect(card()).toHaveTextContent('Roll the d20 twice and type the total of the higher with your bonus.');
+    expect(card()).not.toHaveTextContent(/Bonus \+|No bonus/);
   });
 });
 
@@ -317,6 +308,102 @@ describe('the DM\'s running request', () => {
   });
 });
 
+describe('what an asked check is for', () => {
+  const searched = (outcome: CheckOutcome, more: Partial<CheckState> = {}): CheckState => ({
+    ...REQUEST, check: { kind: 'skill', ability: 'wis', skill: 'perception' }, label: 'Wisdom (Perception) Check', dc: null, status: 'done', missing: [], successes: 0,
+    creatures: [{ ...REQUEST.creatures[0], result: { total: 17, success: null }, outcome }], ...more,
+  });
+  const PIT = { id: 'pit', label: 'Spiked pit', audience: 'GM', detectDc: 15, disableDc: 13, triggers: [] } as unknown as MapArea;
+  beforeEach(() => useAreasOnScreen.setState({ areas: [PIT], walls: [], map: null }));
+
+  it('shows a trap that was found by one press, then says so for good', async () => {
+    store().requestArrived(searched({ kind: 'trap', found: true, areaId: 'pit', mapId: 'm1', name: 'Spiked pit' }));
+    show(true);
+    await press('Show the trap');
+    expect(socket.setTrapState).toHaveBeenCalledExactlyOnceWith({ areaId: 'pit', hidden: false });
+    act(() => useAreasOnScreen.setState({ areas: [{ ...PIT, audience: 'ALL' }] }));
+    expect(screen.getByRole('button', { name: 'Shown' })).toBeDisabled();
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('No longer hidden.');
+  });
+
+  it('reads a DC of the DM\'s own off the result', () => {
+    store().purposeHeld('q1', { kind: 'trap', areaId: 'pit' });
+    store().requestArrived({ ...searched({ kind: 'trap', found: false }), creatures: [{ ...REQUEST.creatures[0], result: { total: 17, success: true } }] });
+    show(true);
+    expect(screen.getByRole('button', { name: 'Show the trap' })).toBeEnabled();
+  });
+
+  it('shows a creature that was found, and says who was not', () => {
+    store().requestArrived(searched({ kind: 'hidden', found: true, creatures: [{ tokenId: 'wight', name: 'Wight', stealth: 12, found: true }] } as CheckOutcome));
+    show(true);
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Stealth 12');
+    expect(screen.getByRole('button', { name: 'Show Wight' })).toBeInTheDocument();
+  });
+
+  it('shows a hiding player character whose token is seen: its Stealth goes, then the row locks', async () => {
+    useGameStore.setState({ tokens: { mira: { id: 'mira', name: 'Mira', type: 'PLAYER', visible: true } } as never, tokensMapId: 'm1' });
+    store().requestArrived({ ...searched({ kind: 'hidden', found: true, creatures: [{ tokenId: 'mira', name: 'Mira', stealth: 11, found: true }] } as CheckOutcome), creatures: [{ ...REQUEST.creatures[1], result: { total: 14, success: null }, outcome: { kind: 'hidden', found: true, creatures: [{ tokenId: 'mira', name: 'Mira', stealth: 11, found: true }] } as CheckOutcome }] });
+    show(true);
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Still hiding.');
+    await press('Show Mira');
+    expect(socket.clearStealth).toHaveBeenCalledExactlyOnceWith('mira');
+    expect(await screen.findByRole('button', { name: 'Shown' })).toBeDisabled();
+  });
+
+  it('locks the trap of another scene once the server took it', async () => {
+    useAreasOnScreen.setState({ areas: [], walls: [], map: null });
+    store().requestArrived(searched({ kind: 'trap', found: true, areaId: 'far', mapId: 'm2', name: 'Spiked pit' }));
+    show(true);
+    await press('Show the trap');
+    expect(await screen.findByRole('button', { name: 'Shown' })).toBeDisabled();
+  });
+
+  it('puts a disarm on the trap with the payload the server gave, once', async () => {
+    const disarm = { areaId: 'pit', tokenId: 'brann', total: 17, how: 'tools' as const, setsOff: false, requestId: 'q1' };
+    store().requestArrived(searched({ kind: 'disarm', success: true, applied: false, areaId: 'pit', disarm } as CheckOutcome));
+    show(true);
+    socket.disarmTrap.mockResolvedValue({ ok: true, disabled: true });
+    await press('Disarm');
+    expect(socket.disarmTrap).toHaveBeenCalledExactlyOnceWith(disarm);
+    expect(await screen.findByRole('button', { name: 'Disarmed' })).toBeDisabled();
+  });
+
+  it('says who wins a contest', () => {
+    store().requestArrived(searched({ kind: 'contest', result: 'won', against: { creatureId: 'ogre', name: 'Ogre', total: 9 } } as unknown as CheckOutcome, {
+      creatures: [
+        { ...REQUEST.creatures[0], result: { total: 17, success: null }, outcome: { kind: 'contest', result: 'won', against: { creatureId: 'ogre', name: 'Ogre', total: 9 } } as unknown as CheckOutcome },
+        { ...REQUEST.creatures[1], result: { total: 9, success: null }, against: true },
+      ],
+    }));
+    show(true);
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Brann wins against Ogre');
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Loses');
+  });
+});
+
+describe('what the player has for the roll', () => {
+  const held = { currentHp: 9, maxHp: 9, grantedDice: [{ die: 6, from: 'Mira', featureName: 'Bardic Inspiration' }] };
+  beforeEach(() => { getCharacter.mockReset(); getCharacter.mockResolvedValue({ character: { data: held } }); });
+
+  it('says what it is rolled for and that it was helped, and sends the die that is picked', async () => {
+    store().checkAsked({ ...PROMPT, check: { kind: 'skill', ability: 'wis', skill: 'perception' }, label: 'Wisdom (Perception) Check', helped: true });
+    show(false);
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Perception to find what is hidden.');
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Helped: roll two d20, the higher counts.');
+    await userEvent.click(await screen.findByRole('button', { name: /^Bardic Inspiration/ }));
+    await press('Roll');
+    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', die: { index: 0, die: 6, from: 'Mira', featureName: 'Bardic Inspiration' } });
+  });
+
+  it('has Guidance cast by a caster who knows it', async () => {
+    getCharacter.mockResolvedValue({ character: { data: { ...held, grantedDice: [], spellcasting: { cantrips: ['Guidance'] } } } });
+    store().checkAsked(PROMPT);
+    show(false);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cast Guidance' }));
+    expect(socket.grantDie).toHaveBeenCalledWith({ fromCharacterId: 'brann', toCharacterId: 'brann', spell: 'Guidance' });
+  });
+});
+
 describe('a moment of the DM\'s own rules', () => {
   const card = { id: 'p1', labels: ['Lingering injury'], who: { name: 'Brann', characterId: 'brann' }, save: { ability: 'con' as const, dc: 15 }, tableId: 't1', note: 'Mind the leg.' };
 
@@ -324,7 +411,7 @@ describe('a moment of the DM\'s own rules', () => {
     store().eventArrived(card);
     show(true);
     expect(screen.getByRole('region', { name: 'Reminder for Brann' })).toHaveTextContent('Brann: Lingering injury');
-    await press('Ask for the save');
+    await press('Ask for save');
     expect(socket.requestCheck).toHaveBeenCalledExactlyOnceWith({ targets: [{ characterId: 'brann' }], check: { kind: 'save', ability: 'con' }, dc: 15 });
     expect(screen.getByRole('button', { name: 'Asked' })).toBeDisabled();
     rollCampaignTable.mockResolvedValue({ steps: [{ tableName: 'Injuries', roll: 4, result: 'A limp for 3 days' }], truncated: false });
@@ -365,7 +452,7 @@ describe('a moment of the DM\'s own rules', () => {
   it('gives each of several entries its own, a creature without a sheet by its token, and says a table that was not rolled', async () => {
     store().eventArrived({ ...card, labels: ['Injury', 'Morale'], who: { name: 'Ogre', tokenId: 'ogre', mapId: 'm1' }, entries: [{ label: 'Injury', tableId: 't1' }, { label: 'Morale', save: { ability: 'wis' } }] });
     show(true);
-    await press('Ask for the save');
+    await press('Ask for save');
     expect(socket.requestCheck).toHaveBeenCalledWith({ targets: [{ tokenId: 'ogre' }], check: { kind: 'save', ability: 'wis' } });
     rollCampaignTable.mockRejectedValue(new Error('gone'));
     await press('Roll on table');
@@ -381,6 +468,93 @@ describe('a moment of the DM\'s own rules', () => {
     expect(screen.getByRole('region')).toHaveTextContent('3 more reminders at once');
     act(() => store().eventClosed('rest'));
     expect(cards()).toHaveLength(0);
+  });
+});
+
+describe('a light that burns down', () => {
+  const low = { effect: 'Burn time', text: 'Mira: the torch goes out in 10 minutes.', characterId: 'mira', burning: { characterId: 'mira', gear: 'torch' as const, minutesLeft: 10 } };
+  const out = { ...low, text: 'Mira: the torch has burned out.', burning: { ...low.burning, minutesLeft: 0 } };
+
+  it('is one quiet card for its holder and the DM, which the end takes the place of', async () => {
+    for (const isGm of [false, true]) {
+      store().toldArrived(low);
+      const { unmount } = show(isGm);
+      expect(screen.getByRole('region')).toHaveTextContent('Mira: the torch goes out in 10 minutes.');
+      act(() => { store().toldArrived(out); store().toldArrived({ ...low, text: 'Mira: the candle goes out in 10 minutes.', burning: { ...low.burning, gear: 'candle' } }); });
+      expect(cards()).toHaveLength(2);
+      expect(cards()[0]).toHaveTextContent('Mira: the torch has burned out.');
+      for (const left of [1, 0]) { await userEvent.click(screen.getAllByRole('button', { name: 'Done' })[0]); await waitFor(() => expect(cards()).toHaveLength(left)); }
+      unmount();
+    }
+  });
+});
+
+describe('the saves that are due', () => {
+  const save = (effectId: string, over: object = {}) => ({ effectId, affliction: 'cackle-fever', name: 'Cackle Fever', ability: 'con' as const, dc: 13, count: 1, hidden: true, ...over });
+  const due = (characterId: string, name: string, ...saves: ReturnType<typeof save>[]) => ({ effect: 'Save due', text: `${name}: save due against x.`, characterId, saves });
+  const rows = () => [...document.querySelectorAll('[data-save-due]')].map((r) => r.textContent);
+
+  it('stand on one card for the DM alone, a row a save, with the hidden ones marked', () => {
+    store().toldArrived(due('mira', 'Mira', save('e1')));
+    store().toldArrived(due('odo', 'Odo', save('e2', { affliction: 'pale-tincture', name: 'Pale Tincture', dc: 16, hidden: false, count: 2 })));
+    const { unmount } = show(true);
+    expect(cards()).toHaveLength(1);
+    expect(screen.getByRole('region')).toHaveTextContent('3 saves against diseases and poisons are due.');
+    expect(rows()[0]).toMatch(/Mira.*Cackle Fever.*Hidden from the players.*DC 13/);
+    expect(rows()[1]).toMatch(/Odo.*Pale Tincture.*DC 16.*2 saves due/);
+    expect(rows()[1]).not.toContain('Hidden');
+    unmount();
+    show(false);
+    expect(document.body.textContent).not.toMatch(/Cackle|Mira|save/);
+  });
+
+  it('are rolled one by one or all at once, each save of the same by the id the one before gave', async () => {
+    store().toldArrived(due('mira', 'Mira', save('e1')));
+    store().toldArrived(due('odo', 'Odo', save('e2', { affliction: 'pale-tincture', name: 'Pale Tincture', count: 2 })));
+    socket.advanceAffliction
+      .mockResolvedValueOnce({ ok: true, recovered: true, save: { total: 15, passed: true }, text: ['Recovers from Cackle Fever'] })
+      .mockResolvedValueOnce({ ok: true, recovered: false, id: 'e3', save: { total: 4, passed: false }, text: ['Failed save. It takes 3 (1d6) poison damage.'] })
+      .mockResolvedValueOnce({ ok: true, recovered: false, id: 'e4', save: { total: 18, passed: true }, text: ['Successful saves: 1 of 7.'] });
+    show(true);
+    await press('Roll Cackle Fever of Mira');
+    expect(rows()[0]).toMatch(/Rolled 15.*Recovers from Cackle Fever\..*success/);
+    expect(screen.getByRole('region')).toHaveTextContent('2 saves');
+    await press('Roll all');
+    await waitFor(() => expect(screen.getByRole('region')).toHaveTextContent('Every save is rolled.'));
+    expect(socket.advanceAffliction.mock.calls).toEqual([[{ id: 'e1' }], [{ id: 'e2' }], [{ id: 'e3' }]]);
+    // What an earlier of several did is not lost: a failed one's damage is put on by hand.
+    expect(rows()[1]).toMatch(/It takes 3 \(1d6\) poison damage\. Successful saves: 1 of 7\./);
+    await press('Done');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('take the result by hand at a table with real dice, and where the server cannot roll', async () => {
+    store().toldArrived(due('mira', 'Mira', save('e1')));
+    const { unmount } = show(true, 'table');
+    socket.advanceAffliction.mockResolvedValueOnce({ ok: true, recovered: false, id: 'e2', save: { total: null, passed: false }, text: ['Failed saves: 1.'] });
+    await press('Fail, Cackle Fever of Mira');
+    expect(socket.advanceAffliction).toHaveBeenLastCalledWith({ id: 'e1', result: 'failure' });
+    await waitFor(() => expect(rows()[0]).toMatch(/Failed saves: 1\..*fail/));
+    unmount();
+    store().reset(true);
+    store().toldArrived(due('odo', 'Odo', save('e5')));
+    socket.advanceAffliction.mockResolvedValueOnce({ ok: false, error: 'The server cannot roll this save: roll it and send the result' });
+    show(true);
+    await press('Roll Cackle Fever of Odo');
+    socket.advanceAffliction.mockResolvedValueOnce({ ok: true, recovered: true, text: [] });
+    await press('Success, Cackle Fever of Odo');
+    expect(socket.advanceAffliction).toHaveBeenLastCalledWith({ id: 'e5', result: 'success' });
+  });
+
+  it('a new night adds to what is still owed, and one rolled elsewhere is over', async () => {
+    store().toldArrived(due('odo', 'Odo', save('e1')));
+    store().toldArrived(due('odo', 'Odo', save('e1')));
+    show(true);
+    expect(rows()[0]).toContain('2 saves');
+    socket.advanceAffliction.mockResolvedValueOnce({ ok: false, error: 'Effect not found' });
+    await press('Roll all');
+    await waitFor(() => expect(rows()[0]).toContain('Rolled elsewhere or over.'));
+    expect(socket.advanceAffliction).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -28,6 +28,7 @@ import type { CreatureTemplate } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { creatureTypeWord } from '@/utils/rules/fifthEdition';
 import { levelName } from '@/utils/sheetMechanics';
+import { cn } from '@/utils/cn';
 import { creaturesFor, crWord, summonCr, summonOptions, summonSpell, SUMMON_SPELLS, type SummonCast } from '@/utils/summoning';
 import type { SummonPick } from './useSummon';
 import { selectSymbol, symbolOf } from '@/components/ui/TermParts';
@@ -67,6 +68,10 @@ export interface SummonWindowProps {
   onClose: () => void;
 }
 
+const ROW_IN_COLUMNS = 'col-span-full grid-cols-subgrid!';
+// 6 px more beside the word, so the longest name keeps the chevron at the usual distance; every spell symbol 18 px, the room "pl-8.5" holds for none.
+const SELECT_IN_COLUMN = `${GHOST_IN_ROW} flex-1 [&>span]:pr-1.5 [&>svg:first-child]:size-4.5!`;
+
 export default function SummonWindow({ campaignId, cast, onPlace, onClose }: SummonWindowProps) {
   const sheet = useSheetOf(cast.spell === null ? cast.casterCharacterId : null);
   const [asked, setAsked] = useState<string | null>(null);
@@ -97,16 +102,17 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
         </>
       )}>
       <div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-1.5">
-        <div>
+        {/* One column for both selects, as wide as the spell's name needs: their words share its line. */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto]">
           {cast.spell === null && (
-            <SettingsRow label="Spell" hint="The one that was cast.">
-              <Select aria-label="Spell" value={spell.name} onChange={(e) => { setAsked(e.target.value); setAt(null); }} optionIcon={(name, closed) => selectSymbol(symbolOf({ kind: 'spell', label: name, amount: 0 }), closed)} className={GHOST_IN_ROW}>
+            <SettingsRow className={ROW_IN_COLUMNS} label="Spell" hint="The one that was cast.">
+              <Select aria-label="Spell" value={spell.name} onChange={(e) => { setAsked(e.target.value); setAt(null); }} optionIcon={(name, closed) => selectSymbol(symbolOf({ kind: 'spell', label: name, amount: 0 }), closed)} className={SELECT_IN_COLUMN}>
                 {SUMMON_SPELLS.map(({ name }) => <option key={name} value={name}>{name}</option>)}
               </Select>
             </SettingsRow>
           )}
-          <SettingsRow label={slotPart('Slot')} hint="The level it was cast at.">
-            <Select aria-label="Slot" value={slotLevel} onChange={(e) => { setSlot(Number(e.target.value)); setAt(null); }} className={GHOST_IN_ROW}>
+          <SettingsRow className={ROW_IN_COLUMNS} label={slotPart('Slot')} hint="The level it was cast at.">
+            <Select aria-label="Slot" value={slotLevel} onChange={(e) => { setSlot(Number(e.target.value)); setAt(null); }} className={cn(SELECT_IN_COLUMN, cast.spell === null && 'pl-8.5!')}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelName(level)}</option>)}
             </Select>
           </SettingsRow>
@@ -114,7 +120,7 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
         {options.length > 1 && (
           <ChoiceSegments label="How many" value={String(option)} options={options.map((o, i) => [String(i), String(o.count)] as const)} onChange={(i) => setAt(Number(i))} />
         )}
-        <RowGroup title={spell.title}
+        <RowGroup title={spell.title} className="[--sub-above:1rem]"
           count={choice.maxCr === undefined ? undefined : <span data-head-value=""><InlineGlyph icon={ELEMENT_SYMBOLS.challenge as LucideIcon}>{`up to CR ${crWord(choice.maxCr)}`}</InlineGlyph></span>}>
           {rows.map((c) => {
             const cr = summonCr(c);

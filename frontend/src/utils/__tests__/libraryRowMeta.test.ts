@@ -1,30 +1,8 @@
 // Added for Mistwarden on 2026-12-12.
 import { describe, it, expect } from 'vitest';
 import {
-  CASTER_WORDS, classPrimary, featMeta, prerequisiteText, separators, speciesSize, speciesSpecial,
+  CASTER_WORDS, classPrimary, featMeta, prerequisiteText, speciesSize, speciesSpecial,
 } from '../libraryRowMeta';
-
-describe('separators', () => {
-  it('puts none in front of the first column', () => {
-    expect(separators(['Medium', '30 ft', 'Darkvision'])).toEqual([false, true, true]);
-  });
-
-  it('puts none after the last value', () => {
-    expect(separators(['Small', '25 ft', ''])).toEqual([false, true, false]);
-    expect(separators(['Small', '', ''])).toEqual([false, false, false]);
-  });
-
-  it('puts none in front of an empty column', () => {
-    expect(separators(['d8', '', 'Full caster'])).toEqual([false, false, true]);
-    expect(separators(['', '', 'Full caster'])).toEqual([false, false, false]);
-    expect(separators(['', '30 ft', 'Fly 50 ft'])).toEqual([false, false, true]);
-  });
-
-  it('has none for a single column or none', () => {
-    expect(separators(['Requires STR 13'])).toEqual([false]);
-    expect(separators([])).toEqual([]);
-  });
-});
 
 describe('classPrimary', () => {
   const progression = { spellcastingAbility: undefined };

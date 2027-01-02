@@ -164,6 +164,9 @@ export interface EconomyUseRequest {
   ki?: true;
   /** Whom `mark` marks, or whom Help is against or on. */
   targetTokenId?: string;
+  /** With `help`: advantage on an attack against the target, for the ally; or on the target's next ability check, out of a fight too. */
+  help?: 'attack' | 'check';
+  allyTokenId?: string;
   /** Ready with a spell, or the spell whose casting of a minute or more begins (`castLong`; `castOn` goes on with it). */
   spell?: { id?: string; name: string; slotLevel?: number };
   /** The concentration held now may end. */
