@@ -12,6 +12,7 @@ import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM } from '../middleware/compose';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { libraryTable, libraryTableView, listLibraryTables, rollLibraryTable } from '../services/libraryTables';
+import { libraryReader } from '../services/libraryText';
 import { TableLimitError } from '../services/randomTables';
 import { RollTableSchema } from '../validators/randomTables';
 import { copyIntoCampaign } from './campaignTables';
@@ -25,7 +26,7 @@ const invalid = (res: Response, message: string) => res.status(400).json({ error
 const onTable = (what: string, work: (req: AuthenticatedRequest, res: Response, table: LibraryTable) => Promise<Response>) =>
   async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const table = await libraryTable({ source: req.params.source, key: req.params.key });
+      const table = await libraryTable(req.params.campaignId, libraryReader(req), { source: req.params.source, key: req.params.key });
       if (!table) return res.status(404).json({ error: 'Not Found', message: 'Table not found' });
       return await work(req, res, table);
     } catch (error) {
@@ -38,7 +39,7 @@ const onTable = (what: string, work: (req: AuthenticatedRequest, res: Response, 
 /** GET …/library-tables: the tables of the sources the campaign lists, without their rows. */
 router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json({ tables: await listLibraryTables(req.params.campaignId) });
+    return res.json({ tables: await listLibraryTables(req.params.campaignId, libraryReader(req)) });
   } catch (error) {
     logger.error('Error listing the library tables', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load the tables.' });
