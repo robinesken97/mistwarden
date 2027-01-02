@@ -605,8 +605,9 @@ describe('a spell that brings a creature to 0 hit points', () => {
 
 describe('a hit taken back', () => {
   const glory = (extra: Partial<Trigger> = {}, entry: Extra = {}) => onMoment('Test Glory', { on: 'zeroHp', action: spend([{ kind: 'bonus', target: 'ac', amount: 1 }]), duration: { rounds: 10 }, ...extra }, entry);
+  /** Without a d20: a natural 1 misses whatever is added. */
   const strike = (target: string) => call(gm, 'combat.request', {
-    kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: target, roll: { expression: '1d20+50' }, damage: { expression: '20', parts: [{ expression: '20', type: 'slashing' }] }, weapon: { name: 'Mace' },
+    kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: target, roll: { expression: '1d1+50' }, damage: { expression: '20', parts: [{ expression: '20', type: 'slashing' }] }, weapon: { name: 'Mace' },
   });
   const undo = (event: string) => call(player, 'economy.set', { tokenId: 'hero', patch: { undo: { event } } });
   /** A fight on the hero's turn, and the orc struck down. */
