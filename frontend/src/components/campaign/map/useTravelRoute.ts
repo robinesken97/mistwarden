@@ -11,13 +11,11 @@ import api from '@/services/api';
 import type { CampaignMap, Token } from '@/types';
 import type { MapTravelRequest, TravelPreview, TravelSceneRequest } from '@/types/travel';
 import { newTravelDay, type TravelDayState } from '@/components/campaign/TravelDay';
-import { addToRoute, cutLastStretch, FEET_PER_MILE, isTravelMap, MILES_PER_HOUR, planRoute, routeCells, type RoutePoint } from '@/utils/travelRoute';
+import { addToRoute, cutLastStretch, FEET_PER_MILE, hoursOpen, isTravelMap, MARCH_HOURS, MILES_PER_HOUR, planRoute, routeCells, type RoutePoint } from '@/utils/travelRoute';
+import { isHexGrid, nearestHexOnMap } from '@/utils/tokenCentre';
 import { apiErrorMessage } from '@/utils/errors';
 import { gridFrame } from './layers/types';
 import type { MapTool, PointerAt } from './tools/types';
-
-/** Past these a day is a forced march (SRD): the day window can go further. */
-const HOURS_A_DAY = 8;
 
 export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = false, reread }: {
   campaignId: string | undefined; map: CampaignMap | null; tokens: readonly Token[]; isGM: boolean;
@@ -60,12 +58,12 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = fal
   const cells = useMemo(() => (frame ? routeCells(points, frame) : []), [points, frame]);
   const { draft } = day;
   // A march that has ended for the day goes on with a new one.
-  const hoursToday = Math.max(0, (draft.hours || HOURS_A_DAY) - (journey?.stop?.night ? 0 : journey?.today?.hours ?? 0));
+  const hoursToday = hoursOpen(draft.hours || MARCH_HOURS, journey?.today?.hours ?? 0, !!journey?.stop?.night);
   const plan = useMemo(() => planRoute(cells, {
     milesPerCell: (map?.feetPerSquare ?? 0) / FEET_PER_MILE,
     milesPerHour: MILES_PER_HOUR[draft.pace],
     hoursToday,
-    hoursADay: HOURS_A_DAY,
+    hoursADay: MARCH_HOURS,
   }), [cells, map?.feetPerSquare, draft.pace, hoursToday]);
 
   const hardAfter = (line: readonly RoutePoint[]) => ground ?? !!line[line.length - 1]?.hard;
@@ -88,7 +86,7 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = fal
   /** How far along the route a day of `hours` goes, at the speed the server counted it with. */
   const miles = (preview: TravelPreview, hours: number) => {
     const milesPerCell = (map?.feetPerSquare ?? 0) / FEET_PER_MILE;
-    const [end = 0] = planRoute(cells, { milesPerCell, milesPerHour: preview.miles / hours, hoursToday: hours, hoursADay: HOURS_A_DAY }).days;
+    const [end = 0] = planRoute(cells, { milesPerCell, milesPerHour: preview.miles / hours, hoursToday: hours, hoursADay: MARCH_HOURS }).days;
     return end * milesPerCell;
   };
 
@@ -126,7 +124,8 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, opensAlone = fal
   /** Within a fingertip of a cell: where a stroke may begin; anywhere else a finger pans the map. */
   const near = (at: PointerAt, cell: RoutePoint | undefined, within = 2) => !!cell && !!frame && routeCells([cell, at.gridCoords], frame).length <= within + 1;
   /** The cell under the pointer, and past the picture's edge the last one on it, where a road that runs off the map ends. */
-  const cellAt = ({ gridCoords: { x, y } }: PointerAt) => ({ x: Math.min(Math.max(x, 0), map!.width - 1), y: Math.min(Math.max(y, 0), map!.height - 1) });
+  const cellAt = ({ gridCoords: { x, y } }: PointerAt) => (frame && isHexGrid(frame) ? nearestHexOnMap({ x, y }, frame)
+    : { x: Math.min(Math.max(x, 0), map!.width - 1), y: Math.min(Math.max(y, 0), map!.height - 1) });
   const tool: MapTool = {
     down(at) {
       // With the card closed the party is a token like any other, dragged to where it stands.

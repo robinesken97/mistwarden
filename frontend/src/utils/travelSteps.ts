@@ -20,6 +20,17 @@ export const routeSteps = (a: RoutePoint, b: RoutePoint, frame: GridFrame): numb
 /** Hours on foot as the clock counts them, in minutes: to the next five. */
 export const fiveMinutes = (hours: number): number => Math.round((hours * 60) / 5) * 5;
 
+/** SRD 5.1, Travel Pace: a day's march. Past it each hour is a forced march. */
+export const MARCH_HOURS = 8;
+
+/**
+ * How many more hours they walk. `named` is the day's length the DM chose, `walked` what is behind them today. Within an ordinary
+ * day the hours named are walked as named (the day window names those of the way ahead); past it they count the whole day. A march that had ended for
+ * the night and goes on without a rest begins them anew.
+ */
+export const hoursOpen = (named: number, walked: number, nightFell: boolean): number =>
+  (nightFell ? named : Math.max(named - walked, Math.min(named, Math.max(0, MARCH_HOURS - walked))));
+
 /** The sight round one cell of the trail in cells: past the rim of the cell they stand in. */
 export const sightCells = (feetPerSquare: number): number => (SEEN_MILES * FEET_PER_MILE) / feetPerSquare + 0.5;
 

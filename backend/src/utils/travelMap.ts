@@ -45,8 +45,6 @@ export interface TravelFrom { mapId: string; name: string }
 
 /** The most cells of a route in one request, and of the trail that is kept: the oldest go first. */
 export const ROUTE_CELLS_MAX = 5000;
-/** SRD 5.1, Travel Pace: a day's march. Past it each hour is a forced march. */
-export const MARCH_HOURS = 8;
 /** An encounter is rolled for each of these begun. */
 export const ENCOUNTER_HOURS = 4;
 const EPS = 1e-9;
@@ -114,14 +112,6 @@ export const reached = (at: readonly number[], hours: number): number => {
   while (end + 1 < at.length && at[end + 1]! <= hours + EPS) end++;
   return end;
 };
-
-/**
- * How many more hours they walk. `named` is the day's length the DM chose, `walked` what is behind them today. Within an ordinary
- * day the hours named are walked as named (the day window names those of the way ahead); past it they count the whole day. A march that had ended for
- * the night and goes on without a rest begins them anew.
- */
-export const hoursOpen = (named: number, walked: number, nightFell: boolean): number =>
-  (nightFell ? named : Math.max(named - walked, Math.min(named, Math.max(0, MARCH_HOURS - walked))));
 
 /**
  * The cells an encounter of each four hours begun may come at, one list for each, in order. Counted over the day, not the walk: going on after one does

@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import api from '@/services/api';
 import type { CampaignMap, Token } from '@/types';
 import type { TravelApplied, TravelPreview } from '@/types/travel';
+import { cellOnMap } from '@/utils/tokenCentre';
+import { gridFrame } from '../layers/types';
 import { useTravelRoute } from '../useTravelRoute';
 import type { PointerAt } from '../tools/types';
 
@@ -105,6 +107,18 @@ describe('useTravelRoute', () => {
     stroke(result, 45);
     expect(result.current.cells.slice(-1)[0]).toMatchObject({ x: 39, y: 2 });
     expect(result.current.plan.miles).toBe(37);
+    const hexes = { ...MAP, gridType: 'hexPointy' } as CampaignMap;
+    const hex = start(true, hexes).result;
+    act(() => hex.current.show());
+    act(() => { hex.current.tool.down!(at(2, 2)); });
+    for (let y = 2; y < 9; y++) act(() => { hex.current.tool.move!(at(60, y)); });
+    expect(hex.current.cells.filter((cell) => !cellOnMap(cell, gridFrame(hexes)))).toEqual([]);
+  });
+
+  it('counts the hours the window names for the way ahead as the server does, after a morning walked', () => {
+    const { result } = start(true, { ...MAP, travel: { trail: [], route: [{ x: 2, y: 2 }, { x: 11, y: 2 }], stop: null, today: { miles: 12, hours: 4 } } } as unknown as CampaignMap);
+    act(() => result.current.setDay((was) => ({ ...was, draft: { ...was.draft, hours: 3 } })));
+    expect(result.current.plan.days).toEqual([9]);
   });
 
   it('draws the way anew from a point in its middle', () => {

@@ -1,5 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
-import { encounterCells, hiddenPlaces, hoursAt, hoursOpen, morningAfter, openedCells, reached, routeProblem, todayOn, travelSentTo, walksOn, type MapTravel } from '../travelMap';
+import { encounterCells, hiddenPlaces, hoursAt, morningAfter, openedCells, reached, routeProblem, todayOn, travelSentTo, walksOn, type MapTravel } from '../travelMap';
+import { hoursOpen } from '../travelSteps';
 import { cellCentre } from '../tokenCentre';
 import { fogHexes } from '../tokenFog';
 

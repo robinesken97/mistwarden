@@ -28,10 +28,10 @@ import { restMinutes, tableRulesOf } from '../utils/rules/tableRules';
 import { cellAt, isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { statBlockIcon } from '../utils/tokenIcons';
 import {
-  encounterCells, hiddenPlaces, hoursAt, hoursOpen, isTravelMap, milesPerCell, morningAfter, openedCells, reached, readTravel, ROUTE_CELLS_MAX, routeProblem,
+  encounterCells, hiddenPlaces, hoursAt, isTravelMap, milesPerCell, morningAfter, openedCells, reached, readTravel, ROUTE_CELLS_MAX, routeProblem,
   sameCell, todayOn, walksOn, type MapTravel, type TravelEncounter, type TravelStop, type TravelToday,
 } from '../utils/travelMap';
-import { fiveMinutes, type RoutePoint } from '../utils/travelSteps';
+import { fiveMinutes, hoursOpen, type RoutePoint } from '../utils/travelSteps';
 import type { FogState } from '../types/walls';
 import type { MapTravelRequest } from '../validators/mapTravel';
 import { GRID_FRAME_SELECT } from '../validators/maps';

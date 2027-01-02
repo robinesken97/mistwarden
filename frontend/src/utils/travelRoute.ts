@@ -4,18 +4,22 @@
  * each day ends. The day itself (rations, saves, weather) is the server's (travelDay); this only says how long the way is.
  */
 import { MAP_LIMITS } from '@/constants/mapLimits';
-import { cellAt, cellCentre, type GridFrame } from '@/utils/tokenCentre';
+import { cellAt, cellCentre, cellOnMap, type GridFrame } from '@/utils/tokenCentre';
 import { FEET_PER_MILE, fiveMinutes, routeSteps as steps, type RoutePoint } from '@/utils/travelSteps';
 import type { TravelPace } from '@/types/travel';
 import type { GameDate } from '@/utils/calendar';
 
 // What the server counts with too, the same file there.
-export { FEET_PER_MILE, fiveMinutes, openedAlong, type RoutePoint } from '@/utils/travelSteps';
+export { FEET_PER_MILE, fiveMinutes, hoursOpen, MARCH_HOURS, openedAlong, type RoutePoint } from '@/utils/travelSteps';
 /** As the travel day's pace (backend utils/travelDay.ts). */
 export const MILES_PER_HOUR: Record<TravelPace, number> = { fast: 4, normal: 3, slow: 2 };
 
 /** A square wider than any battle map's is a travel map's: no second setting that could say otherwise. */
 export const isTravelMap = (map: { feetPerSquare?: number } | null | undefined): boolean => (map?.feetPerSquare ?? 0) > MAP_LIMITS.maxBattleFeetPerSquare;
+
+/** Along the map's edge the other of the two hexes between: every second one lies half outside. */
+const inside = ({ x, y }: RoutePoint, frame: GridFrame): RoutePoint =>
+  [{ x, y }, { x: x - 1, y }, { x: x + 1, y }, { x, y: y - 1 }, { x, y: y + 1 }].find((cell) => cellOnMap(cell, frame)) ?? { x, y };
 
 /** Every cell of the way, the first point included: the straight line of cells between two bends. */
 export function routeCells(points: readonly RoutePoint[], frame: GridFrame): RoutePoint[] {
@@ -26,7 +30,7 @@ export function routeCells(points: readonly RoutePoint[], frame: GridFrame): Rou
     const [a, b] = [cellCentre(from, frame), cellCentre(to, frame)];
     for (let s = 1; s <= n; s++) {
       // A hair off the line: one that runs along the edge between two hexes always falls to the same side.
-      const at = s === n ? to : cellAt({ x: a.x + ((b.x - a.x) * s) / n + 1e-3, y: a.y + ((b.y - a.y) * s) / n + 1e-3 }, frame);
+      const at = s === n ? to : inside(cellAt({ x: a.x + ((b.x - a.x) * s) / n + 1e-3, y: a.y + ((b.y - a.y) * s) / n + 1e-3 }, frame), frame);
       cells.push({ x: at.x, y: at.y, ...(to.hard && { hard: true }) });
     }
   }
