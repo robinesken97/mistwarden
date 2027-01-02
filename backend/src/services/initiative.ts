@@ -92,10 +92,13 @@ import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { byHand, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
+// A cycle (chase.ts passes the turn here), used at call time only.
+import { chaseFollowsFight } from './chase';
 import { nightAfterFight, sleepersIntoFight } from './nightWatch';
 import { clearPace } from './travelPace';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
+import { lairsAtCombatStart } from './regionalEffects';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { endAllStealth, forgetAmbushes } from './stealth';
 import { forgetAsksTold, openAsks, playedTokens, tellAsks, tellMissing, type InitiativeAsk, type InitiativeMissing } from './initiativeAsks';
@@ -565,6 +568,7 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
   if (next) await settleAfterFight(actor.campaignId, before.combatants.filter((c) => c.tokenId === tokenId));
   // The last one left: the fight is over.
   if (before.active && next && !next.active) await nightAfterFight(actor.campaignId, before.round);
+  await chaseFollowsFight(io, actor.campaignId);
   return { ok: true, removed: next !== null };
 }
 
@@ -1185,6 +1189,7 @@ function newRoundOrder(order: readonly CombatantEntry[], rolls: ReadonlyMap<stri
 export async function startCombat(io: Server, actor: InitiativeActor, data: { surprised?: string[]; beforeStart?: boolean } = {}): Promise<InitiativeOutcome> {
   if (getCombatState(actor.campaignId).combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
   const skips = surpriseSkipsTurn((await campaignSettings(actor.campaignId)).rules);
+  await lairsAtCombatStart(actor.campaignId);
   const lairs = await lairTokens(actor.campaignId, getCombatState(actor.campaignId));
   const traps = await trapsInOrder(actor.campaignId, getCombatState(actor.campaignId));
   const secondTurns = await secondTurnCharacters(actor.campaignId, getCombatState(actor.campaignId));
@@ -1346,6 +1351,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   if (!quiet && !goesOn) await promptSurprise(io, actor.campaignId);
   // Owed from a turn passed over: Next Round passes the next turn at once, and that pass sends the order with it.
   if (!goesOn) await promptDeathSave(io, actor.campaignId, quiet);
+  await chaseFollowsFight(io, actor.campaignId);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -1394,6 +1400,7 @@ export async function previousTurn(io: Server, actor: InitiativeActor, data: { t
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
+  await chaseFollowsFight(io, actor.campaignId);
   logger.debug('initiative.previous', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -1493,6 +1500,7 @@ export async function endCombat(io: Server, actor: InitiativeActor, data: Initia
   await broadcastInitiativeState(io, actor.campaignId);
   await settleAfterFight(actor.campaignId, combatants);
   if (active) await nightAfterFight(actor.campaignId, round);
+  await chaseFollowsFight(io, actor.campaignId);
   logger.info('initiative.end', { campaignId: actor.campaignId });
   return { ok: true };
 }

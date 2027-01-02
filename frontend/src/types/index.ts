@@ -25,7 +25,7 @@ import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import type { TurnEconomy } from './economy';
-import type { StatAction } from '@/utils/tokenMask';
+import type { FactSent, SharedFact, StatAction } from '@/utils/tokenMask';
 
 /** An ability score method of the character builder (components/character/builder/abilitySkillSteps.tsx). */
 export type AbilityMethod = 'standard' | 'pointBuy' | 'roll' | 'manual';
@@ -1277,7 +1277,7 @@ export interface Token {
   /** Mistwarden, 2027-01-01: whether the features of its summoner or owner count on it. Sent to the DM alone. */
   boons?: 'on' | 'off' | null;
   /** The GM's alone: the form a stat block creature is in, what it concentrates on and the saves it owes (backend utils/creatureState.ts, the part read here). */
-  creatureState?: { form?: { name: string; size: { width: number; height: number } }; concentration?: CreatureConcentration } | null;
+  creatureState?: { /** The scene is its lair (backend services/regionalEffects.ts). */ lair?: true; form?: { name: string; size: { width: number; height: number } }; concentration?: CreatureConcentration } | null;
   /** The GM's alone: a stat block creature a spell turned into another, and what it was (backend websocket/shared.ts TurnedToken, the part read here). */
   turned?: { effectId: string; name: string; source: { kind: 'spell' | 'feature'; name: string }; permanent?: boolean; was: Pick<Token, 'statBlock' | 'hp' | 'size' | 'imageUrl' | 'creatureTemplateId' | 'creatureState'> } | null;
   /**
@@ -1302,6 +1302,10 @@ export interface Token {
    * block (utils/tokenMask.ts statBlockActions); never stored.
    */
   statActions?: StatAction[];
+  /** What of its stat block the DM shares, in words: sent to whoever is sent the token whole. */
+  facts?: FactSent[];
+  /** The DM's alone: those facts as they are kept (`token.fact.share`). */
+  sharedFacts?: SharedFact[];
   /**
    * Mistwarden, 2026-12-13: the conditions of `conditions` the GM keeps DM
    * only. Players are sent the token without them and without this list

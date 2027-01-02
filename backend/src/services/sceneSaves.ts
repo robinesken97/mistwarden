@@ -114,20 +114,27 @@ async function weatherSaves(campaignId: string, characterIds: readonly string[],
   if (to - from >= HOURS_ROLLED_MAX) await tellGms(campaignId, label, `${label}: a week of hours is rolled, the ${to - from + 1 - HOURS_ROLLED_MAX} after it are yours to judge.`);
 }
 
-/** One more level of exhaustion on the sheet, never past 5, the hit points kept within the maximum it leaves. */
-async function tire(campaignId: string, characterId: string): Promise<void> {
+/**
+ * One more level of exhaustion on the sheet, never past 5, the hit points kept within the maximum it leaves. `chase` counts it as one a chase
+ * brought (services/chase.ts), which a rest ends; `by` -1 takes one of those back. The level now, or null where there is no sheet, and false where nothing was changed.
+ */
+export async function tire(campaignId: string, characterId: string, { chase = false, by = 1 }: { chase?: boolean; by?: 1 | -1 } = {}): Promise<number | false | null> {
   const written = await prisma.$transaction(async (tx) => {
     const held = await holdCharacter(tx, characterId);
     const row = held?.campaignId === campaignId ? await tx.character.findUnique({ where: { id: characterId }, select: { gameSystem: true, data: true } }) : null;
     if (!row) return null;
     const sheet = (sheetAsRead(row.gameSystem, row.data) ?? {}) as Record<string, unknown>;
-    const tired = { ...sheet, exhaustionLevel: Math.min(5, exhaustionLevel(sheet.exhaustionLevel) + 1) };
+    const level = exhaustionLevel(sheet.exhaustionLevel);
+    const ofChase = exhaustionLevel(sheet.chaseExhaustion);
+    if (by > 0 ? level >= 5 : ofChase === 0) return false;
+    const tired = { ...sheet, exhaustionLevel: Math.max(0, level + by), ...(chase && { chaseExhaustion: Math.max(0, ofChase + by) }) };
     const bonus = (await hpMaxBonuses(tx, campaignId, [{ id: characterId, gameSystem: row.gameSystem, data: tired }])).get(characterId)?.all ?? 0;
     return tx.character.update({ where: { id: characterId }, data: { data: toJson(withinMaximum(tired, bonus)) } });
   });
-  if (!written) return;
+  if (!written) return written;
   const changed = await tokensFollowSheetConditions(characterId);
   await emitCharacterUpdated(campaignId, written, { characterId, userId: written.userId, tokensChanged: changed.length > 0 });
   await emitHitPoints(getSocketInstance(), campaignId, characterId);
   await afterMaps(campaignId, changed);
+  return exhaustionLevel((written.data as { exhaustionLevel?: unknown }).exhaustionLevel);
 }

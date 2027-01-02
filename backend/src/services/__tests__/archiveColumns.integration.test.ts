@@ -35,6 +35,7 @@ const STAYS: Record<string, Record<string, string>> = {
     ownerId: 'the importer', status: 'an imported campaign is in preparation', currentMapId: 'the first scene, by its new id', lastPlayedAt: 'never played here', rollHistoryClearedAt: 'no rolls come along',
     combatState: 'a fight stays with its table', combatChangedAt: 'with combatState', isPractice: 'set by the server alone', moodsSeeded: 'by whether the archive has moods',
     eventPrompts: 'names its table by a new id (services/eventPrompts.ts has its own test)',
+    chase: 'a chase stays with its table, as a fight does',
     beforeFight: 'names characters of the other campaign; what happened at the table stays there',
   },
   Map: { imageUrl: PICTURE, baseLayerUrl: PICTURE, spiritLayerUrl: PICTURE, nightImageUrl: PICTURE, tokens: 'new ids (campaignImportFidelity.test.ts)', wallSegments: 'new ids (campaignImportGeometry.test.ts)', lights: 'new ids (campaignImportGeometry.test.ts)', annotations: 'read by nothing', travelFrom: 'names a scene by a new id (campaignArchiveTravel.test.ts)' },

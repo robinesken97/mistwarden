@@ -11,8 +11,9 @@ import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
-import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
+import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest, FactsAck, FactShareRequest } from '@/types/creatureActions';
 import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
+import type { ChaseAck, ChaseAddRequest, ChaseComplicationRequest, ChaseEditRequest, ChaseEndRequest, ChaseEndTurnRequest, ChaseInitiativeRequest, ChaseMoveRequest, ChaseOneRequest, ChaseSearchRequest, ChaseSettleRequest, ChaseStartRequest, ChaseStateEvent } from '@/types/chase';
 import type { EncounterClosedEvent, EncounterDismissAck, EncounterDismissEvent, EncounterResetAck, EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
 import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { FeatureUseAck, FeatureUseRequest } from '@/types/featureUse';
@@ -97,8 +98,7 @@ import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent, Wal
 import { withDoorLock } from '@/utils/doorLocks';
 import type {
   CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, RestOffer, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
-  IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
-} from '@/types/tableCards';
+  IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned, RegionalLairsEvent, RegionalRolled, RegionalRollRequest } from '@/types/tableCards';
 
 export { TURN_CARDS_OPEN };
 /** What Next and Next round answer. */
@@ -1238,8 +1238,22 @@ class SocketClient {
     return this.askFor<DoneAck>('stealth.clear', { ...(tokenId && { tokenId }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  /** The DM says that a creature of the order is in its lair, or is not; the DMs' `initiative.state` has it. */
-  setInLair(data: { tokenId: string; inLair: boolean }): Promise<DoneAck> {
+  /** GM: the regional effects of the lairs on a map, with what each lets roll; nothing said on a refusal (a read). */
+  getRegionalLairs(mapId: string): Promise<({ ok: true } & Pick<RegionalLairsEvent, 'lairs'>) | { ok: false; error: string }> {
+    return this.askFor<{ ok: true } & Pick<RegionalLairsEvent, 'lairs'>>('lair.regional.get', { mapId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: roll what a regional effect names, in secret. */
+  rollRegionalEffect(request: RegionalRollRequest): Promise<RegionalRolled | { ok: false; error: string }> {
+    return this.askFor<RegionalRolled>('lair.regional.roll', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  onRegionalLairs(callback: EventCallback<RegionalLairsEvent>) {
+    this.addListener('lair.regional', callback);
+  }
+
+  /** The DM says that a creature of the order is in its lair, or is not (the DMs' `initiative.state` has it); with `mapId` that the scene is its lair, in a fight or not. */
+  setInLair(data: { tokenId: string; inLair: boolean; mapId?: string }): Promise<DoneAck> {
     return this.askFor<DoneAck>('initiative.lair.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
@@ -1298,6 +1312,27 @@ class SocketClient {
   onInitiativeState(callback: EventCallback<CombatState>) {
     this.addListener('initiative.state', callback);
   }
+
+  // ============================================
+  // A chase (types/chase.ts); up to `chase.end` the DM's alone
+  // ============================================
+
+  onChaseState(callback: EventCallback<ChaseStateEvent>) { this.addListener('chase.state', callback); }
+  /** The chase as it is, answered with `chase.state`. */
+  requestChaseState(): void { this.socket?.emit('chase.request_state'); }
+  startChase(data: ChaseStartRequest) { return this.askFor<ChaseAck<{ id: string }>>('chase.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  addToChase(data: ChaseAddRequest) { return this.askFor<ChaseAck>('chase.add', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  removeFromChase(data: ChaseOneRequest) { return this.askFor<ChaseAck>('chase.remove', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  editChase(data: ChaseEditRequest) { return this.askFor<ChaseAck>('chase.edit', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  rollChaseComplication(data: ChaseComplicationRequest) { return this.askFor<ChaseAck<{ text: string; roll: number; stepId: string | null }>>('chase.complication', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  tryChaseEscape(data: ChaseOneRequest) { return this.askFor<ChaseAck>('chase.escape', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  settleChaseStep(data: ChaseSettleRequest) { return this.askFor<ChaseAck>('chase.settle', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  endChase(data: ChaseEndRequest) { return this.askFor<ChaseAck<{ started?: boolean; without?: string[] }>>('chase.end', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  moveInChase(data: ChaseMoveRequest) { return this.askFor<ChaseAck<{ feet: number; feetLeft: number | null; warning?: string }>>('chase.move', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  endChaseTurn(data: ChaseEndTurnRequest) { return this.askFor<ChaseAck<{ advanced: boolean }>>('chase.endTurn', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  searchInChase(data: ChaseSearchRequest) { return this.askFor<ChaseAck<{ total: number }>>('chase.search', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  rollChaseInitiative(data: ChaseInitiativeRequest) { return this.askFor<ChaseAck<{ total: number }>>('chase.initiative', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  undoChase(data: { stepsLeft?: number }) { return this.askFor<ChaseAck<{ undone: string; warning?: string }>>('chase.undo', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
 
   // ============================================
   // An encounter in sight and the players' initiative (types/encounters.ts); all but `initiative.ask` is the DM's alone
@@ -1632,6 +1667,16 @@ class SocketClient {
   /** GM: change a creature's state by hand; the GM's pages are sent `token.creature.state`. */
   updateCreature(request: CreatureUpdateRequest): Promise<CreatureAck> {
     return this.askAndSayRefusal<Extract<CreatureAck, { ok: true }>>('token.creature.update', request);
+  }
+
+  /** GM: which facts of a creature's stat block the players may be told, and which they are; nothing said on a refusal (a read). */
+  getFacts(mapId: string, tokenId: string): Promise<FactsAck> {
+    return this.askFor<Extract<FactsAck, { ok: true }>>('token.facts.get', { mapId, tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: share one fact with the players, or take it back; their token has it among its `facts`. */
+  shareFact(request: FactShareRequest): Promise<FactsAck> {
+    return this.askFor<Extract<FactsAck, { ok: true }>>('token.fact.share', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** GM: a creature's state changed (by hand, or at its turn: a recharge, regeneration). */

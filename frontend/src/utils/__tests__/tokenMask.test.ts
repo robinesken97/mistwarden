@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MASKED_TOKEN_FIELDS, hiddenByInvisibility, isAllyToken, isInvisibleToken, maskObscuredToken, tokenSentTo, type MaskedField, type StatAction } from '../tokenMask';
+import { MASKED_TOKEN_FIELDS, hiddenByInvisibility, isAllyToken, isInvisibleToken, maskObscuredToken, tokenSentTo, type MaskedField, type MaskableToken, type StatAction } from '../tokenMask';
 import type { Token } from '@/types';
 
 /**
@@ -202,5 +202,37 @@ describe('tokenSentTo', () => {
     // Named or not (Mistwarden, 2026-12-22).
     expect(tokenSentTo({ ...hidden, nameHidden: false }, false)).not.toHaveProperty('icon');
     expect(tokenSentTo({ ...hidden, nameHidden: false }, true).icon).toBe('humanoid');
+  });
+});
+
+describe('the facts the GM shares', () => {
+  const block = { ac: 15, traits: [{ name: 'Keen Smell', description: 'The wolf smells well.' }, { name: 'Pack Tactics', description: 'x' }] };
+  const wolf = { id: 'w', position: { x: 0, y: 0 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, name: 'Wolf', imageUrl: '', rotation: 0, conditions: [], metadata: {}, type: 'npc', hp: { current: 5, max: 11 }, statBlock: block } as MaskableToken;
+  const sent = (more: Partial<MaskableToken>, own = false) => tokenSentTo({ ...wolf, ...more }, own).facts;
+  const all = [{ kind: 'ac' }, { kind: 'hp' }, { kind: 'resistance', what: 'fire' }, { kind: 'trait', name: 'Keen Smell', withText: true }];
+
+  it('go in words, each alone, and the rest of the stat block with none of them', () => {
+    expect(sent({ sharedFacts: [{ kind: 'ac' }] })).toEqual([{ kind: 'ac', text: '15' }]);
+    const copy = tokenSentTo({ ...wolf, sharedFacts: all }, false);
+    expect(copy.facts).toEqual([{ kind: 'ac', text: '15' }, { kind: 'hp', text: 'Badly hurt' }, { kind: 'resistance', text: 'fire' }, { kind: 'trait', text: 'Keen Smell', description: 'The wolf smells well.' }]);
+    expect(copy).not.toHaveProperty('sharedFacts');
+    expect(copy).not.toHaveProperty('hp');
+    expect(JSON.stringify(copy)).not.toContain('Pack Tactics');
+    expect(sent({})).toBeUndefined();
+  });
+
+  it('leave a trait\'s text out unless it was shared too, and always while the name is hidden', () => {
+    expect(sent({ sharedFacts: [{ kind: 'trait', name: 'Keen Smell' }] })).toEqual([{ kind: 'trait', text: 'Keen Smell' }]);
+    expect(sent({ sharedFacts: all.slice(3), nameHidden: true })).toEqual([{ kind: 'trait', text: 'Keen Smell' }]);
+  });
+
+  it('stay back of an obscured creature, a character\'s token, one in another\'s form, and a fact it no longer has', () => {
+    for (const more of [{ obscured: true }, { characterId: 'c' }, { turned: { name: 'Sheep' } }, { statBlock: null }]) expect([more, sent({ sharedFacts: all, ...more })]).toEqual([more, undefined]);
+    expect(sent({ sharedFacts: [{ kind: 'trait', name: 'Flyby' }, { kind: 'odd' }, null] })).toBeUndefined();
+  });
+
+  it('say the hit points as a word and never the number', () => {
+    const word = (current: number) => sent({ sharedFacts: [{ kind: 'hp' }], hp: { current, max: 20 } })![0].text;
+    expect([20, 19, 11, 10, 6, 5, 1, 0].map(word)).toEqual(['Unhurt', 'Hurt', 'Hurt', 'Badly hurt', 'Badly hurt', 'Near death', 'Near death', 'Down']);
   });
 });
