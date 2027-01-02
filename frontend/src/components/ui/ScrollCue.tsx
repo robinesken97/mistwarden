@@ -46,7 +46,7 @@ const FADE_BELOW_LG: Record<Exclude<ScrollMore, 'none'>, string> = {
   both: 'max-lg:[mask-image:linear-gradient(to_right,transparent,black_4rem,black_calc(100%_-_4rem),transparent)]',
 };
 
-/** A list's fade at its top, its foot or both, 3rem long. */
+/** A list's fade at its top, its foot or both, 3rem long; `--foot-fade` sets the foot's. */
 const FADE_Y: Record<Exclude<ScrollMore, 'none'>, string> = {
   start: '[mask-image:linear-gradient(to_bottom,transparent,black_3rem)]',
   end: '[mask-image:linear-gradient(to_top,transparent,black_var(--foot-fade,3rem))]',
@@ -54,12 +54,17 @@ const FADE_Y: Record<Exclude<ScrollMore, 'none'>, string> = {
 };
 
 const CONTROLS = 'button, input, textarea, [role=radiogroup], [role=combobox]';
-/** How tall the foot's fade may be, in pixels: from under the lowest control that shows whole, 3rem at most, so none in reach is dimmed. */
-export function footFade(list: HTMLElement): number {
-  const foot = list.getBoundingClientRect().bottom;
-  const most = 3 * parseFloat(getComputedStyle(document.documentElement).fontSize || '16');
-  const ends = [...list.querySelectorAll(CONTROLS)].map((c) => foot - c.getBoundingClientRect().bottom);
-  return Math.min(most, ...ends.filter((left) => left >= 0));
+/**
+ * How much of `height`, a list's most in pixels, it gives up so that its foot runs through a control: ending just under one it would
+ * look as if that were the last. Nothing where the list shows whole, where 1.25rem of the next control shows, or 3rem of what else follows.
+ */
+export function footCut(list: HTMLElement, height: number): number {
+  if (list.scrollHeight <= height + 1) return 0;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize || '16');
+  const foot = list.getBoundingClientRect().top - list.scrollTop + height;
+  const boxes = [...list.querySelectorAll(CONTROLS)].map((c) => c.getBoundingClientRect());
+  const under = Math.min(...boxes.map((box) => foot - box.bottom).filter((left) => left >= 0));
+  return under < 3 * rem && !boxes.some((box) => box.bottom > foot && foot - box.top >= 1.25 * rem) ? Math.round(under + 0.75 * rem) : 0;
 }
 
 /** The row's fade for `more`, if it has more past an end; `belowLg` draws it below 1024 px only; `axis` 'y' fades a list's top and foot. */
@@ -74,10 +79,10 @@ export function scrollFade(more: ScrollMore, { belowLg = false, axis = 'x' }: { 
  * as it or the window resizes, and as its items change (one is added, or a
  * label changes). Put `ref` on the row; `rowRef`, given, is kept pointing at
  * it too. `slack` is what may be hidden at the far end without a fade: a
- * list whose last row's air alone is cut has no more to show. `clearFoot` keeps
- * a list's foot fade (--foot-fade) off its controls.
+ * list whose last row's air alone is cut has no more to show. `cutRow` sets
+ * --foot-cut (footCut) on the card around a list, whose height gives it up.
  */
-export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null>, axis: ScrollAxis = 'x', slack = 1, clearFoot = false): { ref: RefCallback<T>; more: ScrollMore } {
+export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null>, axis: ScrollAxis = 'x', slack = 1, cutRow = false): { ref: RefCallback<T>; more: ScrollMore } {
   const [row, setRow] = useState<T | null>(null);
   const [more, setMore] = useState<ScrollMore>('none');
 
@@ -91,9 +96,14 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
       setMore('none');
       return undefined;
     }
+    let cut = 0;
     const measure = () => {
+      if (cutRow) {
+        // Its exact height and a whole cut: rounded ones would add up to another cut each time, and the card would never rest.
+        cut = footCut(row, row.getBoundingClientRect().height + cut);
+        row.parentElement?.style.setProperty('--foot-cut', `${cut}px`);
+      }
       setMore(scrollMore(row, axis, slack));
-      if (clearFoot) row.style.setProperty('--foot-fade', `${footFade(row)}px`);
     };
     measure();
     row.addEventListener('scroll', measure, { passive: true });
@@ -108,7 +118,7 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
       resized?.disconnect();
       changed?.disconnect();
     };
-  }, [row, axis, slack, clearFoot]);
+  }, [row, axis, slack, cutRow]);
 
   return { ref, more };
 }
