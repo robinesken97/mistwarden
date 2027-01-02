@@ -1015,6 +1015,14 @@
       ]
     }
   ],
+  "originPicks": [
+    {
+      "id": "originPicks 3320",
+      "names": [
+        "originPicks name 3321"
+      ]
+    }
+  ],
   "concentration": {
     "spell": "name 3193",
     "librarySpellId": "0a1b2c3d-0000-4000-8000-000000003194",
