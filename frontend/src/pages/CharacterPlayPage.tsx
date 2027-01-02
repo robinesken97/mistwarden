@@ -24,6 +24,7 @@ import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { useEffectsSync } from '@/hooks/useEffectsSync';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { CombatSavePrompts } from '@/components/campaign/combat/CombatPrompts';
+import TableEncounters from '@/components/campaign/combat/TableEncounters';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import characterService from '@/services/character.service';
 import campaignService from '@/services/campaign.service';
@@ -261,6 +262,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       {role === 'PLAYER' && socket && joined && (
         <>
           <TableNoticeHost />
+          <TableEncounters isGm={false} campaign={campaign} />
           <CombatSavePrompts socket={socket} automation={campaign?.automation} onRefused={(error) => showToast(error, 'error')} />
         </>
       )}

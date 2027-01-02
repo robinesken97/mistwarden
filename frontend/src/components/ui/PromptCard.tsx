@@ -22,7 +22,7 @@
 // ============================================
 
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
-import { Children, useContext, useId, useRef, type ReactElement, type ReactNode } from 'react';
+import { Children, useContext, useEffect, useId, useRef, type ReactElement, type ReactNode } from 'react';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import Button from './Button';
@@ -44,6 +44,8 @@ export interface PromptAction {
   loading?: boolean;
   /** The main action without the accent: nothing is asked of the reader yet (Roll the rest and go on, while the saves come in). */
   soft?: boolean;
+  /** Its tooltip. */
+  title?: string;
 }
 
 export interface PromptCardProps {
@@ -61,6 +63,8 @@ export interface PromptCardProps {
   row?: ReactNode;
   /** The result card: the first row 24 px of ink under the head's note, no hairline (framed cards, §1), and a hairline over the buttons with 12 px of air on both sides, as between two rows. */
   ruled?: boolean;
+  /** A list in groups (WholeRowsList), ruled as well: 28 px of ink from the lead to the first head, 16 from the list's last line to the buttons (a shut group's head at its end is that line itself), whose two short verbs stand side by side on a phone too. */
+  grouped?: boolean;
   /** A row list without the hairline but with the result card's air above it: 24 px of ink from the note to the first row's highest ink (§1). */
   leadAir?: boolean;
   /** The main action, on the right, in the accent (Use, Resolve). */
@@ -69,6 +73,8 @@ export interface PromptCardProps {
   secondary?: PromptAction;
   /** Under the buttons: a Hint or an AutomationHint. */
   children?: ReactNode;
+  /** The card came by a press of this reader: the keyboard goes on in it. Read once, as it comes. */
+  takesFocus?: boolean;
   className?: string;
   /** Names the card's region; the title by default. */
   'aria-label'?: string;
@@ -84,7 +90,7 @@ function Countdown({ id, left }: { id: string; left: number }) {
 }
 
 /** Tile, title and countdown; folded also the lead, a chevron and the button that opens the card, which names who and what. */
-function PromptHead({ icon, title, countdown, lead, name, folded, onOpen }: Pick<PromptCardProps, 'icon' | 'title' | 'countdown' | 'lead'> & { name: string; folded: boolean; onOpen: () => void }) {
+export function PromptHead({ icon, title, countdown, lead, name, folded, onOpen }: Pick<PromptCardProps, 'icon' | 'title' | 'countdown' | 'lead'> & { name: string; folded: boolean; onOpen: () => void }) {
   const id = useId();
   return (
     <>
@@ -130,8 +136,10 @@ export function FoldingNotice({ title, icon, lead, danger, children }: Pick<Prom
   );
 }
 
-export default function PromptCard({ title, icon, countdown, lead, note, row, ruled, leadAir, primary, secondary, children, className, 'aria-label': label }: PromptCardProps) {
+export default function PromptCard({ title, icon, countdown, lead, note, row, ruled, grouped, leadAir, primary, secondary, children, takesFocus, className, 'aria-label': label }: PromptCardProps) {
   const card = useRef<HTMLElement>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (takesFocus) card.current?.focus({ preventScroll: true }); }, []);
   const { folded, unfold } = useNoticeFold(useContext(InTableNotice), card);
   const { ref: scroller, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   return (
@@ -147,19 +155,19 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
           baseline is 31.5 px above them at 24 px, 33 at 20; it was 24 nominal, 19.5 before that). The lead's own words are semibold full ink (who accent, what bold) over the muted
           14 px regular note: it reads as the card's sub-head (Robin 18.12., 03: "Maren casts ..." did not stand out from the sentence below). */}
       {/* A card held to less than its height (a waiting card on a phone) keeps its title and buttons: a list that scrolls in itself (data-scroll) gives way first, then all between them. The margins the rows reach out with stand here, outside the scroll. */}
-      <div ref={scroller} hidden={folded} className={cn('-mx-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-2', scrollFade(more, { axis: 'y' }), !row ? '-mb-1 pb-1' : ruled ? '-mb-1' : '-mb-3')}>
+      <div ref={scroller} hidden={folded} className={cn('-mx-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-2', scrollFade(more, { axis: 'y' }), !row ? '-mb-1 pb-1' : grouped ? '[&:has(.group-head:last-child):not(:has(>ul>li+li:not([hidden])))]:-mb-4' : ruled ? '-mb-1' : '-mb-3')}>
         <div className="mt-2 shrink-0"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
         {/* Ruled: a hairline over the first row and one over the action row at the list's end (ui-design-rules §2), 12 px of air on both sides of it. */}
-        {row && <ul className={cn('shrink-0 has-[>[data-scroll]]:flex has-[>[data-scroll]]:min-h-16 has-[>[data-scroll]]:shrink has-[>[data-scroll]]:flex-col', ruled ? '-mt-1 border-b border-hairline' : leadAir ? '-mt-1' : '-mt-2.5')}>{row}</ul>}
+        {row && <ul className={cn('shrink-0 has-[>[data-scroll]]:flex has-[>[data-scroll]]:overflow-y-clip has-[>[data-scroll]]:min-h-16 has-[>[data-scroll]]:shrink has-[>[data-scroll]]:flex-col', grouped ? 'border-b border-hairline [&:has(.group-head:last-child):not(:has(>li+li:not([hidden])))]:border-b-0' : ruled ? '-mt-1 border-b border-hairline' : leadAir ? '-mt-1' : '-mt-2.5')}>{row}</ul>}
       </div>
       {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}
       {/* On a screen too short for the card (a phone on its side, its keyboard up) the buttons go to the foot, where the column rests, and the notes scroll above them. */}
-      <div hidden={folded} className={cn('grid shrink-0 gap-2 [@media(max-height:360px)]:order-1', secondary && (primary.label.length > 14 ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
-        {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
-        <Button variant={primary.soft ? 'soft' : 'soft-accent'} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
+      <div hidden={folded} className={cn('grid shrink-0 gap-2 [@media(max-height:360px)]:order-1', secondary && (primary.label.length > 14 && !grouped ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
+        {secondary && <Button variant="soft" title={secondary.title} onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
+        <Button variant={primary.soft ? 'soft' : 'soft-accent'} title={primary.title} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
       </div>
       {/* The notes under the buttons: 12 px of ink from them, not the card's 16, and from each other. */}
-      {Children.toArray(children).length > 0 && <div hidden={folded} className="flex shrink-0 flex-col gap-3">{children}</div>}
+      {Children.toArray(children).length > 0 && <div hidden={folded} className="-mt-1 flex shrink-0 flex-col gap-3">{children}</div>}
     </section>
   );
 }

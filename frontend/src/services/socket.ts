@@ -13,6 +13,7 @@ import type {
 } from '@/types/economy';
 import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
 import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
+import type { EncounterClosedEvent, EncounterDismissAck, EncounterDismissEvent, EncounterResetAck, EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
 import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { CombatAreaMoment, CombatDamageAnswer, CombatDamageAsked, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
@@ -1196,8 +1197,8 @@ class SocketClient {
     this.socket?.emit('initiative.roll', data);
   }
 
-  /** The DM rolls for several tokens of a map at once, identical creatures together; the order comes as `initiative.state`. */
-  rollInitiativeGroup(data: { mapId: string; tokenIds: string[] }): Promise<GroupRollAck> {
+  /** The DM rolls for several tokens of a map at once, identical creatures together; the order comes as `initiative.state`. `unsetOnly` leaves a value that is there already. */
+  rollInitiativeGroup(data: { mapId: string; tokenIds: string[]; unsetOnly?: true }): Promise<GroupRollAck> {
     return this.askFor<GroupRollAck>('initiative.rollGroup', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
@@ -1275,6 +1276,39 @@ class SocketClient {
 
   onInitiativeState(callback: EventCallback<CombatState>) {
     this.addListener('initiative.state', callback);
+  }
+
+  // ============================================
+  // An encounter in sight and the players' initiative (types/encounters.ts); all but `initiative.ask` is the DM's alone
+  // ============================================
+
+  onEncounterSpotted(callback: EventCallback<EncounterSpottedEvent>) { this.addListener('encounter.spotted', callback); }
+  onEncounterClosed(callback: EventCallback<EncounterClosedEvent>) { this.addListener('encounter.closed', callback); }
+  onInitiativeAsk(callback: EventCallback<InitiativeAskEvent>) { this.addListener('initiative.ask', callback); }
+  onInitiativeMissing(callback: EventCallback<InitiativeMissingEvent>) { this.addListener('initiative.missing', callback); }
+
+  /** Start combat from the card that waits for the rolls, refused once a fight runs, answered so that it is busy meanwhile. */
+  startPreparedCombat(): Promise<EncounterResetAck> {
+    return this.askFor<EncounterResetAck>('initiative.start', { beforeStart: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Its Call it off: empties the order, refused once the fight runs. */
+  callOffInitiative(): Promise<EncounterResetAck> {
+    return this.askFor<EncounterResetAck>('initiative.end', { beforeStart: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Make the fight ready: show, add, mark, roll and ask in one step; what did not work is in `failed`. */
+  startEncounter(data: EncounterStartEvent): Promise<EncounterStartAck> {
+    return this.askFor<EncounterStartAck>('encounter.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  dismissEncounter(data: EncounterDismissEvent): Promise<EncounterDismissAck> {
+    return this.askFor<EncounterDismissAck>('encounter.dismiss', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Forget what was told and look at the map anew: a dismissed encounter still in sight comes back. */
+  resetEncounters(): Promise<EncounterResetAck> {
+    return this.askFor<EncounterResetAck>('encounter.reset', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   // ============================================
