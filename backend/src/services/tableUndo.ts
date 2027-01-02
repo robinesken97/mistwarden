@@ -35,9 +35,10 @@ import { playsSheet } from '../utils/standIns';
 import { fightTurned, orderChanged, wordsOf, type FightChange, type RowChange, type StepWords } from '../utils/tableUndo';
 import { sameConcentration } from '../utils/concentrationSaves';
 import { differences, turnBack } from '../utils/takeBack';
-import { tokenDisplayName } from '../utils/tokenDisplayName';
+import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import { isTravelMap } from '../utils/travelMap';
 import { MAP_LIMITS } from '../validators/mapLimits';
-import { tooManyTokensMessage } from '../validators/maps';
+import { GRID_FRAME_SELECT, tooManyTokensMessage } from '../validators/maps';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { economyOf, getState, setState, turnIdNow, type TurnEconomy } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
@@ -52,11 +53,11 @@ import { playerMoveRefused } from './doorLocks';
 import { mayEnd, resendEffects, seenBy, startAuras, type EffectMember } from './effects';
 import { nextTurn, previousTurn, resendInitiativeState } from './initiative';
 import { areaSentTo, resendAreas } from './mapAreas';
-import { releaseMove, turnOf, type ReservedMove } from './movement';
+import { releaseMove, straightFt, turnOf, type ReservedMove } from './movement';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { dropMootOpportunities, grapplesOutOfReach, grappleRows, sidesOfGrapple } from './reactions';
 import { readConditionSource } from './areaConditions';
-import { emitHitPoints, hitPointsSent, resendSheetHp, sheetControlChanged, sheetHpReaders } from './sheetHp';
+import { emitHitPoints, hitPointsSent, resendSheetHp, sheetControlChanged, sheetHpReaders, tokenNamesSentTo } from './sheetHp';
 import { primeCopies } from './takeBack';
 import { afterTokenMoved, changedPositions } from './tokenMoved';
 import { openPlaces } from './travelMap';
@@ -183,10 +184,27 @@ export async function recordAct<T>(page: Page, about: About, work: () => Promise
   return out;
 }
 
-/** Whom the effects of an act are on, where that is one creature. */
-function targetOf(changes: readonly RowChange[]): About {
-  const on = changes.flatMap((c) => (c.table === 'effect' && 'was' in c ? [(c.is ?? c.was)!] : [])).map((r) => ({ ...(r.targetTokenId ? { tokenId: String(r.targetTokenId) } : { characterId: String(r.targetCharacterId) }) }));
-  return on.length > 0 && on.every((o) => isDeepStrictEqual(o, on[0])) ? on[0] : {};
+/** Whom the effects of an act are on, each once. */
+function targetsOf(changes: readonly RowChange[]): About[] {
+  const on = changes.flatMap((c) => (c.table === 'effect' && 'was' in c ? [(c.is ?? c.was)!] : []));
+  return [...new Map(on.map((r): [string, About] => (r.targetTokenId ? [String(r.targetTokenId), { tokenId: String(r.targetTokenId) }] : [String(r.targetCharacterId), { characterId: String(r.targetCharacterId) }]))).values()];
+}
+/** Whom they are on, where that is one creature. */
+const targetOf = (changes: readonly RowChange[]): About => { const on = targetsOf(changes); return on.length === 1 ? on[0] : {}; };
+/** How many of them the author is sent: a creature a player knows nothing of is not counted. */
+async function targetsSent(page: Page, changes: readonly RowChange[]): Promise<number> {
+  const on = targetsOf(changes);
+  if (page.role === 'GM' || on.length < 2) return on.length;
+  const seen = (await seenBy(page.campaignId, [page])).get(page.userId);
+  return on.filter((o) => (o.tokenId ? seen?.sent.has(o.tokenId) : [...seen?.sent ?? []].some((id) => seen!.raw.get(id)?.characterId === o.characterId))).length;
+}
+/** How far these tokens were moved, where all went as far; null else, and on a travel map, whose squares are miles. */
+async function feetMoved(ids: readonly string[], changes: readonly RowChange[]): Promise<number | null> {
+  const moves = changes.flatMap((c) => (c.table === 'token' && ids.includes(c.rowId) && 'differences' in c ? c.differences.filter((d) => d.path[0] === 'position').map((d) => ({ mapId: c.mapId!, ...(d as unknown as { was: Pt; is: Pt }) })) : []));
+  const map = moves.length > 0 ? await prisma.map.findUnique({ where: { id: moves[0].mapId }, select: { ...GRID_FRAME_SELECT, feetPerSquare: true, diagonalRule: true } }) : null;
+  if (!map || isTravelMap(map)) return null;
+  const feet = new Set(moves.map(({ was, is }) => straightFt(was, is, map)));
+  return feet.size === 1 ? [...feet][0] : null;
 }
 
 /** What one statement changed. */
@@ -259,17 +277,19 @@ async function keepStep(page: Page, about: About, changes: RowChange[], fight?: 
   const token = about.tokenId ? await tokenNamed(page.campaignId, about.tokenId, changes) : undefined;
   const characterId = about.characterId ?? (token?.characterId || undefined);
   const sheet = about.tokenId || !characterId ? null : await prisma.character.findFirst({ where: { id: characterId, campaignId: page.campaignId }, select: { id: true, userId: true, name: true } });
-  // A player's effect may be on a creature whose name they are not told.
   const own = page.role === 'GM' || (token ? canControlToken(page.role, token, page.userId) : playsSheet(page.userId, sheet));
-  const name = !own ? '' : token ? tokenDisplayName(token) : sheet?.name ?? '';
+  // A player's effect may be on a creature of another: it is called as they are sent it, and not at all where they are sent none.
+  const sentName = own || (!token && !characterId) ? '' : (await tokenNamesSentTo(page.campaignId, [page], characterId ?? '', { tokenId: token?.id })).get(page.userId);
+  const name = !own ? (sentName === UNKNOWN_CREATURE ? '' : sentName ?? '') : token ? tokenDisplayName(token) : sheet?.name ?? '';
+  // What the DM hides is not named to a player.
+  const told = page.role === 'GM' ? changes : changes.filter((c) => !(c.table === 'effect' && 'was' in c && (c.is ?? c.was)!.hidden));
   const words: StepWords = more.turn
-    ? { label: `${name}'s turn ended`, back: `It is ${name}'s turn again. What the turns set off stays.`, again: `${name}'s turn is over again.` }
-    : wordsOf({ rowId: about.tokenId ?? characterId ?? '', name, ...(more.move && { count: more.move.leads.length }), hpUnsaid: page.role !== 'GM' && !!characterId && await hpCapped(page.campaignId, characterId) },
-      // What the DM hides is not named to a player.
-      page.role === 'GM' ? changes : changes.filter((c) => !(c.table === 'effect' && 'was' in c && (c.is ?? c.was)!.hidden)), fight);
+    ? { sign: { kind: 'turn' }, label: `${name}'s turn ended`, back: `It is ${name}'s turn again. What the turns set off stays.`, again: `${name}'s turn is over again.` }
+    : wordsOf({ rowId: about.tokenId ?? characterId ?? '', name, count: more.move ? more.move.leads.length : await targetsSent(page, told), feet: await feetMoved(more.move?.leads ?? [about.tokenId ?? ''], changes),
+      hpUnsaid: page.role !== 'GM' && !!characterId && await hpCapped(page.campaignId, characterId) }, told, fight);
   const step: Step = { id: randomUUID(), role: page.role, about: { ...about, ...(characterId && { characterId }) }, name, changes, undone: false, held: await heldBefore(page.campaignId, changes), ...(fight && { fight }), ...words, ...more };
   steps.set(keyOf(page), [...(steps.get(keyOf(page)) ?? []), step].slice(-STEPS_MAX));
-  getSocketInstance().to(page.socketId).emit('undo.step', { id: step.id, label: step.label });
+  getSocketInstance().to(page.socketId).emit('undo.step', { id: step.id, label: step.label, sign: step.sign });
 }
 
 /** Whether players are told other hit points of this sheet than it keeps, as a hidden effect raises its maximum (sheetHp.ts hitPointsSent). */
@@ -492,10 +512,10 @@ class Taking {
     if (this.fight?.ids) { const ids = this.fight.ids.filter((id) => !out.has(id)); this.fight = ids.length > 0 ? { ...this.fight, ids } : undefined; }
     for (const c of over) if (!(await this.maySay(tx, c))) throw new Stopped(GONE);
     const names = [...new Set(over.map(({ table, was, is }) => { const row = (was ?? is)!; return String((table === 'effect' ? (row.effect as { name?: unknown } | null)?.name : table === 'area' ? row.label : row.name) || 'Something'); }))];
-    const sentence = `${listed(names)} hung on a concentration that is over and ${names.length > 1 ? 'do' : 'does'} not come back.`;
-    if (!this.fight && this.changes.every((c) => 'differences' in c && c.differences.every((d) => WITH_EFFECTS.has(String(d.path[0]))))) throw new Stopped(sentence);
+    const sentence = (what: string) => `${listed(names)} ${what}, ${names.length > 1 ? 'their' : 'its'} caster no longer concentrates.`;
+    if (!this.fight && this.changes.every((c) => 'differences' in c && c.differences.every((d) => WITH_EFFECTS.has(String(d.path[0]))))) throw new Stopped(sentence('cannot come back'));
     this.leftOut.push(...over.filter((c) => c.table === 'effect'));
-    return sentence;
+    return sentence(names.length > 1 ? 'were left out' : 'was left out');
   }
 
   /** Whether this member may be told that it hung on a concentration: they are shown it, and know who held that, by a token they are sent or a sheet they play. */
