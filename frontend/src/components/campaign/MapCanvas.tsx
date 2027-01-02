@@ -5335,7 +5335,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const out: BarAction[] = [];
     // The bar's own words where they differ from the menu's: a button says what it does, the menu's check what is on.
     const words: Record<string, string> = { edit: 'Edit Token', visibility: token.visible ? 'Hide from Players' : 'Reveal to Players' };
-    // Hide with Stealth stays in the menu: its mask beside the eye read as the same thing.
+    // Hide stays in the menu: its mask beside the eye read as the same thing.
     const icons: Array<[string, LucideIcon, boolean?]> = [
       ['roll', Dices], ['roll-creature', Dices], ['edit', Pencil],
       ['visibility', token.visible ? EyeOff : Eye],
