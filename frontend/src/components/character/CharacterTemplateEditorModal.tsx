@@ -17,7 +17,6 @@ import { refusedSaveMessage } from '@/utils/sheetSaveRefusal';
 import type { Character, CharacterData, CharacterTemplate } from '@/types';
 import { TEMPLATE_PICTURE_NOT_USED } from '@/utils/templatePicture';
 import Modal from '@/components/ui/Modal';
-import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
@@ -25,6 +24,7 @@ import { Input, Textarea } from '@/components/ui/Input';
 import { CharacterSheetRouter } from '@/components/character-sheets/CharacterSheetRouter';
 import { isStaleCharacterSave } from '@/utils/staleCharacter';
 import { useStaleSaveReapply } from './StaleSaveDialog';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 interface CharacterTemplateEditorModalProps {
   template: CharacterTemplate;
@@ -48,7 +48,6 @@ export default function CharacterTemplateEditorModal({
   const [error, setError] = useState<string | null>(null);
   // Whether the sheet holds edits not saved yet, as the sheet reports it.
   const [sheetDirty, setSheetDirty] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
   // The version the sheet's form was made from, sent with each save so that
   // a save over someone else's newer one is refused, and the sheet as it was
   // then, what a refused save's changes are measured from. As in the
@@ -60,14 +59,8 @@ export default function CharacterTemplateEditorModal({
   const detailsBaseRef = useRef({ name: opened.name, description: opened.description ?? null });
   const staleSave = useStaleSaveReapply();
 
-  // Ask before closing only when sheet edits would be lost.
-  const requestClose = () => {
-    if (sheetDirty) {
-      setConfirmClose(true);
-      return;
-    }
-    onClose();
-  };
+  const unsaved = useUnsaved(
+    sheetDirty || name !== template.name || description !== (template.description ?? ''), onClose, { busy: savingDetails || staleSave.asking });
 
   /**
    * The template dressed as a Character so the existing sheets can render it.
@@ -195,7 +188,7 @@ export default function CharacterTemplateEditorModal({
     <>
     <Modal
       open
-      onClose={confirmClose || staleSave.asking ? () => {} : requestClose}
+      onClose={unsaved.close}
       title="Edit Template"
       icon={FileText}
       size="xl"
@@ -242,7 +235,7 @@ export default function CharacterTemplateEditorModal({
             character={asCharacter}
             mode="edit"
             onSave={handleSheetSave}
-            onCancel={requestClose}
+            onCancel={unsaved.close}
             onDirtyChange={setSheetDirty}
             allowTokenPicture={false}
             isTemplate
@@ -250,11 +243,7 @@ export default function CharacterTemplateEditorModal({
         </div>
       </div>
     </Modal>
-    <UnsavedDialog
-      isOpen={confirmClose}
-      onConfirm={onClose}
-      onCancel={() => setConfirmClose(false)}
-    />
+    {unsaved.dialog}
     {staleSave.dialog}
     </>
   );

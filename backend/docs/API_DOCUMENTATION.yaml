@@ -7309,6 +7309,31 @@ paths:
         '409':
           description: A template named as the scene, or a scene as the template
 
+  /api/campaigns/{campaignId}/maps/{mapId}/travel/night:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: mapId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Maps]
+      summary: Bring in the creatures that broke the long rest
+      description: >-
+        GM only. Puts the creatures that broke the long rest beside the party, hidden from the players, where they do not stand there yet, and answers what `encounter.start` takes. Shows and rolls nothing.
+      operationId: fightOfTheNight
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: "`start`, the payload of `encounter.start`, and `met`, the tokens with their names"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: No named creatures broke the rest, a fight runs or was fought since, the map is a travel map or not the one the table is on, or no character is on it
+
   /api/campaigns/{campaignId}/maps/{mapId}/travel/undo:
     parameters:
       - $ref: '#/components/parameters/CampaignId'

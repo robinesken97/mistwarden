@@ -170,7 +170,7 @@ function PartList({ of }: { of: NonNullable<LogRollLine['parts']> }) {
 
 const LINE = 'relative grid grid-cols-[3.5rem_3.5rem_minmax(0,1fr)_5.1875rem] items-center py-3 before:absolute before:top-0 before:right-2 before:left-14 before:h-px before:bg-hairline @max-[23.125rem]/log:grid-cols-[3rem_3.5rem_minmax(0,1fr)_5.0625rem] @max-[23.125rem]/log:before:left-12';
 
-function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine }) {
+function LedgerLine({ kind, roll, more }: { kind: 'hit' | 'damage'; roll: LogRollLine; more?: ReactNode }) {
   const Icon = kind === 'hit' ? Crosshair : Swords;
   return (
     <div data-ledger={kind} className={LINE}>
@@ -179,7 +179,8 @@ function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine 
         <span className={CAP}>{kind === 'hit' ? 'To hit' : 'Damage'}</span>
         {kind === 'hit' && roll.mode && <ModeArrow mode={roll.mode} />}
       </span>
-      <span className="mr-2 ml-3 flex min-h-[1.375rem] min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      <span className="mr-2 ml-3 flex min-w-0 items-center">
+      <span className="flex min-h-[1.375rem] min-w-0 flex-auto flex-wrap items-center gap-x-3 gap-y-2">
         {roll.terms.length === 0 && roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} fontSpace className="text-sm" />}
         {roll.terms.map((term, i) => (
           <span key={i} className="flex flex-wrap items-center gap-2">
@@ -196,16 +197,21 @@ function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine 
           </span>
         ))}
       </span>
+      {more && <span className={MORE_SPOT}>{more}</span>}
+      </span>
       <span className="flex justify-center"><Hidden>, total </Hidden><b className={cn('text-base font-semibold text-ink-secondary lining-nums', CAP)}>{roll.total}</b></span>
       {roll.parts && <div className="col-span-3 col-start-2 mt-3 mr-2 -mb-1.5 border-t border-hairline pt-1.5"><PartList of={roll.parts} /></div>}
     </div>
   );
 }
 
+/** The entry's "..." at the end of a line that is there anyway: it makes no line taller. */
+const MORE_SPOT = '-my-3 -mr-2 ml-auto flex shrink-0';
+
 const WORDS = { damage: 'Damage', heal: 'Healing', save: 'Save', roll: 'Roll' } as const;
 const DETAIL = 'flex flex-col gap-4 pt-1 pr-2 pb-3 pl-14 @max-[23.125rem]/log:pl-12';
 
-function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS; roll: LogRollLine | null; notes: LogNote[]; label?: string; /** The row already shows every die. */ shown?: boolean }) {
+function RollDetails({ of, roll, notes, label, shown, more }: { of: keyof typeof WORDS; roll: LogRollLine | null; notes: LogNote[]; label?: string; more?: ReactNode; /** The row already shows every die. */ shown?: boolean }) {
   const dice = roll?.terms.flatMap((t) => t.dice) ?? [];
   // A single d20, and dice the row already shows, are read as their faces and what is added ("12 + 5", "4 + 6 + 3"); anything else as its formula, with the dice beside it or under it.
   // A dropped die stands nowhere in the row, so the formula and every die are shown after all.
@@ -225,15 +231,15 @@ function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS
   if (roll?.parts && roll.terms.length > 0) {
     return (
       <div className="pr-2 pl-14 @max-[23.125rem]/log:pl-12">
-        {dice.length > 1 && <div data-log-dice="" className="border-t border-hairline py-[0.6875rem]"><div className="-mx-[0.1875rem] flex flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1"><Dice dice={dice} size={32} /></div></div>}
+        {(dice.length > 1 || more) && <div data-log-dice="" className="border-t border-hairline py-[0.6875rem]"><div className="flex items-center"><div className="-mx-[0.1875rem] flex flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1"><Dice dice={dice} size={32} /></div>{more && <span className={MORE_SPOT}>{more}</span>}</div></div>}
         <div className="border-t border-hairline py-1.5"><PartList of={roll.parts} /></div>
         <Sentences notes={notes} lines={extras(roll)} className="pb-3 [text-box:trim-end_cap_alphabetic]" />
       </div>
     );
   }
   return (
-    <div className={DETAIL}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <div className={cn(DETAIL, !roll && !!more && 'flex-row items-start gap-0')}>
+      <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-3 gap-y-2">
         {roll && (
           <div data-log-formula="" className="flex min-w-0 flex-auto flex-wrap items-center gap-x-1 gap-y-2 text-sm text-ink lining-nums">
             <b className={cn('mr-1 font-bold', CAP)}>{of === 'save' && abilities.length ? `${abilities.map((a) => a.toUpperCase()).join(' or ')} save` : label ?? WORDS[of]}</b>
@@ -241,26 +247,28 @@ function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS
               ? <span className={CAP}>{faces.join(' + ')}{bonus !== 0 && ` ${signed(bonus)}`}</span>
               : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} fontSpace className={CAP} />}
             {total}
+            {more && <span className={MORE_SPOT}>{more}</span>}
           </div>
         )}
         {faces.length === 0 && dice.length > 0 && (
-          <div data-log-dice="" className={cn(dice.every((d) => d.faces === 6) ? '-mb-1' : '-mb-px', '-mx-[0.1875rem] flex max-w-[calc(100%+0.375rem)] flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1')}><Dice dice={dice} size={32} /></div>
+          <div data-log-dice="" className={cn(dice.every((d) => d.faces === 6) ? '-mb-1' : '-mb-px', !!more && 'basis-full', '-mx-[0.1875rem] flex max-w-[calc(100%+0.375rem)] flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1')}><Dice dice={dice} size={32} /></div>
         )}
-        <Sentences notes={notes} lines={extras(roll)} className="basis-full [text-box:trim-end_cap_alphabetic]" />
+        <Sentences notes={notes} lines={extras(roll)} className={cn('basis-full [text-box:trim-end_cap_alphabetic]', !!roll && !!more && 'pr-10')} />
       </div>
+      {!roll && more && <span className={MORE_SPOT}>{more}</span>}
     </div>
   );
 }
 
-/** `label`: what a single roll was, where its formula should say so (a skill's name). */
-export default function LogDetails({ details, label, shown }: { details: LogDetailsData; label?: string; shown?: boolean }) {
-  if (details.kind === 'roll') return <RollDetails of={details.of} roll={details.roll} notes={details.notes} label={label} shown={shown} />;
+/** `label`: what a single roll was, where its formula should say so (a skill's name). `more`: the entry's "...". */
+export default function LogDetails({ details, label, shown, more }: { details: LogDetailsData; label?: string; shown?: boolean; more?: ReactNode }) {
+  if (details.kind === 'roll') return <RollDetails of={details.of} roll={details.roll} notes={details.notes} label={label} shown={shown} more={more} />;
   const { toHit, damage, slot, notes } = details;
   return (
     <>
       <div data-log-ledger="">
-        {toHit && <LedgerLine kind="hit" roll={toHit} />}
-        {damage && <LedgerLine kind="damage" roll={damage} />}
+        {toHit && <LedgerLine kind="hit" roll={toHit} more={!damage && more} />}
+        {damage && <LedgerLine kind="damage" roll={damage} more={more} />}
       </div>
       <Sentences notes={notes} lines={[...(slot ? [`Cast at ${slot}.`] : []), ...extras(toHit), ...extras(damage)]} className="pr-2 pb-3 pl-14 [text-box:trim-end_cap_alphabetic] @max-[23.125rem]/log:pl-12" />
     </>

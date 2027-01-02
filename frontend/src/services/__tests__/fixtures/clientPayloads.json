@@ -440,7 +440,10 @@
     {
       "tokenId": "ilse"
     },
-    {}
+    {},
+    {
+      "party": true
+    }
   ],
   "surprise.suggest": [
     {}
@@ -703,6 +706,68 @@
         "kind": "hp"
       },
       "shared": false
+    }
+  ],
+  "stealth.ask.party": [
+    {}
+  ],
+  "stealth.roll.group": [
+    {
+      "tokenIds": [
+        "goblin",
+        "ogre"
+      ]
+    }
+  ],
+  "travel.pace.clear": [
+    {}
+  ],
+  "rest.wake": [
+    {
+      "characterId": "c1",
+      "tokenId": "pc"
+    },
+    {
+      "characterId": "c1"
+    },
+    {
+      "end": true
+    }
+  ],
+  "encounter.join": [
+    {
+      "mapId": "map-1",
+      "tokenIds": [
+        "goblin",
+        "ogre"
+      ],
+      "show": [
+        "goblin"
+      ],
+      "surprised": [
+        "goblin"
+      ]
+    }
+  ],
+  "time.pass": [
+    {
+      "rest": "long",
+      "watch": [
+        [
+          "c1"
+        ],
+        [
+          "c2"
+        ]
+      ]
+    },
+    {
+      "rest": "long",
+      "watch": []
+    },
+    {
+      "rest": "long",
+      "resume": true
     }
   ]
 }

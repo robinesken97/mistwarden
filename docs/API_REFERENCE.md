@@ -319,7 +319,9 @@ fields, its `owner` and every member in `memberships`, and two fields about the
 caller: `userRole` (`GM`, `PLAYER` or `SPECTATOR`; there is no `role` here) and
 `characterIds`, the characters they bring to it. To the GM alone a campaign with a
 current scene also carries `currentMapImageUrl`, that scene's picture (its
-thumbnail where it has one). Emails are never included. The example is
+thumbnail where it has one). While a broken long rest waits, `calendar` keeps the
+date from before it for everybody but the GM, here and in `GET /api/campaigns/:id`.
+Emails are never included. The example is
 shortened; the OpenAPI file has the full shapes.
 
 ```json
@@ -570,7 +572,7 @@ lowered by hand takes `needsExhaustion` down with it.
 `chaseExhaustion`, kept and sent the same way, is how many of the levels a chase brought. A
 save with `rest` takes them off, by the campaign's `chaseExhaustionRest`.
 
-### `POST /api/campaigns/:campaignId/maps/:mapId/travel`, `POST …/travel/scene` and `POST …/travel/undo`
+### `POST /api/campaigns/:campaignId/maps/:mapId/travel`, `POST …/travel/scene`, `POST …/travel/night` and `POST …/travel/undo`
 
 The journey on a travel map: a map with `feetPerSquare` over 100. **DM only**; anyone else gets `403`.
 
@@ -592,6 +594,14 @@ into that scene, or into a new one made from the template, and the creatures hid
 setup. The table does not switch. A scene of another campaign is `404`.
 An NPC's sheet comes in as its token stands on another scene, `visible`, `nameHidden` and `obscured` included, and hidden where it stands on none.
 When the table goes back to the travel map from that scene (`set-current`), an open encounter is marked as fought.
+
+`night` takes no body and is for the map the table is on, not a travel map: the creatures that broke the long rest (`rest.night`, `by.creatures`)
+are put beside the party, hidden from the players, where no wall stands between it and them as long as there is such a place. One of their name within
+60 feet of a character that has hit points left is taken instead of a new one. At most 100 are placed, and the DM is told in an `effect.hook` line where more came up,
+and in another how many stand there beyond the 100 `start` can name. A second request places
+nothing while one of them is on the map, also where the DM renamed or moved them. It answers `{ start: { mapId, tokenIds, show, surprised }, met: [{ tokenId, name }] }`, `start` being
+what `encounter.start` takes for the party and those creatures. Nothing is shown or rolled before that. It is `409` where no named creatures broke the rest,
+after a fight since (`fought`), while one runs, and where no character is on the map.
 
 `undo` takes back the last walk: the party, the trail, the fog, the calendar, the sheets, and the effects, areas and lights whose time
 ran on. It is `409`, and nothing changes, once anything else has happened since: a sheet, the map, its fog, the time or an effect

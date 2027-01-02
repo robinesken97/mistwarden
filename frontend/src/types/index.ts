@@ -1304,6 +1304,8 @@ export interface Token {
    * block (utils/tokenMask.ts statBlockActions); never stored.
    */
   statActions?: StatAction[];
+  /** It acts only for its owner's bonus action: sent to the player who controls it, beside `statActions`. */
+  onCommand?: true;
   /** What of its stat block the DM shares, in words: sent to whoever is sent the token whole. */
   facts?: FactSent[];
   /** The DM's alone: those facts as they are kept (`token.fact.share`). */

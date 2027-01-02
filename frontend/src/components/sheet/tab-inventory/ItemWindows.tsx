@@ -20,6 +20,7 @@ import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-sy
 import type { ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
 import { withLibraryItem } from '@/utils/libraryRows';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 /** `onHand`: a second way beside the library's, an item typed by hand (where the row itself opens the library). */
 export function AddItemRow({ inventory, onPress, onHand }: { inventory: InventoryItem[]; onPress: () => void; onHand?: () => void }) {
@@ -88,6 +89,7 @@ export function ItemWindow({ title, done, start, campaignId, onSave, onClose }: 
       return { ...before, [field]: inner ? { ...(before[field as keyof InventoryItem] as object), [inner]: value } : value };
     });
   };
+  const unsaved = useUnsaved(JSON.stringify(item) !== JSON.stringify(start), onClose, { busy });
   const save = async () => {
     const name = item.name.trim();
     if (!name) return setProblem('Name this item.');
@@ -96,13 +98,14 @@ export function ItemWindow({ title, done, start, campaignId, onSave, onClose }: 
     else setBusy(false);
   };
   return (
-    <Modal mid open onClose={onClose} title={title} icon={Package} size="sm" phoneSheet
+    <Modal mid open onClose={unsaved.close} title={title} icon={Package} size="sm" phoneSheet
       footer={(
         <>
-          <Button variant="soft" onClick={onClose}>Cancel</Button>
+          <Button variant="soft" onClick={unsaved.close}>Cancel</Button>
           <Button variant="soft-accent" loading={busy} onClick={() => void save()}>{done}</Button>
         </>
       )}>
+      {unsaved.dialog}
       <div className="flex flex-col gap-6">
         <Field label="Name" error={problem ?? undefined}>
           {(props) => <Input {...props} value={item.name} className={cn(FIELD_BOX, 'w-full')} onChange={(e) => set('name', e.target.value)} maxLength={SHEET_SHORT_TEXT_MAX} autoComplete="off" data-autofocus={start.name ? undefined : ''} />}

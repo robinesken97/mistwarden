@@ -41,6 +41,7 @@ import { MORE_SLOT, facts, LoadError, LoadingRows } from './adminShared';
 import {
   KIND_ICONS, KIND_LABELS, LIBRARY_KINDS, afterDuplicates, countOf, importedDay, sortSources, sourceName, tagLabel, totalCounts,
 } from './adminLibrary';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const ADMIN_LIBRARY = ['admin-library'] as const;
 const ADMIN_SETTINGS = ['admin-settings'] as const;
@@ -435,6 +436,8 @@ function EditBookDialog({ source, onClose, onSaved }: { source: LibrarySource; o
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const unsaved = useUnsaved(name !== (source.name ?? '') || edition !== source.edition, onClose, { busy: saving });
+
   const save = async () => {
     setSaving(true);
     setError(null);
@@ -454,18 +457,19 @@ function EditBookDialog({ source, onClose, onSaved }: { source: LibrarySource; o
     <Modal mid
       icon={Pencil}
       open
-      onClose={onClose}
+      onClose={unsaved.close}
       title={`Edit ${sourceName(source)}`}
       size="sm"
       closeDisabled={saving}
       phoneSheet
       footer={
         <div className={DIALOG_ACTIONS}>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button variant="secondary" onClick={unsaved.close} disabled={saving}>Cancel</Button>
           <Button onClick={() => void save()} loading={saving}>Save</Button>
         </div>
       }
     >
+      {unsaved.dialog}
       <FieldLabel htmlFor="book-name">Book name</FieldLabel>
       <Input id="book-name" className="mt-3 mb-4 h-11 text-base" value={name} onChange={(e) => setName(e.target.value)} placeholder={sourceName(source)} maxLength={100} />
       <ChoiceSegments label="Edition" value={edition} onChange={setEdition} options={[['2014', '2014'], ['2024', '2024']]} />

@@ -63,6 +63,7 @@ import { characterOptions } from './campaignCharacterOptions';
 import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
 import { forgetLevelTraining } from '../services/levelTraining';
+import { restedWhileHeld } from '../services/calendar';
 import { tellSecondLongRest } from '../services/longRest';
 import { endNight, wakeOnDamage } from '../services/nightWatch';
 import { cardState, closeForRest, restTaken, storeForRest, type HeldOffer } from '../services/restOffers';
@@ -1311,8 +1312,9 @@ router.put('/:id', authenticated, undoableSheet(async (req: AuthenticatedRequest
     if (rests) {
       closeForRest(rests.campaignId, id, rests.kind, restCard);
       await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
-      // A long rest of a player's character: the night that waited is over. Not by a card: a broken night sends none, so it is an earlier one's.
-      if (rests.kind === 'long' && restOffer === undefined && updatedCharacter.npc !== true) await endNight(rests.campaignId);
+      if (rests.kind === 'long') await restedWhileHeld(rests.campaignId, id);
+      // A long rest of a player's character: the night that waited is over. Not by a card: a broken night sends none, so it is an earlier one's. Nor while its hour is the DM's: the date would jump for the player.
+      if (rests.kind === 'long' && restOffer === undefined && updatedCharacter.npc !== true) await endNight(rests.campaignId, { held: false });
     }
 
     // A second long rest within 24 hours is told to the DM (services/longRest.ts); of one the DM passed, they were asked.

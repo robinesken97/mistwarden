@@ -48,6 +48,15 @@ describe('EndSessionModal', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it('compares with the recap it opened with: one saved elsewhere meanwhile is nothing typed here', async () => {
+    const onClose = vi.fn();
+    const window = (notes: string) => <EndSessionModal session={{ ...session, notes }} onConfirm={vi.fn()} onClose={onClose} isSubmitting={false} />;
+    const { rerender } = render(window('The ford held.'));
+    rerender(window('The bridge fell.'));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('asks before it drops a typed recap', async () => {
     const { onClose } = open();
     fireEvent.change(screen.getByLabelText(/Recap for everyone/), { target: { value: 'The ford held.' } });

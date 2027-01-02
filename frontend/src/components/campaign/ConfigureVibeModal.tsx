@@ -27,6 +27,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { periodIcon, periodPicture, pictureOnScreen } from '@/utils/periodPicture';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Slider } from '@/components/campaign/map/cardParts';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 // ============================================
 // Default presets (mirrors backend vibe-presets.ts)
@@ -211,13 +212,15 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
   const [periods, setPeriods] = useState<VibePeriod[]>(
     () => (campaign?.vibeSettings?.periods ?? DEFAULT_PERIODS).map((p) => ({ ...p }))
   );
+  /** As opened or last saved. */
+  const [kept, setKept] = useState(() => JSON.stringify(periods));
   const [isSaving, setIsSaving] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState(false);
   // One period at a time stands open in its place in the list.
   const [open, setOpen] = useState<number | null>(null);
   const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
-  const handleClose = useCallback(() => onClose(), [onClose]);
+  const unsaved = useUnsaved(JSON.stringify(periods) !== kept, onClose, { busy: isSaving });
 
   // ============================================
   // Period CRUD
@@ -304,6 +307,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
       // Patch local context so VibeTracker reflects new periods immediately
       updateVibeSettings(result.vibeSettings, result.currentVibe);
       showToast('Times of day saved!', 'success');
+      setKept(JSON.stringify(periods));
       setTimeout(onClose, 900);
     } catch (err) {
       console.error('Failed to save the times of day:', errorSummary(err));
@@ -329,7 +333,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
     <>
       <Modal mid
         open
-        onClose={handleClose}
+        onClose={unsaved.close}
         title="Time of day"
         icon={Clock}
         size="sm"
@@ -337,7 +341,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
         fitContent
         footer={
           <>
-            <Button onClick={onClose} disabled={isSaving} variant="soft">
+            <Button onClick={unsaved.close} disabled={isSaving} variant="soft">
               Cancel
             </Button>
             <Button onClick={handleSave} disabled={isSaving || periods.length === 0}>
@@ -346,6 +350,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
           </>
         }
       >
+        {unsaved.dialog}
         {/* The room beside the list is for an opened period's surface and the focus rings, which the scrolling box would cut; it fades where there is more. */}
         <div ref={bodyRef} className={cn('flex-1 min-h-0 scroll-py-12 overflow-y-auto -mx-4 px-4', scrollFade(more, { axis: 'y' }))}>
           <ModalLead className="text-wrap!">The periods of a day and how each one looks on the map.</ModalLead>

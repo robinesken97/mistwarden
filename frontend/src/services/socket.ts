@@ -15,8 +15,9 @@ import type {
 } from '@/types/economy';
 import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest, FactsAck, FactShareRequest } from '@/types/creatureActions';
 import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
+import type { NightView, RestNightEvent, RestWakeAck, RestWakeEvent, StealthHidingEvent, StealthRollGroupAck, TravelPaceClearAck, TravelPaceEvent } from '@/types/beforeFight';
 import type { ChaseAck, ChaseAddRequest, ChaseComplicationRequest, ChaseEditRequest, ChaseEndRequest, ChaseEndTurnRequest, ChaseInitiativeRequest, ChaseMoveRequest, ChaseOneRequest, ChaseSearchRequest, ChaseSettleRequest, ChaseStartRequest, ChaseStateEvent } from '@/types/chase';
-import type { EncounterClosedEvent, EncounterDismissAck, EncounterDismissEvent, EncounterResetAck, EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
+import type { EncounterAttackEvent, EncounterClosedEvent, EncounterDismissAck, EncounterDismissEvent, EncounterNearEvent, EncounterResetAck, EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
 import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { FeatureUseAck, FeatureUseRequest } from '@/types/featureUse';
 import type { CombatAreaMoment, CombatDamageAnswer, CombatDamageAsked, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt, CombatSpare } from '@/utils/rules/effects/combatEvent';
@@ -1118,11 +1119,25 @@ class SocketClient {
   }
 
     /** The GM lets time pass: minutes, or a rest. */
-  async emitTimePass(request: TimePassRequest): Promise<{ ok: true; /** With a rest: how many characters were sent a rest card. */ offered?: number } | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
-    const answer = await this.askFor<{ ok: true; offered?: number } | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  async emitTimePass(request: TimePassRequest): Promise<{ ok: true; /** With a rest: how many characters were sent a rest card. */ offered?: number; /** A night that was broken off. */ night?: NightView } | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
+    const answer = await this.askFor<{ ok: true; offered?: number; night?: NightView } | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
     // A question is the window's to ask, not an error.
     if (!answer.ok && !('anyway' in answer)) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: (answer as { error: string }).error });
     return answer;
+  }
+
+  // What happened before a fight (types/beforeFight.ts); the DM's alone.
+  onRestNight(callback: EventCallback<RestNightEvent>) { this.addListener('rest.night', callback); }
+  onTravelPace(callback: EventCallback<TravelPaceEvent>) { this.addListener('travel.pace', callback); }
+  onStealthHiding(callback: EventCallback<StealthHidingEvent>) { this.addListener('stealth.hiding', callback); }
+
+  /** Wake one who sleeps in a broken night, by a creature beside it where a player asks; or the DM ends that night. */
+  wake(data: RestWakeEvent): Promise<RestWakeAck> {
+    return this.askFor<RestWakeAck>('rest.wake', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  clearTravelPace(): Promise<TravelPaceClearAck> {
+    return this.askFor<TravelPaceClearAck>('travel.pace.clear', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The DM puts a disease, a poison or a madness on creatures; answered with what became of each. */
@@ -1251,6 +1266,21 @@ class SocketClient {
     return this.askFor<DoneAck>('stealth.clear', { ...(tokenId && { tokenId }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** The DM asks every player's character on the map shown for Stealth; each answers the card of any asked check. */
+  askPartyStealth(): Promise<DoneAck> {
+    return this.askFor<DoneAck>('stealth.ask.party', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM forgets the totals of the party's side on the map shown. */
+  stopPartyStealth(): Promise<DoneAck> {
+    return this.askFor<DoneAck>('stealth.clear', { party: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM rolls Stealth for several creatures, each its own roll. */
+  rollStealthGroup(tokenIds: string[]): Promise<StealthRollGroupAck> {
+    return this.askFor<StealthRollGroupAck>('stealth.roll.group', { tokenIds }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** GM: the regional effects of the lairs on a map, with what each lets roll; nothing said on a refusal (a read). */
   getRegionalLairs(mapId: string): Promise<({ ok: true } & Pick<RegionalLairsEvent, 'lairs'>) | { ok: false; error: string }> {
     return this.askFor<{ ok: true } & Pick<RegionalLairsEvent, 'lairs'>>('lair.regional.get', { mapId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
@@ -1352,6 +1382,8 @@ class SocketClient {
   // ============================================
 
   onEncounterSpotted(callback: EventCallback<EncounterSpottedEvent>) { this.addListener('encounter.spotted', callback); }
+  onEncounterNear(callback: EventCallback<EncounterNearEvent>) { this.addListener('encounter.near', callback); }
+  onEncounterAttack(callback: EventCallback<EncounterAttackEvent>) { this.addListener('encounter.attack', callback); }
   onEncounterClosed(callback: EventCallback<EncounterClosedEvent>) { this.addListener('encounter.closed', callback); }
   onInitiativeAsk(callback: EventCallback<InitiativeAskEvent>) { this.addListener('initiative.ask', callback); }
   onInitiativeMissing(callback: EventCallback<InitiativeMissingEvent>) { this.addListener('initiative.missing', callback); }
@@ -1369,6 +1401,11 @@ class SocketClient {
   /** Make the fight ready: show, add, mark, roll and ask in one step; what did not work is in `failed`. */
   startEncounter(data: EncounterStartEvent): Promise<EncounterStartAck> {
     return this.askFor<EncounterStartAck>('encounter.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The same for creatures that come into the fight that runs: they roll at once, nobody is asked. */
+  joinEncounter(data: EncounterStartEvent): Promise<EncounterStartAck> {
+    return this.askFor<EncounterStartAck>('encounter.join', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   dismissEncounter(data: EncounterDismissEvent): Promise<EncounterDismissAck> {

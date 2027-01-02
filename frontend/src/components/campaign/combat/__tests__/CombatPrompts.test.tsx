@@ -596,6 +596,21 @@ describe('the DM\'s Undo of what was applied', () => {
     expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
   });
 
+  it('opened from its entry in the log it stands open, however old and though it was closed, until it is closed again', async () => {
+    const old = applied([on('imp', 'Imp')], { id: 'old', createdAt: '2026-01-01T00:00:00.000Z' });
+    store().eventArrived(old);
+    store().close('old');
+    for (const id of ['a', 'b', 'c', 'd', 'e']) store().eventArrived(applied([on('imp', 'Imp')], { id }));
+    gm();
+    expect(screen.queryByRole('region')).toBeNull();
+    act(() => store().askUndo(old));
+    expect(screen.getByRole('region', { name: 'Fireball, applied' })).toBeInTheDocument();
+    await userEvent.click(button('Undo'));
+    expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('old', {});
+    await userEvent.click(button('Done'));
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
   it('says what a press does, also for several', () => {
     store().eventArrived(applied([on('imp', 'Imp')]));
     store().eventArrived(applied([on('imp', 'Imp')], { id: 'e2' }));

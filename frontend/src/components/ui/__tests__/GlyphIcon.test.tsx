@@ -19,7 +19,7 @@ describe('StateIcon trim', () => {
   });
 
   it('ignores trim for a glyph without ink data', () => {
-    const { container } = render(<StateIcon name="poisoned" size={16} trim />);
-    expect(container.querySelector('svg')!.getAttribute('viewBox')).toBe('0 -0.5 24 24');
+    const { container } = render(<StateIcon name="blinded" size={16} trim />);
+    expect(container.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 24 24');
   });
 });

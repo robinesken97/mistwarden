@@ -25,7 +25,8 @@ export type RuleTerm =
   | { kind: 'advantage'; key: 'advantage' | 'disadvantage' }
   /** Words a figure of the sheet stands behind (RuleFigures), no symbol of their own. */
   | { kind: 'castingModifier' | 'spellAttack'; key?: undefined }
-  | { kind: 'dice' | 'distance' | 'save' | 'armorClass' | 'spellSlot' | 'concentration'; key?: undefined };
+  /** `dice`: with their count ("2d8 + 3"); `die`: a die alone ("a d20"). */
+  | { kind: 'dice' | 'die' | 'distance' | 'save' | 'armorClass' | 'spellSlot' | 'concentration'; key?: undefined };
 
 /** The sheet's numbers for what a spell's text only names: said once each, right behind the words (Robin 25.12.: the calculation in the description). */
 export interface RuleFigures {
@@ -85,8 +86,9 @@ function sentenceAt(text: string, at: number): string {
 
 const RULES: ReadonlyArray<(text: string) => Found[]> = [
   listRule(listBefore(DAMAGE, 'damage'), String.raw`${DAMAGE}\b(?:\s+damage\b)?`, (key) => ({ kind: 'damage', key: key as DamageType })),
-  // Dice with their count; a lone "d20" is the die, not a roll. What is added is a number on the same line, never more dice or a distance.
+  // Dice with their count. What is added is a number on the same line, never more dice or a distance.
   rule(/(?<![\w.])\d+d(?:4|6|8|10|12|20|100)\b(?:[ \t\u00a0]*[+\u2212-][ \t\u00a0]*\d+\b(?!\s*(?:-|feet\b|foot\b|ft\b)))?/gi, () => ({ kind: 'dice' })),
+  rule(/(?<![\w.+\u2212-])d(?:4|6|8|10|12|20|100)s?\b/g, () => ({ kind: 'die' })),
   rule(/(?<![\w.,/\u2013-])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\s*[/\u2013-]\s*\d+)?(?:-(?:foot|feet|ft)\b\.?(?:-[a-z0-9]+)*(?:\s+(?:radius|diameter|cone|cube|cylinder|line|sphere|square)\b)?|\s+(?:feet|foot)\b|\s*ft\b\.?)/gi, () => ({ kind: 'distance' })),
   listRule(listBefore(String.raw`${oneOf(ABILITIES)}(?:\s+\([^()\n]{1,40}\))?`, String.raw`(?:saving\s+throws?|checks?|scores?|modifiers?)`), String.raw`${oneOf(ABILITIES)}\b`, (key) => ({ kind: 'ability', key: key as Ability })),
   rule(/\bsaving\s+throws?\b/gi, () => ({ kind: 'save' })),
@@ -132,7 +134,7 @@ function takeFigure({ text, term }: RuleTextPart, left: RuleFigures, afterDice: 
   return undefined;
 }
 
-/** Part of a longer word ("accident-prone", "action-packed"): no term. Dice have no symbol and keep theirs ("1d8-1d4"). */
+/** Part of a longer word ("accident-prone", "action-packed"): no term. Dice keep theirs ("1d8-1d4"). */
 const inCompound = (text: string, { start, end, term }: Found) => term.kind !== 'dice' && (/[-\u2010\u2011]/.test(text[start - 1] ?? '') || /^[-\u2010\u2011]\w/.test(text.slice(end, end + 2)));
 
 /** `text` in parts, in order; joined they are `text`. `figures`: what is still to be said of the sheet's numbers; what is said leaves it. */

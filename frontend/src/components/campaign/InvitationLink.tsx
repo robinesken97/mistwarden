@@ -144,7 +144,8 @@ export default function InvitationLink({ campaignId, onMade, onAccounts }: {
 
         {link !== undefined && (
           <>
-            <div className={link ? 'mt-3' : 'mt-6'}>
+            {/* On a touch screen a one-line row is 44 px tall: its own air counts toward the gaps around the list. */}
+            <div className={link ? 'mt-3' : 'mt-6 pointer-coarse:mt-5'}>
               <BlockRows ruleFirst={!!link}>
                 {waiting > 0 && (
                   <SettingsRow label={<span role="status">{waiting} {waiting === 1 ? 'waits' : 'wait'} for approval</span>} hint={isAdmin ? undefined : 'An administrator approves new accounts.'}>
@@ -163,7 +164,7 @@ export default function InvitationLink({ campaignId, onMade, onAccounts }: {
                 </SettingsRow>
               </BlockRows>
             </div>
-            <div className="mt-4 flex gap-2 *:flex-1">
+            <div className="mt-4 flex gap-2 *:flex-1 pointer-coarse:mt-3">
               {link && <Button type="button" variant="soft" loading={busy === 'end'} disabled={busy !== null} onClick={() => void run('end')}>Turn off</Button>}
               <Button type="button" variant={link ? 'soft' : 'soft-accent'} loading={busy === 'make'} disabled={busy !== null} onClick={() => void run('make')}>{link ? 'New link' : 'Create link'}</Button>
             </div>

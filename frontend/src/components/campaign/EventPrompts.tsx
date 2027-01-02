@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dices, Gavel, HeartCrack, HeartPulse, Hourglass, Plus, ShieldCheck, Skull, StickyNote, Sword, Swords, Trash2, type LucideIcon } from 'lucide-react';
 import { ListScroll, RingSymbol } from '@/components/common/ChangeList';
-import ConfirmDialog, { UnsavedDialog } from '@/components/common/ConfirmDialog';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
@@ -33,6 +33,7 @@ import type { Ability } from '@/utils/levelUp';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { FIELD_BOX, SELECT_BOX } from './npcEditor/shared';
 import { nameOption } from '@/components/ui/nameSymbol';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const WHEN: Record<PromptWhen, { label: string; icon: LucideIcon }> = {
   half: { label: 'Half hit points', icon: HeartCrack },
@@ -180,7 +181,7 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
   const [first] = useState(() => draftOf(rule));
   const [draft, setDraft] = useState(first);
   const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState<'discard' | 'remove' | null>(null);
+  const [asking, setAsking] = useState<'remove' | null>(null);
   const tables = useQuery({ queryKey: ['campaign-tables', campaignId], queryFn: () => api.listCampaignTables(campaignId) });
   const set = (patch: Partial<Draft>) => { setDraft((d) => ({ ...d, ...patch })); setError(null); };
 
@@ -189,7 +190,7 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
   const badDc = draft.ability !== '' && draft.dc.trim() !== '' && !inRange(draft.dc, LIMITS.dc);
   const ready = draft.label.trim() !== '' && !badAmount && !badDc;
 
-  const close = () => (changed ? setAsking('discard') : onClose());
+  const { close, dialog } = useUnsaved(changed, onClose, { busy });
   const run = async (step: () => Promise<void>, failed: string) => {
     setError(null);
     try {
@@ -285,11 +286,7 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
         </ListScroll>
         {error && <p role="alert" className={cn(OVER_FOOTER, 'shrink-0 pt-3 text-sm text-danger-ink')}>{error}</p>}
       </Modal>
-      <UnsavedDialog
-        isOpen={asking === 'discard'}
-        onConfirm={onClose}
-        onCancel={() => setAsking(null)}
-      />
+      {dialog}
       <ConfirmDialog
         isOpen={asking === 'remove'}
         title="Remove this house rule?"

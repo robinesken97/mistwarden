@@ -58,6 +58,12 @@ function valueBox(face: DieFace): string {
   return [x + off, y + off, side - 2 * off, side - 2 * off].join(' ');
 }
 
+/** The die before dice in a reading text (RuleText), as large as the symbols there, in their own quieter ink; nothing for what has no die ("+ 3"). */
+export function TextDie({ expression, className }: { expression: string; className?: string }) {
+  const face = dieForExpression(expression);
+  return face && <SmallDie face={face} size={18} viewBox={valueBox(face)} className={cn('text-ink-secondary', className)} />;
+}
+
 /** A hit die as a value: that die, then "d6" in an ability code's look. */
 export function DieWord({ die }: { die: number }) {
   const drawn = Object.prototype.hasOwnProperty.call(DRAWINGS, die);

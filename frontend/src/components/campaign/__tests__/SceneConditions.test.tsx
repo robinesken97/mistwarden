@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import SceneConditions, { changedOnto, type SceneCondition } from '../SceneConditions';
 
 const { getMap, updateMap, on, off } = vi.hoisted(() => ({ getMap: vi.fn(), updateMap: vi.fn(), on: vi.fn(), off: vi.fn() }));
@@ -45,6 +45,17 @@ describe('SceneConditions', () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Save' })); });
     expect(sent()).toEqual([{ ...rain, label: 'Downpour', shown: false }, heat]);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks before a typed condition is lost, and Discard closes the window', async () => {
+    await open();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add condition' })); });
+    const dialog = screen.getByRole('dialog', { name: 'Add condition' });
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Fog' } });
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })); });
+    const question = screen.getByRole('dialog', { name: 'Discard changes?' });
+    await act(async () => { fireEvent.click(within(question).getByRole('button', { name: 'Discard' })); });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('adds one and removes one', async () => {

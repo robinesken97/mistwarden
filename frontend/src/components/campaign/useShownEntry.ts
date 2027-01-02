@@ -45,5 +45,5 @@ export function useShownEntry(campaignId: string | null) {
 
 /** The menu's Show or Hide for a DM only entry; none for any other. */
 export const shownCommand = (entry: DmOnlyMark, run: () => void, disabled = false): MenuItem[] => (entry.dmOnly
-  ? [{ kind: 'command', id: 'shown', label: entry.shownToPlayers ? 'Hide' : 'Show', icon: entry.shownToPlayers ? EyeOff : Eye, disabled, run }]
+  ? [{ kind: 'command', id: 'shown', label: entry.shownToPlayers ? 'Hide from players' : 'Show to players', icon: entry.shownToPlayers ? EyeOff : Eye, disabled, run }]
   : []);
