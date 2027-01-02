@@ -342,6 +342,15 @@ describe('the class and its level', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it('says where a class is changed while none is open', async () => {
+    open({ ...WIZARD, class: 'Wizard 4 / Rogue 1', level: 5, classes: [{ name: 'Wizard', level: 4, subclass: 'School of Evocation' }, { name: 'Rogue', level: 1 }] }, { step: 'class' });
+    const wizard = await screen.findByRole('button', { name: /^Wizard 4/ });
+    const hint = 'Open a class to change it or level it up.';
+    expect(screen.queryByText(hint)).toBeNull();
+    fireEvent.click(wizard);
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+  });
+
   it('are said to a stand-in to be someone else\'s to change', async () => {
     useStandIns.setState({ held: { [fifthEditionCharacter().id]: { ownerId: 'owner', userId: 'friend', until: 'manual' } } });
     open(WIZARD, { standIn: true });

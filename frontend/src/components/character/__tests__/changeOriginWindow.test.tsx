@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } from '@/test/srdOrigins';
+import { WHERE_UNDO_IS } from '../changeOrigin/undoChange';
 import { chooseOption } from '@/test/select';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -229,7 +230,7 @@ it('asks before the choices made are thrown away: Cancel, the X and Escape', asy
   const ask = () => screen.queryByRole('dialog', { name: 'Discard changes?' });
   for (const leave of [() => fireEvent.click(button('Cancel')), () => fireEvent.click(button('Close')), () => fireEvent.keyDown(document, { key: 'Escape' })]) {
     leave();
-    expect(ask()).toBeInTheDocument();
+    expect(ask()).toHaveTextContent('Mira stays a Fighter. Your choices here are lost.');
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => expect(ask()).toBeNull());
     expect(dialog()).toBeInTheDocument();
@@ -400,7 +401,7 @@ describe('a change the server stored though its answer was lost', () => {
 
 const toastAction = () => mocks.showToast.mock.calls[0][3];
 const BACK = 'Only your DM can bring High Elf back. This change has no Undo.';
-const UNDOABLE = /You can undo this afterwards\./;
+const UNDOABLE = new RegExp(WHERE_UNDO_IS);
 const foot = () => within(dialog()).getByRole('status');
 
 it('a player who could not bring the old species back is told so before, and gets no Undo', async () => {
@@ -506,16 +507,32 @@ it.each<[string, 'undo' | 'change', boolean]>([['an undo that fails', 'undo', tr
   await waitFor(() => expect(screen.queryAllByRole('alert')).toHaveLength(0));
 });
 
+it('says what is asked: the usual gear is chosen already, the spells are still to choose', async () => {
+  open('class', made('Fighter', 5));
+  await pick(/^Wizard/);
+  await toLastPage();
+  fireEvent.click(button(/^Equipment/));
+  expect(within(dialog()).getAllByRole('heading', { name: 'Choose one' }).length).toBeGreaterThan(1);
+  expect(within(dialog()).getAllByText('A usual set is already chosen. Change what you like.')).toHaveLength(1);
+  fireEvent.click(button(/^Spells/));
+  expect(dialog()).toHaveTextContent('Choose 4 cantrips');
+  expect(dialog()).toHaveTextContent('Slots up to Level 3');
+  expect(dialog()).not.toHaveTextContent('cantrips known');
+});
+
 it('cannot be saved before the ability scores are chosen, other choices may wait and are named', async () => {
   open('species', made('Fighter', 5));
   await pick(/^Half-Elf/);
   await toLastPage();
   expect(button('Change to Half-Elf')).toBeDisabled();
+  expect(dialog()).toHaveTextContent('Nothing is saved yet. First make the 2 choices under Abilities.');
+  expect(dialog()).not.toHaveTextContent('Press Change to Half-Elf');
   expect(within(dialog()).getByRole('status')).toHaveTextContent('First make the 2 choices under Abilities. Only your DM can set ability scores later.');
   fireEvent.click(button(/^Abilities/));
   chooseOption(await within(dialog()).findByRole('combobox', { name: 'Free +1, number 1' }), '+1 STR');
   chooseOption(within(dialog()).getByRole('combobox', { name: 'Free +1, number 2' }), '+1 CON');
   await toLastPage();
   expect(button('Change to Half-Elf')).toBeEnabled();
+  expect(dialog()).toHaveTextContent('Press Change to Half-Elf');
   expect(within(dialog()).getByRole('status')).toHaveTextContent('Still open: 2 skills, 1 language. You can pick them later in Edit, under All fields.');
 });

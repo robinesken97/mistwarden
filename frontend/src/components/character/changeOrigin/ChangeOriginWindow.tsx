@@ -46,6 +46,7 @@ import { levelUpHpDie, levelUpHpWays, tableRulesOf } from '@/utils/rules/tableRu
 import { sameValue } from '@/utils/reapplyEdits';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { GoesAndComes, NewValues, StartingGear, WhatStays } from './WhatChanges';
+import { WHERE_UNDO_IS } from './undoChange';
 import { useChangeLibrary } from './useChangeLibrary';
 
 type Sheet = FifthEditionCharacterData;
@@ -66,6 +67,7 @@ export interface ChangeOriginWindowProps {
 }
 
 /** The steps after the choice itself, each only where one of its kinds is asked for. */
+const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 const ASKED: ReadonlyArray<{ id: string; label: string; title: string; icon: ReactNode; asks: readonly Ask[] }> = [
   { id: 'abilities', label: 'Abilities', title: 'Ability scores and feats', icon: <AbilitiesSymbol />, asks: ['abilities', 'feats', 'improvement'] },
   { id: 'skills', label: 'Skills', title: 'Skills, languages and features', icon: <SkillsSymbol />, asks: ['skills', 'languages', 'grant', 'feature'] },
@@ -187,10 +189,11 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
   const scoresLeft = asked(SCORES).reduce((sum, o) => sum + o.left, 0);
   // A player in a campaign: the server keeps their scores and bonuses to what the rows they are sent give.
   const bound = !isGm && campaignId !== null;
-  const blocked = [
+  const first = [
     rollsMissing && 'First enter the hit dice under Hit points.',
-    scoresLeft > 0 && `First make the ${scoresLeft === 1 ? 'choice' : `${scoresLeft} choices`} under Abilities.${bound ? ' Only your DM can set ability scores later.' : ''}`,
+    scoresLeft > 0 && `First make the ${scoresLeft === 1 ? 'choice' : `${scoresLeft} choices`} under Abilities.`,
   ].filter(Boolean).join(' ');
+  const blocked = `${first}${scoresLeft > 0 && bound ? ' Only your DM can set ability scores later.' : ''}`;
   // Asked before anything is saved: what they are sent lacks what the DM keeps back, which the sheet itself is read with.
   const forGood = !!plan && changed && !isGm && last && (leavesForGood(plan.preview, sheet, library, held) || (bound && !bringsBack(plan.preview, sheet, { what, of, now: nameOf(shown, false) },
     { ...library, species: offered.species, classes: library.classes.filter((c) => offered.classes.some((o) => sameName(o.name, c.name))) })));
@@ -205,7 +208,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       const { character: fresh } = await api.getCharacter(character.id);
       const before = asBefore(fresh.data as Sheet, tried);
       const who = sheet.characterName || character.name;
-      const done = { was, forGood, told: what === 'class' && same ? `${who}'s subclass is now ${now}.` : `${who} is now ${/^[aeiou]/i.test(now) ? 'an' : 'a'} ${now}.` };
+      const done = { was, forGood, told: what === 'class' && same ? `${who}'s subclass is now ${now}.` : `${who} is now ${withArticle(now)}.` };
       // Stored the last time, its answer lost: the same choices are not saved again.
       if (tried && before !== fresh.data && tried.change === change && tried.dice === dice) {
         const parts = (fresh.data as Sheet).scoreParts;
@@ -294,7 +297,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     }
     if (step === 'equipment') {
       const lines = classRow?.progression.startingEquipment ?? [];
-      return <StepColumns>{open.map((o) => o.kind === 'gear' && <StartingLine key={o.line} state={shown} set={set} campaignId={campaignId} lines={lines} line={o.line} />)}</StepColumns>;
+      return <StepColumns>{open.filter((o) => o.kind === 'gear').map((o, i) => <StartingLine key={o.line} note={i === 0 ? 'A usual set is already chosen. Change what you like.' : undefined} state={shown} set={set} campaignId={campaignId} lines={lines} line={o.line} />)}</StepColumns>;
     }
     if (step === 'spells') {
       const lessons = open.flatMap((o) => (o.kind === 'lesson' ? [o.lesson] : []));
@@ -306,7 +309,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     return (
       <StepColumns halves top={(
         <>
-          <p className={PROSE}>Nothing is saved yet. Press <b className="font-semibold text-ink">Change to {now}</b> to write this to the sheet.{!forGood && ' You can undo this afterwards.'}</p>
+          <p className={PROSE}>Nothing is saved yet. {first || <>Press <b className="font-semibold text-ink">Change to {now}</b> to write this to the sheet.{!forGood && ` ${WHERE_UNDO_IS}`}</>}</p>
           {(keepGear || plan.rows.some((r) => r.what === 'item')) && <StartingGear was={was} now={now} keep={keepGear} onKeep={setKeepGear} />}
         </>
       )} aside={<><NewValues {...page} /><WhatStays {...page} /></>}>
@@ -320,7 +323,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     <StepFrame title={`Change ${noun}`} icon={UserPen} steps={steps} index={index} marks={[]} open={waiting}
       facts={[sheet.characterName || character.name, changed ? `${was} to ${now}` : was].filter(Boolean)}
       onStep={go} backOnly={!changed} onNext={() => (last ? void apply() : go(index + 1))} nextDisabled={!changed || (last && !!blocked)}
-      finish={`Change to ${now}`} finishing="Changing" busy={saving} cancel unsaved={Object.keys(picks).length > 0 && (!plan || changed)} onClose={onClose}
+      finish={`Change to ${now}`} finishing="Changing" busy={saving} cancel unsaved={Object.keys(picks).length > 0 && (!plan || changed) && (!!tried || !nameOf(stored) || `${sheet.characterName || character.name} stays ${withArticle(nameOf(stored))}. Your choices here are lost.`)} onClose={onClose}
       problem={problem ?? planned?.refused}
       note={[none && `${was} is what the sheet has. Choose ${what !== 'class' ? 'another one' : stored?.cls?.subclass ? 'another class or subclass' : (offered.classes.find((c) => sameName(c.name, was))?.progression?.subclassLevel ?? 21) <= (stored?.cls?.level ?? 0) ? 'a subclass or another class' : 'another class'} to go on.`, !last && 'Nothing is saved yet.', forGood && `${campaignId === null ? `${was} cannot be brought back.` : `Only your DM can bring ${was} back.`} This change has no Undo.`, last && blocked, last && openWords(asked([...ASKED.slice(1).flatMap((a) => a.asks), 'subclass'])), leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
       <fieldset disabled={saving} className="contents">{body()}</fieldset>

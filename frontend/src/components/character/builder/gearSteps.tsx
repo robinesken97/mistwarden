@@ -94,11 +94,11 @@ function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: Wea
 }
 
 /** A line of the class's starting equipment that offers several: which one, and the weapon where it names a kind. */
-export function StartingLine({ state, set, campaignId, lines, line }: StepProps & { lines: readonly (readonly string[])[]; line: number }) {
+export function StartingLine({ state, set, campaignId, lines, line, note }: StepProps & { lines: readonly (readonly string[])[]; line: number; note?: string }) {
   const options = lines[line];
   const chosen = Math.min(state.equipmentChoices[line] ?? 0, options.length - 1);
   return (
-    <RowGroup title="Choose one" as="div">
+    <RowGroup title="Choose one" as="div" note={note}>
       <OneOf label={`Starting equipment, line ${line + 1}`}>
         {options.map((o, j) => (
           <Option key={j} campaignId={campaignId} name={o} selected={j === chosen}
@@ -269,8 +269,8 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   // A caster's note stands on the list it explains: under its first head. Side by side, its sentences have the room under "Add spells".
   const why = (
     <span className="flex flex-col gap-3">
-      <span className="parts-line block">{facts(row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '',
-        prepares ? `You can prepare ${prepares}` : '', highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
+      <span className="parts-line block">{facts(...[[row?.cantripsKnown, 'cantrips'], [row?.spellsKnown, 'spells']].map(([n, kind]) => (!n ? '' : state.spells.length ? `${n} ${kind} known` : `Choose ${n} ${kind}`)),
+        prepares ? `You can prepare ${prepares}` : '', highest ? slotPart(`Slots up to ${levelInWords(highest)}`) : '')}</span>
       {told([...(wide ? [] : tips), ...(state.spells.length > 0 ? ['The check mark beside a spell removes it.'] : [])])}
     </span>
   );
