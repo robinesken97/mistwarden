@@ -494,6 +494,8 @@ export interface CombatEvent {
   additions?: CombatAddition[];
   /** GMs only: it is applied and changed something that can be taken back (services/takeBack.ts). */
   undoable?: true;
+  /** Server only: no event of the table's, but the record by which a fall is taken back (services/landing.ts). Sent to nobody. */
+  record?: true;
   heal?: CombatHealRolled;
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip); of a told cast also what gave it (a feature, an item) and that it was a ritual. */
   spell?: { id: string | null; name: string; slotLevel: number | null; from?: string; ritual?: true };
@@ -505,7 +507,7 @@ export interface CombatEvent {
    * The feature of the actor's sheet that asks for these saves, by name; sent as the spell's name is. `effect` (what a failure
    * leaves) and `immunity` (what a success leaves, for the DM to know) are GMs only: whole Effects (model.ts), read back through readEffects.
    */
-  feature?: { name: string; effect?: unknown; immunity?: unknown; /** Server only: what one that makes the save has all the same (a whole Effect), and the creature types that make it with disadvantage. */ passed?: unknown; hinders?: string[]; /** Server only: a failure takes the creature to 0 hit points. */ toZero?: true; /** Feet its actor may move one that fails, away or toward. */ move?: number };
+  feature?: { name: string; effect?: unknown; immunity?: unknown; /** Server only: what one that makes the save has all the same (a whole Effect), and the creature types that make it with disadvantage. */ passed?: unknown; hinders?: string[]; /** Server only: a failure takes the creature to 0 hit points. */ toZero?: true; /** Feet its actor may move one that fails, away or toward. */ move?: number; /** Server only: it is a rider's save to stay on its mount, the event's actor: one that fails comes off. */ unseat?: true };
   /** Server only: an attack that missed and may be repeated against another creature (services/combatEvents.ts openMissedWindow), as it was asked for and by whom. */
   redirect?: { request: unknown; by: { userId: string; role: 'GM' | 'PLAYER' } };
   /** Server only: this attack is such a repeat. */

@@ -943,7 +943,9 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (!member) return res.json({ asset: { ...shown, campaign: null, campaignId: null } });
     }
 
-    return res.json({ asset: shown });
+    // Whether the caller may change it: the sheet editor offers the cut of a picture (PATCH /:id/framing) only then.
+    const canChange = await mayChangeAsset(asset, userId, req.session.platformRole === 'ADMIN');
+    return res.json({ asset: { ...shown, canChange } });
   } catch (error) {
     logger.error('Error fetching asset', { err: error });
     return res.status(500).json({

@@ -130,7 +130,6 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const sheetQuery = useSheetQuery(reactor?.characterId);
   const sheet = sheetQuery.data;
   const aim = useCreatureAim(offer.reactorTokenId);
-  const melee = useReactionAttack(reactor, sheet, offer.triggerTokenId ?? null, !!useSheetView(reactor?.characterId ?? '').realDice);
   const [weaponPicked, setWeaponPicked] = useState<string | null>(null);
   const asked = useAskRoll();
   const left = useSecondsLeft(offer.expiresAt);
@@ -153,6 +152,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   // Of several, none is taken by a slip: the attack alone stands picked, as the server's own default.
   const [picked, setPicked] = useState<string | null>(() => (options.length === 1 || options.some((o) => o.key === ATTACK_OPTION) ? (options.find((o) => o.key === ATTACK_OPTION) ?? options[0]).key : null));
   const option = options.find((o) => o.key === picked);
+  // A mount carries its riders past the reach: the card names each, and the attack is made on the one picked.
+  const struckId = option?.key.startsWith(`${ATTACK_OPTION}>`) ? option.key.slice(ATTACK_OPTION.length + 1) : offer.triggerTokenId;
+  const melee = useReactionAttack(reactor, sheet, struckId ?? null, !!useSheetView(reactor?.characterId ?? '').realDice);
   const [slotPicked, setSlotPicked] = useState<number | null>(null);
   const slots = option?.slotLevels ?? [];
   // A failed save whose total was typed is rolled again with the same dice: its new total is typed here.
@@ -176,7 +178,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   }
 
   // A spell in the attack's place is cast from the sheet.
-  const attacks = opportunity && (!option || option.key === ATTACK_OPTION);
+  const attacks = opportunity && (!option || option.key === ATTACK_OPTION || option.key.startsWith(`${ATTACK_OPTION}>`));
   const creature = reactor?.characterId ? null : creatureMelee(reactor?.statBlock);
   const able = !attacks ? [] : reactor?.characterId ? melee.weapons : creature ? [creature] : [];
   // Where the server names the weapons it may be made with, those alone (a stored attack may be called "Glaive, two hands").
@@ -194,7 +196,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
     let typed: TypedRoll | null = null;
     let faces: number[] | null = null;
     if (attack && weapon && reactor?.characterId && readSheetView(reactor.characterId).realDice) {
-      const d20 = offer.triggerTokenId ? melee.d20For(weapon.name, offer.triggerTokenId) : null;
+      const d20 = struckId ? melee.d20For(weapon.name, struckId) : null;
       if (d20) faces = await asked.faces(d20, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
       typed = d20 ? faces && typedOf(d20, faces) : await asked.typedRoll(attack, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
       if (!typed) return;
@@ -218,7 +220,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
         ...tokenRollFields(offer.reactorTokenId, offer.mapId), ...(reactor?.characterId && { characterId: reactor.characterId }),
       });
       // A character's goes to the mover as its sheet's row would send it: hit against its AC, damage and what follows.
-      const struck = offer.triggerTokenId ? melee.strike(weapon.name, offer.triggerTokenId, faces ?? undefined) : null;
+      const struck = struckId ? melee.strike(weapon.name, struckId, faces ?? undefined) : null;
       if (struck) {
         const sent = await struck;
         // The reaction is spent: what is refused is rolled plainly, what the server may have taken is not.
@@ -233,13 +235,13 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       // A creature's attack goes through the target choice, the mover chosen already: the server takes it for the opportunity attack.
       const action = reactor?.characterId ? undefined : reactor?.statBlock?.actions?.find((a) => a.name === weapon.name);
       const key = `reaction:${offer.id}`;
-      const entry = action && offer.triggerTokenId
-        ? aim?.({ key, name: action.name, description: action.description, symbol: <Sword aria-hidden="true" className="size-5" />, passed: offer.triggerTokenId, refused: (reason) => showToast(reason, 'info') })
+      const entry = action && struckId
+        ? aim?.({ key, name: action.name, description: action.description, symbol: <Sword aria-hidden="true" className="size-5" />, passed: struckId, refused: (reason) => showToast(reason, 'info') })
         : null;
       if (!entry) return roll();
       entry.start(roll);
       if (useTargets.getState().choice?.source.key !== key) return;
-      pressTarget(offer.triggerTokenId!);
+      pressTarget(struckId!);
       // A mover no longer drawn for this viewer takes no press: rolled plainly.
       const { choice: open, sending } = useTargets.getState();
       if (open?.source.key === key && !sending) rollWithoutTarget();

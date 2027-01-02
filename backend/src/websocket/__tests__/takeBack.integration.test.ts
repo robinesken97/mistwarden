@@ -324,7 +324,7 @@ describe('what hangs on it', () => {
   });
 
   it('another concentration since stays, with what the old one held gone, until the DM takes that back too', async () => {
-    await sheet(wizardId, wizard({ hp: { maximum: 30, current: 10, temporary: 0 }, concentration: { spell: 'Hold Person', startedAt: '2027-01-01T10:00:00.000Z' } }));
+    await sheet(wizardId, wizard({ hp: { maximum: 30, current: 10, temporary: 0 }, concentration: { spell: 'Hold Person', startedAt: '2027-01-01T10:30:00.000Z' } }));
     await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceCharacterId: wizardId, concentrationOf: wizardId, effect: toJson(srdSpellEffect('hold person')) } });
     const id = await hit('pc', 10);
     await quiet();

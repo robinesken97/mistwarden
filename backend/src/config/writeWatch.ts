@@ -25,6 +25,9 @@ export interface WriteWatcher {
 const watching = new AsyncLocalStorage<WriteWatcher>();
 export const watchWrites = <T>(watcher: WriteWatcher, work: () => Promise<T>): Promise<T> => watching.run(watcher, work);
 
+/** Work that runs on from watched work and is none of it: nobody sees its statements. */
+export const unwatched = <T>(work: () => Promise<T>): Promise<T> => watching.run(undefined as unknown as WriteWatcher, work);
+
 const WRITES = /^\s*(?:INSERT|UPDATE|DELETE|WITH)\b/i;
 const plain = (sql: string): Sql => ({ sql, args: [], argTypes: [] });
 

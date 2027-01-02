@@ -181,9 +181,9 @@ export function DialogHeading({ icon: Icon, iconInk, title, titleTip, subtitle, 
  * scrollbar lies on no control; the 4 px up and down are room for a ring at its ends. A window that lays its body out itself
  * (the scene windows, the sheet editor) draws the same area with its own classes.
  */
-export function ScrollBody({ children, className = '-mx-u16 -my-1 min-h-0 overflow-y-auto px-u16 py-1', label, clearFoot }: { children: React.ReactNode; className?: string; /** The foot's fade starts under the last control that shows whole. */ clearFoot?: boolean; /** For a body with nothing to focus: a named region the keyboard can reach and scroll. */ label?: string }) {
+export function ScrollBody({ children, className = '-mx-u16 -my-1 min-h-0 overflow-y-auto px-u16 py-1', label, slack = 12, cutRow }: { children: React.ReactNode; className?: string; /** What may be hidden at the foot without a fade. */ slack?: number; /** Its foot runs through a row while there is more. */ cutRow?: boolean; /** For a body with nothing to focus: a named region the keyboard can reach and scroll. */ label?: string }) {
   // A last row's 12 px of air may be hidden: a fade there would only dim a row that is all there.
-  const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 12, clearFoot);
+  const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', slack, cutRow);
   const keys = label ? { tabIndex: 0, role: 'region', 'aria-label': label } : {};
   return <div ref={ref} {...keys} data-scroll-body="" className={cn(className, label && 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', scrollFade(more, { axis: 'y' }))}>{children}</div>;
 }

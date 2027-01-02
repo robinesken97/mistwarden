@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2027-01-02.
-import { change, differences, replay, turnBack, type HpChange, type Link, type Pools } from '../takeBack';
+import { change, differences, replay, savesOwed, turnBack, type HpChange, type Link, type Pools } from '../takeBack';
 
 const at = (current: number, temp = 0, form: number | null = null): Pools => ({ current, temp, form, max: 30, wards: null, saves: null });
 /** The chain of these changes made one after the other. */
@@ -249,5 +249,40 @@ describe('other values taken back', () => {
 
   it('put on again', () => {
     expect(turned({ a: 1 }, { a: 2 }, { a: 1 }, true).root).toEqual({ a: 2 });
+  });
+});
+
+describe('a concentration', () => {
+  const bless = (more: object = {}) => ({ spell: 'Bless', startedAt: '2027-01-01T10:00:00.000Z', ...more });
+
+  it('of the same cast is the same one, whatever saves it owes; of another it is left alone', () => {
+    const ended = differences({ concentration: bless() }, { concentration: null });
+    const same = { concentration: bless({ pendingSaves: [{ dc: 10, damage: 4 }] }) };
+    expect(turnBack(same, ended, true)).toEqual([]);
+    expect(same.concentration).toBeNull();
+    const other = { concentration: bless({ startedAt: '2027-01-01T11:00:00.000Z' }) };
+    expect(turnBack(other, ended)).toHaveLength(1);
+    expect(turnBack(other, ended, true)).toHaveLength(1);
+    const none: { concentration?: unknown } = {};
+    expect(turnBack(none, ended)).toEqual([]);
+    expect(none.concentration).toEqual(bless());
+  });
+
+  it('of a creature that kept nothing else goes and comes with its state', () => {
+    const list = differences({ creatureState: { concentration: bless() } }, {});
+    expect(list).toEqual([{ path: ['creatureState', 'concentration'], was: bless() }]);
+    const token: { creatureState?: unknown } = {};
+    expect(turnBack(token, list)).toEqual([]);
+    expect(token).toEqual({ creatureState: { concentration: bless() } });
+    turnBack(token, list, true);
+    expect(token).toEqual({});
+  });
+
+  it('a save taken off to be answered is not looked for among those of other hits', () => {
+    const [link] = chain(at(20), hit(8));
+    const taken: Link = { ...link, taken: { at: '', dc: 10, damage: 8 } };
+    const owed = [{ dc: 10, damage: 8 }];
+    expect(savesOwed(owed, [link], [{ ...link, undone: true }])).toEqual([]);
+    expect(savesOwed(owed, [taken], [{ ...taken, undone: true }])).toEqual(owed);
   });
 });

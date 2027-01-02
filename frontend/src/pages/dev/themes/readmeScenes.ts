@@ -11,6 +11,8 @@ import type { FeatureOrigin } from '@/utils/rules/effects/srdFeatures';
 import inn from './inn.webp';
 import { token } from '../panelHarness';
 import { sheet } from '../sheet/aldric';
+import { sheltersFromWalls } from '@/utils/shelterFromWalls';
+import { MAX_SHELTERED_AREAS } from '@/utils/weather';
 
 const CELL = 70;
 export const INN = { width: 24, height: 16, imageUrl: inn };
@@ -147,6 +149,8 @@ const WALLS: WallSegment[] = [
 ];
 /** The tavern's door, shut; the README's film opens it. */
 export const INN_DOOR = wall('door-closed')([14.5, 5.5, 14.5, 6.9], 0);
+/** The tavern's rooms, as From walls marks them: no weather falls inside. */
+export const INN_SHELTERED = sheltersFromWalls({ ...INN, gridSize: CELL }, [...WALLS, INN_DOOR], [], MAX_SHELTERED_AREAS).added.map((box, i) => ({ id: `inn-${i}`, ...box }));
 
 export interface ReadmeScene {
   /** In initiative order. */

@@ -75,7 +75,7 @@ export function DisplaySettings() {
         onChange={(v) => { if (!v) return; setDice(v); optionalStorage.setItem(DICE_MODE_KEY, v); }}
       />
       <BlockRows>
-        {toggle('Dice sound', 'A rattle when a roll you see lands.', sound, (v) => { setSound(v); setDiceSound(v); })}
+        {toggle('Dice sound', 'You hear the dice of every roll you see.', sound, (v) => { setSound(v); setDiceSound(v); })}
       </BlockRows>
 
       <GroupHeading>Tokens</GroupHeading>

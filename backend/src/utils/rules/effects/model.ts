@@ -124,6 +124,8 @@ export const CONTEXT_TAGS = [
   'vsProne',
   // The target is within 5 feet and no creature but the target is within 5 feet of the attacker (targetContext.ts).
   'aloneWithTarget',
+  // The attacker rides a mount that is larger than the target, which rides none (targetContext.ts).
+  'vsSmallerThanMount',
   // Of a mark on the attacker that hinders it against others: the target is not the creature the mark comes from, and that one can act within 5 feet of it (targetContext.ts markReasons, the only reader that knows).
   'notVsMarker', 'markerWithin5ft',
   // An attack with a thrown weapon: of a `bonus` to every attack or damage roll alone (attacks.ts thrownBonuses), which no other reader counts.
@@ -448,10 +450,11 @@ export type Modifier =
  * - `ethereal`: its creature is on the Ethereal Plane while the effect lasts (services/planes.ts);
  * - `noMagic`: no magic works on it or from it (antimagic.ts);
  * - `noCasting`: it casts no spell, and uses no charges and no scroll of a magic item (services/castComponents.ts mindOf);
+ * - `mountEvades`: the mount it rides takes no damage on a Dexterity save that halves it, and half on a failed one (services/combatEvents.ts evadesSave);
  * - `noCriticals`: a critical hit against it is a normal hit, as against who wears adamantine armor (services/combatEvents.ts resolveAttack);
  * - `guardAfterHit`: once a creature has hit it, +4 Armor Class against that one's attacks for the rest of the turn (services/combatEvents.ts resolveAttack).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals', 'hidesInDim', 'hidesBehind', 'noCasting', 'ethereal', 'noMagic'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals', 'hidesInDim', 'hidesBehind', 'noCasting', 'ethereal', 'noMagic', 'mountEvades'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -862,7 +865,9 @@ export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit',
 /** The moments no combat event brings (services/combatEvents.ts offerAtMoment): a foe's turn starts or ends, or it comes near. */
 export const TURN_MOMENTS = ['turnStart', 'turnEnd', 'comesNear'] as const;
 export type TurnMoment = (typeof TURN_MOMENTS)[number];
-export type ReactionMoment = (typeof REACTION_MOMENTS)[number] | TurnMoment;
+/** A creature falls (services/falls.ts): asked before the damage of the fall, and no combat event's either. */
+export const FALL_MOMENT = 'falls';
+export type ReactionMoment = (typeof REACTION_MOMENTS)[number] | TurnMoment | typeof FALL_MOMENT;
 
 /**
  * What must hold for a reaction to be offered, each only where it is given:
@@ -922,6 +927,7 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `attacked` too: `divert`, the attack is made on another creature, as the card names it: `cover`, one within 5 feet that gives the holder
  *   cover against it, as the holder picks; or `nearest`, where the attacker fails a save against the DC as below, the one nearest to it,
  *   within its reach. One immune to `immuneTo` is as one that saved; who saved is safe for `oncePerTarget`;
+ * - `allyAttacked` too: `divert` to the `holder`, an attack on the mount the holder rides is made on the holder in its place; with `free` at no reaction;
  * - `missed`, an attack missed it: `redirect`, the attacker repeats that attack against another creature of the holder's choice
  *   (Stand Against the Tide), at no cost of the attacker's;
  * - `saveAsked`, a foe asks the holder for a save, before it is rolled: `attack`, as above, on that foe, and where it hits the save succeeds;
@@ -948,6 +954,8 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   `stops` no speed for a minute, with a save again as each of its turns ends, and may be moved `move` feet; `maxSize` only one of
  *   that size or smaller. Of several of one feature to one of these moments the last that holds counts (a state's stronger one);
  * - `turnEnd` too: `move`, the holder moves without provoking opportunity attacks.
+ * - `falls`, before the damage: `soften`, the holder itself falls and takes `amount` less of it (Slow Fall); `float`, up to `creatures`
+ *   falling ones within `feet` that it sees, itself among them, sink 60 feet a round and land unhurt on their feet (Feather Fall).
  * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
  */
 export type ReactionHook = ReactionNeeds & (
@@ -969,6 +977,7 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'castSpell'; do: 'save'; ability: AbilityKey | 'casting'; dc?: AbilityKey; alone?: true; spares?: true }
   | { on: 'attacked'; do: 'd20'; free?: true }
   | { on: 'attacked'; do: 'divert'; to: 'cover' }
+  | { on: 'allyAttacked'; do: 'divert'; to: 'holder'; free?: true }
   | { on: 'attacked'; do: 'divert'; to: 'nearest'; ability: AbilityKey; dc?: AbilityKey; immuneTo?: 'charmed' | 'frightened'; oncePerTarget?: OncePer }
   | { on: 'missed'; do: 'redirect' }
   | { on: 'saved'; do: 'evade' }
@@ -978,6 +987,8 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'damaged'; do: 'damage'; amount: Formula | 'same'; type: DamageType }
   | { on: TurnMoment; do: 'save'; ability: AbilityKey; dc?: AbilityKey; dice?: DiceFormula; die?: LevelFormula; type?: DamageType; gives?: EffectCondition[]; stops?: true; move?: number; maxSize?: CreatureSize }
   | { on: 'turnEnd'; do: 'move' }
+  | { on: typeof FALL_MOMENT; do: 'soften'; amount: Formula }
+  | { on: typeof FALL_MOMENT; do: 'float'; creatures: number }
 );
 
 /**
