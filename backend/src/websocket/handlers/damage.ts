@@ -45,6 +45,7 @@ import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/
 // A cycle (it deals damage through this file), used at call time only.
 import { characterModifiers, hindersConcentration } from '../../services/hitFollowUps';
 import { onTraitDeath } from '../../services/monsterTraits';
+import { afterDeath } from '../../services/moments';
 import { tokenPublicName } from '../../utils/tokenDisplayName';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
@@ -251,7 +252,11 @@ export async function damageToken(
   const { token, hp: now } = written;
   await promptTokenHit(io, campaignId, mapId, token, { before: token.hp!.current, after: now.current, max: now.max, damage: Math.max(0, written.met - Math.max(0, token.hp!.temp - now.temp)), critical: hit.critical === true });
   // What it does as it dies (Death Burst: services/monsterTraits.ts).
-  if (written.killed && !hit.knockOut) await onTraitDeath(io, campaignId, mapId, written.token);
+  if (written.killed && !hit.knockOut) {
+    await onTraitDeath(io, campaignId, mapId, written.token);
+    // And what its death does for who is near (services/moments.ts).
+    await afterDeath(io, campaignId, { token: written.token, mapId });
+  }
   return outcome;
 }
 

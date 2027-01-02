@@ -17,6 +17,8 @@
  *   attacker's owner is sent the creature's token whole and drawn it, so nothing tells them
  *   an unseen creature dropped.
  *
+ * - So do the attacker's triggers on `zeroHp`, a spell's kill among them (services/moments.ts).
+ *
  * Never throws: the damage is already dealt.
  */
 
@@ -33,6 +35,8 @@ import { seenBy, nameKept } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { playsSheet } from '../utils/standIns';
+// A cycle (moments.ts reaches this file), used at call time only.
+import { atMoment, holderOfCharacter, landing } from './moments';
 
 /** The creature that dropped: its token or character, its name as the table sees it, and whether it was hostile. */
 export interface KilledCreature { tokenId?: string; characterId?: string; name: string; hostile: boolean }
@@ -100,6 +104,11 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
       });
     }
     if (attacker.gameSystem !== 'FIFTH_EDITION') return;
+    const holder = await holderOfCharacter(campaignId, attackerCharacterId);
+    const { spell, secret } = landing();
+    // Of a target with a sheet its token stands for it: what a player is sent of it is what they may be told of the drop.
+    const fell = target.tokenId ?? (target.characterId && (await holderOfCharacter(campaignId, target.characterId))?.token.id);
+    if (holder) await atMoment(io, campaignId, holder, { on: 'zeroHp', ...(spell && { spell }) }, { secret, ...(fell && { creature: { tokenId: fell } }) });
     if (target.tokenId && !tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).unseenKillFeatures) {
       const role = (await prisma.campaignMembership.findFirst({ where: { campaignId, userId: attacker.userId }, select: { role: true } }))?.role;
       if (role !== 'GM' && !(await seenBy(campaignId, [{ userId: attacker.userId, role: role ?? 'PLAYER' }])).get(attacker.userId)?.tokenIds.has(target.tokenId)) return;
