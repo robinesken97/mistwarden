@@ -26,6 +26,9 @@
  * - `helped` on a creature asked: advantage on that check by the DM's word, whatever `conditionsOnRolls` says.
  * - An answer may name a die the character holds (`die`): rolled with it and used up. With a typed total it is only used up.
  *
+ * A chase asks its checks here too (services/chase.ts, AskedFor): it brings its own advantage or disadvantage, hears each result, and one the
+ * server answers itself in the same breath is `quiet`: no card is sent for it.
+ *
  * Requests are kept in memory, as open contests are (services/turnEconomy.ts): one is gone with a server restart.
  */
 
@@ -95,7 +98,11 @@ interface HeldRequest {
   partyOn?: string;
   /** What the answers so far bring about, one after the other. */
   settling: Promise<void>;
+  from?: AskedFor;
 }
+
+/** What a service of the server's asks with, beside the DM's request. `edge`: advantage or disadvantage by the DM's word, whatever `conditionsOnRolls` says. `text`: what the check is about, as the creature's players are told it. */
+export interface AskedFor { edge?: { label: string; effect: 'adv' | 'dis' }; text?: string; quiet?: true; answered?: (creatureId: string, result: CheckResult) => Promise<void> }
 
 /** The request as the GMs are sent it (`check.state`). */
 export interface CheckState {
@@ -115,10 +122,12 @@ export interface CheckState {
   verdict: Verdict | null;
   /** What the check is for; left out for none. Each creature's `outcome` says what came of it. */
   purpose?: CheckRequest['purpose'];
+  /** What the check is about, as the prompts say it. */
+  text?: string;
 }
 
 /** One creature's prompt, as its players are sent it (`check.prompt`). `dc` only where the DM shows it. */
-export interface CheckPrompt { requestId: string; creatureId: string; characterId: string | null; tokenId: string | null; name: string; check: HeldRequest['check']; label: string; dc?: number; /** The DM set advantage by another's help. */ helped?: true; /** For real dice. */ d20?: D20Ruling; /** What the creature's features do in a situation the app cannot know: a switch each. */ offers?: SituationOffer[]; /** `d20` with one that gives advantage switched on. */ d20Told?: D20Ruling }
+export interface CheckPrompt { requestId: string; creatureId: string; characterId: string | null; tokenId: string | null; name: string; check: HeldRequest['check']; label: string; /** What the check is about: a chase's (services/chase.ts) what is in the way. */ text?: string; dc?: number; /** The DM set advantage by another's help. */ helped?: true; /** For real dice. */ d20?: D20Ruling; /** What the creature's features do in a situation the app cannot know: a switch each. */ offers?: SituationOffer[]; /** `d20` with one that gives advantage switched on. */ d20Told?: D20Ruling }
 
 export type Verdict = 'success' | 'failure';
 
@@ -275,11 +284,18 @@ const stateOf = (r: HeldRequest, status: CheckState['status']): CheckState => ({
   missing: r.creatures.filter((c) => !c.result).map((c) => c.creatureId),
   unasked: r.creatures.filter((c) => !c.result && !r.prompted.has(c.creatureId)).map((c) => c.creatureId),
   verdict: status === 'done' || status === 'closed' ? verdictOf(r) : null,
-  ...(r.purpose && { purpose: r.purpose.asked }),
+  ...(r.purpose && { purpose: r.purpose.asked }), ...(r.from?.text && { text: r.from.text }),
 });
 
 /** Advantage the DM gives a creature that another helps. */
 const HELPED_BY_DM = { label: 'Helped', effect: 'adv' } as const;
+/** What the DM's word gives this creature's roll. */
+const givenByDm = (r: HeldRequest, c: AskedCreature): Array<NonNullable<AskedFor['edge']>> => [...(c.helped ? [HELPED_BY_DM] : []), ...(r.from?.edge ? [r.from.edge] : [])];
+/** That word alone, as a mode: both ways cancel. */
+const modeByDm = (r: HeldRequest, c: AskedCreature): 'advantage' | 'disadvantage' | undefined => {
+  const given = new Set(givenByDm(r, c).map((g) => g.effect));
+  return given.size !== 1 ? undefined : given.has('adv') ? 'advantage' : 'disadvantage';
+};
 
 /** The switches a character's features offer on this check (model.ts `situation`), none of an effect only the GMs know of. A form reads as a stat block and a save has none. */
 async function offersOn(campaignId: string, characterId: string, sheet: unknown, { kind, ability, skill }: HeldRequest['check']): Promise<SituationOffer[]> {
@@ -291,9 +307,10 @@ async function offersOn(campaignId: string, characterId: string, sheet: unknown,
 const rulingsOf = async (r: HeldRequest): Promise<Map<string, Pick<CheckPrompt, 'd20' | 'offers' | 'd20Told'>>> => new Map(await Promise.all(r.creatures.filter((c) => !c.result && c.characterId).map(async (c) => {
   // As rollFor makes the roll of a creature its player answers for: nothing only the GMs know of.
   const check = checkOf(r, c);
-  const weighed = async (d20: string) => (await skillCheck(r.campaignId, { id: '', characterId: c.characterId, conditions: [] }, check.skill ?? '', check.ability, d20, false, c.helped ? [HELPED_BY_DM] : [], false)).ruled;
+  const weighed = async (d20: string) => (await skillCheck(r.campaignId, { id: '', characterId: c.characterId, conditions: [] }, check.skill ?? '', check.ability, d20, false, givenByDm(r, c), false)).ruled;
   const ruled = check.kind === 'save' ? (await saveRoller(r.campaignId, { targetCharacterId: c.characterId, targetTokenId: null }, check.ability, [], false))?.mode : await weighed('1d20');
-  const d20 = d20Ruling(ruled) ?? (c.helped && !ruled ? { mode: 'advantage' as const } : undefined);
+  const byDm = modeByDm(r, c);
+  const d20 = d20Ruling(ruled) ?? (byDm && !ruled ? { mode: byDm } : undefined);
   const sheet = check.kind === 'save' ? null : (await prisma.character.findFirst({ where: { id: c.characterId!, campaignId: r.campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } }))?.data;
   const offers = await offersOn(r.campaignId, c.characterId!, sheet, check);
   // Where conditions are kept by hand nothing else weighs on it.
@@ -306,7 +323,7 @@ const rulingsOf = async (r: HeldRequest): Promise<Map<string, Pick<CheckPrompt, 
 const promptsFor = (r: HeldRequest, { of, seen }: Players, userId: string, d20: Awaited<ReturnType<typeof rulingsOf>>): CheckPrompt[] => r.creatures.filter((c) => !c.result && of.get(c.creatureId)!.includes(userId)).map((c) => {
   const { creatureId, characterId, tokenId, name, helped } = c;
   r.prompted.set(creatureId, (r.prompted.get(creatureId) ?? new Set()).add(userId));
-  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: checkOf(r, c), label: c.label ?? r.label, ...(helped && { helped }), ...(r.showDc && { dc: r.dc! }), ...d20.get(creatureId) };
+  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: checkOf(r, c), label: c.label ?? r.label, ...(r.from?.text && { text: r.from.text }), ...(helped && { helped }), ...(r.showDc && { dc: r.dc! }), ...d20.get(creatureId) };
 });
 
 /** Whether a creature's prompt is this member's to see end: they are its player now, or were sent it. */
@@ -320,6 +337,7 @@ interface ToPlayer { prompts?: CheckPrompt[]; answered?: object | false; over?: 
 
 /** Send the GMs the state and each player what `toPlayer` gives them (`only`: one of the two); after the change is made, so a failure is only logged. */
 async function send(io: Server, r: HeldRequest, status: CheckState['status'], toPlayer: (userId: string) => ToPlayer, only?: 'GM' | 'PLAYER'): Promise<void> {
+  if (r.from?.quiet) return;
   await bestEffort('check.state', async () => {
     const sockets = stillInCampaign(await campaignSockets(io, r.campaignId), r.campaignId);
     // Ended while this was on its way: the end is sent by who ended it, and an "open" after it would reopen the card.
@@ -340,7 +358,7 @@ async function send(io: Server, r: HeldRequest, status: CheckState['status'], to
 // ── The events ──
 
 /** Ask for a check. The DM's alone (the handler refuses anyone else). */
-export async function requestCheck(io: Server, actor: EconomyActor, data: CheckRequest, partyOn?: string): Promise<Outcome<{ request: CheckState; warning?: string }>> {
+export async function requestCheck(io: Server, actor: EconomyActor, data: CheckRequest, partyOn?: string, from?: AskedFor): Promise<Outcome<{ request: CheckState; warning?: string }>> {
   if (actor.role !== 'GM') return refuse('Only the DM can ask for a check');
   const { campaignId } = actor;
   const contest = data.purpose?.kind === 'contest' ? data.purpose : null;
@@ -382,6 +400,7 @@ export async function requestCheck(io: Server, actor: EconomyActor, data: CheckR
     id: randomUUID(), campaignId, check, label: checkLabel(check), purpose: purpose.purpose, dc: purpose.purpose?.dc ?? data.dc ?? null, showDc: data.showDc === true, creatures: [...creatures.values()], startedAt: Date.now(), prompted: new Map(), settling: Promise.resolve(),
   };
   if (partyOn) held.partyOn = partyOn;
+  if (from) held.from = from;
   const players = await playersOf(campaignId, held.creatures);
   // Nothing is awaited between the count and the request being kept.
   if (campaignRequests(campaignId).length >= OPEN_REQUESTS_MAX) return refuse('Too many requests are open. Close one first.');
@@ -445,6 +464,9 @@ export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAn
     answered: { requestId, creatureId, ...(players.includes(userId) && (!isStealth(checkOf(held, creature)) || userId === actor.userId) && resultFor(held, result)) },
     over: !waiting.some((c) => isAsked(c, userId)) && { requestId },
   } : {}), held.purpose ? 'PLAYER' : undefined);
+  const { answered } = held.from ?? {};
+  // Not waited for: the chase it goes back to may be at work on a step of its own.
+  if (answered) inBackground('what a check asked in a chase brought about', () => answered(creatureId, result));
   // What the check was for is worked out after the player has their answer, whose time would tell of it. The DMs' state goes out with it.
   if (held.purpose) {
     held.settling = held.settling.then(async () => {
@@ -559,11 +581,15 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
     }
     const die = worked ? proficiencyDice<RollTerm>(worked.terms, dieFor) : null;
     // The skill's name alone picks what a feature gives it; a plain ability check names none.
-    const made = await skillCheck(campaignId, found?.token ?? { id: '', characterId, conditions: [] }, check.skill ?? '', check.ability, `${d20}${die?.dice ?? ''}${formatModifier(bonus - (die?.removed ?? 0))}`, hiddenToo, creature.helped ? [HELPED_BY_DM] : []);
+    const made = await skillCheck(campaignId, found?.token ?? { id: '', characterId, conditions: [] }, check.skill ?? '', check.ability, `${d20}${die?.dice ?? ''}${formatModifier(bonus - (die?.removed ?? 0))}`, hiddenToo, givenByDm(held, creature));
     ({ expression } = withTold(made.expression, '', told));
     floor = made.floor;
     // The DM's word counts also where the table keeps conditions off its rolls.
-    if (creature.helped && !made.ruled) expression = expression.replace(/^(1d20|2d20k[hl]1)/, (rolled) => (rolled === '2d20kl1' ? '1d20' : '2d20kh1'));
+    const byDm = made.ruled ? undefined : modeByDm(held, creature);
+    if (byDm) {
+      const [against, along] = byDm === 'advantage' ? ['2d20kl1', '2d20kh1'] : ['2d20kh1', '2d20kl1'];
+      expression = expression.replace(/^(1d20|2d20k[hl]1)/, (rolled) => (rolled === against ? '1d20' : along));
+    }
     if (die) terms = [...die.terms, ...(made.terms ?? [])];
   }
   // A typed total holds the die already: it is looked up before the roll and taken off after it.
@@ -628,6 +654,9 @@ export async function disarmSent(io: Server, campaignId: string, requestId: stri
   for (const c of held.creatures) if (c.outcome?.kind === 'disarm') c.outcome = { kind: 'disarm', success: disabled, applied: true, areaId: c.outcome.areaId, setOff };
   await send(io, held, 'done', () => ({}), 'GM');
 }
+
+/** Whether this request still waits for a roll: a restart and REQUEST_TTL_MS end one. */
+export const requestOpen = (campaignId: string, requestId: string): boolean => campaignRequests(campaignId).some((r) => r.id === requestId);
 
 /** What is open for a member after a reconnect: every request for the GM, the prompts still to answer for a player. */
 export async function openRollRequests(campaignId: string, role: string | undefined, userId: string | undefined): Promise<{ states: CheckState[]; prompts: CheckPrompt[] }> {

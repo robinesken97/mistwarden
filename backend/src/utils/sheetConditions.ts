@@ -259,7 +259,7 @@ export function immuneConditions(conditions: readonly string[], input: ImmunityI
   }
   for (const c of statBlockConditionImmunities(input.statBlock)) add(c, 'Stat block', false);
   // A trait's name is the DM's, as the stat block is.
-  for (const { effectName, modifier } of traitModifiers(input.statBlock)) {
+  for (const { effectName, modifier } of traitModifiers(input.statBlock, '')) {
     if (modifier.kind === 'conditionImmunity') for (const c of modifier.conditions) add(c, effectName, true);
   }
   const out: ImmuneCondition[] = [];

@@ -9,6 +9,7 @@
 
 import type { FogState, FogOperation, CarriedLight } from '../types/walls';
 import type { CreatureCombatState } from '../utils/creatureState';
+import type { SharedFact } from '../utils/tokenMask';
 import type { TokenSummon } from '../validators/tokens';
 import type { TokenObject } from '../utils/rules/worldRules';
 import type { SiegeLogEntry, TokenSiege } from '../utils/rules/siegeWeapons';
@@ -131,6 +132,8 @@ export interface Token {
    * what the creature was, back at its end. The GM's alone: not in PLAYER_TOKEN_FIELDS. Written only by the server.
    */
   turned?: TurnedToken | null;
+  /** Mistwarden, 2027-01-02: what of its stat block the GM shares (services/sharedFacts.ts); the players are sent it in words (`facts`, utils/tokenMask.ts). Written only by the server. */
+  sharedFacts?: SharedFact[];
   /** Mistwarden, 2026-12-25: the spell that summoned it (services/summons.ts); its controller is sent part of it, nobody else any (utils/tokenMask.ts). GM-only on write. */
   summon?: TokenSummon | null;
   /** Mistwarden, 2027-01-01: whether the features of its summoner or owner count on it (services/companions.ts); absent until the campaign's automation or the GM has said. The GM's alone: not in PLAYER_TOKEN_FIELDS. GM-only on write. */
@@ -389,6 +392,8 @@ export const SOCKET_CEILINGS = {
   'initiative.end': initiative,
   'initiative.lair.set': initiative,
   'initiative.lair.use': initiative,
+  'lair.regional.get': initiative,
+  'lair.regional.roll': initiative,
   // A combatant's own End turn (the GM's or its player's): one tap a turn.
   'initiative.endTurn': {
     windows: [{ limit: 20, windowMs: SECOND }],
@@ -529,6 +534,8 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 30, windowMs: SECOND }],
     refusal: 'Too many creature lookups at once. Wait a moment, then try again.',
   },
+  'token.facts.get': gmEvent('looks at what may be shared'),
+  'token.fact.share': gmEvent('facts shared'),
   'token.creature.update': {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many creature changes at once. Wait a moment, then try again.',
@@ -590,6 +597,20 @@ export const SOCKET_CEILINGS = {
   'encounter.dismiss': gmEvent('encounters dismissed'),
   'encounter.reset': gmEvent('encounters reset'),
   'initiative.ask.all': gmEvent('requests for initiative'),
+  // A chase (services/chase.ts).
+  'chase.start': gmEvent('chases started'),
+  'chase.add': gmEvent('creatures joining the chase'),
+  'chase.remove': gmEvent('creatures taken out of the chase'),
+  'chase.edit': gmEvent('changes to the chase'),
+  'chase.complication': gmEvent('rolls for a complication'),
+  'chase.escape': gmEvent('tries to get away'),
+  'chase.settle': gmEvent('answers in the chase'),
+  'chase.end': gmEvent('chases ended'),
+  'chase.undo': gmEvent('steps taken back'),
+  'chase.move': gmEvent('moves in the chase'),
+  'chase.endTurn': gmEvent('turns ended'),
+  'chase.search': rolls('searches'),
+  'chase.initiative': rolls('initiative rolls'),
   // The DM's roll requests (services/rollRequests.ts).
   'check.request': gmEvent('checks asked for'),
   'check.answer': gmEvent('checks rolled'),
@@ -668,7 +689,7 @@ export const SOCKET_EVENTS_PER_SECOND = 500;
  */
 export const REJOIN_EVENTS: ReadonlySet<string> = new Set([
   'authenticate', 'walls:request', 'lights:request', 'fog:request_state', 'exploration:request', 'weather:request', 'drawings:request', 'areas:request',
-  'presence.request', 'initiative.request_state', 'effects.request_state', 'reactions.request_state',
+  'presence.request', 'initiative.request_state', 'effects.request_state', 'reactions.request_state', 'chase.request_state',
 ]);
 /** What a socket past it is told, once in REFUSAL_NOTICE_MS. */
 export const TOO_MANY_SOCKET_EVENTS =

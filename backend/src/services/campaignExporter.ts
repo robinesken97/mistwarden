@@ -565,6 +565,8 @@ export async function prepareCampaignExport(
     noteFolderOrder,
     // A table is named by its id in tables/tables.json.
     eventPrompts: campaign.eventPrompts,
+    // A chase stays at the table it runs at.
+    chase: null,
     // Which books of the server's library it uses, and the DM only entries its players are shown, by name.
     library: await libraryChoicesForArchive(campaignId),
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.

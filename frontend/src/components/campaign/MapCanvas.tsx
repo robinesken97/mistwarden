@@ -4814,7 +4814,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       setHoverCoords(null);
       setHoverToken(null);
       if (e.kind === 'mouse') setNightSeen(null);
-      else nightGoes.current = setTimeout(() => setNightSeen(null), 4000);
+      else {
+        clearTimeout(nightGoes.current);
+        nightGoes.current = setTimeout(() => setNightSeen(null), 4000);
+      }
       setHoveredDoorId(null);
       hoverMapPxRef.current = null;
     }

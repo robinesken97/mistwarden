@@ -62,6 +62,8 @@ import { registerTrapHooks } from '../services/trapDetection';
 import { registerEncounterHooks } from '../services/encounters';
 import { registerNightHooks } from '../services/nightWatch';
 import { registerEncounterHandlers } from './handlers/encounters';
+import { registerChaseHooks } from '../services/chase';
+import { registerChaseHandlers } from './handlers/chase';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
 import { registerFrenzyHooks } from '../services/frenzy';
@@ -104,6 +106,8 @@ export function registerEventHandlers(io: Server): void {
   // Who meets whom is looked at after a map was written to (services/encounters.ts).
   registerEncounterHooks();
   registerNightHooks();
+  // What players see of a chase follows the map (services/chaseView.ts).
+  registerChaseHooks();
   // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
   registerDeathSaveHooks();
   registerFrenzyHooks();
@@ -424,6 +428,7 @@ export function registerEventHandlers(io: Server): void {
     registerEconomyHandlers(io, socket);
     registerStealthHandlers(io, socket);
     registerEncounterHandlers(io, socket);
+    registerChaseHandlers(io, socket);
     registerRollRequestHandlers(io, socket);
     registerCheckHandlers(io, socket);
     registerItemUseHandlers(io, socket);

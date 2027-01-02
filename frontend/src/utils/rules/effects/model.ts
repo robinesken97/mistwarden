@@ -118,6 +118,10 @@ export const CONTEXT_TAGS = [
   'vsNotActed',
   // The target is surprised; it misses hit points, where the roller is sent them; no creature on its own side that can be seen is within 5 feet of it (targetContext.ts).
   'vsSurprised', 'vsHurt', 'vsAlone',
+  // The attacker takes its own first turn of this fight (targetContext.ts).
+  'onFirstTurn',
+  // A save against being knocked prone (services/effectClock.ts saveTags).
+  'vsProne',
   // The target is within 5 feet and no creature but the target is within 5 feet of the attacker (targetContext.ts).
   'aloneWithTarget',
   // The attacker rides a mount that is larger than the target, which rides none (targetContext.ts).

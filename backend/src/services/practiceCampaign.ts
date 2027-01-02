@@ -77,6 +77,7 @@ import { inventoryRowFrom } from './itemGive';
 import { endOpportunity, skipCardsOf } from './reactions';
 import { answerDamage, requestCombat } from './combatEvents';
 import { emitHitPoints } from './sheetHp';
+import { chaseAfterReset } from './chase';
 import { closeUnanswered } from './unansweredCards';
 import { spellAreaJson } from './spellSeed';
 import { PRACTICE_YARD_SHEETS } from './practiceSheets';
@@ -1172,7 +1173,7 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       const [row] = await tx.$queryRaw<Array<{ isPractice: boolean }>>`SELECT "isPractice" FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
       if (!row) return { reset: false, reason: 'not-found' };
       if (!row.isPractice) return { reset: false, reason: 'not-practice' };
-      await tx.campaign.update({ where: { id: campaignId }, data: { currentMapId: null, rollHistoryClearedAt: new Date(), beforeFight: Prisma.DbNull } });
+      await tx.campaign.update({ where: { id: campaignId }, data: { currentMapId: null, rollHistoryClearedAt: new Date(), beforeFight: Prisma.DbNull, chase: Prisma.DbNull } });
       await tx.map.deleteMany({ where: { campaignId } });
       await tx.galleryPicture.deleteMany({ where: { campaignId } });
       await tx.personalNote.deleteMany({ where: { campaignId } });
@@ -1191,8 +1192,10 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       const mapId = await writeContent(tx, campaignId, gmId, assetIds(stored, kept));
       return { reset: true, mapId };
     }, { timeout: 20_000 });
-    if (outcome.reset) await attacksGone(campaignId);
-    else await removeFiles(filesOf(stored));
+    if (outcome.reset) {
+      await attacksGone(campaignId);
+      await chaseAfterReset(campaignId);
+    } else await removeFiles(filesOf(stored));
     return outcome;
   } catch (error) {
     await removeFiles(filesOf(stored));

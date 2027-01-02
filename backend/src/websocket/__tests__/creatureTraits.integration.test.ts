@@ -13,8 +13,11 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { createTestUser } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
-import { clearState } from '../initiativeState';
-import { bestSaveAbility, saveRoller } from '../../services/effectClock';
+import { clearState, getState, setState, type CombatState } from '../initiativeState';
+import { healToken } from '../handlers/damage';
+import { onCreatureTurn, restCreatures } from '../../services/creatureCombat';
+import { recklessEffect } from '../../utils/rules/effects/attacks';
+import { bestSaveAbility, saveRoller, saveTags } from '../../services/effectClock';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(60000);
@@ -267,6 +270,250 @@ describe('Pack Tactics', () => {
     await prisma.character.update({ where: { id: druidId }, data: { data: toJson({ ...wildShaped(), hp: { maximum: 30, current: 0, temporary: 0 } }) } });
     expect((await bite()).d20).toBe('1d20');
     await prisma.character.update({ where: { id: druidId }, data: { data: toJson(wildShaped()) } });
+  });
+});
+
+describe('traits read from their text', () => {
+  const SHARK = { name: 'Blood Frenzy', description: "The shark has advantage on melee attack rolls against any creature that doesn't have all its hit points." };
+  const ASSASSIN = { name: 'Assassinate', description: "During its first turn, the assassin has advantage on attack rolls against any creature that hasn't taken a turn. Any hit the assassin scores against a surprised creature is a critical hit." };
+  const WILD = { name: 'Reckless', description: 'At the start of its turn, the berserker can gain advantage on all melee weapon attack rolls during that turn, but attack rolls against it have advantage until the start of its next turn.' };
+  const attacker = (trait: object, more: object = {}) => ({ wolf: { name: 'Wolf Shark Eel Assassin Mimic', statBlock: { ac: 13, traits: [trait], actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 1 piercing damage.' }, { name: 'Bow', description: 'Ranged Weapon Attack: +4 to hit, range 80/320 ft., one target. Hit: 1 piercing damage.' }] }, ...more } });
+  const strike = async (weapon = 'Bite', expression = '1d20+4', extra: object = {}) => {
+    const reply = await ask('combat.request', { kind: 'attack', mapId, actorTokenId: 'wolf', targetTokenId: 'prey', weapon: { name: weapon }, roll: { expression }, ...extra });
+    expect(reply).toMatchObject({ ok: true });
+    return { id: reply.eventId!, d20: (await d20Of(reply.eventId!, 'attack')).replace(/\+.*/, '') };
+  };
+  const fight = (round: number, currentTokenId: string, surprised = false) => setState(campaignId, {
+    ...getState(campaignId), active: true, round, currentTokenId,
+    combatants: ['wolf', 'prey'].map((tokenId, i) => ({ tokenId, mapId, characterId: null, initiative: 20 - i, ...(surprised && tokenId === 'prey' && { surprised: true }) })),
+  } as unknown as CombatState);
+  afterEach(() => clearState(campaignId));
+
+  it('Blood Frenzy counts for a melee attack on a hurt creature, and not for a shot', async () => {
+    const hurt = { prey: { hp: hp(400, 500), controlledBy: aliceId } };
+    await place({ ...attacker(SHARK), prey: { controlledBy: aliceId } });
+    expect((await strike()).d20).toBe('1d20');
+    await place({ ...attacker(SHARK), ...hurt });
+    const { id, d20 } = await strike();
+    expect(d20).toBe('2d20kh1');
+    expect((await strike('Bow')).d20).toBe('1d20');
+    await until(() => heard.gm.some(([e, p]) => e === 'combat.event' && (p as CombatEvent).id === id && (p as CombatEvent).targets[0].byTraits?.includes('Blood Frenzy')), 'the trait, for the DM');
+    expect(JSON.stringify(heard.alice)).not.toContain('Blood Frenzy');
+  });
+
+  it('a wound the players are not shown stays out of the d20, and the DM is told', async () => {
+    await place({ ...attacker(SHARK), prey: { disposition: 'neutral', hp: hp(400, 500) } });
+    expect((await strike()).d20).toBe('1d20');
+    await until(() => notices().some((t) => /^Blood Frenzy: Wolf Shark Eel Assassin Mimic would have advantage on this attack, which is left out: what gives it is hidden/.test(t)), 'the notice');
+    expect(JSON.stringify(heard.alice)).not.toContain('Blood Frenzy');
+  });
+
+  it('Assassinate: advantage before the target has acted, on its own first turn alone, and a critical hit on a surprised one', async () => {
+    await place(attacker(ASSASSIN));
+    fight(1, 'wolf');
+    expect((await strike()).d20).toBe('2d20kh1');
+    fight(2, 'wolf');
+    expect((await strike()).d20).toBe('1d20');
+    fight(1, 'wolf', true);
+    const { id } = await strike('Bite', '1d1+50', { damage: { expression: '1d1', parts: [{ expression: '1d1', type: 'piercing' }] } });
+    expect((await eventAt(id, 'applied')).targets[0]).toMatchObject({ critical: true });
+    await automation({ conditionsOnRolls: 'manual' });
+    const byHand = await strike('Bite', '1d1+50', { damage: { expression: '1d1', parts: [{ expression: '1d1', type: 'piercing' }] } });
+    expect((await eventAt(byHand.id, 'applied')).targets[0].critical).toBeUndefined();
+  });
+
+  it('Grappler: against the creature it holds, and a hold only the DM knows of stays out of the roll', async () => {
+    await place(attacker({ name: 'Grappler', description: 'The mimic has advantage on attack rolls against any creature grappled by it.' }));
+    const hold = (hidden: boolean) => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'prey', sourceTokenId: 'wolf', appliedById: gmId, hidden, effect: toJson({ name: 'Grappled', source: { kind: 'condition', name: 'Grappled' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] }) } });
+    const { id } = await hold(true);
+    expect((await strike()).d20).toBe('1d20');
+    await prisma.activeEffect.update({ where: { id }, data: { hidden: false } });
+    expect((await strike()).d20).toBe('2d20kh1');
+  });
+
+  it('a trait that hangs on a condition of its own counts nothing, and the DM alone is told while the rest of it holds', async () => {
+    const eel = { ...SHARK, description: SHARK.description.replace('The shark', 'While it is in water, the eel') };
+    await place({ ...attacker(eel), prey: { controlledBy: aliceId } });
+    expect((await strike()).d20).toBe('1d20');
+    expect(notices()).toEqual([]);
+    await place({ ...attacker(eel), prey: { hp: hp(400, 500), controlledBy: aliceId } });
+    expect((await strike()).d20).toBe('1d20');
+    await until(() => notices().some((t) => t === `Blood Frenzy: not counted on this attack of Wolf Shark Eel Assassin Mimic, as its text says more than the app can judge. Judge it by hand: "${eel.description}"`), 'the note');
+    expect(JSON.stringify(heard.alice)).not.toMatch(/Blood Frenzy|in water/);
+  });
+
+  it('Reckless counts once the DM switched it on, for a melee attack on its own turn', async () => {
+    await place(attacker(WILD));
+    expect((await strike()).d20).toBe('1d20');
+    expect(await ask('effect.apply', { targets: [{ tokenId: 'wolf' }], clockTokenId: 'wolf', effect: recklessEffect('Reckless') })).toMatchObject({ ok: true });
+    expect((await strike()).d20).toBe('2d20kh1');
+    expect((await strike('Bow')).d20).toBe('1d20');
+    fight(1, 'prey');
+    expect((await strike()).d20).toBe('1d20');
+  });
+
+  it('Reckless is told to the DM alone as its turn starts', async () => {
+    await place(attacker(WILD));
+    await onCreatureTurn(server.io, campaignId, { next: 'wolf' });
+    await until(() => notices().some((t) => t.startsWith('Reckless: it can take advantage on its melee weapon attacks this turn.')), 'the notice');
+    expect(heard.alice.filter(([e]) => e === 'effect.hook')).toEqual([]);
+  });
+
+  it('Sure-Footed helps against being knocked prone', async () => {
+    await place({ mage: { name: 'Mule', statBlock: { savingThrows: { dex: 0 }, traits: [{ name: 'Sure-Footed', description: 'The mule has advantage on Strength and Dexterity saving throws made against effects that would knock it prone.' }] } } });
+    const prone = saveTags({ effect: { modifiers: [{ kind: 'condition', condition: 'prone' }] } });
+    const row = { targetCharacterId: null, targetTokenId: 'mage' };
+    expect((await saveRoller(campaignId, row, 'dex', [], true, prone))!.mode.mode).toBe('advantage');
+    expect((await saveRoller(campaignId, row, 'dex'))!.mode.mode).toBe('normal');
+  });
+});
+
+describe('a swarm', () => {
+  const BITES = { name: 'Bites', description: "Melee Weapon Attack: +4 to hit, reach 0 ft., one target in the swarm's space. Hit: 10 (4d4) piercing damage, or 5 (2d4) piercing damage if the swarm has half of its hit points or fewer." };
+  const swarm = (current: number) => ({ wolf: { hp: hp(current, 22), statBlock: { ac: 12, actions: [BITES], traits: [{ name: 'Swarm', description: "The swarm can occupy another creature's space and vice versa. The swarm can't regain hit points or gain temporary hit points." }] } } });
+  const bites = async () => {
+    const { eventId } = await ask('combat.request', { kind: 'attack', mapId, actorTokenId: 'wolf', targetTokenId: 'prey', weapon: { name: 'Bites' }, roll: { expression: '1d1+50' }, damage: { expression: '4d4', parts: [{ expression: '4d4', type: 'piercing' }] } });
+    const event = await eventAt(eventId!, 'applied');
+    return { dice: (await rolls(eventId!, 'damage'))[0].expression.replace(/\s/g, ''), by: event.targets[0].byTraits };
+  };
+
+  it('deals the lower damage of its text at half its hit points, told to the DM alone', async () => {
+    await place(swarm(12));
+    expect(await bites()).toEqual({ dice: '4d4', by: undefined });
+    await place(swarm(11));
+    expect(await bites()).toEqual({ dice: '2d4', by: ['Half its hit points or fewer: 2d4 damage'] });
+    expect(JSON.stringify(heard.alice)).not.toContain('Half its hit points');
+  });
+
+  it('takes the entry by its full name, then by its name without the brackets, and refuses where two are left', async () => {
+    const entry = (name: string, low: string) => ({ name, description: `Melee Weapon Attack: +4 to hit, reach 0 ft., one target. Hit: 10 (4d4) piercing damage, or ${low} piercing damage if the swarm is bloodied.` });
+    const some = (...actions: object[]) => ({ wolf: { hp: hp(11, 22), statBlock: { ac: 12, actions, traits: [] } } });
+    const bite = (name: string) => ask('combat.request', { kind: 'attack', mapId, actorTokenId: 'wolf', targetTokenId: 'prey', weapon: { name }, roll: { expression: '1d1+50' }, damage: { expression: '4d4', parts: [{ expression: '4d4', type: 'piercing' }] } });
+    const diceOf = async (name: string) => {
+      const { eventId } = await bite(name);
+      await eventAt(eventId!, 'applied');
+      return (await rolls(eventId!, 'damage'))[0].expression.replace(/\s/g, '');
+    };
+    await place(some(entry('Bites (Beetles)', '5 (2d4)'), entry('Bites (Spiders)', '2 (1d4)')));
+    expect([await diceOf('Bites (Beetles)'), await diceOf('bites (spiders)')]).toEqual(['2d4', '1d4']);
+    expect(await bite('Bites')).toMatchObject({ ok: false, error: 'The stat block has several different entries "Bites". Attack with one by its full name' });
+    expect(await bite('Bites (Rats)')).toMatchObject({ ok: false });
+    await place(some(entry('Bites (Beetles)', '5 (2d4)')));
+    expect(await diceOf('Bites')).toBe('2d4');
+  });
+
+  it('an action and a legendary one of the same full name: the attack works, and is lowered only where both say the same', async () => {
+    const entry = (low: string) => ({ name: 'Bites', description: `Melee Weapon Attack: +4 to hit, reach 0 ft., one target. Hit: 10 (4d4) piercing damage${low}.` });
+    const [fewer, least] = [', or 5 (2d4) piercing damage if the swarm is bloodied', ', or 2 (1d4) piercing damage if the swarm is bloodied'];
+    const told = () => notices().filter((t) => t.startsWith('Bites: Wolf has several entries of this name')).length;
+    const at = async (current: number, action: string, legendary: string) => {
+      await place({ wolf: { hp: hp(current, 22), statBlock: { ac: 12, traits: [], actions: [entry(action)], legendaryActions: [entry(legendary)] } } });
+      return (await bites()).dice;
+    };
+    expect([await at(22, fewer, ''), await at(22, fewer, least), told()]).toEqual(['4d4', '4d4', 0]);
+    expect([await at(11, fewer, fewer), await at(11, fewer, `${fewer}. It may be used once`), told()]).toEqual(['2d4', '2d4', 0]);
+    expect([await at(11, fewer, ''), await at(11, '', fewer), await at(11, fewer, least)]).toEqual(['4d4', '4d4', '4d4']);
+    await until(() => told() === 3, 'the line to the DM');
+    expect(JSON.stringify(heard.alice)).not.toContain('several entries');
+  });
+
+  it('lowers each part of a damage of several, in other words too', async () => {
+    const some = swarm(11);
+    some.wolf.statBlock.actions = [{ name: 'Bites', description: 'Melee Weapon Attack: +4 to hit, reach 0 ft., one target. Hit: 10 (4d4) piercing damage plus 7 (2d6) poison damage, or 2 piercing damage plus 3 (1d6) poison damage if the swarm is bloodied.' }];
+    await place(some);
+    const { eventId } = await ask('combat.request', { kind: 'attack', mapId, actorTokenId: 'wolf', targetTokenId: 'prey', weapon: { name: 'Bites' }, roll: { expression: '1d1+50' }, damage: { expression: '4d4+2d6', parts: [{ expression: '4d4', type: 'piercing' }, { expression: '2d6', type: 'poison' }] } });
+    expect((await eventAt(eventId!, 'applied')).targets[0].byTraits).toEqual(['Half its hit points or fewer: 2+1d6 damage']);
+    expect((await rolls(eventId!, 'damage')).map((r) => r.expression.replace(/\s/g, '')).join()).toMatch(/^2.*1d6$/);
+  });
+
+  it('regains no hit points, and the DM is told', async () => {
+    await place(swarm(5));
+    expect(await healToken(server.io, campaignId, 'wolf', 8)).toMatchObject({ gained: 0, hp: { current: 5 } });
+    expect(await hpOf('wolf')).toBe(5);
+    await until(() => notices().some((t) => t.startsWith('No healing:')), 'the notice');
+    expect(heard.alice.filter(([e]) => e === 'effect.hook')).toEqual([]);
+    expect(await healToken(server.io, campaignId, 'wolf', 8, undefined, true)).toMatchObject({ gained: 0, hp: { current: 5, temp: 0 } });
+    expect(await healToken(server.io, campaignId, 'zombie', 8)).toMatchObject({ gained: 8 });
+  });
+});
+
+it('healing that only may be barred goes through, and the DM alone reads the sentence', async () => {
+  const description = "The ghast strikes a knight. It can't regain hit points.";
+  await place({ wolf: { hp: hp(5, 11), statBlock: { ac: 12, traits: [{ name: 'Grave Touch', description }] } } });
+  expect(await healToken(server.io, campaignId, 'wolf', 4)).toMatchObject({ gained: 4, hp: { current: 9 } });
+  await until(() => notices().some((t) => t === `Grave Touch: it was healed, though its text may bar that. Judge it by hand: "${description}"`), 'the note');
+  expect(JSON.stringify(heard.alice)).not.toContain('Grave Touch');
+});
+
+describe('Relentless', () => {
+  const boar = { zombie: { name: 'Boar', hp: hp(5, 11), statBlock: { ac: 11, traits: [{ name: 'Relentless (Recharges after a Short or Long Rest)', description: 'If the boar takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] } } };
+  const hurt = (amount: number) => ask('token.damage', { mapId, tokenId: 'zombie', parts: [{ amount }] });
+
+  it('leaves 1 hit point once, and again after a rest', async () => {
+    await place(boar);
+    expect(await hurt(7)).toMatchObject({ hp: { current: 1 } });
+    await until(() => notices().some((t) => t === 'Relentless: it stays at 1 hit point.'), 'the notice');
+    expect(await hurt(1)).toMatchObject({ hp: { current: 0 } });
+    await restCreatures(server.io, campaignId, 'short');
+    const token = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'zombie')!;
+    expect(token.creatureState ?? {}).not.toHaveProperty('spent');
+    expect(JSON.stringify(heard.alice)).not.toContain('Relentless');
+  });
+
+  const KEEPS = 'If the boar takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.';
+  const hog = (name: string, more = '') => ({ zombie: { name: 'Boar 2', hp: hp(5, 11), statBlock: { ac: 11, traits: [{ name, description: `${KEEPS}${more}` }] } } });
+  const again = async () => [(await hurt(7)).hp!.current, (await hurt(1)).hp!.current];
+  const healed = async (rest: 'short' | 'long') => {
+    await restCreatures(server.io, campaignId, rest);
+    await healToken(server.io, campaignId, 'zombie', 5);
+    return (await hurt(7)).hp!.current;
+  };
+
+  it.each([
+    ['Relentless (1/Day)', '', 'long'], ['Relentless (1 per Day)', '', 'long'], ['Relentless (Once a Day)', '', 'long'],
+    ['Relentless (Recharges after a Short Rest or Long Rest)', '', 'short'], ['Relentless (Recharge after a Long Rest)', '', 'long'], ['Relentless (1/Short Rest)', '', 'short'],
+    ['Relentless', " Once it has used this trait, it can't use it again until it finishes a short or long rest.", 'short'],
+    ['Relentless', " The boar can't do so again until it finishes a long rest.", 'long'],
+    ['Stubborn', ' The boar can use this trait once per day.', 'long'],
+  ] as const)('%s%s: once, and again after a %s rest', async (name, more, rest) => {
+    await place(hog(name, more));
+    expect(await again()).toEqual([1, 0]);
+    if (rest === 'long') expect(await healed('short')).toBe(0);
+    expect(await healed(rest)).toBe(1);
+  });
+
+  it('twice a day is twice', async () => {
+    await place(hog('Relentless (2/Day)'));
+    expect([...await again()]).toEqual([1, 1]);
+    expect((await hurt(1)).hp!.current).toBe(0);
+  });
+
+  it.each([['no limit', 'Relentless', ''], ['a limit nobody can count', 'Relentless', ' It can do so once.'], ['a condition', 'Relentless (1/Day)', ' It must be angry.']])('with %s is only said to the DM', async (what, name, more) => {
+    const own = hog(name, more);
+    if (what === 'a condition') own.zombie.statBlock.traits[0].description = `While it is enraged, if${KEEPS.slice(2)}`;
+    await place(own);
+    expect((await hurt(7)).hp!.current).toBe(0);
+    await until(() => notices().some((t) => /^Relentless: it may stay at 1 hit point\. .*by hand/.test(t)), 'the notice');
+    expect(JSON.stringify(heard.alice)).not.toContain('Relentless');
+  });
+
+  it('of a token that goes by another name is only said to the DM', async () => {
+    const own = hog('Relentless (1/Day)');
+    await place({ zombie: { ...own.zombie, name: 'Gruntle' } });
+    expect((await hurt(7)).hp!.current).toBe(0);
+    await until(() => notices().some((t) => t.startsWith('Relentless: it may stay at 1 hit point.')), 'the notice');
+  });
+
+  it('does nothing against more than its number', async () => {
+    await place(boar);
+    expect(await hurt(8)).toMatchObject({ hp: { current: 0 } });
+  });
+
+  it('is only said where effects are not automatic', async () => {
+    await place(boar);
+    await automation({ effects: 'manual' });
+    expect(await hurt(6)).toMatchObject({ hp: { current: 0 } });
+    await until(() => notices().some((t) => t.startsWith('Relentless: this damage leaves it at 1 hit point: set it')), 'the notice');
   });
 });
 

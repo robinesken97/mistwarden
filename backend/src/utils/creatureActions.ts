@@ -24,7 +24,9 @@
  * DM to judge (the turn hook prompts instead of healing).
  */
 
-import { DAMAGE_TYPES, type DamageType, type TurnHook } from './rules/effects/model';
+import { ABILITY_LABELS } from './rules/fifthEdition';
+import { relentlessFor } from './rules/creatureTraits';
+import { DAMAGE_TYPES, type AbilityKey, type DamageType, type TurnHook } from './rules/effects/model';
 
 export interface NameDescription { name: string; description: string }
 
@@ -64,7 +66,7 @@ export function baseEntryName(name: string): string {
  * only that one, so "Smite (Fire) (1/Day)" and "Smite (Cold) (1/Day)" count apart.
  */
 function countKey(name: string): string {
-  return name.replace(/\s*\((?=[^)]*(?:Recharge|\/\s*Day|\bCosts?\b))[^)]*\)/gi, '').trim();
+  return name.replace(/\s*\((?=[^)]*(?:Recharge|(?:\/|\b(?:per|a|each)\b)\s*Day\b|\b(?:Short|Long)\s+Rest\b|\bCosts?\b))[^)]*\)/gi, '').trim();
 }
 
 // ─── Recharge ───────────────────────────────────────────────────
@@ -86,9 +88,38 @@ export function rechargeOf(name: string): ActionRecharge | null {
     const max = roll[2] ? Number(roll[2]) : min;
     return min >= 1 && min <= 6 && max === 6 ? { min } : null;
   }
-  const rest = /\(Recharges?\s+after\s+a\s+(Short\s+or\s+Long|Long)\s+Rest\)/i.exec(text);
-  if (rest) return { rest: /short/i.test(rest[1]) ? 'short' : 'long' };
-  return null;
+  const note = /\((?:Recharges?\s+(?:after|on|with)\s|(?:1|Once)\s*(?:\/|per\s|every\s|each\s))([^)]*)\)/i.exec(text);
+  return note ? restIn(note[1]) : null;
+}
+
+/** The rest named first in a text, with what is joined to it ("a Short Rest or Long Rest"): `short` where a short one is enough. */
+function restIn(text: string): { rest: 'short' | 'long' } | null {
+  const rest = /\b(?:(?:short|long)(?:\s+rest)?\s+or\s+(?:an?\s+)?)?(?:short|long)\s+rest\b/i.exec(text);
+  return rest ? { rest: /short/i.test(rest[0]) ? 'short' : 'long' } : null;
+}
+
+/** "3/Day", "1 per day", "twice a day"; 0 where the text says none. */
+function perDayIn(text: string): number {
+  const m = /\b(\w+)(?:\s+times?)?(?:\s*\/\s*|\s+(?:per|an?|each|every)\s+)day\b/i.exec(text);
+  const word = m?.[1].toLowerCase() ?? '';
+  return { once: 1, twice: 2 }[word] ?? (/^\d+$/.test(word) ? Number(word) : countWord(word) ?? 0);
+}
+
+/**
+ * How often an entry may be used: what its name's note says, and for a trait that keeps its creature at 1 hit point
+ * (rules/creatureTraits.ts `relentless`) what its text says where the name is silent ("It can't use this trait again until it finishes a long rest.").
+ */
+function limitOf(list: EntryList, { name, description }: NameDescription): { recharge?: ActionRecharge; max?: number } {
+  const recharge = rechargeOf(name);
+  if (recharge) return { recharge };
+  const max = [...name.matchAll(/\(([^)]*)\)/g)].map((m) => perDayIn(m[1])).find((n) => n > 0);
+  if (max) return { max };
+  const keeps = list === 'traits' ? relentlessFor({ traits: [{ name, description }] }, undefined, 1) : undefined;
+  if (!keeps || keeps.unsure) return {};
+  const sentence = description.split(/(?<=[.;])\s+/).find((s) => /\b(?:again|recharges?|once|only|regains?)\b/i.test(s) && restIn(s));
+  if (sentence) return { recharge: restIn(sentence)! };
+  const daily = perDayIn(description) || (/\bagain\b[^.;]*\b(?:dawn|next day)\b/i.test(description) ? 1 : 0);
+  return daily ? { max: daily } : {};
 }
 
 /** An entry that recharges: its list, its full name, the key its state is kept under (countKey), and how. */
@@ -97,7 +128,7 @@ export interface RechargeEntry { list: EntryList; name: string; key: string; rec
 /** Every entry of the stat block that recharges, in stat block order. */
 export function rechargeEntries(statBlock: unknown): RechargeEntry[] {
   return ENTRY_LISTS.flatMap((list) => entriesOf(statBlock, list).flatMap((e) => {
-    const recharge = rechargeOf(e.name);
+    const { recharge } = limitOf(list, e);
     return recharge ? [{ list, name: e.name, key: countKey(e.name), recharge }] : [];
   }));
 }
@@ -110,8 +141,8 @@ export interface DailyEntry { list: EntryList; name: string; key: string; max: n
 /** Every "(X/Day)" entry of the stat block; Legendary Resistance has a count of its own (legendaryResistanceOf). */
 export function dailyEntries(statBlock: unknown): DailyEntry[] {
   return ENTRY_LISTS.flatMap((list) => entriesOf(statBlock, list).flatMap((e) => {
-    const max = Number(/\((\d+)\s*\/\s*Day\b[^)]*\)/i.exec(e.name)?.[1] ?? 0);
-    return max > 0 && !(list === 'traits' && LEGENDARY_RESISTANCE.test(e.name.trim())) ? [{ list, name: e.name, key: countKey(e.name), max }] : [];
+    const { max } = limitOf(list, e);
+    return max && !(list === 'traits' && LEGENDARY_RESISTANCE.test(e.name.trim())) ? [{ list, name: e.name, key: countKey(e.name), max }] : [];
   }));
 }
 
@@ -342,4 +373,29 @@ export function lairOf(statBlock: unknown): { lairActions: NameDescription[]; re
   const lairActions = entriesOf(statBlock, 'lairActions');
   const regionalEffects = entriesOf(statBlock, 'regionalEffects');
   return lairActions.length || regionalEffects.length ? { lairActions, regionalEffects } : null;
+}
+
+/** A roll a regional effect names: dice ("lasts for 1d10 days", "7 (2d6) fire damage") or a chance in a hundred. `words`: the text it stands in. */
+export interface RegionalRoll { expression: string; chance?: number; words: string }
+/** A save or a check it names, for the DM to ask for. */
+export interface RegionalCheck { ability: AbilityKey; skill?: string; dc: number; save: boolean }
+export interface RegionalEffect extends NameDescription { rolls: RegionalRoll[]; checks: RegionalCheck[] }
+
+const ABILITY = Object.entries(ABILITY_LABELS).map(([key, label]) => [label.toLowerCase(), key as AbilityKey] as const);
+const ABILITY_NAMES = ABILITY.map(([name]) => name).join('|');
+const ROLLED = /\b(?:\d+ \((\d*d\d+(?: ?[+-] ?\d+)?)\)|(\d*d\d+(?: ?[+-] ?\d+)?)|(\d{1,2}) ?(?:%|percent)(?= chance\b))( [a-z]+(?: damage)?)?/gi;
+/** What each regional effect of a stat block has to roll, in the order of its text. */
+export function regionalEffectsOf(statBlock: unknown): RegionalEffect[] {
+  return (lairOf(statBlock)?.regionalEffects ?? []).map(({ name, description }) => {
+    const text = plainDashes(description);
+    return {
+      name, description,
+      rolls: [...text.matchAll(ROLLED)].map(([words, average, plain, chance]) => (chance
+        ? { expression: '1d100', chance: Number(chance), words: words.trim() }
+        : { expression: (average ?? plain).replace(/ /g, '').replace(/^d/i, '1d'), words: words.trim() })),
+      checks: [...text.matchAll(new RegExp(`\\bDC (\\d+) (${ABILITY_NAMES})(?: \\(([A-Za-z ]+)\\))? (saving throw|check|save)\\b`, 'gi'))].map(([, dc, ability, skill, what]) => ({
+        ability: ABILITY.find(([n]) => n === ability.toLowerCase())![1], ...(skill && { skill }), dc: Number(dc), save: !/check/i.test(what),
+      })),
+    };
+  });
 }

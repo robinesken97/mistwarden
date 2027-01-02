@@ -16,12 +16,13 @@ import type { WeaknessAck } from '@/types/creatureActions';
 import { playedGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage } from '@/utils/errors';
 import { asSentence } from '@/utils/format';
+import { recklessEffect } from '@/utils/rules/effects/attacks';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import AfflictionDialog from '@/components/campaign/AfflictionDialog';
 import { creatureMenuView, type CreatureMenuView } from './creatureMenu';
 import type { TokenMenuActions } from './tokenMenuItems';
 
-type Socket = Pick<typeof socketClient, 'rollInitiativeGroup' | 'setInLair' | 'markOutOfBreath' | 'setOffWeakness'>;
+type Socket = Pick<typeof socketClient, 'rollInitiativeGroup' | 'setInLair' | 'markOutOfBreath' | 'setOffWeakness' | 'emitEffectApply' | 'emitEffectEnd'>;
 
 /** What a weakness did, for the DM: the damage, what is left to do by hand, the end of the creature. */
 export function weaknessWords(name: string, answer: Extract<WeaknessAck, { ok: true }>): string {
@@ -56,7 +57,13 @@ export function useCreatureActions({ campaign, mapId, isGM, socket, selected, sa
 
   const actions: Partial<TokenMenuActions> = {
     rollGroup: async (tokenIds) => { if (socket && mapId) refused(await socket.rollInitiativeGroup({ mapId, tokenIds })); },
-    setInLair: async (token, inLair) => { if (socket) refused(await socket.setInLair({ tokenId: token.id, inLair })); },
+    setInLair: async (token, inLair) => { if (socket) refused(await socket.setInLair({ tokenId: token.id, inLair, ...(mapId && { mapId }) })); },
+    setReckless: async (token, { trait, effectId }) => {
+      if (!socket) return;
+      // A creature the players are not shown is not told of by its effect.
+      if (effectId) await socket.emitEffectEnd(effectId);
+      else refused(await socket.emitEffectApply({ targets: [{ tokenId: token.id }], clockTokenId: token.id, effect: recklessEffect(trait), ...(token.visible === false && { hidden: true }) }));
+    },
     outOfBreath: async (token) => {
       if (!socket) return;
       const answer = await socket.markOutOfBreath(token.id);
