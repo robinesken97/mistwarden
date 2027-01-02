@@ -73,15 +73,20 @@ const WIZARD_3 = {
 
 // Builder's classes hold what its own pictures need; here their levels, proficiencies and texts are the seeded SRD library's own.
 const SRD = library as unknown as { classes: ClassDetail[]; subclasses: Array<SubclassListRow & Pick<ClassDetail, 'featureTexts'>> };
-const { listCampaignClasses, getCampaignClass } = api;
+const { listCampaignClasses, getCampaignClass, listCampaignCharacterOptions } = api;
 const full = <T extends ClassListRow>(c: T): T => ({ ...c, progression: { ...c.progression, ...SRD.classes.find((x) => x.name === c.name)?.progression } });
 Object.assign(api, {
   getHeldEntries: async () => ({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] }),
-  listCampaignClasses: async () => { const all = await listCampaignClasses(null); return { subclasses: [...all.subclasses, ...SRD.subclasses.filter((s) => !all.subclasses.some((x) => x.className === s.className)).map((s) => ({ ...s, source: 'srd' }))], classes: all.classes.map(full) }; },
+  listCampaignClasses: async () => { const all = await listCampaignClasses(null); return { subclasses: [...all.subclasses, ...SRD.subclasses.filter((s) => !all.subclasses.some((x) => x.className === s.className)).map((s) => ({ ...s, id: s.name, source: 'srd' }))], classes: all.classes.map(full) }; },
   getCampaignClass: async (_campaign: string | null, id: string) => {
     const c = full(await getCampaignClass(null, id));
     const texts = (rows: ReadonlyArray<{ name: string; featureTexts?: Record<string, string> | null }>, name: string) => rows.find((x) => x.name === name)?.featureTexts ?? {};
     return { ...c, description: SRD.classes.find((x) => x.name === c.name)?.description ?? c.description, featureTexts: texts(SRD.classes, c.name), subclasses: c.subclasses.map((x) => ({ ...x, featureTexts: texts(SRD.subclasses, x.name) })) };
+  },
+  // The dwarf with the SRD's traits, so that a changed species has something that comes.
+  listCampaignCharacterOptions: async () => {
+    const all = await listCampaignCharacterOptions(null);
+    return { ...all, species: all.species.map((s) => (s.name === 'Dwarf' ? { ...s, data: { ...s.data, darkvision: 60, languages: ['Common', 'Dwarvish'], proficiencies: ['Battleaxe', 'Handaxe', 'Light hammer', 'Warhammer'], traits: ['Darkvision', 'Dwarven Resilience', 'Dwarven Combat Training', 'Stonecunning'] } } : s)) };
   },
   getCampaignSources: async () => ({ edition: '2014', sources: [] }),
   getCharacter: async () => ({ character: V === '3d' ? WIZARD_3 : CHARACTER }),

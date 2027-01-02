@@ -911,7 +911,7 @@ export function HitDieTiles({ die, rule, mode, title, rolled, average, onRoll, o
   const ways = levelUpHpWays(rule);
   const tile = (on: boolean) => cn('relative flex flex-col items-center gap-4 rounded-xl bg-fill p-4 text-base font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:text-ink-muted',
     on ? 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand)_50%,transparent)]' : 'enabled:hover:bg-fill-on');
-  const mark = <Check className="absolute top-3 right-3 size-5 text-brand-ink" aria-hidden="true" />;
+  const mark = <Check className="absolute top-3 right-3 size-5 text-brand-ink max-sm:top-auto max-sm:bottom-5" aria-hidden="true" />;
   const face = (on: boolean) => cn('mt-auto flex h-[1.875rem] items-center gap-1.5', on ? '[&>*]:!text-brand-ink' : '[&>*]:!text-ink'); // mt-auto: the two dice share a line when one title wraps.
   const closed = <span className={cn(PROSE, 'font-normal')}>Not open in this campaign.</span>;
   return (

@@ -141,6 +141,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
   const last = index >= track.length - 1;
   const previous = steps[index - 1];
   const editing = !!onSave;
+  const iconOnly = !!onCreateNow || !!onCancel;
 
   // A change of step puts the keyboard and a screen reader at the new step's head.
   useEffect(() => {
@@ -198,7 +199,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               </p>}
             </div>
             <Button type="button" variant="soft-ghost" className="-my-0.5 !px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
-              <List className={cn('size-4 shrink-0', !onCreateNow && 'ink-gap')} aria-hidden="true" />{/* With the menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onCreateNow && 'sr-only')}>Steps</span>
+              <List className={cn('size-4 shrink-0', !iconOnly && 'ink-gap')} aria-hidden="true" />{/* Beside the menu, or a title that names a change, a phone has no room for the word too. */}<span className={cn(CAP, iconOnly && 'sr-only')}>Steps</span>
             </Button>
             <div className="-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
               {onCreateNow && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onCreateNow}>Create as it is</Button>}
@@ -224,14 +225,15 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           {problem && <p role="alert" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-danger-ink">{problem}</p>}
           {note && <p role="status" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-ink-muted">{note}</p>}
           <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 sm:short:py-1.5">
-            <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 disabled:opacity-100 disabled:text-ink-muted" disabled={(!previous && !toTable) || busy}
+            {/* A long last button takes a line of its own on a phone: Back then fills its line too. */}
+            <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 max-sm:grow disabled:opacity-100 disabled:text-ink-muted" disabled={(!previous && !toTable) || busy}
               aria-label={previous ? `Back: ${previous.label}` : toTable ? 'Back to the table' : 'Back'} onClick={() => (previous ? onStep(index - 1) : onClose())}>
               <ArrowLeft className="ink-gap -ml-[.1875rem] size-[1.125rem] shrink-0" aria-hidden="true" />
               <span className={cn(CAP, 'max-sm:hidden')}>{previous?.label ?? (toTable ? 'Table' : 'Back')}</span><span className={cn(CAP, 'sm:hidden')}>Back</span>
             </Button>
             {step.apart ? <span className="flex-1 max-sm:hidden" />
               : <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-[calc(100%_+_4px)] max-sm:flex-none" labels={track.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />}
-            <div className="flex shrink-0 items-center gap-2 max-sm:flex-1">
+            <div className="flex shrink-0 items-center gap-2 max-sm:flex-[999_1_0%]">
               {onSkip && !last && <Button type="button" variant="soft-ghost" className="sm:-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
               {onCancel && <Button type="button" variant="soft-ghost" className="-ml-3 !px-3 max-sm:hidden" disabled={busy} onClick={onCancel}>Cancel</Button>}
               {!(editing && last) && <Button type="button" variant={editing ? 'soft' : 'soft-accent'} className="max-sm:flex-1" disabled={busy || nextDisabled} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>

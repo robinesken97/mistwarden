@@ -127,7 +127,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
   const same = !!stored && !!shown && sameName(nameOf(stored, false), nameOf(shown, false));
   // Only the subclass or subspecies is another one: that is what the button and the page name.
   const partly = (state: BuilderState | null) => (same && (what === 'class' ? state?.cls?.subclass : what === 'species' ? state?.species?.subspecies : undefined)) || nameOf(state) || `the old ${noun}`;
-  const was = partly(stored), now = partly(shown);
+  const was = changed ? partly(stored) : nameOf(stored) || `the old ${noun}`, now = partly(shown);
 
   const open = plan?.open ?? [];
   const asked = (kinds: readonly Ask[]) => open.filter((o) => kinds.includes(o.kind) && !(o.kind === 'gear' && keepGear));
@@ -270,7 +270,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       onStep={go} backOnly={!changed} onNext={() => (last ? void apply() : go(index + 1))} nextDisabled={!changed || (last && rollsMissing)}
       finish={`Change to ${now}`} finishing="Changing" busy={saving} onCancel={onClose} onClose={onClose}
       problem={problem ?? planned?.refused}
-      note={[none && `${was} is what the sheet has. Choose another one to go on.`, last && stillOpen > 0 && !rollsMissing && `${stillOpen === 1 ? 'One choice is' : `${stillOpen} choices are`} still open. You can make ${stillOpen === 1 ? 'it' : 'them'} on the sheet later.`, leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
+      note={[none && `${was} is what the sheet has. Choose another ${what === 'class' && stored?.cls?.subclass ? 'class or subclass' : 'one'} to go on.`, last && stillOpen > 0 && !rollsMissing && `${stillOpen === 1 ? 'One choice is' : `${stillOpen} choices are`} still open. You can make ${stillOpen === 1 ? 'it' : 'them'} on the sheet later.`, leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
       <fieldset disabled={saving} className="contents">{body()}</fieldset>
     </StepFrame>
   );
