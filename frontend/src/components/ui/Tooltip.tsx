@@ -34,6 +34,8 @@ export interface TooltipProps {
   tap?: boolean;
   /** ms: on a touch screen a tap on a control inside shows the label at once and keeps it this long (a gem's count), instead of hiding it. A click only, so a scroll never opens it. */
   flash?: number;
+  /** With `flash`: a mouse press shows it too (why a button that rests does nothing). */
+  press?: boolean;
   /** The bubble is drawn on <body> (as the menus are), for a wrapper inside a box that cuts what reaches past it (a sheet's head). */
   float?: boolean;
   /** On the wrapper: an inline symbol's vertical-align (the wrapper is the inline box). */
@@ -41,7 +43,7 @@ export interface TooltipProps {
   children: React.ReactNode;
 }
 
-export default function Tooltip({ content, delay = 400, side = 'top', tap = false, flash, float = false, className, children }: TooltipProps) {
+export default function Tooltip({ content, delay = 400, side = 'top', tap = false, flash, press = false, float = false, className, children }: TooltipProps) {
   const [visible, setVisible] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
@@ -120,7 +122,7 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
       // A tap sends a hover with no leave after it, so the label went only
       // when something else was pressed: a press has read it, and it goes.
       // A symbol (tap) is read by the tap itself: it shows at once, the next one hides it.
-      onClick={tap ? () => { if (timerRef.current) clearTimeout(timerRef.current); timerRef.current = null; setVisible((v) => !v); } : flash && window.matchMedia?.('(pointer: coarse)').matches ? flashNow : hide}
+      onClick={tap ? () => { if (timerRef.current) clearTimeout(timerRef.current); timerRef.current = null; setVisible((v) => !v); } : flash && (press || window.matchMedia?.('(pointer: coarse)').matches) ? flashNow : hide}
       tabIndex={tap ? 0 : undefined}
       aria-describedby={visible && content ? id : undefined}
     >
