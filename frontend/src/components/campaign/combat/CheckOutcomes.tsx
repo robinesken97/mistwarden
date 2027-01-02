@@ -126,7 +126,9 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
 /** What a creature's Search action found, for the DM. */
 export function SearchCard({ event, socket, campaignId, onClose }: { event: EffectHookEvent; socket: OutcomeSocket; campaignId: string | undefined; onClose: () => void }) {
   return (
-    <PromptCard title="Search" icon={Search} lead={asSentence(event.text)} row={<TargetList><CheckFindings outcomes={[event.outcome]} socket={socket} campaignId={campaignId} /></TargetList>} ruled
+    <PromptCard title="Search" icon={Search} lead={asSentence(event.text)} ruled
+      // The card's own air over a list is part of the head's.
+      row={<TargetList><div className="[--sub-above:.75rem]"><CheckFindings outcomes={[event.outcome]} socket={socket} campaignId={campaignId} /></div></TargetList>}
       primary={{ label: 'Done', onClick: onClose, soft: findingsOf([event.outcome]).length > 0 }} className={cn(PLACE, 'max-w-[36rem]')} />
   );
 }

@@ -126,8 +126,8 @@ export default function SheetDev() {
   useEffect(() => {
     const tab = Q.get('tab');
     if (tab) document.querySelectorAll<HTMLElement>(`[id$="-tab-${tab}"]`).forEach((el) => el.click());
-    const open = Q.get('open');
-    if (open) setTimeout(() => document.querySelectorAll<HTMLElement>('[data-row-item] button[aria-expanded="false"]').forEach((el) => { if (el.textContent === open) el.click(); }));
+    const open = Q.get('open'); // After a while: the tab pressed above draws its rows later.
+    if (open) setTimeout(() => document.querySelectorAll<HTMLElement>('[data-row-item] button[aria-expanded="false"]').forEach((el) => { if (el.textContent === open) el.click(); }), 1000);
     // Scrolled to first: a menu closes as the list under it moves.
     const presses = Q.getAll('press').map((name, i) => setTimeout(() => {
       const el = [...document.querySelectorAll<HTMLElement>('button, [role=menuitem]')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name);
