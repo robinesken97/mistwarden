@@ -205,7 +205,7 @@ describe('the wall tools on a map of 5,000 walls', () => {
     click(px(600, 500));
 
     expect(sentOf('wall:add')).toEqual([]);
-    expect(screen.getByText(TOO_MANY_WALLS_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByText(`${TOO_MANY_WALLS_MESSAGE}.`)).toBeInTheDocument();
     expect(heldWalls()).toHaveLength(MAP_LIMITS.maxWallSegments);
   });
 
@@ -219,7 +219,7 @@ describe('the wall tools on a map of 5,000 walls', () => {
 
     expect(sentOf('wall:remove')).toEqual([]);
     expect(sentOf('wall:add')).toEqual([]);
-    expect(screen.getByText(TOO_MANY_WALLS_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByText(`${TOO_MANY_WALLS_MESSAGE}.`)).toBeInTheDocument();
     expect(heldWalls().find((w) => w.id === 'a1')).toMatchObject({ x1: 100, x2: 200 });
   });
 
@@ -231,7 +231,7 @@ describe('the wall tools on a map of 5,000 walls', () => {
 
     expect(sentOf('wall:remove')).toEqual([]);
     expect(sentOf('wall:add')).toEqual([]);
-    expect(screen.getByText(TOO_MANY_WALLS_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByText(`${TOO_MANY_WALLS_MESSAGE}.`)).toBeInTheDocument();
   });
 
   it('close no polygon', () => {
@@ -244,7 +244,7 @@ describe('the wall tools on a map of 5,000 walls', () => {
     click(px(700, 700));
 
     expect(sentOf('walls:replace')).toEqual([]);
-    expect(screen.getByText(TOO_MANY_WALLS_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByText(`${TOO_MANY_WALLS_MESSAGE}.`)).toBeInTheDocument();
     expect(heldWalls()).toHaveLength(MAP_LIMITS.maxWallSegments);
   });
 
@@ -252,7 +252,7 @@ describe('the wall tools on a map of 5,000 walls', () => {
     render(<MapCanvas />);
 
     expect(heldWalls().find((w) => w.id === 'a1')).toMatchObject({ y1: 150, y2: 150 });
-    expect(screen.queryByText(TOO_MANY_WALLS_MESSAGE)).toBeNull();
+    expect(screen.queryByText(`${TOO_MANY_WALLS_MESSAGE}.`)).toBeNull();
   });
 });
 
@@ -265,7 +265,7 @@ describe('the light tool on a map of 200 lights', () => {
     click(px(260, 240));
 
     expect(sentOf('light:add')).toEqual([]);
-    expect(screen.getByText(TOO_MANY_LIGHTS_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByText(`${TOO_MANY_LIGHTS_MESSAGE}.`)).toBeInTheDocument();
     expect(lightsShown()).toBe(`Lights, ${MAP_LIMITS.maxLightSources}`);
   });
 });
@@ -282,7 +282,7 @@ describe('a wall or light the server refuses', () => {
 
     answerLast('wall:add', { ok: false, error: 'Map not found' });
 
-    expect(screen.getByText('Map not found')).toBeInTheDocument();
+    expect(screen.getByText('Map not found.')).toBeInTheDocument();
     expect(heldWalls().map((w) => w.id)).toEqual(['a1']);
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
     fireEvent.keyDown(document.body, { key: 'y', ctrlKey: true });
@@ -312,7 +312,7 @@ describe('a wall or light the server refuses', () => {
 
     answerLast('walls:replace', { ok: false, error: 'A wall is outside the map' });
 
-    expect(screen.getByText('A wall is outside the map')).toBeInTheDocument();
+    expect(screen.getByText('A wall is outside the map.')).toBeInTheDocument();
     expect(heldWalls().map((w) => w.id)).toEqual(['a1']);
   });
 
@@ -325,7 +325,7 @@ describe('a wall or light the server refuses', () => {
 
     answerLast('light:add', { ok: false, error: TOO_MANY_LIGHTS_MESSAGE });
 
-    expect(screen.getByText(TOO_MANY_LIGHTS_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByText(`${TOO_MANY_LIGHTS_MESSAGE}.`)).toBeInTheDocument();
     expect(lightsShown()).toBe('Lights, 1');
   });
 });
@@ -431,7 +431,7 @@ describe('a refusal and the lists the page sent after it', () => {
     answerLast('walls:replace', { ok: true });
 
     expect(heldWalls().map((w) => w.id)).toContain(wall.id);
-    expect(screen.queryByText(TOO_MANY_WALLS_MESSAGE)).toBeNull();
+    expect(screen.queryByText(`${TOO_MANY_WALLS_MESSAGE}.`)).toBeNull();
   });
 
   it('keeps a wall refused after a later list that carried it was stored', () => {
@@ -453,7 +453,7 @@ describe('a refusal and the lists the page sent after it', () => {
     answerLast('wall:add', { ok: false, error: 'Map not found' });
     answerLast('walls:replace', { ok: false, error: 'Map not found' });
 
-    expect(screen.getByText('Map not found')).toBeInTheDocument();
+    expect(screen.getByText('Map not found.')).toBeInTheDocument();
     expect(heldWalls().map((w) => w.id)).toEqual(['a1']);
     expect(wall.id).not.toBe('a1');
   });
@@ -480,7 +480,7 @@ describe('a refusal and the lists the page sent after it', () => {
     act(() => { sentOf('wall:add')[0].answer?.({ ok: false, error: 'Map not found' }); });
     closePolygon();
 
-    expect(screen.queryByText('Map not found')).toBeNull();
+    expect(screen.queryByText('Map not found.')).toBeNull();
     expect(lastList().map((w) => w.id).slice(0, 1)).toEqual(['b1']);
   });
 
@@ -494,7 +494,7 @@ describe('a refusal and the lists the page sent after it', () => {
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
     expect(lastList().map((w) => w.id)).toEqual(['a1']);
     answerLast('walls:replace', { ok: false, error: TOO_MANY_WALLS_MESSAGE });
-    expect(screen.getByText(TOO_MANY_WALLS_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByText(`${TOO_MANY_WALLS_MESSAGE}.`)).toBeInTheDocument();
 
     const before = sentOf('walls:replace').length;
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });

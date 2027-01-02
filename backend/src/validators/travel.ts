@@ -40,7 +40,7 @@ export type Ration = z.infer<typeof ration>;
 
 const day = {
   // As many as one check.request asks.
-  characterIds: z.array(id).min(1, 'Name at least one character').max(EFFECT_TARGETS_MAX, `At most ${EFFECT_TARGETS_MAX} characters at once`),
+  characterIds: z.array(id).min(1, 'Nobody comes along yet. Open Travel time and pick them under Travelers.').max(EFFECT_TARGETS_MAX, `At most ${EFFECT_TARGETS_MAX} characters at once`),
   pace,
   hours,
   ...how,

@@ -75,3 +75,15 @@ describe('Save as Template with a picture', () => {
     expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/without the character's picture/), 'warning');
   });
 });
+
+it('asks before it drops what was typed, and closes at once without a change', async () => {
+  const onClose = vi.fn();
+  render(<NewCharacterTemplateModal initial={{ name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: {} }} onClose={onClose} onCreated={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByDisplayValue('Aldra'), { target: { value: 'Aldra the Bold' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+  expect(onClose).toHaveBeenCalledTimes(2);
+});

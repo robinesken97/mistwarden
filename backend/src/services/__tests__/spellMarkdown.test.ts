@@ -161,7 +161,7 @@ More text after the marker.
 
   it('refuses a block with no level line or with two spells in it, and says why', () => {
     const noLevel = LEVELLED.replace('*3rd-level evocation*  \n', '');
-    expect(readSpellMarkdown(noLevel).rows[0]).toMatchObject({ status: 'error', errors: [expect.stringMatching(/^No level and school line/)] });
+    expect(readSpellMarkdown(noLevel).rows[0]).toMatchObject({ status: 'error', errors: [expect.stringMatching(/^The line with level and school is missing/)] });
 
     const merged = `${LEVELLED}\n${LEVELLED.split('\n').slice(2).join('\n')}`;
     const result = readSpellMarkdown(merged);

@@ -104,13 +104,15 @@ describe('the log rows', () => {
   });
 
   it('moves a state with no room beside the name into the second line', () => {
-    expect(statesBelow(100, 40, [30, 40], 8)).toEqual([1]);
-    expect(statesBelow(100, 40, [70, 20], 8)).toEqual([0]);
-    expect(statesBelow(100, 40, [30, 14], 8)).toEqual([]);
+    expect(statesBelow(100, 40, [30, 40], 6)).toEqual([1]);
+    expect(statesBelow(100, 40, [70, 20], 6)).toEqual([0]);
+    expect(statesBelow(100, 40, [30, 13], 6)).toEqual([]);
+    // 12 between two states.
+    expect(statesBelow(100, 40, [30, 16], 6)).toEqual([1]);
     // 2.45 px too wide.
-    expect(statesBelow(110, 50.31, [54.14], 8)).toEqual([0]);
+    expect(statesBelow(108, 50.31, [54.14], 6)).toEqual([0]);
     // 1 px over, as the sketch draws it.
-    expect(statesBelow(120, 61.2, [51.84], 8)).toEqual([]);
+    expect(statesBelow(118, 61.2, [51.84], 6)).toEqual([]);
     // Spans and their rounded widths: the column 90 wide, the name 40, each state 60.
     const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       return { width: this.hasAttribute('data-state-at') ? 60 : this.hasAttribute('data-log-last-word') ? 40 : 90 } as DOMRect;

@@ -14,14 +14,14 @@ function bodyWith(hidden: number) {
 
 describe("RailCard's fade", () => {
   it('does not fade the last control where only the air under a row is hidden', () => {
-    expect(bodyWith(16)).not.toContain('mask-image');
+    expect(bodyWith(8)).not.toContain('mask-image');
   });
 
-  it('keeps that room as its own padding over a foot, so no line of text can stand in it', () => {
-    expect(bodyWith(0).split(' ')).toEqual(expect.arrayContaining(['pb-u16', '-mb-u16']));
+  it('keeps half that room as its own padding over a foot, so what scrolls ends 8 px over the buttons', () => {
+    expect(bodyWith(0).split(' ')).toEqual(expect.arrayContaining(['pb-u8', '-mb-u8']));
   });
 
   it('fades where content is below', () => {
-    expect(bodyWith(40)).toContain('mask-image');
+    expect(bodyWith(12)).toContain('mask-image');
   });
 });
