@@ -162,6 +162,13 @@ describe('finding a step’s target', () => {
     pressed.length = 0;
     await revealStep(step(['panel-log']), dom);
     expect(pressed).toEqual(['close-tools', 'grid']);
+    // The page itself carries the mark while such a card is open (MapRail): the panel over the map is not the step's own card for that.
+    pressed.length = 0;
+    document.body.innerHTML = '<div data-rail-card=""><button data-tour="close-tools"></button></div><button data-tour="fold-panel"></button><div data-tour="map"></div>';
+    document.body.toggleAttribute('data-rail-card', true);
+    await revealStep({ ...step(['map']), folds: true }, dom);
+    document.body.removeAttribute('data-rail-card');
+    expect(pressed).toEqual(['close-tools', 'fold-panel']);
     document.body.innerHTML = '';
   });
 

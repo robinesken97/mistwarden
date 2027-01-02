@@ -668,7 +668,7 @@ export function findShown(anchors: readonly string[], dom: TourDom): Element | n
 export async function revealStep(step: Pick<TourStep, 'targets' | 'openers' | 'folds' | 'spot'>, dom: TourDom, cancelled: () => boolean = () => false): Promise<Element | null> {
   if (step.targets.length === 0) return null;
   // A tool's card the step before left open stands where this one's card goes. Not the one this step is in.
-  const own = (el: Element) => { const card = el.closest('[data-rail-card]'); return !!card && step.targets.some((anchor) => dom.find(anchor).some((at) => card.contains(at))); };
+  const own = (el: Element) => { const card = el.closest('[data-rail-card]:not(body)'); return !!card && step.targets.some((anchor) => dom.find(anchor).some((at) => card.contains(at))); };
   const left = (anchor: string) => dom.find(anchor).filter((el) => dom.shown(el) && !own(el));
   const tools = [...left(CLOSE_TOOLS), ...(step.targets.includes('grid') ? [] : dom.find('grid').filter((el) => dom.open(el)))];
   // Everything over the map that says it folds: a panel, and on a phone a card of the rail's.

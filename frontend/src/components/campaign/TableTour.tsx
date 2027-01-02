@@ -86,7 +86,7 @@ const TASK_SIZE: Size = { width: 352, height: 100 };
 /** What lies on the map: the table's cards (the rail, a creature's sheet, a notice), a folded rail and a picked token's card. */
 const ON_MAP = '[data-table-card], [data-rail-columns], [data-token-card]';
 /** What a press brings and the reader now needs: a notice, a creature's sheet, a tool's card, the bar of a choice, a menu or a dialog. */
-const BROUGHT = '[data-notice-host] [data-table-card], [data-stat-id], [data-rail-card], [data-target-bar], [role="menu"], [role="listbox"], [role="dialog"]:not([data-tour-card])';
+const BROUGHT = '[data-notice-host] [data-table-card], [data-stat-id], [data-rail-card]:not(body), [data-target-bar], [role="menu"], [role="listbox"], [role="dialog"]:not([data-tour-card])';
 
 /** A menu of the top bar, open; brought too, unless the target is one of its tiles. */
 const BAR_MENU = '[aria-haspopup="true"][aria-expanded="true"] ~ [role="group"]';

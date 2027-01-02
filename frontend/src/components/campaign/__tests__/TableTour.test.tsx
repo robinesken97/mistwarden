@@ -160,6 +160,23 @@ describe('TableTour', () => {
     await waitFor(() => expect(card.style.top).toBe('708px'));
   });
 
+  it('stands clear of an open map tool’s card, not of the page that carries its mark', async () => {
+    sized();
+    saveTour('c1', 'map', MAP_TOUR.findIndex((step) => step.targets.includes('grid')));
+    render(<><div data-tour="grid" /><div data-rail-card="" />{tour()}</>);
+    const button = document.querySelector('[data-tour="grid"]')!;
+    at(button, 960, 300, 52, 52);
+    at(document.querySelector('[data-rail-card]')!, 600, 68, 340, 222);
+    at(document.body, 0, 0, 1024, 768);
+    document.body.toggleAttribute('data-rail-card', true);
+    document.elementsFromPoint = () => [button];
+    const card = await screen.findByRole('dialog', { name: 'The grid' });
+    await waitFor(() => expect(parseFloat(card.style.top)).toBeGreaterThanOrEqual(68 + 222 + 8));
+    expect(screen.getByRole('button', { name: 'Fold the step away' })).toBeInTheDocument();
+    document.body.removeAttribute('data-rail-card');
+    delete (document.body as Partial<HTMLElement>).getBoundingClientRect;
+  });
+
   it('goes on to what the first press brings: scrolled in once and pointed at', async () => {
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = function (this: Element) { scrolled(this.getAttribute('data-tour')); };
