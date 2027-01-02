@@ -14,6 +14,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, ty
 import { Check, ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
+import { windowOpen } from '@/utils/pageMarks';
 import { SHEET_MAX_HEIGHT_CLASS } from '@/constants/layout';
 
 /** A top-bar button's look: 40 px with a mouse, 44 on a touch screen, text 14 px. */
@@ -199,6 +200,8 @@ export default function TopBarMenu({
   useDismiss(open, root, close, button, list);
   // Under the button, wherever it stands: the bar's other buttons come and go.
   const [place, setPlace] = useState({ top: 0, side: 0 });
+  // What waits at the page's edge (the tour's offer) would lie over the list.
+  useEffect(() => (open ? windowOpen(document.body) : undefined), [open]);
   useLayoutEffect(() => {
     if (!open || sheet) return;
     const measure = () => {
