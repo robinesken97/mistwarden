@@ -112,6 +112,7 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
  */
 export function TableNoticeHost() {
   const cover = useTableChrome((st) => st.mapCover);
+  const mapTop = useTableChrome((st) => st.mapTop);
   const rail = useTableChrome((st) => st.rail);
   const block = useStatBlockCards((st) => st.cards.length > 0);
   const layout = useTableLayout();
@@ -144,10 +145,10 @@ export function TableNoticeHost() {
       window.removeEventListener('resize', measure);
       useTableChrome.setState({ notices: 0, stackFoot: 0 });
     };
-  }, [table, cover, atTop, toastRoom, sheetHead, videoRoom]);
+  }, [table, cover, mapTop, atTop, toastRoom, sheetHead, videoRoom]);
   const clear = (px: number) => (px ? `min(${px}px, 50dvh)` : undefined);
   // Under a notice at the top of the column; wide and on a tablet an open stat block's head stays in its place above the stack.
-  const top = cover.top ? `calc(${clear(cover.top)} + ${toastRoom + (sheetHead?.height ?? 0) + (atTop ? 0 : videoRoom)}px${block && !isPhoneLayout(layout) ? ' + 4.25rem' : ''})` : undefined;
+  const top = cover.top ? `calc(${clear(cover.top)} + ${mapTop + toastRoom + (sheetHead?.height ?? 0) + (atTop ? 0 : videoRoom)}px${block && !isPhoneLayout(layout) ? ' + 4.25rem' : ''})` : undefined;
   const headSlot = useCallback((el: HTMLDivElement | null) => useTableChrome.setState({ noticeHeadSlot: el }), []);
   return (
     <FloatingLayer>

@@ -613,6 +613,7 @@ export default function DesktopTable({
       // The same object while the cover stays as it is, so a resize that changes nothing draws nothing.
       const was = useTableChrome.getState().mapCover;
       if (COVER_SIDES.some((side) => was[side] !== next[side])) useTableChrome.setState({ mapCover: next });
+      useTableChrome.setState({ mapTop: Math.round(room.getBoundingClientRect().top) });
       setLies(!!sheet && sheet.getBoundingClientRect().right + 8 > window.innerWidth - (mapRail ? mapRail + 16 : 8) - CARD_COLUMN.rem * rem);
       // A phone's head stands on the cards (sketch no. 94): they keep their foot above the tabs and leave it room at the top.
       // `drawnPeek`: one that closes keeps the cards off it until it has gone.
@@ -631,7 +632,7 @@ export default function DesktopTable({
     for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
   }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, banner, drawnPeek, notices, mapRail, targetsOnMap]);
-  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null, tabCorner: null }); }, []);
+  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, mapTop: 0, headerRoom: null, sheetHead: null, tabCorner: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
     if (dragged !== null) return { bottom: dockFoot, height: dragged };

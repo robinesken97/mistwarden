@@ -51,6 +51,7 @@ export default function ToastContainer() {
   const { toasts, dismissToast } = useToastStack();
   // What covers the map from the top: 0 away from the table.
   const table = useTableChrome((s) => s.mapCover.top);
+  const mapTop = useTableChrome((s) => s.mapTop);
   const coverLeft = useTableChrome((s) => s.mapCover.left);
   const coverRight = useTableChrome((s) => s.mapCover.right);
   const rail = useTableChrome((s) => s.rail);
@@ -86,7 +87,7 @@ export default function ToastContainer() {
     return () => { added.disconnect(); sized?.disconnect(); useTableChrome.setState({ toastRoom: 0 }); };
   }, [table, header, phone, inRow, toasts]);
 
-  const under = table + 8;
+  const under = mapTop + table + 8;
   const place = inRow && header
     ? { top: header.top, left: (header.left + header.right) / 2, maxWidth: header.right - header.left - 16 }
     : phone
@@ -104,7 +105,8 @@ export default function ToastContainer() {
     >
       <AnimatePresence mode="sync">
         {toasts.map((toast) => (
-          <div key={toast.id} className="pointer-events-auto">
+          // One that stays until it is answered gives way to an open dialog, which it would cover.
+          <div key={toast.id} className={cn('pointer-events-auto', toast.duration <= 0 && '[body:has([aria-modal=true])_&]:hidden')}>
             <ToastCard toast={toast} onDismiss={dismissToast} />
           </div>
         ))}

@@ -37,6 +37,8 @@ interface TableChromeState {
   mapCentre: (() => { x: number; y: number } | null) | null;
   /** How much of the map is covered: it keeps its size and view under the cover, fits and follows in what is left, and its controls stand clear of it. */
   mapCover: MapCover;
+  /** How far down the window the map begins: the height of the page's own banners (the two-factor reminder), which a fixed notice adds to the cover. */
+  mapTop: number;
   /** The height a banner floating under the top cards takes, its gap included; 0: none. Part of the map's cover on top. */
   banner: number;
   /** How far up from the window's foot the floating notices reach (TableNoticeHost); 0: none. */
@@ -115,6 +117,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   panelHeader: null,
   mapCentre: null,
   mapCover: NO_COVER,
+  mapTop: 0,
   banner: 0,
   notices: 0,
   stackFoot: 0,

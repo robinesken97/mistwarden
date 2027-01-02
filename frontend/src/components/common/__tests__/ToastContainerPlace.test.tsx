@@ -24,7 +24,7 @@ function show() {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null });
+  useTableChrome.setState({ mapCover: NO_COVER, mapTop: 0, headerRoom: null });
 });
 
 describe('a notice at the table', () => {
@@ -41,5 +41,11 @@ describe('a notice at the table', () => {
     expect(box.style.left).toBe('');
     expect(box.style.right).not.toBe('');
     expect(useTableChrome.getState().toastRoom).toBe(62);
+  });
+
+  it('stands under the top cards where a banner of the page pushes the table down', () => {
+    oneLine(500);
+    useTableChrome.setState({ mapTop: 44 });
+    expect(show().style.top).toBe('112px');
   });
 });
