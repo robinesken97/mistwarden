@@ -17,6 +17,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { effectSchema } from '../../validators/effects';
 import type { Effect, Modifier } from '../../utils/rules/effects/model';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import { passTime } from '../../services/effectClock';
 import { closeForRest } from '../../services/restOffers';
 import { clearState, getState, setState } from '../initiativeState';
 
@@ -528,6 +529,9 @@ describe('dice rolled ahead of time', () => {
   it('is over with the long rest the DM lets pass, not with a short one, and by hand the DM is told', async () => {
     await omen({}, uses(1), { aheadDice: [die('a', 5)] });
     await call(gm, 'time.pass', { rest: 'short' });
+    expect(await held()).toHaveLength(1);
+    // Nor with the part of a night an encounter broke off (services/nightWatch.ts).
+    await passTime(server.io, campaignId, { rest: 'long' }, { minutes: 60, over: false });
     expect(await held()).toHaveLength(1);
     await automation({ effectClock: 'manual' });
     await call(gm, 'time.pass', { rest: 'long' });

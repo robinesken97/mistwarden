@@ -908,13 +908,25 @@ export type ConditionSource = z.infer<typeof ConditionSourceSchema>;
 
 /** The longest stretch `time.pass` moves in one go: a day. */
 export const TIME_PASS_MINUTES_MAX = 1440;
+/** The most turns of one night's watch. */
+export const WATCH_TURNS_MAX = 8;
+const watchTurns = z.array(z.array(id).max(EFFECT_TARGETS_MAX)).max(WATCH_TURNS_MAX);
 /** `time.pass`: minutes, or a rest (as long as the campaign's rest variant says, rules/tableRules.ts). */
 export const TimePassSchema = z.union([
   z.object({ minutes: whole(1, TIME_PASS_MINUTES_MAX) }).strict(),
   /** `anyway`: also where a character finished a long rest within 24 hours. */
   z.object({ rest: z.enum(['short', 'long']), anyway: z.literal(true).optional() }).strict(),
+  /** `watch`: who is awake in the night, by character, in turns of equal length (services/nightWatch.ts). */
+  z.object({ rest: z.literal('long'), anyway: z.literal(true).optional(), watch: watchTurns }).strict(),
+  /** A long rest an encounter broke off goes on; `watch` changes its turns. */
+  z.object({ rest: z.literal('long'), resume: z.literal(true), watch: watchTurns.optional() }).strict(),
 ]);
 export type TimePass = z.infer<typeof TimePassSchema>;
+
+/** `rest.wake`: one sleeper, or for the DM everyone; `tokenId` is the creature that wakes it with its action. */
+export const RestWakeSchema = z.object({ characterId: id.optional(), tokenId: id.optional() }).strict()
+  .refine((d) => d.characterId !== undefined || d.tokenId === undefined, { message: 'characterId is required with tokenId' });
+export type RestWake = z.infer<typeof RestWakeSchema>;
 
 // ── A lasting change on a character (services/lastingChanges.ts) ──
 

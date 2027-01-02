@@ -567,8 +567,10 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const overtaken = () => (sends.get(campaignId) ?? 0) !== sendNumber;
   // Every change to what is in force ends in a send of the whole state: the place an ended effect's temporary hit points go.
   if (!only) await dropEndedEffectTempHp(io, campaignId);
-  // An effect may change a speed (Haste, Slow), so a fight's order goes out again with the movement budgets (services/movement.ts).
-  if (!only && getCombatState(campaignId).active) await resendInitiativeState(io, campaignId, changed);
+  // An effect may change a speed (Haste, Slow), so a fight's order goes out again with the movement budgets (services/movement.ts). Before the
+  // fight one may change the initiative bonus on the cards of the players who are asked (services/initiativeAsks.ts).
+  const order = getCombatState(campaignId);
+  if (!only && (order.active || order.asked?.length)) await resendInitiativeState(io, campaignId, changed);
   const recipients: EffectsRecipient[] = only ?? (await campaignSockets(io, campaignId)).map((s) => s as unknown as EffectsRecipient);
   if (recipients.length === 0) {
     if (!only) owedToAll.delete(campaignId);

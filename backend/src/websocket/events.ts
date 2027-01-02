@@ -57,6 +57,7 @@ import { registerCompanionHooks } from '../services/companions';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerTrapHooks } from '../services/trapDetection';
 import { registerEncounterHooks } from '../services/encounters';
+import { registerNightHooks } from '../services/nightWatch';
 import { registerEncounterHandlers } from './handlers/encounters';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
@@ -98,6 +99,7 @@ export function registerEventHandlers(io: Server): void {
   registerTrapHooks();
   // Who meets whom is looked at after a map was written to (services/encounters.ts).
   registerEncounterHooks();
+  registerNightHooks();
   // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
   registerDeathSaveHooks();
   registerFrenzyHooks();

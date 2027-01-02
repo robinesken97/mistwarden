@@ -85,8 +85,8 @@ async function toPlayers(io: Server, campaignId: string, send: (userId: string, 
   });
 }
 
-/** Offer the rest the DM has just passed to every player's 5E character. Answers how many cards were sent. */
-export async function offerRests(io: Server, campaignId: string, rest: RestKind): Promise<number> {
+/** The characters that take the DM's rest, as the head of this file says. */
+export async function restingCharacters(campaignId: string): Promise<Array<{ id: string; userId: string; name: string }>> {
   const living = (await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, userId: true, name: true, npc: true, data: true, updatedAt: true } }))
     // Unset where nobody marked it: a player's is a character.
     .filter((c) => c.npc !== true && !sheetIsDead(c.data))
@@ -94,11 +94,16 @@ export async function offerRests(io: Server, campaignId: string, rest: RestKind)
     .sort((a, b) => playedAt(b) - playedAt(a));
   const owners = await playersAmong(campaignId, [...new Set(living.map((c) => c.userId))]);
   const seen = await seenBy(campaignId, owners.map((userId) => ({ userId, role: 'PLAYER' })));
-  const characters = owners.flatMap((userId) => {
+  return owners.flatMap((userId) => {
     const own = living.filter((c) => c.userId === userId);
     const there = own.filter((c) => seen.get(userId)?.characterIds.has(c.id));
     return there.length > 0 ? there : own.slice(0, 1);
   });
+}
+
+/** Offer the rest the DM has just passed to every player's 5E character. Answers how many cards were sent. */
+export async function offerRests(io: Server, campaignId: string, rest: RestKind): Promise<number> {
+  const characters = await restingCharacters(campaignId);
   const now = Date.now();
   const offered = characters.flatMap((c): Array<{ offer: HeldOffer; players: string[] }> => {
     if (justRested(campaignId, c.id, rest)) return [];

@@ -1137,7 +1137,7 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       const [row] = await tx.$queryRaw<Array<{ isPractice: boolean }>>`SELECT "isPractice" FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
       if (!row) return { reset: false, reason: 'not-found' };
       if (!row.isPractice) return { reset: false, reason: 'not-practice' };
-      await tx.campaign.update({ where: { id: campaignId }, data: { currentMapId: null, rollHistoryClearedAt: new Date() } });
+      await tx.campaign.update({ where: { id: campaignId }, data: { currentMapId: null, rollHistoryClearedAt: new Date(), beforeFight: Prisma.DbNull } });
       await tx.map.deleteMany({ where: { campaignId } });
       await tx.galleryPicture.deleteMany({ where: { campaignId } });
       await tx.personalNote.deleteMany({ where: { campaignId } });

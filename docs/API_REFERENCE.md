@@ -560,6 +560,9 @@ sheet of the campaign; `timePassed` says whether the time did.
 (Survival) check and gives no DC, so it is the DM's. The answer's `check.request`
 is a ready body for the `check.request` event.
 
+The request that is the first to store the day also keeps its `pace` for what it does in
+the scene it leads to: the GMs are sent `travel.pace` (see the WebSocket documentation).
+
 The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only its
 owner and the DM are sent them, and a save that leaves one out keeps it. A level
 lowered by hand takes `needsExhaustion` down with it.
