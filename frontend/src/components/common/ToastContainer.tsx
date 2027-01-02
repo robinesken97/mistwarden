@@ -108,11 +108,11 @@ export default function ToastContainer() {
   // Away from the table a phone has no room beside the page's top cards: one that stays stands under them and covers nothing.
   const inPage = !table && phone && waits ? slot : null;
   const stack = (
-    // 8 px inside both edges of a narrow screen.
+    // 8 px inside both edges of a narrow screen. Away from the table as wide as its words need, between the page's top cards (24.5 rem at the right).
     <div
       ref={ref}
       aria-label="Notifications"
-      className={cn('flex flex-col items-center gap-2 pointer-events-none', inPage ? 'relative z-10 mt-2' : 'fixed z-9998', inPage ? 'items-stretch' : !table ? 'top-2 left-1/2 w-[23.75rem] max-w-[calc(100vw-1rem)] -translate-x-1/2 items-stretch' : inRow ? 'w-max max-w-[calc(100vw-1rem)] -translate-x-1/2' : 'items-stretch')}
+      className={cn('flex flex-col items-center gap-2 pointer-events-none', inPage ? 'relative z-10 mt-2' : 'fixed z-9998', inPage ? 'items-stretch' : !table ? 'top-2 left-1/2 w-[23.75rem] max-w-[calc(100vw-1rem)] sm:w-max sm:min-w-[23.75rem] sm:max-w-[clamp(23.75rem,calc(100vw-50rem),28rem)] -translate-x-1/2 items-stretch' : inRow ? 'w-max max-w-[calc(100vw-1rem)] -translate-x-1/2' : 'items-stretch')}
       style={table ? place : undefined}
     >
       <AnimatePresence mode="sync">

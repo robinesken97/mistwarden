@@ -13,7 +13,7 @@ import StepTrack from '@/components/ui/StepTrack';
 import TitleTile from '@/components/ui/TitleTile';
 import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import { moveFocus } from '@/components/ui/menu';
-import { useScrollMore } from '@/components/ui/ScrollCue';
+import { useScrollMore, type ScrollMore } from '@/components/ui/ScrollCue';
 import { TABLE_CARD } from '@/constants/layout';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -67,8 +67,8 @@ export interface StepFrameProps {
   onSave?: () => void;
   /** A change can be given up: a Cancel beside Next on every step, on a phone in Back's place on the first. It does what the X does. */
   cancel?: boolean;
-  /** Something is chosen that closing loses: Cancel, the X and Escape ask first. */
-  unsaved?: boolean;
+  /** Something is chosen that closing loses: Cancel, the X and Escape ask first, in these words where they say what. */
+  unsaved?: boolean | string;
   onClose: () => void;
   /** Closing leads to the table one came from: the close button says so, and the first step's Back does it too. */
   toTable?: boolean;
@@ -77,15 +77,21 @@ export interface StepFrameProps {
 }
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-const FADE = '[mask-image:linear-gradient(#000_calc(100%_-_32px),transparent)] max-sm:[mask-image:linear-gradient(#000_calc(100%_-_72px),transparent)]';
+/** Under the head's line, over the footer's, or both. */
+const FADE: Record<ScrollMore, string | undefined> = {
+  none: undefined,
+  start: '[mask-image:linear-gradient(transparent,#000_24px)]',
+  end: '[mask-image:linear-gradient(#000_calc(100%_-_32px),transparent)] max-sm:[mask-image:linear-gradient(#000_calc(100%_-_72px),transparent)]',
+  both: '[mask-image:linear-gradient(transparent,#000_24px,#000_calc(100%_-_32px),transparent)] max-sm:[mask-image:linear-gradient(transparent,#000_24px,#000_calc(100%_-_72px),transparent)]',
+};
 
-/** A scrolling column that fades out while more lies under it. */
+/** A scrolling column that fades out where more lies past its ends. */
 function Column({ children }: { children: ReactNode }) {
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   return (
     // Fields stand in the middle of their column (rules §5). A head or note that opens the column stands 28 px under the line above, the column's own 16 counted.
     // A head after an add row or a list of values (phone, stacked columns) counts the 12 px that row has under its ink.
-    <div ref={ref} className={cn('fields-mid min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem] [&_.row-group:has(>button:last-child,>[data-row-air]:last-child)+.row-group>.group-head]:[--sub-above:0.75rem] sm:[&>p:first-child]:mt-3 sm:[&>:first-child>p:first-child]:mt-3', (more === 'end' || more === 'both') && FADE)}>
+    <div ref={ref} className={cn('fields-mid min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem] [&_.row-group:has(>button:last-child,>[data-row-air]:last-child)+.row-group>.group-head]:[--sub-above:0.75rem] sm:[&>p:first-child]:mt-3 sm:[&>:first-child>p:first-child]:mt-3', FADE[more])}>
       {children}
     </div>
   );
@@ -109,7 +115,7 @@ export function StepColumns({ children, aside, top, halves, wide }: { children: 
   const body = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   if (phone) return <Column>{top}{children}{aside}</Column>;
   return (
-    <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, !!top && UNDER_ROW, (body.more === 'end' || body.more === 'both') && FADE)}>
+    <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, !!top && UNDER_ROW, FADE[body.more])}>
       {top && <div className="shrink-0 pt-4">{top}</div>}
       <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : cn('lg:grid-cols-[minmax(0,1fr)_1px_22.5rem]', wide ? 'grid-cols-[minmax(0,1fr)_1px_22.5rem]' : 'grid-cols-[minmax(0,1fr)_1px_19.5rem]')) : '', !!top && LOW.columns)}>
         <Column>{children}</Column>
@@ -256,7 +262,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           </footer>
         </div>
       </div>
-      <UnsavedDialog isOpen={asking} onConfirm={onClose} onCancel={() => setAsking(false)} />
+      <UnsavedDialog isOpen={asking} message={typeof unsaved === 'string' ? unsaved : undefined} onConfirm={onClose} onCancel={() => setAsking(false)} />
     </div>,
     document.body,
   );

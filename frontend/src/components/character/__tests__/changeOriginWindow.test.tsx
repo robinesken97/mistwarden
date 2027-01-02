@@ -8,18 +8,19 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } from '@/test/srdOrigins';
+import { WHERE_UNDO_IS } from '../changeOrigin/undoChange';
 import { chooseOption } from '@/test/select';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { buildCharacter, emptyBuilderState } from '@/utils/characterBuilder';
 import type { OriginChange } from '@/utils/originChange';
 import ToastContainer from '@/components/common/ToastContainer';
-import { ToastProvider } from '@/contexts/ToastContext';
+import { ToastProvider, useToastStack } from '@/contexts/ToastContext';
 import { useSheetActions } from '../useSheetActions';
 
 type Sheet = FifthEditionCharacterData;
 /** `kept`: the species, background or subclass the DM keeps from players, which the sheet's own player is sent with the sheet alone. */
-const mocks = vi.hoisted(() => ({ showToast: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn(), kept: '' }));
+const mocks = vi.hoisted(() => ({ showToast: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn(), held: vi.fn(), kept: '' }));
 // The real toasts, every one shown noted.
 vi.mock('@/contexts/ToastContext', async (original) => {
   const real = await original<typeof import('@/contexts/ToastContext')>();
@@ -32,7 +33,7 @@ vi.mock('@/services/api', async () => {
     listCampaignClasses: async () => ({ classes: SRD_CLASSES, subclasses: SRD_SUBCLASSES.filter((s) => s.name !== mocks.kept) }),
     getCampaignClass: async (_c: unknown, id: string) => { const c = SRD_CLASSES.find((x) => (x as { id?: string }).id === id)!; return { ...c, subclasses: SRD_SUBCLASSES.filter((s) => s.className === c.name) }; },
     listCampaignCharacterOptions: async () => ({ species: SRD_SPECIES.filter((s) => s.name !== mocks.kept), backgrounds: SRD_BACKGROUNDS.filter((s) => s.name !== mocks.kept), feats: [] }),
-    getHeldEntries: async () => ({ classes: [], subclasses: SRD_SUBCLASSES.filter((s) => s.name === mocks.kept), species: SRD_SPECIES.filter((s) => s.name === mocks.kept), backgrounds: SRD_BACKGROUNDS.filter((s) => s.name === mocks.kept), feats: [], mappings: [] }),
+    getHeldEntries: async () => (await mocks.held()) ?? ({ classes: [], subclasses: SRD_SUBCLASSES.filter((s) => s.name === mocks.kept), species: SRD_SPECIES.filter((s) => s.name === mocks.kept), backgrounds: SRD_BACKGROUNDS.filter((s) => s.name === mocks.kept), feats: [], mappings: [] }),
   } as Record<string, unknown>, { get: (known, name: string) => known[name] ?? (name === 'then' ? undefined : async () => []) });
   return { api, default: api };
 });
@@ -54,9 +55,14 @@ function made(className: string, level: number): Sheet {
 }
 
 let stored: Character;
+/** The sheet as the table's socket brings it. */
+let socket: (character: Character) => void;
+/** What signing out does to the toasts (AuthContext). */
+let signOut: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.kept = '';
+  mocks.held.mockReset();
   mocks.getCharacter.mockImplementation(async () => ({ character: stored }));
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: Sheet; updatedAt: string }) => {
     if (body.updatedAt !== stored.updatedAt) throw Object.assign(new Error('stale'), { response: { status: 409 } });
@@ -69,6 +75,8 @@ function open(what: OriginChange['what'], sheet: Sheet, { isGm = false, of }: { 
   stored = { id: 'c1', userId: 'u', name: 'Mira', campaignId: 'camp', gameSystem: 'FIFTH_EDITION', updatedAt: 'v1', data: sheet } as unknown as Character;
   function Host() {
     const [character, setCharacter] = useState(stored);
+    socket = setCharacter;
+    signOut = useToastStack().dropActions;
     const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, canEdit: true, isGm, ownsCharacter: !isGm, campaign: { id: 'camp' } as never });
     return <><button onClick={() => sheetProps.onChangeOrigin?.(what, of)}>open</button>{dialogs}</>;
   }
@@ -222,7 +230,7 @@ it('asks before the choices made are thrown away: Cancel, the X and Escape', asy
   const ask = () => screen.queryByRole('dialog', { name: 'Discard changes?' });
   for (const leave of [() => fireEvent.click(button('Cancel')), () => fireEvent.click(button('Close')), () => fireEvent.keyDown(document, { key: 'Escape' })]) {
     leave();
-    expect(ask()).toBeInTheDocument();
+    expect(ask()).toHaveTextContent('Mira stays a Fighter. Your choices here are lost.');
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => expect(ask()).toBeNull());
     expect(dialog()).toBeInTheDocument();
@@ -263,18 +271,27 @@ it('asks before what was changed since goes too: Keep it changes nothing, Go bac
   await waitFor(() => expect(toasts()).toHaveLength(0));
 });
 
-it('an inventory changed since stays as it is, which is told and not asked', async () => {
-  const before = made('Fighter', 5);
-  open('class', before);
-  await pick(/^Wizard/);
+it.each<[string, OriginChange['what'], RegExp, string, string, boolean]>([
+  ['a class with its gear is asked first', 'class', /^Wizard/, 'Wizard', 'Fighter', true],
+  ['a species, which traded none, is only told', 'species', /^Half-Orc/, 'Half-Orc', 'High Elf', false],
+])('an inventory changed since stays as it is: %s', async (_what, what, other, name, was, asks) => {
+  open(what, made('Fighter', 5));
+  await pick(other);
   await toLastPage();
-  await apply('Wizard');
+  await apply(name);
   save((sheet) => ({ inventory: [...sheet.inventory!, { name: 'Crown of the well', quantity: 1 }], currency: { ...sheet.currency!, gp: 99 } }));
   const { inventory, currency } = now();
   await undo();
-  expect(question()).toBeNull();
-  expect(mocks.showToast).toHaveBeenLastCalledWith('Fighter is back. Your inventory stays as it is now.', 'success');
-  expect(now()).toMatchObject({ class: 'Fighter', inventory, currency });
+  if (asks) {
+    expect(question()).toHaveTextContent('Your inventory was changed since and stays as it is now. The gear from before does not come back.');
+    expect(question()).not.toHaveTextContent('What was changed since goes too');
+    expect(within(question()!).queryAllByRole('listitem')).toHaveLength(0);
+    expect(now().class).toBe('Wizard');
+    await answer('Go back');
+  }
+  await waitFor(() => expect(mocks.showToast).toHaveBeenLastCalledWith(`${was} is back. Your inventory stays as it is now.`, 'success'));
+  await waitFor(() => expect(question()).toBeNull());
+  expect(now()).toMatchObject({ class: 'Fighter', race: 'High Elf', inventory, currency });
 });
 
 it.each<[string, { isGm?: boolean }, object, string]>([
@@ -319,7 +336,7 @@ describe('two changes', () => {
     const before = await both(), { inventory } = now();
     await undo(toasts()[0]);
     expect(within(question()!).getByText('Class')).toBeInTheDocument();
-    expect(question()).toHaveTextContent('Your inventory stays as it is now.');
+    expect(question()).toHaveTextContent('Your inventory was changed since and stays as it is now.');
     expect(asked()).not.toContain('Inventory');
     await answer('Go back');
     await waitFor(() => expect(toasts()).toHaveLength(0));
@@ -347,9 +364,44 @@ it('opens and closes a sheet without records unchanged', async () => {
   expect(mocks.updateCharacter).not.toHaveBeenCalled();
 });
 
+describe('a change the server stored though its answer was lost', () => {
+  const lost = async () => {
+    const before = made('Fighter', 5);
+    open('class', before);
+    await pick(/^Wizard/);
+    await toLastPage();
+    mocks.updateCharacter.mockImplementationOnce(async (_id: string, sent: { data: unknown }) => { stored = { ...stored, updatedAt: 'got', data: sent.data as never }; throw new Error('Network Error'); });
+    fireEvent.click(button('Change to Wizard'));
+    expect(await within(dialog()).findByText('The new class could not be saved. Try again.')).toBeInTheDocument();
+    return before;
+  };
+  it.each([['', false], [' and the socket brought it', true]])('is done with the second press%s: not saved twice, and its Undo brings the old class back', async (_when, brought) => {
+    const before = await lost();
+    // Hit points lost meanwhile stay lost.
+    save((sheet) => ({ hp: { ...sheet.hp!, current: sheet.hp!.current - 2 } }));
+    if (brought) act(() => socket(stored));
+    await apply('Wizard');
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
+    expect(mocks.showToast.mock.calls[0].slice(0, 2)).toEqual(['Mira is now a Wizard.', 'success']);
+    await undo();
+    expect(question()).toBeNull();
+    expect(now()).toEqual({ ...before, hp: { ...before.hp!, current: before.hp!.current - 2 } });
+  });
+  it('another choice made since is saved, worked out on the sheet from before', async () => {
+    const before = await lost();
+    fireEvent.click(button(/^Class/));
+    await pick(/^Cleric/);
+    await toLastPage();
+    await apply('Cleric');
+    expect(now().classes).toEqual([expect.objectContaining({ name: 'Cleric', level: 5 })]);
+    await undo();
+    expect(now()).toEqual(before);
+  });
+});
+
 const toastAction = () => mocks.showToast.mock.calls[0][3];
 const BACK = 'Only your DM can bring High Elf back. This change has no Undo.';
-const UNDOABLE = /You can undo this afterwards\./;
+const UNDOABLE = new RegExp(WHERE_UNDO_IS);
 const foot = () => within(dialog()).getByRole('status');
 
 it('a player who could not bring the old species back is told so before, and gets no Undo', async () => {
@@ -375,6 +427,19 @@ it.each<[string, OriginChange['what'], string, RegExp, string, (sheet: Sheet) =>
   expect(foot()).toHaveTextContent(`Only your DM can bring ${was} back. This change has no Undo.`);
   await apply(other.source.slice(1));
   expect(toastAction()).toBeUndefined();
+});
+
+it('waits for what the sheet has of the DM only entries, and promises no Undo where that cannot be read', async () => {
+  mocks.kept = 'Acolyte';
+  let fail!: (error: Error) => void;
+  mocks.held.mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+  open('background', made('Fighter', 5));
+  await waitFor(() => expect(mocks.held).toHaveBeenCalled());
+  await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+  expect(within(dialog()).getByText('Loading the library.')).toBeInTheDocument();
+  await act(async () => { fail(new Error('Network Error')); });
+  expect(await within(dialog()).findByText('The library could not be loaded.')).toBeInTheDocument();
+  expect(within(dialog()).queryByRole('button', { name: /^Scout/ })).toBeNull();
 });
 
 it.each([['the DM', true, 'Elf'], ['a player who has it in their library', false, '']])('%s is not', async (_who, isGm, kept) => {
@@ -426,16 +491,48 @@ it('an undo that reached the server though its answer was lost changes nothing t
   expect(now()).toEqual(before);
 });
 
+it.each<[string, 'undo' | 'change', boolean]>([['an undo that fails', 'undo', true], ['an undo that arrives', 'undo', false], ['a change', 'change', false]])('%s after its person signed out tells the next one nothing', async (_what, which, fails) => {
+  open('class', made('Fighter', 5));
+  await pick(/^Wizard/);
+  await toLastPage();
+  if (which === 'undo') await apply('Wizard');
+  let answerIt!: () => void;
+  mocks.updateCharacter.mockImplementationOnce((_id: string, sent: { data: unknown }) => new Promise((resolve, reject) => { answerIt = () => (fails ? reject(new Error('Network Error')) : resolve({ character: { ...stored, updatedAt: 'late', data: sent.data } })); }));
+  await act(async () => { fireEvent.click(which === 'undo' ? within(toasts()[0]).getByRole('button', { name: 'Undo' }) : button('Change to Wizard')); });
+  await waitFor(() => expect(answerIt).toBeDefined());
+  const told = mocks.showToast.mock.calls.length;
+  act(() => signOut());
+  await act(async () => { answerIt(); await new Promise((resolve) => { setTimeout(resolve, 20); }); });
+  expect(mocks.showToast).toHaveBeenCalledTimes(told);
+  await waitFor(() => expect(screen.queryAllByRole('alert')).toHaveLength(0));
+});
+
+it('says what is asked: the usual gear is chosen already, the spells are still to choose', async () => {
+  open('class', made('Fighter', 5));
+  await pick(/^Wizard/);
+  await toLastPage();
+  fireEvent.click(button(/^Equipment/));
+  expect(within(dialog()).getAllByRole('heading', { name: 'Choose one' }).length).toBeGreaterThan(1);
+  expect(within(dialog()).getAllByText('A usual set is already chosen. Change what you like.')).toHaveLength(1);
+  fireEvent.click(button(/^Spells/));
+  expect(dialog()).toHaveTextContent('Choose 4 cantrips');
+  expect(dialog()).toHaveTextContent('Slots up to Level 3');
+  expect(dialog()).not.toHaveTextContent('cantrips known');
+});
+
 it('cannot be saved before the ability scores are chosen, other choices may wait and are named', async () => {
   open('species', made('Fighter', 5));
   await pick(/^Half-Elf/);
   await toLastPage();
   expect(button('Change to Half-Elf')).toBeDisabled();
+  expect(dialog()).toHaveTextContent('Nothing is saved yet. First make the 2 choices under Abilities.');
+  expect(dialog()).not.toHaveTextContent('Press Change to Half-Elf');
   expect(within(dialog()).getByRole('status')).toHaveTextContent('First make the 2 choices under Abilities. Only your DM can set ability scores later.');
   fireEvent.click(button(/^Abilities/));
   chooseOption(await within(dialog()).findByRole('combobox', { name: 'Free +1, number 1' }), '+1 STR');
   chooseOption(within(dialog()).getByRole('combobox', { name: 'Free +1, number 2' }), '+1 CON');
   await toLastPage();
   expect(button('Change to Half-Elf')).toBeEnabled();
+  expect(dialog()).toHaveTextContent('Press Change to Half-Elf');
   expect(within(dialog()).getByRole('status')).toHaveTextContent('Still open: 2 skills, 1 language. You can pick them later in Edit, under All fields.');
 });

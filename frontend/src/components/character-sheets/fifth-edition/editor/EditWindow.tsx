@@ -176,7 +176,7 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
   return (
     <StepColumns aside={phone || !shown ? undefined : <Detail label="Opened class" empty="">{details(shown, false)}</Detail>}>
       {/* A phone's rows are closed at first, with their buttons inside. */}
-      <RowGroup title="Classes" count={`Level ${form.data.level}`} note={phone && classes.length > 1 && onChange ? `Open a class to change it${levelsEach ? ' or level it up' : ''}.` : undefined}>
+      <RowGroup title="Classes" count={`Level ${form.data.level}`} note={onChange && classes.length > 0 && !shown && !changeUnder ? `Open a class to change it${levelsEach ? ' or level it up' : ''}.` : undefined}>
         {classes.length === 0 ? <p className={PROSE}>This sheet names no class yet.</p> : (
           <ChoiceList>
             {classes.map((c) => {

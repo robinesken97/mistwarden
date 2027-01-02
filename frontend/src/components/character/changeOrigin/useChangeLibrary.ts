@@ -8,7 +8,7 @@ import { useMemo } from 'react';
 import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
-import { useHeldEntries, withHeld, withHeldOptions } from '@/hooks/useHeldEntries';
+import { useHeldEntriesRead, withHeld, withHeldOptions } from '@/hooks/useHeldEntries';
 import api from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { ClassDetail } from '@/types/classes';
@@ -27,7 +27,9 @@ export function useChangeLibrary(sheet: FifthEditionCharacterData, campaignId: s
   const items = useCampaignItemsQuery(campaignId, true);
   // Mappings that cannot be read hold nothing up: the SRD table then counts alone.
   const mappings = useFeatureMappingsQuery();
-  const held = useHeldEntries();
+  // Whether the change can be undone hangs on it too: without it a DM only background would pass for one anybody can give back.
+  const heldRead = useHeldEntriesRead();
+  const held = heldRead.data;
   const classRows = useMemo(() => withHeld(classes.data?.classes ?? [], held?.classes), [classes.data, held]);
   const ids = useMemo(() => {
     const names = sheet.classes?.length ? sheet.classes.map((c) => c.name) : [sheet.class ?? ''];
@@ -54,10 +56,10 @@ export function useChangeLibrary(sheet: FifthEditionCharacterData, campaignId: s
     };
   }, [details.rows, options.data, held, mappings.data, spells.data, items.data, edition, classRows, classes.data, sheet]);
 
-  const failed = [classes, options, spells, items].find((q) => q.isError)?.error ?? details.error;
+  const failed = [classes, options, spells, items, heldRead].find((q) => q.isError)?.error ?? details.error;
   return {
     library, failed, held,
-    loading: classes.isLoading || options.isLoading || spells.isLoading || items.isLoading || mappings.isLoading,
+    loading: classes.isLoading || options.isLoading || spells.isLoading || items.isLoading || mappings.isLoading || heldRead.isLoading,
     /** The class just picked is still on its way: what it gives is not known yet. */
     reading: details.loading,
     /** What a person is offered: without what the DM keeps back. */

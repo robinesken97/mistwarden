@@ -43,10 +43,11 @@ export function ToastFace({ type, message, action, onClose, closeLabel }: { type
         // Beside the words where they keep 8 rem, else under them (a phone).
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2.5 py-0.5">
           <p className="min-w-32 flex-1 text-sm text-balance wrap-break-word">{words}</p>
-          <Button variant="soft" className="-my-0.5 shrink-0" disabled={busy} onClick={act}>{action.label}</Button>
+          {/* 36 px tall from 640 on, also where a page asks for 44 on touch: 8 px to the card's edge, the press area stays 44. */}
+          <Button variant="soft" className="-my-0.5 shrink-0 sm:h-9 sm:min-h-0! sm:touch-hit" disabled={busy} onClick={act}>{action.label}</Button>
         </div>
       ) : <p className="min-w-0 flex-1 text-sm text-balance wrap-break-word">{words}</p>}
-      <button type="button" onClick={onClose} aria-label={closeLabel} className="touch-target inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
+      <button type="button" onClick={onClose} aria-label={closeLabel} className={cn('touch-target inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand', action && '-ml-2')}>
         <X className="size-5" aria-hidden="true" />
       </button>
     </div>

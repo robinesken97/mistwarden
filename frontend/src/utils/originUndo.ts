@@ -14,20 +14,20 @@ import { settleDerivedStats } from '@/utils/sheetMechanics';
 
 type Sheet = FifthEditionCharacterData;
 
-/** What each part of the sheet is called; `null` for what an undo leaves as it is now: play state, loot, and what the server alone writes. The inventory: gearStays. */
+/** What each part of the sheet is called; `null` for what an undo leaves as it is now: play state, what was earned or cast, loot, and what the server alone writes. The inventory: gearStays. */
 const PARTS: Record<keyof Sheet, string | null> = {
   conditions: null, exhaustionLevel: null, needsExhaustion: null, chaseExhaustion: null, daysWithoutFood: null, deathSaves: null, inspiration: null, currency: null,
-  downtime: null, lastTravelDay: null, aheadDice: null, typedNames: null,
+  downtime: null, lastTravelDay: null, aheadDice: null, typedNames: null, experiencePoints: null, grantedDice: null, activeEffects: null, concentration: null,
   hp: 'Hit point maximum', hitDice: 'Hit Dice', hitDiceTreated: 'Hit Dice', hitDiceAction: 'Hit Dice', songOfRestHeard: 'Hit Dice',
-  class: 'Class', classes: 'Class', level: 'Level', levelUps: 'Level', experiencePoints: 'Experience points', race: 'Race', background: 'Background',
+  class: 'Class', classes: 'Class', level: 'Level', levelUps: 'Level', race: 'Race', background: 'Background',
   characterName: 'Name', playerName: 'Player name', alignment: 'Alignment', portraitUrl: 'Picture', themeColor: 'Theme color',
   stats: 'Ability scores', scoreParts: 'Ability scores', savingThrows: 'Saving throws', skills: 'Skills', customSkills: 'Skills', passivePerception: 'Skills', passivePerceptionBonus: 'Skills',
   proficiencyBonus: 'Proficiencies', proficiencies: 'Proficiencies', proficienciesAndLanguages: 'Proficiencies',
   armorClass: 'Armor Class', acMode: 'Armor Class', initiative: 'Initiative', initiativeBonus: 'Initiative', initiativeAdvantage: 'Initiative',
   speed: 'Speed', baseSpeed: 'Speed', speedMode: 'Speed', darkvisionFeet: 'Darkvision',
   featuresAndTraits: 'Features', additionalFeaturesAndTraits: 'Features', choices: 'Features', originPicks: 'Features', riderUses: 'Features', zeroHpSaves: 'Features', overchannelUsed: 'Features',
-  fortuneDice: 'Features', foretoldRolls: 'Features', grantedDice: 'Dice from others', activeEffects: 'Effects', longRest: 'Last long rest',
-  spellcasting: 'Spells', preparedMax: 'Spells', preparedMaxMode: 'Spells', slotsMode: 'Spells', concentration: 'Concentration',
+  fortuneDice: 'Features', foretoldRolls: 'Features', longRest: 'Last long rest',
+  spellcasting: 'Spells', preparedMax: 'Spells', preparedMaxMode: 'Spells', slotsMode: 'Spells',
   attacks: 'Attacks', inventory: null, treasure: null,
   appearance: 'Appearance', personality: 'Personality', backstory: 'Backstory', alliesAndOrganizations: 'Allies and organizations',
 };
@@ -91,4 +91,12 @@ export function wentBack(now: Sheet, saved: Sheet, before: Sheet): Sheet {
     back.hp = { ...now.hp, maximum, current: !moved ? current : now.hp.current <= 0 ? 0 : Math.min(maximum, Math.max(1, current + moved)) };
   }
   return back;
+}
+
+const ORIGIN = ['class', 'classes', 'race', 'background', 'originPicks'] as const;
+
+/** A try whose answer never came (`before` with the change is `sent`): the sheet to work the change out on. `now` itself, or, where the server stored the try after all, `before` with what happened in play since. */
+export function asBefore(now: Sheet, tried: { before: Sheet; sent: Sheet } | null): Sheet {
+  const like = (sheet: Sheet) => ORIGIN.every((key) => sameValue(now[key], sheet[key]));
+  return tried && like(tried.sent) && !like(tried.before) ? wentBack(now, tried.sent, tried.before) : now;
 }
