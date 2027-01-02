@@ -597,7 +597,9 @@ If your DM marked your character **surprised** when the fight started, you can't
 
 **Traps in a fight.** A trap may act again in every round. Your DM says what it does. To stop it, leave its area or ask to disable it.
 
-**Potions and scrolls.** Your DM may play with optional rules for a potion drunk while another still works, or for a Spell Scroll that fails. Your sheet works as before and your DM tells you what happens.
+**Potions and scrolls.** Open a healing potion in your sheet's Inventory and press **Drink**, or **Give** and choose a creature within 5 feet of you: one at 0 hit points wakes up. The app rolls the healing, or asks what your dice show with **Roll real dice** on, and the log says what it healed. Your DM may play with optional rules for a potion drunk while another still works, or for a Spell Scroll that fails. Your sheet works as before and your DM tells you what happens.
+
+**Lights.** Open a torch, candle, lamp or hooded lantern in your Inventory and press **Light**: your token on the map gives light, and **Put out** ends it. A hooded lantern also has **Hood down** and **Hood up**. Where your DM lets time pass in the app, the row says how long it still burns, a card tells you ten minutes before it goes out, and a torch or candle that has burned out is taken off your list.
 
 **Gear on others.** Open a healer's kit or an antitoxin in your sheet's Inventory and press **Use on** to pick whom it is for. For a creature that is not yours, select it on the map first. **Coat a weapon** puts an injury poison, such as basic poison or Serpent Venom, on a weapon or ammunition you carry. When you then hit a target with it, the creature makes its save and the poison does its work by itself. Basic poison lasts a minute. Any other is gone with the hit that delivers it, and coated ammunition is gone once it is shot. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
 

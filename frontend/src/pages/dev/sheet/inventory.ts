@@ -73,6 +73,9 @@ const tableItems = [
   { name: 'Odd Ring', kind: 'ring', requiresAttunement: true },
   { name: 'Black Shield', kind: 'shield', weight: 6, equippable: true, equipped: true, attuned: true, curse: CURSE },
   { name: 'Grey Shield', kind: 'shield', weight: 6, equippable: true, curse: { ...CURSE, lifted: true } },
+  { name: 'Potion of Healing', kind: 'potion', quantity: 2 },
+  { name: 'Torch', kind: 'gear', quantity: 3, weight: 1 },
+  { name: 'Lantern, hooded', kind: 'gear', quantity: 1, weight: 2 },
 ];
 const SECRETS: ItemSecretEntry[] = [
   { id: 's1', kind: 'unidentified', visibleName: 'Odd Ring', rows: [{ inventoryIndex: 5, quantity: 1 }], trueName: 'Ring of Evasion, rare', notCounted: ['charges not counted'], trueRow: { name: 'Ring of Evasion', curse: { ...CURSE, revealOn: 'attune' } } },
@@ -84,7 +87,7 @@ Object.assign(api, {
   listItemSecrets: async () => SECRETS, identifyItem: async () => ({ item: { name: 'Ring of Evasion' }, typedAttacks: [] }),
   forgetItemSecret: async () => {}, setItemCurse: async () => {}, removeItemCurse: async () => {}, revealItemCurse: async () => {}, liftItemCurse: async () => {},
 });
-const TABLE_SOCKET = { socket: { on: () => {}, off: () => {}, onItemSecretsChanged: () => {}, applyItem: yes, askAboutItem: yes }, status: 'connected' } as unknown as ContextType<typeof WebSocketContext>;
+const TABLE_SOCKET = { socket: { on: () => {}, off: () => {}, onItemSecretsChanged: () => {}, applyItem: yes, askAboutItem: yes, burningLeft: async () => ({ ok: true, left: { torch: 38, candle: 60, lamp: 360, lantern: 360 } }) }, status: 'connected' } as unknown as ContextType<typeof WebSocketContext>;
 export const atTable = (userRole: 'GM' | 'PLAYER') => (tab: TabProps) => createElement(WebSocketContext.Provider, { value: TABLE_SOCKET },
   createElement(CampaignContext.Provider, { value: { campaign: { id: 'dev-table', automation: {}, characters: [] }, userRole } as unknown as ContextType<typeof CampaignContext> }, createElement(InventoryTab, tab)));
 const ownerTab = atTable('PLAYER'), dmTab = atTable('GM');

@@ -43,6 +43,7 @@ type Ack = { ok: true; [key: string]: unknown } | { ok: false; error: string; lo
 const heard: Record<string, (data: never) => void> = {};
 const socket = {
   on: vi.fn(), off: vi.fn(), applyItem: vi.fn(async (_: unknown): Promise<Ack> => ({ ok: true, done: true, spent: true, left: 8 })), askAboutItem: vi.fn(async (_: unknown): Promise<Ack> => ({ ok: true })),
+  burningLeft: vi.fn(async (_: string): Promise<Ack> => ({ ok: true, left: {} })),
   onItemSecretsChanged: (cb: (data: never) => void) => { heard.secrets = cb; },
 };
 const fake = (over: Partial<SheetLive> = {}) => ({
@@ -80,6 +81,8 @@ beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
   list.mockResolvedValue(SECRETS);
+  socket.burningLeft.mockResolvedValue({ ok: true, left: {} });
+  socket.applyItem.mockResolvedValue({ ok: true, done: true, spent: true, left: 8 });
   useGameStore.getState().clearGameState();
   const token = (id: string, name: string, more: object = {}) => [id, { id, name, type: 'npc', characterId: null, ...more } as unknown as Token] as const;
   useGameStore.setState({ tokens: Object.fromEntries([token('t1', 'Aldric', { characterId: 'c1' }), token('t2', 'Odo', { characterId: 'c2' }), token('t3', 'Vex', { characterId: 'c3' }), token('t4', 'Crate', { type: 'object' })]) });
@@ -225,6 +228,111 @@ describe('gear used on somebody', () => {
     expect(live.useItem).toHaveBeenCalled();
     expect(menu("Healer's Kit")).toEqual(['Edit', 'Remove']);
     expect(list).not.toHaveBeenCalled();
+  });
+});
+
+describe('a healing potion', () => {
+  const rows = [{ name: 'Potion of Healing', quantity: 2, consumable: true }];
+  const sent = { characterId: 'c1', itemIndex: 0, itemName: 'Potion of Healing', requestId: expect.any(String) };
+
+  it('is drunk with one press, rolled by the server, and says what it healed', async () => {
+    socket.applyItem.mockResolvedValueOnce({ ok: true, done: true, spent: true, left: 1, item: 'healingPotion', rolled: 7, healed: 7 });
+    const live = fake();
+    show({ rows, live });
+    open('Potion of Healing');
+    press('Drink Potion of Healing');
+    await said(/regains 7 hit points\. 1 left\./);
+    expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith(sent);
+    expect(live.drinkItem).not.toHaveBeenCalled();
+  });
+
+  it('is given to somebody else, never to oneself, and tells a player what was rolled, not what another was healed', async () => {
+    socket.applyItem.mockResolvedValueOnce({ ok: true, done: true, spent: true, left: 1, item: 'healingPotion', rolled: 7 });
+    show({ rows });
+    open('Potion of Healing');
+    press('Give Potion of Healing to someone');
+    expect(options('Target')).toEqual(['Odo']);
+    act(() => useGameStore.setState({ selectedTokenId: 't3' }));
+    fireEvent.click(screen.getAllByRole('option', { name: 'Vex' })[0]);
+    press('Give');
+    await said('Potion of Healing given to Vex: 7 rolled. 1 left.');
+    expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ ...sent, targetTokenId: 't3' });
+  });
+
+  it('asks for the total with real dice, takes none back as no use, and sends a repeated total with the same id', async () => {
+    socket.applyItem.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
+    show({ rows, realDice: true });
+    open('Potion of Healing');
+    press('Drink Potion of Healing');
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(socket.applyItem).not.toHaveBeenCalled();
+    for (const shown of ['5', '4']) {
+      press('Drink Potion of Healing');
+      fireEvent.change(await screen.findByRole('textbox'), { target: { value: shown } });
+      fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button').slice(-1)[0]!);
+      await waitFor(() => expect(socket.applyItem).toHaveBeenLastCalledWith({ ...sent, typed: { total: Number(shown) + 2 } }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    const [first, second] = socket.applyItem.mock.calls.map(([d]) => (d as { requestId: string }).requestId);
+    expect(second).toBe(first);
+  });
+
+  it('asks whether it counts where the campaign asks, and is the sheet\'s own on a character\'s own page', async () => {
+    const { unmount } = show({ rows, live: fake({ ammoCharges: 'suggest' }) });
+    open('Potion of Healing');
+    press('Drink Potion of Healing');
+    expect(screen.queryByRole('combobox', { name: 'Target' })).toBeNull();
+    press('Do not count');
+    await waitFor(() => expect(socket.applyItem).toHaveBeenCalledWith({ ...sent, spend: false }));
+    unmount();
+    const live = fake();
+    show({ rows, live, table: false });
+    open('Potion of Healing');
+    press('Drink Potion of Healing');
+    expect(live.drinkItem).toHaveBeenCalledWith(0, 'Potion of Healing');
+  });
+});
+
+describe('a light', () => {
+  const rows = [{ name: 'Torch', quantity: 3 }, { name: 'Lantern, hooded', quantity: 1 }];
+  const burn = (light: object | undefined, gearLight?: string) => act(() => useGameStore.setState((s) => ({ tokens: { ...s.tokens, t1: { ...s.tokens.t1, light, metadata: { gearLight } } as unknown as Token } })));
+  const shown = (name: string) => screen.getAllByRole('button', { name })[0].closest('[data-row], li, .row')!.textContent;
+
+  it('is lit and put out in its row without a question, and says what is left as time passes', async () => {
+    socket.burningLeft.mockResolvedValue({ ok: true, left: { torch: 60, lantern: 360 } });
+    socket.applyItem.mockResolvedValue({ ok: true, done: true, spent: false, left: 3 });
+    show({ rows });
+    await waitFor(() => expect(socket.burningLeft).toHaveBeenCalledWith('c1'));
+    expect(shown('Torch')).not.toContain('left');
+    open('Torch');
+    press('Light Torch');
+    await said('Torch is lit.');
+    expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ characterId: 'c1', itemIndex: 0, itemName: 'Torch', light: 'lit', requestId: expect.any(String) });
+    burn({ enabled: true, brightRadius: 4 }, 'Torch');
+    await waitFor(() => expect(shown('Torch')).toContain('1 hour left'));
+    expect(shown('Torch')).toContain('Lit');
+    const told = socket.on.mock.calls.filter(([event]) => event === 'item.burning').slice(-1)[0]![1] as (data: object) => void;
+    act(() => told({ characterId: 'c2', left: { torch: 5 } }));
+    act(() => told({ characterId: 'c1', left: { torch: 38 } }));
+    expect(shown('Torch')).toContain('38 minutes left');
+    press('Put out Torch');
+    await said('Torch is out.');
+    expect(socket.applyItem).toHaveBeenLastCalledWith(expect.objectContaining({ light: 'out' }));
+    // Put out half burned, it still says what is left.
+    burn(undefined);
+    await waitFor(() => expect(shown('Torch')).not.toContain('Lit'));
+  });
+
+  it('has a hood on a lantern that burns, and only says that it is lit where no time is counted', async () => {
+    show({ rows });
+    open('Lantern, hooded');
+    expect(screen.queryByRole('button', { name: /^Hood/ })).toBeNull();
+    burn({ enabled: true, brightRadius: 6 }, 'Lantern');
+    await waitFor(() => expect(shown('Lantern, hooded')).toContain('Lit'));
+    expect(shown('Lantern, hooded')).not.toContain('left');
+    press('Hood down: Lantern, hooded');
+    await waitFor(() => expect(socket.applyItem).toHaveBeenLastCalledWith(expect.objectContaining({ itemName: 'Lantern, hooded', light: 'hooded' })));
   });
 });
 

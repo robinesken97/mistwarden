@@ -62,6 +62,7 @@ import { useCharacterChoices } from '@/hooks/useCharacterChoices';
 import { choiceDisc } from '@/components/campaign/OptionIcon';
 import { readImbued } from '@/utils/rules/effects/imbue';
 import { apiErrorText } from '@/utils/errors';
+import { GEAR_LIGHTS } from '@/utils/rules/gearRules';
 import { isNet } from '@/utils/rules/worldRules';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -70,13 +71,14 @@ import { chooseTargets } from '@/stores/targetStore';
 import { useAimPlace, useWeaponAim } from '../target/useWeaponAim';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
 import { carriedWeight, containerCapacityOf, containerLoads, tableRulesOf } from '@/utils/rules/tableRules';
-import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
+import { ammoKindOf, chargesOf, healingPotionOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
 import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen, coinExchange } from '@/utils/sheetMechanics';
 import { levelLabel } from '@/utils/combatEventRows';
 import { PlaceAreaButton } from '@/components/sheet/AreaRow';
 import { requestSpellArea, SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import { useTabFoot } from '../SheetFrame';
+import { useAskRoll } from '../useAskRoll';
 import type { TabProps } from '../types';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
@@ -85,7 +87,7 @@ import type { socketClient } from '@/services/socket';
 import { CampaignRole, type Campaign } from '@/types';
 import type { CurseRef, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import { GearPanel, sentence, useTableItems } from './gear';
+import { GearPanel, leftWords, lightOf, sentence, useLights, useTableItems } from './gear';
 import ImbueWindow from './ImbueWindow';
 import { CurseWindow, entryName, hiddenCurse, IdentifyWindow, LostItems, SecretNotes, ShownCurse, useItemSecrets, useSecretChange } from './secrets';
 import { AddItemRow, ItemLibrary, ItemWindow } from './ItemWindows';
@@ -280,6 +282,7 @@ interface TableKit {
   /** The player's own characters; null for the DM. */
   own: ReadonlySet<string> | null;
   gear: ReturnType<typeof useTableItems>;
+  lights: ReturnType<typeof useLights>;
   secrets: ReturnType<typeof useItemSecrets>;
   secretBusy: boolean;
   /** One change of the DM's, `said` once the server made it. */
@@ -309,7 +312,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const [askingPlace, setAskingPlace] = useState<{ index: number; spot: Spot } | null>(null);
   const [askingUse, setAskingUse] = useState<{ index: number; was: string } | null>(null);
   const [askingCast, setAskingCast] = useState<{ index: number; was: string; spell: ItemSpell } | null>(null);
-  const [askingGear, setAskingGear] = useState<{ index: number; was: string; /** Put on as the bonus action (Fast Hands). */ bonus?: true } | null>(null);
+  const [askingGear, setAskingGear] = useState<{ index: number; was: string; /** Put on as the bonus action (Fast Hands). */ bonus?: true; /** A potion for who carries it. */ drink?: true } | null>(null);
   const placeBar = useRef<HTMLDivElement>(null);
   const dm = kit?.isDm ? kit : undefined;
   const noteId = useId();
@@ -359,7 +362,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const attacks = data.attacks ?? [];
   const attackOf = (name: string) => attackNamed(attacks, name);
   const aim = useWeaponAim(props, core, live?.recordRiders);
-  const place = useAimPlace(props, core);
+  const stand = useAimPlace(props, core, true);
+  // With real dice only an attack and a potion, whose total is typed, go by the map.
+  const place = props.realDice ? null : stand;
   /** A carried flask or the equipped net: thrown from its row too, at a creature chosen on the map. */
   const thrownOf = (index: number) => {
     const { name, equipped } = inventory[index];
@@ -427,7 +432,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const link = linked[index];
     const name = row.name;
     // At a table the server uses these on somebody and counts it: a second count here would take two.
-    if (kit && usedGearOf(row)) return [];
+    if (kit && (usedGearOf(row) || healingPotionOf(row) || lightOf(row))) return [];
     const charges = readFeatureUses(row.charges);
     const quantity = row.quantity ?? 1;
     const ammo = live.items && (ammoKindOf(row) || (row.ammoSpent ?? 0) > 0);
@@ -486,7 +491,36 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         work: () => api.liftItemCurse(dm.campaignId, props.character.id, at) }) });
     }
     for (const p of pressesOf(index)) acts.push({ id: p.label, word: p.verb, label: p.label, disabled: p.off, asks: p.asks, run: p.press });
-    const used = kit && quantity >= 1 ? usedGearOf(row) : null;
+    const expression = kit && quantity >= 1 ? healingPotionOf(row) : null;
+    if (expression) {
+      const { gear } = kit!;
+      const suggest = chargeSpendChoice(live.ammoCharges ?? 'auto') === 'ask';
+      const symbol = <SymbolGlyph src={carriedGlyph(row, link)} />;
+      const dice = { expression, icon: symbol };
+      const panel = (drink?: true) => setAskingGear({ index, was: JSON.stringify(row), drink });
+      acts.push({ id: 'drink', word: 'Drink', label: `Drink ${shownName}`, disabled: gear.busy, asks: suggest, run: () => (suggest ? panel(true) : void gear.use(index, name, { dice }, props.character.name)) });
+      acts.push({ id: 'give', word: 'Give', label: `Give ${shownName} to someone`, disabled: gear.busy, asks: true, run: () => {
+        if (!stand || suggest) return panel();
+        chooseTargets({
+          ...stand.ctx, source: { key: `give:${index}`, name: shownName, symbol, sheet: props.character.id },
+          need: { kind: 'one' }, words: { line: 'Choose who drinks it.', done: 'Give' }, self: false, reachFt: { near: 5 }, without: () => panel(),
+          send: async ([tokenId]) => {
+            let error = 'It could not be sent.';
+            const taken = await gear.use(index, name, { dice, targetTokenId: tokenId }, tokenDisplayName(useGameStore.getState().tokens[tokenId]), (text) => { error = text; });
+            return taken ? { ok: true, eventIds: [] } : { ok: false, error, ...(taken === null && { cancelled: true as const }) };
+          },
+        });
+      } });
+    }
+    const light = kit && quantity >= 1 ? lightOf(row) : null;
+    if (light) {
+      const { gear, lights } = kit!;
+      const burns = lights.lit === light;
+      const act = (id: string, word: string, label: string, how: 'lit' | 'hooded' | 'out') => acts.push({ id, word, label, disabled: gear.busy, run: () => void gear.use(index, name, { light: how }, shownName) });
+      act('light', burns ? 'Put out' : 'Light', `${burns ? 'Put out' : 'Light'} ${shownName}`, burns ? 'out' : 'lit');
+      if (burns && light === 'lantern') act('hood', lights.hooded ? 'Hood up' : 'Hood down', `${lights.hooded ? 'Hood up' : 'Hood down'}: ${shownName}`, lights.hooded ? 'lit' : 'hooded');
+    }
+    const used = kit && quantity >= 1 && !light ? usedGearOf(row) : null;
     if (used) acts.push({ id: 'use-on', word: used === 'poison' ? 'Coat a weapon' : 'Use on', label: used === 'poison' ? `Coat a weapon with ${shownName}` : `Use ${shownName} on someone`, disabled: kit!.gear.busy, asks: true, run: () => {
       const panel = () => setAskingGear({ index, was: JSON.stringify(row) });
       // Whom is chosen on the map where the panel has nothing else to ask; the panel's list stays behind "Without target".
@@ -664,9 +698,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
           onAnswer={(spend) => { answered(name, spend); setAskingCast(null); table!.cast(index, name, castAsk.name, spend, castAsk.perCharge && castAsk.charges); }} />
       ),
       gearAsk && (
-        <GearPanel key="ask-gear" row={row} inventory={inventory} character={props.character} busy={kit.gear.busy} own={kit.own} suggest={chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask'}
+        <GearPanel key="ask-gear" row={row} drink={askingGear.drink} inventory={inventory} character={props.character} busy={kit.gear.busy} own={kit.own} suggest={chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask'}
           onBack={() => { answered(name); setAskingGear(null); }}
-          onUse={(how, onWhom) => void kit.gear.use(index, name, { ...how, ...(askingGear.bonus && { slot: 'bonus' as const }) }, onWhom).then((taken) => { if (taken) { answered(name, true); setAskingGear(null); } })} />
+          onUse={(how, onWhom) => void kit.gear.use(index, name, { ...how, ...(askingGear.bonus && { slot: 'bonus' as const }), ...(healingPotionOf(row) && { dice: { expression: healingPotionOf(row)!, icon: <SymbolGlyph src={carriedGlyph(row, link)} /> } }) }, onWhom).then((taken) => { if (taken) { answered(name, true); setAskingGear(null); } })} />
       ),
       // A sheet whose rows are not changed has no row menu: its area is a button of its own.
       !canChange && areaOf(index) && <div key="area" className="relative z-10 flex"><PlaceAreaButton area={areaOf(index)!.aoe} hint={areaOf(index)!.hint} /></div>,
@@ -750,6 +784,16 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     return row && areaCampaign && areaSpells.data && makesArea(row.name) ? itemAreaAoE(row.name, areaSpells.data, carriedSymbol(row, linked[index] ?? null)) : null;
   };
 
+  /** A light that burns, and how long it still does where the campaign counts the time; one never lit says nothing. */
+  const lightParts = (row: InventoryItem): ReactNode[] => {
+    const light = kit ? lightOf(row) : null;
+    if (!light) return [];
+    const { lit, left } = kit!.lights;
+    const minutes = left[light];
+    const whole = GEAR_LIGHTS[light === 'lantern' ? 'hoodedLantern' : light].hours * 60;
+    return [...(lit === light ? ['Lit'] : []), ...(minutes !== undefined && (lit === light || minutes < whole) ? [leftWords(minutes)] : [])];
+  };
+
   const renderRow = (group: GroupId, index: number) => {
     const row = inventory[index];
     const link = linked[index] ?? null;
@@ -774,7 +818,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         tone={DRINKABLE.test(name) || link?.kind === 'potion' ? 'helps' : undefined}
         title={itemDisplayName(name)}
         warnings={warningsOf(group, index)}
-        parts={[...imbuedPart(row), ...(open ? [] : scrollPart(row)), ...partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))]}
+        parts={[...lightParts(row), ...imbuedPart(row), ...(open ? [] : scrollPart(row)), ...partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))]}
         dim={core.onOwnPage && group !== 'carried'}
         trailing={trailing || undefined}
         open={open}
@@ -1033,11 +1077,13 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
 const AtTable: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; campaign: Campaign; isDm: boolean; socket: typeof socketClient }> = ({ campaign, isDm, socket, ...tab }) => {
   const { character } = tab.props;
   const { showToast } = useToast();
-  const gear = useTableItems(socket, character.id);
+  const asked = useAskRoll();
+  const gear = useTableItems(socket, character.id, tab.props.realDice ? asked.total : undefined);
+  const lights = useLights(socket, character.id);
   const secrets = useItemSecrets(isDm ? { campaignId: campaign.id, characterId: character.id } : null, socket, tab.inventory);
   const { busy: secretBusy, change } = useSecretChange(secrets.refetch);
   const own = isDm ? null : new Set((campaign.characters ?? []).filter((c) => c.userId === character.userId).map((c) => c.id));
-  return <Inventory {...tab} kit={{ campaignId: campaign.id, isDm, own, gear, secrets, secretBusy, changeSecret: (work, said) => void change(work, () => showToast(said, 'success')) }} />;
+  return <>{asked.dialog}<Inventory {...tab} kit={{ campaignId: campaign.id, isDm, own, gear, lights, secrets, secretBusy, changeSecret: (work, said) => void change(work, () => showToast(said, 'success')) }} /></>;
 };
 
 const NO_ITEMS: InventoryItem[] = [];
