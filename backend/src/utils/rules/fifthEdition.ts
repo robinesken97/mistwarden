@@ -2757,6 +2757,8 @@ export interface GrantedDie {
   on?: RerollRollKind[];
   /** A number that goes with the die (effects/model.ts `grantMore`). */
   plus?: number;
+  /** It may instead be added to its holder's Armor Class against one attack, as a reaction (effects/reactions.ts). */
+  ac?: true;
 }
 /** The most a number with a granted die adds. */
 export const GRANTED_PLUS_MAX = 20;
@@ -2789,7 +2791,7 @@ export function readGrantedDice(data: unknown): GrantedDie[] {
     const featureName = grantText(r.featureName);
     const on = readRollKinds(r.on);
     const plus = typeof r.plus === 'number' && Number.isInteger(r.plus) && r.plus > 0 && r.plus <= GRANTED_PLUS_MAX ? r.plus : undefined;
-    return typeof r.die === 'number' && GRANT_DIE_SIDES.includes(r.die) && from && featureName ? [{ die: r.die, from, featureName, ...(on && { on }), ...(plus && { plus }) }] : [];
+    return typeof r.die === 'number' && GRANT_DIE_SIDES.includes(r.die) && from && featureName ? [{ die: r.die, from, featureName, ...(on && { on }), ...(plus && { plus }), ...(r.ac === true && { ac: true as const }) }] : [];
   });
 }
 

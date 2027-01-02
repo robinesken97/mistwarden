@@ -430,7 +430,7 @@ export default function GmCharacterOverviewModal({
                     {states.length > 0 ? (
                       <p className="flex flex-wrap justify-center gap-x-4 gap-y-3 text-sm text-ink capitalize">
                         {states.map((state) => (
-                          <span key={state.key} className="flex items-center gap-1.5 whitespace-nowrap">
+                          <span key={state.key} className="-mb-1 flex items-center gap-1.5 whitespace-nowrap">
                             <StateIcon name={state.icon} size={18} className={cn('ink-gap', KIND_INK[state.kind])} />
                             <span className={TRIM}>{state.name}</span>
                           </span>

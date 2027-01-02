@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ItemLibrary, { unchanged } from '../ItemLibrary';
 import { draftInput, draftOf } from '../ItemEditor';
@@ -71,6 +71,17 @@ beforeEach(() => {
 });
 
 describe('Library › Items', () => {
+  it('credits the SRD at the end of a list that holds SRD items, and only there', async () => {
+    const credit = () => screen.queryByText(/System Reference Document/);
+    renderLibrary([item({ source: 'srd' })]);
+    await rowOf('Tin Whistle');
+    expect(credit()).not.toBeNull();
+    cleanup();
+    renderLibrary([item({ source: 'custom:vault' })]);
+    await rowOf('Tin Whistle');
+    expect(credit()).toBeNull();
+  });
+
   it.each([[0, 'Import SRD items'], [400, 'Update SRD items']])('offers an administrator, with %i SRD items there, "%s" beside New item, and says what it did', async (srdCount, label) => {
     api.getItemSeedStatus.mockResolvedValue({ srdCount, seedInProgress: false, canSeed: true });
     api.seedSrdItems.mockResolvedValue({ fetched: 400, created: 2, updated: 3, unchanged: 395, rejected: 0, skipped: 0 });

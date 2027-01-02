@@ -857,6 +857,8 @@ export const fifthEditionCharacterDataSchema = z.object({
         on: z.array(z.enum(REROLL_ROLL_KINDS as [RerollRollKind, ...RerollRollKind[]])).min(1).max(REROLL_ROLL_KINDS.length).optional(),
         // A number that goes with it (rules/effects/model.ts `grantMore`).
         plus: z.number().int().min(1).max(GRANTED_PLUS_MAX).optional(),
+        // Its holder may add it to their Armor Class as a reaction instead.
+        ac: z.literal(true).optional(),
       })
     )
     .max(GRANTED_DICE_MAX)

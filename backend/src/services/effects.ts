@@ -71,7 +71,7 @@ import type { RollTerm } from '../utils/rules/effects/rollTerms';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
-import type { ChangedOnly } from '../websocket/changedOnly';
+import { ChangedOnly } from '../websocket/changedOnly';
 import { followEffects } from './effectFollow';
 import { resendInitiativeState } from './initiative';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -337,7 +337,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const read = readEffects([row.effect])?.[0];
     if (!read) continue;
     // What a state took of the sheet, and what its giver gains, is the server's to keep.
-    const { switched: _switched, userTempHp: _userTempHp, sized: _sized, placed: _placed, suspended, ...own } = read;
+    const { switched: _switched, userTempHp: _userTempHp, sized: _sized, placed: _placed, lights: _lights, suspended, ...own } = read;
     const effect: Effect = viewer.isGm && suspended ? { ...own, suspended } : own;
     const undo = canUndoSwitch(row) && { canUndo: true as const };
     const control = readControl(row.control);
@@ -558,7 +558,7 @@ export async function memberToldLevel(member: EffectMember, row: ActiveEffect): 
  * while this reads starts its own send, and this one is dropped. `changed`:
  * a member is sent it only where their copy changed (websocket/changedOnly.ts).
  */
-export async function sendEffectsState(io: Server, campaignId: string, only?: EffectsRecipient[], changed?: ChangedOnly): Promise<void> {
+export async function sendEffectsState(io: Server, campaignId: string, only?: EffectsRecipient[], changed: ChangedOnly | undefined = only ? undefined : ChangedOnly.now()): Promise<void> {
   const sendNumber = only ? (sends.get(campaignId) ?? 0) : (sends.get(campaignId) ?? 0) + 1;
   if (!only) sends.set(campaignId, sendNumber);
   if (!only && !changed) owedToAll.add(campaignId);
@@ -733,7 +733,7 @@ const isGiven = (effect: Effect): boolean => givenOnly(effect) || (effect.source
  * that runs too. None for an effect with no source named: nobody can say it is the same caster. An effect a feature gives takes
  * the place of that feature's from an earlier use, on every creature where only the last use holds.
  */
-async function sameSpellRows(
+export async function sameSpellRows(
   tx: Prisma.TransactionClient,
   campaignId: string,
   { sourceCharacterId, sourceTokenId }: Pick<ActiveEffect, 'sourceCharacterId' | 'sourceTokenId'>,
@@ -965,7 +965,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
 }
 
 /** An effect in force that gives an aura (a generic aura from a spell), or a state an aura waits for, starts it at once (services/areaZones.ts); a Silence ends the states it silences. */
-const startAuras = (io: Server, campaignId: string, ids: readonly string[]): Promise<void> => bestEffort('areas.auras', async () => {
+export const startAuras = (io: Server, campaignId: string, ids: readonly string[]): Promise<void> => bestEffort('areas.auras', async () => {
   if (ids.length === 0) return;
   const rows = await prisma.activeEffect.findMany({ where: { campaignId, id: { in: [...ids] } }, select: { targetCharacterId: true, targetTokenId: true, effect: true, hidden: true } });
   for (const { targetCharacterId, targetTokenId, effect, hidden } of rows) {

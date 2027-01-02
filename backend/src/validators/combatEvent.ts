@@ -205,6 +205,14 @@ export const CombatDamageAnswerSchema = z.object({
 /** `combat.resolve` (the GM resolves an event at once, rolling the saves still pending) and `combat.apply` (the GM accepts a resolved event). */
 export const CombatEventIdSchema = z.object({ eventId: id }).strict();
 
+/**
+ * `combat.undo`: take back what an applied event did, or put it on `again`; to one target (`targetTokenId`) or to all. `changedToo`: also
+ * what somebody else changed since, which a first undo leaves (CombatTarget `leftAsIs`).
+ */
+export const CombatUndoSchema = z.object({ eventId: id, targetTokenId: id.optional(), again: z.literal(true).optional(), changedToo: z.literal(true).optional() }).strict()
+  .refine((d) => !(d.again && d.changedToo), 'Either take it back or put it on again');
+export type CombatUndo = z.infer<typeof CombatUndoSchema>;
+
 // ---- A stored event read back ----
 
 const creature = z.object({ tokenId: id, mapId: id, characterId: id.optional(), name, realName: name.optional() }).strict();
@@ -323,10 +331,14 @@ const target = z.object({
   disadvantage: name.optional(),
   automatic: z.array(z.object({ result: z.enum(['fail', 'critical']), reason: name, hidden: z.literal(true).optional() }).strict()).max(20).optional(),
   oil: id.optional(),
+  marks: z.array(id).max(20).optional(),
   byTraits: z.array(name).max(20).optional(),
   traitsNotRolled: z.array(name).max(20).optional(),
   followUps: z.array(followUp).max(FOLLOW_UPS_MAX).optional(),
   leftOut: z.enum(SAVE_LEFT_OUT).optional(),
+  takenBack: z.literal(true).optional(),
+  leftAsIs: z.array(z.object({ what: z.string().max(300), now: z.string().max(300), back: z.string().max(300) }).strict()).max(50).optional(),
+  ranOn: z.array(z.string().max(500)).max(50).optional(),
 }).strict();
 
 const combatHit = z.object({
@@ -390,6 +402,7 @@ export const CombatEventSchema = z.object({
   denied: z.literal(true).optional(),
   targetAsked: z.literal(true).optional(),
   additions: z.array(z.object({ name, versus: versus.optional(), known: z.string().min(1).max(100).optional(), differs: z.literal(true).optional() }).strict()).max(7).optional(),
+  undoable: z.literal(true).optional(),
   heal: z.object({ rollId: id.nullable(), total: amount }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable(), from: name.optional(), ritual: z.literal(true).optional() }).strict().optional(),
   weapon: weapon.optional(),
