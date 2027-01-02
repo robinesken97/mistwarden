@@ -82,7 +82,7 @@ interface Props extends SheetProps {
   wide?: boolean;
 }
 
-/** What the banner puts over the name, px: it stands 68 px from the top instead of 12 (TokenPortrait `low`). */
+/** What the banner puts over the name, px: it stands 68 px from the top instead of 12 (TokenPortrait `low`), 16 less on a phone. */
 const BANNER_EXTRA = 56;
 
 /** The sheet, with what it has of the library's DM only entries at hand (hooks/useHeldEntries.ts); a template (`printable` false) is no character and has none. */

@@ -898,12 +898,18 @@ select:not([multiple], [size]) {
 /* A token's picture in the head of its card (campaign/TokenPortrait.tsx). The banner's foot fades into the card, whatever its theme: the
    mask lets the surface through, so that the name keeps 4.5:1 over white art and black. */
 .portrait-banner {
-  mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.08) 1.75rem, rgb(0 0 0 / 0.26) 3.3rem, rgb(0 0 0 / 0.74) 4.625rem, #000 5.9375rem);
+  --foot-fade: linear-gradient(to top, transparent, rgb(0 0 0 / 0.08) 1.75rem, rgb(0 0 0 / 0.26) 3.3rem, rgb(0 0 0 / 0.74) 4.625rem, #000 5.9375rem);
+  /* --head-fade: only where something stands over it (SheetChooser). */
+  mask-image: var(--foot-fade), var(--head-fade, linear-gradient(#000, #000));
+  mask-composite: intersect;
 }
+/* The low one over a sheet: as clear behind the name, whole sooner over it. */
+.portrait-low { --foot-fade: linear-gradient(to top, transparent, rgb(0 0 0 / 0.08) 1.75rem, rgb(0 0 0 / 0.26) 3.3rem, rgb(0 0 0 / 0.8) 4.25rem, #000 5rem); }
 /* On a light card a dark picture's last trace is a grey band: there it goes out higher and over a longer way. */
 :root[data-scheme='light'] .portrait-banner {
-  mask-image: linear-gradient(to top, transparent 0.75rem, rgb(0 0 0 / 0.03) 1.75rem, rgb(0 0 0 / 0.09) 2.75rem, rgb(0 0 0 / 0.2) 3.75rem, rgb(0 0 0 / 0.37) 4.75rem, rgb(0 0 0 / 0.57) 5.75rem, rgb(0 0 0 / 0.76) 6.75rem, rgb(0 0 0 / 0.9) 7.75rem, #000 9rem);
+  --foot-fade: linear-gradient(to top, transparent 0.75rem, rgb(0 0 0 / 0.03) 1.75rem, rgb(0 0 0 / 0.09) 2.75rem, rgb(0 0 0 / 0.2) 3.75rem, rgb(0 0 0 / 0.37) 4.75rem, rgb(0 0 0 / 0.57) 5.75rem, rgb(0 0 0 / 0.76) 6.75rem, rgb(0 0 0 / 0.9) 7.75rem, #000 9rem);
 }
+:root[data-scheme='light'] .portrait-low { --foot-fade: linear-gradient(to top, transparent 0.75rem, rgb(0 0 0 / 0.03) 1.75rem, rgb(0 0 0 / 0.1) 2.75rem, rgb(0 0 0 / 0.28) 3.5rem, rgb(0 0 0 / 0.72) 4.5rem, #000 5.25rem); }
 /* A figure on nothing stands on the card's own fill, with a breath of its colours. */
 .portrait-ground { container-type: size; background: var(--color-fill); }
 .portrait-ground[data-tone='dark'] { background: color-mix(in srgb, white 58%, var(--color-fill)); }

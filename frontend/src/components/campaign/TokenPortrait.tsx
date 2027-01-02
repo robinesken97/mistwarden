@@ -157,10 +157,10 @@ export default function PortraitHead({ src, name, token, gmView, onFail, buttons
   // The DM framed it while it was open.
   if (shown && !whole) setShown(false);
   // In a phone's sheet it runs up under the handle to the sheet's own corners, 12 px taller for it.
-  const banner = cn('portrait-banner absolute inset-x-0 top-0 overflow-hidden rounded-t-2xl in-data-sheet:rounded-none', low ? 'h-30' : 'h-44 max-sm:h-36 max-sm:in-data-sheet:h-39');
+  const banner = cn('portrait-banner absolute inset-x-0 top-0 overflow-hidden rounded-t-2xl in-data-sheet:rounded-none', low ? 'portrait-low h-30 max-sm:h-26' : 'h-44 max-sm:h-36 max-sm:in-data-sheet:h-39');
   return (
     <>
-      <div data-portrait="" className={cn('relative -mx-4 -mt-4 px-4', low ? 'pt-17' : 'pt-31 max-sm:pt-24 max-sm:in-data-sheet:pt-27')}>
+      <div data-portrait="" className={cn('relative -mx-4 -mt-4 px-4', low ? 'pt-17 max-sm:pt-13' : 'pt-31 max-sm:pt-24 max-sm:in-data-sheet:pt-27')}>
         {whole ? (
           <button
             type="button" onClick={() => setShown(true)} aria-haspopup="dialog" aria-label={`Show the picture of ${name}`} title="Show the whole picture."
@@ -170,8 +170,8 @@ export default function PortraitHead({ src, name, token, gmView, onFail, buttons
           </button>
         ) : <div className={banner}><BannerPicture src={src} {...picture} /></div>}
         {buttons && <div className={cn(BUTTONS, 'portrait-buttons absolute top-4 right-4')}>{buttons}</div>}
-        {/* They begin at one height, so a long name grows down, never up over a face. Not part of the button: the block is dragged by them. */}
-        <div ref={setWords} className="relative">{children}</div>
+        {/* They begin at one height, so a long name grows down, never up over a face. Not part of the button: the block is dragged by them, and over the low one a press goes through them. */}
+        <div ref={setWords} className={cn('relative', low && 'pointer-events-none [&_:is(button,[tabindex])]:pointer-events-auto')}>{children}</div>
       </div>
       {/* Friend or foe, all round the card: outside the head's own box, so it takes the card's. A phone's sheet draws it itself. */}
       <span aria-hidden="true" data-side-edge="" className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2 in-data-sheet:hidden" style={{ borderColor: tokenRing(tokenKind(token.type, token.disposition)) }} />

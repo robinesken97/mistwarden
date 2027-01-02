@@ -16,7 +16,7 @@ const ROUND = 2 * Math.PI * RADIUS;
 export default function SheetChooser({ characters, chosen, onChoose }: { characters: ReadonlyArray<Pick<Character, 'id' | 'name'>>; chosen: string | null; onChoose: (id: string) => void }) {
   const hitPoints = useCharacterHp();
   return (
-    <nav aria-label="Characters" className="flex shrink-0 flex-wrap gap-1 px-4 pt-4">
+    <nav aria-label="Characters" className="flex shrink-0 flex-wrap gap-1 px-4 pt-4 [&+*]:[--head-fade:linear-gradient(to_bottom,transparent,#000_1.5rem)]">
       {characters.map(({ id, name }) => {
         const own = hitPoints[id];
         const hp = own?.form ?? own;
