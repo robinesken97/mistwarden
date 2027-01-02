@@ -1,4 +1,6 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
+import { dmOnlyRule, type LibraryReader } from '../services/librarySources';
+import { libraryReader } from '../services/libraryText';
 import { Router, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
 import fs from 'fs/promises';
@@ -2104,7 +2106,7 @@ const refusal = (status: number, error: string, message: string): Refusal => ({ 
  * A new token as a request's body has it, checked and with its defaults: every check that needs no lock. For the route that adds
  * one and the one that places a spell's creatures.
  */
-async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
+async function tokenToAdd(campaignId: string, reader: LibraryReader, tokenData: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
   // Validate required token fields
   if (!tokenData.name || typeof tokenData.name !== 'string') {
     return refusal(400, 'Validation Error', 'Token name is required');
@@ -2157,7 +2159,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
     ? normalizeAssetUrl(shapes.value.imageUrl, 'tokens')
     : null;
   // Art the GM may read: a token's art counts as the campaign using it.
-  if (!(await canReferenceAsset(normalizedTokenImageUrl, userId, undefined, campaignId))) {
+  if (!(await canReferenceAsset(normalizedTokenImageUrl, reader.userId, undefined, campaignId))) {
     return refusal(403, 'Forbidden', 'You do not have access to that image');
   }
   // And only a token picture, whatever folder the address gives (isTokenPicture).
@@ -2204,7 +2206,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
   let statBlock = (shapes.value.statBlock ?? null) as Record<string, unknown> | null;
   if (statBlock?.description !== undefined && shapes.value.creatureTemplateId) {
     const creature = await prisma.creatureTemplate.findFirst({
-      where: { id: shapes.value.creatureTemplateId, OR: [{ campaignId: null }, { campaignId }] },
+      where: { AND: [{ id: shapes.value.creatureTemplateId, OR: [{ campaignId: null }, { campaignId }] }, (await dmOnlyRule(campaignId, reader)).where] },
       select: { statBlock: true },
     });
     if ((creature?.statBlock as { description?: unknown } | null | undefined)?.description === statBlock.description) {
@@ -2384,7 +2386,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       });
     }
 
-    const prepared = await tokenToAdd(campaignId, userId, req.body);
+    const prepared = await tokenToAdd(campaignId, libraryReader(req), req.body);
     if ('status' in prepared) return sendRefusal(res, prepared);
 
     const appended = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<AddedToken & { map: MapRow }>> => {
@@ -2426,7 +2428,7 @@ router.post('/:id/summons', campaignGM, gmActionLimiter, async (req: Authenticat
     const cast = SummonCastSchema.safeParse(req.body);
     if (!cast.success) return res.status(400).json({ error: 'Validation Error', message: cast.error.issues[0]?.message ?? 'Invalid request' });
     if ((await prisma.map.count({ where: { id: mapId, campaignId } })) === 0) return sendRefusal(res, MAP_GONE);
-    const allowed = await castSummons(campaignId, cast.data);
+    const allowed = await castSummons(campaignId, libraryReader(req), cast.data);
     if ('refused' in allowed) return res.status(400).json({ error: 'Validation Error', message: allowed.refused });
 
     // On its caster's side: who asks may not know it. One found hostile keeps its hit points to itself, as any hostile token placed.
@@ -2434,7 +2436,7 @@ router.post('/:id/summons', campaignGM, gmActionLimiter, async (req: Authenticat
     const prepared: TokenToAdd[] = [];
     for (const body of cast.data.tokens) {
       // The spell's mark is this route's to set, whatever a body says.
-      const one = await tokenToAdd(campaignId, userId, { ...body, disposition, ...(disposition === 'hostile' && body.disposition !== 'hostile' && { showHpBar: false }), summon: allowed.summon });
+      const one = await tokenToAdd(campaignId, libraryReader(req), { ...body, disposition, ...(disposition === 'hostile' && body.disposition !== 'hostile' && { showHpBar: false }), summon: allowed.summon });
       if ('status' in one) return sendRefusal(res, one);
       prepared.push(one);
     }
@@ -2668,7 +2670,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const linkTo = updates.creatureTemplateId !== undefined ? shapes.value.creatureTemplateId ?? null : null;
     if (linkTo && linkTo !== existingToken.creatureTemplateId && updates.statBlock === undefined) {
       const creature = await prisma.creatureTemplate.findFirst({
-        where: { id: linkTo, OR: [{ campaignId: null }, { campaignId }] },
+        where: { AND: [{ id: linkTo, OR: [{ campaignId: null }, { campaignId }] }, (await dmOnlyRule(campaignId, libraryReader(req))).where] },
         select: { statBlock: true },
       });
       if (!creature) {

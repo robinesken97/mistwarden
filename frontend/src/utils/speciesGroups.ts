@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 // What a subspecies' row in Library › Options › Species says: its bonuses in all and its key trait.
 
+import type { DmOnlyMark } from '@/types/dmOnly';
 import type { SpeciesData } from '@/types/characterOptions';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { traitUnder } from '@/utils/characterBuilder';
@@ -10,7 +11,7 @@ export type Subspecies = SpeciesData['subspecies'][number];
 export interface Subrace {
   sub: Subspecies;
   /** The book the subrace is from: its texts and source pill. */
-  row: NonNullable<Subspecies['from']> & { textsOf?: string };
+  row: NonNullable<Subspecies['from']> & DmOnlyMark & { textsOf?: string };
 }
 
 /**

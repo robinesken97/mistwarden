@@ -21,6 +21,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
+import { withMapsLocked } from '../../utils/mapTokens';
 import { initiativeForGM } from '../../services/initiative';
 import { notifyCharacterChanged } from '../utils';
 import { actingTurn, clearState, deathSaveRolledNow, deathSavesOwedNow, markDeathSaveRolled, oweDeathSave, setState, unmarkDeathSaveRolled, type CombatantEntry } from '../initiativeState';
@@ -623,7 +624,8 @@ describe('deathSave.prompt', () => {
   });
 
   it('tells no player of a save made on a hidden combatant\'s turn: neither the turn nor the mark', async () => {
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen', false), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]) } });
+    // Under the map's lock: a write of the test before, still on its way, would put the shown token back.
+    await withMapsLocked([mapId], (tx) => tx.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen', false), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]) } }));
     try {
       setState(campaignId, { active: true, round: 2, currentTokenId: 'seen', combatants: [entry('goblin'), entry('seen')] });
       const [gm, other] = [await connect('gm'), await connect('other')];
@@ -638,7 +640,7 @@ describe('deathSave.prompt', () => {
       expect(seen.currentTokenId).toBeNull();
       expect(seen.combatants.map((c) => c.tokenId)).toEqual(['goblin']);
     } finally {
-      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen'), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]) } });
+      await withMapsLocked([mapId], (tx) => tx.map.update({ where: { id: mapId }, data: { tokens: toJson([token('seen'), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]) } }));
     }
   });
 

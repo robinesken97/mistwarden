@@ -305,6 +305,20 @@ describe('another species or class, for a player in a campaign', () => {
     expect([now.scoreParts!.dexterity.bonuses, now.scoreParts!.intelligence.bonuses]).toEqual([[race('High Elf', 2)], [race('High Elf', 1)]]);
   });
 
+  it('a DM only species is one the library lacks, to a player', async () => {
+    await elf();
+    const [open, hidden] = ['Parts Lampling', 'Parts Ashling'];
+    await prisma.speciesTemplate.createMany({ data: [open, hidden].map((name) => ({ ...species(name, { abilityBonuses: [{ ability: 'strength', value: 2 }] }), campaignId: null, dmOnly: name === hidden })) });
+    try {
+      const as = (name: string) => made({ dexterity: [14, []], intelligence: [15, []], strength: [10, [race(name, 2)]] }, { race: name });
+      expect((await put(player, as(hidden))).body.scoreBonusesKept).toEqual(expect.arrayContaining(['strength']));
+      await elf();
+      expect((await put(player, as(open))).body).not.toHaveProperty('scoreBonusesKept');
+    } finally {
+      await prisma.speciesTemplate.deleteMany({ where: { campaignId: null, name: { in: [open, hidden] } } });
+    }
+  });
+
   it('takes the free ones within their number, and a name alone moves nothing', async () => {
     await elf();
     const half = made({ charisma: [10, [race('Half-Elf', 2)]], dexterity: [14, [race('Half-Elf', 1)]], intelligence: [15, []], strength: [10, []] }, { race: 'Half-Elf' });

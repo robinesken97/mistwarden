@@ -22,6 +22,7 @@ import { DieWord } from '@/components/ui/DieButton';
 import { RowGroup } from '@/components/ui/Row';
 import { SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
 import { NO_CLIENT } from '@/hooks/useFeatureMappings';
+import { useHeldEntries, withHeld, withHeldOptions } from '@/hooks/useHeldEntries';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { EditionContext } from '@/hooks/useOriginWords';
 import api from '@/services/api';
@@ -44,12 +45,16 @@ export interface EditHost {
   step?: [string, (step: string) => void];
   /** Opens the level-up, for this class where one is named. */
   onLevelUp?: (className?: string) => void;
-  levelUpDisabled?: boolean;
-  levelUpHint?: string;
+  /** Why no level can be gained with the sheet as it stands in the form, which is saved first; undefined where one can. */
+  levelUpOff?: (sheet: EditorForm['data']) => string | undefined;
   /** Opens the question that takes the last level back. */
   onUndoLevelUp?: () => void;
   /** Above every step: the session has ended. */
   notice?: ReactNode;
+  /** Something changed here is not saved yet. */
+  unsaved?: boolean;
+  /** The viewer stands in for the character's player: class and level are not theirs to change. */
+  standsIn?: boolean;
 }
 
 const railGlyph = (src: string) => <SymbolGlyph src={src} className="size-[1.0625rem]" />;
@@ -57,14 +62,16 @@ const PERSON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const StoredRing = ({ name, className = 'size-10' }: { name: string; className?: string }) => <SymbolDisc src={classSymbol({ name }).src} ring={CHOICE_RING} className={className} />;
 const ABILITIES: readonly Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 
-/** What a build step shows about the sheet comes from the library: read as the creator reads it. */
+/** What a build step shows about the sheet comes from the library: read as the creator reads it, with what the sheet has of DM only entries. */
 function useLibraryRows(campaignId: string | null, what: 'options' | 'classes') {
   const client = useContext(QueryClientContext);
   const key = campaignId ?? 'instance';
+  const held = useHeldEntries();
   const options = useQuery({ queryKey: ['character-options', key], queryFn: () => api.listCampaignCharacterOptions(campaignId), enabled: !!client && what === 'options' }, client ?? NO_CLIENT);
   const classes = useQuery({ queryKey: ['campaign-classes', key], queryFn: () => api.listCampaignClasses(campaignId), enabled: !!client && what === 'classes' }, client ?? NO_CLIENT);
   const read = what === 'options' ? options : classes;
-  return { options: options.data, classes: classes.data, waiting: read.isLoading, failed: read.isError };
+  const lists = classes.data && { ...classes.data, classes: withHeld(classes.data.classes, held?.classes), subclasses: withHeld(classes.data.subclasses, held?.subclasses) };
+  return { options: withHeldOptions(options.data, held), classes: lists, waiting: read.isLoading, failed: read.isError };
 }
 
 const Waiting = () => <StepColumns><p className={PROSE}>Loading the library.</p></StepColumns>;
@@ -81,7 +88,7 @@ function OriginStep({ form, kind }: { form: EditorForm; kind: 'race' | 'backgrou
   const field = (
     <Block className="not-first:mt-6 max-sm:mb-2">
       <TextEntry label={`Name of the ${word}`} id={`edit-${kind}`} maxLength={SHEET_SHORT_TEXT_MAX} value={now} error={form.errors[kind]} onChange={(value) => form.update(kind, value)}
-        hint={`What a ${word} gives stays as it is and is changed under All fields.`} />
+        hint="The name alone changes here. What it gives is changed in All fields." />
       {!!was && now !== was && <BackTo to={was} label={label} onClick={() => form.update(kind, was)} />}
     </Block>
   );
@@ -96,7 +103,7 @@ function OriginStep({ form, kind }: { form: EditorForm; kind: 'race' | 'backgrou
 }
 
 /** The sheet's classes, each opens like the creator's. */
-function ClassesStep({ form, host, onLevelUp, onUndo }: { form: EditorForm; host: EditHost; onLevelUp?: (className?: string) => void; onUndo?: () => void }) {
+function ClassesStep({ form, host, onLevelUp, onUndo, onByHand }: { form: EditorForm; host: EditHost; onLevelUp?: (className?: string) => void; onUndo?: () => void; onByHand: () => void }) {
   const phone = useMediaQuery('(max-width: 639px)');
   const client = useContext(QueryClientContext);
   const { classes: library, waiting } = useLibraryRows(form.campaignId, 'classes');
@@ -111,7 +118,8 @@ function ClassesStep({ form, host, onLevelUp, onUndo }: { form: EditorForm; host
   const detail = useQuery({ queryKey: ['campaign-class', form.campaignId ?? 'instance', row?.id], queryFn: () => api.getCampaignClass(form.campaignId, row!.id), enabled: !!client && !!row }, client ?? NO_CLIENT).data;
   if (waiting) return <Waiting />;
 
-  const off = !!host.levelUpDisabled;
+  const why = host.levelUpOff?.(form.data);
+  const off = !!why;
   const last = form.data.levelUps?.slice(-1)[0];
   const details = (c: (typeof classes)[number], inRow: boolean) => {
     const held = rowOf(c.name);
@@ -157,15 +165,17 @@ function ClassesStep({ form, host, onLevelUp, onUndo }: { form: EditorForm; host
             <Button type="button" variant="soft" disabled={!onUndo || !last} aria-describedby="edit-levels" onClick={onUndo}>Remove level</Button>
           </div>
           <p id="edit-levels" className={cn(PROSE, 'mt-3')}>
-            {[
-              off && host.levelUpHint ? `Level up is off: ${host.levelUpHint}.` : '',
-              last ? `Remove level takes back ${last.className} ${last.classLevel}, the last level gained.` : 'There is no level-up on record to take back.',
-              last ? 'Both save your changes first.' : 'Level up saves your changes first.',
-            ].filter(Boolean).join(' ')}
+            {off && `Level up is off: ${why}. `}
+            {last ? `Remove level takes back ${last.className} ${last.classLevel}, the last level gained.` : 'There is no level-up on record to take back.'}
           </p>
         </>
-      ) : <p className={cn(PROSE, 'mt-3')}>To gain a level or take one back, open the sheet and choose Level up in its menu.</p>}
-      <p className={cn(PROSE, 'mt-5')}>To write the class or the level by hand, open All fields, Character.</p>
+      ) : <p className={cn(PROSE, 'mt-3')}>{host.standsIn ? 'Only the character\'s own player or the DM can change the class and the level.' : 'To gain a level or take one back, open the sheet and choose Level up in its menu.'}</p>}
+      {!host.standsIn && (
+        <p className={cn(PROSE, 'mt-3')}>
+          Class and level can be written by hand in <button type="button" onClick={onByHand} className="touch-hit font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand">All fields</button>.
+        </p>
+      )}
+      {onLevelUp && host.unsaved && <p className={cn(PROSE, 'mt-3')}>{last ? 'Both save your changes first.' : 'Level up saves your changes first.'}</p>}
     </StepColumns>
   );
 }
@@ -199,9 +209,11 @@ interface Props {
   /** Both save first where something changed. */
   onLevelUp?: (className?: string) => void;
   onUndoLevelUp?: () => void;
+  /** To where class and level are written by hand. */
+  onByHand: () => void;
 }
 
-export default function EditWindow({ form, host, bonusesToo, step, onStep, details, allFields, accent, saving, problem, note, onSave, onClose, onLevelUp, onUndoLevelUp }: Props) {
+export default function EditWindow({ form, host, bonusesToo, step, onStep, details, allFields, accent, saving, problem, note, onSave, onClose, onLevelUp, onUndoLevelUp, onByHand }: Props) {
   const { data, library } = form;
   const words = originWords(library.edition);
   const steps: FrameStep[] = [
@@ -222,11 +234,11 @@ export default function EditWindow({ form, host, bonusesToo, step, onStep, detai
         onStep={(i) => onStep(steps[i].id)} onNext={() => onStep(steps[index + 1].id)} finish="Save" finishing="Saving" busy={saving} problem={problem} note={note} onSave={onSave} onClose={onClose}>
         {host.notice}
         {at === 'species' && <OriginStep key="race" form={form} kind="race" />}
-        {at === 'class' && <ClassesStep form={form} host={host} onLevelUp={onLevelUp} onUndo={onUndoLevelUp} />}
+        {at === 'class' && <ClassesStep form={form} host={host} onLevelUp={onLevelUp} onUndo={onUndoLevelUp} onByHand={onByHand} />}
         {at === 'background' && <OriginStep key="background" form={form} kind="background" />}
         {at === 'abilities' && <AbilitiesStep form={form} bonusesToo={bonusesToo} />}
         {at === 'details' && (
-          <StepColumns><div className="mx-auto w-full max-w-[22rem]" style={accent}><BlockStack>{details}</BlockStack></div></StepColumns>
+          <StepColumns><div className="mx-auto w-full sm:max-w-[22rem]" style={accent}><BlockStack>{details}</BlockStack></div></StepColumns>
         )}
         {at === 'all' && (
           // The sections bring their own 16 px at the sides: on a phone they take the window's whole width.

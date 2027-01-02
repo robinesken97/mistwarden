@@ -49,6 +49,7 @@ vi.mock('@/hooks/useCombatEventsSync', () => ({ useCombatEventsSync: mocks.event
 import CharacterPlayPage from '../CharacterPlayPage';
 import { sampleEvents } from '../dev/eventSample';
 import { useCombatEvents } from '@/stores/combatEventsStore';
+import { heardStandIn } from '@/utils/standIns';
 
 const sheet = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
   hitDice: [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 3 }],
@@ -497,6 +498,20 @@ describe('opened from a table', () => {
     renderPage({ table: 'camp-1', edit: true });
     expect(await screen.findByRole('dialog', { name: 'Edit character' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Back to the table', hidden: true })).toBeInTheDocument();
+  });
+
+  it('keeps the open editor and what was typed where a stand-in changes for another character, and reads its own anew', async () => {
+    server(sheet());
+    renderPage({ table: 'camp-1', edit: true });
+    const field = () => screen.getByLabelText(/^Character Name/i);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit character' })).getByRole('button', { name: /^Details/ }));
+    fireEvent.change(field(), { target: { value: 'Elowen' } });
+    const standIn = (characterId: string) => act(async () => heardStandIn({ action: 'character.standIn', characterId, userId: 'ann', standIn: { userId: 'user-1', until: 'session' } }, 'user-1'));
+    await standIn('another');
+    expect(field()).toHaveValue('Elowen');
+    expect(mocks.getCharacter).toHaveBeenCalledTimes(1);
+    await standIn('char-1');
+    expect(mocks.getCharacter).toHaveBeenCalledTimes(2);
   });
 
   it('does so where the sheet cannot be shown', async () => {

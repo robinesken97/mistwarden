@@ -53,8 +53,8 @@ export default function CharacterPlayPage() {
   const { user } = useAuth();
   const [loaded, setLoaded] = useState<{ character: Character; campaign: Campaign | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Read anew where the viewer begins or ends to stand in for its owner: what they may see and do is another.
-  const standInChanges = useStandIns((s) => s.changes);
+  // Read anew where the viewer begins or ends to stand in for its owner: what they may see and do is another. Another character's stand-in leaves the page, and what is typed in its editor, alone.
+  const standInChanges = useStandIns((s) => (id ? s.changesOf[id] : undefined));
 
   useEffect(() => {
     if (!id) return;

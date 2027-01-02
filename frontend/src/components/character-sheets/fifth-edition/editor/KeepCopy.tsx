@@ -10,14 +10,17 @@ import { RowGroup } from '@/components/ui/Row';
 import characterService from '@/services/character.service';
 import type { Character } from '@/types';
 
+/** 6 px of ink before the word (index.css, .ink-gap). */
+const SYMBOL = 'ink-gap size-4 shrink-0';
+
 export default function KeepCopy({ character }: { character: Character }) {
   const [template, setTemplate] = useState(false);
   return (
     <RowGroup title="Keep a copy">
       <Block data-box="">
         <div className="grid grid-cols-2 gap-2">
-          <Button type="button" variant="soft" icon={FileText} onClick={() => setTemplate(true)}>Save as template</Button>
-          <Button type="button" variant="soft" icon={Download} onClick={() => characterService.exportCharacterJSON(character)}>Export</Button>
+          <Button type="button" variant="soft" onClick={() => setTemplate(true)}><FileText className={SYMBOL} aria-hidden="true" />Save as template</Button>
+          <Button type="button" variant="soft" onClick={() => characterService.exportCharacterJSON(character)}><Download className={SYMBOL} aria-hidden="true" />Export</Button>
         </div>
         <Hint>Both take the character as last saved. A template is there for everyone to copy.</Hint>
       </Block>

@@ -132,7 +132,7 @@ describe('Stats', () => {
     goTo('Stats');
     fireEvent.click(back('Back to 0, Initiative, other bonus'));
     fireEvent.click(back('Back to 0, other bonus to passive Perception'));
-    fireEvent.click(back('Back to 0, other bonus to Wisdom saves'));
+    fireEvent.click(back('Back to no other bonus, Wisdom save'));
     expect((await save()).data).toMatchObject({ initiativeBonus: 0, passivePerceptionBonus: 0, savingThrows: { wisdom: { otherBonus: 0, bonus: 0 } } });
   });
 
@@ -161,8 +161,10 @@ it('Skills: back to what the background gives, to what was there on opening, and
   fireEvent.click(await screen.findByRole('button', { name: 'Back to proficient, Religion' }));
   fireEvent.click(back('Stealth: not proficient'));
   fireEvent.click(back('Back to not proficient, Stealth'));
-  fireEvent.click(back('Back to 0, other bonus to Arcana'));
-  expect((await save()).data.skills).toMatchObject({ religion: { proficient: true }, stealth: { proficient: false, expertise: false }, arcana: { otherBonus: 0 } });
+  fireEvent.click(back('Arcana: not proficient'));
+  // One press takes back all that was changed in the row.
+  fireEvent.click(back('Back to not proficient and no other bonus, Arcana'));
+  expect((await save()).data.skills).toMatchObject({ religion: { proficient: true }, stealth: { proficient: false, expertise: false }, arcana: { proficient: false, otherBonus: 0 } });
 });
 
 describe('Spells', () => {

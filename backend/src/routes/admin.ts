@@ -58,7 +58,7 @@ import { clearAllState as clearAllCombatState } from '../websocket/initiativeSta
 import { forgetSetupComplete } from '../middleware/setup';
 import { backupsInProgress } from '../services/backupsInProgress';
 import { uploadsDiskUsage } from '../services/uploadsDisk';
-import { adminLibrary, deleteLibrarySource, setShownVersion, updateLibrarySource } from '../services/librarySources';
+import { adminLibrary, adminLibraryEntries, deleteLibrarySource, setEntryDmOnly, setShownVersion, updateLibrarySource } from '../services/librarySources';
 import { listFeatureMappings, setFeatureMapping } from '../services/featureMappings';
 import { NO_ENCOUNTER_TABLE, deleteEncounterTable, readEncounterTable, storeEncounterTable } from '../services/encounterTable';
 import { EncounterTableSchema } from '../validators/encounter';
@@ -318,7 +318,7 @@ router.put('/settings', async (req, res) => {
   }
   try {
     const {
-      instanceName, allowRegistration, requireAdminApproval, inviteLinksCreateAccounts, usersReadImportedTexts,
+      instanceName, allowRegistration, requireAdminApproval, inviteLinksCreateAccounts, usersCreateCampaigns, usersReadImportedTexts,
       themeId, customThemeColors, fontId,
       customLogoUrl, customFaviconUrl, customMascotUrl,
     } = parsed.data;
@@ -336,6 +336,9 @@ router.put('/settings', async (req, res) => {
     }
     if (inviteLinksCreateAccounts !== undefined) {
       updateData.inviteLinksCreateAccounts = inviteLinksCreateAccounts;
+    }
+    if (usersCreateCampaigns !== undefined) {
+      updateData.usersCreateCampaigns = usersCreateCampaigns;
     }
     if (usersReadImportedTexts !== undefined) {
       updateData.usersReadImportedTexts = usersReadImportedTexts;
@@ -786,7 +789,7 @@ router.put('/library/versions', async (req, res) => {
 
 // ============================================
 // PATCH /api/admin/library/:tag
-// Body: { name?: string | null, edition?: '2014' | '2024' }.
+// Body: { name?: string | null, edition?: '2014' | '2024', dmOnly?: boolean }.
 // ============================================
 router.patch('/library/:tag', async (req, res) => {
   try {
@@ -798,6 +801,40 @@ router.patch('/library/:tag', async (req, res) => {
   } catch (error) {
     logger.error('Error updating a library source', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the library source.' });
+  }
+});
+
+// ============================================
+// GET /api/admin/library/entries?search=
+// Entries of the server's library by name, each with whether it is DM only;
+// without a search those with a mark of their own.
+// ============================================
+router.get('/library/entries', async (req, res) => {
+  try {
+    const outcome = await adminLibraryEntries(req.query);
+    return res.status(outcome.status).json(outcome.body);
+  } catch (error) {
+    logger.error('Error listing library entries', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the library entries.' });
+  }
+});
+
+// ============================================
+// PUT /api/admin/library/entries/:kind/:id
+// Body: { dmOnly: boolean }: keeps one entry from players, or takes it out of
+// its source's mark (services/librarySources.ts setEntryDmOnly).
+// ============================================
+router.put('/library/entries/:kind/:id', async (req, res) => {
+  try {
+    const outcome = await setEntryDmOnly(req.params.kind, req.params.id, req.body);
+    if (outcome.status === 200) {
+      const { kind, name, source, dmOnly } = outcome.body as { kind: string; name: string; source: string; dmOnly: boolean };
+      await writeAdminLog(req.session.userId!, `${dmOnly ? 'Made DM only' : 'Opened to players'}: ${name} (${kind}, ${source})`, 'INFO');
+    }
+    return res.status(outcome.status).json(outcome.body);
+  } catch (error) {
+    logger.error('Error marking a library entry', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the entry.' });
   }
 });
 
