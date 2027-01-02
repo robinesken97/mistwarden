@@ -419,7 +419,7 @@ describe('surprise at the start', () => {
     });
     // The list is the whole of it: the ogre's earlier mark is gone, and an id not in the order marks nothing.
     expect(now().combatants.filter((c) => c.surprised).map((c) => c.tokenId)).toEqual(['gob']);
-    expect(told.filter((h) => h.effect === 'Surprised').map((h) => h.tokenId)).toEqual(['gob']);
+    expect(told.filter((h) => h.effect === 'Surprised').map((h) => [h.tokenId, h.text])).toEqual([['gob', 'gob is surprised: no move, no action and no reaction this turn.']]);
     expect(now().currentTokenId).toBe('gob');
     expect(await drop(gm, 'gob', 4)).toBe('card: Surprised: no move and no action on its first turn');
     expect((await call(gm, 'economy.use', { tokenId: 'gob', action: 'dodge' })).error).toBe('Surprised: no move and no action on its first turn');
@@ -432,8 +432,11 @@ describe('surprise at the start', () => {
   });
 
   it('surprises the first in the order on the fight\'s first turn, its player told, until that turn ends', async () => {
+    // Nobody else hears of it: neither the name nor that it cannot act.
+    const others = hooksDuring(other, () => sleep(300));
     const told = await hooksDuring(player, () => call(gm, 'initiative.start', { surprised: ['brann'] }));
-    expect(told.filter((h) => h.effect === 'Surprised').map((h) => h.tokenId)).toEqual(['brann']);
+    expect(told.filter((h) => h.effect === 'Surprised').map((h) => [h.tokenId, h.text])).toEqual([['brann', 'brann is surprised: no move, no action and no reaction this turn.']]);
+    expect(await others).toEqual([]);
     expect(now().currentTokenId).toBe('brann');
     expect(await drop(player, 'brann', 4)).toBe('Surprised: no move and no action on its first turn');
     expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash' })).error).toBe('Surprised: no move and no action on its first turn');
