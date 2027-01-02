@@ -293,7 +293,7 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
           </div>
         ) : (
           <div className="mt-3">
-            <ChoiceSegments label="Pace" value={draft.pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={(pace) => set({ pace })} className="fields-mid" />
+            <ChoiceSegments label="Pace" value={draft.pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={(pace) => set({ pace })} />
           </div>
         )}
         <div className="mt-3">
