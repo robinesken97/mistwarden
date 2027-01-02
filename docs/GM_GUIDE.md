@@ -1638,7 +1638,7 @@ What waits for you comes up as a card over the map. The newest stands open, the 
 
 - **A check you asked for**: who has rolled and who has not. The die beside a creature rolls for it. **End** closes the request with what was rolled, **Withdraw** takes it back.
 - **A hit that waits for its damage**: a player decides about a smite, or types the dice they threw at the table. **Resolve** rolls the damage in the app instead. **Later** puts the card away until you bring it back.
-- **A reminder** of one of your own rules: **Ask for the save** sends the save to the creature's player, **Roll on table** rolls on the table you chose and shows the result to you alone.
+- **A reminder** of one of your own rules: **Ask for save** sends the save to the creature's player, **Roll on table** rolls on the table you chose and shows the result to you alone.
 - **A lair action** on initiative count 20, for a creature in its lair: pick what the lair does and press **Use**. The action of the round before is marked. Mistwarden only notes it; play what it does yourself.
 - **Legendary actions left**: one line after each turn, for the creatures that still have some.
 - **Turn Undead** and **Turn the Unholy**: every creature near enough is checked. Take the check off one that neither sees nor hears it, then press **Roll saves**. The result says who was turned or destroyed; players are told of the creatures they see.
