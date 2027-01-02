@@ -78,6 +78,9 @@ const ASKED: ReadonlyArray<{ id: string; label: string; title: string; icon: Rea
 /** Scores a player's later save cannot bring (backend utils/originBonuses.ts): they are made here or not at all. */
 const SCORES = ASKED[0].asks;
 
+/** Told while a try is unsettled. */
+const UNANSWERED = 'No answer from the server, so it is not known whether the change was saved. Try again, or reload the page to see.';
+
 /** What is still open, as "2 skills", and where it can be picked later. */
 function openWords(open: readonly OpenChoice[]): string {
   const counts = new Map<string, number>();
@@ -216,7 +219,13 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
 
   /** The character as stored now, once a try without an answer is settled. Null where the server had stored it: the change is done, and the window closes. */
   const settled = async (): Promise<Character | null> => {
-    const { character: fresh } = await api.getCharacter(character.id);
+    const { character: fresh } = await api.getCharacter(character.id).catch((err: unknown) => {
+      // Refused (deleted, no access any more): no later read would settle it. Too many requests is no such answer.
+      const status = apiErrorStatus(err);
+      if (tried && (!status || status >= 500 || status === 429)) throw new OriginChangeError(UNANSWERED);
+      setTried(null);
+      throw err;
+    });
     if (!tried) return fresh;
     const { before, sent, done } = tried, is = fresh.data as Sheet;
     if (!wasStored(is, tried)) { setTried(null); return fresh; }
@@ -232,14 +241,19 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     if (!fresh) return;
     const before = fresh.data as Sheet;
     const { sheet: made } = planChange(before, change, library);
-    const sent = settleDerivedStats(levels.length ? withHitDieRolls(made, shown!.cls!.name, rolls) : made);
     const who = sheet.characterName || character.name;
-    const done = { was, forGood, told: what === 'class' && same ? `${who}'s subclass is now ${now}.` : `${who} is now ${withArticle(now)}.` };
+    const told = (is: string) => (what === 'class' && same ? `${who}'s subclass is ${is} ${now}.` : `${who} is ${is} ${withArticle(now)}.`);
+    // Somebody made the same change meanwhile: nothing to save, so nothing to undo. A subclass they chose and this person left open stays.
+    const leftOpen = !same && !(what === 'class' ? shown!.cls?.subclass : what === 'species' && shown!.species?.subspecies);
+    if (made === before || (leftOpen && sameName(nameOf(storedState(before, library, of), false), nameOf(shown, false)))) { onApplied(fresh, { was, forGood: true, told: told('already'), before, after: before }); return; }
+    const sent = settleDerivedStats(levels.length ? withHitDieRolls(made, shown!.cls!.name, rolls) : made);
+    const done = { was, forGood, told: told('now') };
     setTried({ before, sent, done });
     const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: sent, updatedAt: fresh.updatedAt }).catch((err: unknown) => {
-      // Refused is not stored; without an answer, or from a server that broke, nobody knows.
+      // Refused is not stored; without an answer, or from a server that broke, nobody knows. A 409 may be this very try, arrived late.
       const status = apiErrorStatus(err);
-      if (status && status < 500) setTried(null);
+      if (!status || status >= 500) throw new OriginChangeError(UNANSWERED);
+      if (status !== 409) setTried(null);
       throw err;
     });
     onApplied(saved, { ...done, before, after: saved.data as Sheet }, scoreBonusesKept);
