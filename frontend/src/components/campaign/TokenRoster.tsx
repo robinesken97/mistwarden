@@ -220,7 +220,7 @@ function TokenRow({ token, spiritOffered, campaignId, mapId, onEditToken, menu, 
     hpLabel(token),
     token.conditions?.length ? (
       <span aria-label={`Conditions of ${token.name}`} role="group" className="flex flex-wrap items-center gap-x-2 gap-y-3">
-        {token.conditions.map((c) => <Fragment key={c}>{marked(<StateIcon name={conditionState(c).icon} size={18} className="ink-gap -my-1 shrink-0" />, c)}</Fragment>)}
+        {token.conditions.map((c) => <Fragment key={c}>{marked(<StateIcon name={conditionState(c).icon} size={18} className="-my-1 shrink-0" />, c)}</Fragment>)}
       </span>
     ) : null,
     !token.visible && marked(<EyeOff className="-my-1 size-4.5 shrink-0" aria-hidden="true" />, 'Hidden'),
