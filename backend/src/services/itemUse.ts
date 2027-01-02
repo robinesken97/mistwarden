@@ -155,7 +155,9 @@ export async function changeInventory<T extends object>(
     return { ok: true as const, answer: answer as unknown as T, updated };
   });
   if (!outcome.ok) return outcome;
-  if (outcome.updated) await emitCharacterUpdated(actor.campaignId, outcome.updated, { characterId: character.id, userId: actor.userId, tokensChanged: false });
+  const { updated } = outcome;
+  // Written: what it says stands though nobody could be told.
+  if (updated) await bestEffort('item.sheet', () => emitCharacterUpdated(actor.campaignId, updated, { characterId: character.id, userId: actor.userId, tokensChanged: false }));
   return { ok: true, ...outcome.answer };
 }
 
@@ -538,7 +540,7 @@ async function forItsAction(io: Server, actor: ItemActor, character: Character, 
   if (!taken.ok) return taken;
   const done = await act();
   if (!done.ok || !done.done) taken.undo?.();
-  if (taken.undo) await resendInitiativeState(io, actor.campaignId);
+  if (taken.undo) await bestEffort('item.initiative', () => resendInitiativeState(io, actor.campaignId));
   const said = done.ok ? [...(done.done ? taken.warnings : []), done.warning].filter(Boolean) : [];
   return done.ok && said.length > 0 ? { ...done, warning: said.join('. ') } : done;
 }
@@ -608,6 +610,7 @@ async function useHealersKit(io: Server, actor: ItemActor, character: Character,
     }
     return refuse(KIT_CANNOT_HELP);
   }
+  once.acted(answer);
   // Stable: the death save its turn asked for is not made any more.
   const marked = markDeathSaveRolled(actor.campaignId, targetId!);
   if (marked === 'marked' || marked === 'owed') await resendInitiativeState(io, actor.campaignId);
@@ -696,6 +699,7 @@ async function givePotion(io: Server, actor: ItemActor, character: Character, da
     // The hit points are written: what failed after them is no reason to use a second potion.
     logger.error('a potion healed, and something failed after it', { err: error, campaignId: actor.campaignId });
   }
+  once.acted({ ok: true, item: 'healingPotion', done: true, spent: taken.spent, left: taken.left, rolled: total });
   if (healed === null) await tellGms(actor.campaignId, name, `${name}: ${token ? tokenDisplayName(token) : character.name} regains ${total} hit points. Apply it by hand.`, token?.id);
   const knows = gm || (drinker ? (await prisma.character.count({ where: { id: drinker, ...playedBy(actor.userId) } })) > 0 : !!token && playsToken(actor.userId, token));
   const said = [far, taken.warning].filter(Boolean).join('. ');
@@ -708,6 +712,7 @@ async function putOnAndTake(io: Server, actor: ItemActor, character: Character, 
   if (!applied.ok) return applied;
   // The same request again (a double tap): its effect stands, no second vial is spent.
   if (applied.created.length === 0) return { ok: true, ...told, done: true };
+  once.acted({ ok: true, ...told, done: true });
   const taken = await changeInventory<Omit<GearAnswer, 'item' | 'done'>>(actor, character, (sheet) => takeGear(actor, sheet, data, spending));
   if (taken.ok) return { ...taken, item: told.item, done: true };
   // The last vial went elsewhere meanwhile: what it did goes too.
@@ -830,6 +835,7 @@ async function setLight(io: Server, actor: ItemActor, character: Character, here
   });
   if ('refused' in outcome) return refuse(outcome.refused);
   if (!outcome.changed) return { ok: true, ...told, done: false, warning: `${name} burns already` };
+  once.acted({ ok: true, ...told, done: true });
   await emitTokensChanged(io, actor.campaignId, character);
   resendSightAfterChange(io, actor.campaignId, here.map.id);
   return { ok: true, ...told, done: true };
@@ -943,6 +949,7 @@ async function setTrap(actor: ItemActor, byRules: ItemActor, character: Characte
   });
   const placed = await addArea(byRules, here.map.id, area);
   if (!placed.ok) return refuse(placed.error);
+  once.acted({ ok: true, ...told, done: true });
   const taken = await changeInventory<Omit<GearAnswer, 'item' | 'done'>>(actor, character, (sheet) => takeGear(actor, sheet, data, spending));
   if (taken.ok) return { ...taken, item: told.item, done: true };
   // The last trap went elsewhere meanwhile: the one set goes too.

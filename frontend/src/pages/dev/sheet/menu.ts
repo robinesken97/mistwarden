@@ -20,7 +20,8 @@ import type { DevCase, DevPart } from './part';
 
 // No server behind the dev page: every request is answered here, so ui-check has no failed load to report.
 const adapter: AxiosAdapter = (config) => {
-  const data = config.url?.startsWith('/api/auth/appearance') ? { themeId: 'mistwarden', fontId: 'mistwarden', instanceName: 'Mistwarden' } : {};
+  const data = config.url?.startsWith('/api/auth/appearance') ? { themeId: 'mistwarden', fontId: 'mistwarden', instanceName: 'Mistwarden' }
+    : config.url?.includes('character-options') ? { species: [], backgrounds: [], feats: [] } : {};
   return Promise.resolve({ data, status: 200, statusText: '', headers: {}, config } as AxiosResponse);
 };
 (api as unknown as { client: AxiosInstance }).client.defaults.adapter = adapter;

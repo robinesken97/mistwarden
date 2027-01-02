@@ -663,6 +663,12 @@ Some of those deserve a note:
   `scripts/tests/test_gm_wording.py` reads the prose of `README.md` and the
   user guides and fails on "GM" there. The stored value is `GM`, so code and
   the pages for developers use that. Code spans and fenced blocks are not read.
+- **Bold in a guide is a name of the app.** `scripts/tests/test_guide_names.py`
+  looks up every bold name of `README.md` and the user guides in the frontend's
+  source. Rename a button and it fails until the guides follow. A bold lead-in
+  that is no name ends in its full stop or colon inside the bold
+  (`**Who can read it.**`). `EXCEPTIONS` in the test lists the few others. It
+  does not know where in the app a name stands.
 - **A game system goes by its Mistwarden name.** `scripts/tests/test_system_names.py`
   fails on a tracked line or path that names a game, its publisher or its
   setting, outside the licence attribution lines, and on a game system value
