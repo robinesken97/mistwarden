@@ -97,6 +97,9 @@ const LOW = {
   columns: '[@media(max-height:700px)]:flex-none [@media(max-height:700px)]:[&>*]:overflow-visible',
 };
 
+/** Under a `top` that ends in a row, the columns' first heads and the line between them count the 12 px that row has under its ink. */
+const UNDER_ROW = '[&>:first-child:has(>.row-group:last-child)+div>div>.row-group:first-child>.group-head]:[--sub-above:1.75rem] [&>:first-child:has(>.row-group:last-child)+div>[data-divider]]:mt-3';
+
 /**
  * A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. In a low window `top` and the
  * columns scroll as one, by CSS alone: an on-screen keyboard makes a window low, and a field drawn anew would lose it.
@@ -106,7 +109,7 @@ export function StepColumns({ children, aside, top, halves, wide }: { children: 
   const body = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   if (phone) return <Column>{top}{children}{aside}</Column>;
   return (
-    <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, (body.more === 'end' || body.more === 'both') && FADE)}>
+    <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, !!top && UNDER_ROW, (body.more === 'end' || body.more === 'both') && FADE)}>
       {top && <div className="shrink-0 pt-4">{top}</div>}
       <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : cn('lg:grid-cols-[minmax(0,1fr)_1px_22.5rem]', wide ? 'grid-cols-[minmax(0,1fr)_1px_22.5rem]' : 'grid-cols-[minmax(0,1fr)_1px_19.5rem]')) : '', !!top && LOW.columns)}>
         <Column>{children}</Column>
