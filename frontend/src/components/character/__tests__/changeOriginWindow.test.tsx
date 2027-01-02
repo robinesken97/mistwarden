@@ -227,15 +227,16 @@ it('asks before the choices made are thrown away: Cancel, the X and Escape', asy
   }
 });
 
+const asked = () => within(question()!).getAllByRole('listitem').map((li) => li.textContent);
 it('asks before what was changed since goes too: Keep it changes nothing, Go back brings the old sheet', async () => {
   const before = made('Fighter', 5);
   open('class', before);
   await pick(/^Wizard/);
   await toLastPage();
   await apply('Wizard');
-  save((sheet) => ({ featuresAndTraits: [...sheet.featuresAndTraits!, 'Blessing of the Well'], hp: { ...sheet.hp!, current: sheet.hp!.current - 3 }, currency: { ...sheet.currency!, gp: 99 } }));
+  save((sheet) => ({ featuresAndTraits: [...sheet.featuresAndTraits!, 'Blessing of the Well'], hp: { ...sheet.hp!, current: sheet.hp!.current - 3 } }));
   await undo();
-  expect(within(question()!).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Features']);
+  expect(asked()).toEqual(['Features']);
   await answer('Keep it');
   await waitFor(() => expect(question()).toBeNull());
   expect(now()).toMatchObject({ class: 'Wizard' });
@@ -244,12 +245,49 @@ it('asks before what was changed since goes too: Keep it changes nothing, Go bac
   // Something more is changed while the question is open: it is asked again, with that.
   save(() => ({ backstory: 'Born at sea.' }));
   await answer('Go back');
-  await waitFor(() => expect(within(question()!).getAllByRole('listitem').map((li) => li.textContent)).toEqual(expect.arrayContaining(['Features', 'Backstory'])));
+  await waitFor(() => expect(asked()).toEqual(expect.arrayContaining(['Features', 'Backstory'])));
+  // And so for a part that was asked about already.
+  save((sheet) => ({ featuresAndTraits: [...sheet.featuresAndTraits!, 'Mark of the Tide'] }));
+  const told = mocks.showToast.mock.calls.length;
   await answer('Go back');
-  await waitFor(() => expect(mocks.showToast).toHaveBeenLastCalledWith('Fighter is back. Coins stay as they are.', 'success'));
+  await waitFor(() => expect(mocks.showToast).toHaveBeenCalledTimes(told + 1));
+  expect(now().class).toBe('Wizard');
+  // What happens in play meanwhile asks nothing again.
+  save((sheet) => ({ hp: { ...sheet.hp!, temporary: 4 } }));
+  await answer('Go back');
+  await waitFor(() => expect(mocks.showToast).toHaveBeenLastCalledWith('Fighter is back.', 'success'));
   await waitFor(() => expect(question()).toBeNull());
-  expect(now()).toEqual({ ...before, hp: { ...before.hp!, current: before.hp!.current - 3 }, currency: { ...before.currency!, gp: 99 } });
+  expect(now()).toEqual({ ...before, hp: { ...before.hp!, current: before.hp!.current - 3, temporary: 4 } });
   await waitFor(() => expect(toasts()).toHaveLength(0));
+});
+
+it('an inventory changed since stays as it is, which is told and not asked', async () => {
+  const before = made('Fighter', 5);
+  open('class', before);
+  await pick(/^Wizard/);
+  await toLastPage();
+  await apply('Wizard');
+  save((sheet) => ({ inventory: [...sheet.inventory!, { name: 'Crown of the well', quantity: 1 }], currency: { ...sheet.currency!, gp: 99 } }));
+  const { inventory, currency } = now();
+  await undo();
+  expect(question()).toBeNull();
+  expect(mocks.showToast).toHaveBeenLastCalledWith('Fighter is back. Your inventory stays as it is now.', 'success');
+  expect(now()).toMatchObject({ class: 'Fighter', inventory, currency });
+});
+
+it.each<[string, { isGm?: boolean }, object, string]>([
+  ['to a player with who can', {}, { status: 403, data: { message: 'Wizard needs Intelligence 13.' } }, 'Fighter could not be brought back. Wizard needs Intelligence 13. Ask your DM.'],
+  ['to the DM as it is', { isGm: true }, { status: 403, data: { message: 'Wizard needs Intelligence 13.' } }, 'Fighter could not be brought back. Wizard needs Intelligence 13.'],
+  ['of a broken server with what to do', {}, { status: 500 }, 'Fighter could not be brought back. Try again.'],
+])('a refusal is told %s, and the Undo stays', async (_to, who, response, said) => {
+  open('class', made('Fighter', 5), who);
+  await pick(/^Wizard/);
+  await toLastPage();
+  await apply('Wizard');
+  mocks.updateCharacter.mockRejectedValueOnce(Object.assign(new Error('Request failed'), { response }));
+  await undo();
+  expect(mocks.showToast.mock.calls.slice(-1)[0].slice(0, 2)).toEqual([said, 'error']);
+  expect(toasts()).toHaveLength(1);
 });
 
 describe('two changes', () => {
@@ -275,13 +313,15 @@ describe('two changes', () => {
     expect(question()).toBeNull();
     expect(now()).toEqual(before);
   });
-  it('the older one pressed first asks, leads to before both, and takes the newer toast with it', async () => {
-    const before = await both();
+  it('the older one pressed first asks, leads to before both with the gear of now, and takes the newer toast with it', async () => {
+    const before = await both(), { inventory } = now();
     await undo(toasts()[0]);
     expect(within(question()!).getByText('Class')).toBeInTheDocument();
+    expect(question()).toHaveTextContent('Your inventory stays as it is now.');
+    expect(asked()).not.toContain('Inventory');
     await answer('Go back');
     await waitFor(() => expect(toasts()).toHaveLength(0));
-    expect(now()).toEqual(before);
+    expect(now()).toEqual({ ...before, inventory, armorClass: now().armorClass, originPicks: before.originPicks!.filter((p) => p.id !== 'class:fighter:gear') });
   });
 });
 

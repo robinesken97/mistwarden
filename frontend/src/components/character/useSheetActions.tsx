@@ -43,8 +43,7 @@ import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWiza
 import ChangeOriginWindow, { type ChangeDone } from './changeOrigin/ChangeOriginWindow';
 import OriginUndoDialog from './changeOrigin/OriginUndoDialog';
 import type { OriginChange } from '@/utils/originChange';
-import { changedSince, wentBack } from '@/utils/originUndo';
-import { sameValue } from '@/utils/reapplyEdits';
+import { changedSince, gearStays, wentBack } from '@/utils/originUndo';
 import { undoLastLevelUp } from '@/utils/levelUp';
 import UndoLevelUpDialog from '@/components/character/UndoLevelUpDialog';
 import { setFeatureUsed, takeRest, type RestKind, type RestTable } from '@/utils/featureUses';
@@ -248,6 +247,8 @@ export const useOptionalToast = () => useOptionalToasts().showToast;
 /** The undo toasts of each character's changes of class, race or background, the oldest first: they outlive the sheet that showed them. */
 const originToasts = new Map<string, string[]>();
 
+const inventoryStays = (isGm: boolean) => `${isGm ? 'The' : 'Your'} inventory stays as it is now.`;
+
 const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
@@ -338,39 +339,42 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     return saveSheet(change).finally(() => { unsaved.current.taps--; });
   };
 
-  // The sheet from before the change comes back whole. Was something changed since, that is asked first, by name (`asked`); not
-  // saved, the same button is there again, for that sheet is here alone.
-  const offerUndo = (said: string, type: 'success' | 'warning' | 'error', saved: Character, done: ChangeDone, asked?: string[]) => {
+  // The sheet from before the change comes back whole. Was something changed since, that is asked first, by name (`asked`, with the
+  // sheet it was asked about); not saved, the same button is there again, for that sheet is here alone.
+  const offerUndo = (said: string, type: 'success' | 'warning' | 'error', saved: Character, done: ChangeDone, asked?: { parts: string[]; about: FifthEditionCharacterData; gear: boolean }) => {
     const toastId = `origin:${character.id}:${saved.updatedAt}`;
     const up = originToasts.get(character.id) ?? [];
     if (!up.includes(toastId)) originToasts.set(character.id, [...up, toastId]);
     const right = saved.data as FifthEditionCharacterData;
-    const undo = async (agreed: string[] = []) => {
-      let kept: string[] = [], ask: string[] = [], coins = false;
+    const undoChange = async (agreed?: FifthEditionCharacterData) => {
+      let kept: string[] = [], ask: typeof asked, gear = false;
       try {
         await saveSheet((sheet) => {
-          coins = !sameValue(sheet.currency, right.currency);
+          const back = wentBack(sheet, right, done.before), parts = changedSince(sheet, right);
+          ask = undefined;
+          gear = gearStays(sheet, right) && gearStays(sheet, done.before);
           // Undone already, its answer lost on the way.
-          if (!changedSince(sheet, settleDerivedStats(done.before)).length) return sheet;
-          ask = changedSince(sheet, right);
-          if (ask.some((part) => !agreed.includes(part))) throw new Error('Ask first');
-          ask = [];
-          return wentBack(sheet, right, done.before);
+          if (!changedSince(sheet, back).length) return sheet;
+          // A yes is for the sheet it was asked about.
+          if (parts.length && !(agreed && !changedSince(sheet, agreed).length)) { ask = { parts, about: sheet, gear }; throw new Error('Ask first'); }
+          return back;
         }, undefined, (abilities) => { kept = abilities; });
       } catch (error) {
-        if (ask.length) offerUndo(said, type, saved, done, ask);
-        else offerUndo(apiErrorStatus(error) ? saveProblem(error, `${done.was} could not be brought back.`) : `${done.was} could not be brought back. Try again.`, 'error', saved, done);
+        if (ask) { offerUndo(said, type, saved, done, ask); return; }
+        const status = apiErrorStatus(error), why = (status === 400 || status === 403) && apiErrorMessage(error);
+        const problem = why ? `${why}${isGm || /\bDM\b/.test(why) ? '' : ' Ask your DM.'}` : status === 409 ? saveProblem(error, '') : 'Try again.';
+        offerUndo(`${done.was} could not be brought back. ${problem}`, 'error', saved, done);
         return;
       }
       // The changes made after this one are gone with it, and so are their toasts.
       const all = originToasts.get(character.id) ?? [], at = Math.max(0, all.indexOf(toastId));
       all.slice(at).forEach((id) => dismissToast?.(id));
       originToasts.set(character.id, all.slice(0, at));
-      showToast?.([`${done.was} is back.`, coins && 'Coins stay as they are.', kept.length && bonusesStayed(kept)].filter(Boolean).join(' '), kept.length ? 'warning' : 'success');
+      showToast?.([`${done.was} is back.`, gear && inventoryStays(isGm), kept.length && bonusesStayed(kept)].filter(Boolean).join(' '), kept.length ? 'warning' : 'success');
     };
     showToast?.(said, type, 0, {
-      label: 'Undo', waits: true, toastId, onClick: () => undo(),
-      question: asked && <OriginUndoDialog parts={asked} edition={campaign?.edition} onGoBack={() => undo(asked)} onKeep={() => offerUndo(said, type, saved, done)} />,
+      label: 'Undo', waits: true, toastId, onClick: () => undoChange(),
+      question: asked && <OriginUndoDialog parts={asked.parts} stays={asked.gear && inventoryStays(isGm)} edition={campaign?.edition} onGoBack={() => undoChange(asked.about)} onKeep={() => offerUndo(said, type, saved, done)} />,
     });
   };
 

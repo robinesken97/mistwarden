@@ -7,7 +7,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState } from '../characterBuilder';
 import { levelUp, type LibraryClass, type LibrarySubclass } from '../levelUp';
 import { planChange, type ChangeLibrary, type OriginChange } from '../originChange';
-import { changedSince, wentBack } from '../originUndo';
+import { changedSince, gearStays, wentBack } from '../originUndo';
 import { settleDerivedStats } from '../sheetMechanics';
 import srdLibrary from './fixtures/srdLibrary.json';
 
@@ -152,10 +152,51 @@ describe('undo after a later save: what was changed since is named, and the shee
   };
   const wizard = () => played(build('Wizard', 5));
 
-  it('a worn ring and a torch', () => {
-    const before = edited(build('Fighter', 5), (s) => { s.inventory.push({ name: 'Ring of the well', quantity: 1, equipped: true, attuned: true }, { name: 'Torch', quantity: 5 }); });
-    const { undone } = asked(before, toClass('Wizard', 5), (s) => { Object.assign(named(s.inventory, 'Ring of the well'), { equipped: false, attuned: false }); named(s.inventory, 'Torch').quantity = 4; }, ['Inventory']);
-    expect(undone).toEqual(before);
+  describe('the inventory and the coins', () => {
+    const fighter = () => edited(played(build('Fighter', 5)), (s) => { s.treasure = 'A map'; s.attacks.push({ name: 'Ring blow', attackBonus: 5, damage: '1d4', derivedFrom: { inventoryIndex: s.inventory.length - 1 } }); });
+    const rows_ = (sheet: Sheet) => sheet.inventory!.map((r) => r.name);
+    /** Each attack made from an item, with the item its place names. */
+    const from = (sheet: Sheet) => sheet.attacks!.flatMap((a) => (a.derivedFrom?.inventoryIndex === undefined ? [] : [[a.name, sheet.inventory![a.derivedFrom.inventoryIndex]?.name]]));
+    it('nothing changed since: as they were', () => {
+      const before = fighter(), saved = changedBy(before, toClass('Wizard', 5));
+      expect(rows_(saved)).not.toEqual(rows_(before));
+      expect(gearStays(saved, saved)).toBe(false);
+      expect(back(saved, saved, before)).toEqual(before);
+    });
+    it.each<[string, (sheet: Any) => void]>([
+      ['an item found', (s) => s.inventory.unshift({ name: 'Ring of the well', quantity: 1, equipped: true, attuned: true })],
+      ['an item identified', (s) => Object.assign(named(s.inventory, 'Silver key'), { name: 'Key of the sunken gate', rarity: 'rare' })],
+      ['an item given away', (s) => { s.inventory = s.inventory.filter((r: Any) => r.name !== 'Silver key'); }],
+      ['coins found', (s) => { s.currency.gp += 12; }],
+      ['coins spent', (s) => { s.currency.gp = 0; }],
+    ])('%s: both stay as they are, no question, the rest comes back', (_what, by) => {
+      const before = fighter();
+      const { undone, now, saved } = asked(before, toClass('Wizard', 5), (s) => {
+        by(s);
+        // The sheet moves the places of its attacks along.
+        for (const a of s.attacks) if (a.name === 'Ring blow') a.derivedFrom.inventoryIndex = s.inventory.findIndex((r: Any) => r.name === 'Healing herbs');
+        s.treasure = 'A map and a crown';
+      }, []);
+      expect(gearStays(now, saved)).toBe(true);
+      expect(undone.inventory).toEqual(now.inventory);
+      expect(undone.currency).toEqual(now.currency);
+      expect(undone.treasure).toBe('A map and a crown');
+      expect(from(undone)).toEqual([['Ring blow', 'Healing herbs']]);
+      expect(undone.attacks!.map((a) => a.name)).toEqual(before.attacks!.map((a) => a.name));
+      const { inventory: _i, currency: _c, treasure: _t, attacks: _a, originPicks: _p, armorClass: _ac, ...rest } = undone;
+      expect(before).toMatchObject(rest);
+      // Pressed again, the answer lost: nothing is left to take back.
+      expect(changedSince(undone, back(undone, saved, before))).toEqual([]);
+    });
+    it('what the first class started with is gone, so nothing bought later under its name goes with a next change', () => {
+      const before = fighter(), saved = changedBy(before, toClass('Wizard', 5));
+      const went = rows_(before).find((name) => !rows_(saved).includes(name))!;
+      const undone = back(edited(saved, (s) => s.inventory.push({ name: went, quantity: 1 })), saved, before);
+      expect(rows_(changedBy(undone, toClass('Monk', 5)))).toContain(went);
+      // What the change left alone is still known as the starting gear.
+      const kept = changedBy(before, { ...toClass('Wizard', 5), keepGear: true });
+      expect(back(edited(kept, (s) => { s.currency.gp += 1; }), kept, before).originPicks).toEqual(before.originPicks);
+    });
   });
   it('two changes, the newer undone first: no question either time', () => {
     const first = played(build('Fighter', 5)), second = changedBy(first, toClass('Wizard', 5)), third = changedBy(second, toRace('Dwarf', 'Hill Dwarf'));
@@ -168,13 +209,12 @@ describe('undo after a later save: what was changed since is named, and the shee
     expect(changedSince(third, second)).toEqual(expect.arrayContaining(['Race', 'Features', 'Ability scores', 'Hit point maximum']));
     expect(back(third, second, first)).toEqual(first);
   });
-  it('a language, a cantrip and mail added again are there once', () => {
+  it('a language and a cantrip added again are there once', () => {
     const before = played(build('Cleric', 5));
     const { undone } = asked(before, toClass('Wizard', 5), (s) => {
       s.proficienciesAndLanguages = [...s.proficienciesAndLanguages, 'Celestial'];
       s.spellcasting.cantrips = [...s.spellcasting.cantrips, 'Sacred Flame'];
-      s.inventory.push({ name: 'Scale mail', quantity: 1 });
-    }, expect.arrayContaining(['Proficiencies', 'Spells', 'Inventory']) as never);
+    }, ['Proficiencies', 'Spells']);
     expect(undone).toEqual(before);
   });
   it('a subclass picked later', () => {
@@ -202,13 +242,13 @@ describe('undo after a later save: what was changed since is named, and the shee
     }, expect.arrayContaining(['Hit Dice', 'Features', 'Last long rest']) as never);
     expect(undone).toEqual({ ...before, conditions: [], hp: { ...before.hp, current: Math.min(maximum, before.hp!.current + saved.hp!.maximum - saved.hp!.current) } });
   });
-  it('what happens in play and the coins are not asked about and stay', () => {
+  it('what happens in play is not asked about and stays', () => {
     const before = edited(played(build('Fighter', 5)), (s) => { s.hp.current = 30; });
     const { undone, now } = asked(before, toClass('Wizard', 5), (s) => {
-      s.hp.current -= 4; s.hp.temporary = 7; s.conditions = ['Poisoned', 'Prone']; s.exhaustionLevel = 2; s.inspiration = 1; s.deathSaves = { successes: 1, failures: 0 }; s.currency.gp += 12;
+      s.hp.current -= 4; s.hp.temporary = 7; s.conditions = ['Poisoned', 'Prone']; s.exhaustionLevel = 2; s.inspiration = 1; s.deathSaves = { successes: 1, failures: 0 };
     }, []);
-    const { conditions, exhaustionLevel, inspiration, deathSaves, currency } = now;
-    expect(undone).toEqual({ ...before, conditions, exhaustionLevel, inspiration, deathSaves, currency, hp: { ...before.hp, current: before.hp!.current - 4, temporary: 7 } });
+    const { conditions, exhaustionLevel, inspiration, deathSaves } = now;
+    expect(undone).toEqual({ ...before, conditions, exhaustionLevel, inspiration, deathSaves, hp: { ...before.hp, current: before.hp!.current - 4, temporary: 7 } });
   });
   it.each([['as many lost', 20, 24, 12, 8], ['as many healed', 20, 12, 18, 26], ['never over the maximum', 38, 12, 24, 39], ['who is up stays up', 5, 24, 2, 1], ['who is at 0 is at 0', 30, 24, 0, 0], ['healed from 0', 0, 0, 6, 6]])('hit points: %s', (_what, was, after, is, then) => {
     const at = (current: number, maximum: number) => ({ hp: { current, maximum, temporary: 0 } }) as Sheet;
