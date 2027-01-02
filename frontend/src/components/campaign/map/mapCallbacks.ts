@@ -65,52 +65,64 @@ export const sharingPicture = (campaignMapList: readonly CampaignMap[] | undefin
 };
 
 /** The visibility rule's inputs for a set of viewer tokens (MapCanvas `ruleFor`). */
-export const sightRule = ({ visionCacheRef, lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, sides, previewedPlane, darknessFn, darkness, fog }: SightRuleArgs) => (myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null, seesAll = false) => {
-  const globalIllumination = globalLightNow;
-  const inside: InsideFn = (p, poly) => poly.points.length >= 3 && insidePolygon(p, poly);
-  // Lights tokens carry, at their centres. Like sight, a light moves when
-  // its token is put down, unless `held` places it where a hand carries it
-  // (the lighting layer's drag preview). A player holds only
-  // the tokens the server sends; a GM preview holds every token, so only
-  // those the previewed player could be sent bear a light (visible, on
-  // their plane).
-  const pool = isGM ? tokensShownInPreview(tokens, () => true, null, viewport, previewedPlane) : tokens;
-  const bearers = pool.flatMap((t) => (t.light?.enabled === true
-    ? [{ id: t.id, invisible: lightOfHidden(t, sides), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
-    : []));
-  const carried: LightSource[] = bearers.map((b) => b.light);
-  const mapLights = spellLights.length > 0 ? [...lightSources.filter((l) => l.enabled), ...spellLights] : lightSources.filter((l) => l.enabled);
-  const candidates = carried.length > 0 ? [...mapLights, ...carried] : mapLights;
-  const all = visionCacheRef.current.compute(myTokens, candidates, wallSegments, viewport, { globalIllumination });
-  const viewers: Viewer[] = myTokens.map((t, i) => ({
-    cx: all.tokenSight[i].cx,
-    cy: all.tokenSight[i].cy,
-    sight: all.tokenSight[i].poly,
-    ...sensesOf(t, viewport.gridSize),
-    selfPx: (Math.max(t.size.width, t.size.height) / 2) * viewport.gridSize,
-  }));
-  // A carried light shines for this viewer only while its bearer is theirs
-  // or in their line of sight (carriedLightCounts): what the server counts.
-  const mine = new Set(myTokens.map((t) => t.id));
-  const keep = candidates.map((l, i) => seesAll || i < mapLights.length
-    || carriedLightCounts(mine.has(bearers[i - mapLights.length].id), l, viewers, inside, bearers[i - mapLights.length].invisible, darknessFn));
-  const enabledLights = carried.length > 0 ? candidates.filter((_, i) => keep[i]) : candidates;
-  const vision = carried.length > 0 ? { ...all, lightVision: all.lightVision.filter((_, i) => keep[i]) } : all;
-  const lits: Lit[] = enabledLights.map((l, i) => ({
-    cx: l.x,
-    cy: l.y,
-    reach: vision.lightVision[i].poly,
-    brightPx: l.brightRadius * viewport.gridSize,
-    dimPx: l.dimRadius * viewport.gridSize,
-  }));
-  // Closed doors lie exactly on a sight polygon's boundary, so each viewer
-  // tests the point nudged 2px toward itself, as the door filter always has.
-  // `invisible`: the point is a creature invisibility hides (hiddenByInvisibility), seen only by the viewers that perceive it (isSeenToken).
-  const canSee = (x: number, y: number, invisible = false) => viewers.some((v) => {
-    const dx = v.cx - x;
-    const dy = v.cy - y;
-    const d = Math.hypot(dx, dy) || 1;
-    return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, invisible, [v], lits, globalIllumination, inside, darknessFn);
-  });
-  return { vision, enabledLights, globalIllumination, canSee, darkness, fog };
+export const sightRule = ({ visionCacheRef, lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, sides, previewedPlane, darknessFn, darkness, fog }: SightRuleArgs) => {
+  /** The last question and its answer: a page at rest asks the same at every redraw of the mist. */
+  let last: { tokens: readonly Token[]; viewport: Viewport; seesAll: boolean; answer: ReturnType<typeof work> } | null = null;
+  const sameGround = (a: Viewport, b: Viewport) => a.gridSize === b.gridSize && a.mapWidth === b.mapWidth && a.mapHeight === b.mapHeight && a.gridType === b.gridType && a.gridOffsetX === b.gridOffsetX && a.gridOffsetY === b.gridOffsetY
+    && a.pictureWidth === b.pictureWidth && a.pictureHeight === b.pictureHeight;
+  const work = (myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null, seesAll = false) => {
+    const globalIllumination = globalLightNow;
+    const inside: InsideFn = (p, poly) => poly.points.length >= 3 && insidePolygon(p, poly);
+    // Lights tokens carry, at their centres. Like sight, a light moves when
+    // its token is put down, unless `held` places it where a hand carries it
+    // (the lighting layer's drag preview). A player holds only
+    // the tokens the server sends; a GM preview holds every token, so only
+    // those the previewed player could be sent bear a light (visible, on
+    // their plane).
+    const pool = isGM ? tokensShownInPreview(tokens, () => true, null, viewport, previewedPlane) : tokens;
+    const bearers = pool.flatMap((t) => (t.light?.enabled === true
+      ? [{ id: t.id, invisible: lightOfHidden(t, sides), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
+      : []));
+    const carried: LightSource[] = bearers.map((b) => b.light);
+    const mapLights = spellLights.length > 0 ? [...lightSources.filter((l) => l.enabled), ...spellLights] : lightSources.filter((l) => l.enabled);
+    const candidates = carried.length > 0 ? [...mapLights, ...carried] : mapLights;
+    const all = visionCacheRef.current.compute(myTokens, candidates, wallSegments, viewport, { globalIllumination });
+    const viewers: Viewer[] = myTokens.map((t, i) => ({
+      cx: all.tokenSight[i].cx,
+      cy: all.tokenSight[i].cy,
+      sight: all.tokenSight[i].poly,
+      ...sensesOf(t, viewport.gridSize),
+      selfPx: (Math.max(t.size.width, t.size.height) / 2) * viewport.gridSize,
+    }));
+    // A carried light shines for this viewer only while its bearer is theirs
+    // or in their line of sight (carriedLightCounts): what the server counts.
+    const mine = new Set(myTokens.map((t) => t.id));
+    const keep = candidates.map((l, i) => seesAll || i < mapLights.length
+      || carriedLightCounts(mine.has(bearers[i - mapLights.length].id), l, viewers, inside, bearers[i - mapLights.length].invisible, darknessFn));
+    const enabledLights = carried.length > 0 ? candidates.filter((_, i) => keep[i]) : candidates;
+    const vision = carried.length > 0 ? { ...all, lightVision: all.lightVision.filter((_, i) => keep[i]) } : all;
+    const lits: Lit[] = enabledLights.map((l, i) => ({
+      cx: l.x,
+      cy: l.y,
+      reach: vision.lightVision[i].poly,
+      brightPx: l.brightRadius * viewport.gridSize,
+      dimPx: l.dimRadius * viewport.gridSize,
+    }));
+    // Closed doors lie exactly on a sight polygon's boundary, so each viewer
+    // tests the point nudged 2px toward itself, as the door filter always has.
+    // `invisible`: the point is a creature invisibility hides (hiddenByInvisibility), seen only by the viewers that perceive it (isSeenToken).
+    const canSee = (x: number, y: number, invisible = false) => viewers.some((v) => {
+      const dx = v.cx - x;
+      const dy = v.cy - y;
+      const d = Math.hypot(dx, dy) || 1;
+      return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, invisible, [v], lits, globalIllumination, inside, darknessFn);
+    });
+    return { vision, enabledLights, globalIllumination, canSee, darkness, fog };
+  };
+  return (myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null, seesAll = false) => {
+    if (held === null && last && last.seesAll === seesAll && last.tokens.length === myTokens.length && last.tokens.every((t, n) => t === myTokens[n]) && sameGround(last.viewport, viewport)) return last.answer;
+    const answer = work(myTokens, viewport, held, seesAll);
+    if (held === null) last = { tokens: myTokens, viewport, seesAll, answer };
+    return answer;
+  };
 };

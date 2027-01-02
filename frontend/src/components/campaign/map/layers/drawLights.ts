@@ -349,6 +349,22 @@ const withoutThin = new WeakMap<VisionSource['poly'], VisionSource['poly']>();
 const wallsBack = new WeakMap<VisionSource['poly'], Map<string, VisionSource['poly']>>();
 
 const outlines = new WeakMap<VisionSource['poly'], Path2D>();
+/** The box round each, once: the mist has the glows drawn ten times a second. */
+const boxes = new WeakMap<VisionSource['poly'], { left: number; right: number; top: number; bottom: number }>();
+function boxOf(poly: VisionSource['poly']): { left: number; right: number; top: number; bottom: number } {
+  let box = boxes.get(poly);
+  if (!box) {
+    box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const { x, y } of poly.points) {
+      if (x < box.left) box.left = x;
+      if (x > box.right) box.right = x;
+      if (y < box.top) box.top = y;
+      if (y > box.bottom) box.bottom = y;
+    }
+    boxes.set(poly, box);
+  }
+  return box;
+}
 /** The outline of all sight together, as the glows were last clipped to it. */
 let lastSight: { of: VisionSource['poly'][]; path: Path2D } | null = null;
 
@@ -698,11 +714,7 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
 
   ctx.globalCompositeOperation = 'lighter';
   // A glow outside the box of every sight polygon is clipped away whole: no canvas for its flame.
-  const boxes = state.tokenSight.filter(({ poly }) => poly.points.length >= 3).map(({ poly }) => {
-    const xs = poly.points.map((p) => p.x);
-    const ys = poly.points.map((p) => p.y);
-    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-  });
+  const boxes = state.tokenSight.filter(({ poly }) => poly.points.length >= 3).map(({ poly }) => boxOf(poly));
   const inSight = ({ x, y, brightRadius, dimRadius }: LightSource) =>
     boxes.some((b) => Math.hypot(x - Math.max(b.left, Math.min(x, b.right)), y - Math.max(b.top, Math.min(y, b.bottom))) < Math.max(brightRadius, dimRadius) * viewport.gridSize);
   const glowing = state.compositeCache.current?.glowing;

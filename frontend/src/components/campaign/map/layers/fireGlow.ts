@@ -14,7 +14,9 @@ import { keptRadialGradient } from './keptGradient';
 /** Warm amber, candlelight, firelight: red over green over blue, far enough apart that daylight and white are not. */
 const isFireColour = (hex: string): boolean => {
   const rgb = parseInt(hex.slice(1, 7), 16);
-  const [r, g, b] = [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
+  const r = rgb >> 16;
+  const g = (rgb >> 8) & 255;
+  const b = rgb & 255;
   return r > g && g > b && r - b >= 80;
 };
 

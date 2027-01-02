@@ -377,10 +377,10 @@ export function drawFog(
     }
     if (state.mistTime !== undefined && hidden.length > 0 && mistTileCanvas()) {
       // Mistwarden: opaque fill whose shadow softens the edge outward, then the mist on top.
-      const hiddenSet = new Set(hidden);
+      const isHidden = (idx: number) => !state.exemptCells?.has(idx) && !state.revealedCells!.has(idx);
       const outline = (target: CanvasRenderingContext2D) => {
         cellsPath(target, hidden, cells);
-        if (!cells.hexes) addFogFillets(target, (c, r) => c >= 0 && r >= 0 && c < fogCols && r < fogRows && hiddenSet.has(r * fogCols + c), fogCols, fogRows, cellPx, state.exemptCells, origin);
+        if (!cells.hexes) addFogFillets(target, (c, r) => c >= 0 && r >= 0 && c < fogCols && r < fogRows && isHidden(r * fogCols + c), fogCols, fogRows, cellPx, state.exemptCells, origin);
       };
       // shadowBlur counts canvas pixels and ignores the transform: scale by it (zoom and the screen's density).
       const scale = typeof ctx.getTransform === 'function' ? Math.abs(ctx.getTransform().a) : viewport.zoom;
