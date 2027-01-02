@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { fifthEditionArmorClass, fifthEditionSkillBreakdown } from '@/utils/rules/fifthEdition';
-import { collectModifiers, keepSheetModifiers, sheetModifiers } from '@/utils/rules/effects/evaluate';
+import { collectModifiers, keepSheetModifiers, sheetModifiers, switchableStates } from '@/utils/rules/effects/evaluate';
 
 const ring = (over: object = {}) => ({ name: 'Ring of Protection', kind: 'ring', quantity: 1, equipped: true, attuned: true, ...over });
 const sheet = (inventory: object[]) => ({ stats: { dexterity: { score: 14 } }, class: 'Rogue', level: 3, inventory });
@@ -37,5 +37,22 @@ describe('keepSheetModifiers', () => {
     const first = sheetModifiers(data).length;
     data.inventory = [];
     expect(sheetModifiers(data).length).toBeLessThan(first);
+  });
+
+  it('has the states a sheet can switch on once too, and an edited sheet has its own', () => {
+    const barbarian = (used: number) => ({ stats: {}, class: 'Barbarian', level: 3, inventory: [], features: [{ name: 'Rage', uses: { max: 3, used } }] });
+    const data = barbarian(0);
+    const fresh = switchableStates(data);
+    expect(fresh.map((s) => s.name)).toContain('Rage');
+    keepSheetModifiers(data);
+    const first = switchableStates(data);
+    expect(first).toEqual(fresh);
+    first.length = 0;
+    expect(switchableStates(data)).toEqual(fresh);
+    expect(switchableStates(data)[0]).toBe(switchableStates(data)[0]);
+
+    const fighter = { ...data, class: 'Fighter', features: [] };
+    keepSheetModifiers(fighter);
+    expect(switchableStates(fighter).map((s) => s.name)).not.toContain('Rage');
   });
 });

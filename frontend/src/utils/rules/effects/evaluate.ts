@@ -267,6 +267,15 @@ const bondsOf = ({ group, change, with: needs, light }: FeatureState, data: unkn
 
 /** The states the sheet's features can switch on, each key once, with the effect that does it: what `effect.apply` puts on the holder. */
 export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true; /** It names a creature this near. */ foeWithin?: number; /** Its feature's uses pay it and have not begun. */ notBegun?: true } & StateBonds> {
+  const holds = typeof data === 'object' && data !== null && kept.has(data);
+  const had = holds ? keptStates.get(data) : undefined;
+  if (had) return [...had];
+  const states = statesToSwitch(data);
+  if (holds) keptStates.set(data, [...states]);
+  return states;
+}
+
+function statesToSwitch(data: unknown): ReturnType<typeof switchableStates> {
   const out = new Map<string, ReturnType<typeof switchableStates>[number]>();
   const listed = listedFeatures(data);
   for (const definition of featureEffects(data, listed)) {
@@ -437,6 +446,8 @@ export const sheetCreatureType = (data: unknown): string | null =>
 
 /** The sheets that are never changed in place, each with its modifiers once they were asked for. */
 const kept = new WeakMap<object, SourcedModifier[] | null>();
+/** The states those sheets can switch on, once asked for: every row of their features asks. */
+const keptStates = new WeakMap<object, ReturnType<typeof switchableStates>>();
 /**
  * Says that `sheet` stays as it is for as long as it is held, a change making another object, as a sheet on the screen: its
  * modifiers are then worked out once, not for every number that asks for them. Never for one that is being changed.
