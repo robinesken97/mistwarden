@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Token } from '@/types';
+import { AIM_RING_REACH, hpBarHeight, NAME_PLATE_HEIGHT, OVER_TOKEN_GAP, UNDER_TOKEN_GAP } from '../namePlates';
 import { freeSpot, spotOnScreen, useMapCentre } from '../placeSpot';
 
 const map = { width: 20, height: 10, gridSize: 50 };
@@ -80,8 +81,9 @@ describe('spotOnScreen', () => {
     const view = { current: { zoom: 2, pan: { x: -100, y: 10 } } };
     const area = { x: 0, y: 0, width: 800, height: 600 };
     const { rerender, unmount } = renderHook(({ on }) => useMapCentre(area, view, on), { initialProps: { on: map as typeof map | null } });
-    // Column 3, third row from the top, at twice the size and 100 to the left.
-    expect(useTableChrome.getState().tokenBoxes?.(['a'])).toEqual([{ x: 200, y: 210, width: 100, height: 100 }]);
+    // Column 3, third row from the top, at twice the size and 100 to the left, with the hit points over it and the name under it.
+    const over = AIM_RING_REACH + OVER_TOKEN_GAP + hpBarHeight(true), under = AIM_RING_REACH + UNDER_TOKEN_GAP + NAME_PLATE_HEIGHT;
+    expect(useTableChrome.getState().tokenBoxes?.(['a'])).toEqual([{ x: 200, y: 210 - over, width: 100, height: over + 100 + under }]);
     rerender({ on: null });
     expect(useTableChrome.getState().tokenBoxes?.(['a'])).toEqual([]);
     unmount();

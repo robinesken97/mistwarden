@@ -14,6 +14,7 @@
 import { BookOpen, Check, Eye, Palette, Plus, X, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { NEXT_COLUMN } from '@/components/ui/SettingsBlocks';
 import { GHOST_IN_ROW, Select } from '@/components/ui/Input';
 import {
   PRESET_THEMES,
@@ -241,7 +242,8 @@ export default function ThemePicker({
   return (
     <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
       <div className="min-w-0">{colorGroups}</div>
-      <div className="min-w-0">
+      {/* The custom colours end with the Light or dark choice until a background is picked, not with a row. */}
+      <div className={themeId === 'custom' && customColors.background === undefined ? 'min-w-0' : NEXT_COLUMN}>
         {fontGroup}
         {readability}
         {actions}

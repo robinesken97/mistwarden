@@ -148,16 +148,25 @@ describe('TableTour', () => {
     el.getBoundingClientRect = () => ({ top, bottom: top + height, left, right: left + width, width, height, x: left, y: top, toJSON: () => ({}) });
   };
 
-  it('folds to its head line over the tabs at the foot rather than over its target', async () => {
+  it('keeps the task on a card it folds by itself, and only a press folds that to its head line', async () => {
     sized();
     saveTour('c1', 'map', MAP_TOUR.findIndex((step) => step.targets.includes('grid')));
     render(<LayoutProvider compact><nav aria-label="Panels"><button data-tour="tab-log">Log</button></nav><div data-tour="grid" />{tour()}</LayoutProvider>);
     at(screen.getByRole('navigation', { name: 'Panels' }), 0, 712, 1024, 56);
     const row = document.querySelector('[data-tour="grid"]')!;
-    at(row, 0, 10, 1024, 690);
+    at(row, 0, 10, 1024, 680);
     document.elementsFromPoint = () => [row];
     const card = await screen.findByRole('dialog', { name: 'The grid' });
-    await waitFor(() => expect(card.style.top).toBe('708px'));
+    const task = MAP_TOUR.find((step) => step.targets.includes('grid'))!.body;
+    await screen.findByRole('button', { name: 'Show the step' });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(card).toHaveTextContent('The grid');
+    const shown = () => screen.queryByText(task, { selector: 'p.text-ink-secondary' });
+    expect(shown()).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the step' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fold the step away' }));
+    expect(shown()).toBeNull();
+    await waitFor(() => expect(card.style.top).toBe('705px'));
   });
 
   it('stands clear of an open map tool’s card, not of the page that carries its mark', async () => {
@@ -197,6 +206,39 @@ describe('TableTour', () => {
     expect(scrolled).toHaveBeenCalledWith('area-button');
     expect(scrolled.mock.calls.filter(([anchor]) => anchor === 'area-button').length).toBeLessThanOrEqual(3);
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  it('points at the map while the spell’s area is in hand, also under the tool’s sheet, and passes over a folded panel', async () => {
+    sized();
+    saveTour('c1', 'player', PLAYER_TOUR.findIndex((step) => step.id === 'place-area'));
+    const page = (on: boolean) => <LayoutProvider compact={false}><div data-tour="map" /><div inert><div data-stat-id="away" /></div><button data-tour="area-button">Place area</button><button data-tour="aoe" aria-pressed={on} /><TableTour campaignId="c1" kind="player" practice live userId="u1" role="PLAYER" /></LayoutProvider>;
+    const { rerender } = render(page(false));
+    const button = screen.getByRole('button', { name: 'Place area' });
+    at(document.querySelector('[data-tour="map"]')!, 0, 0, 1024, 768);
+    at(document.querySelector('[data-stat-id]')!, 0, 0, 500, 768);
+    at(button, 800, 500, 130, 44);
+    document.elementsFromPoint = () => [button];
+    const card = await screen.findByRole('dialog', { name: 'A spell’s area' });
+    const ring = (left: string) => waitFor(() => expect(card.parentElement!.querySelector<HTMLElement>('.outline-brand')?.style.left).toBe(left));
+    await ring('796px');
+    rerender(page(true));
+    await ring('4px');
+    await waitFor(() => expect(card.style.left).toBe('8px'));
+  });
+
+  it('folds to the map’s corner on a phone while a tool is in hand, its task kept', async () => {
+    sized(undefined, [224, 110]);
+    saveTour('c1', 'map', MAP_TOUR.findIndex((step) => step.targets.includes('measure')));
+    const page = (on: boolean) => <LayoutProvider compact><button data-tour="measure" aria-pressed={on} />{tour()}</LayoutProvider>;
+    const { rerender } = render(page(false));
+    at(document.querySelector('[data-tour="measure"]')!, 960, 60, 52, 52);
+    const card = await screen.findByRole('dialog', { name: 'Measure' });
+    await screen.findByRole('button', { name: 'Fold the step away' });
+    rerender(page(true));
+    await screen.findByRole('button', { name: 'Show the step' });
+    expect(card).toHaveClass('w-56');
+    expect(card.querySelector('p.text-ink-secondary')).toBeVisible();
+    expect(card.style.left).toBe('8px');
   });
 
   it('scrolls a row that is taller than a phone’s sheet to its top, so that its dice come into sight', () => {
