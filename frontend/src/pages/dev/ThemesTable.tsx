@@ -515,7 +515,7 @@ export default function ThemesTable() {
   const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? picked;
   const { travel } = useJourney();
   return (
-    <Table tokens={Q.get('spirit') ? [...TOKENS, { ...TOKENS[0], id: 'ghost', layer: TokenLayer.SPIRIT }] : TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false, ...SCENE?.map, ...(TRAVEL && travelMap(travel)), ...(Q.has('conditions') && { sceneConditions: [{ label: Q.get('conditions')!, effects: [] }] }) }} socket={SOCKET}>
+    <Table tokens={Q.get('spirit') ? [...TOKENS, { ...TOKENS[0], id: 'ghost', layer: TokenLayer.SPIRIT }] : TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false, ...SCENE?.map, ...(TRAVEL && travelMap(travel)), ...(Q.has('conditions') && { sceneConditions: [{ id: 'dev', label: Q.get('conditions')!, effects: [] }] }) }} socket={SOCKET}>
       <LayoutProvider compact={layout !== 'wide'} layout={layout}>
         <Inner />
       </LayoutProvider>
