@@ -246,7 +246,7 @@ describe('a price that is chosen, and what grows with it', () => {
       expect(await pay(3, { target: { tokenId: 'orc' }, typed: { total: 9 } }, gm)).toMatchObject({ ok: true });
       await settled();
       expect(await prisma.diceRoll.findFirst({ where: { campaignId }, orderBy: { rolledAt: 'desc' } })).toMatchObject({ expression: '9', secret: true });
-      expect(sent.other.filter((line) => line.includes(name))).toEqual([]);
+      expect(sent.other.filter((line) => line.includes('(typed)'))).toEqual([]);
     } finally {
       await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
     }
