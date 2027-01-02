@@ -2197,7 +2197,7 @@ Two practical consequences when you are building a map:
 2. Click **Place**, then click on the map to drop a light
 3. Choose a **preset** (Candle, Torch, Lamp, Lantern, Campfire) or dial in custom bright and dim radii
 4. Pick a color from the palette, or type a hex colour such as `#ff9933` (the `#` is optional); it applies once all six digits are in
-5. **Undo** and **Redo** at the foot of the tab take back your last light change, **Clear all** included, and make it again. What someone else changed stays, and another scene starts with nothing to undo
+5. **Undo** and **Redo** at the foot of the tab take back your last light change, **Clear all** included, and make it again. What someone else changed stays, and another scene starts with nothing to undo, as does this one, walls included, once its scale or grid size is changed
 
 Players see the result straight away: a creature a new light shows appears on their screens, and one left in the dark when a light is moved, switched off or removed disappears. Opening or closing a door works the same way. With dynamic lighting on, a player can open or close only a door one of their characters can see, and with fog of war on only a door beside a square you have revealed to them; spectators cannot open or close doors at all.
 

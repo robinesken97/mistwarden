@@ -20,6 +20,8 @@ export interface BuilderDraft {
   id?: string;
   /** Whether the character is to belong to the campaign, or only takes its books. */
   join?: boolean;
+  /** The class is from another book than the chosen spells were picked for, and they are still to be compared with its list (settleSpells). */
+  spellsUnread?: boolean;
   /** Sent to the server, and no answer came back: the character may exist already. */
   creating?: boolean;
 }
@@ -33,7 +35,7 @@ export function readDraft(key: string): BuilderDraft | null {
   try {
     const kept = JSON.parse(optionalStorage.getItem(key) ?? 'null') as (Partial<BuilderDraft> & { v?: number }) | null;
     if (kept?.v !== VERSION || !kept.state) return null;
-    return { state: { ...emptyBuilderState(), ...kept.state }, step: kept.step ?? 0, rolls: kept.rolls ?? [], skipped: kept.skipped ?? [], id: kept.id, join: kept.join, creating: kept.creating };
+    return { state: { ...emptyBuilderState(), ...kept.state }, step: kept.step ?? 0, rolls: kept.rolls ?? [], skipped: kept.skipped ?? [], id: kept.id, join: kept.join, creating: kept.creating, spellsUnread: kept.spellsUnread };
   } catch {
     return null;
   }

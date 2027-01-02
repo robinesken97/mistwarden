@@ -845,6 +845,23 @@ describe('the light tools', () => {
     expect(sentOf('lights:replace')).toEqual([]);
   });
 
+  // Undo put a light back with the squares of the old scale.
+  it.each([['scale', { feetPerSquare: 10 }], ['grid size', { gridSize: 100 }]])('has no light and no wall to undo once the %s of the map changed', (_what, change) => {
+    h.set({ currentMap: mapWith({ lights: [lamp] }) });
+    render(<MapCanvas />);
+    wallTool('Select');
+    press('a', { ctrlKey: true });
+    press('Delete');
+    gmMode('Lights', 'Place');
+    click(px(600, 600));
+    const undo = () => within(gmCard()).getByRole('button', { name: 'Undo' });
+    expect(undo()).toBeEnabled();
+    act(() => h.set({ currentMap: { ...(h.state.currentMap as object), ...change } }));
+    expect(undo()).toBeDisabled();
+    openGmTab('Walls');
+    expect(undo()).toBeDisabled();
+  });
+
   // Ctrl+Z with a light tool up took back a wall, out of sight behind the tab.
   it('undoes the light on Ctrl+Z, and no wall', () => {
     h.set({ currentMap: mapWith({ lights: [lamp] }) });

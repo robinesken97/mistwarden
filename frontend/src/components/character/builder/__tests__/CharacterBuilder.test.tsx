@@ -646,6 +646,39 @@ describe('Create character from a draft', () => {
     expect(readDraft(KEY)?.state.cls?.source).toBe('srd');
   });
 
+  const movedDruid = () => keepDruid({ step: 1, state: {
+    ...emptyBuilderState(), name: 'Aldra', cls: { id: 'old', name: 'Druid', source: 'custom:lantern', level: 3, hitDie: 8 }, spells: [{ name: 'Shield', level: 1, librarySpellId: 's2' }],
+  } });
+
+  it('keeps the draft while the class of another book cannot be read, and compares its spells after a reload', async () => {
+    api.getCampaignClass.mockReset().mockRejectedValue(new Error('Down'));
+    api.listCampaignSpells.mockResolvedValue([{ id: 's2', name: 'Shield', level: 1, classes: ['Wizard'] }, { id: 's1', name: 'Goodberry', level: 1, classes: ['Druid'] }]);
+    try {
+      movedDruid();
+      const first = open();
+      await waitFor(() => expect(readDraft(KEY)).toMatchObject({ spellsUnread: true, state: { cls: { source: 'srd' }, spells: [{ name: 'Shield' }] } }));
+      first.unmount();
+      api.getCampaignClass.mockReset().mockResolvedValue(DETAIL);
+      open();
+      expect(await screen.findByText(/Left out, they no longer fit: Shield\./)).toBeInTheDocument();
+      await waitFor(() => expect(readDraft(KEY)?.state.spells).toEqual([]));
+      expect(readDraft(KEY)?.spellsUnread).toBeUndefined();
+    } finally { api.listCampaignSpells.mockResolvedValue([]); }
+  });
+
+  it('creates the character once the class that could not be read gives way to one of the player\'s own', async () => {
+    api.getCampaignClass.mockReset().mockRejectedValue(new Error('Down'));
+    movedDruid();
+    const { onCreated } = open();
+    await waitFor(() => expect(readDraft(KEY)?.spellsUnread).toBe(true));
+    await userEvent.click(await screen.findByRole('button', { name: /Add your own class/ }));
+    await userEvent.type(document.activeElement!, 'Lamplighter{Enter}');
+    await waitFor(() => expect(readDraft(KEY)?.state.cls?.name).toBe('Lamplighter'));
+    await userEvent.click(screen.getByRole('button', { name: 'Create as it is' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Leave the builder?' })).getByRole('button', { name: 'Create as it is' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+  });
+
   it("names a land's circle spells on the spells step", async () => {
     keepDruid({ step: 6 });
     const draft = readDraft(KEY)!;

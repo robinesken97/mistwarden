@@ -116,8 +116,10 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const [gone, setGone] = useState<Gone[] | null>(kept ? null : []);
   /** What the draft had from a book that is gone, and has from another now. */
   const [moved, setMoved] = useState<Moved[]>([]);
-  /** The class is another book's now, and the chosen spells are not compared with its list yet. */
-  const [spellsOpen, setSpellsOpen] = useState(false);
+  /** The class is another book's now, and the chosen spells are not compared with its list yet. Kept in the draft, so that a reload goes on with it. */
+  const [spellsUnread, setSpellsUnread] = useState(!!kept?.spellsUnread);
+  /** Nothing to compare without a class of the library, or without spells. */
+  const spellsOpen = spellsUnread && !!state.cls?.id && state.spells.length > 0;
   /** The chosen spells its list did not hold. */
   const [spellsLeft, setSpellsLeft] = useState<string[]>([]);
   const [draftId] = useState(() => kept?.id ?? randomId());
@@ -149,7 +151,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
     setState(settled.state);
     setGone(settled.gone);
     setMoved(settled.moved);
-    setSpellsOpen(!!settled.state.cls?.id && settled.state.cls.source !== state.cls?.source && settled.state.spells.length > 0);
+    if (settled.state.cls && settled.state.cls.source !== state.cls?.source) setSpellsUnread(true);
   }, [gone, state, classRows, optionsQuery.data, classesQuery.data]);
   const speciesRow = pickedRow(speciesRows, state.species?.id ? state.species : null);
   const backgroundRow = pickedRow(optionsQuery.data?.backgrounds, state.background?.id ? state.background : null);
@@ -177,10 +179,12 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   useEffect(() => {
     if (!spellsOpen || !spellRows || !detail || !made.sheet || !state.cls) return;
     const { spells, left } = settleSpells(state.spells, spellRows, state.cls.name, made.sheet);
-    setSpellsOpen(false);
+    setSpellsUnread(false);
     setSpellsLeft(left);
     setState((s) => ({ ...s, spells }));
   }, [spellsOpen, spellRows, detail, made.sheet, state.cls, state.spells]);
+  // Once the class or its spells are gone the question is, too: what is chosen next comes from the new list.
+  useEffect(() => { if (gone && spellsUnread && !spellsOpen) setSpellsUnread(false); }, [gone, spellsUnread, spellsOpen]);
   const featFacts = { sheet: preview.sheet, species: speciesNamesOf(optionsQuery.data?.species ?? []), holdsChoice: true };
 
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
@@ -291,13 +295,12 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   // The free feat's empty slot, which the Abilities step adds by itself, is nothing chosen.
   const picked = rolls.length > 0 || JSON.stringify({ ...state, extraFeats: state.extraFeats.filter(Boolean) }) !== JSON.stringify(start);
   const chosen = () => !!pictureFile || writing.current || picked;
-  const current = useMemo<BuilderDraft>(() => ({ state, step: index, rolls, skipped: [...skipped], id: draftId, join }), [state, index, rolls, skipped, draftId, join]);
+  const current = useMemo<BuilderDraft>(() => ({ state, step: index, rolls, skipped: [...skipped], id: draftId, join, ...(spellsOpen && { spellsUnread: true }) }), [state, index, rolls, skipped, draftId, join, spellsOpen]);
   useEffect(() => {
-    // Until the spells are compared the draft stays as it was: a reload then compares them anew.
-    if (!draft || spellsOpen) return;
+    if (!draft) return;
     if (picked) setKeeps(keepDraft(draft, { ...current, creating: maybe }));
     else { dropDraft(draft); setKeeps(false); }
-  }, [draft, picked, current, maybe, spellsOpen]);
+  }, [draft, picked, current, maybe]);
   const missing = stillGone(gone ?? [], state).map((g) => g.name).join(', ');
   const title = useBookTitle(campaignId);
   const elsewhere = stillMoved(moved, state).map((m) => `${m.name} (${title(m.source)})`).join(', ');
