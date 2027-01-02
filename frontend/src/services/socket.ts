@@ -122,7 +122,7 @@ export interface FormStartRequest {
 }
 /** One creature a cast took hold of, whose new form is still to be chosen (`awaitsForm` of its event; backend services/castForms.ts). */
 export interface WaitingCast { eventId: string; tokenId: string }
-export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView } | { ok: false; error: string };
+export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView; /** What the turn did not allow, where it was done all the same. */ warning?: string } | { ok: false; error: string };
 /** A creature the character's feature allows as a form, as `character.form.options` lists it (backend services/transform.ts formOptions). */
 export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null; picture?: string }
 /** `limit`: what the list was chosen by, for the line above it; without `maxCr` for a cast at a creature this viewer does not read whole. */
@@ -1403,7 +1403,7 @@ class SocketClient {
     return this.askFor<ContestAck>('contest.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
   }
 
-  /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. An event card's `use` names its pick (`ReactionOffer.options`): `option`, a spell's `slotLevel`, and the new total of a save it asks to be `typed`. */
+  /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. An event card's `use` names its pick (`ReactionOffer.options`): `option`, a spell's `slotLevel`, and as `typed` the new total of a save it asks for, or what an option's `dice` came to on the table. */
   resolveReaction(id: string, choice: 'use' | 'skip', pick?: { option?: string; slotLevel?: number; typed?: TypedRoll }): Promise<DoneAck> {
     return this.askFor<DoneAck>('reaction.resolve', { id, choice, ...pick }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
@@ -1617,8 +1617,8 @@ class SocketClient {
   }
 
   /** Back to the character's own shape. */
-  revertForm(characterId: string): Promise<DoneAck> {
-    return this.askFor<{ ok: true }>('character.form.revert', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
+  revertForm(characterId: string): Promise<DoneAck & { warning?: string }> {
+    return this.askFor<{ ok: true; warning?: string }>('character.form.revert', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
   }
 
   /** The creatures the character may become now, for its owner and the GM; nothing said on a refusal (a read). */

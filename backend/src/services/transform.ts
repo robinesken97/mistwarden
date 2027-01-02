@@ -78,6 +78,9 @@ import { broadcastMapData } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
 import { resendInitiativeState } from './initiative';
+// Cycles (each reaches this file), used at call time only.
+import { slotClaim, takeClaim } from './combatCosts';
+import { featureUser } from './featureHeal';
 import { emitHitPoints, emitToSheetHpReaders, sheetReadRule } from './sheetHp';
 import { sheetOffEffects } from './effectFollow';
 // A cycle (bindingConditions.ts reaches this file), used at call time only.
@@ -187,7 +190,7 @@ export async function trimStoredFormCopies(client: typeof prisma = prisma): Prom
 // ── A feature's limits ──
 
 /** What the sheet's transforming features allow, and the feature whose uses a start spends; null without one. */
-export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { limits: LimitsAtLevel; spends: string | null; choices: FormChoice[] } | null {
+export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { limits: LimitsAtLevel; spends: string | null; choices: FormChoice[]; action?: 'action' | 'bonus' } | null {
   const found = mappingsOnSheet(sheet, rows, (m) => !!m.transform);
   // A block that costs more and whose challenge ratings begin at a later level is not there yet: it would set no limit.
   const blocks = found.map(({ mapping }) => ({ uses: mapping.transform!.uses ?? 1, steps: !!mapping.transform!.maxCr, limits: limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class)) }))
@@ -195,13 +198,14 @@ export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { li
   const limits = widestLimits(blocks.map((b) => b.limits));
   if (!limits) return null;
   const spends = found.find(({ mapping }) => mapping.uses)?.name ?? null;
+  const action = (['bonus', 'action'] as const).find((a) => found.some(({ mapping }) => mapping.transform!.action === a));
   // What costs one use is one shape together; each block that costs more is judged by itself, cheapest first, with the
   // others' challenge rating, types, barred speeds and hours where it names none.
   const base = widestLimits(blocks.filter((b) => b.uses === 1).map((b) => b.limits));
   const costly = blocks.filter((b) => b.uses > 1).sort((a, b) => a.uses - b.uses).map(({ uses, limits: own }) => ({
     uses, rule: featureRule({ maxCr: own.maxCr ?? base?.maxCr ?? null, types: own.types ?? base?.types ?? null, noSpeeds: own.noSpeeds ?? base?.noSpeeds ?? null, hours: own.hours ?? base?.hours ?? null }),
   }));
-  return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends, choices: [...(base ? [{ uses: 1, rule: featureRule(base) }] : []), ...costly] };
+  return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends, choices: [...(base ? [{ uses: 1, rule: featureRule(base) }] : []), ...costly], ...(action && { action }) };
 }
 
 /** The first of the choices that allows the creature; where none does, the first, whose refusal says why. */
@@ -395,7 +399,7 @@ export type FormSubject = NonNullable<Awaited<ReturnType<typeof libraryCreature>
  * is in a form already, the creature is not one the rule allows, or a
  * feature use has none left.
  */
-export async function startForm(io: Server, member: FormMember, data: FormStart): Promise<FormOutcome<{ form: StoredForm; view: FormView }>> {
+export async function startForm(io: Server, member: FormMember, data: FormStart): Promise<FormOutcome<{ form: StoredForm; view: FormView; warning?: string }>> {
   const { campaignId } = member;
   const gm = member.role === 'GM';
   const character = await prisma.character.findFirst({ where: { id: data.characterId, campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
@@ -407,6 +411,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
   if (!creature) return refuse('Creature not found');
 
   let plan: FormPlan;
+  let action: 'action' | 'bonus' | undefined;
   if (data.source.kind === 'spell') {
     const spell = transformSpell(data.source.name);
     if (!spell) return refuse(`${data.source.name} is not a spell that transforms`);
@@ -421,8 +426,28 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     if (!found) return refuse(NO_FEATURE);
     const { rule, uses } = formChoice(found.choices, creature);
     plan = { rule, source: { kind: 'feature', name: titleOf(found.spends ?? 'Wild Shape') }, spends: found.spends, uses };
+    action = found.action;
   }
-  return turnCharacter(io, member, character, creature, plan);
+  return withAction(io, member, character, action, () => turnCharacter(io, member, character, creature, plan));
+}
+
+/** Change shape for the action a mapping asks for it (`transform.action`), there or back; it is given back where the shape stays (`done` refused, or answered null). */
+async function withAction<T extends object>(io: Server, member: FormMember, character: { id: string; gameSystem: string | null }, action: 'action' | 'bonus' | undefined, done: () => Promise<FormOutcome<T> | null>): Promise<FormOutcome<T & { warning?: string }>> {
+  const user = action ? await featureUser(member, character.id) : null;
+  if (user && !user.ok) return user;
+  const claim = user?.own && action ? slotClaim(member.role, character.gameSystem, user.settings, action, undefined) : null;
+  const turn = claim ? takeClaim(member.campaignId, user!.own!.token.id, `form:${randomUUID()}`, claim) : null;
+  if (turn && !turn.ok) return refuse(turn.error);
+  let changed: FormOutcome<T> | null = null;
+  try {
+    changed = await done();
+  } finally {
+    if (!changed?.ok) turn?.undo?.();
+    if (turn?.undo) await resendInitiativeState(io, member.campaignId);
+  }
+  if (!changed) return { ok: true } as FormOutcome<T & { warning?: string }>;
+  const warnings = [...(user?.warnings ?? []), ...(turn?.warnings ?? [])];
+  return changed.ok && warnings.length > 0 ? { ...changed, warning: warnings.map((w) => w.replace(/\.$/, '')).join('. ') } : changed;
 }
 
 /** The row of the table's effects that times a form on a sheet or a token. */
@@ -628,17 +653,17 @@ export const titleOf = (name: string): string => name.trim().replace(/\b[a-z]/g,
 
 /**
  * Revert: who may (mayRevert) ends the character's form by choice (Wild
- * Shape: a bonus action; a spell: its caster ending it by hand). Its own hit
- * points are as they were before.
+ * Shape: a bonus action, taken where the mapping names an action; a spell: its
+ * caster ending it by hand). Its own hit points are as they were before.
  */
-export async function revertForm(io: Server, member: FormMember, characterId: string): Promise<FormOutcome> {
-  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, data: true } });
+export async function revertForm(io: Server, member: FormMember, characterId: string): Promise<FormOutcome<{ warning?: string }>> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character) return refuse('Character not found');
   // Whoever does not own it is not told that a spell holds it.
   if (!(await mayRevert(member, character))) return refuse(ownsOrRuns(member, character) ? 'Only its caster or the DM ends that form' : 'You can only revert your own character');
   // A form already ended (0 hit points, its time, another Revert) is the shape asked for: nothing to do, and no error.
-  await endForm(io, member.campaignId, characterId, 'revert');
-  return { ok: true };
+  const action = formOf(character.data)?.source.kind === 'feature' ? featureLimits(character.data, await rowsInPlay(member.campaignId, character.data))?.action : undefined;
+  return withAction(io, member, character, action, async () => ((await endForm(io, member.campaignId, characterId, 'revert')) ? { ok: true } : null));
 }
 
 /** The character's owner and the GM, never a spectator (as handlers/transform.ts refuses one). */
