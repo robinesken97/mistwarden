@@ -14,19 +14,21 @@ import '@/styles/note-markdown.css';
 import { Input, Select } from '@/components/ui/Input';
 import IconButton from '@/components/ui/IconButton';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { BlockRows } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { AREA_BOX, FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { cn } from '@/utils/cn';
 import { asiLevels, finalScores, type BuilderFeat, type BuilderState, type Improvement } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
+import { aClass } from '@/utils/spellTask';
 import { pickedRow } from '@/utils/onePerName';
 import VersionSelect, { SourceLine } from './VersionSelect';
 import type { FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { featStanding } from '@/utils/featPrerequisite';
 import RaiseTiles from '../RaiseTiles';
-import { AddRow, PROSE } from './lists';
+import { AddRow, PROSE, Ruled } from './lists';
 
 // Where the sketch's words would take a second line (a phone, two columns on an iPad), the last word goes.
 const more = (word: string) => <span className="@max-[29rem]:hidden">{word}</span>;
@@ -114,7 +116,9 @@ export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | nul
   );
 }
 
-export function ImprovementsCard({ state, set, numbers, prog, feats, facts, featsAllowed = true, freeFeat = false }: {
+export function ImprovementsCard({ state, set, numbers, prog, feats, facts, featsAllowed = true, freeFeat = false, children }: {
+  /** The list's last rows: bonuses from something else. */
+  children?: ReactNode;
   state: BuilderState; set: (patch: Partial<BuilderState>) => void; numbers: SpeciesNumbers; prog: ClassProgression | undefined; feats: FeatRow[];
   facts?: FeatFacts;
   /** The campaign's Feats rule: off, an improvement is scores only and no extra feat is offered. A species feat stays: it is the species'. */
@@ -127,7 +131,6 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
   useEffect(() => { if (free && state.extraFeats.length === 0) set({ extraFeats: [null] }); }, [free, state.extraFeats.length, set]);
   const modes = featsAllowed ? MODES : MODES.filter(([m]) => m !== 'feat');
   const levels = asiLevels(prog, state.cls?.level ?? 0);
-  const first = asiLevels(prog, 20)[0];
   const setExtra = (i: number, f: BuilderFeat | null) => set({ extraFeats: state.extraFeats.map((x, j) => (j === i ? f : x)) });
 
   const setSpecies = (i: number, f: BuilderFeat | null) => { const next = [...state.speciesFeats]; next[i] = f; set({ speciesFeats: next }); };
@@ -162,17 +165,18 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
   };
 
   const count = (numbers.featChoices ?? 0) + levels.length + state.extraFeats.length;
-  const note = levels.length > 0 ? null
-    : !state.cls ? 'Choose a class for its ability score improvements.'
-      : first ? `${state.cls.name} gets its first ability score improvement at level ${first}.`
-        : `${state.cls.name} lists no ability score improvements here. Use an extra feat or a bonus with a custom source.`;
+  const all = asiLevels(prog, 20);
+  const next = all.find((l) => l > (state.cls?.level ?? 0));
+  const listed = all.length > 1 ? `levels ${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : `level ${all[0]}`;
+  const note = !state.cls ? 'Choose a class first, it says when you raise abilities.'
+    : all.length ? `${capital(aClass(state.cls.name))} raises abilities${featsAllowed ? ' or takes a feat' : ''} at ${listed}. You are level ${state.cls.level}${next ? `: the next one is at level ${next}` : ''}.`
+      : `${state.cls.name} lists no ability score improvements here. Use the rows below.`;
 
   return (
-    <RowGroup title="Improvements and feats" count={state.cls ? `${state.cls.name} ${state.cls.level}` : undefined}>
-      {note && <p className={PROSE}>{note}</p>}
+    <RowGroup title="Improvements and feats">
+      <p className={PROSE}>{note}</p>
       {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className={cn(PROSE, 'mt-4')}>Your {words.one} gives a feat: add it as an extra feat.</p>}
-      {/* The one slot's segments stand right under the head. */}
-      <div data-box={!numbers.featChoices && levels.length === 1 ? '' : undefined} className="flex flex-col gap-6 [&:not(:first-child,.group-head+*)]:mt-6">
+      {count > 0 && <div className="mt-6 flex flex-col gap-6">
         {Array.from({ length: numbers.featChoices ?? 0 }, (_, i) => (
           <div key={`s${i}`} role="group" aria-label={`${words.One} feat ${i + 1}`} className="flex flex-col gap-3">
             {featField(`${words.One} feat`, state.speciesFeats[i] ?? null, (f) => setSpecies(i, f))}
@@ -187,11 +191,14 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
             )}
           </div>
         ))}
-      </div>
-      {/* The list's action row under a hairline: 12 from a feat's words, 16 from a box. Its own 12 below do not widen the next head's 28. */}
-      {featsAllowed && (
-        <div className={cn('-mb-3', count > 0 && 'mt-4 border-t border-hairline [:has(>:last-child_[data-feat-text]:last-child)+&]:mt-3')}>
-          <AddRow label="Extra feat" onClick={() => set({ extraFeats: [...state.extraFeats, null] })} />
+      </div>}
+      {/* The list's rows under a hairline: 12 from a feat's words, 16 from a box. */}
+      {(featsAllowed || children) && (
+        <div className={cn(count > 0 ? 'mt-4 border-t border-hairline [:has(>:last-child_[data-feat-text]:last-child)+&]:mt-3' : 'mt-6')}>
+          <BlockRows>
+            {featsAllowed && <Ruled><AddRow label="Extra feat, if your DM allows it" onClick={() => set({ extraFeats: [...state.extraFeats, null] })} /></Ruled>}
+            {children}
+          </BlockRows>
         </div>
       )}
     </RowGroup>

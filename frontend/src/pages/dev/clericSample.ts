@@ -98,7 +98,7 @@ export const CLERIC_STATE: BuilderState = {
   species: { name: 'Half-Elf', id: 's-half-elf' }, speciesChoices: ['wisdom', 'constitution'],
   cls: { name: 'Cleric', id: 'cl-cleric', level: 3, subclass: DOMAIN, hitDie: 8 },
   background: { name: 'Acolyte', id: 'b-acolyte' },
-  base: { strength: 12, dexterity: 14, constitution: 13, intelligence: 10, wisdom: 15, charisma: 8 },
+  base: { strength: 10, dexterity: 14, constitution: 13, intelligence: 10, wisdom: 15, charisma: 8 },
   classSkills: ['Medicine', 'Persuasion'], speciesSkills: ['Perception', 'Stealth'], languages: ['Celestial', 'Dwarvish', 'Draconic'],
   spells: q.has('none') ? [] : picked('Sacred Flame', 'Guiding Bolt', 'Healing Word'),
 };

@@ -51,11 +51,11 @@ export function SuggestButton({ label, onSuggest, onUndo }: { label: string; onS
 export type Term = readonly [word: string, icon: ReactNode, text: string];
 
 /** The step's words under one head that opens and closes. `start`: whether it is open until somebody presses it. */
-export function HowItWorks({ rows, start }: { rows: readonly Term[]; start: boolean }) {
+export function HowItWorks({ title = 'How it works', rows, start }: { title?: string; rows: readonly Term[]; start: boolean }) {
   const [pressed, setPressed] = useState<boolean | null>(null);
   const open = pressed ?? start;
   return (
-    <RowGroup as="div" title={<button type="button" aria-expanded={open} onClick={() => setPressed(!open)} className="relative flex items-center gap-1.5 before:absolute before:-inset-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">How it works<ChevronDown className={cn('size-4', open && 'rotate-180')} aria-hidden="true" /></button>}>
+    <RowGroup as="div" title={<button type="button" aria-expanded={open} onClick={() => setPressed(!open)} className="relative flex items-center gap-1.5 before:absolute before:-inset-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"><span className={CAP}>{title}</span><ChevronDown className={cn('-my-1 size-4', open && 'rotate-180')} aria-hidden="true" /></button>}>
       {open && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-3 text-sm leading-5">
           {rows.map(([word, icon, text]) => (

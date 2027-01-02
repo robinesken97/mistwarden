@@ -81,7 +81,6 @@ const LogFootDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Lo
 const DocumentsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DocumentsDev')) : null;
 const AssetsDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Assets')) : null;
 const BuilderDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Builder')) : null;
-const BuilderDraftDev  = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BuilderDraft')) : null;
 const EditCharacterDev = import.meta.env.DEV ? lazy(() => import('@/pages/dev/EditCharacter')) : null;
 const LevelUpDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LevelUp')) : null;
 const NotesDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/NotesDev')) : null;
@@ -263,7 +262,6 @@ function App() {
           {HeadsXDev && <Route path="/dev/heads-x" element={<HeadsXDev />} />}
           {ModalXDev && <Route path="/dev/modal-x" element={<ModalXDev />} />}
           {BuilderDev && <Route path="/dev/builder" element={<BuilderDev />} />}
-          {BuilderDraftDev && <Route path="/dev/builder-draft" element={<BuilderDraftDev />} />}
           {EditCharacterDev && <Route path="/dev/edit-character" element={<EditCharacterDev />} />}
           {LevelUpDev && <Route path="/dev/levelup" element={<LevelUpDev />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}

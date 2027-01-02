@@ -31,7 +31,7 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
 import { dropDraft, keepDraft, readDraft, settleDraft, settleSpells, creationId, stillGone, stillMoved, type BuilderDraft, type Gone, type Moved } from '@/utils/builderDraft';
-import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, previewBuild, rollAbility, speciesNumbers, lessonSpells, spellRulesOf, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
+import { POINT_BUY_BUDGET, buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, previewBuild, rollAbility, speciesNumbers, lessonSpells, pointBuySpent, spellRulesOf, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import { pickedRow, sameName } from '@/utils/onePerName';
@@ -97,7 +97,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const [start] = useState<BuilderState>(() => {
     const blank = emptyBuilderState();
     const allowed = campaign?.abilityMethods;
-    // A campaign that does not allow Standard array starts on the first way it allows.
+    // A campaign that does not allow Point Buy starts on the first way it allows.
     return allowed?.length && !allowed.includes(blank.method) ? { ...blank, ...methodPatch(allowed[0]) } : blank;
   });
   const [kept] = useState(() => (draft ? readDraft(draft) : null));
@@ -308,7 +308,8 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices, preview.lessons, itemRows);
   /** What a species, a feat or a feature lets one choose beside the class's own spells. */
   const lessonsOpen = preview.lessons.reduce((n, l) => n + Math.max(0, (l.pick?.count ?? 0) - (state.lessons?.[l.key]?.spells.length ?? 0)), 0);
-  const openAt: Partial<Record<StepId, number>> = { skills: open.skills, equipment: open.gear, spells: spells ? spells.task.open + lessonsOpen : open.spells };
+  const unspent = state.method === 'pointBuy' && visited.has('abilities') ? POINT_BUY_BUDGET - pointBuySpent(state.base) : 0;
+  const openAt: Partial<Record<StepId, number>> = { abilities: unspent > 0 ? 1 : 0, skills: open.skills, equipment: open.gear, spells: spells ? spells.task.open + lessonsOpen : open.spells };
   const differsAt: Partial<Record<StepId, number>> = { spells: spells?.task.notes.length };
   const byPlace = (counts: Partial<Record<StepId, number>>) => Object.fromEntries(shown.map((i, place) => [place, counts[STEPS[i].id] ?? 0]));
   const marks = STEPS.map((s) => (skipped.has(s.id) ? 'skipped' as const : visited.has(s.id) ? 'done' as const : undefined));
@@ -336,7 +337,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
     <EditionContext.Provider value={campaign?.edition}>
     <BooksOf.Provider value={campaignId}>
       <StepFrame title="New character" icon={User} steps={shown.map((i) => named[i])} index={at} marks={shown.map((i) => marks[i])}
-        open={byPlace(openAt)} differs={byPlace(differsAt)} left={step.id === 'spells' && !lessonsOpen ? spells?.task.left : undefined} facts={facts} onStep={go} onNext={next} onSkip={skip}
+        open={byPlace(openAt)} differs={byPlace(differsAt)} left={step.id === 'abilities' ? `${unspent} ${unspent === 1 ? 'point' : 'points'}` : step.id === 'spells' && !lessonsOpen ? spells?.task.left : undefined} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, elsewhere && `Now from another book, check the choices: ${elsewhere}.`, leftOutNote([...made.leftOut, ...spellsLeft.filter((name) => !state.spells.some((s) => sameName(s.name, name))).map((name) => `${name} is left out.`)])].filter(Boolean).join(' ') || undefined}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
@@ -348,7 +349,6 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
                 {step.id === 'background' && <BackgroundStep state={state} set={set} backgrounds={optionsQuery.data?.backgrounds ?? []} numbers={numbers} />}
                 {step.id === 'abilities' && (
                   <AbilitiesStep state={state} set={set} numbers={numbers} speciesName={species ?? ''}
-                    speciesBase={numbers.abilityBonuses.length - (speciesRow?.data.subspecies.find((s) => s.name === state.species?.subspecies)?.abilityBonuses.length ?? 0)} subspecies={state.species?.subspecies}
                     className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} facts={featFacts} rolls={rolls} onRoll={roll} methods={campaign?.abilityMethods} featsAllowed={optionalRulesOf(campaign?.optionalRules).feats} freeFeat={tableRulesOf(campaign?.rules).freeFeatAtLevel1} />
                 )}
                 {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName={species ?? ''} background={backgroundRow} prog={prog} offers={grantOffers} choices={choices} picks={made.kept} sheet={made.sheet} rows={mappingList} campaignId={campaignId} />}

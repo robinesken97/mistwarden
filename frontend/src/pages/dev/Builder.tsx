@@ -13,7 +13,7 @@
 //   ?c=books    an elf from two books that differ, a third that only adds subspecies, and a half-elf from three;
 //               (also the Acolyte, the School of Evocation and a feat from two); &shown=players leaves the book to the players, &shown=custom:chv is an administrator's pick, &shown=each every row by itself (before)
 //   ?c=grants   a rogue dwarf: choices that features give, on the skills step
-//   ?c=cleric   a third-level half-elf cleric with the SRD's spells (clericSample.ts), as /dev/builder-draft has it
+//   ?c=cleric   a third-level half-elf cleric with the SRD's spells (clericSample.ts)
 //   ?cls=X&lv=N a human of that class; a Cleric has the Life Domain's spells; ?cls=Bard&lv=10 has Magical Secrets on the spells step
 // The page marks <html data-ready> once nothing loads any more.
 // Names are invented.

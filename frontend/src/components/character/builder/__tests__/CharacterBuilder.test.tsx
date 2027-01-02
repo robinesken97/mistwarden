@@ -415,6 +415,24 @@ describe('the ability score methods', () => {
     wrap(<CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} />);
     const methods = await openAbilities();
     expect(within(methods).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Standard', 'Point Buy', 'Roll', 'Manual']);
+    // Point Buy is the way a new character starts in.
+    expect(within(methods).getByRole('radio', { name: 'Point Buy' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('suggests a spread for the class, takes it back, and says why a step rests', async () => {
+    const state = { ...emptyBuilderState(), cls: { name: 'Cleric', level: 1 } };
+    wrap(<CharacterBuilder campaign={null} initial={{ step: 3, state }} onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Suggest for a Cleric' }));
+    expect(screen.getByText('0 of 27')).toBeInTheDocument();
+    const raise = screen.getByRole('button', { name: 'Strength raise' });
+    expect(raise).toHaveAttribute('aria-description', '13 costs 1 more point, you have 0.');
+    await userEvent.click(raise);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('13 costs 1 more point, you have 0.');
+    expect(screen.getByText('0 of 27')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Wisdom, a main ability of your class' }));
+    expect(screen.getByText('Your spells, noticing things.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo suggestion' }));
+    expect(screen.getByText('27 of 27')).toBeInTheDocument();
   });
 });
 
@@ -716,7 +734,8 @@ describe('scores from paper', () => {
     await userEvent.click(await screen.findByText('Elf'));
     await userEvent.click(screen.getByRole('button', { name: 'Abilities' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
-    expect(screen.getByText('Enter each score without its race bonus (Elf) and level improvements. Both are added on top.')).toBeInTheDocument();
+    expect(screen.getByText('Type the scores your DM gives you.')).toBeInTheDocument();
+    expect(screen.getByText('The number you give an ability here, without the race bonus.')).toBeInTheDocument();
     const box = screen.getByRole('spinbutton', { name: 'Dexterity score' });
     await userEvent.clear(box);
     await userEvent.type(box, '17');
@@ -724,7 +743,7 @@ describe('scores from paper', () => {
     expect(box).toHaveValue(17);
     // The elf's 2 on top, named.
     expect(screen.getByText('19')).toBeInTheDocument();
-    expect(screen.getByText('+ 2 race')).toBeInTheDocument();
+    expect(screen.getByText('with +2 race')).toBeInTheDocument();
 
     // Emptied digit by digit and left: what stood there, not the 1 on the way.
     await userEvent.click(box);
@@ -736,10 +755,11 @@ describe('scores from paper', () => {
     // 30 is the highest score, the elf's 2 counted.
     await userEvent.clear(box);
     await userEvent.type(box, '29');
-    expect(screen.getByRole('alert')).toHaveTextContent('Dexterity comes to 31 with what is added on top. A score is 30 at most.');
+    const over = 'Dexterity comes to 31 with what is added on top. A score is 30 at most.';
+    expect(screen.getByText(over)).toBeInTheDocument();
     await userEvent.tab();
     expect(box).toHaveValue(28);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(over)).toBeNull();
     expect(screen.getByRole('button', { name: 'Dexterity raise' })).toBeDisabled();
   });
 });

@@ -127,8 +127,8 @@ export interface BuilderState {
 
 export const emptyBuilderState = (): BuilderState => ({
   species: null, cls: null, background: null,
-  method: 'standard',
-  base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 },
+  method: 'pointBuy',
+  base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 },
   speciesChoices: [], customOrigin: null, abilityExtras: [], improvements: {}, extraFeats: [], speciesFeats: [],
   classSkills: [], speciesSkills: [], backgroundSkills: [], extras: [], languages: [],
   equipmentChoices: [], items: [], gold: null, spells: [],

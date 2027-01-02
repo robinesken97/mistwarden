@@ -61,7 +61,7 @@ const STARTER = {
   spellcasting: { class: '', ability: '', cantrips: [], spells: [], slots: {} },
 } as unknown as FifthEditionCharacterData;
 
-const state = (over: Partial<BuilderState>): BuilderState => ({ ...emptyBuilderState(), ...over });
+const state = (over: Partial<BuilderState>): BuilderState => ({ ...emptyBuilderState(), method: 'standard', base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 }, ...over });
 
 describe('ability scores', () => {
   it('costs a point buy as the SRD does, and refuses a score outside 8–15', () => {
@@ -419,7 +419,7 @@ describe('improvements and feats', () => {
     });
 
     it('stop at 20 and never lower a higher score', () => {
-      const base = { ...emptyBuilderState().base, dexterity: 19, constitution: 22 };
+      const base = { ...state({}).base, dexterity: 19, constitution: 22 };
       const s = built(fighter(8, { base, extraFeats: [hearty, whistler('dexterity')], improvements: { ...at(4, whistler('dexterity')), ...at(8, hearty) } })).stats;
       expect(s).toMatchObject({ dexterity: { score: 20, modifier: 5 }, constitution: { score: 22 } });
     });
