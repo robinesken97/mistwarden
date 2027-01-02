@@ -62,7 +62,9 @@ router.get('/origins', authenticated, async (req: AuthenticatedRequest, res: Res
     const reader = await readerIn(req, campaignId);
     if (!reader) return res.status(403).json({ error: 'Forbidden', message: NOT_A_MEMBER_MESSAGE });
     // The library's own rows for this reader, a source switched off left out, but not merged by name: a character may hold another book's than the one shown.
-    const sheet = characterId ? await sheetForReader(characterId, reader) : null;
+    const named = characterId ? await sheetForReader(characterId, reader) : null;
+    // Only a 5E sheet has entries (services/heldEntries.ts).
+    const sheet = named?.gameSystem === 'FIFTH_EDITION' ? named : null;
     const [held, { classes: cls, subclasses: sub }, options] = await Promise.all([sheet ? heldOptions(campaignId ?? null, reader, false, sheet.data) : null, listClasses(campaignId ?? null, reader, true, sheet?.data), characterOptions(campaignId ?? null, reader, false, true)]);
     const rows = pickOriginRows({ classes: cls, subclasses: sub, species: heldFirst(options.species, held?.species ?? []), backgrounds: heldFirst(options.backgrounds, held?.backgrounds ?? []), feats: heldFirst(options.feats, held?.feats ?? []) }, { classes, subclasses, race, background });
     return res.json({ library: shapeOriginLibrary(rows) });

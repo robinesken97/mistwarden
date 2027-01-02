@@ -15,6 +15,9 @@
  * that is none of an entry they may see, whether or not a DM only one has it,
  * so the note tells nothing. A noted name never counts. One without a note was
  * there before the notes, was open as it was taken, or is the DM's, and counts.
+ *
+ * Only a 5E sheet has any: the links, sources and names on another are checked
+ * by nobody as it is saved (VOUCHES).
  */
 
 import { prisma } from '../config/database';
@@ -35,15 +38,18 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 /** A name as names are compared (utils/onePerName.ts): case and punctuation aside. */
 const text = (v: unknown): string => (typeof v === 'string' ? nameKey({ name: v }).trim() : '');
 
-/** The sheets of the reader's own characters in the campaign, or with null of those in none. */
+/** The sheets that may say they have an entry: see the file's comment. */
+export const VOUCHES = { gameSystem: 'FIFTH_EDITION' } as const;
+
+/** The 5E sheets of the reader's own characters in the campaign, or with null of those in none. */
 export async function ownSheets(campaignId: string | null, userId: string): Promise<unknown[]> {
-  return (await prisma.character.findMany({ where: { AND: [playedBy(userId), { campaignId }] }, select: { data: true } })).map((c) => c.data);
+  return (await prisma.character.findMany({ where: { AND: [playedBy(userId), { campaignId }, VOUCHES] }, select: { data: true } })).map((c) => c.data);
 }
 
-/** Whether a sheet the reader may read whole, in the campaign or their own in none, `has` something. */
+/** Whether a 5E sheet the reader may read whole, in the campaign or their own in none, `has` something. */
 export async function heldOnReadableSheet(campaignId: string | null, reader: Pick<LibraryReader, 'userId'>, has: (sheet: unknown) => boolean): Promise<boolean> {
   if (!campaignId) return (await ownSheets(null, reader.userId)).some(has);
-  const holding = (await prisma.character.findMany({ where: { campaignId }, select: { id: true, userId: true, npc: true, data: true } })).filter((c) => has(c.data));
+  const holding = (await prisma.character.findMany({ where: { campaignId, ...VOUCHES }, select: { id: true, userId: true, npc: true, data: true } })).filter((c) => has(c.data));
   if (holding.length === 0) return false;
   const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: reader.userId, campaignId } }, select: { role: true } });
   if (!member) return false;
@@ -99,16 +105,20 @@ const sourcesOnSheet = (sheet: unknown): Set<string> => new Set(list(rec(sheet).
 
 /** The names a save added that are of no entry its editor might see, as "kind|name". */
 const typedOnSheet = (sheet: unknown): Set<string> => new Set(list(rec(sheet).typedNames).filter((n): n is string => typeof n === 'string'));
-/** What a sheet says by name, as `typedNames` holds it: of each kind, each feature by its own name whatever it came from, and each option picked. */
+/** What a sheet says by name, as `typedNames` holds it: of each kind, each feature by its own name whatever it came from, and each option picked. A feature's word is not a feat's, which says what an entry is. */
 function wordsOnSheet(sheet: unknown): Set<string> {
   const names = namesOnSheet(sheet);
   return new Set([
     ...(Object.keys(names) as NamedKind[]).flatMap((kind) => [...names[kind]].map((n) => `${kind}|${n}`)),
-    ...list(rec(sheet).featuresAndTraits).flatMap((e) => featureWord(typeof e === 'string' ? e : rec(e).name) ?? []),
-    ...readChoicePicks(rec(sheet).choices).map(pickWord),
+    ...optionWords(sheet),
   ]);
 }
-const featureWord = (name: unknown): string | null => (text(name) ? `feats|${text(name)}` : null);
+/** The words that say which options of a choice a sheet has (services/featureMappings.ts choiceRowsFor). */
+const optionWords = (sheet: unknown): string[] => [
+  ...list(rec(sheet).featuresAndTraits).flatMap((e) => featureWord(typeof e === 'string' ? e : rec(e).name) ?? []),
+  ...readChoicePicks(rec(sheet).choices).map(pickWord),
+];
+const featureWord = (name: unknown): string | null => (text(name) ? `features|${text(name)}` : null);
 const pickWord = (pick: { feature: string; option: string }): string => `choices|${pick.feature}|${pick.option}`;
 /** Whether a feature of this name, or this pick, was typed onto the sheet (services/featureMappings.ts choiceRowsFor). */
 export function typedRule(sheet: unknown): { feature: (name: string) => boolean; pick: (pick: { feature: string; option: string }) => boolean } {
@@ -156,18 +166,19 @@ export async function withTypedNames<T>(campaignId: string | null, reader: Libra
   return { ...sheet, ...(typed.size > 0 && { typedNames: [...typed].sort() }) } as T;
 }
 
-/** The words of the server's entries a player may see, and of the DM only ones a sheet of their own has. */
+/** The words of the server's entries a player may see, of the DM only ones a 5E sheet of their own has, and the options such a sheet has with no note. */
 async function knownWords(userId: string, campaignId: string | null, rule: DmOnlyRule): Promise<Set<string>> {
   const args = { where: { campaignId: null }, select: { id: true, name: true, campaignId: true, source: true, dmOnly: true } } as const;
   const [classes, subclasses, species, backgrounds, feats, own, holds] = await Promise.all([
     prisma.classTemplate.findMany(args), prisma.subclassTemplate.findMany(args), prisma.speciesTemplate.findMany({ ...args, select: { ...args.select, data: true } }),
     prisma.backgroundTemplate.findMany(args), prisma.featTemplate.findMany(args),
-    prisma.character.findMany({ where: { userId }, select: { data: true } }), heldRule(campaignId, rule),
+    prisma.character.findMany({ where: { userId, ...VOUCHES }, select: { data: true } }), heldRule(campaignId, rule),
   ]);
   const rows = { classes, subclasses, species, backgrounds, feats } as Record<NamedKind, Array<(typeof feats)[number]>>;
-  return new Set((Object.keys(rows) as NamedKind[]).flatMap((kind) => rows[kind]
+  const options = own.flatMap((c) => { const typed = typedOnSheet(c.data); return optionWords(c.data).filter((word) => !typed.has(word)); });
+  return new Set([...options, ...(Object.keys(rows) as NamedKind[]).flatMap((kind) => rows[kind]
     .filter((row) => !rule.kept(row) || own.some((c) => holds(c.data, kind, row)))
-    .flatMap((row) => namesOf(row).map((n) => `${kind}|${n}`))));
+    .flatMap((row) => namesOf(row).map((n) => `${kind}|${n}`)))]);
 }
 
 /** `rows` with what the sheet has of DM only ones first, each in place of the rows of its name: the sheet means that one. */
@@ -236,7 +247,7 @@ const justRead = (campaignId: string, by: { characterId: string } | { userId: st
 /** askedSpell for a creature that casts: its own sheet is the one asked. */
 export const askedByToken = <T extends { id?: string | null; name?: string | null }>(campaignId: string, spell: T, gm: boolean, characterId: string | null | undefined): Promise<T> =>
   askedSpell(campaignId, spell, gm, async () => (characterId
-    ? [...(await prisma.character.findMany({ where: { id: characterId, campaignId }, select: { data: true } })).flatMap((c) => sheetSpellLinks(c.data)), ...justRead(campaignId, { characterId })]
+    ? [...(await prisma.character.findMany({ where: { id: characterId, campaignId, ...VOUCHES }, select: { data: true } })).flatMap((c) => sheetSpellLinks(c.data)), ...justRead(campaignId, { characterId })]
     : []));
 
 /** askedSpell for what a member places themselves (an area): any sheet of theirs in the campaign. */

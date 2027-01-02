@@ -392,9 +392,6 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       }
       sheetData = flexible.data;
     }
-    if (finalGameSystem !== 'FIFTH_EDITION' && sheetData !== undefined) {
-      sheetData = await withTypedNames(campaignId ?? null, libraryReaderOf(req, membershipToJoin?.role === 'GM'), null, sheetData);
-    }
     // The builder's picks (a Fighting Style, invocations), held to the rules the sheet's picker holds them to.
     if (choiceChanges) {
       if (finalGameSystem !== 'FIFTH_EDITION' || data === undefined) return res.status(400).json({ error: 'Validation Error', message: 'Choices go with a 5E sheet.' });
@@ -891,8 +888,6 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
       sheetData = flexible.data;
     }
-
-    if (sheetSystem !== 'FIFTH_EDITION' && data !== undefined) sheetData = await withTypedNames(character.campaignId, libraryReaderOf(req, isGm), character.data, sheetData);
 
     // The sheet carries the name and a picture as well. What the save leaves as it was read passes, also where the
     // sheet's name and the character's differed before; the stored one is read as its page and this save read it.
