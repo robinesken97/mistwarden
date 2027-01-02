@@ -173,7 +173,7 @@ import { immersedNow } from './immersion';
 import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf, knownTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { damageThrows, typedD20Words, typedDamage, typedRefusal } from './typedRolls';
+import { damageThrows, typedD20Words, typedDamage, typedExpression, typedRefusal, typedWords } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { NO_COVER } from '../utils/spirit-layer';
@@ -3165,7 +3165,7 @@ async function withPicks(campaignId: string, event: CombatEvent, token: Token, o
 }
 
 /** The reactions as a card lists them. */
-const choicesOf = (options: readonly ReactionOption[]) => options.map((o) => ({ key: o.key, name: o.name, ...(o.slotLevels && { slotLevels: o.slotLevels }) }));
+const choicesOf = (options: readonly ReactionOption[]) => options.map((o) => ({ key: o.key, name: o.name, ...(o.slotLevels && { slotLevels: o.slotLevels }), ...(o.typed && { typed: true as const }) }));
 
 /** What changes the hit itself (beforeDamage). */
 const CHANGES_HIT: ReadonlySet<ReactionOption['hook']['do']> = new Set(['reroll', 'normal', 'elsewhere']);
@@ -3719,6 +3719,8 @@ async function saveRollTold(campaignId: string, event: CombatEvent, token: Token
   return members.every((m) => readsSaveOf(viewerOf(m), tokenId));
 }
 const byNatural1 = ({ hook }: ReactionOption): boolean => 'natural1' in hook && hook.natural1 === true;
+/** A failed save rolled again whose d20 is not known, for its total was typed: the whole new total is typed too. */
+const typedAgain = ({ hook }: ReactionOption, target: CombatTarget | undefined): boolean => hook.do === 'reroll' && (hook.on === 'saveFailed' || hook.on === 'allySaveFailed') && typeof target?.roll?.face !== 'number';
 
 /** Who can answer an attack that is over (`attackOver` its target, and who made it miss; `foeHit` each foe of a creature hit but the attacker). */
 async function answersToAttack(campaignId: string, event: CombatEvent, tokens: readonly Token[], rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<AfterCard[]> {
@@ -4043,7 +4045,8 @@ async function openSavedWindow(io: Server, campaignId: string, event: CombatEven
   if (mode === 'manual') return false;
   const [tokens, rows] = [await eventTokens(campaignId, event), await mappingRows()];
   const actor = tokens.find((t) => t.id === event.actor?.tokenId);
-  const changes = (o: ReactionOption, target: CombatTarget) => failed.includes(target) && (o.hook.do !== 'reroll' || (typeof target.roll?.face === 'number' && (!byNatural1(o) || target.roll.face === 1)));
+  const changes = (o: ReactionOption, target: CombatTarget) => failed.includes(target) && (!byNatural1(o) || target.roll?.face === 1);
+  const asTyped = (target: CombatTarget | undefined) => (o: ReactionOption): ReactionOption => (typedAgain(o, target) ? { ...o, typed: true } : o);
   const cards: EventCard[] = [];
   for (const target of new Set([...harmed, ...failed])) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
@@ -4052,7 +4055,7 @@ async function openSavedWindow(io: Server, campaignId: string, event: CombatEven
     const dieTold = !ready.some(byNatural1) || (await saveRollTold(campaignId, event, token, token.id));
     const open = ready.filter((o) => (dieTold || !byNatural1(o)) && (o.hook.on === 'saveFailed' ? changes(o, target) && !(target.roll?.secret && token.controlledBy) : !!target.damage?.amount && (o.hook.do !== 'evade' || halved(target))));
     const options = open.length > 0 ? await neededHold(campaignId, event, 'saved', token, open, actor) : [];
-    if (options.length > 0) cards.push({ token, options, near: [] });
+    if (options.length > 0) cards.push({ token, options: options.map(asTyped(target)), near: [] });
   }
   if (harmed.length > 0) withProtectors(cards, await protectorsOf(campaignId, event, 'allyHit', harmed, rules, rows));
   // A failure its player is not told, or a roll they are not sent, is not theirs to answer.
@@ -4061,9 +4064,11 @@ async function openSavedWindow(io: Server, campaignId: string, event: CombatEven
     for (const one of protector.near) {
       const target = failed.find((t) => t.creature.tokenId === one.ally.id);
       if (protector.token.controlledBy && (target?.roll?.secret || !(await outcomeTold(campaignId, event, protector.token, one.ally.id, 'fail')))) continue;
-      const dieTold = !one.options.some(byNatural1) || (await saveRollTold(campaignId, event, protector.token, one.ally.id));
-      const options = one.options.filter((o) => dieTold || !byNatural1(o));
-      if (options.length > 0) near.push({ ...one, options });
+      // That it is typed again tells of the roll as well.
+      const ofDie = (o: ReactionOption) => byNatural1(o) || typedAgain(o, target);
+      const dieTold = !one.options.some(ofDie) || (await saveRollTold(campaignId, event, protector.token, one.ally.id));
+      const options = one.options.filter((o) => dieTold || !ofDie(o));
+      if (options.length > 0) near.push({ ...one, options: options.map(asTyped(target)) });
     }
     if (near.length > 0) withProtectors(cards, [{ ...protector, near }]);
   }
@@ -4303,12 +4308,21 @@ async function rollExtraD20(io: Server, asked: Asked, event: CombatEvent, token:
   Object.assign(event.roll, withExtraD20(event.roll, extra.face, taken.d20));
 }
 
+/** Who rolls for a creature: its player, else a DM, and a DM what is hidden. */
+const rollerOf = async (campaignId: string, token: Token, hidden: boolean) => (hidden ? null : await playerController(campaignId, token.controlledBy ?? null)) ?? await gmRoller(campaignId);
+
 /** One d20 for the attack, rolled for the creature attacked; secret as the attack's own roll. Null where it could not be rolled. */
 async function oneMoreD20(io: Server, campaignId: string, event: CombatEvent, token: Token, name: string, hidden = event.roll?.secret === true): Promise<{ id: string; face: number } | null> {
-  const roller = (hidden ? null : await playerController(campaignId, token.controlledBy ?? null)) ?? await gmRoller(campaignId);
+  const roller = await rollerOf(campaignId, token, hidden);
   const roll = roller && await rollReaction(io, campaignId, event, { token, name }, { ...roller }, { expression: '1d20', kind: 'custom', purpose: name }, undefined, hidden);
   const face = roll ? keptD20(roll.breakdown) : null;
   return roll && face !== null ? { id: roll.id, face } : null;
+}
+
+/** A save's new total as it was typed, in the log as its first was. */
+async function logTypedAgain(io: Server, campaignId: string, event: CombatEvent, token: Token, name: string, typed: TypedRoll, hidden: boolean) {
+  const roller = await rollerOf(campaignId, token, hidden);
+  return roller && rollReaction(io, campaignId, event, { token, name }, { ...roller }, { expression: typedExpression(typed), kind: 'custom', purpose: `${name}${typedWords(typed)}` }, undefined, hidden);
 }
 
 /** A hit's d20 rolled again, and what the attack comes to with it; the roll's id. */
@@ -4435,6 +4449,8 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   const ofSave = hook.on === 'saveFailed' || hook.on === 'allySaveFailed';
   if (ofSave && (target?.outcome !== 'fail' || !target.roll)) return refuse('That save is made already');
   if (byNatural1(option) && target?.roll?.face !== 1) return refuse('That die shows no 1 any more');
+  const typed = typedAgain(option, target) ? answer.typed : undefined;
+  if (typedAgain(option, target) && !typed) return refuse('Type the new total of that save');
   if (hook.do === 'normal' && target?.critical !== true) return refuse('That hit is no critical hit any more');
   const onto = hook.do === 'elsewhere' || hook.do === 'divert' ? (hook.do === 'divert' ? await divertPicks(campaignId, event, token, hook) : await hitPicks(campaignId, event, token, hook.feet ?? 5))
     .find((t) => (hook.do === 'divert' && hook.to === 'nearest') || t.id === pickedOn(card, answer, option)) : undefined;
@@ -4497,10 +4513,13 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     const saver = harmed ?? token;
     const { roll } = target;
     const { amount, dice } = hook.do === 'plus' ? hook : {};
-    const extra = hook.do === 'reroll' ? await oneMoreD20(io, campaignId, event, saver, option.name, roll.secret === true) : null;
+    const hidden = roll.secret === true;
+    const extra = hook.do === 'reroll' && !typed ? await oneMoreD20(io, campaignId, event, saver, option.name, hidden) : null;
     const expression = dice && reactionDice({ dice }, sheet?.data);
-    const rolled = expression ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression, kind: 'custom', purpose: option.name }, undefined, roll.secret === true) : null;
-    if (extra) {
+    const rolled = typed ? await logTypedAgain(io, campaignId, event, saver, option.name, typed, hidden)
+      : expression ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression, kind: 'custom', purpose: option.name }, undefined, hidden) : null;
+    if (typed) Object.assign(roll, { total: typed.total, face: typed.natural ?? null });
+    else if (extra) {
       const first = roll.rollId ? await prisma.diceRoll.findUnique({ where: { id: roll.rollId }, select: { breakdown: true } }) : null;
       Object.assign(roll, withRerolledD20(roll, extra.face, first?.breakdown as Parameters<typeof withRerolledD20>[2]));
     } else roll.total += amount === undefined ? rolled?.result ?? 0 : formulaValue(amount, sheet?.data);

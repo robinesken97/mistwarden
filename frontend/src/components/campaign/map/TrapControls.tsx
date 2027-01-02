@@ -23,8 +23,9 @@ import { Select } from '@/components/ui/Input';
 import { RowGroup } from '@/components/ui/Row';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
+import TotalField from '@/components/ui/TotalField';
+import { typedTotal } from '@/utils/typedTotal';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import { DC_BOX } from './SpellAreaCard';
 import { GHOST_IN_ROW } from './cardParts';
 import { disarmWords, playersHave, trapName } from './areaWords';
 import { TrapDc, TrapNoticeCard } from './TrapNotices';
@@ -38,7 +39,6 @@ export interface TrapControlsProps {
 }
 
 const HOW: Record<TrapDisarmEvent['how'], string> = { tools: "Thieves' tools", arcana: 'Arcana', dispel: 'Dispel Magic' };
-const TOTAL = { min: -20, max: 100 };
 
 export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
   const socket = useOptionalWebSocket()?.socket;
@@ -63,8 +63,8 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
   // What the server takes for this trap: Arcana for a magical one, Dispel Magic where it has a DC for it.
   const ways = [...(disableDc !== null ? ['tools' as const, ...(magical ? ['arcana' as const] : [])] : []), ...(dispelDc !== null ? ['dispel' as const] : [])];
   const how = howChosen && ways.includes(howChosen) ? howChosen : ways[0];
-  const number = /^-?\d+$/.test(total.trim()) ? Number(total.trim()) : null;
-  const ready = !!creature && !!how && number !== null && number >= TOTAL.min && number <= TOTAL.max;
+  const number = typedTotal(total);
+  const ready = !!creature && !!how && number !== null;
 
   /** One request at a time: a double tap asks once. */
   const run = async <T extends { ok: true }>(ask: () => Promise<T | { ok: false; error: string }> | undefined, then: (answer: T) => void) => {
@@ -84,6 +84,10 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
     void run(() => socket?.disarmTrap({ areaId: area.id, tokenId: creature!.id, total: number!, how: how!, setsOff }), (answer) => { setDone(disarmWords(answer)); setTotal(''); if (answer.disabled) setOpen(false); });
   };
 
+  // The one button for what comes next: find it, then disarm it. Open, the form has its own.
+  const disarms = ways.length > 0 && !disabled;
+  const next = disabled || open ? null : !shown ? 'notice' : disarms ? 'disarm' : null;
+  const look = (step: typeof next) => (next === step ? 'soft-accent' : 'soft');
   const dcs = [['Notice', detectDc], ['Disarm', disableDc], ['Dispel', dispelDc]] as const;
   const parts = dcs.filter(([, dc]) => dc !== null);
   return (
@@ -103,10 +107,10 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
         <div className="grid grid-cols-2 gap-2">
           <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ hidden: shown })}>{shown ? 'Hide' : 'Show'}</Button>
           <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ disabled: !disabled })}>{disabled ? 'Arm' : 'Disable'}</Button>
-          <Button type="button" variant="soft" disabled={busy} className={ways.length > 0 && !disabled ? undefined : 'col-span-2'} onClick={() => void run(() => socket?.noticeTrap(area.id), setAsked)}>Who notices</Button>
-          {ways.length > 0 && !disabled && <Button type="button" variant="soft" aria-expanded={open} aria-controls={formId} onClick={() => { setOpen((v) => !v); setDone(null); }}>Disarm</Button>}
+          <Button type="button" variant={look('notice')} disabled={busy} className={disarms ? undefined : 'col-span-2'} onClick={() => void run(() => socket?.noticeTrap(area.id), setAsked)}>Who notices</Button>
+          {disarms && <Button type="button" variant={look('disarm')} aria-expanded={open} aria-controls={formId} onClick={() => { setOpen((v) => !v); setDone(null); }}>Disarm</Button>}
         </div>
-        <Unfold open={open && !disabled && ways.length > 0}>
+        <Unfold open={open && disarms}>
           <form id={formId} className="flex flex-col gap-3 [--select-col:9.5rem]" onSubmit={(e) => { e.preventDefault(); disarm(); }}>
             <BlockRows>
               <BlockRow label="Who">
@@ -120,7 +124,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
                 </Select>
               </BlockRow>
               <BlockRow label="Total" hint="The whole check.">
-                <input type="number" inputMode="numeric" min={TOTAL.min} max={TOTAL.max} value={total} onChange={(e) => setTotal(e.target.value)} aria-label="Total of the check" className={DC_BOX} />
+                <span className="w-20"><TotalField label="Total of the check" value={total} onChange={setTotal} onEnter={disarm} invalid={total !== '' && number === null} /></span>
               </BlockRow>
               <SettingsRow label="Failure sets it off"><OnOff label="Failure sets it off" checked={setsOff} onChange={setSetsOff} /></SettingsRow>
             </BlockRows>

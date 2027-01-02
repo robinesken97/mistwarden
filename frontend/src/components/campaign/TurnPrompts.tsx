@@ -66,6 +66,8 @@ import AutomationHint from '@/components/ui/AutomationHint';
 import { Select } from '@/components/ui/Select';
 import { SELECT_BOX } from './npcEditor/shared';
 import Button from '@/components/ui/Button';
+import TotalField, { TOTAL_SLOT } from '@/components/ui/TotalField';
+import { TOTAL_WRONG, typedTotal } from '@/utils/typedTotal';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import RollEntry from '@/components/ui/RollEntry';
@@ -148,6 +150,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const option = options.find((o) => o.key === picked);
   const [slotPicked, setSlotPicked] = useState<number | null>(null);
   const slots = option?.slotLevels ?? [];
+  // A failed save whose total was typed is rolled again with the same dice: its new total is typed here.
+  const [entered, setEntered] = useState('');
+  const again = option?.typed ? typedTotal(entered) : undefined;
   const slot = slotPicked !== null && slots.includes(slotPicked) ? slotPicked : slots[0];
 
   // The card can close while the number is typed (the time runs out, the DM skips it): its window goes with it, so say what was in it.
@@ -191,7 +196,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
     }
     setBusy(true);
     const done = await (choice === 'use' && option
-      ? socket.resolveReaction(offer.id, choice, { option: option.key, ...(slot !== undefined && { slotLevel: slot }) })
+      ? socket.resolveReaction(offer.id, choice, { option: option.key, ...(slot !== undefined && { slotLevel: slot }), ...(typeof again === 'number' && { typed: { total: again } }) })
       : socket.resolveReaction(offer.id, choice));
     setBusy(false);
     if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : done.error, 'error'); return; }
@@ -236,7 +241,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   // Choices that name whom they help are too long, and too many, for segments (backend services/combatEvents.ts, choicesFor).
   const inMenu = options.some((o) => o.key.includes('>')) && options.length > 1;
   /** What the answer is made with; nothing until one of several is picked, nor where the menu has said it all. */
-  const shown = options.length > 1 && (!option || (inMenu && slot === undefined)) ? null : attacks ? (
+  const shown = options.length > 1 && (!option || (inMenu && slot === undefined && !option.typed)) ? null : attacks ? (
     <StaticLibraryRow
       // No slot: the rem grid of slotted rows, so the ring and the text grow together on a wide screen.
       slots={[]}
@@ -250,7 +255,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
     />
   ) : hit || opportunity ? (
     <StaticLibraryRow
-      slots={[]}
+      slots={option?.typed ? [{ width: TOTAL_SLOT, center: true, node: <TotalField label="New total of the save" value={entered} onChange={setEntered} onEnter={() => { if (typeof again === 'number' && !busy) void answer('use'); }} invalid={!!entered && again === null} disabled={busy} /> }] : []}
       symbol={<SymbolDisc ring={KIND_RING[spellKind({ name: option?.name })]} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />}</SymbolDisc>}
       name={option?.name ?? (options.map((o) => o.name).join(' or ') || 'Reaction')}
       parts={[
@@ -302,9 +307,10 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
           )}
         </>
       )}
-      primary={{ label: attacks ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy || (options.length > 1 && !option) || (attacks && unread) }}
+      primary={{ label: attacks ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy || (options.length > 1 && !option) || (attacks && unread) || again === null }}
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
+      {option?.typed && <Hint>{entered && again === null ? TOTAL_WRONG : 'Roll that save again and type its new total with the bonus.'}</Hint>}
       <AutomationHint ruleKey={opportunity ? 'opportunityAttacks' : hit ? 'reactions' : 'standardActions'}>Asked by the app.</AutomationHint>
       {asked.dialog}
     </PromptCard>
