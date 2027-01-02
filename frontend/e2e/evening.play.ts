@@ -9,7 +9,7 @@
  * Takes some three minutes and an instance that was never set up, so it runs by hand: E2E_EVENING=1 (playwright.config.ts).
  */
 
-import { test, expect, devices, type Browser, type Page } from '@playwright/test';
+import { test, expect, devices, type Browser, type Locator, type Page } from '@playwright/test';
 import { BASE_URL, SETUP_TOKEN } from './instance';
 
 const PASSWORD = 'Evening-Test-Passw0rd!';
@@ -116,20 +116,23 @@ async function trackerMenu(item: RegExp): Promise<void> {
   await pages.gm.getByRole('region', { name: 'Initiative' }).getByRole('button', { name: 'More', exact: true }).last().click();
   await pages.gm.getByRole('menuitem', { name: item }).click();
 }
+/** A press on a card of the stack or a list. One that only just came or moved holds presses back for half a second (stackSettle). */
+async function onCard(what: Locator): Promise<void> {
+  await what.waitFor();
+  await what.page().waitForTimeout(700);
+  await what.click();
+}
 /** The DM accepts what waits. The card then folds into the "Undo" line, or stays with its own **Done**. */
 async function accept(): Promise<void> {
   const { gm } = pages;
   const apply = button(gm, /^Apply (?!again)/);
-  // A press in the moment the cards moved is held back (stackSettle), and a script is that quick.
-  await apply.first().waitFor();
-  await gm.waitForTimeout(700);
-  await apply.first().click();
+  await onCard(apply.first());
   await expect(apply).toHaveCount(0);
   await putAway();
 }
 async function putAway(): Promise<void> {
   const done = button(pages.gm, 'Done');
-  for (let left = await done.count(); left > 0; left--) await done.last().click();
+  for (let left = await done.count(); left > 0; left--) await onCard(done.last());
 }
 const turnOf = (who: string) => expect(pages.gm.getByText(`${who}’s turn`, { exact: true })).toBeVisible();
 /** On to a creature's turn, by the DM's button. */
@@ -145,12 +148,10 @@ async function nextUntil(who: string): Promise<void> {
 }
 /** The target in the turn order: as good as a press on the map, and it does not hang on where the map stands. */
 const aimAt = (page: Page, name: string) => page.getByRole('tabpanel').getByRole('button', { name, exact: true }).first().click();
-/** The slot to cast with. A list that has only just opened holds presses back for a moment. */
+/** The slot to cast with. */
 async function slotLevel(page: Page, level: RegExp): Promise<void> {
   const row = page.getByRole('menuitem', { name: level });
-  await row.waitFor();
-  await page.waitForTimeout(700);
-  await row.click();
+  await onCard(row);
   await expect(row).toHaveCount(0);
 }
 async function ruleSet(name: 'Digital' | 'Hybrid' | 'Table'): Promise<void> {
@@ -414,10 +415,16 @@ async function strikeUntilHit(creature: string, target: keyof typeof HERO): Prom
   await nextUntil(creature);
   const before = await hitPoints(target);
   for (let i = 0; i < 20 && (await hitPoints(target)) === before; i++) {
+    // A card in the stack folds the stat block.
+    const whole = button(gm, new RegExp(`^Show the whole head of ${creature}`));
+    if (await whole.count()) await whole.click();
     await button(gm, /^To hit/).first().click();
     await aimAt(gm, HERO[target]);
     await gm.waitForTimeout(1500);
-    for (const name of [/^Apply \d/, 'Done'] as const) if (await button(gm, name).count()) await button(gm, name).last().click();
+    // A player with a reaction to the hit (the wizard's Shield) is asked first, and lets it pass.
+    const skip = button(pages[target], 'Skip');
+    if (await skip.count()) { await onCard(skip.last()); await gm.waitForTimeout(1500); }
+    for (const name of [/^Apply \d/, 'Done'] as const) if (await button(gm, name).count()) await onCard(button(gm, name).last());
   }
   expect(await hitPoints(target), `${creature} landed a blow`).toBeLessThan(before);
 }
@@ -526,15 +533,15 @@ test('the DM takes a blow back, in one window and the other', async () => {
   const after = await hitPoints('ada');
   const undo = button(gm, /^Undo (one of|Attack)/);
   await undo.click();
-  await button(gm, 'Undo').last().click();
+  await onCard(button(gm, 'Undo').last());
   await expect.poll(() => hitPoints('ada')).toBe(before);
-  await button(gm, 'Apply again').last().click();
+  await onCard(button(gm, 'Apply again').last());
   await expect.poll(() => hitPoints('ada')).toBe(after);
-  await button(gm, 'Done').last().click();
+  await onCard(button(gm, 'Done').last());
   // The X of a folded stat block closes it.
   await openTab(gm, 'Initiative');
   const close = button(gm, 'Close');
-  for (let left = await close.count(); left > 0; left--) await close.last().click();
+  for (let left = await close.count(); left > 0; left--) await onCard(close.last());
   await expect(whole).toHaveCount(0);
   await endFight();
 });
@@ -553,11 +560,11 @@ test('a potion, a check for everyone, a short and a long rest', async () => {
   await trackerMenu(/^Ask for a check/);
   await gm.getByRole('textbox', { name: 'DC' }).fill('10');
   await button(gm, 'Ask').click();
-  for (const page of [ada, bo, di]) await button(page, 'Roll').last().click();
+  for (const page of [ada, bo, di]) await onCard(button(page, 'Roll').last());
   await cy.getByRole('textbox', { name: /otal/ }).last().fill('13');
-  await button(cy, 'Use total').click();
+  await onCard(button(cy, 'Use total'));
   await expect(gm.getByText('4 of 4 have rolled.')).toBeVisible();
-  await button(gm, 'Done').last().click();
+  await onCard(button(gm, 'Done').last());
 
   for (const rest of ['Short rest', 'Long rest']) {
     await openTab(gm, 'Initiative');
@@ -568,7 +575,7 @@ test('a potion, a check for everyone, a short and a long rest', async () => {
     for (const player of PLAYERS) {
       const page = pages[player];
       await expect(page.getByText(`The party takes a ${rest.toLowerCase()}.`, { exact: false })).toBeVisible();
-      await button(page, rest).last().click();
+      await onCard(button(page, rest).last());
       await page.getByRole('dialog').getByRole('button', { name: rest, exact: true }).dblclick();
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
@@ -610,12 +617,12 @@ test('hybrid: everyone types their save against a Fireball, the DM applies it', 
   // Aelin and Corin stand beside the ogre.
   for (const [player, total] of [['ada', '16'], ['cy', '4']] as const) {
     await pages[player].getByRole('textbox', { name: /otal/ }).last().fill(total);
-    await button(pages[player], 'Use total').click();
+    await onCard(button(pages[player], 'Use total'));
   }
   const rest = button(gm, 'Roll the rest and go on');
   const apply = button(gm, /^Apply (?!again)/).first();
   await expect(rest.or(apply).first()).toBeVisible();
-  if (await rest.isVisible()) await rest.click();
+  if (await rest.isVisible()) await onCard(rest);
   await accept();
   const full = was.cy - (await hitPoints('cy'));
   expect(full, '8d6').toBeGreaterThanOrEqual(8);
