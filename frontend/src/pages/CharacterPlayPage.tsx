@@ -28,7 +28,7 @@ import characterService from '@/services/character.service';
 import campaignService from '@/services/campaign.service';
 import { characterEditRefusal } from '@/services/permissions';
 import { api } from '@/services/api';
-import { MessageType, GameSystem, CampaignStatus, type Campaign, type CampaignMembership, type CampaignSettingsUpdatedBroadcast, type Character } from '@/types';
+import { MessageType, GameSystem, type Campaign, type CampaignMembership, type CampaignSettingsUpdatedBroadcast, type Character } from '@/types';
 import type { Advancement, CampaignAutomation, RuleParams } from '@/types/librarySources';
 import { errorMessage, errorSummary } from '@/utils/errors';
 import { useTable } from '@/hooks/useTable';
@@ -130,12 +130,11 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   const role = campaign ? (campaign.userRole ?? campaign.memberships?.find((m) => m.userId === me.id)?.role) : undefined;
   const gmUserIds = useMemo(() => new Set((campaign?.memberships ?? []).filter((m) => m.role === 'GM').map((m) => m.userId)), [campaign?.memberships]);
   const membership = role ? ({ role } as CampaignMembership) : undefined;
-  const paused = campaign?.status === CampaignStatus.PAUSED && role !== 'GM';
   const joined = ws?.status === 'connected';
 
   const events = useCombatEvents((s) => s.events);
   const termsOf = useSheetRollTerms(character);
-  const rolls = usePlayRolls({ character, user: me, campaignId, socket, joined, joinedEpoch: ws?.joinedEpoch, paused, termsOf });
+  const rolls = usePlayRolls({ character, user: me, campaignId, socket, joined, joinedEpoch: ws?.joinedEpoch, termsOf });
 
   // What a second tab or a GM away from the table changed meanwhile: read again when the page is shown again (the host listens to the socket). A version not newer than the one held is ignored.
   const refresh = useCallback(() => {
@@ -203,8 +202,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   const library = useCampaignSpellsQuery(campaignId, rolls.entries.some((entry) => entry.kind === 'line'));
   const where = campaignId
     ? rolls.atTable ? `Rolls go to the table of ${campaign?.name ?? 'the campaign'}.`
-      : paused ? 'The session is paused. Rolls stay on this page.'
-        : 'Not joined to the table. Rolls stay on this page.'
+      : 'Not joined to the table. Rolls stay on this page.'
     : 'No campaign. Rolls stay on this page and in this browser.';
   const wide = useMediaQuery('(min-width: 1000px)');
   const phone = useMediaQuery('(max-width: 639px)');

@@ -41,14 +41,17 @@ export function coatable(vial: InventoryItem, inventory: readonly InventoryItem[
   return [...new Set(names)].map((name) => [name, itemDisplayName(name)] as const);
 }
 
+/** A trap is set and a kit anchored by who carries it: nobody is chosen. */
+export const usedOnOneself = (gear: UsedGear) => gear === 'huntingTrap' || gear === 'climbersKit';
+
 /**
  * Whom the gear may be used on, the character first. The DM: every creature on the map. A player (`own`, their characters): those, and for a
  * healer's kit the creature they selected on the map (`marked`) alone, as a contest takes it. The store also holds tokens the map does not
  * draw for them (under fog), so no other is ever named here.
  */
 export function gearTargets(gear: UsedGear, self: { id: string; name: string }, tokens: readonly Token[], own: ReadonlySet<string> | null, marked?: string | null): Choice[] {
-  // A trap is set and a kit anchored by who carries it; a restraint goes on somebody else.
-  if (gear === 'huntingTrap' || gear === 'climbersKit' || gear === 'hoodedLantern') return [[SELF, self.name]];
+  // A restraint goes on somebody else.
+  if (usedOnOneself(gear) || gear === 'hoodedLantern') return [[SELF, self.name]];
   const bond = isRestraint(gear);
   const others = tokens.filter((t) => t.type !== 'object' && t.characterId !== self.id
     && (own === null || (!!t.characterId && own.has(t.characterId)) || ((gear === 'healersKit' || bond) && t.id === marked)));
@@ -123,7 +126,7 @@ export function GearPanel({ row, inventory, character, own, suggest, busy, onBac
   return (
     <div role="group" aria-label={poison ? `Coat a weapon with ${name}` : `Use ${name} on`} className="fields-mid @container flex flex-col gap-3"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
-      {choices.length === 0 ? <Hint className="text-center">{poison ? 'No slashing or piercing weapon and no ammunition to coat.' : 'Select the creature on the map first.'}</Hint> : (
+      {choices.length === 0 ? <Hint className="text-center">{poison ? 'No slashing or piercing weapon and no ammunition to coat.' : 'Select the creature on the map first.'}</Hint> : !usedOnOneself(gear) && (
         <EditorField label={label} hint={(gear === 'healersKit' || isRestraint(gear)) && own && !marked ? 'Select the creature on the map first.' : undefined}>
           <Select aria-label={label} className={SELECT_BOX} value={value} disabled={busy} onChange={(e) => setPicked(e.target.value)} autoFocus
             optionIcon={poison ? (v, closed) => { const weapon = inventory.find((i) => i.name === v); return weapon ? <SymbolGlyph src={carriedGlyph(weapon)} className={closed ? 'size-3.5' : 'size-4'} /> : null; } : undefined}>
