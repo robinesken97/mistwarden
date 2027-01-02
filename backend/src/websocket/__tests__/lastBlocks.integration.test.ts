@@ -7,14 +7,19 @@
  */
 
 import { randomUUID } from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { cleanupUsers, createTestUser } from '../../__tests__/helpers/db';
+import { readZip } from '../../__tests__/helpers/zipFixtures';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { effectSchema } from '../../validators/effects';
 import type { Effect, Modifier } from '../../utils/rules/effects/model';
+import { prepareCampaignExport } from '../../services/campaignExporter';
 import { companionsAfterCharacter } from '../../services/companions';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
@@ -182,6 +187,59 @@ describe('a form picked from several', () => {
     expect(await eventually(areas, (a) => a.length === 1)).toMatchObject([{ effect: 'light', followTokenId: 'hero' }]);
   });
 
+  it('brings the one before back with the age it has, so that its own use stays spent, and keeps one step alone', async () => {
+    const forms = FORMS({}).map((f) => ({ ...f, state: { ...f.state!, duration: { until: 'long' as const } } }));
+    await store([entry('Test Form', forms, uses(2))]);
+    const [bow, cup, wyrm] = forms;
+    await switchTo(bow, 'bow');
+    const long = new Date(Date.now() - 3_600_000);
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { createdAt: long } });
+    await switchTo(cup, 'cup');
+    await switchTo(wyrm, 'wyrm');
+    const held = (await rows())[0].effect as unknown as Effect;
+    expect(held.switched?.changed?.effect.inState?.key).toBe('cup');
+    expect(held.switched?.changed?.effect.switched).not.toHaveProperty('changed');
+    await end((await rows())[0].id);
+    await store([entry('Test Form', forms, uses(2))]);
+    await switchTo(bow, 'bow');
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { createdAt: long } });
+    await switchTo(cup, 'cup');
+    expect(await undo((await rows())[0].id)).toMatchObject({ ok: true });
+    const [back] = await rows();
+    expect([await keys(), back.createdAt, await spentOf()]).toEqual([['bow'], long, 1]);
+    expect(await undo(back.id)).toMatchObject({ ok: false, error: expect.stringContaining('too late') });
+    expect([await keys(), await spentOf()]).toEqual([['bow'], 1]);
+  });
+
+  it('brings the one before back too where the other cost a use of its own, which is given back', async () => {
+    const [bow, cup] = await begin();
+    await switchTo(bow, 'bow');
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: 42 } });
+    nextTurn();
+    await switchTo(cup, 'cup');
+    const [anew] = await rows();
+    expect([await keys(), anew.remainingRounds, await spentOf()]).toEqual([['cup'], 100, 2]);
+    expect(await undo(anew.id)).toMatchObject({ ok: true });
+    const [back] = await rows();
+    expect([await keys(), back.remainingRounds, await spentOf(), economy('hero')?.bonus]).toEqual([['bow'], 42, 1, false]);
+    // Its clock has run: what it cost itself stays spent.
+    expect(await undo(back.id)).toMatchObject({ ok: false });
+    expect(await spentOf()).toBe(1);
+  });
+
+  it('leaves its light out of an archive, which takes no effect along', async () => {
+    const [bow] = await begin();
+    await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 20, effect: 'light', label: 'Lamp' } });
+    await switchTo(bow, 'bow');
+    expect(await areas()).toHaveLength(2);
+    const file = path.join(os.tmpdir(), `last-blocks-${runId}.zip`);
+    try {
+      await (await prepareCampaignExport(campaignId, { userId: gmId, isAdmin: false })).writeTo(fs.createWriteStream(file));
+      const map = JSON.parse((await readZip(file)).find((e) => e.path === 'maps/map-0.json')!.data.toString()) as { areas: Array<{ label: string }> };
+      expect(map.areas.map((a) => a.label)).toEqual(['Lamp']);
+    } finally { fs.rmSync(file, { force: true }); }
+  });
+
   it('takes the action a change names, and none below its level', async () => {
     const [bow, cup] = await begin({ action: 'bonus', level: 10 });
     await switchTo(bow, 'bow');
@@ -319,6 +377,12 @@ describe('a spell slot spent, and another shape', () => {
     await mend({ inForm: true });
     expect(await spend(1)).toMatchObject({ ok: false, error: expect.stringContaining('another shape') });
     expect([(await read()).spellcasting.slots['1'].expended, (await read()).hp.current]).toEqual([1, 20]);
+  });
+
+  it('asks for a shape a feature gave, not for one a spell put it in', async () => {
+    await mend({ inForm: true }, { hp: { ...form.hp, form: { ...form.hp.form, source: { kind: 'spell', name: 'Polymorph' } } } });
+    expect(await spend(1)).toMatchObject({ ok: false, error: expect.stringContaining('another shape') });
+    expect((await read()).spellcasting.slots['1'].expended).toBe(1);
   });
 
   it('heals the shape its user is in', async () => {
@@ -487,6 +551,25 @@ describe('a companion bound to its owner', () => {
     expect(economy('hero')?.bonus).toBe(true);
     expect(await call(player, 'economy.set', { tokenId: 'beast', patch: { undo: { event: eventId } } })).toMatchObject({ ok: true });
     expect([economy('hero')?.bonus, economy('beast')?.action]).toEqual([false, false]);
+  });
+
+  it('gives the bonus action back where its attack waited and the target is gone', async () => {
+    await automation({ reactions: 'auto' });
+    await store([]);
+    const shield = { inventory: [{ id: 'shield', name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } }], classes: [{ name: 'Fighter', level: 5 }] };
+    const captain = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Captain', gameSystem: 'FIFTH_EDITION', npc: true, data: toJson(sheet('Captain', [{ name: 'Fighting Style: Protection' }], shield)) } });
+    const guard = tok('guard', 4, { disposition: 'hostile', characterId: captain.id });
+    const cards: ReactionOffer[] = [];
+    gm.on('reaction.offer', (o: ReactionOffer) => { cards.push(o); });
+    await place(beast(2), guard, foe('orc', 3));
+    fight('beast', 'hero', 'orc', 'guard');
+    const { ok, eventId } = await maul() as Answer & { eventId: string };
+    expect(ok).toBe(true);
+    expect([economy('hero')?.bonus, economy('beast')?.action]).toEqual([true, true]);
+    const asked = await eventually(() => cards.find((o) => o.eventId === eventId), (o) => !!o);
+    await place(beast(2), guard);
+    expect(await call(gm, 'reaction.resolve', { id: asked!.id, choice: 'skip' })).toMatchObject({ ok: true });
+    expect(await eventually(() => [!!economy('hero')?.bonus, !!economy('beast')?.action], ([bonus]) => !bonus)).toEqual([false, false]);
   });
 
   it('is told on Suggest, nothing by hand, and is never refused to the DM', async () => {

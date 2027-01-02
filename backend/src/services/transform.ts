@@ -398,7 +398,7 @@ export type FormSubject = NonNullable<Awaited<ReturnType<typeof libraryCreature>
  * is in a form already, the creature is not one the rule allows, or a
  * feature use has none left.
  */
-export async function startForm(io: Server, member: FormMember, data: FormStart): Promise<FormOutcome<{ form: StoredForm; view: FormView }>> {
+export async function startForm(io: Server, member: FormMember, data: FormStart): Promise<FormOutcome<{ form: StoredForm; view: FormView; warning?: string }>> {
   const { campaignId } = member;
   const gm = member.role === 'GM';
   const character = await prisma.character.findFirst({ where: { id: data.characterId, campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
@@ -427,19 +427,26 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     plan = { rule, source: { kind: 'feature', name: titleOf(found.spends ?? 'Wild Shape') }, spends: found.spends, uses };
     action = found.action;
   }
+  return withAction(io, member, character, action, () => turnCharacter(io, member, character, creature, plan));
+}
+
+/** Change shape for the action a mapping asks for it (`transform.action`), there or back; it is given back where the shape stays (`done` refused, or answered null). */
+async function withAction<T extends object>(io: Server, member: FormMember, character: { id: string; gameSystem: string | null }, action: 'action' | 'bonus' | undefined, done: () => Promise<FormOutcome<T> | null>): Promise<FormOutcome<T & { warning?: string }>> {
   const user = action ? await featureUser(member, character.id) : null;
   if (user && !user.ok) return user;
   const claim = user?.own && action ? slotClaim(member.role, character.gameSystem, user.settings, action, undefined) : null;
-  const turn = claim ? takeClaim(campaignId, user!.own!.token.id, `form:${randomUUID()}`, claim) : null;
+  const turn = claim ? takeClaim(member.campaignId, user!.own!.token.id, `form:${randomUUID()}`, claim) : null;
   if (turn && !turn.ok) return refuse(turn.error);
-  let turned: Awaited<ReturnType<typeof turnCharacter>> | null = null;
+  let changed: FormOutcome<T> | null = null;
   try {
-    turned = await turnCharacter(io, member, character, creature, plan);
+    changed = await done();
   } finally {
-    if (!turned?.ok) turn?.undo?.();
-    if (turn?.undo) await resendInitiativeState(io, campaignId);
+    if (!changed?.ok) turn?.undo?.();
+    if (turn?.undo) await resendInitiativeState(io, member.campaignId);
   }
-  return turned;
+  if (!changed) return { ok: true } as FormOutcome<T & { warning?: string }>;
+  const warnings = [...(user?.warnings ?? []), ...(turn?.warnings ?? [])];
+  return changed.ok && warnings.length > 0 ? { ...changed, warning: warnings.map((w) => w.replace(/\.$/, '')).join('. ') } : changed;
 }
 
 /** The row of the table's effects that times a form on a sheet or a token. */
@@ -645,17 +652,17 @@ export const titleOf = (name: string): string => name.trim().replace(/\b[a-z]/g,
 
 /**
  * Revert: who may (mayRevert) ends the character's form by choice (Wild
- * Shape: a bonus action; a spell: its caster ending it by hand). Its own hit
- * points are as they were before.
+ * Shape: a bonus action, taken where the mapping names an action; a spell: its
+ * caster ending it by hand). Its own hit points are as they were before.
  */
-export async function revertForm(io: Server, member: FormMember, characterId: string): Promise<FormOutcome> {
-  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, data: true } });
+export async function revertForm(io: Server, member: FormMember, characterId: string): Promise<FormOutcome<{ warning?: string }>> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character) return refuse('Character not found');
   // Whoever does not own it is not told that a spell holds it.
   if (!(await mayRevert(member, character))) return refuse(ownsOrRuns(member, character) ? 'Only its caster or the DM ends that form' : 'You can only revert your own character');
   // A form already ended (0 hit points, its time, another Revert) is the shape asked for: nothing to do, and no error.
-  await endForm(io, member.campaignId, characterId, 'revert');
-  return { ok: true };
+  const action = formOf(character.data)?.source.kind === 'feature' ? featureLimits(character.data, await rowsInPlay(member.campaignId, character.data))?.action : undefined;
+  return withAction(io, member, character, action, async () => ((await endForm(io, member.campaignId, characterId, 'revert')) ? { ok: true } : null));
 }
 
 /** The character's owner and the GM, never a spectator (as handlers/transform.ts refuses one). */

@@ -156,7 +156,8 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
       if (state.with && !sheetStates(sheet, others.map((o) => o.effect)).has(state.with)) throw new NotPaid(`${state.name} goes with ${nameOfState(state.with)}, which is not on`);
       const instead = others.filter((o) => siblings.some((s) => s.key === o.effect.inState?.key));
       if (instead.length > 0 && state.with && !state.change && !gm) throw new NotPaid(`${instead[0].effect.name} is picked already, for as long as ${nameOfState(state.with)} lasts`);
-      const before = state.change && instead.length > 0 ? await tx.activeEffect.findUniqueOrThrow({ where: { id: instead[0].id } }) : null;
+      const was = instead.length > 0 ? await tx.activeEffect.findUniqueOrThrow({ where: { id: instead[0].id } }) : null;
+      const before = state.change ? was : null;
       await endRows(tx, { campaignId, id: { in: instead.map((o) => o.id) } }, replaced);
       const action = before ? state.change!.action : state.action;
 
@@ -172,8 +173,13 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
         switched = { name: spent.spent.from, amount: spent.spent.amount };
         sheet = await read();
       }
+      if (was) {
+        const effect = readEffects([was.effect])![0];
+        // Without the one it took the place of itself: one step is taken back, and no chain grows.
+        const { changed: _changed, ...own } = effect.switched ?? {};
+        switched = { ...switched, changed: { effect: { ...effect, ...(effect.switched && { switched: own }) }, rounds: was.remainingRounds, at: was.createdAt.toISOString(), ...(!before && { anew: true as const }) } };
+      }
       if (before) {
-        switched = { ...switched, changed: { effect: readEffects([before.effect])![0], rounds: before.remainingRounds } };
         await tx.activeEffect.update({ where: { id }, data: { remainingRounds: before.remainingRounds, clockTokenId: before.clockTokenId } });
       }
 
@@ -251,7 +257,7 @@ export async function moveMark(io: Server, member: EffectMember, id: string, tar
 export function canUndoSwitch(row: Pick<ActiveEffect, 'effect' | 'remainingRounds' | 'createdAt' | 'pending'>): boolean {
   const effect = row.pending ? undefined : readEffects([row.effect])?.[0];
   if (!effect?.switched || !effect.duration) return false;
-  return 'rounds' in effect.duration ? row.remainingRounds === (effect.switched.changed ? effect.switched.changed.rounds : effect.duration.rounds) : Date.now() - row.createdAt.getTime() < UNDO_MS;
+  return 'rounds' in effect.duration ? row.remainingRounds === (effect.switched.changed && !effect.switched.changed.anew ? effect.switched.changed.rounds : effect.duration.rounds) : Date.now() - row.createdAt.getTime() < UNDO_MS;
 }
 
 const temporaryOf = (sheet: unknown): number => {
@@ -294,7 +300,7 @@ export async function undoSwitch(io: Server, member: EffectMember, id: string): 
     // The one it took the place of, as it was; its light is put up anew.
     const { lights, ...was } = changed?.effect ?? { lights: undefined };
     const { id: _id, createdAt: _at, effect: _effect, ...on } = row;
-    const again = changed ? await tx.activeEffect.create({ data: { ...on, setConditions: [], control: undefined, effect: toJson(was), remainingRounds: changed.rounds } as Prisma.ActiveEffectUncheckedCreateInput }) : null;
+    const again = changed ? await tx.activeEffect.create({ data: { ...on, setConditions: [], control: undefined, effect: toJson(was), remainingRounds: changed.rounds, createdAt: new Date(changed.at) } as Prisma.ActiveEffectUncheckedCreateInput }) : null;
     return { sheet: lost ?? given, tempHp: !!lost, again: again && { row: again, lit: !!lights?.length } };
   });
   if (!outcome) return GONE;

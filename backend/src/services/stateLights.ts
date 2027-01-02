@@ -7,6 +7,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import { readEffects } from '../utils/rules/effects/model';
@@ -22,6 +23,11 @@ import { holderOfCharacter } from './moments';
 const lightsOf = (row: { effect: unknown }): string[] => readEffects([row.effect])?.[0]?.lights ?? [];
 /** Whether a row took a light along. */
 export const shedsLight = (row: { effect: unknown }): boolean => lightsOf(row).length > 0;
+
+/** The areas of a campaign's maps that are lights of its effects: no copy of a map takes them along, as it takes no effect that would end them. */
+export async function lightsOfEffects(db: Pick<Prisma.TransactionClient, 'activeEffect'>, campaignId: string): Promise<Set<string>> {
+  return new Set((await db.activeEffect.findMany({ where: { campaignId }, select: { effect: true } })).flatMap(lightsOf));
+}
 
 /** Light the state's holder up, for the effect `rowId` that switched it on. Never throws: the state is on. */
 export async function lightUp(campaignId: string, userId: string, characterId: string, rowId: string, { name, feet }: { name: string; feet: number }): Promise<void> {

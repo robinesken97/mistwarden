@@ -210,7 +210,7 @@ async function spend(using: Using, { points, target, which }: FeatureUseOf<'spen
   const least = block.least ?? 1;
   const most = Math.min(block.slot ? 9 : Infinity, Math.max(least, formulaValue(block.most, sheet)));
   if (points < least || points > most) return refuse(`${entry.name} is used for ${least === most ? least : `${least} to ${most}`}`);
-  if (block.inForm && !formOf(sheet)) {
+  if (block.inForm && formOf(sheet)?.source.kind !== 'feature') {
     if (!gm) return refuse(`${entry.name} is used only in another shape`);
     warnings.push(`${entry.name} is used only in another shape`);
   }

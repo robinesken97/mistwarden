@@ -1191,7 +1191,7 @@ export interface Effect {
    * Instances only, set by the server alone and never sent: a feature's state its holder switched on, and what it took of the
    * sheet: `amount` from the pool or the uses of the feature `name`, neither where it took none; `temp`: the temporary hit points its start gave, and those held before. What taking it back gives back (services/featureStates.ts).
    */
-  switched?: { name?: string; amount?: number; temp?: { got: number; had: number }; /** It ended its holder's surprise (`actSurprised`). */ surprised?: true; /** The state of its group it took the place of by a `change`, which taking it back brings back with the rounds it had, as it has them itself. */ changed?: { effect: Effect; rounds: number | null } };
+  switched?: { name?: string; amount?: number; temp?: { got: number; had: number }; /** It ended its holder's surprise (`actSurprised`). */ surprised?: true; /** The state of its group it took the place of, which taking it back brings back with the rounds it had and as old as it was (`at`); `anew`: this one was used anew and has its own time, else, by a `change`, those rounds itself. */ changed?: { effect: Effect; rounds: number | null; at: string; anew?: true } };
   /** Instances only, set by the server alone and never sent: the lights its holder's tokens shed meanwhile, areas of the map that go with it (FeatureState `light`; services/stateLights.ts). */
   lights?: string[];
   /** Instances only, set by the server alone and never sent: the temporary hit points who gave it gains for this creature, once it is in force (services/effectTempHp.ts). */

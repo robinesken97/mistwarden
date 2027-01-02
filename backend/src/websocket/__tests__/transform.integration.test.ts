@@ -20,7 +20,7 @@ import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { speedsOfTokens } from '../../services/creatureSpeeds';
 import { deleteAccount } from '../../services/accountDeletion';
-import { startForm, withStoredForm } from '../../services/transform';
+import { endForm, startForm, withStoredForm } from '../../services/transform';
 import { onTurnChange } from '../../services/effectClock';
 import { changeInventory } from '../../services/itemGive';
 import { sensesOf } from '../../utils/visibilityRule';
@@ -460,8 +460,36 @@ describe('Wild Shape', () => {
       order();
       expect(await start(bear)).toMatchObject({ ok: false });
       expect(turn()).toEqual([false, false]);
-      expect(await start(wolf)).toMatchObject({ ok: true });
+      const began = await start(wolf);
+      expect(began).toMatchObject({ ok: true });
+      expect(began).not.toHaveProperty('warning');
       expect(turn()).toEqual([false, true]);
+      // The way back is one too: with none left its player is refused, the DM is told, and one over already takes nothing.
+      const back = (socket: ClientSocket) => call(socket, 'character.form.revert', { characterId: druid });
+      expect(await back(owner)).toMatchObject({ ok: false });
+      expect((await sheetOf(druid)).hp.form).toBeDefined();
+      expect(await back(gm)).toMatchObject({ ok: true, warning: expect.any(String) });
+      expect((await sheetOf(druid)).hp.form).toBeUndefined();
+      order();
+      expect(await back(owner)).toMatchObject({ ok: true });
+      expect(turn()).toEqual([false, false]);
+      expect(await start(wolf)).toMatchObject({ ok: true });
+      order();
+      expect(await back(owner)).toMatchObject({ ok: true });
+      expect(turn()).toEqual([false, true]);
+      // Nothing of the turn where hit points end it.
+      await reset();
+      order();
+      expect(await start(wolf)).toMatchObject({ ok: true });
+      order();
+      await endForm(getSocketInstance(), campaignId, druid, 'zero');
+      expect(turn()).toEqual([false, false]);
+      // Used already: the DM's start is told so.
+      await reset();
+      order();
+      expect(await start(wolf)).toMatchObject({ ok: true });
+      await endForm(getSocketInstance(), campaignId, druid, 'ended');
+      expect(await start(wolf)).toMatchObject({ ok: true, warning: expect.any(String) });
     } finally {
       clearState(campaignId);
       await prisma.featureMapping.deleteMany({ where: { owner: 'circle of test' } });

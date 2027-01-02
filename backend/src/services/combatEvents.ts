@@ -124,7 +124,7 @@ import { formulaTerms } from '../utils/rules/effects/formula';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, hasKnack, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { allied, opposed } from '../utils/rules/effects/aura';
-import { commandFor, takeCommand } from './companionTurn';
+import { commandFor, releaseCommand, takeCommand } from './companionTurn';
 import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf, castsFreely, withoutConcentration } from '../utils/rules/effects/spellMods';
@@ -3619,7 +3619,8 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
   await sendCombatEvent(io, campaignId, event, told);
   // As an attack that did not wait: with no die rolled it took nothing of the turn, and no flask.
   if (request?.kind === 'attack' && !request.spell && event.actor && !event.roll) {
-    if (changeEconomy(campaignId, event.actor.tokenId, (e) => giveBack(e, event.id)).ok) await resendInitiativeState(io, campaignId);
+    const commanded = releaseCommand(campaignId, event.actor.tokenId, event.id);
+    if (changeEconomy(campaignId, event.actor.tokenId, (e) => giveBack(e, event.id)).ok || commanded) await resendInitiativeState(io, campaignId);
     if (ask.piece) await bestEffort('combat.flask', () => giveThrownBack(member, ask.piece!));
   }
   if (request?.kind === 'attack' && request.reaction && event.actor) await giveReactionBack(io, campaignId, event.actor.tokenId);
