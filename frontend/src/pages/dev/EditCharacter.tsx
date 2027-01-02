@@ -191,7 +191,7 @@ async function fighter(): Promise<Character> {
   const data = buildCharacter(starter.data as FifthEditionCharacterData, {
     ...emptyBuilderState(), name: 'Mara Flint', species: { name: 'Elf', id: species.id, subspecies: 'High Elf' }, background: { name: 'Acolyte', id: background.id },
     cls: { name: from, id: cls.id, level: 5, hitDie: CLASSES.find((c) => c.name === from)!.progression.hitDie, subclass: subclass.name }, method: 'manual', base: { strength: 16, dexterity: 14, constitution: 14, intelligence: 10, wisdom: 12, charisma: 8 },
-    languages: ['Draconic', 'Dwarvish', 'Giant'], classSkills: ['Athletics', 'Survival'], ...(q.has('from') && { spells: KNOWN.map(([level, name]) => ({ name, level })) }), ...(q.has('custom') && { customOrigin: { strength: 2, constitution: 1 } }),
+    languages: ['Draconic', 'Dwarvish', 'Giant'], classSkills: ['Athletics', 'Survival'], lessons: { 'High Elf:Cantrip': { spells: [{ name: 'Fire Bolt', level: 0 }] } }, ...(q.has('from') && { spells: KNOWN.map(([level, name]) => ({ name, level })) }), ...(q.has('custom') && { customOrigin: { strength: 2, constitution: 1 } }),
   }, { species, background, cls: cls as never, subclass: subclass as never, library: classes as never, feats: [], mappings: [], spellLibrary: [] });
   if (q.has('kept')) Object.assign(api, { getHeldEntries: async () => ({ classes: [], subclasses: [], species: [species], backgrounds: [], feats: [], mappings: [] }), listCampaignCharacterOptions: async () => ({ ...options, species: options.species.filter((s) => s !== species) }) });
   return { ...starter, campaignId: q.has('player') || q.has('dm') ? 'c1' : null, data: { ...data, featuresAndTraits: [...data.featuresAndTraits ?? [], 'Blessing of the Well'] } } as Character;

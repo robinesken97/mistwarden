@@ -11,6 +11,8 @@ export const plainLine = (text: string | null | undefined): string => (text ?? '
   .replace(/\*\*|__/g, '')
   .replace(/(^|[^\w])[*_](\S(?:.*?\S)?)[*_](?![\w])/g, '$1$2')
   .replace(/\s+/g, ' ')
+  // A word the source broke at its hyphen: "self- expression", not "two- and three-story" nor a dash.
+  .replace(/([a-z])- (?!(?:and|or|to|that)\b)(?=[a-z])/g, '$1-')
   .trim();
 
 /** Whether a text carries Markdown that plain printing would show as marks. */

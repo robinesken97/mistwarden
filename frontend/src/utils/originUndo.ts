@@ -93,10 +93,15 @@ export function wentBack(now: Sheet, saved: Sheet, before: Sheet): Sheet {
   return back;
 }
 
-const ORIGIN = ['class', 'classes', 'race', 'background', 'originPicks'] as const;
+/** What the character is, by name: race, background, each class and its subclass. Not the levels, which may change on their own. */
+const originNames = (sheet: Sheet): string[] => [
+  `race:${sheet.race ?? ''}`, `background:${sheet.background ?? ''}`,
+  ...(sheet.classes?.length ? sheet.classes : [{ name: sheet.class, subclass: undefined }]).flatMap((c) => [`class:${c.name}`, ...(c.subclass ? [`class:${c.name}:${c.subclass}`] : [])]),
+];
 
-/** A try whose answer never came (`before` with the change is `sent`): the sheet to work the change out on. `now` itself, or, where the server stored the try after all, `before` with what happened in play since. */
-export function asBefore(now: Sheet, tried: { before: Sheet; sent: Sheet } | null): Sheet {
-  const like = (sheet: Sheet) => ORIGIN.every((key) => sameValue(now[key], sheet[key]));
-  return tried && like(tried.sent) && !like(tried.before) ? wentBack(now, tried.sent, tried.before) : now;
+/** Whether the server stored a try whose answer never came (`before` with the change is `sent`): the sheet of `now` has what the change brought, or, where it only took, lacks that. */
+export function wasStored(now: Sheet, { before, sent }: { before: Sheet; sent: Sheet }): boolean {
+  const [is, was, made] = [now, before, sent].map(originNames);
+  const gained = made.filter((name) => !was.includes(name)), gone = was.filter((name) => !made.includes(name));
+  return gained.length ? gained.some((name) => is.includes(name)) : gone.length > 0 && !gone.some((name) => is.includes(name));
 }

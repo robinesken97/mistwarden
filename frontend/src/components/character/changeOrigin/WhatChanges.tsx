@@ -18,6 +18,7 @@ import { RowGroup } from '@/components/ui/Row';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { readFeatureEntries } from '@/utils/featureEntries';
 import { ORDINAL } from '@/utils/featureUses';
+import { abilityCode } from '@/utils/libraryRowMeta';
 import type { DieFace } from '@/utils/rollFormula';
 import type { ChangedKind, ChangedRow } from '@/utils/originChange';
 import type { Ability } from '@/utils/levelUp';
@@ -78,9 +79,9 @@ function NamedGroup({ name, note, rows, more = [], sheet }: { name: string; note
 const figure = (r: ChangedRow): ListRow => {
   const change = (unit = '') => <Change words from={`${r.from ?? 0}${unit}`} to={`${r.to ?? 0}${unit}`} />;
   const id = `${r.what}-${r.name}`;
-  if (r.what === 'score') return { id, symbol: <AbilityIcon ability={r.name.toLowerCase() as Ability} />, title: r.name, trailing: change() };
+  if (r.what === 'score') return { id, symbol: <AbilityIcon ability={r.name.toLowerCase() as Ability} />, title: abilityCode(r.name), trailing: change() };
   if (r.what === 'hitPoints') return { id, symbol: <Heart aria-hidden="true" />, title: r.name, trailing: change() };
-  if (r.what === 'hitDie') return { id, symbol: <DieIcon face={r.to as DieFace} className="text-inherit!" />, title: 'Hit die', trailing: <Change words from={`d${r.from}`} to={`d${r.to}`} /> };
+  if (r.what === 'hitDie') return { id, symbol: <DieIcon face={r.to as DieFace} className="text-inherit!" />, title: 'Hit Die', trailing: <Change words from={`d${r.from}`} to={`d${r.to}`} /> };
   if (r.what === 'armorClass') return { id, symbol: <Shield aria-hidden="true" />, title: r.name, trailing: change() };
   if (r.what === 'speed') return { id, symbol: <Footprints aria-hidden="true" />, title: r.name, trailing: change(' ft') };
   if (r.what === 'darkvision') return { id, symbol: <StateIcon name="eye" />, title: r.name, trailing: change(' ft') };
@@ -104,7 +105,7 @@ export interface WhatChangesProps {
 export function StartingGear({ was, now, keep, onKeep }: { was: string; now: string; keep: boolean; onKeep: (keep: boolean) => void }) {
   return (
     <RowGroup title="Starting gear" icon={<EquipmentSymbol />} as="div">
-      <SettingsRow label="Keep the old starting gear" hint={keep ? 'No equipment goes and none comes.' : `Off: what ${was} started with goes, as far as it is still there, and what ${now} starts with comes.`}>
+      <SettingsRow label="Keep the old starting gear" hint={keep ? 'No equipment goes and none comes.' : `Off: ${was}'s starting gear is removed and ${now}'s is added.`}>
         <OnOff label="Keep the old starting gear" checked={keep} onChange={onKeep} />
       </SettingsRow>
     </RowGroup>
@@ -142,7 +143,7 @@ export function WhatStays({ rows, was, now, before, after }: WhatChangesProps) {
     if (r.what === 'slots') return [{ id: 'slots', symbol: <Sparkles aria-hidden="true" />, title: 'Spell slots', parts: ['Their numbers were typed by hand'] }];
     if (r.what !== 'score') return [];
     return [r.name === CUSTOM_ORIGIN
-      ? { id: 'custom', symbol: <PenLine aria-hidden="true" />, title: 'Custom origin', parts: ['Its ability score bonuses stay', `Those of ${now} do not come`] }
+      ? { id: 'custom', symbol: <PenLine aria-hidden="true" />, title: 'Custom origin', parts: ['Its ability score bonuses stay.', `Those of ${now} do not come.`] }
       : { id: r.name, symbol: <PenLine aria-hidden="true" />, title: r.name, parts: ['In the ability scores themselves'] }];
   });
   const both = kept('both');
