@@ -27,6 +27,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { sheetHidingForetold } from './foretold';
 import { sheetWithoutHiddenConditions } from './sheetConditions';
 import { sheetHidingSaves } from './concentrationSaves';
+import { playsSheet } from './standIns';
 import { sheetHidingHeldSpell, sheetHidingTravel } from './travelFields';
 
 /** The sheet field that is the GM's alone, by game system. */
@@ -68,7 +69,7 @@ export function sheetKeepingGmNotes(gameSystem: GameSystem | null, incoming: unk
  * empty when nothing is written yet, so the editor knows to offer the box;
  * anyone else never gets it. A Horror d100 sheet still in the shape before
  * 1.7.0 is sent converted, and nothing is written. A concentration save
- * hidden from the players goes to the GM alone with its numbers.
+ * hidden from the players goes to the GM alone with its numbers, and one the GM rolled in secret to nobody else.
  */
 export function characterForReader<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
   stored: C,
@@ -78,7 +79,8 @@ export function characterForReader<C extends { gameSystem: GameSystem | null; da
 ): C {
   const read = readAs(stored, isGm);
   if (isGm) return read;
-  const told = { ...read, data: sheetHidingSaves(read.data) };
+  const plays = readerId !== undefined && playsSheet(readerId, read as unknown as { id: string; userId: string });
+  const told = { ...read, data: sheetHidingSaves(read.data, plays) };
   return readerId !== undefined ? sheetHidingHeldSpell(sheetHidingTravel(sheetHidingForetold(told, readerId), readerId), readerId) : told;
 }
 

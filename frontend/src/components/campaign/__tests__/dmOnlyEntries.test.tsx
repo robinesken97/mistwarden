@@ -43,6 +43,7 @@ describe('a spell', () => {
   it('is shown from its menu, and another spell of the server has none', async () => {
     show(<SpellLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Plain Light' }));
+    expect(screen.getAllByText('Hidden')).toHaveLength(1); // on the closed row of Gloam Veil
     expect(screen.queryByText(/^DM only/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'More for Plain Light' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Gloam Veil' }));
@@ -63,6 +64,7 @@ describe('an option', () => {
   it('is hidden again with the button in its open row', async () => {
     show(<OptionsLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Gloam Folk' }));
+    expect(screen.queryByText('Hidden')).toBeNull();
     expect(screen.getByText('DM only. Shown to the players of this campaign.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Hide Gloam Folk' }));
     expect(api.setShownEntry).toHaveBeenCalledWith('c', 'species', 'g', false);

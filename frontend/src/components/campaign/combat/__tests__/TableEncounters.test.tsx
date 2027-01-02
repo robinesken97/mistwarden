@@ -186,7 +186,7 @@ describe('the DM', () => {
     at(true);
     await tell('encounter.spotted', event);
     await press('Roll initiative');
-    expect(screen.getByText('No longer on the map')).toBeTruthy();
+    expect(screen.getByText('No longer on the map.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Look' })).toBeTruthy();
   });
 });

@@ -401,6 +401,7 @@ function prepareTokens(
       sceneId: token.sceneId ? ctx.sceneOf?.(token.sceneId) ?? null : undefined,
       // A substance is an object's alone, as the token routes hold it.
       object: token.type === 'object' ? token.object : undefined,
+      siege: token.type === 'object' ? token.siege : undefined,
       id,
       imageUrl,
       position,
@@ -733,6 +734,8 @@ export function prepareTokenTemplate(raw: unknown, ctx: LibraryContext): TokenTe
     showHpBar: t.showHpBar ?? false,
     statBlock: t.statBlock ? (withoutGrowthOwner(t.statBlock) as Prisma.InputJsonValue) : Prisma.JsonNull,
     sightRadius: t.sightRadius ?? null,
+    object: t.type === 'object' && t.object ? (t.object as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
+    siege: t.type === 'object' && t.siege ? (t.siege as unknown as Prisma.InputJsonValue) : Prisma.JsonNull,
   };
 }
 

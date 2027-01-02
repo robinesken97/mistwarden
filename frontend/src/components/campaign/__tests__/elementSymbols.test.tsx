@@ -33,6 +33,11 @@ describe('the head line', () => {
     expect(many.querySelector('.sr-only')?.textContent).toBe('Cleric 4, Wizard 3, Rogue 2, Paladin 1');
   });
 
+  it('shows the rest where the classes did not come', () => {
+    const parts = identityParts({ species: 'Human', alignment: 'Neutral' } as Parameters<typeof identityParts>[0]);
+    expect(render(<>{parts.map((p, i) => <span key={i}>{p}</span>)}</>).container.textContent).toBe('HumanNeutral');
+  });
+
   it('draws every symbol of the line at one size', () => {
     const sizes = new Set([...drawn(3).querySelectorAll('[data-symbol], svg')].map((el) => (el.getAttribute('class') ?? '').match(/size-\S+/)?.[0]));
     expect(sizes.size).toBe(1);

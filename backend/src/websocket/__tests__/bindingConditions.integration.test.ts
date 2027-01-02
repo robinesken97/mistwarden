@@ -14,6 +14,7 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { backgroundWork } from '../../utils/backgroundWork';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
@@ -176,6 +177,8 @@ describe('a character at 0 hit points', () => {
     ['a natural 20', () => damage(cleric, 20), async () => {
       player.emit('deathSave.roll', { characterId: cleric, result: 20 });
       await until('1 hit point', async () => (await stored()).hp.current === 1);
+      // Written after the hit points, and nothing answers the roll.
+      await until('the conditions of 0 hit points to go', async () => (await named(AT_ZERO.name)).length === 0 && !(await conditions()).includes('unconscious'));
       await quiet();
     }],
     ['a natural 20 accepted from its proposal', async () => { await automation({ effects: 'auto', deathSaves: 'suggest' }); await damage(cleric, 20); }, async () => {
@@ -185,6 +188,8 @@ describe('a character at 0 hit points', () => {
       const [{ id }] = await openProposals(campaignId, cleric);
       player.emit('deathSave.accept', { characterId: cleric, proposalId: id });
       await until('1 hit point', async () => (await stored()).hp.current === 1);
+      // Written after the hit points, and nothing answers the roll.
+      await until('the conditions of 0 hit points to go', async () => (await named(AT_ZERO.name)).length === 0 && !(await conditions()).includes('unconscious'));
       await quiet();
     }],
   ];
@@ -414,6 +419,8 @@ describe('concentration', () => {
     await call(gm, 'effect.apply', { targets: [{ characterId: fighter }, { tokenId: 'ogre' }], effect: condition('Hold Person', 'paralyzed'), sourceCharacterId: cleric, concentration: true });
     // Tarn is paralyzed already: his own concentration is over.
     await until('Tarn\'s concentration to end', async () => (await stored(fighter)).concentration === null);
+    // The end is sent, and that settles him once more: on a slow machine only after the next lines had him concentrate again, which it ended too.
+    await backgroundWork.finished();
     await put(fighter, { ...holding('Mind Lock'), conditions: ['paralyzed'] });
     await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: cleric, sourceCharacterId: fighter, concentrationOf: fighter, effect: toJson(condition('Mind Lock', 'stunned')), setConditions: ['stunned'] } });
     await gmWeb.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/mira`).send({ conditions: ['Stunned'] });

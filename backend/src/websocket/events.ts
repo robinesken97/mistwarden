@@ -42,12 +42,14 @@ import { registerItemUseHandlers } from './handlers/itemUse';
 import { registerItemSecretHandlers } from './handlers/itemSecrets';
 import { registerFeatureHealHandlers } from './handlers/featureHeal';
 import { registerFogCrossing } from '../services/fogChange';
+import { registerPlanes } from '../services/planes';
 import { registerPlaceMoves } from '../services/travelMap';
 import { registerWeatherHooks } from '../services/sceneWeather';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
 import { registerCreatureCombatHandlers } from './handlers/creatureCombat';
 import { registerCombatHandlers } from './handlers/combat';
+import { registerSiegeHandlers } from './handlers/siege';
 import { registerTurnUndeadHandlers } from './handlers/turnUndead';
 import { registerEventPromptHandlers } from './handlers/eventPrompts';
 import { registerTransformHandlers } from './handlers/transform';
@@ -59,6 +61,8 @@ import { registerTrapHooks } from '../services/trapDetection';
 import { registerEncounterHooks } from '../services/encounters';
 import { registerNightHooks } from '../services/nightWatch';
 import { registerEncounterHandlers } from './handlers/encounters';
+import { registerChaseHooks } from '../services/chase';
+import { registerChaseHandlers } from './handlers/chase';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
 import { registerFrenzyHooks } from '../services/frenzy';
@@ -85,6 +89,7 @@ import { registerFormHooks } from '../services/transform';
 export function registerEventHandlers(io: Server): void {
   // First, so that a token gone under the painted fog has left the players' order before anything else follows its move; each hooked once per process.
   registerFogCrossing();
+  registerPlanes();
   registerPlaceMoves();
   registerWeatherHooks();
   // Opportunity attacks and grapple ends follow token moves (services/reactions.ts).
@@ -100,6 +105,8 @@ export function registerEventHandlers(io: Server): void {
   // Who meets whom is looked at after a map was written to (services/encounters.ts).
   registerEncounterHooks();
   registerNightHooks();
+  // What players see of a chase follows the map (services/chaseView.ts).
+  registerChaseHooks();
   // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
   registerDeathSaveHooks();
   registerFrenzyHooks();
@@ -419,6 +426,7 @@ export function registerEventHandlers(io: Server): void {
     registerEconomyHandlers(io, socket);
     registerStealthHandlers(io, socket);
     registerEncounterHandlers(io, socket);
+    registerChaseHandlers(io, socket);
     registerRollRequestHandlers(io, socket);
     registerCheckHandlers(io, socket);
     registerItemUseHandlers(io, socket);
@@ -428,6 +436,7 @@ export function registerEventHandlers(io: Server): void {
     // Mistwarden, 2026-12-18: a stat block creature in combat, the GM's alone.
     registerCreatureCombatHandlers(io, socket);
     registerCombatHandlers(io, socket);
+    registerSiegeHandlers(io, socket);
     registerTurnUndeadHandlers(io, socket);
     registerEventPromptHandlers(io, socket);
     registerTransformHandlers(io, socket);

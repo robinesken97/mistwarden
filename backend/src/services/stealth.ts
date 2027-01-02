@@ -285,6 +285,12 @@ export async function passivePerception(creature: Creature, table: CampaignSetti
   return { score: score === null ? null : score + modifier + (pace?.amount ?? 0) + (mode === 'advantage' ? 5 : mode === 'disadvantage' ? -5 : 0), mode, ...(isUnaware(creature) ? { unaware: true as const } : pace && { reasons: [pace.label] }) };
 }
 
+/** The passive Perception of each of these tokens by id, whatever it looks at. A sheet without a token goes as one (services/chase.ts). */
+export async function passiveScores(campaignId: string, tokens: readonly Token[]): Promise<Map<string, Passive>> {
+  const table = await campaignSettings(campaignId);
+  return new Map(await Promise.all((await creaturesOf(campaignId, tokens, true)).map(async (c) => [c.token.id, await passivePerception(c, table)] as const)));
+}
+
 /** A creature's bonus with a skill, its effects' numbers in it, or null where neither its sheet nor its stat block gives one. */
 async function skillBonus({ token, character, applied }: Creature, skill: SkillDefinition): Promise<Breakdown | null> {
   if (character && character.gameSystem !== 'FIFTH_EDITION') return null;

@@ -385,7 +385,8 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
           {workings ? (
             <>
               {breakdown && <span id={breakdownId} className="sr-only">{breakdown}</span>}
-              <RollWorkingsView workings={workings} />
+              {/* A note that has its own switch under Situation is said there. */}
+              <RollWorkingsView workings={counting && rules.offers?.length ? { ...workings, notes: workings.notes.filter((note) => !rules.offers?.some((o) => o.name === note.term.label)) } : workings} />
             </>
           ) : breakdown && <span id={breakdownId} className="block whitespace-pre-line lining-nums tabular-nums">{breakdown}</span>}
         </RollEntry>

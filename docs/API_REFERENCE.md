@@ -567,6 +567,9 @@ The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only i
 owner and the DM are sent them, and a save that leaves one out keeps it. A level
 lowered by hand takes `needsExhaustion` down with it.
 
+`chaseExhaustion`, kept and sent the same way, is how many of the levels a chase brought. A
+save with `rest` takes them off, by the campaign's `chaseExhaustionRest`.
+
 ### `POST /api/campaigns/:campaignId/maps/:mapId/travel`, `POST …/travel/scene` and `POST …/travel/undo`
 
 The journey on a travel map: a map with `feetPerSquare` over 100. **DM only**; anyone else gets `403`.
@@ -968,6 +971,21 @@ Identify takes `curseToo`: whether a curse is shown with the item, or stays the 
 
 `PUT /api/characters/:id` in a campaign, by anyone but the DM: `403` with `code: "ATTUNEMENT_FULL"` for one attuned item more than the sheet may hold, and `403` with `code: "ITEM_CURSED"` for a save that gives up an item whose shown curse binds. The DM's save is refused neither.
 
+### Sentient items and artifacts (5E)
+
+What the DM keeps of an item with a mind (SRD 5.1, Sentient Magic Items). A mind is `{ scores?: { int, wis, cha }, voice?, senses?, languages?, alignment?, nature?, purpose?, controlUsed? }`; `voice` is `empathy`, `speech` or `telepathy`, `senses` holds feet for `hearing`, `vision`, `darkvision` and `blindsight`. The routes are the DM's alone, under `/api/campaigns/:campaignId/characters/:characterId`. `GET …/item-secrets` answers them as `lore`, beside `secrets`: `[{ id, visibleName, mind, controlDc, rows: [{ inventoryIndex, quantity, mind? }] }]`, where a row's `mind` is what it shows. `lore` is left out where nothing is kept.
+
+An artifact's properties stand beside the mind as `artifact: [{ id, kind, text, modifiers? }]`, in an entry and on a row; `kind` is `minorGood`, `majorGood`, `minorBad` or `majorBad`, and `modifiers` are as in an effect block. One the row does not show does not count.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `PUT …/item-lore` | `{ mind?, artifact? }`, each whole, with `{ inventoryIndex, expectedName }` or `{ secretId }`; `scores: "roll"` has the server roll them, `null` takes one away, and one left out stays | `200 { message, lore }`; the sheet is not written |
+| `POST …/item-lore/show` | `{ secretId, inventoryIndex, expectedName, mind?: [fields], artifact?: [ids] }`: what the row shows from now on, and no more; one left out stays as it is | `200 { message, inventoryIndex, lore, character }` |
+| `POST …/item-lore/contest` | `{ secretId, demand?, typed?: { item, owner } }`; `demand` is what it asks for, in the DM's words, `typed` both totals from the table | `200 { rolled, bonus, totals?, winner?, demand? }`; `winner` is `item`, `owner` or `tie` |
+| `POST …/item-lore/control` | `{ secretId, result?: { passed, hours? } }`, and `repeat: true` for the save again after damage | `200 { dc, rolled, total, passed, hours?, applied?, effectId?, ended? }` or `{ dc, immune: true }`; the same failed `result` again answers with the charm that stands, with other `hours` it takes those, and a passed one sent after it ends the charm; `409` once it has tried since the last dawn (a long rest, or a new day) |
+
+With `automation.effects` on `manual` nothing is rolled and the answer holds the bonuses or the DC. On `suggest` the control's save is rolled and nothing is put on (`applied: false`): send it back as `result`. While the row shows nothing of the mind, the owner's rolls are secret and the charm is hidden. The DMs read each outcome as `effect.hook`.
+
 ### Event prompts
 
 The DM's alone (`403` for players and spectators): up to 10 moments of the table's own rules. As one happens the DMs get a card (`event.prompt`, WebSocket guide); nothing is rolled or applied.
@@ -1000,6 +1018,7 @@ A row may also name `libraryTable: { source, key }`, a table of the instance's l
 - `creatures`: `{ name, count? }`, looked up in the creature library
 - `damage`: `{ dice, type? }` and `healing`: `{ dice }`, for each creature the result is applied to
 - `effects`: `{ name, conditions?, modifiers?, rounds? }`, an effect put on each of them: up to 5 conditions, up to 10 modifiers as an effect has them, and without `rounds` until the DM ends it
+- `hindrance`: `{ check?, feet? }`, what is in the way in a chase (see Chases in the WebSocket documentation): `check` is `{ kind: 'ability' | 'save', ability, dc }` or `{ kind: 'skill', skill, dc }`, `feet` what a failure costs. The row's `damage` and `effects` are then a failure's too. Outside a chase it does nothing
 
 An amount is dice or a whole number, never less than 0. The roll then answers `coins`, `items` (with `itemId` where the name is found), `creatures` (with `creatureId` and `challengeRating`) `damage`, `healing`, `effects` and `missing`, the library tables that are not stored; each only where there is any. Damage, healing and effects wait for `tables/apply`. Only with the campaign's `effects` automation on `auto` does a roll that names `targets` do them at once, and answers `applied`, or `applyError` where it could not. A chain of `tableId`s stops after five tables (`truncated`). A result deeper than that by any other way, over 100 rolls or over 100 different items or creatures is refused with `400`.
 

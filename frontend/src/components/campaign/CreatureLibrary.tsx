@@ -16,7 +16,7 @@ import { creatureParts } from './identityParts';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import { FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
+import { hiddenPart, FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
 import { creatureKind, creatureLine, dmOnlyNote, itemSourceTitle } from '@/utils/libraryRowContent';
 import { RowGroup } from '@/components/ui/Row';
 import Unfold from '@/components/ui/Unfold';
@@ -722,7 +722,7 @@ const CreatureRow = memo(function CreatureRow({ creature, open, onToggle, placin
         />
       )}
       title={creature.name}
-      parts={creatureParts([line.value, ...line.facts].filter(Boolean).map(String))}
+      parts={[...creatureParts([line.value, ...line.facts].filter(Boolean).map(String)), ...hiddenPart(creature)]}
       trailing={open ? (
         <OpenedRowActions>
           <SheetRowButton onClick={() => onPlace(creature)} disabled={placing} aria-label="Place on map">Place</SheetRowButton>

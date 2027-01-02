@@ -5,7 +5,7 @@ import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import { diceOfToken } from '@/utils/diceWord';
-import type { AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { AntimagicListAck, AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDefiedAck, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type { LastingChange, LastingEnd, LastingSpell } from '@/utils/rules/effects/lasting';
 import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
@@ -13,6 +13,7 @@ import type {
 } from '@/types/economy';
 import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
 import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
+import type { ChaseAck, ChaseAddRequest, ChaseComplicationRequest, ChaseEditRequest, ChaseEndRequest, ChaseEndTurnRequest, ChaseInitiativeRequest, ChaseMoveRequest, ChaseOneRequest, ChaseSearchRequest, ChaseSettleRequest, ChaseStartRequest, ChaseStateEvent } from '@/types/chase';
 import type { EncounterClosedEvent, EncounterDismissAck, EncounterDismissEvent, EncounterResetAck, EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
 import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { FeatureUseAck, FeatureUseRequest } from '@/types/featureUse';
@@ -1079,6 +1080,16 @@ class SocketClient {
     this.socket?.emit('effect.hide', { id, hidden });
   }
 
+  /** What pauses in each area where no magic works, for the GM; `antimagic.state` brings the same when it changes. */
+  emitAntimagicList(): Promise<AntimagicListAck> {
+    return this.askFor<AntimagicListAck>('antimagic.list', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The GM says that a creature acted against its geas: 5d10 psychic damage, once in 24 hours. */
+  emitEffectDefied(id: string): Promise<EffectDefiedAck> {
+    return this.askFor<EffectDefiedAck>('effect.defied', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Move an effect's mark (Hunter's Mark) to another creature; the new state comes as `effects.state`. */
   emitEffectMark(id: string, target: CreatureRef): Promise<EffectMarkAck> {
     return this.askFor<EffectMarkAck>('effect.mark', { id, target }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
@@ -1283,6 +1294,27 @@ class SocketClient {
   onInitiativeState(callback: EventCallback<CombatState>) {
     this.addListener('initiative.state', callback);
   }
+
+  // ============================================
+  // A chase (types/chase.ts); up to `chase.end` the DM's alone
+  // ============================================
+
+  onChaseState(callback: EventCallback<ChaseStateEvent>) { this.addListener('chase.state', callback); }
+  /** The chase as it is, answered with `chase.state`. */
+  requestChaseState(): void { this.socket?.emit('chase.request_state'); }
+  startChase(data: ChaseStartRequest) { return this.askFor<ChaseAck<{ id: string }>>('chase.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  addToChase(data: ChaseAddRequest) { return this.askFor<ChaseAck>('chase.add', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  removeFromChase(data: ChaseOneRequest) { return this.askFor<ChaseAck>('chase.remove', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  editChase(data: ChaseEditRequest) { return this.askFor<ChaseAck>('chase.edit', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  rollChaseComplication(data: ChaseComplicationRequest) { return this.askFor<ChaseAck<{ text: string; roll: number; stepId: string | null }>>('chase.complication', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  tryChaseEscape(data: ChaseOneRequest) { return this.askFor<ChaseAck>('chase.escape', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  settleChaseStep(data: ChaseSettleRequest) { return this.askFor<ChaseAck>('chase.settle', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  endChase(data: ChaseEndRequest) { return this.askFor<ChaseAck<{ started?: boolean; without?: string[] }>>('chase.end', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  moveInChase(data: ChaseMoveRequest) { return this.askFor<ChaseAck<{ feet: number; feetLeft: number | null; warning?: string }>>('chase.move', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  endChaseTurn(data: ChaseEndTurnRequest) { return this.askFor<ChaseAck<{ advanced: boolean }>>('chase.endTurn', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  searchInChase(data: ChaseSearchRequest) { return this.askFor<ChaseAck<{ total: number }>>('chase.search', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  rollChaseInitiative(data: ChaseInitiativeRequest) { return this.askFor<ChaseAck<{ total: number }>>('chase.initiative', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
+  undoChase(data: { stepsLeft?: number }) { return this.askFor<ChaseAck<{ undone: string; warning?: string }>>('chase.undo', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.'); }
 
   // ============================================
   // An encounter in sight and the players' initiative (types/encounters.ts); all but `initiative.ask` is the DM's alone

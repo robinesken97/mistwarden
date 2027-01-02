@@ -12,6 +12,7 @@ import { allEvents, eventsAwaitingApply, eventsOfRound, openReactionCards, pendi
 import { useGameStore } from '@/stores/gameStore';
 import { useHidden } from '@/components/sheet/tab-sheet/hiding';
 import { useTableCards } from '@/stores/tableCardsStore';
+import { useTargets } from '@/stores/targetStore';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
 
@@ -117,6 +118,16 @@ describe('a save round', () => {
     expect(eventsAwaitingApply(store())).toEqual([]);
     expect(eventsOfRound(store(), 3)[0]).toMatchObject({ stage: 'applied', targets: [{ outcome: 'fail', damage: { applied: true, amount: 21 } }] });
   });
+});
+
+it('lets go of every attack once the server has deleted them: applied ones too, whose card says what was not set', async () => {
+  renderHook(() => useCombatEventsSync('c1'));
+  await act(() => client.requestCombat({ kind: 'save', mapId: 'map-1', actorTokenId: 'orc', targetTokenIds: ['pc'], ability: 'dex', dc: 15 }));
+  push('combat.event', { ...server.event!, id: 'e2', stage: 'applied', awaitsForm: ['pc'] });
+  push('reaction.offer', { id: 'o1', eventId: 'e1' });
+  act(() => useTargets.setState({ result: { source: { key: 'k', name: 'Polymorph', symbol: null }, actorTokenId: 'orc', targets: [], eventIds: ['e2'] } }));
+  push('combat.cleared', undefined);
+  expect([allEvents(store()), pendingSaves(store()), openReactionCards(store()), useTargets.getState().result]).toEqual([[], [], [], null]);
 });
 
 describe('a rejoin', () => {

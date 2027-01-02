@@ -15,7 +15,8 @@
 export { Avatar } from '@/components/common/Avatar';
 import Unfold from '@/components/ui/Unfold';
 import { Fragment, useContext, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { Shield, Sparkles, type LucideIcon } from 'lucide-react';
+import { EyeOff, Shield, Sparkles, type LucideIcon } from 'lucide-react';
+import type { DmOnlyMark } from '@/types/dmOnly';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -136,6 +137,9 @@ export const ICON_PART = 'flex h-[1cap] items-center whitespace-nowrap';
 export const marked = (Icon: LucideIcon, word: ReactNode, size: keyof typeof MARK_INK = 'size-4.5', look: string | null = VALUE_WORD) => (
   <span className={cn(ICON_PART, 'gap-1.5')}><Icon ref={inkRef} className={cn(size, 'shrink-0', MARK_INK[size])} aria-hidden="true" /><span className={cn(WORD, look)}>{word}</span></span>
 );
+
+/** The DM's mark on a row whose entry the players do not see, as a hidden item has it. */
+export const hiddenPart = (entry: DmOnlyMark | undefined): ReactNode[] => (entry?.dmOnly && !entry.shownToPlayers ? [marked(EyeOff, 'Hidden', 'size-3.5', null)] : []);
 /** The drawing's own empty sides come off, so that 6 px of ink stand before the word whatever the symbol (ui/inkInset). */
 const MARK_INK = {
   'size-4.5': 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem)]',

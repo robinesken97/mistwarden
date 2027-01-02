@@ -79,7 +79,7 @@ export default function RollSituationRows({ value, onChange, frightened, attack,
           onChange={(on) => onChange({ ...value, context: on ? [...(value.context ?? []).filter((t) => t !== 'inSunlight'), 'inSunlight'] : (value.context ?? []).filter((t) => t !== 'inSunlight') })} />
       )}
       {offers.map((o) => (
-        <SituationRow key={o.key} icon={nameSymbol(o.name, { size: 20 }) ?? <Dices aria-hidden="true" className="size-5" />} name={o.name} meta={[situationWords(o), o.text]} on={!!value.told?.includes(o.key)}
+        <SituationRow key={o.key} icon={nameSymbol(o.name, { size: 20 }) ?? <Dices aria-hidden="true" className="size-5" />} name={o.name} meta={`${situationWords(o)}, only ${o.text}`} on={!!value.told?.includes(o.key)}
           onChange={(on) => onChange({ ...value, told: [...(value.told ?? []).filter((k) => k !== o.key), ...(on ? [o.key] : [])] })} />
       ))}
       {attack && prone('within5ft', 'Prone target within 5 ft', 'Melee: advantage')}

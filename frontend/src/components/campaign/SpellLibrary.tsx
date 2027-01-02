@@ -45,7 +45,7 @@ import { schoolIcon } from './schoolIcon';
 import SrdCredit from '@/components/common/SrdCredit';
 import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText, joinComponents, splitComponents, withoutHigherLevels } from '@/utils/spells';
 import { dmOnlyNote, fromSources, itemSourceTitle, rangeInBrief, sortLibrary } from '@/utils/libraryRowContent';
-import { FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
+import { hiddenPart, FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
 import { LibraryScroll } from './LibraryScroll';
 import { shownCommand, useShownEntry } from './useShownEntry';
 import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
@@ -376,7 +376,7 @@ const SpellEntry = memo(function SpellEntry({ campaignId, spell, open, onToggle,
       mark={markOf(spell.castingTime)}
       title={spell.name}
       // Opened, the facts below say the range.
-      parts={[levelInWords(spell.level), ...(school ? [school] : []), ...(open ? [] : [rangeInBrief(spell.range)])].filter(Boolean)}
+      parts={[levelInWords(spell.level), ...(school ? [school] : []), ...(open ? [] : [rangeInBrief(spell.range)]), ...hiddenPart(spell)].filter(Boolean)}
       trailing={open && onMore ? <OpenedRowActions><RowMore name={spell.name} menuKey={spell.id} open={menuOpen} onPress={onMore} /></OpenedRowActions> : undefined}
       open={open}
       onToggle={() => onToggle(spell.id)}

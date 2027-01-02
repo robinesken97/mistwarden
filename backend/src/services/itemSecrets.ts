@@ -46,7 +46,9 @@ import { bestEffort, getSocketInstance } from '../websocket/utils';
 import { sendChatMessage } from './chat';
 import { changeInventory, characterRefusal, inventoryRowFrom, outcome, plannedGift, sheetInventory, summary, type Refusal } from './itemGive';
 import { addCurse, curseOf, curseOfGift, curseView, libraryNameOf, shownCurse, takeCurseOf, toGms } from './itemCurses';
+import { followLore, loreView } from './itemLore';
 import { mappingRows } from './featureMappings';
+import { LORE_FIELDS } from '../utils/rules/itemLore';
 import { gmItem } from './itemLibrary';
 import { sheetReadByAll } from './sheetHp';
 import { identifyTellsCurse } from './srdCurses';
@@ -114,7 +116,11 @@ export async function listItemSecrets(campaignId: string, characterId: string) {
     prisma.itemSecret.findMany({ where: { campaignId, characterId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
   ]);
   const { inventory } = sheetInventory(character.data);
-  return { status: 200, body: { secrets: secrets.map((s) => (s.kind === 'curse' ? curseView(s, inventory) : viewOf(s, inventory))) } } as const;
+  const [lore, others] = [secrets.filter((s) => s.kind === 'lore'), secrets.filter((s) => s.kind !== 'lore')];
+  return { status: 200, body: {
+    secrets: others.map((s) => (s.kind === 'curse' ? curseView(s, inventory) : viewOf(s, inventory))),
+    ...(lore.length > 0 && { lore: lore.map((s) => loreView(s, inventory)) }),
+  } } as const;
 }
 
 // ── Giving ──
@@ -189,7 +195,9 @@ export async function makeUnidentified(campaignId: string, characterId: string, 
     if (said && 'status' in said) return said;
     const hidden = await takeCurseOf(tx, campaignId, characterId, inventory, row);
     const curse = unidentified.curse === undefined ? hidden ?? curseOfGift(itemName, undefined) as Curse | null : said;
-    inventory[inventoryIndex] = { ...visibleRow(unidentified, looks.plain, row, mappings), ...kept(row, ['equipped', 'hand']) };
+    await followLore(tx, campaignId, characterId, inventory, row, inventoryIndex, () => {
+      inventory[inventoryIndex] = { ...visibleRow(unidentified, looks.plain, row, mappings), ...kept(row, ['equipped', 'hand']) };
+    });
     const secret = await addSecret(tx, campaignId, characterId, unidentified.name, { ...row, ...(curse && { curse }) });
     return { body: { message: PLAYER_HAD_SEEN, playerHadSeen: true, secret: viewOf(secret, inventory), typedAttacks: typedAttacks(sheet, inventoryIndex) } };
   });
@@ -227,7 +235,7 @@ function identifiedRow(trueRow: Row, onSheet: Row, sheetNotes: string, curse: Ro
   const bound = !!curse && curse.bindsAttunement && !curse.lifted && onSheet.attuned === true;
   // An option its player put into it meanwhile stays in it, in the place of one it held before.
   const known = withImbuedOf(item, onSheet);
-  return { ...known, ...kept(onSheet, ['quantity', 'equipped', 'hand', 'hands', 'ammoSpent']), ...(notes && { notes }), attuned: bound, ...(curse && { curse }) };
+  return { ...known, ...kept(onSheet, ['quantity', 'equipped', 'hand', 'hands', 'ammoSpent', ...LORE_FIELDS]), ...(notes && { notes }), attuned: bound, ...(curse && { curse }) };
 }
 
 /**
@@ -256,9 +264,12 @@ export async function identifyItem(campaignId: string, characterId: string, secr
     if ('inventoryIndex' in asked && onSheet?.name !== asked.expectedName) return outcome(409, 'Conflict', ROW_CHANGED);
     const shown = onSheet?.curse as RowCurse | undefined;
     const curse = shown ?? (hidden && (asked.curseToo ?? identifyTellsCurse(await libraryNameOf(tx, trueRow), asked.how)) ? shownCurse(hidden) : undefined);
-    inventory[index] = onSheet
-      ? identifiedRow(trueRow, onSheet, await notesWithoutSummary(tx, onSheet), curse)
-      : { ...trueRow, equipped: false, attuned: false, ...(curse && { curse }) };
+    const sheetNotes = onSheet ? await notesWithoutSummary(tx, onSheet) : '';
+    await followLore(tx, campaignId, characterId, inventory, onSheet ?? { name: secret.visibleName }, index, () => {
+      inventory[index] = onSheet
+        ? identifiedRow(trueRow, onSheet, sheetNotes, curse)
+        : { ...trueRow, equipped: false, attuned: false, ...(curse && { curse }) };
+    });
     await tx.itemSecret.deleteMany({ where: own });
     if (hidden && !curse) await addCurse(tx, campaignId, characterId, trueRow, hidden);
     return {
