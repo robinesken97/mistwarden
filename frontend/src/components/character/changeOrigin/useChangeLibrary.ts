@@ -56,7 +56,7 @@ export function useChangeLibrary(sheet: FifthEditionCharacterData, campaignId: s
 
   const failed = [classes, options, spells, items].find((q) => q.isError)?.error ?? details.error;
   return {
-    library, failed,
+    library, failed, held,
     loading: classes.isLoading || options.isLoading || spells.isLoading || items.isLoading || mappings.isLoading,
     /** The class just picked is still on its way: what it gives is not known yet. */
     reading: details.loading,

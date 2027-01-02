@@ -38,7 +38,7 @@ import { addPicks, leftOutNote } from '@/utils/featureChoices';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
 import { averageHitDie, withSubclassCasting, type Ability } from '@/utils/levelUp';
 import { pickedRow, sameName } from '@/utils/onePerName';
-import { OriginChangeError, addedPick, bringsBack, hitDieLevels, planChange, storedState, withHitDieRolls, type OpenChoice, type OriginChange } from '@/utils/originChange';
+import { OriginChangeError, addedPick, bringsBack, hitDieLevels, leavesForGood, planChange, storedState, withHitDieRolls, type OpenChoice, type OriginChange } from '@/utils/originChange';
 import { originWords } from '@/utils/originWords';
 import type { DieFace } from '@/utils/rollFormula';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
@@ -126,7 +126,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
   const [at, setAt] = useState('pick');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { library, loading, reading, failed, offered, details } = useChangeLibrary(sheet, campaignId, edition, picks.cls?.id);
+  const { library, held, loading, reading, failed, offered, details } = useChangeLibrary(sheet, campaignId, edition, picks.cls?.id);
 
   const stored = useMemo(() => (loading ? null : storedState(sheet, library, of)), [loading, sheet, library, of]);
   const change = useMemo<OriginChange>(() => ({ what, of, state: picks, keepGear }), [what, of, picks, keepGear]);
@@ -190,8 +190,8 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     scoresLeft > 0 && `First make the ${scoresLeft === 1 ? 'choice' : `${scoresLeft} choices`} under Abilities.${bound ? ' Only your DM can set ability scores later.' : ''}`,
   ].filter(Boolean).join(' ');
   // Asked before anything is saved: what they are sent lacks what the DM keeps back, which the sheet itself is read with.
-  const forGood = !!plan && changed && bound && last && !bringsBack(plan.preview, sheet, { what, of, now: nameOf(shown, false) },
-    { ...library, species: offered.species, classes: library.classes.filter((c) => offered.classes.some((o) => sameName(o.name, c.name))) });
+  const forGood = !!plan && changed && !isGm && last && (leavesForGood(plan.preview, sheet, library, held) || (bound && !bringsBack(plan.preview, sheet, { what, of, now: nameOf(shown, false) },
+    { ...library, species: offered.species, classes: library.classes.filter((c) => offered.classes.some((o) => sameName(o.name, c.name))) })));
   const go = (to: number) => { setAt(steps[Math.max(0, Math.min(steps.length - 1, to))].id); setProblem(null); };
 
   const apply = async () => {

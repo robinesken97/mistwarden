@@ -18,6 +18,7 @@
 
 import type { FifthEditionCharacterData, FifthEditionClassLevel, FifthEditionInventoryItem, FifthEditionSkills, FifthEditionSpell, LevelUpEntry, OriginPick } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOptions';
+import type { HeldEntries } from '@/types/dmOnly';
 import type { ItemSummary } from '@/types/items';
 import {
   ABILITIES, asiLevels, emptyBuilderState, featBonus, flexibleValues, previewBuild, speciesNumbers, spellbookSize, startingItems, weaponPickKey, weaponSlots, withClassFields, withWornGear,
@@ -31,11 +32,11 @@ import {
   type Ability, type AlwaysSpellSource, type LevelUpChoices, type LibraryClass, type LibrarySubclass,
 } from '@/utils/levelUp';
 import { appliedItem, libraryChanged, linkedItem } from '@/utils/libraryRows';
-import { pickedRow, sameName } from '@/utils/onePerName';
+import { nameKey, pickedRow, sameName } from '@/utils/onePerName';
 import { classFeatId, lessonId, originId, readPicks } from '@/utils/originPicks';
 import { flattenProficiencyGroups, listEntry, readProficiencyGroups, type ProficiencyGroups } from '@/utils/proficiencies';
 import { SRD_LANGUAGES, type GrantOffer } from '@/utils/profGrants';
-import { baseFeatureName, mappingKeyParts, readChoicePicks, readFeatureOrigin, sheetChoices, type ChoiceStep, type ChoiceView, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
+import { baseFeatureName, mappingKeyParts, readChoicePicks, readFeatureOrigin, sheetChoices, mappingName, type ChoiceStep, type ChoiceView, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
 import { ABILITY_LABELS, FIFTH_EDITION_SKILLS, abilityModifier, fifthEditionArmorClassBreakdown, highestSpellLevelFor, slotEditionOf, srdArmorByName } from '@/utils/rules/fifthEdition';
 import { CUSTOM_ORIGIN, bonusSum, isCustomOrigin, type ScoreBonus, type ScorePartsField } from '@/utils/rules/scoreParts';
 import { castingClasses, isSpellOfClass } from '@/utils/rules/spellAbility';
@@ -1361,4 +1362,39 @@ export function bringsBack(now: Sheet, before: Sheet, change: Pick<OriginChange,
   const bonuses = (sheet: Sheet) => ABILITIES.map((a) => rows(sheet.scoreParts?.[a]?.bonuses).map((b) => `${b.kind}|${lower(b.source)}|${b.amount}`).sort());
   const back = planChange(now, { what: change.what, ...(change.what === 'class' && { of: change.now }), state: fieldsOf(change.what, was) }, sent);
   return equal(bonuses(back.preview), bonuses(before));
+}
+
+/** The library ids a sheet's rows link to (backend services/itemLinks.ts sheetItemLinks and sheetSpellLinks). */
+const linksOf = (sheet: Sheet) => {
+  const ids = (list: ReadonlyArray<string | undefined>) => list.filter((id): id is string => !!id);
+  return {
+    items: ids(rows(sheet.inventory).flatMap((r) => [r.libraryItemId, r.libraryAppliedId, r.libraryBaseItemId])),
+    spells: ids([...rows(sheet.spellcasting?.spells).flatMap((s) => [s.librarySpellId, s.libraryAppliedId]), ...rows(sheet.inventory).flatMap((r) => rows(r.itemSpellIds))]),
+  };
+};
+/** What a sheet says by name, which is how the server knows its DM only entries (backend services/heldEntries.ts namesOnSheet). */
+const saidBy = (sheet: Sheet) => {
+  const key = (names_: ReadonlyArray<string | undefined>) => new Set(names_.flatMap((name) => (name ? [nameKey({ name })] : [])));
+  return {
+    classes: key([sheet.class, ...rows(sheet.classes).map((c) => c.name)]), subclasses: key(rows(sheet.classes).map((c) => c.subclass)),
+    species: key([sheet.race]), backgrounds: key([sheet.background]), feats: key(rows(sheet.featuresAndTraits).map(nameOf)),
+    mappings: new Set([...rows(sheet.featuresAndTraits).map(nameOf), ...readChoicePicks(sheet.choices).map((p) => p.option)].map(mappingName)),
+  };
+};
+
+/**
+ * Whether the change takes something off the sheet that its player cannot put back: the server takes no link to an item or spell
+ * they are not sent (`sent`; a hidden item is sent for as long as they have it), and a name the DM keeps back (`held`) comes
+ * back without its book. Else an undo would be refused, or bring less than there was.
+ * shortcut: a spell or item of a book the campaign switched off counts as lost too, though the server would take it; let the held entries name the links when that matters.
+ */
+export function leavesForGood(now: Sheet, before: Sheet, sent: ChangeLibrary, held: HeldEntries | undefined): boolean {
+  const [had, has] = [linksOf(before), linksOf(now)];
+  const may = { items: new Set(rows(sent.items).flatMap((i) => (i.hidden ? [] : [i.id, i.baseItemId]))), spells: new Set(rows(sent.spells).map((s) => s.id)) };
+  if ((['items', 'spells'] as const).some((kind) => had[kind].some((id) => !has[kind].includes(id) && !may[kind].has(id)))) return true;
+  const [said, still] = [saidBy(before), saidBy(now)];
+  const gone = (kind: keyof HeldEntries, names_: readonly string[]) => names_.some((n) => said[kind].has(n) && !still[kind].has(n));
+  return (['classes', 'subclasses', 'backgrounds', 'feats'] as const).some((kind) => rows<{ name: string }>(held?.[kind]).some((row) => gone(kind, [nameKey({ name: row.name })])))
+    || rows(held?.species).some((row) => gone('species', [row.name, ...row.data.subspecies.flatMap((s) => [s.name, `${s.name} ${row.name}`])].map((name) => nameKey({ name }))))
+    || rows(held?.mappings).some((m) => gone('mappings', [m.name, ...rows(m.mapping.choice?.options).map((o) => mappingName(o.name))]));
 }

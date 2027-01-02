@@ -18,7 +18,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { useSheetActions } from '../useSheetActions';
 
 type Sheet = FifthEditionCharacterData;
-/** `kept`: the species the DM keeps from players, which the sheet's own player is sent with the sheet alone. */
+/** `kept`: the species, background or subclass the DM keeps from players, which the sheet's own player is sent with the sheet alone. */
 const mocks = vi.hoisted(() => ({ showToast: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn(), kept: '' }));
 // The real toasts, every one shown noted.
 vi.mock('@/contexts/ToastContext', async (original) => {
@@ -29,10 +29,10 @@ vi.mock('@/services/api', async () => {
   const { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } = await import('@/test/srdOrigins');
   const api = new Proxy({
     getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter,
-    listCampaignClasses: async () => ({ classes: SRD_CLASSES, subclasses: SRD_SUBCLASSES }),
+    listCampaignClasses: async () => ({ classes: SRD_CLASSES, subclasses: SRD_SUBCLASSES.filter((s) => s.name !== mocks.kept) }),
     getCampaignClass: async (_c: unknown, id: string) => { const c = SRD_CLASSES.find((x) => (x as { id?: string }).id === id)!; return { ...c, subclasses: SRD_SUBCLASSES.filter((s) => s.className === c.name) }; },
-    listCampaignCharacterOptions: async () => ({ species: SRD_SPECIES.filter((s) => s.name !== mocks.kept), backgrounds: SRD_BACKGROUNDS, feats: [] }),
-    getHeldEntries: async () => ({ classes: [], subclasses: [], species: SRD_SPECIES.filter((s) => s.name === mocks.kept), backgrounds: [], feats: [], mappings: [] }),
+    listCampaignCharacterOptions: async () => ({ species: SRD_SPECIES.filter((s) => s.name !== mocks.kept), backgrounds: SRD_BACKGROUNDS.filter((s) => s.name !== mocks.kept), feats: [] }),
+    getHeldEntries: async () => ({ classes: [], subclasses: SRD_SUBCLASSES.filter((s) => s.name === mocks.kept), species: SRD_SPECIES.filter((s) => s.name === mocks.kept), backgrounds: SRD_BACKGROUNDS.filter((s) => s.name === mocks.kept), feats: [], mappings: [] }),
   } as Record<string, unknown>, { get: (known, name: string) => known[name] ?? (name === 'then' ? undefined : async () => []) });
   return { api, default: api };
 });
@@ -316,6 +316,19 @@ it('a player who could not bring the old species back is told so before, and get
   expect(within(dialog()).getByText(BACK)).toBeInTheDocument();
   await apply('Half-Orc');
   expect(mocks.showToast.mock.calls[0][0]).toBe('Mira is now a Half-Orc.');
+  expect(toastAction()).toBeUndefined();
+});
+
+it.each<[string, OriginChange['what'], string, RegExp, string, (sheet: Sheet) => Sheet]>([
+  ['a background', 'background', 'Acolyte', /^Scout/, 'Acolyte', (s) => s],
+  ['a spell', 'class', '', /^Fighter/, 'Wizard', (s) => ({ ...s, spellcasting: { ...s.spellcasting!, spells: [{ name: 'Shield', level: 1, class: 'Wizard', prepared: true, ritual: false, concentration: false, librarySpellId: 'kept-back' }] } })],
+])('the same for %s only the DM can give', async (_what, what, kept, other, was, sheet) => {
+  mocks.kept = kept;
+  open(what, sheet(made('Wizard', 5)));
+  await pick(other);
+  await toLastPage();
+  expect(within(dialog()).getByText(`Only your DM can bring ${was} back.`)).toBeInTheDocument();
+  await apply(other.source.slice(1));
   expect(toastAction()).toBeUndefined();
 });
 

@@ -2,10 +2,11 @@
 /** Another class, species or background on a sheet that is played already (utils/originChange.ts), with the SRD's rows. */
 import { describe, expect, it } from 'vitest';
 import { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } from '@/test/srdOrigins';
+import type { HeldEntries } from '@/types/dmOnly';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState, type Improvement } from '../characterBuilder';
 import { levelUp, undoLastLevelUp, type LevelUpChoices } from '../levelUp';
-import { addedPick, bringsBack, hitDieLevels, OriginChangeError, planChange, storedState, withHitDieRolls, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
+import { addedPick, bringsBack, hitDieLevels, leavesForGood, OriginChangeError, planChange, storedState, withHitDieRolls, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
 import { readProficiencyGroups } from '../proficiencies';
 import { featureDescription } from '../levelUp';
 
@@ -704,6 +705,47 @@ describe('whether a player could bring it back', () => {
     expect(change(fighter, toClass('Rogue'), { classes: SRD_CLASSES.filter((c) => c.name !== 'Fighter') })).toBe(false);
     // Another subclass touches no bonus.
     expect(change(fighter, toClass('Fighter', {}, 'Another'), { classes: SRD_CLASSES.filter((c) => c.name !== 'Fighter') })).toBe(true);
+  });
+});
+
+describe('what goes that the server lets no player bring back', () => {
+  const none: HeldEntries = { classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] };
+  const wizard = build('Wizard', 5);
+  const linked = { ...wizard, spellcasting: { ...wizard.spellcasting!, spells: [...wizard.spellcasting!.spells ?? [], { name: 'Shield', level: 1, class: 'Wizard', librarySpellId: 'book', libraryAppliedId: 'own' }] } } as Sheet;
+  const lost = (before: Sheet, to: OriginChange, sent: Partial<ChangeLibrary> = {}, held: Partial<HeldEntries> = {}) => leavesForGood(planChange(before, to, LIBRARY).preview, before, { ...LIBRARY, ...sent }, { ...none, ...held });
+  const spells = (...ids: string[]) => ({ spells: [...SPELLS, ...ids.map((id) => ({ id, name: 'Shield', level: 1, classes: ['Wizard'] }))] });
+  const SCOUT: OriginChange = { what: 'background', state: { background: { name: 'Scout' } } };
+
+  it('a spell whose library entry is not in the list they are sent', () => {
+    expect(lost(linked, toClass('Fighter'), spells('book'))).toBe(true);
+    expect(lost(linked, toClass('Fighter'), spells('book', 'own'))).toBe(false);
+    // It stays on the sheet, so nothing has to bring it back.
+    expect(lost(linked, SCOUT)).toBe(false);
+  });
+  it('an item, the hidden one they are sent for as long as they have it too', () => {
+    const gear = (row: object): Sheet => ({ ...wizard, originPicks: [{ id: 'background:acolyte:origin', names: [] }, { id: 'background:acolyte:gear', names: ['1 Prayer book'] }], inventory: [{ name: 'Prayer book', quantity: 1, ...row }] }) as Sheet;
+    const items = (row: object) => ({ items: [{ id: 'own', name: 'Prayer book', hidden: false, baseItemId: 'book', ...row }] as unknown as ChangeLibrary['items'] });
+    const one = gear({ libraryItemId: 'book', libraryAppliedId: 'own' });
+    expect(planChange(one, SCOUT, LIBRARY).preview.inventory!.map((i) => i.name)).not.toContain('Prayer book');
+    expect(lost(one, SCOUT, items({}))).toBe(false);
+    expect(lost(one, SCOUT, items({ hidden: true }))).toBe(true);
+    expect(lost(one, SCOUT)).toBe(true);
+    expect(lost(gear({ itemSpellIds: ['secret'] }), SCOUT)).toBe(true);
+    expect(lost(one, { ...SCOUT, keepGear: true })).toBe(false);
+  });
+  it('a background, subclass, species, class, feat or rule the DM keeps back', () => {
+    const named = (name: string) => [{ id: 'x', name }] as never;
+    expect(lost(wizard, SCOUT)).toBe(false);
+    expect(lost(wizard, SCOUT, {}, { backgrounds: named('Acolyte') })).toBe(true);
+    expect(lost(wizard, toSpecies('Human'), {}, { backgrounds: named('Acolyte') })).toBe(false);
+    const other = toClass('Wizard', {}, 'Another');
+    expect(lost(wizard, other)).toBe(false);
+    expect(lost(wizard, other, {}, { subclasses: named(sub('Wizard').name) })).toBe(true);
+    expect(lost(wizard, other, {}, { classes: named('Wizard') })).toBe(false);
+    expect(lost(wizard, toClass('Fighter'), {}, { classes: named('Wizard') })).toBe(true);
+    expect(lost(wizard, toClass('Fighter'), {}, { subclasses: named(sub('Wizard').name) })).toBe(true);
+    expect(lost(wizard, toSpecies('Human'), {}, { species: SRD_SPECIES.filter((s) => s.name === 'Elf') })).toBe(true);
+    expect(lost(wizard, toClass('Fighter'), {}, { mappings: [{ kind: 'class', owner: 'wizard', name: 'arcane recovery', mapping: {} as never }] })).toBe(true);
   });
 });
 

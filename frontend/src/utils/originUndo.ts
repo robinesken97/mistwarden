@@ -13,7 +13,7 @@ type Sheet = FifthEditionCharacterData;
 
 /** What each part of the sheet is called; `null` for what an undo leaves as it is now: play state, coins, and what the server alone writes. */
 const PARTS: Record<keyof Sheet, string | null> = {
-  conditions: null, exhaustionLevel: null, needsExhaustion: null, daysWithoutFood: null, deathSaves: null, inspiration: null, currency: null,
+  conditions: null, exhaustionLevel: null, needsExhaustion: null, chaseExhaustion: null, daysWithoutFood: null, deathSaves: null, inspiration: null, currency: null,
   downtime: null, lastTravelDay: null, aheadDice: null,
   hp: 'Hit point maximum', hitDice: 'Hit Dice', hitDiceTreated: 'Hit Dice', hitDiceAction: 'Hit Dice', songOfRestHeard: 'Hit Dice',
   class: 'Class', classes: 'Class', level: 'Level', levelUps: 'Level', experiencePoints: 'Experience points', race: 'Race', background: 'Background',
