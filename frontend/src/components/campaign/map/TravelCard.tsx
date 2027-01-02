@@ -15,14 +15,15 @@ import { TokenSheetPicture } from '@/components/campaign/compact/tokenSheetHeade
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import TravelDay, { newTravelDay } from '@/components/campaign/TravelDay';
 import { BlockRows, Hint } from '@/components/ui/Block';
+import Button from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
 import { TokenDisposition, TokenType, type CampaignMap, type Token } from '@/types';
 import type { TravelSceneRequest } from '@/types/travel';
 import { advanceDate, clockOf, dateWords, gameDateOf } from '@/utils/calendar';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import { fiveMinutes, hoursWords, isTravelMap, milesWords, stoppedHours } from '@/utils/travelRoute';
-import { ButtonRow, Caption, CardButton, CardMore, GroupHeading, RailCard, Seg } from './cardParts';
+import { fiveMinutes, hoursWords, isTravelMap, MARCH_HOURS, milesWords, stoppedHours } from '@/utils/travelRoute';
+import { AskedButton, ButtonRow, Caption, CardButton, CardMore, GroupHeading, RailCard, Seg } from './cardParts';
 import type { TravelRoute } from './useTravelRoute';
 
 const PACE = { fast: 'Fast pace', normal: 'Normal pace', slow: 'Slow pace' } as const;
@@ -41,13 +42,15 @@ const Value = ({ children, opens = false }: { children?: string; opens?: boolean
   <span className="flex items-center gap-1.5">{children && <Figure>{children}</Figure>}<span className="grid size-4 shrink-0 place-items-center text-ink-muted">{opens && <ChevronRight className="size-4" aria-hidden="true" />}</span></span>
 );
 
+/** So many hidden places on the way have a row of their own. */
+const PASSES_SHOWN = 3;
 const TEMPLATE = 'template:';
 /** As tall as the card comes, the route ahead: a map fitted under it starts there. */
 export const TRAVEL_CARD_REM = 30;
 
 export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenScene }: {
   travel: TravelRoute; tokens: readonly Token[]; strip: boolean;
-  /** Shows the players the place they have reached. */
+  /** Shows the players a place: the one they have reached, or one they will pass. */
   onShowPlace: (token: Token) => void;
   /** Opens a scene the party has been put into, for the DM alone. */
   onOpenScene: (map: CampaignMap) => void;
@@ -105,6 +108,11 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
         {arrival && (
           <Row title="Arrival" line={facts(`From ${clockOf(now!.minute)}`, days > 1 && dateWords(arrival).split(',')[0])} trailing={<Value>{clockOf(arrival.minute)}</Value>} />
         )}
+        {travel.passes.slice(0, PASSES_SHOWN).map((place) => (
+          <Row key={place.id} title={`The way passes ${tokenDisplayName(place)}`} line="Hidden. Players will see a gap in the fog there."
+            trailing={<Button variant="soft" className="h-11" aria-label={`Show ${tokenDisplayName(place)}`} onClick={() => onShowPlace(place)}>Show it</Button>} />
+        ))}
+        {travel.passes.length > PASSES_SHOWN && <Row title={`and ${travel.passes.length - PASSES_SHOWN} more`} />}
       </BlockRows>
     </>
   );
@@ -117,10 +125,11 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
     <Row title={`${milesWords(today.miles)} today`}
       line={facts(`Walked ${hoursWords(today.hours)}`, today.began && stoppedHours(today.began, now, today.hours) > 0 && `Stopped ${hoursWords(stoppedHours(today.began, now, today.hours))}`)} />
   );
+  const takeBack = { id: 'take-back', label: 'Take back the last walk', run: () => void travel.takeBack() };
   const more = (
     <CardMore actions={[
       ...(!stop && plan.hours > 0 ? [{ id: 'clear', label: 'Clear the route', run: travel.clear }] : []),
-      ...(journey?.canTakeBack ? [{ id: 'take-back', label: 'Take back the last walk', ask: 'Press again: hours and rations go back too', run: () => void travel.takeBack() }] : []),
+      ...(journey?.canTakeBack ? [{ ...takeBack, ask: 'Press again: hours and rations go back too' }] : []),
     ]} />
   );
   const walks = plan.hours > 0 && !travel.busy && people.isSuccess;
@@ -140,6 +149,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   /** A fight or a rest since they stopped has taken its time. */
   const later = now && stop?.at && (stop.at.day !== now.day || stop.at.minute !== now.minute) && `Now ${clockOf(now.minute)}`;
 
+  const wholeMarch = !!today && fiveMinutes(today.hours) >= MARCH_HOURS * 60;
   /** A fight is ahead and there is a scene to play it in. */
   const chooses = !reached && !stop?.night && !!encounter && !encounter.fought && ground !== '';
 
@@ -165,7 +175,9 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
     // The day is over by the hours walked, whatever the clock says: a whole march, or the fewer hours the DM chose.
     if (stop?.night) return stopped(clock ? `Stopped at ${clock}` : 'Stopped', (
       <>
-        <Row title={travel.marched ? "The day's march is done" : 'The hours chosen for today are walked'} line={today && facts(milesWords(today.miles), `Walked ${hoursWords(today.hours)}`, later)} />
+        {today && travel.marched && !wholeMarch
+          ? <Row title="Stopped for the day" line={facts(`Walked ${hoursWords(today.hours)}, the next stretch would pass ${MARCH_HOURS} hours.`, later)} />
+          : <Row title={travel.marched ? "The day's march is done" : 'The hours chosen for today are walked'} line={today && facts(milesWords(today.miles), `Walked ${hoursWords(today.hours)}`, later)} />}
         {wayOn}
       </>
     ), (
@@ -222,7 +234,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
         <div className="flex flex-col gap-u8 *:mt-0!">
           {/* Words this long take a row each. */}
           {first && <ButtonRow>{first}</ButtonRow>}
-          <ButtonRow more={more}>{buttons}</ButtonRow>
+          {buttons ? <ButtonRow more={more}>{buttons}</ButtonRow> : <ButtonRow><AskedButton {...takeBack} ask="Press again, time and rations too" /></ButtonRow>}
         </div>
       )}>
       {body}

@@ -17,9 +17,10 @@ import type { TravelRoute } from '../useTravelRoute';
 
 const WOLVES = { name: '2 Wolves', table: 'Road', roll: 4, creatures: [{ name: 'Wolf', count: 2 }] };
 const travel = { enter: vi.fn(), go: vi.fn(), undo: vi.fn() };
+const showPlace = vi.fn();
 const show = (journey: object, over: Partial<TravelRoute> = {}, tokens: Token[] = []) => render(
-  <TravelCard tokens={tokens} strip={false} onShowPlace={vi.fn()} onOpenScene={vi.fn()} travel={{
-    ...travel, plan: { miles: 8, hardMiles: 0, hours: 3, days: [4], lastHours: 3 }, cells: [{ x: 1, y: 1 }, { x: 5, y: 1 }], day: newTravelDay(), journey: journey as MapTravel,
+  <TravelCard tokens={tokens} strip={false} onShowPlace={showPlace} onOpenScene={vi.fn()} travel={{
+    ...travel, plan: { miles: 8, hardMiles: 0, hours: 3, days: [4], lastHours: 3 }, cells: [{ x: 1, y: 1 }, { x: 5, y: 1 }], passes: [], day: newTravelDay(), journey: journey as MapTravel,
     changed: false, canUndo: true, busy: false, problem: null, hard: false, dayOpen: false, setDay: vi.fn(), setDayOpen: vi.fn(), setHard: vi.fn(), clear: vi.fn(), close: vi.fn(), takeBack: vi.fn(), ...over,
   } as unknown as TravelRoute} />,
 );
@@ -112,4 +113,35 @@ it('says how to go on from a place that is shown and has no scene', () => {
   show({ trail: [], stop: { placeTokenId: 'stones' } }, { plan: { miles: 0, hardMiles: 0, hours: 0, days: [], lastHours: 0 } as unknown as TravelRoute['plan'], cells: [] }, [stones]);
   expect(buttons()).toEqual([]);
   expect(screen.getByText('Draw on from the party to travel further.')).toBeTruthy();
+});
+
+it('calls a march ended before the eighth hour stopped, not done', () => {
+  show({ trail: [], stop: { night: true }, today: { miles: 23.5, hours: 7.83 } }, { marched: true });
+  expect(screen.getByText('Stopped for the day')).toBeTruthy();
+  expect(screen.getByText('Walked 7 h 50 min, the next stretch would pass 8 hours.')).toBeTruthy();
+  expect(screen.queryByText("The day's march is done")).toBeNull();
+  expect(buttons()).toEqual(['Long rest, then on in the morning', 'March on, forced march']);
+});
+
+it('names the hidden places the way passes before they set out, three at most, and shows one on a press', async () => {
+  const passes = ['Mill', 'Stones', 'Cave', 'Tower', 'Tomb'].map((name) => ({ id: name, name, type: TokenType.OBJECT }) as unknown as Token);
+  const { unmount } = show({ trail: [] }, { passes });
+  expect(screen.getAllByText(/^The way passes /).map((el) => el.textContent)).toEqual(['The way passes Mill', 'The way passes Stones', 'The way passes Cave']);
+  expect(screen.getByText('and 2 more')).toBeTruthy();
+  await press('Show Stones');
+  expect(showPlace).toHaveBeenCalledWith(passes[1]);
+  unmount();
+  show({ trail: [] }, { passes: passes.slice(0, 1) });
+  expect(screen.queryByText(/more$/)).toBeNull();
+});
+
+it('takes the last walk back with a button of its own where there is no other, on the second press', async () => {
+  const takeBack = vi.fn();
+  const stones = { id: 'stones', name: 'Standing Stones', type: TokenType.OBJECT, visible: true, position: { x: 1, y: 1 }, size: { width: 1, height: 1 } } as unknown as Token;
+  show({ trail: [], stop: { placeTokenId: 'stones' }, canTakeBack: true }, { takeBack, plan: { miles: 0, hardMiles: 0, hours: 0, days: [], lastHours: 0 } as unknown as TravelRoute['plan'], cells: [] }, [stones]);
+  expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+  await press('Take back the last walk');
+  expect(takeBack).not.toHaveBeenCalled();
+  await press('Press again, time and rations too');
+  expect(takeBack).toHaveBeenCalledOnce();
 });

@@ -5,7 +5,7 @@
  */
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import { cellAt, cellCentre, cellOnMap, type GridFrame } from '@/utils/tokenCentre';
-import { FEET_PER_MILE, fiveMinutes, routeSteps as steps, type RoutePoint } from '@/utils/travelSteps';
+import { FEET_PER_MILE, fiveMinutes, routeSteps as steps, sightCells, type RoutePoint } from '@/utils/travelSteps';
 import type { TravelPace } from '@/types/travel';
 import type { GameDate } from '@/utils/calendar';
 
@@ -93,6 +93,21 @@ export function waySide(place: { x: number; y: number }, way: readonly { x: numb
   }
   const long = Math.hypot(x, y);
   return long < 1e-6 ? null : { x: x / long, y: y / long };
+}
+
+/**
+ * The places still hidden whose ground the way comes so near that the fog opens less there (openedAlong): the players will see a gap. In the
+ * order they come; the one at the way's own end is where they are going, not what they pass.
+ */
+export function hiddenOnWay<T extends { visible?: boolean; party?: boolean; type: string; position: { x: number; y: number }; hiddenGround?: number | null }>(way: readonly { x: number; y: number }[], tokens: readonly T[], feetPerSquare: number, frame: GridFrame): T[] {
+  const end = way[way.length - 1];
+  if (way.length < 2) return [];
+  return tokens.filter((t) => t.type === 'object' && t.visible === false && !t.party && (t.position.x !== end!.x || t.position.y !== end!.y)).flatMap((place) => {
+    const at = cellCentre(place.position, frame);
+    const far = way.map((cell) => { const p = cellCentre(cell, frame); return Math.hypot(p.x - at.x, p.y - at.y) / frame.gridSize; });
+    const nearest = Math.min(...far);
+    return nearest - (place.hiddenGround ?? 1) - 0.5 < sightCells(feetPerSquare) ? [{ place, comes: far.indexOf(nearest) }] : [];
+  }).sort((a, b) => a.comes - b.comes).map(({ place }) => place);
 }
 
 export interface RoutePlan {

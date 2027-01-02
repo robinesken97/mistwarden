@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addToRoute, cutLastStretch, hoursWords, isTravelMap, milesWords, openedAlong, partyAside, planRoute, routeCells, stepsWords, stoppedHours, waySide } from '../travelRoute';
+import { addToRoute, cutLastStretch, hiddenOnWay, hoursWords, isTravelMap, milesWords, openedAlong, partyAside, planRoute, routeCells, stepsWords, stoppedHours, waySide } from '../travelRoute';
 import { hexDistance } from '../tokenCentre';
 
 const HEX = { width: 40, height: 30, gridSize: 50, gridType: 'hexPointy', gridOffsetX: 0, gridOffsetY: 0 } as const;
@@ -100,5 +100,13 @@ describe('travelRoute', () => {
   it('writes miles and hours', () => {
     expect([milesWords(1), milesWords(10.25), milesWords(0.1 + 0.2)]).toEqual(['1 mile', '10.25 miles', '0.3 miles']);
     expect([hoursWords(4.66), hoursWords(0.5), hoursWords(6), hoursWords(0), hoursWords(5.999)]).toEqual(['4 h 40 min', '30 min', '6 h', '0 min', '6 h']);
+  });
+
+  it('names the hidden places whose ground narrows the strip, as they come, and not the one they go to', () => {
+    const place = (id: string, x: number, y: number, over = {}) => ({ id, type: 'object', visible: false, position: { x, y }, ...over });
+    // Quarter miles: the fog opens six and a half cells round the trail, less a cell and a half at a place.
+    const tokens = [place('far', 20, 9), place('late', 25, 3), place('early', 5, 7), place('wide', 15, 9, { hiddenGround: 3 }), place('shown', 8, 0, { visible: true }), place('goal', 30, 0), place('wolf', 9, 0, { type: 'npc' }), place('party', 0, 0, { party: true })];
+    expect(hiddenOnWay(way(30), tokens, 1320, SQUARE).map((t) => t.id)).toEqual(['early', 'wide', 'late']);
+    expect(hiddenOnWay(way(0), tokens, 1320, SQUARE)).toEqual([]);
   });
 });

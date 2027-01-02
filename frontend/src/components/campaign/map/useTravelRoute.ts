@@ -11,7 +11,7 @@ import api from '@/services/api';
 import type { CampaignMap, Token } from '@/types';
 import type { MapTravelRequest, TravelPreview, TravelSceneRequest } from '@/types/travel';
 import { newTravelDay, type TravelDayState } from '@/components/campaign/TravelDay';
-import { addToRoute, cutLastStretch, FEET_PER_MILE, hoursOpen, isTravelMap, MARCH_HOURS, MILES_PER_HOUR, partyAside, planRoute, routeCells, routeSteps, type RoutePoint } from '@/utils/travelRoute';
+import { addToRoute, cutLastStretch, FEET_PER_MILE, hiddenOnWay, hoursOpen, isTravelMap, MARCH_HOURS, MILES_PER_HOUR, partyAside, planRoute, routeCells, routeSteps, type RoutePoint } from '@/utils/travelRoute';
 import type { GameDate } from '@/utils/calendar';
 import { cellAt as cellUnder, isHexGrid, nearestHexOnMap } from '@/utils/tokenCentre';
 import { apiErrorMessage } from '@/utils/errors';
@@ -72,6 +72,10 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, now = null, open
     hoursToday,
     hoursADay: MARCH_HOURS,
   }), [cells, map?.feetPerSquare, draft.pace, hoursToday]);
+
+  const mapTokens = party && map?.fogEnabled ? tokens : null;
+  /** What they pass that the players do not know of: said before they set out. */
+  const passes = useMemo(() => (mapTokens && frame ? hiddenOnWay(cells, mapTokens, map?.feetPerSquare ?? 0, frame) : []), [cells, mapTokens, map?.feetPerSquare, frame]);
 
   /** Another cell would go past a day's march, at the speed they have walked today: from here on it is a forced one. */
   const walked = journey?.today;
@@ -198,7 +202,7 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, now = null, open
 
   return {
     party, open: open && party !== null && !drawing, drawing, show: () => setOpen(true), close, tool,
-    cells, plan, marched, newDay, hard: hardAfter(points), setHard: setGround, changed: drawn !== null, canUndo: before.length > 0 || cells.length > 1, undo, clear,
+    cells, plan, passes, marched, newDay, hard: hardAfter(points), setHard: setGround, changed: drawn !== null, canUndo: before.length > 0 || cells.length > 1, undo, clear,
     day, setDay, dayOpen, setDayOpen, busy, problem, takesParty, go, enter, takeBack, send, miles, journey,
   };
 }
