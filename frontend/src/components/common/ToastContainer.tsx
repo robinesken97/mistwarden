@@ -106,7 +106,7 @@ export default function ToastContainer() {
       <AnimatePresence mode="sync">
         {toasts.map((toast) => (
           // One that stays until it is answered gives way to an open dialog, which it would cover.
-          <div key={toast.id} className={cn('pointer-events-auto', toast.duration <= 0 && '[body:has([aria-modal=true],[data-settings-layer])_&]:hidden')}>
+          <div key={toast.id} className={cn('pointer-events-auto', toast.duration <= 0 && '[body[data-window-open]_&]:hidden')}>
             <ToastCard toast={toast} onDismiss={dismissToast} />
           </div>
         ))}

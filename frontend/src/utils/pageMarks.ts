@@ -19,3 +19,5 @@ const mark = (name: string) => {
 export const atTable = mark('data-at-table');
 /** The ref of a card that lies over the side panel, which hides while it is open. */
 export const hidesPanel = mark('data-panel-hidden');
+/** While a window that keeps the focus is open (useFocusTrap): what waits for an answer at the page's edge gives way to it. */
+export const windowOpen = mark('data-window-open');
