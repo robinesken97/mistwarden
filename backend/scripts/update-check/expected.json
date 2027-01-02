@@ -1,0 +1,25 @@
+{
+  "migrations": {
+    "changed": {
+      "AtmosphereMood.effect": "20270101120000_scene_weather: the effect wind is no more; such a mood now has leaves, the nearest kind.",
+      "Campaign.vibeSettings": "20270101120000_scene_weather: the key atmosphereEffect alone is taken out; its weather goes onto the scene the campaign shows (Map.weather).",
+      "SpellTemplate.classes": "20270101130000_srd_cleric_spell_list: imported SRD spells outside the SRD's cleric list lose Cleric; no spell is left without a class."
+    },
+    "added": {
+      "_prisma_migrations": "The migrations that ran."
+    }
+  },
+  "reading": {
+    "changed": {
+      "Asset.picturesReadAt": "Which pictures a shared document shows is read the first time it is asked for (services/sharedDocumentPictures.ts).",
+      "Campaign.moodsSeeded": "A campaign gets its starter moods the first time they are listed (services/starterMoods.ts).",
+      "Campaign.updatedAt": "Written with moodsSeeded.",
+      "User.lastLoginAt": "Signing in.",
+      "User.updatedAt": "Written with lastLoginAt."
+    },
+    "added": {
+      "AtmosphereMood": "The starter moods.",
+      "session": "Signing in."
+    }
+  }
+}

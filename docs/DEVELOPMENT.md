@@ -336,6 +336,9 @@ npx prisma generate
 npx prisma migrate deploy
 ```
 
+Before a release, `PGSERVER=postgresql://cozyvtt:cozyvtt@localhost:55500 backend/scripts/update-check/run.sh v2.0.0` proves on a throw-away PostgreSQL server that the migrations since that version lose nothing: it fills the older version through its own API, updates it and compares every row.
+A column a migration changes on purpose is listed with its reason in `backend/scripts/update-check/expected.json`.
+
 > ⚠️ **If `migrate dev` reports drift and offers a reset, answer no: a reset deletes everything in the database.** The sign-in session store makes a table named `session` the first time the backend starts. Until 1.5.3 no migration made it, so on a database the backend ran against before then, `migrate dev` finds a table its migrations do not account for and offers that reset. `npx prisma migrate deploy` applies the migration that describes the table, which finds it and changes nothing, and the backend container's start script runs that command each time the container starts; outside Docker, run it yourself. From then on the database matches the migrations. `migrate dev` also refuses to run where it cannot ask questions, such as from a script. Either way, a migration can be generated from the existing migrations into a scratch database instead. Prisma empties that database each time, so give it one of its own:
 >
 > ```bash
