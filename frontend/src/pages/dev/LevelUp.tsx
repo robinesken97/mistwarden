@@ -144,7 +144,7 @@ Object.assign(api, {
   listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: q.get('c') === 'half' ? [{ id: 'f-stance', name: 'Steady Stance', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: null, data: { abilityBonus: { value: 1, from: ['strength', 'dexterity'] } }, description: 'You stand your ground.', featureTexts: null }] : [] }),
   listFeatureMappings: async () => [],
   listCampaignSpells: async () => SPELLS,
-  getCampaignSpell: async (_c: string, id: string) => ({ ...SPELLS.find((s) => s.id === id)!, description: 'A sample spell.' }),
+  getCampaignSpell: async (_c: string, id: string) => ({ description: 'A sample spell.', ...SPELLS.find((s) => s.id === id)! }),
   getCharacter: async () => ({ character: CHARACTER }),
   updateCharacter: async () => {
     if (q.get('c') === 'saving') return new Promise(() => {});

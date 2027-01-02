@@ -409,7 +409,7 @@ describe('a wide window', () => {
 
     await user.click(screen.getByRole('tab', { name: /^Spells/ }));
     await user.click(screen.getByRole('button', { name: /Prepared$/ }));
-    const choice = screen.getByRole('switch', { name: 'Prepare Shield' });
+    const choice = screen.getByRole('checkbox', { name: 'Prepare Shield' });
     await user.click(choice);
     turned(choice);
     expect(choice).toBeChecked();
