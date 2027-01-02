@@ -3,6 +3,7 @@
 
 import type { CarriedLight } from '../types/walls';
 import type { FormSight } from './visibilityRule';
+import { lightAtScale } from './rules/gearRules';
 
 interface Sensing {
   sightRadius?: number | null;
@@ -15,9 +16,6 @@ interface Sensing {
 
 /** The most a radius may be, in squares (validators/tokens.ts TokenSightRadiusSchema). */
 const MOST = 200;
-/** The most a light's radius may be, and the least its dim one may, in squares (validators/walls.ts CarriedLightSchema). */
-const MOST_LIT = 100;
-const LEAST_DIM = 0.5;
 const RADII = ['sightRadius', 'effectSightRadius', 'blindsightRadius', 'truesightRadius'] as const;
 
 /** A token's light as one string, whatever order its fields are stored in, and whether it burns or not. */
@@ -51,7 +49,7 @@ export function rescaleSenses<T extends object>(token: T, from: number | null, t
   if (form) (out as Sensing).formSight = { ...form, darkvision: squares(form.darkvision), blindsight: squares(form.blindsight), truesight: squares(form.truesight) };
   const { light } = out;
   if (light) {
-    const scaled = { ...light, brightRadius: Math.min(MOST_LIT, light.brightRadius * factor), dimRadius: Math.max(LEAST_DIM, Math.min(MOST_LIT, light.dimRadius * factor)) };
+    const scaled = lightAtScale(light, from || 5, to || 5);
     (out as Sensing).light = scaled;
     // Its gear's light still, on the new scale.
     if (litFromGear(token as Lit)) return { ...out, light: scaled, metadata: { ...(out as Lit).metadata, lantern: lightKey(scaled) } };

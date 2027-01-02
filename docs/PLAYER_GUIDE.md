@@ -243,7 +243,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 - Press the open tab again, or the panel's **Fold panel** button, to fold the panel away and give the map the room. It starts folded under 1,280 pixels and open from 1,280; your device remembers your choice.
 - From top to bottom, the rail on the map's right edge has **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer** and **Select tokens**, then **Grid**, **Zoom out**, **Zoom in** and **Fit map**. The top cell, **Hide tools** (an arrow up), folds the rail away; **Show tools** brings it back. Folded, only that cell stands there, plus the cell of a tool that is on or of a card or popover that is open. The choice is kept on this device. On a short screen it becomes two columns, the tools on the inside.
 - **Grid** opens a small panel beside the rail; **Measure**, **Spell area** and **Draw** open their tools in a card left of the rail.
-- With a mouse, point at a cell to see its name and its key, such as **Draw (D)** (all keys are in [Keyboard Shortcuts](#keyboard-shortcuts)). On a touch screen, press and hold a cell for its name; on your first three visits a hint says "Press and hold for names.".
+- With a mouse, point at a cell to see its name and its key, such as **Draw (D)** (all keys are in [Keyboard Shortcuts](#keyboard-shortcuts)). On a touch screen, press and hold a cell for its name. On your first three visits a hint says "Press and hold for names.".
 - A token's card, with its picture, name, **HP** and conditions, sits at the map's bottom left while it is selected or hovered. Your own character's token opens its **Sheet** instead.
 
 ### On a phone
@@ -329,12 +329,12 @@ Messages and dice are your two most-used tools. They share one tab, **Dice**: wh
 
 *Screenshot pending — Dice tab with a few rolls and messages.*
 
-**Rolling.** Click one of the seven dice under the list, **d20** first, then **d4**, **d6**, **d8**, **d10**, **d12** and **d100**, to roll that die. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own, **Advantage**, **Disadvantage** and **Saved**, with your saved rolls and **Ability score** (four d6s, the highest three kept). Your result appears in the list at once, where everyone at the table can see it. A roll you make from your sheet, the **Party** tab or the map's **Roll** menu lands there too; if one doesn't go through, a message says why. A formula typed into the message box, such as `2d6+3`, gets a **Roll it** button beside it.
+**Rolling.** Click one of the seven dice under the list, **d20** first, then **d4**, **d6**, **d8**, **d10**, **d12** and **d100**, to roll that die. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own, **Advantage**, **Disadvantage** and **Saved**, with your saved rolls and **Ability score** (four d6s, the highest three kept). Your result appears in the list at once, where everyone at the table can see it. A roll you make from your sheet, the **Party** tab or the map's **Roll** menu lands there too. If one doesn't go through, a message says why. A formula typed into the message box, such as `2d6+3`, gets a **Roll it** button beside it.
 
 **Messages.** Type in the box at the bottom and press **Enter** to send; **Shift+Enter** starts a new line. The box grows as you type, up to six lines on a computer and four on a phone. Your display name appears above your messages. The log is for everything: in-character dialogue, out-of-character coordination, questions for the DM, celebrations when you roll a nat 20.
 
 - **System notices.** A small grey line across the list announces session events like a session starting, pausing or ending.
-- **Whispers.** A whisper reaches one person only. Choose them in the list beside the box, which reads **Everyone** until you do, or start a message with `/w` or `/whisper` and their name (`/w Mara Meet me by the well`). The line above the box names who it will reach before you send it. Only the two of you see it, marked with a lock; the DM does not see whispers between players. See [Whispering to one person](USER_GUIDE.md#whispering-to-one-person)
+- **Whispers.** A whisper reaches one person only. Choose them in the list beside the box, which reads **Everyone** until you do, or start a message with `/w` or `/whisper` and their name (`/w Mara Meet me by the well`). The line above the box names who it will reach before you send it. Only the two of you see it, marked with a lock. The DM does not see whispers between players. See [Whispering to one person](USER_GUIDE.md#whispering-to-one-person)
 - Scroll up to read the history, and press **Load more** at the top for older entries. The list holds the newest of them, and the whole history stays on the server
 - A message that doesn't get through, because the connection dropped or the message cooldown is still running, is marked **Not sent**. **Retry** sends it again, and a message that did get through after all is not posted twice if you retry within ten minutes; **Discard** removes it
 
@@ -392,9 +392,9 @@ that never works.
 
 **Why everyone saw my roll:** Dice results are public by default — everyone sees what you rolled unless you switch on **Secret rolls** first (see *Secret rolls* below). When your DM rolls secretly, nothing reaches you at all, not even a notice that they rolled.
 
-**Your roll history sticks around.** Rolls stand in the log with the messages, so you can see several at once instead of stepping through them one at a time. A row says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat; press it to see every die, with the one that does not count dimmed. An attack that rolls a 20 says **Critical**, a saving throw **Natural 20**, and a 1 on either **Natural 1**. It's kept on the server, so refreshing the page, closing the tab and coming back, or losing your connection for a minute won't wipe it. Only the DM can clear it.
+**Your roll history sticks around.** Rolls stand in the log with the messages, so you can see several at once instead of stepping through them one at a time. A row says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat. Press it to see every die, with the one that does not count dimmed. An attack that rolls a 20 says **Critical**, a saving throw **Natural 20**, and a 1 on either **Natural 1**. It's kept on the server, so refreshing the page, closing the tab and coming back, or losing your connection for a minute won't wipe it. Only the DM can clear it.
 
-**Secret rolls.** Press **Secret rolls** under the dice and your rolls from there are hidden from the other players. The button stays coloured, and a line under it says so, until you press it again. In the calculator, **Roll** then reads **Roll secretly**. It stays on after a reload, for your account in this campaign on this device. Rolls from your sheet, the **Party** tab and the map are not changed by it. The result opens in a small window of its own and stands in your own list, marked as secret, so you can look back at it. Your DM can see it too — that is deliberate, so they can settle a dispute about what was actually rolled. If you would rather not have your secret rolls cluttering the list, the eye (**Secret**) at the top of the panel, which appears once the list holds a secret roll, hides them; that only changes your own view, and nobody else's rolls are affected either way.
+**Secret rolls.** Press **Secret rolls** under the dice and your rolls from there are hidden from the other players. The button stays coloured, and a line under it says so, until you press it again. In the calculator, **Roll** then reads **Roll secretly**. It stays on after a reload, for your account in this campaign on this device. Rolls from your sheet, the **Party** tab and the map are not changed by it. The result opens in a small window of its own and stands in your own list, marked as secret, so you can look back at it. Your DM can see it too — that is deliberate, so they can settle a dispute about what was actually rolled. If you would rather not have your secret rolls cluttering the list, the eye (**Secret**) at the top of the panel, which appears once the list holds a secret roll, hides them. That only changes your own view, and nobody else's rolls are affected either way.
 
 Nobody else's secret rolls ever reach you. Not hidden in the page — never sent to your browser at all.
 
@@ -507,7 +507,7 @@ If your token ends up underneath another one anyway — your DM can place tokens
 
 ### Pointing at a token
 
-Hover any token and a card appears in the bottom-left with a large view of its picture, its **HP**, any **conditions** it has, and its **Initiative** if it is in the current fight. It stays useful while you are carrying a token: the card follows the square under your cursor, so you can see who is already standing where you are about to land. A click or a tap on a token selects it, and its card stays: it shows what you may see of the creature, and for a creature you summoned its actions, ready to roll. Its attack asks for the target on the map, as your own does. Press the picture at the top of the card to see it whole, unless your DM shows only a part of it. Taps on the rest of the card's head still reach the map. Close it with the cross (✕); it shows again the next time you tap or click a token. Your own character's token opens its **Sheet** instead of the card. On a phone or an upright tablet only a small head with name and hit points shows at the foot; tap that for the whole sheet.
+Hover any token and a card appears in the bottom-left with a large view of its picture, its **HP**, any **conditions** it has, and its **Initiative** if it is in the current fight. It stays useful while you are carrying a token: the card follows the square under your cursor, so you can see who is already standing where you are about to land. A click or a tap on a token selects it, and its card stays: it shows what you may see of the creature, and for a creature you summoned its actions, ready to roll. Its attack asks for the target on the map, as your own does. Press the picture at the top of the card to see it whole, unless your DM shows only a part of it. Taps on the rest of the card's head still reach the map. Close it with the cross (✕). It shows again the next time you tap or click a token. Your own character's token opens its **Sheet** instead of the card. On a phone or an upright tablet only a small head with name and hit points shows at the foot. Tap that for the whole sheet.
 
 When you select a token of yours, a small bar of buttons stands over it with what you can do from its menu, such as turning it; **⋯** opens the rest of the menu.
 
@@ -542,7 +542,7 @@ Things worth knowing:
 
 ### Sound and weather on the map
 
-Your DM can start an ambient track, tint the map and give the scene weather: rain, a storm, snow, mist, sand, ash, leaves or sparkles. A mood does all three at once. They arrive on their own when your DM sets them, and stop when your DM stops them; there is nothing for you to turn on. Under a roof you can see, no weather falls if your DM marked it. If your device is set to reduced motion, the weather stands still, is lighter, and a storm never flashes.
+Your DM can start an ambient track, tint the map and give the scene weather: rain, a storm, snow, mist, sand, ash, leaves or sparkles. A mood does all three at once. They arrive on their own when your DM sets them, and stop when your DM stops them. There is nothing for you to turn on. Under a roof you can see, no weather falls if your DM marked it. If your device is set to reduced motion, the weather stands still, is lighter, and a storm never flashes.
 
 Browsers, and Safari on an iPad above all, play no sound until you have tapped the page once. While yours waits, **Sound on** shows at the top of the table with "The DM is playing music.": tap it, or anywhere on the page, and the music starts where the table is. Your DM can see how many players have not tapped it yet. To make it quieter on your device alone, use your device's volume; the slider in the DM's panel is for the whole table. If you still hear nothing, check your device is not muted and your browser has not blocked sound for the site.
 
@@ -568,9 +568,9 @@ A single note can hold about fifty pages of text, so a long campaign journal is 
 
 ### If you leave or are removed
 
-**What you see.** When you leave a campaign or are removed from it, an open campaign page says "You left this campaign." or "You were removed from this campaign." and takes you to your dashboard. If a character sheet there has unsaved changes, it stays open so you can save them first. A page that was not connected at the time, such as one on a computer that was asleep, goes to your dashboard when it reconnects. Within a minute of your leaving or removal it says the same as an open page, and after that "You are not a member of this campaign."; for a deleted campaign it says "This campaign does not exist. It may have been deleted." Opening a campaign you are not in does the same.
+**What you see.** When you leave a campaign or are removed from it, an open campaign page says "You left this campaign." or "You were removed from this campaign." and takes you to your dashboard. If a character sheet there has unsaved changes, it stays open so you can save them first. A page that was not connected at the time, such as one on a computer that was asleep, goes to your dashboard when it reconnects. Within a minute of your leaving or removal it says the same as an open page, and after that "You are not a member of this campaign." For a deleted campaign it says "This campaign does not exist. It may have been deleted." Opening a campaign you are not in does the same.
 
-**Your notes stay yours.** Your notes and saved rolls for the campaign are not deleted, and you can still read them. They appear on your dashboard under **Campaigns you have left**: press the campaign to read each note and see your saved rolls, with each roll's **Character** and **Purpose**. **Download** in that window saves them all as one Markdown file, as **Download my notes** does at the table. With many long notes it can take a few seconds. It can be used 60 times an hour; past that it says how many minutes to wait.
+**Your notes stay yours.** Your notes and saved rolls for the campaign are not deleted, and you can still read them. They appear on your dashboard under **Campaigns you have left**: press the campaign to read each note and see your saved rolls, with each roll's **Character** and **Purpose**. **Download** in that window saves them all as one Markdown file, as **Download my notes** does at the table. With many long notes it can take a few seconds. It can be used 60 times an hour. Past that it says how many minutes to wait.
 
 You can no longer change them. If you are invited back, they are in the campaign's **Notes** tab and **Saved** list again. If the campaign is deleted, they are deleted with it, so download anything you want to keep.
 
@@ -590,7 +590,7 @@ Two tools on the map's rail answer "can I actually reach that?" before you commi
 
 On a touch screen, which has no cursor, tap the square you want to measure to, or slide one finger to it: the line stays when you lift, and the next tap moves its end. While the ruler is up, one finger measures and two fingers move and zoom the map. A tap on your own token selects it; slide your finger from it to carry it, which puts the ruler away. A stylus taps and slides the same way.
 
-**Spell area** (the target icon) shows a spell area on the map; it casts nothing and spends nothing. **From spell** fills it from a spell in the library. It works without a character sheet or a token, so it serves a character kept on paper too. Pick **Circle**, **Cone**, **Line** or **Square**, set the size in feet or use one of the presets, and move the cursor to position it. While your DM lets players draw, **Place for everyone** is on at first and leaves it on the map for the table; switch it off to see the shape alone. To remove your own area, close the tool, tap the area and press **Delete area**. **Clear my areas** in the card removes all of yours, on a second press. A cone has your game's shape: in 5E as wide at its far end as it is long, in Fantasy d20 a quarter circle.
+**Spell area** (the target icon) shows a spell area on the map. It casts nothing and spends nothing. **From spell** fills it from a spell in the library. It works without a character sheet or a token, so it serves a character kept on paper too. Pick **Circle**, **Cone**, **Line** or **Square**, set the size in feet or use one of the presets, and move the cursor to position it. While your DM lets players draw, **Place for everyone** is on at first and leaves it on the map for the table. Switch it off to see the shape alone. To remove your own area, close the tool, tap the area and press **Delete area**. **Clear my areas** in the card removes all of yours, on a second press. A cone has your game's shape: in 5E as wide at its far end as it is long, in Fantasy d20 a quarter circle.
 
 For a cone or a line, click the square it comes from (your own token for a spell from yourself), then click where it points. The first square is the pivot, and in between the cursor swings the shape around it — the point it comes out of slides around the square's edge to follow your aim, so it always leaves on the side you're pointing and never cuts back across you. Keep turning until you can see what the attack catches.
 
@@ -618,13 +618,13 @@ A few things worth knowing:
 
 If you ping repeatedly in quick succession, some will be quietly ignored — that's a spam guard, not a bug.
 
-**Without Tab.** Click or tap **Ping** on the map's rail, or press **P**, then the spot; click it again or press **Esc** to put it away without pinging. On a touch screen you can also press and hold the spot for half a second, on empty ground or on a token that has no menu for you (see [On a touch screen](#on-a-touch-screen)).
+**Without Tab.** Click or tap **Ping** on the map's rail, or press **P**, then the spot. Click it again or press **Esc** to put it away without pinging. On a touch screen you can also press and hold the spot for half a second, on empty ground or on a token that has no menu for you (see [On a touch screen](#on-a-touch-screen)).
 
 **Double tap to ping.** A tap that closes a menu does not count toward one. On a touch screen, two quick taps on empty ground ping the spot where the second lands. The taps must come within half a second of each other and land within 20 pixels of each other. The first tap still does what a tap does, such as clearing the selection, so there is no wait. A third quick tap starts again: three taps ping once, four twice. It works only while no tool is up: with **Ping**, **Draw**, **Measure** or **Spell area** up, a tap is that tool's. Two taps on a token, or on a door, do what they always do and ping nothing; to point at a creature, use **Ping**, or press and hold it if it has no menu for you. A stylus double taps the same way; a mouse's double-click pings nothing.
 
 ### Drawing and pointing
 
-**Draw** (the pencil on the map's rail) opens the drawing tools in a card left of the rail, with the pen chosen; on a phone the card lies across the foot of the map. Sketch a plan, circle a door, label a room: everyone at the table sees it as you draw, and it stays on the map until it is erased. Click **Draw** again, the cross (✕) on the card, or press **Esc** to put the tools away.
+**Draw** (the pencil on the map's rail) opens the drawing tools in a card left of the rail, with the pen chosen. On a phone the card lies across the foot of the map. Sketch a plan, circle a door, label a room: everyone at the table sees it as you draw, and it stays on the map until it is erased. Click **Draw** again, the cross (✕) on the card, or press **Esc** to put the tools away.
 
 | Tool | How |
 |---|---|
@@ -635,7 +635,7 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 | **Text** | Click or tap where it goes, type it and press **Enter**. |
 | **Eraser** | Click or tap one of your own drawings to erase it. |
 
-Pick a **Color** (**Your color**, your player colour, comes first and is where the pen starts), a **Width**, for lines and shapes **Snap to grid**, and for closed shapes **Fill**. **Clear mine** erases every drawing of yours on the map. You can erase only your own drawings; the DM can erase anyone's.
+Pick a **Color** (**Your color**, your player colour, comes first and is where the pen starts), a **Width**, for lines and shapes **Snap to grid**, and for closed shapes **Fill**. **Clear mine** erases every drawing of yours on the map. You can erase only your own drawings. The DM can erase anyone's.
 
 While the tools are up, a press draws, so it does not move your token. Put them away to move it. With a mouse the right button moves the map; on a touch screen, two fingers do.
 
@@ -658,7 +658,7 @@ The **Initiative** tab shows the turn order. As the DM adds combatants they appe
 *Screenshot pending — Initiative tracker during combat.*
 
 You'll see:
-- The combatants in the fight, in order, highest initiative first. A creature isn't listed while the DM has it hidden, while it is under fog of war (the party's characters stay listed), while it stands on a map the DM hasn't switched to, or while it is on the other plane when your DM uses the spirit layer; one that is merely out of your sight, in the dark, is listed
+- The combatants in the fight, in order, highest initiative first. A creature isn't listed while the DM has it hidden, while it is under fog of war (the party's characters stay listed), while it stands on a map the DM hasn't switched to, or while it is on the other plane when your DM uses the spirit layer. One that is merely out of your sight, in the dark, is listed
 - The current turn, highlighted
 - **HP** for a creature once the DM has turned its HP bar on, and for any creature token you control; it follows the token as the DM changes it. Your own character's hit points are on your sheet and in the **Party** tab, not in the tracker
 
@@ -727,7 +727,7 @@ Your DM can still roll for you (and re-roll, or type a value in by hand) — han
 
 | System | Initiative |
 |---|---|
-| **5E** | `d20 +` your Dexterity modifier, plus the **Initiative — other bonus** box on your sheet; two d20s keeping the higher with **Advantage on initiative** ticked |
+| **5E** | `d20 +` your Dexterity modifier, plus the **Initiative — other bonus** box on your sheet, or two d20s keeping the higher with **Advantage on initiative** ticked |
 | **Fantasy d20** | `d20 +` whichever stat the **Uses:** dropdown names — Perception unless your DM asks for something else |
 | **Horror d100** | Nothing is rolled. Characters act in DEX order, so the button reads **Set Initiative** and takes your DEX |
 
@@ -761,7 +761,7 @@ You don't control this — only the DM does. Just let it color your roleplaying.
 
 ### Your Character Library
 
-The **My characters** page shows all your characters across every campaign and system, grouped by campaign. You can have up to 1,000 characters, copies included; past that, creating, copying or importing another says so, and deleting one you no longer need makes room.
+The **My characters** page shows all your characters across every campaign and system, grouped by campaign. You can have up to 1,000 characters, copies included. Past that, creating, copying or importing another says so, and deleting one you no longer need makes room.
 
 *Screenshot pending — Characters page with multiple characters.*
 
@@ -782,7 +782,7 @@ The row's menu (**...**) holds the rest:
 
 ### Editing Your Character
 
-Clicking a character opens its sheet; click **Edit** on the sheet (in the 5E sheet's **...** menu) to start changing it. **Edit** in the row's menu skips that step and goes straight to the editor. Either way, make your changes and click **Save** — they take effect immediately.
+Clicking a character opens its sheet. Click **Edit** on the sheet (in the 5E sheet's **...** menu) to start changing it. **Edit** in the row's menu skips that step and goes straight to the editor. Either way, make your changes and click **Save** — they take effect immediately.
 
 If you leave the editor with changes you haven't saved, you'll be asked to confirm before they're discarded — whether you use the back arrow or close the tab. Once you've saved, backing out is silent; there's nothing left to lose. If you typed something while the save was still going through, the editor stays open with it instead of closing, and you save again. Simply opening a sheet and reading it never counts as a change.
 
@@ -798,7 +798,7 @@ For a character in a campaign, choose **Level up** in the sheet's **...** menu. 
 
 To take a level in another class, pick it in the first step. A class is greyed out where your campaign asks for its minimum ability scores and you do not meet them, and its line says what is missing.
 
-You can also set the numbers by hand. Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. That is all it changes: hit points, features and spells come with **Level up**. If your table uses a different bonus, type it in the box and it stays as you set it; the sheet shows what your level gives under the box, with a button to go back to it.
+You can also set the numbers by hand. Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. That is all it changes: hit points, features and spells come with **Level up**. If your table uses a different bonus, type it in the box and it stays as you set it. The sheet shows what your level gives under the box, with a button to go back to it.
 
 ### Going back to the worked-out value (5E)
 
@@ -897,7 +897,7 @@ In the opened text of a spell, feature or item, small symbols stand before the r
 
 **Spells that take a minute or more.** In a fight, **Cast** begins such a spell and takes your action. Press **Go on** among the actions on each of your next turns, and **Cast** once it is done. You need concentration the whole time. A turn without **Go on**, or a press on **Stop**, breaks it off, but no slot is spent before the end. Where your table's **Standard actions** are on **Suggest**, **Cast** asks first: **Begin casting** starts it, **Cast anyway** casts it at once. Outside a fight you just cast it.
 
-**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. You cannot hide from a creature that sees you clearly, so find a wall, darkness or other cover first. A feature may allow more, such as **Naturally Stealthy** behind a creature larger than you. Your DM is told whether somebody sees you and decides whether the roll counts. Press **Stop hiding** when you come out. An attack, a grapple or a shove, hit or miss, ends it by itself, and a spell spoken aloud may, unless your campaign keeps standard actions by hand.
+**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. A Stealth check your DM asks you for counts the same way, and your sheet then shows **Stop hiding**, on every device you are signed in on. You cannot hide from a creature that sees you clearly, so find a wall, darkness or other cover first. A feature may allow more, such as **Naturally Stealthy** behind a creature larger than you. Your DM is told whether somebody sees you and decides whether the roll counts. Press **Stop hiding** when you come out. An attack, a grapple or a shove, hit or miss, ends it by itself, and a spell spoken aloud may, unless your campaign keeps standard actions by hand.
 
 **Update features** in the sheet's **...** menu brings your features to what the library says now. It lists the changes first.
 

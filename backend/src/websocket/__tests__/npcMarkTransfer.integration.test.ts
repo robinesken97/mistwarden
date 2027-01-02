@@ -162,7 +162,10 @@ describe('the roster', () => {
     for (const id of pcs()) expect(alice.rows.find((c) => c.id === id)).toMatchObject(Fighter);
     expect(gm.rows.find((c) => c.id === npcId)).toMatchObject(Fighter);
     expect(alice.rows.map((c) => c.id).sort()).toEqual(pcs());
-    for (const row of [...gm.rows, ...alice.rows]) expect(Object.keys(row).sort()).toEqual(['classes', 'gameSystem', 'hp', 'icon', 'id', 'level', 'name', 'tokenImageUrl', 'userId']);
+    const fields = ['classes', 'gameSystem', 'hp', 'icon', 'id', 'level', 'name', 'tokenImageUrl', 'userId'];
+    for (const row of alice.rows) expect(Object.keys(row).sort()).toEqual(fields);
+    // Whether a sheet is an NPC's goes to the GM alone: on a travel map those come along only where picked.
+    for (const row of gm.rows) expect(Object.keys(row).sort()).toEqual([...fields, 'npc'].sort());
   });
 });
 

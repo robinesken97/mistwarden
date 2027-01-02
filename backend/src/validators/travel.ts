@@ -59,8 +59,8 @@ export const rationOf = (perCharacter: TravelPreview['perCharacter'], characterI
   if (same.success) return same.data;
   return Object.hasOwn(perCharacter, characterId) ? (perCharacter as Record<string, Ration>)[characterId] : undefined;
 };
-const everyoneFed = (body: { characterIds: string[]; perCharacter: TravelPreview['perCharacter'] }) => body.characterIds.every((c) => rationOf(body.perCharacter, c) !== undefined);
-const FED = { message: 'perCharacter must give food and water for every character named' };
+export const everyoneFed = (body: { characterIds: string[]; perCharacter: TravelPreview['perCharacter'] }) => body.characterIds.every((c) => rationOf(body.perCharacter, c) !== undefined);
+export const FED = { message: 'perCharacter must give food and water for every character named' };
 
 const previewBody = z.object(day).strict();
 export type TravelPreview = z.infer<typeof previewBody>;
@@ -72,7 +72,8 @@ export const TravelPreviewSchema = previewBody.refine(everyoneFed, FED);
 const after = { passTime: z.boolean().optional(), announce: z.boolean().optional() };
 
 /** POST /api/campaigns/:campaignId/travel/apply */
-export const TravelApplySchema = z.object({ ...day, ...after, dayId }).strict().refine(everyoneFed, FED);
+export const TravelApplyBody = z.object({ ...day, ...after, dayId }).strict();
+export const TravelApplySchema = TravelApplyBody.refine(everyoneFed, FED);
 export type TravelApply = z.infer<typeof TravelApplySchema>;
 
 /** POST /api/campaigns/:campaignId/travel/confirm: the numbers an apply answered, as they are or changed by the DM. */

@@ -48,7 +48,7 @@ beforeAll(async () => {
     ],
   });
   const add = async (key: string, type: 'TOKEN' | 'AUDIO', by: Who, campaignId: string | null = table) => {
-    const filePath = path.join(dir, `${key}.png`);
+    const filePath = path.join(dir, `${key}.${type === 'AUDIO' ? 'mp3' : 'png'}`);
     fs.writeFileSync(filePath, 'png');
     assets[key] = (await prisma.asset.create({
       data: {
@@ -62,11 +62,25 @@ beforeAll(async () => {
   await add('hero', 'TOKEN', 'player');
   await add('theme', 'AUDIO', 'player');
   await add('private', 'TOKEN', 'player', null);
+  await add('lurker', 'TOKEN', 'dm', null);
+  await add('dirge', 'AUDIO', 'dm', null);
   await add('other villain', 'TOKEN', 'dmElsewhere', elsewhere);
+  // The DM's personal token stands on the map the table is on, and their personal sound plays there.
+  const map = await prisma.map.create({
+    data: {
+      campaignId: table, name: 'Names Map', width: 10, height: 10, gridSize: 50, imageUrl: '', baseLayerUrl: '', annotations: [],
+      tokens: [{ id: 'lurker', name: 'Someone', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, imageUrl: `/api/assets/tokens/${assets.lurker}`, showNameToPlayers: false }],
+    },
+  });
+  await prisma.campaign.update({
+    where: { id: table },
+    data: { currentMapId: map.id, vibeSettings: { atmosphereAudio: { assetId: assets.dirge, playersSeeTitles: true } } },
+  });
 });
 
 afterAll(async () => {
   await prisma.asset.deleteMany({ where: { id: { in: Object.values(assets) } } });
+  await prisma.campaign.update({ where: { id: table }, data: { currentMapId: null } });
   await cleanupCampaigns(campaigns);
   await cleanupUsers(users);
   await prisma.$disconnect();
@@ -81,6 +95,7 @@ const listed = async (who: Who, query: Record<string, string> = {}) => {
 };
 
 const OF_THE_TABLE = ['ambush', 'hero', 'theme', 'villain'];
+const OF_THE_DM = ['dirge', 'lurker'];
 
 it.each([
   ['player', ['hero', 'theme'], ['hero', 'private', 'theme']],
@@ -94,26 +109,37 @@ it.each([
 });
 
 it('lists them all to the DM and to an administrator', async () => {
-  expect(await listed('dm')).toEqual(OF_THE_TABLE);
+  expect(await listed('dm')).toEqual([...OF_THE_TABLE, ...OF_THE_DM].sort());
   expect(await listed('dm', { campaignId: table })).toEqual(OF_THE_TABLE);
   expect(await listed('admin', { campaignId: table })).toEqual(OF_THE_TABLE);
-  expect(await listed('admin')).toEqual([...OF_THE_TABLE, 'other villain', 'private'].sort());
+  expect(await listed('admin')).toEqual([...OF_THE_TABLE, ...OF_THE_DM, 'other villain', 'private'].sort());
 });
 
 it.each(['player', 'spectator', 'dmElsewhere'] as const)('serves a %s the picture the map shows, without its name', async (who) => {
   await agents[who].get(`/api/assets/tokens/${assets.villain}`).expect(200);
   const framing = await agents[who].get('/api/assets/framing').query({ ids: assets.villain }).expect(200);
   expect(Object.keys(framing.body.framings)).toEqual([assets.villain]);
-  const details = await agents[who].get(`/api/assets/${assets.villain}`).expect(200);
-  expect(details.body.asset).toMatchObject({ id: assets.villain, type: 'TOKEN', name: 'Token', description: null });
-  expect(JSON.stringify(details.body)).not.toContain(word);
   const download = await agents[who].get(`/api/assets/${assets.villain}/download`).expect(200);
   expect(download.headers['content-disposition']).toContain('token.png');
   expect(download.headers['content-disposition']).not.toContain(word);
 });
 
+it.each(['player', 'spectator', 'dmElsewhere'] as const)('answers a %s who asks for the details of the DM\'s tokens and sounds as for none', async (who) => {
+  // All of them are served to this member, on the map or as the music.
+  await agents[who].get(`/api/assets/tokens/${assets.lurker}`).expect(200);
+  await agents[who].get(`/api/assets/audio/${assets.dirge}`).expect(200);
+  const none = await agents[who].get('/api/assets/00000000-0000-4000-8000-000000000000').expect(404);
+  for (const key of ['villain', 'ambush', 'lurker', 'dirge']) {
+    const details = await agents[who].get(`/api/assets/${assets[key]}`);
+    expect([key, details.status, details.body]).toEqual([key, 404, none.body]);
+  }
+  const download = await agents[who].get(`/api/assets/${assets.lurker}/download`).expect(200);
+  expect(download.headers['content-disposition']).not.toContain(word);
+});
+
 it('keeps the name in the details for the DM, and for who uploaded it', async () => {
   expect((await agents.dm.get(`/api/assets/${assets.villain}`).expect(200)).body.asset.name).toBe(`${word} villain`);
+  expect((await agents.dm.get(`/api/assets/${assets.lurker}`).expect(200)).body.asset.name).toBe(`${word} lurker`);
   expect((await agents.player.get(`/api/assets/${assets.hero}`).expect(200)).body.asset.name).toBe(`${word} hero`);
 });
 

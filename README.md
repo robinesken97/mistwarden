@@ -58,9 +58,9 @@ The same table in the browser on every screen, with touch gestures and a home-sc
 
 ## Automatic, but you decide
 
-In a 5E campaign most rules, from attack and damage to concentration and death saves, can run on their own (**Auto**), only propose (**Suggest**) or stay with the table (**By hand**); a few know only two of these, and damage resistances are always applied to a hit that names its damage type. Start from **Digital**, **Hybrid** or **Table**, change any line, and type over any number. The result of a player's attack or spell waits for the DM's **Apply**, unless **Player results** is set to **Apply at once**.
+In a 5E campaign most rules, from attack and damage to concentration and death saves, can run on their own (**Auto**), only propose (**Suggest**) or stay with the table (**By hand**). A few know only two of these, and damage resistances are always applied to a hit that names its damage type. Start from **Digital**, **Hybrid** or **Table**, change any line, and type over any number. The result of a player's attack or spell waits for the DM's **Apply**, unless **Player results** is set to **Apply at once**.
 
-Hidden tokens, the DM's notes and stat blocks are sent to the DM alone. A player is not sent other creatures under the fog of war, and with dynamic lighting only the tokens their characters can see.
+Hidden tokens, the DM's notes and stat blocks are sent to the DM alone. A player who controls a creature gets its actions from the stat block. A player is not sent other creatures under the fog of war, and with dynamic lighting only the tokens their characters can see.
 
 Also in the box: several campaigns per server with DM, player and spectator roles, scenes with folders and templates, Polymorph and the like with the creature chosen after the saving throw, square and hex grids, Universal VTT import, handouts, notes and whispers, session recaps, campaign export, and a practice campaign with guided tours. The [DM guide](docs/GM_GUIDE.md) and the [user guide](docs/USER_GUIDE.md) describe all of it.
 

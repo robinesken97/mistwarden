@@ -12,7 +12,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { chooseOption } from '@/test/select';
 import ts from 'typescript';
-import GmLightControls, { LIGHT_PRESETS } from '../GmLightControls';
+import GmLightControls, { lightPresets } from '../GmLightControls';
 import type { SceneLightingProps } from '../map/SceneLighting';
 import { switchOf, turn } from '@/test/railCards';
 
@@ -101,7 +101,7 @@ describe('GmLightControls', () => {
   });
 
   it('has the SRD lights in squares, the dim radius counted from the middle, and a campfire', () => {
-    expect(LIGHT_PRESETS).toEqual([
+    expect(lightPresets(5)).toEqual([
       { label: 'Candle', bright: 1, dim: 2 },
       { label: 'Torch', bright: 4, dim: 8 },
       { label: 'Lamp', bright: 3, dim: 9 },
@@ -109,6 +109,44 @@ describe('GmLightControls', () => {
       { label: 'Lantern, hooded', bright: 0, dim: 1 },
       { label: 'Campfire', bright: 8, dim: 16 },
     ]);
+  });
+
+  it('has them in the squares of the map, and offers and names them so', () => {
+    expect(lightPresets(10).slice(0, 2)).toEqual([{ label: 'Candle', bright: 0.5, dim: 1 }, { label: 'Torch', bright: 2, dim: 4 }]);
+    // Never less than the server takes.
+    expect(lightPresets(50)[4]).toEqual({ label: 'Lantern, hooded', bright: 0, dim: 0.5 });
+    const onDefaultsChange = vi.fn();
+    render(<GmLightControls lightMode="light-place" onLightModeChange={vi.fn()} lightCount={0} onClearAll={vi.fn()} feetPerSquare={10}
+      onDefaultsChange={onDefaultsChange} placementDefaults={{ brightRadius: 2, dimRadius: 4, color: '#ffcc66' }} />);
+    expect(screen.getByRole('combobox', { name: 'Preset' })).toHaveValue('Torch');
+    chooseOption(screen.getByRole('combobox', { name: 'Preset' }), 'Lantern');
+    expect(onDefaultsChange).toHaveBeenCalledWith({ brightRadius: 3, dimRadius: 6, color: '#ffcc66' });
+  });
+
+  it('shows the open light\'s radii as the map\'s new scale leaves them, also after its slider was moved', () => {
+    vi.useFakeTimers();
+    try {
+      const light = { id: 'l', x: 0, y: 0, brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
+      const onChange = vi.fn();
+      const panel = (selectedLight: typeof light) => (
+        <GmLightControls lightMode="light-select" onLightModeChange={vi.fn()} lightCount={1} onClearAll={vi.fn()} selectedLight={selectedLight} onSelectedLightChange={onChange} />
+      );
+      const { rerender } = render(panel(light));
+      const slider = (name: RegExp) => screen.getByRole('slider', { name }) as HTMLInputElement;
+      fireEvent.change(slider(/Dim light/), { target: { value: '10' } });
+      vi.advanceTimersByTime(100);
+      expect(onChange).toHaveBeenLastCalledWith({ ...light, dimRadius: 10 });
+      rerender(panel({ ...light, dimRadius: 10 }));
+      expect(slider(/Dim light/).value).toBe('10');
+      // 10 feet a square now: the server sent the light again.
+      rerender(panel({ ...light, brightRadius: 2, dimRadius: 5 }));
+      expect([slider(/Bright light/).value, slider(/Dim light/).value]).toEqual(['2', '5']);
+      fireEvent.change(slider(/Bright light/), { target: { value: '3' } });
+      vi.advanceTimersByTime(100);
+      expect(onChange).toHaveBeenLastCalledWith({ ...light, brightRadius: 3, dimRadius: 5 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sets both radii from a preset', () => {

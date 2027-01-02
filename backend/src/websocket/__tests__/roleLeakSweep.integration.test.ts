@@ -46,6 +46,7 @@ import { mountedRoutes, routeKey, runs } from '../../__tests__/helpers/routeInve
 import { requireCampaignMember, requireGM } from '../../middleware/rbac';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import logger from '../../utils/logger';
 import { backgroundWork } from '../../utils/backgroundWork';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
@@ -179,6 +180,8 @@ const SHARED: Record<string, string[]> = {
     'mapData.gridSize', 'mapData.gridType', 'mapData.height', 'mapData.id', 'mapData.imageUrl', 'mapData.isTemplate',
     'mapData.lightingEnabled', 'mapData.lights', 'mapData.name', 'mapData.nightImageUrl', 'mapData.pictureHeight',
     'mapData.pictureWidth', 'mapData.pinnedAt', 'mapData.sceneConditions', 'mapData.shelteredAreas', 'mapData.snapTokens', 'mapData.sortIndex', 'mapData.spiritLayerUrl',
+    // Null on any map but a travel map, where it holds the trail alone (the journey's own block below).
+    'mapData.travel',
     'mapData.tokens[].characterId', 'mapData.tokens[].conditions', 'mapData.tokens[].controlledBy',
     'mapData.tokens[].disposition', 'mapData.tokens[].hp', 'mapData.tokens[].id',
     'mapData.tokens[].imageUrl', 'mapData.tokens[].initiative', 'mapData.tokens[].layer', 'mapData.tokens[].metadata',
@@ -349,6 +352,9 @@ const tokens = () => [
   { ...base, id: HIDDEN_TOKEN, name: HIDDEN_NAME, visible: false, position: { x: 4, y: 2 }, characterId: hiddenSheetId, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null },
 ];
 const NPC_TOKENS = new Set(['orc', 'warden', HIDDEN_TOKEN]);
+
+/** The copies of one map a socket was sent. */
+const heardMaps = (list: Array<[string, unknown]>, id: string) => list.filter(([e, p]) => e === 'map.changed' && (p as { mapId: string }).mapId === id).map(([, p]) => (p as { mapData: Record<string, unknown> }).mapData);
 
 type Reply = { ok: boolean; error?: string; eventId?: string; id?: string };
 /** A request with an answer: the answer is captured too, as `ack:<event>`, and checked as any emit is. */
@@ -1418,7 +1424,7 @@ describe('the tags of the DM\'s asset', () => {
     const list = await agents[who].get('/api/assets').query({ campaignId });
     const search = await agents[who].get('/api/assets').query({ campaignId, search: TAG });
     const alone = await agents[who].get(`/api/assets/${assetId}`);
-    return { listed: (list.body.assets as Array<{ id: string; tags: string[] }>).find((a) => a.id === assetId), alone: alone.body.asset as { tags: string[] }, found: search.body.pagination.total as number };
+    return { listed: (list.body.assets as Array<{ id: string; tags: string[] }>).find((a) => a.id === assetId), alone: alone.body.asset as { tags: string[] } | undefined, found: search.body.pagination.total as number };
   };
 
   beforeAll(async () => {
@@ -1437,9 +1443,9 @@ describe('the tags of the DM\'s asset', () => {
     expect(await reads('gm')).toMatchObject({ listed: { tags: [TAG] }, alone: { tags: [TAG] }, found: 1 });
   });
 
-  it.each(MEMBERS)('%s is not told of the asset in the list, reads it alone without them, and does not find it by them', async (who) => {
+  it.each(MEMBERS)('%s is not told of the asset in the list nor alone, and does not find it by them', async (who) => {
     const got = await reads(who);
-    expect(got).toMatchObject({ listed: undefined, alone: { tags: [] }, found: 0 });
+    expect(got).toMatchObject({ listed: undefined, alone: undefined, found: 0 });
     expect(JSON.stringify(got)).not.toContain(TAG);
   });
 });
@@ -1484,7 +1490,6 @@ describe('the titles of the DM\'s music', () => {
       return { url: url.split('?')[0], status: res.status, headers: res.headers, body: Buffer.isBuffer(res.body) ? null : res.body };
     }));
   };
-  const facts = async (who: Who, id: string) => (await agents[who].get(`/api/assets/${id}`)).body.asset as { name: string; originalName: string };
 
   beforeAll(async () => {
     process.env.YOUTUBE_ENABLED = 'true';
@@ -1521,13 +1526,13 @@ describe('the titles of the DM\'s music', () => {
     for (const who of MEMBERS) {
       const got = await reads(who);
       expect({ who, named: got.filter((r) => SECRETS.test(decodeURIComponent(JSON.stringify(r)))).map((r) => r.url) }).toEqual({ who, named: [] });
-      // The track and the next still load, under a name that says nothing.
+      // The track and the next still load, under a name that says nothing; their details are not there.
       const at = (url: string) => got.find((r) => r.url === url)!;
       for (const id of [files.on, files.next]) {
         expect({ who, audio: at(`/api/assets/audio/${id}`).status }).toEqual({ who, audio: 200 });
         expect(at(`/api/assets/${id}/download`).headers['content-disposition']).toBe('attachment; filename=audio.mp3');
       }
-      expect(await facts(who, files.on)).toMatchObject({ name: 'Audio', originalName: 'audio', description: null, tags: [] });
+      for (const id of [files.on, files.next, files.queued]) expect({ who, status: at(`/api/assets/${id}`).status }).toEqual({ who, status: 404 });
     }
   });
 
@@ -1569,7 +1574,6 @@ describe('the titles of the DM\'s music', () => {
     await act('gm', 'atmosphere.queue', { action: 'titles', value: true });
     for (const who of WHO) {
       expect(last(who)).toMatchObject({ title: NAMES.queued, resume: { playlistName: NAMES.list } });
-      expect((await facts(who, files.queued)).name).toBe(NAMES.queued);
       expect(JSON.stringify((await agents[who].get(`/api/campaigns/${campaignId}`)).body)).toContain(NAMES.queued);
     }
     // The campaign's own sounds stay out of a member's library, whatever the switch says.
@@ -1577,7 +1581,6 @@ describe('the titles of the DM\'s music', () => {
     await act('gm', 'atmosphere.queue', { action: 'titles', value: false });
     expect(last('gm')).toMatchObject({ title: NAMES.queued });
     for (const who of MEMBERS) {
-      expect((await facts(who, files.queued)).name).toBe('Audio');
       expect(SECRETS.test(JSON.stringify(last(who)))).toBe(false);
       expect((await reads(who)).filter((r) => SECRETS.test(decodeURIComponent(JSON.stringify(r)))).map((r) => r.url)).toEqual([]);
     }
@@ -2101,6 +2104,134 @@ describe('a torch Alice lit, as time passes', () => {
   it.each(MEMBERS.filter((who) => who !== 'alice'))('%s is sent no line', (who) => {
     expect(said(who)).toEqual([]);
     expect(JSON.stringify(live[who])).not.toMatch(/burned out|goes out in|minutesLeft/);
+  });
+});
+
+/**
+ * The journey on a travel map (services/travelMap.ts): a player is sent the trail, the party's token and the fog, and nothing of where they are
+ * bound, what stopped them, which places are hidden and what they open, or how many creatures wait in the fight's scene.
+ */
+describe('a journey on a travel map: the way, a stop, the fight\'s scene, the way back and the walk taken back', () => {
+  const CASTLE = `castle-${runId}`, CASTLE_NAME = `Greywatch ${runId}`, MET = `Gnashers ${runId}`, WOLF = `Gnasher${runId}`, FIGHT = `Pond ${runId}`, GUIDE = `Vesper ${runId}`;
+  const SECRETS = [CASTLE, CASTLE_NAME, MET, WOLF, FIGHT, GUIDE, 'Random encounters', '"route"', '"stop"', '"today"', '"canTakeBack"', '"lastSceneId"', '"setups"', '"travelFrom"', '"sceneId"', '"hiddenGround"', '"fed"', '"fought"', '"night"'];
+  const SIDE = 30;
+  const got = {} as Record<Who, string>;
+  const beforeScene = {} as Record<Who, Array<[string, unknown]>>;
+  const atScene = {} as Record<Who, Array<[string, unknown]>>;
+  const opened = {} as Record<Who, { tokens: Array<{ name: string; visible: boolean }> }>;
+  const refused: Record<string, number> = {};
+  const logged: string[] = [];
+  let valley: string, pond: string, guide: string, trailSeen: unknown;
+
+  beforeAll(async () => {
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const map = { campaignId, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', annotations: [], gridSize: 50 };
+    // A sheet of the DM's own that stands on no map: it comes along because the DM picked it.
+    guide = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: GUIDE, npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(GUIDE)) } })).id;
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: ids.gm, campaignId } }, data: { characterIds: { push: guide } } });
+    pond = (await prisma.map.create({ data: { ...map, name: FIGHT, width: 20, height: 20, tokens: [], fogEnabled: false } })).id;
+    valley = (await prisma.map.create({ data: {
+      ...map, name: 'Valley', width: SIDE, height: SIDE, feetPerSquare: 1320, fogEnabled: true, fogData: toJson({ fogCols: SIDE, fogRows: SIDE, cellPx: 50, revealed: new Array(SIDE * SIDE).fill(false) }),
+      tokens: toJson([
+        { ...base, id: 'party', name: 'The party', party: true, type: 'player', position: { x: 2, y: 10 }, controlledBy: null, characterId: null, hp: null },
+        { ...base, id: CASTLE, name: CASTLE_NAME, type: 'object', visible: false, position: { x: 14, y: 12 }, sceneId: pond, hiddenGround: 2, controlledBy: null, characterId: null, hp: null },
+      ]),
+    } })).id;
+    await prisma.campaignTable.create({ data: { campaignId, name: 'Random encounters', die: 'd6', rows: toJson([{ from: 1, to: 6, text: MET, gives: { creatures: [{ name: WOLF, count: 3 }] } }]) } });
+    const answers: Record<Who, unknown[]> = { gm: [], alice: [], bob: [], carl: [], spec: [] };
+    const read = async () => {
+      await backgroundWork.finished();
+      await barrier();
+      for (const who of WHO) {
+        for (const path of ['', '/characters', '/maps', `/maps/${valley}`, `/maps/${pond}`]) answers[who].push((await agents[who].get(`/api/campaigns/${campaignId}${path}`)).body);
+      }
+    };
+    const url = `/api/campaigns/${campaignId}/maps/${valley}/travel`;
+    const route = (n: number, x = 2) => Array.from({ length: n + 1 }, (_, i) => ({ x: x + i, y: 10 }));
+    const day = (way: object[]) => ({ route: way, characterIds: [wizardId, bobPcId, guide], pace: 'normal', hours: 8, perCharacter: { pounds: 1, gallons: 1 }, passTime: true, announce: true, dayId: randomUUID() });
+    const current = async (id: string) => expect((await agents.gm.put(`/api/campaigns/${campaignId}/maps/${id}/set-current`).send({})).status).toBe(200);
+    const lines = jest.spyOn(logger, 'info').mockImplementation((...args: unknown[]) => { logged.push(JSON.stringify(args)); return logger; });
+    await current(valley);
+    await read();
+    for (const who of WHO) { heard[who] = []; answers[who] = []; }
+
+    const sent = day(route(20));
+    for (const who of MEMBERS) for (const [path, body] of [['', sent], ['/undo', {}], ['/scene', { sceneId: pond, characterIds: [wizardId] }]] as const) refused[`${who}${path}`] = (await agents[who].post(`${url}${path}`).send(body)).status;
+    expect((await agents.gm.post(url).send(sent)).status).toBe(200);
+    await read();
+    trailSeen = ((await prisma.map.findUniqueOrThrow({ where: { id: valley } })).travel as { trail: unknown }).trail;
+    expect((await agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/${CASTLE}`).send({ hiddenGround: 3 })).status).toBe(200);
+    for (const who of WHO) { await barrier(); beforeScene[who] = [...heard[who]]; }
+    const from = heard.alice.length;
+    expect((await agents.gm.post(`${url}/scene`).send({ sceneId: pond, characterIds: [wizardId, bobPcId, guide], creatures: [{ name: WOLF, count: 3 }] })).status).toBe(200);
+    await backgroundWork.finished();
+    await barrier();
+    atScene.alice = heard.alice.slice(from);
+    await current(pond);
+    await read();
+    for (const who of WHO) opened[who] = (answers[who].at(-1) as { map: (typeof opened)[Who] }).map;
+    await current(valley);
+    await read();
+    // On without a further stop, and the last walk taken back.
+    const { travel } = (answers.gm.at(-2) as { map: { travel: { route: object[] } } }).map;
+    expect((await agents.gm.post(url).send(day(travel.route))).status).toBe(200);
+    await read();
+    expect((await agents.gm.post(`${url}/undo`).send({})).status).toBe(200);
+    await read();
+    for (const who of WHO) got[who] = JSON.stringify([heard[who], answers[who]]);
+    lines.mockRestore();
+  });
+  afterAll(async () => {
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+    await prisma.map.deleteMany({ where: { id: { in: [valley, pond] } } });
+    const { characterIds } = await prisma.campaignMembership.findUniqueOrThrow({ where: { userId_campaignId: { userId: ids.gm, campaignId } } });
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: ids.gm, campaignId } }, data: { characterIds: characterIds.filter((id) => id !== guide) } });
+    await prisma.character.delete({ where: { id: guide } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+  });
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    expect(SECRETS.filter((secret) => !got.gm.includes(secret))).toEqual(['"setups"', '"fed"', '"night"'].filter((s) => !got.gm.includes(s)));
+    expect(opened.gm.tokens.filter((t) => t.name.startsWith(WOLF))).toHaveLength(3);
+  });
+
+  it.each(MEMBERS)('%s is sent the trail and the party, and none of the rest', (who) => {
+    // The fight's scene is the table's for a while, and its name theirs to read then.
+    expect(SECRETS.filter((secret) => secret !== FIGHT && got[who].includes(secret))).toEqual([]);
+    expect(JSON.stringify(beforeScene[who])).not.toContain(FIGHT);
+    const maps = heardMaps(beforeScene[who], valley);
+    expect(maps.length).toBeGreaterThan(0);
+    for (const { travel } of maps) expect(travel === null || Object.keys(travel as object).join() === 'trail').toBe(true);
+    expect(maps.at(-1)).toMatchObject({ travel: { trail: trailSeen } });
+    expect((maps.at(-1)!.tokens as Array<{ id: string }>).map((t) => t.id)).toEqual(['party']);
+  });
+
+  it.each(MEMBERS)('%s is not told how many creatures wait on the scene they come to', (who) => {
+    expect(opened[who].tokens.map((t) => t.name).sort()).toEqual(['Aldra', 'Brannoc']);
+  });
+
+  it('tells nobody that a scene is being set up', () => {
+    expect(atScene.alice.map(([event]) => event).filter((event) => !event.startsWith('dice.') && !event.startsWith('ack:'))).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is refused each of its routes', (who) => {
+    expect(['', '/undo', '/scene'].map((path) => refused[`${who}${path}`])).toEqual([403, 403, 403]);
+  });
+
+  it('writes nothing of it to the log', () => {
+    expect(SECRETS.filter((secret) => logged.some((line) => line.includes(secret)))).toEqual([]);
+  });
+
+  it('leaves the hidden place\'s ground out of the squares the players are told are open', () => {
+    const cells = new Set(beforeScene.bob.filter(([e, p]) => e === 'fog:cells' && (p as { mapId: string }).mapId === valley).flatMap(([, p]) => (p as { revealedCells: number[] }).revealedCells));
+    expect(cells.size).toBeGreaterThan(0);
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) if (Math.hypot(dx, dy) <= 2) expect(cells.has((SIDE - 1 - (12 + dy)) * SIDE + 14 + dx)).toBe(false);
   });
 });
 
@@ -3077,6 +3208,75 @@ describe('a hidden creature that comes into sight of the party, and the fight op
     expect([...new Set(opened[who].map(([e]) => e))].filter((e) => !['dice.rolled', 'initiative.state', 'initiative.ask'].includes(e))).toEqual([]);
     expect(opened[who].filter(([e, p]) => e === 'dice.rolled' && !String((p as { label?: string }).label ?? '').startsWith('barrier '))).toEqual([]);
     expect(found(JSON.stringify(opened[who]), HIDDEN_FORMS)).toEqual([]);
+  });
+});
+
+/**
+ * The same hidden creature near the party behind a shut door (services/encounters.ts `encounter.near`), then its attack before any fight
+ * (`encounter.attack`): the GM is told of both, the members of neither, and of the door they hear as often as with the hint off.
+ */
+describe('a hidden creature near the party, and its attack before the fight', () => {
+  const DOOR = { id: randomUUID(), x1: 300, y1: 0, x2: 300, y2: 600 };
+  const scenes = {} as Record<'off' | 'suggest', Record<Who, Array<[string, unknown]>>>;
+  const struck = {} as Record<Who, Array<[string, unknown]>>;
+  let fight: ReturnType<typeof getState>;
+  let before: Prisma.MapGetPayload<object>;
+  const snap = () => Object.fromEntries(WHO.map((who) => [who, heard[who].filter(([, p]) => !String((p as { label?: string } | null)?.label ?? '').startsWith('barrier '))])) as Record<Who, Array<[string, unknown]>>;
+
+  async function scene(encountersNear: 'off' | 'suggest'): Promise<void> {
+    clearEncounters(campaignId);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { encountersNear } } });
+    await prisma.map.update({ where: { id: mapId }, data: {
+      tokens: toJson(tokens().filter((t) => ['pc', 'bob', HIDDEN_TOKEN].includes(t.id)).map((t) => (t.id === HIDDEN_TOKEN ? { ...t, position: { x: 9, y: 2 } } : t))),
+      lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ ...DOOR, type: 'door-closed' }]),
+    } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    sockets.gm.emit('wall:update', { mapId, segment: { ...DOOR, type: 'door-locked' } });
+    await until(() => of('gm', 'wall:updated').length > 0, 'the door');
+    if (encountersNear === 'suggest') await until(() => of('gm', 'encounter.near').length > 0, 'the hint');
+    await backgroundWork.finished();
+    for (const who of WHO) sockets[who].emit('initiative.request_state');
+    await barrier();
+    scenes[encountersNear] = snap();
+  }
+
+  beforeAll(async () => {
+    before = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    fight = structuredClone(getState(campaignId));
+    clearState(campaignId);
+    await scene('off');
+    await scene('suggest');
+    for (const who of WHO) heard[who] = [];
+    await ask('gm', 'stealth.roll', { tokenId: HIDDEN_TOKEN, bonus: 5 });
+    expect(await ask('gm', 'combat.request', { mapId, kind: 'attack', actorTokenId: HIDDEN_TOKEN, targetTokenId: 'bob', roll: { expression: '1d20-30' } })).toMatchObject({ ok: true });
+    await until(() => of('gm', 'encounter.attack').length > 0, 'the attack');
+    await barrier();
+    Object.assign(struck, snap());
+  });
+
+  afterAll(async () => {
+    await ask('gm', 'stealth.clear', {});
+    clearEncounters(campaignId);
+    clearState(campaignId);
+    setState(campaignId, fight);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+    const { tokens: was, wallSegments, lightingEnabled, globalIllumination } = before;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(was), wallSegments: toJson(wallSegments), lightingEnabled, globalIllumination } });
+  });
+
+  it('tells the GM, so its absence below is meaningful', () => {
+    expect(scenes.off.gm.filter(([e]) => e.startsWith('encounter'))).toEqual([]);
+    const near = scenes.suggest.gm.filter(([e]) => e === 'encounter.near');
+    expect(near).toHaveLength(2);
+    expect(near[0][1]).toMatchObject({ groups: [{ creatures: [{ tokenId: HIDDEN_TOKEN, name: HIDDEN_NAME, hidden: true }] }] });
+    expect(struck.gm.filter(([e]) => e === 'encounter.attack').map(([, p]) => p)).toEqual([{ mapId, attacker: { tokenId: HIDDEN_TOKEN, name: HIDDEN_NAME }, target: { tokenId: 'bob', name: expect.any(String) } }]);
+  });
+
+  it.each(MEMBERS)('%s hears the same as without the hint, and nothing of the creature or that it attacked before a fight', (who) => {
+    expect(scenes.suggest[who].map(([e]) => e)).toEqual(scenes.off[who].map(([e]) => e));
+    expect([...scenes.suggest[who], ...struck[who]].filter(([e]) => /^(encounter|stealth)\./.test(e))).toEqual([]);
+    expect(found(JSON.stringify([scenes.suggest[who], struck[who]]), HIDDEN_FORMS)).toEqual([]);
   });
 });
 
@@ -8645,7 +8845,7 @@ describe('the Stealth of a hidden creature near the players', () => {
 
   it.each(MEMBERS)('%s is sent nothing but the barrier, and Alice her own total', (who) => {
     const rest = live[who].filter(([e, p]) => !(e === 'dice.rolled' && String((p as { label?: string }).label).startsWith('barrier')));
-    expect(rest.map(([e]) => e).sort()).toEqual(who === 'alice' ? ['ack:stealth.roll', 'dice.rolled'] : []);
+    expect(rest.map(([e]) => e).sort()).toEqual(who === 'alice' ? ['ack:stealth.roll', 'dice.rolled', 'stealth.kept'] : []);
     expect(rollsIn(who)).toEqual(who === 'alice' ? [made4.alice] : []);
     if (who === 'alice') expect(paths(rest.find(([e]) => e === 'ack:stealth.roll')![1]).sort()).toEqual(['ok', 'rollId', 'tokenId', 'total']);
     expect(found(JSON.stringify(live[who]), HIDDEN_FORMS)).toEqual([]);
@@ -8666,6 +8866,61 @@ describe('the Stealth of a hidden creature near the players', () => {
       expect(await ask(who, event, { tokenId: `nobody-${runId}` })).toEqual(there);
     }
     for (const event of ['stealth.compare', 'surprise.suggest']) expect(await ask(who, event, {})).toEqual({ ok: false, error: expect.stringMatching(/^Only the DM/) });
+  });
+});
+
+/**
+ * The party sneaks past a hidden creature that hides too (services/partyStealth.ts): the DM asks the players' characters, rolls for the
+ * creature and for Brannoc, and stops the party. Alice reads her own total and nothing else; the others read no total at all, and
+ * nobody anything of the creature, live, on a page opened later or in the history.
+ */
+describe('the party sneaking, and a hidden creature with it', () => {
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const OWN_TOTAL = 27;
+  const BOB_TOTAL = 26;
+  const TOTALS: Forms = { alice: new RegExp(`"total":${OWN_TOTAL}\\b`), bob: new RegExp(`"total":${BOB_TOTAL}\\b`) };
+  let made: Reply & { rolls?: Array<{ tokenId: string; rollId: string }> };
+  let rollIds: { alice: string; bob: string; hidden: string };
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const { request: r } = await ask('gm', 'stealth.ask.party', {}) as Reply & { request: { requestId: string; creatures: Array<{ creatureId: string; tokenId: string }> } };
+    const answer = async (who: Who, tokenId: string, total: number) => (await ask(who, 'check.answer', { requestId: r.requestId, creatureId: r.creatures.find((c) => c.tokenId === tokenId)!.creatureId, typed: { total } }) as Reply & { rollId: string }).rollId;
+    const alice = await answer('alice', 'pc', OWN_TOTAL);
+    const bob = await answer('gm', 'bob', BOB_TOTAL);
+    made = await ask('gm', 'stealth.roll.group', { tokenIds: [HIDDEN_TOKEN], bonus: 5 }) as typeof made;
+    rollIds = { alice, bob, hidden: made.rolls![0].rollId };
+    for (const who of WHO) sockets[who].emit('reactions.request_state');
+    await until(() => of('gm', 'stealth.kept').length >= 4 && of('alice', 'stealth.kept').length >= 2, 'the totals, as rolled and for an opened page');
+    await ask('gm', 'stealth.clear', { party: true });
+    await ask('gm', 'check.close', { requestId: r.requestId, withdraw: true });
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(() => ask('gm', 'stealth.clear', {}));
+
+  it('reaches the GM whole, so its absence below is meaningful', () => {
+    expect(found(JSON.stringify(live.gm), TOTALS)).toEqual(['alice', 'bob']);
+    expect(live.gm.filter(([e]) => e === 'stealth.kept').map(([, p]) => (p as { tokenId: string }).tokenId)).toContain(HIDDEN_TOKEN);
+  });
+
+  it.each(MEMBERS)('%s is sent of Stealth totals only their own', (who) => {
+    const stealth = live[who].filter(([e]) => e.startsWith('stealth.'));
+    const own = ['stealth.kept', { tokenId: 'pc', mapId, total: OWN_TOTAL }];
+    expect(stealth).toEqual(who === 'alice' ? [own, own, ['stealth.ended', { tokenId: 'pc' }]] : []);
+    expect(found(JSON.stringify(live[who]), TOTALS)).toEqual(who === 'alice' ? ['alice'] : []);
+    expect(found(JSON.stringify(live[who]), HIDDEN_FORMS)).toEqual([]);
+    for (const [name, id] of Object.entries(rollIds)) expect({ name, sent: JSON.stringify(live[who]).includes(id) }).toEqual({ name, sent: who === 'alice' && name === 'alice' });
+  });
+
+  it.each(MEMBERS)('%s reads no other roll of it in the history or the AI summary', async (who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const body = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Array<{ id: string }> };
+    expect(body.rolls.map((r) => r.id).filter((id) => Object.values(rollIds).includes(id))).toEqual(who === 'alice' ? [rollIds.alice] : []);
+    expect(found(await visibleLog(campaignId, ids[who], false, new Date(0), new Date()), HIDDEN_FORMS)).toEqual([]);
   });
 });
 
@@ -10857,7 +11112,7 @@ describe('an attack out of hiding, a silence kept from the players, and an area 
 
   it.each(MEMBERS)('%s reads nothing of it', (who) => {
     // Her own secret roll and its end aside.
-    const own = who === 'alice' ? ['stealth.ended', 'dice.rolled', 'ack:stealth.roll'] : [];
+    const own = who === 'alice' ? ['stealth.kept', 'stealth.ended', 'dice.rolled', 'ack:stealth.roll'] : [];
     expect(acted[who].filter(([e, p]) => !own.includes(e) && found(JSON.stringify(p), HIDING_FORMS).length > 0)).toEqual([]);
     expect(acted[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
   });

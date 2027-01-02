@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { LightSource } from '@/types/walls';
-import type { LightToolMode, LightPlacementDefaults } from '@/components/campaign/GmLightControls';
+import { MIN_DIM_SQUARES, type LightToolMode, type LightPlacementDefaults } from '@/components/campaign/GmLightControls';
 import { randomId } from '@/utils/uuid';
 import { TOO_MANY_LIGHTS_MESSAGE } from '@/constants/mapLimits';
 import type { OwnEdits } from '../ownEdits';
@@ -23,6 +23,8 @@ interface UseLightToolArgs {
   /** A player-view preview hides the light markers, so Select stays idle. */
   previewing: boolean;
   mapId: string | undefined;
+  /** The map's scale: the next light is kept in feet. */
+  feetPerSquare: number;
   lightMode: LightToolMode;
   setLightMode: (mode: LightToolMode) => void;
   lightSources: LightSource[];
@@ -43,13 +45,24 @@ interface UseLightToolArgs {
 }
 
 export function useLightTool({
-  isGM, previewing, mapId, lightMode, setLightMode, lightSources, setLightSources, pushLights, previewLights, lightSourcesRef,
+  isGM, previewing, mapId, feetPerSquare, lightMode, setLightMode, lightSources, setLightSources, pushLights, previewLights, lightSourcesRef,
   socket, ownEdits, mapControls, rightPanActiveRef, markDirty, refuse,
 }: UseLightToolArgs) {
   const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
-  const [lightPlacementDefaults, setLightPlacementDefaults] = useState<LightPlacementDefaults>({
-    brightRadius: 4, dimRadius: 8, color: '#ffcc66',
-  });
+  // The next light, a torch at first, in feet: in squares it is another one on each map's scale.
+  const [next, setNext] = useState({ brightFt: 20, dimFt: 40, color: '#ffcc66' });
+  const lightPlacementDefaults: LightPlacementDefaults = {
+    brightRadius: Math.min(100, next.brightFt / feetPerSquare),
+    dimRadius: Math.min(100, Math.max(MIN_DIM_SQUARES, next.dimFt / feetPerSquare)),
+    color: next.color,
+  };
+  const setLightPlacementDefaults = (to: LightPlacementDefaults) =>
+    setNext((was) => ({
+      // A radius left alone keeps its feet, also where this scale cuts them.
+      brightFt: to.brightRadius === lightPlacementDefaults.brightRadius ? was.brightFt : to.brightRadius * feetPerSquare,
+      dimFt: to.dimRadius === lightPlacementDefaults.dimRadius ? was.dimFt : to.dimRadius * feetPerSquare,
+      color: to.color,
+    }));
   // Drag-to-move state for lights in select mode: the light, and where it
   // stood when it was picked up, to put it back if the drag is cancelled.
   const draggingLightRef = useRef<{ id: string; startX: number; startY: number } | null>(null);

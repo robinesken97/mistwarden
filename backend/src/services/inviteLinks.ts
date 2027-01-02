@@ -27,6 +27,7 @@ import { lockMemberColors, nextMemberColor } from './memberColor';
 import { hashResetToken } from './passwordResetTokens';
 import { getSystemSettings } from './systemSettings';
 import { standingInvitation } from '../utils/invitationState';
+import { AccountGoneError, holdAccount } from '../utils/holdAccount';
 
 /** A link that is wrong, old, used up, turned off, or not for the person using it. Says nothing of which. */
 export class BadInviteLinkError extends Error {
@@ -237,6 +238,7 @@ const addPlayer = async (tx: Prisma.TransactionClient, campaignId: string, userI
 export async function joinByLink(token: string, userId: string): Promise<{ campaignId: string; joined: boolean }> {
   const hash = hashResetToken(token);
   return prisma.$transaction(async (tx) => {
+    if (!(await holdAccount(tx, userId))) throw new AccountGoneError();
     const row = await lockLink(tx, hash);
     if (!row) throw new BadInviteLinkError();
     const { campaignId } = row;
