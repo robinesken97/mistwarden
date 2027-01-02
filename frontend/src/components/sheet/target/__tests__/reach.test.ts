@@ -86,6 +86,14 @@ describe('the mode', () => {
     expect(against('wolf').reasons).toEqual([]);
   });
 
+  it('gives advantage against a hurt creature, and says "if" where its hit points are not sent', () => {
+    const effect: Effect = { name: 'Test Hunt', source: { kind: 'feature', name: 'Test Hunt' }, modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsHurt'] }] };
+    const own = { sheet: {}, mods: collectModifiers({ sheet: {}, applied: [effect] }) } as unknown as OwnRoll;
+    const against = (hp?: object) => judge(table([{ ...token('orc', 5), hp } as never]), 'orc', { own });
+    expect([against({ current: 3, max: 9 }).mode, against({ current: 9, max: 9 }).mode, against().mode]).toEqual(['advantage', 'normal', 'normal']);
+    expect([against({ current: 9, max: 9 }).reasons, against().reasons]).toEqual([[], [expect.objectContaining({ label: 'Test Hunt', conditional: 'against a creature that misses hit points' })]]);
+  });
+
   it('gives advantage to a melee attack alone where the next one has it, and beside a double that flanks', () => {
     const own = (when: 'byMelee' | 'withMarked', inState?: Effect['inState']) => {
       const effect: Effect = { name: 'Test Step', source: { kind: 'feature', name: 'Test Step' }, ...(inState && { inState, markTargetId: 'double' }), modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: [when] }] };

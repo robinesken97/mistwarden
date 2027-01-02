@@ -54,7 +54,7 @@ import DcPart from '@/components/ui/DcPart';
 import { effectUntil, levelName } from '@/utils/sheetMechanics';
 import { hpMaxBonus, isLasting } from '@/utils/rules/effects';
 import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
-import { fifthEditionPreparedMax, exhaustionEffects, exhaustionLevel, MAX_EXHAUSTION_LEVEL } from '@/utils/rules/fifthEdition';
+import { fifthEditionPreparedMax, exhaustionEffects, exhaustionLevel, grantedDieText, MAX_EXHAUSTION_LEVEL } from '@/utils/rules/fifthEdition';
 import { effectRingKind, spellKey, SRD_SPELL_KINDS, type RingKind } from '@/utils/spellKinds';
 import { conditionState, effectState } from '@/utils/tokenStates';
 import { cn } from '@/utils/cn';
@@ -363,7 +363,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, roll, core, live, openRow, props
   const drop = props.realDice ? props.onDropDie : undefined;
   const dice = heldGrantedDice(core.stored).map((held) => (
     <SheetRow key={held.index} tone="helps" title={held.featureName} symbol={<SpellGlyph spec={classSymbol({ name: /^bardic/i.test(held.featureName) ? 'Bard' : '' })} />}
-      parts={[<DiceTerm key="die" groups={[{ expression: `1d${held.die}` }]} tap />, `from ${held.from}`]} trailing={drop ? trailing('Used', held.featureName, () => drop(held)) : idle} />
+      parts={[<DiceTerm key="die" groups={[{ expression: `1${grantedDieText(held)}` }]} tap />, `from ${held.from}`]} trailing={drop ? trailing('Used', held.featureName, () => drop(held)) : idle} />
   ));
 
   const helpingCount = helping.length + handHelping.length + dice.length + (shownCount > 0 ? 1 : 0) + (fortuneLeft > 0 ? 1 : 0);

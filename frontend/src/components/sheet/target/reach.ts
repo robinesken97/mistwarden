@@ -20,7 +20,7 @@ import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
 import { againstFoe } from '@/utils/rules/effects/states';
 import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
-import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, targetReasons, tokenDistanceFt, withSituation, type AttackSurroundings, type ContextToken } from '@/utils/rules/targetContext';
+import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, isHurt, targetContext, targetReasons, tokenDistanceFt, withSituation, type AttackSurroundings, type ContextToken } from '@/utils/rules/targetContext';
 import { TABLE_RULE_DEFAULTS } from '@/utils/rules/tableRules';
 import { areaPath, areasAtTokens, pointInArea } from '@/utils/areaGeometry';
 import { cellAt, tokenCentre } from '@/utils/tokenCentre';
@@ -175,7 +175,7 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
     passed && around ? { ...around, areas: hidingAttacker(around, attacker, map) } : around);
   const cover = passed ? null : placed.cover;
   // Whom an effect names or the attacker grapples is known here, so another target gets no "if against the creature you named".
-  const told = { vsMarked: false, withMarked: false, vsGrappled: false, vsNotActed: false, aloneWithTarget: false, notVsMarker: false, ...((reach?.reach !== undefined || reach?.range) && { byMelee: false }), ...Object.fromEntries(ctx.tags.map((tag) => [tag, true])) };
+  const told = { vsMarked: false, withMarked: false, vsGrappled: false, vsNotActed: false, aloneWithTarget: false, vsSurprised: false, vsAlone: false, ...(isHurt(target) !== undefined && { vsHurt: false }), notVsMarker: false, ...((reach?.reach !== undefined || reach?.range) && { byMelee: false }), ...Object.fromEntries(ctx.tags.map((tag) => [tag, true])) };
   const sheet = own && rollModeFor({
     kind: 'attack', conditions: own.conditions, exhaustion: own.exhaustion, exhaustionRule: exhaustionRuleOf(own.rules), heavyLoad: own.heavyLoad && !own.spellAttack,
     extra: sheetRollReasons(own.sheet, { kind: 'attack' }, againstFoe(own.mods, [target.id, target.characterId]), told),

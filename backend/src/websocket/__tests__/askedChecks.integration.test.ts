@@ -539,3 +539,37 @@ describe('Help with an asked check', () => {
     expect((await call('gm', 'check.request', { targets: [{ tokenId: 'aldra', helped: true }], check: { kind: 'save', ability: 'dex' } })).error).toMatch(/ability check/);
   });
 });
+
+describe('a switch for a situation the app cannot know, on an asked check', () => {
+  const lore = (does: 'adv' | 'double', skill: string, ability: string) => ({ featuresAndTraits: [{ name: 'Test Lore', description: '', effects: [{
+    name: 'Test Lore', source: { kind: 'feature', name: 'Test Lore' }, modifiers: [{ kind: 'situation', on: { kind: 'check', ability, skill }, does, text: 'about old stonework' }],
+  }] }] });
+  const KEY = 'Test Lore: about old stonework';
+  const purposeOf = async (a: { rollId?: string }) => (await prisma.diceRoll.findUniqueOrThrow({ where: { id: a.rollId } })).purpose;
+
+  it('in a contest goes by each side\'s own check, and the log names that one', async () => {
+    // Both have it for Insight, which the other side alone is asked for.
+    await sheet(aliceId, lore('double', 'insight', 'wis'));
+    await sheet(bobId, lore('double', 'insight', 'wis'));
+    const request = await ask([{ tokenId: 'aldra' }], PERCEPTION, { purpose: { kind: 'contest', against: { tokenId: 'brannoc' }, check: { kind: 'skill', skill: 'insight' } } });
+    await settle();
+    expect(of('alice', 'check.prompt')).toEqual([expect.not.objectContaining({ offers: expect.anything() })]);
+    expect(of('bob', 'check.prompt')).toMatchObject([{ offers: [{ key: KEY, does: 'double', plus: 3 }] }]);
+    const plain = await answer('alice', request, aliceId, { told: [KEY] });
+    const doubled = await answer('bob', request, bobId, { told: [KEY] });
+    expect([await expressionOf(plain), await expressionOf(doubled)]).toEqual(['1d20+5', '1d20+5+3']);
+    expect(await purposeOf(plain)).toMatch(/Perception/);
+    expect(await purposeOf(plain)).not.toMatch(/Insight|Test Lore/);
+    expect(await purposeOf(doubled)).toMatch(/Insight.*Test Lore/);
+    expect(await purposeOf(doubled)).not.toMatch(/Perception/);
+  });
+
+  it('with help too, and conditions kept by hand, throws two d20 and keeps one, once', async () => {
+    await automation({ standardActions: 'auto', conditionsOnRolls: 'manual' });
+    await sheet(aliceId, lore('adv', 'perception', 'wis'));
+    const request = await ask([{ tokenId: 'aldra', helped: true }], PERCEPTION);
+    await settle();
+    expect(of('alice', 'check.prompt')).toMatchObject([{ helped: true, d20: { mode: 'advantage' }, d20Told: { mode: 'advantage' } }]);
+    expect(await expressionOf(await answer('alice', request, aliceId, { told: [KEY] }))).toBe('2d20kh1+5');
+  });
+});

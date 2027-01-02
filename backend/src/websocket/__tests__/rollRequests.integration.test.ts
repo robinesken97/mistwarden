@@ -419,6 +419,45 @@ describe('the d20 a number window asks for (real dice)', () => {
   });
 });
 
+describe('what only the table knows of the situation', () => {
+  const HISTORY = { kind: 'skill', skill: 'history' };
+  const knows = (does: string, name = 'Stonecunning') => ({ name, description: '', effects: [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'situation', on: { kind: 'check', ability: 'int', skill: 'history' }, does, text: 'about old stonework' }] }] });
+  const KEY = 'Stonecunning: about old stonework';
+  const scholar = (extra: object = {}, does = 'expertise') => sheet(aliceId, { stats: { ...data().stats, intelligence: { score: 14 } }, featuresAndTraits: [knows(does)], ...extra });
+  const promptOf = async (who: Who) => (await told(who)).filter(([e]) => e === 'check.prompt').at(-1)![1];
+
+  it('is a switch in the prompt of the check it is for, and in no other', async () => {
+    await scholar();
+    await ask([{ characterId: aliceId }, { characterId: bobId }], HISTORY);
+    expect(await promptOf('alice')).toMatchObject({ offers: [{ key: KEY, name: 'Stonecunning', text: 'about old stonework', does: 'expertise', plus: 6 }] });
+    expect(await promptOf('bob')).not.toHaveProperty('offers');
+    for (const check of [STRENGTH, { kind: 'save', ability: 'int' }]) {
+      await ask([{ characterId: aliceId }], check);
+      expect(await promptOf('alice')).not.toHaveProperty('offers');
+    }
+  });
+
+  it('doubles the proficiency bonus where it is switched on, and only then; what is not offered counts for nothing', async () => {
+    await scholar();
+    for (const [extra, expression] of [[{}, '1d20+2'], [{ told: [KEY] }, '1d20+2+6'], [{ told: ['Stonecunning: about ships'] }, '1d20+2']] as const) {
+      const rolled = await answer('alice', await ask([{ characterId: aliceId }], HISTORY), aliceId, extra);
+      expect(await expressionOf(rolled)).toBe(expression);
+      expect((await prisma.diceRoll.findUniqueOrThrow({ where: { id: rolled.rollId } })).purpose?.includes('Stonecunning')).toBe(expression.endsWith('+6'));
+    }
+  });
+
+  it('gives advantage, which a disadvantage of its own cancels, and says both for real dice', async () => {
+    await scholar({}, 'adv');
+    expect(await expressionOf(await answer('alice', await ask([{ characterId: aliceId }], HISTORY), aliceId, { told: [KEY] }))).toBe('2d20kh1+2');
+    expect(await promptOf('alice')).toMatchObject({ d20Told: { mode: 'advantage' } });
+    await scholar({ conditions: ['Poisoned'] }, 'adv');
+    expect(await expressionOf(await answer('alice', await ask([{ characterId: aliceId }], HISTORY), aliceId, { told: [KEY] }))).toBe('1d20+2');
+    const prompt = await promptOf('alice');
+    expect(prompt).toMatchObject({ d20: { mode: 'disadvantage' } });
+    expect(prompt).not.toHaveProperty('d20Told');
+  });
+});
+
 describe('the group\'s verdict', () => {
   const high = (who: Who, r: CheckState, id: string) => showing(20, () => answer(who, r, id));
   const low = (who: Who, r: CheckState, id: string) => showing(1, () => answer(who, r, id));
