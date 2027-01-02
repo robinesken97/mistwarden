@@ -13,6 +13,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useHidden } from '@/components/sheet/tab-sheet/hiding';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useTargets } from '@/stores/targetStore';
+import { useSheetView } from '@/components/sheet/useSheetView';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
 
@@ -41,7 +42,7 @@ const client = {
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   on: vi.fn((event: string, cb: (data: never) => void) => handlers.set(event, cb)),
   off: vi.fn((event: string) => handlers.delete(event)),
-  emitDiceHand: vi.fn(),
+  emitDiceHand: vi.fn((_ids: string[]) => undefined),
   emitReactionsRequestState: vi.fn(() => {
     server.requests += 1;
     // As handlers/economy.ts: the open cards, then the open prompts, then the open events.
@@ -356,4 +357,15 @@ describe('a stand-in for a player who is away', () => {
     said({ userId: 'tomas', until: 'session' });
     expect(pendingSaves(store())).toHaveLength(1);
   });
+});
+
+it('tells the server on each join, and with each change, whose dice are thrown by hand here', () => {
+  localStorage.setItem('sheet-view:pc', JSON.stringify({ realDice: true }));
+  localStorage.setItem('sheet-view:other', JSON.stringify({ oneColumn: true }));
+  client.emitDiceHand.mockClear();
+  const { result } = renderHook(() => { useCombatEventsSync('c1'); return useSheetView('other'); });
+  expect(client.emitDiceHand).toHaveBeenLastCalledWith(['pc']);
+  act(() => result.current.set({ realDice: true }));
+  expect(client.emitDiceHand.mock.lastCall![0].sort()).toEqual(['other', 'pc']);
+  localStorage.clear();
 });

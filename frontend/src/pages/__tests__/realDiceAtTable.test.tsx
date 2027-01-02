@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { Character } from '@/types';
 import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
+import { CampaignContext } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
@@ -304,6 +305,17 @@ describe('the table page\'s concentration notice, with real dice', () => {
     expect(await screen.findByText(/Tell the DM your total\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Dismiss|Close/ }));
     await waitFor(() => expect(stored().concentration?.pendingSaves ?? []).toEqual([]));
+    expect(rolled()).toEqual([]);
+  });
+
+  it('asks the same in a campaign on Hybrid, without the sheet\'s own switch', async () => {
+    const stored = server(owing(12));
+    const user = userEvent.setup();
+    render(<CampaignContext.Provider value={{ campaign: { id: 'camp-1', automation: { dice: 'table', concentration: 'auto' } } } as never}><TableNoticeHost /><TableCharacterNotices userId="user-1" mine={new Set(['char-1'])} isGm={false} /></CampaignContext.Provider>);
+    await user.click(await screen.findByRole('button', { name: /^Roll/ }));
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    await type('3');
+    await waitFor(() => expect(stored().concentration?.spell).not.toBe('Bless'));
     expect(rolled()).toEqual([]);
   });
 });
