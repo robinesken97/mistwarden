@@ -112,7 +112,7 @@ export function SpottedStrip({ event, nobody, busy = false, onStart, onDismiss, 
   }, []);
   const button = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
   return (
-    <section ref={self} data-table-card="" data-over-map="" aria-label="Encounter" style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
+    <section ref={self} data-table-card="" aria-label="Encounter" style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
       className={cn(TABLE_CARD, 'absolute z-[31] mx-auto p-4 text-pretty', !folded && 'flex w-fit flex-wrap items-center gap-4')}>
       {folded ? <PromptHead icon={Swords} title="Encounter" lead={<Meets creatures={creatures} characters={characters} />} name="Encounter" folded onOpen={onLook} /> : <>
         <div className="min-w-0 flex-1">
@@ -138,8 +138,7 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
   const answered = useRef(false);
   const focusSwitch = (el: HTMLElement | null) => { if (el && answered.current) { answered.current = false; el.querySelector('button')?.focus({ preventScroll: true }); } };
   const [everyone, setEveryone] = useState(false);
-  const phone = isPhoneLayout(useTableLayout());
-  const noTooltip = useCoarsePointer() || phone;
+  const touch = useCoarsePointer(), noTooltip = isPhoneLayout(useTableLayout()) || touch;
   const { surprise } = event;
   const creatures = metCreatures(event.pairs);
   const characters = metCharacters(event.pairs);
@@ -216,7 +215,7 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
       takesFocus={takesFocus}
       className={cn(WIDE_CARD, 'text-pretty')}
     >
-      {(joining.length > 0 || noTooltip) && <Hint>{[joining.length > 0 && pressDoes(joining, phone), noTooltip && DISMISSED].filter(Boolean).join(' ')}</Hint>}
+      {(joining.length > 0 || noTooltip) && <Hint>{[joining.length > 0 && pressDoes(joining, noTooltip), noTooltip && DISMISSED].filter(Boolean).join(' ')}</Hint>}
     </PromptCard>
   );
 }

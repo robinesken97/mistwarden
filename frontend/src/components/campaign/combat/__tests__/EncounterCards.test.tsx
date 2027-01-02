@@ -170,6 +170,13 @@ describe('InitiativePromptCard', () => {
 });
 
 describe('WholeRowsList', () => {
+  it('settles where only the last air is cut, though its own line takes more room than that', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.parentElement?.querySelector(':scope > li + li:not([hidden])') ? 105 : 150; });
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(160);
+    render(<ul><WholeRowsList><div className="row" /></WholeRowsList></ul>);
+    expect(screen.getByText('More below')).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
   it('fades the one row left over, but not where only its air is cut', () => {
     const fadedWith = (all: number) => {
       vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(150);

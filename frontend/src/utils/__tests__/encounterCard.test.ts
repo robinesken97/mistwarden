@@ -84,8 +84,8 @@ describe('encounterCard', () => {
     // One in the dark or behind a wall is no secret of the DM's, but no player knows of it: the order would name it.
     expect(pressDoes([c('Wolf', false, false, false), c('Ogre', false, true, false)])).toBe('Roll initiative shows Wolf to the players. Ogre stays under the fog.');
     expect(pressDoes([c('Ogre', false, true), c('Spy', true, true)])).toBe('Roll initiative asks the players to roll. Ogre and Spy stay under the fog.');
-    // A phone's card has another sentence after it: shorter, and more than one is counted.
-    expect([[c('Archer')], [c('Archer'), c('Spy')]].map((all) => pressDoes(all, true))).toEqual(['Roll initiative shows Archer.', 'Roll initiative shows 2 creatures.']);
+    // One sentence where another follows: more than one is counted, and the fog stands in the row.
+    expect([[c('Archer'), c('Ogre', false, true)], [c('Archer'), c('Spy')], [c('Ogre', false, true)]].map((all) => pressDoes(all, true))).toEqual(['Roll initiative shows Archer.', 'Roll initiative shows 2 creatures.', 'Roll initiative asks the players to roll.']);
     // More names than two lines hold: both are counted, the rows name them.
     expect(pressDoes([c('Archer'), c('Spy'), c('Ogre', false, true)])).toBe('Roll initiative shows 2 creatures to the players. 1 stays under the fog.');
   });

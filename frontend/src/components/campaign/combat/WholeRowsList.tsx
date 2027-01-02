@@ -67,17 +67,18 @@ export default function WholeRowsList({ children }: { children: ReactNode }) {
       if (!el || moving) return;
       if (el.scrollTop === 0) {
         el.style.maxHeight = el.style.paddingBottom = el.style.marginBottom = '';
-        // Measured without the line, so the answer never depends on the one before.
+        // Measured without the line (`hidden`: the card's foot counts it no more), so the answer never depends on the one before.
         const below = go.current?.parentElement;
         const line = go.current?.offsetHeight ?? 45;
-        if (below) below.style.display = 'none';
-        const over = el.scrollHeight > el.clientHeight + 1;
+        const beside = below && el.clientHeight;
+        if (below) below.hidden = true;
+        const over = el.scrollHeight - el.clientHeight;
         const room = el.clientHeight - line;
-        if (below) below.style.display = '';
+        if (below) below.hidden = false;
         // Only the air under the last row is cut: no row is, so nothing would say that it goes on.
-        const lined = over && (el.scrollHeight - el.clientHeight <= ROW_AIR || wholeRowsLine(endsOf(el), room));
+        const lined = over > 1 && (over <= ROW_AIR || wholeRowsLine(endsOf(el), room));
         setScrolls(lined);
-        if (lined) el.style.maxHeight = `${wholeRowsHeight(endsOf(el), room)}px`;
+        if (lined) el.style.maxHeight = `${wholeRowsHeight(endsOf(el), beside ?? room)}px`;
       }
       el.style.paddingBottom = `${wholeRowsPad(edgesOf(el, 'top'), endsOf(el), el.clientHeight)}px`;
       clip(el, true);

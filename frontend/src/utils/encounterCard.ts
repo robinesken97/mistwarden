@@ -104,13 +104,14 @@ const pressReveals = (joining: Joining, who = reveals(joining)) => who && `Roll 
 /** What becomes of a surprise nobody decided. */
 export const UNDECIDED = 'Anyone still undecided is not surprised.';
 
-/** What one press does, in two lines of a phone: whom it shows to the players, and who stays under the painted fog all the same. Their rows name them where they are only counted here. `brief`: a phone's card, which has another sentence after it. */
+/** What one press does, in two lines of a phone: whom it shows to the players, and who stays under the painted fog all the same. Their rows name them where they are only counted here. `brief`: one sentence, where another follows; who stays under the fog stands in its row. */
 export function pressDoes(joining: Joining, brief = false): string {
   const fogged = joining.filter((c) => c.underFog).map((c) => c.name), shown = shownTo(joining).length;
-  const counted = shown > 0 && (fogged.length > 0 ? shown + fogged.length > 2 : brief && shown > 1);
-  const whom = counted ? `${shown} creature${shown === 1 ? '' : 's'}` : reveals(joining);
+  const asks = 'Roll initiative asks the players to roll.';
+  if (brief) return shown > 0 ? `Roll initiative shows ${shown > 1 ? `${shown} creatures` : reveals(joining)}.` : asks;
+  const counted = shown > 0 && fogged.length > 0 && shown + fogged.length > 2;
   return [
-    (brief ? whom && `Roll initiative shows ${whom}.` : pressReveals(joining, whom)) || 'Roll initiative asks the players to roll.',
+    pressReveals(joining, counted ? `${shown} creature${shown === 1 ? '' : 's'}` : undefined) || asks,
     fogged.length > 0 && `${counted ? fogged.length : few(fogged)} ${fogged.length === 1 ? 'stays' : 'stay'} under the fog.`,
   ].filter(Boolean).join(' ');
 }

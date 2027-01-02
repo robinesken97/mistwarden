@@ -133,7 +133,7 @@ function App() {
           <ToastContainer />
           {/* Mistwarden: the night scene sits behind every page outside a campaign. */}
           {/* Not isolated while a card beside the map's rail is open: it stands over the table's notices, which are on the body (TableNoticeHost). */}
-          <div className="min-h-page relative isolate has-[[data-rail-slide=in]]:isolation-auto">
+          <div className="min-h-page relative isolate in-data-rail-card:isolation-auto">
           <NightScene />
         <Suspense fallback={<PageLoader />}>
         <Routes>

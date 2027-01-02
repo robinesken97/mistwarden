@@ -1,7 +1,8 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Circle } from 'lucide-react';
-import { MapRail, RailCell, RailSlide, useRailSlide } from '../MapRail';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { MapRail, RailCell, RailHint, RailSlide, useRailSlide } from '../MapRail';
 
 // jsdom has no Web Animations: each call is held here and ended by hand.
 const runs: { onfinish: (() => void) | null }[] = [];
@@ -97,6 +98,30 @@ describe('a rail card coming and going', () => {
     const view = render(<Cards open="Draw" />);
     view.rerender(<Cards open="Grid" />);
     expect(box()!.className).not.toContain('starting:');
+  });
+
+  it('marks the page while it stands, not while it leaves', () => {
+    const marked = () => document.body.hasAttribute('data-rail-card');
+    const view = render(<Cards open="Draw" />);
+    view.rerender(<Cards open="Grid" />);
+    expect(marked()).toBe(true);
+    view.rerender(<Cards open={null} />);
+    expect(box()).toHaveAttribute('data-rail-slide', 'out');
+    expect(marked()).toBe(false);
+  });
+});
+
+describe('the hint beside the rail', () => {
+  it('waits while a card or the strip may reach over its place', () => {
+    render(<RailHint onDismiss={() => {}} />);
+    const hint = () => screen.queryByText('Press and hold for names.');
+    expect(hint()).not.toBeNull();
+    for (const over of [{ waiting: 1 }, { stripRoom: 86 }]) {
+      act(() => useTableChrome.setState(over));
+      expect(hint()).toBeNull();
+      act(() => useTableChrome.setState({ waiting: 0, stripRoom: 0 }));
+    }
+    expect(hint()).not.toBeNull();
   });
 
   it('goes at once with reduced motion', () => {
