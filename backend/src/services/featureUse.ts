@@ -407,13 +407,15 @@ async function spendAhead(using: Using, { die: id }: FeatureUseOf<'spendAhead'>)
 
 /** One made for a time comes with the effect that counts it, in one transaction: neither stands without the other. */
 async function make(using: Using, { which }: FeatureUseOf<'make'>): Promise<FeatureUsed> {
-  const { io, member, character, sheet, entry, gm, warnings } = using;
+  const { io, member, character, sheet, entry, warnings } = using;
   const { campaignId, userId } = member;
   const block = blocksOf(sheet, entry, 'makesItem')[which ?? 0];
   if (!block) return refuse(`${entry.name} makes no item`);
   const id = randomUUID();
   const feature = entry.name.slice(0, 100);
-  const row = await rowToMake(campaignId, { userId, isGm: gm }, block);
+  // As the sheet's own player reads the library, whoever presses: what the DM hides is not written onto it.
+  const owner = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: character.userId, campaignId } }, select: { role: true } });
+  const row = await rowToMake(campaignId, { userId: character.userId, isGm: owner?.role === 'GM' }, block);
   const made: { written: Character[]; gone: string[] } = { written: [], gone: [] };
   const ended: EndedRow[] = [];
   const write = async (tx: Prisma.TransactionClient): Promise<Character | null> => {
