@@ -153,6 +153,9 @@ export function timeGroups<T extends { date?: string | null }>(rows: readonly T[
   return [...groups.values()];
 }
 
+/** Made once: one for each row of a long list takes longer than drawing it. */
+const CLOCK = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+
 /**
  * "Today 20:05", else "14 Dec", with the year when it is not this one. Under the "Today" head (`underToday`) the
  * time alone.
@@ -160,7 +163,7 @@ export function timeGroups<T extends { date?: string | null }>(rows: readonly T[
 export function handoutDate(iso: string, now = new Date(), underToday = false): string {
   const d = new Date(iso);
   if (d.toDateString() === now.toDateString()) {
-    const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const time = CLOCK.format(d);
     return underToday ? time : `Today ${time}`;
   }
   return dayText(iso, now);

@@ -55,7 +55,9 @@ const spellNamed = (spells: readonly SpellSummary[], name: string): SpellSummary
 /** The library spell each row links to, as this reader may read it. */
 export function useLinkedSpells(campaignId: string | null, rows: readonly SpellLinkRow[]): LinkedRows<SpellSummary> {
   const readable = useLibraryReadable(campaignId);
-  const list = useCampaignSpellsQuery(campaignId, readable && rows.some((row) => row.librarySpellId || row.byName));
+  const needed = readable && rows.some((row) => row.librarySpellId || row.byName);
+  // With nothing to look up it does not listen either: the whole sheet was drawn again whenever somebody else read the list.
+  const list = useCampaignSpellsQuery(needed ? campaignId : null, needed);
   const fromList = rows.map((row) => (list.data ? (row.byName ? spellNamed(list.data, row.byName) : linkedSpell(list.data, row)) : null));
   const missing = list.data ? [...new Set(rows.flatMap((row, i) => (row.librarySpellId && !fromList[i] ? [row.librarySpellId] : [])))] : [];
   // The library's own detail view reads the same key, so a spell read there is reused.
@@ -92,7 +94,8 @@ export function SpellSymbols(props: SpellSymbolsProps) {
 export function useLinkedItems(campaignId: string | null, rows: readonly FifthEditionInventoryItem[]): LinkedRows<ItemSummary> {
   const linked = (row: FifthEditionInventoryItem) => !!(row.libraryItemId || row.libraryAppliedId);
   const readable = useLibraryReadable(campaignId);
-  const list = useCampaignItemsQuery(campaignId, readable && rows.some(linked));
+  const needed = readable && rows.some(linked);
+  const list = useCampaignItemsQuery(needed ? campaignId : null, needed);
   const fromList = rows.map((row) => (list.data ? linkedItem(list.data, row) : null));
   const ids = (row: FifthEditionInventoryItem) => [...new Set([row.libraryItemId, row.libraryAppliedId].filter((id): id is string => !!id))];
   const missing = list.data ? [...new Map(rows.flatMap((row, i) => (linked(row) && !fromList[i] ? [[ids(row).join(' '), ids(row)] as const] : []))).values()] : [];

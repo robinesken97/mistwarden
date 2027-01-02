@@ -6,7 +6,7 @@
  * reads it by id; an item read as not found tries the id the row applied.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { ItemSummary } from '@/types/items';
@@ -98,5 +98,26 @@ describe('a sheet without a campaign', () => {
     expect(api.listCampaignSpells).toHaveBeenCalledWith(null);
     expect(api.getCampaignItem).toHaveBeenCalledWith(null, 'lamp');
     expect(api.getCampaignSpell).toHaveBeenCalledWith(null, 'gone');
+  });
+});
+
+describe('a sheet that links nothing', () => {
+  it('is not drawn again as somebody else reads the lists', async () => {
+    const client = new QueryClient();
+    let drawn = 0;
+    const Typed = () => {
+      useLinkedItems('c1', [{ name: 'Lamp' }]);
+      useLinkedSpells('c1', [{ librarySpellId: undefined }]);
+      drawn += 1;
+      return null;
+    };
+    render(<QueryClientProvider client={client}><Typed /></QueryClientProvider>);
+    expect(drawn).toBe(1);
+    await act(async () => {
+      client.setQueryData(['campaign-items', 'c1'], [item]);
+      client.setQueryData(['campaign-spells', 'c1'], [spell]);
+    });
+    expect(drawn).toBe(1);
+    expect(api.listCampaignItems).not.toHaveBeenCalled();
   });
 });

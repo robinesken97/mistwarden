@@ -3,7 +3,7 @@
 
 import { useOriginWords } from '@/hooks/useOriginWords';
 import Unfold from '@/components/ui/Unfold';
-import { useState, type FC, type ReactElement, type ReactNode } from 'react';
+import { useMemo, useState, type FC, type ReactElement, type ReactNode } from 'react';
 import { FlameKindling, Moon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { BlockHeader } from '@/components/ui/Block';
@@ -243,7 +243,8 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
   const words = useOriginWords();
   const { character, onSetFeatureUses, onChoicesChanged, foretold } = props;
   const campaignId = character.campaignId ?? null;
-  const features = collectSheetFeatures(data);
+  // Once for a sheet: the list is drawn again with every token that moves, as what it aims at may have.
+  const features = useMemo(() => collectSheetFeatures(data), [data]);
   const origins = originNames(data);
   const library = useFeatureOriginsQuery(origins, campaignId, origins.classes.length > 0 || !!origins.race || !!origins.background).data;
   const choices = useCharacterChoices(character.id, character.updatedAt, onChoicesChanged);
@@ -251,7 +252,7 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
   const [picking, setPicking] = useState<{ feature: string; option?: string } | null>(null);
   const picked = choices?.list.find((c) => c.feature === picking?.feature);
   const choose = (feature: string, option?: string) => setPicking({ feature, ...(option && { option }) });
-  const groups = groupFeatures(data, features, library);
+  const groups = useMemo(() => groupFeatures(data, features, library), [data, features, library]);
   // A choice with picks to make or made that no feature row carries: its own row, so it stays reachable.
   const orphans = (choices?.list ?? []).filter((c) => (c.open > 0 || c.picked.length > 0) && !groups.some((g) => g.items.some(({ feature }) => choiceOfFeature(choices!.list, feature) === c)));
   const pools = sheetPools(data);

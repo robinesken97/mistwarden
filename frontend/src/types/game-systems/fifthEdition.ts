@@ -14,6 +14,7 @@ import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEd
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Effect, EffectCondition, Modifier } from '@/utils/rules/effects/model';
 import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
+import type { PreparedRow } from '@/utils/rules/classSpells';
 import type { ScorePartsField } from '@/utils/rules/scoreParts';
 import type { LastingMark } from '@/utils/rules/effects/lasting';
 import type { Imbued } from '@/utils/rules/effects/imbue';
@@ -387,6 +388,8 @@ export interface FifthEditionSpell {
   fromChoice?: ChoiceSpellSource;
   /** The choice pick that made this row of the class always prepared (a land's Circle Spells): taking the pick back takes that alone (Mistwarden, 2026-12-25). */
   alwaysFrom?: ChoiceSpellSource;
+  /** What preparing wrote, on a row it wrote for a spell of the class's list: unprepared, a row that still says the same goes again (utils/rules/classSpells.ts prepareSpell; Mistwarden, 2027-01-02). */
+  fromPreparing?: PreparedRow;
   /** The row whose fields were last applied. */
   libraryAppliedId?: string;
   /** That row's updatedAt when applied (ISO). */

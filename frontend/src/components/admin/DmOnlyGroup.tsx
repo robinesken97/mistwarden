@@ -22,10 +22,11 @@ import { facts, LoadError } from './adminShared';
 import { countOf, KIND_ICONS, sourceName, tagLabel } from './adminLibrary';
 
 const ENTRIES = 'admin-library-entries';
+type Found = Awaited<ReturnType<typeof api.listAdminLibraryEntries>>;
 const capital = (word: string) => word.replace(/^./, (c) => c.toUpperCase());
 
-/** `onChanged`: every list of the library reads again. `everyoneCreates`: whether the server lets everyone create a campaign. */
-export default function DmOnlyGroup({ sources, everyoneCreates, onChanged }: { sources: LibrarySource[]; everyoneCreates: boolean; onChanged: () => void }) {
+/** `onBook`: a book's switch as the server has it now. `onChanged`: what says DM only reads again. `everyoneCreates`: whether the server lets everyone create a campaign. */
+export default function DmOnlyGroup({ sources, everyoneCreates, onBook, onChanged }: { sources: LibrarySource[]; everyoneCreates: boolean; onBook: (tag: string, dmOnly: boolean) => void; onChanged: () => void }) {
   const { showToast } = useToast();
   const client = useQueryClient();
   const [typed, setTyped] = useState('');
@@ -33,12 +34,16 @@ export default function DmOnlyGroup({ sources, everyoneCreates, onChanged }: { s
   const [saving, setSaving] = useState<string | null>(null);
   const entries = useQuery({ queryKey: [ENTRIES, search], queryFn: () => api.listAdminLibraryEntries(search), placeholderData: (was) => was });
 
-  const save = async (key: string, write: () => Promise<unknown>, done: string) => {
+  /** `put` writes what the server answered into the lists, so that the switch moves without waiting for them: they are read again behind it. */
+  const save = async <T,>(key: string, write: () => Promise<T>, put: (answer: T) => void, done: string) => {
     setSaving(key);
     try {
-      await write();
+      const answer = await write();
+      // A read on its way may be older than the change.
+      await client.cancelQueries({ queryKey: [ENTRIES] });
+      put(answer);
       showToast(done, 'success');
-      await client.invalidateQueries({ queryKey: [ENTRIES] });
+      void client.invalidateQueries({ queryKey: [ENTRIES] });
       onChanged();
     } catch (err) {
       showToast(apiErrorMessage(err) ?? 'The change could not be saved.', 'error');
@@ -47,8 +52,8 @@ export default function DmOnlyGroup({ sources, everyoneCreates, onChanged }: { s
     }
   };
   const said = (name: string, dmOnly: boolean) => (dmOnly ? `${name} is DM only now.` : `Players may see ${name} now.`);
-  const setBook = (s: LibrarySource, dmOnly: boolean) => void save(s.tag, () => api.updateAdminLibrarySource(s.tag, { dmOnly }), said(sourceName(s), dmOnly));
-  const setEntry = (e: AdminLibraryEntry, dmOnly: boolean) => void save(e.id, () => api.setLibraryEntryDmOnly(e.kind, e.id, dmOnly), said(e.name, dmOnly));
+  const setBook = (s: LibrarySource, dmOnly: boolean) => void save(s.tag, () => api.updateAdminLibrarySource(s.tag, { dmOnly }), (now) => onBook(s.tag, !!now.dmOnly), said(sourceName(s), dmOnly));
+  const setEntry = (e: AdminLibraryEntry, dmOnly: boolean) => void save(e.id, () => api.setLibraryEntryDmOnly(e.kind, e.id, dmOnly), (now) => client.setQueriesData<Found>({ queryKey: [ENTRIES] }, (list) => list && { ...list, entries: list.entries.map((x) => (x.kind === e.kind && x.id === e.id ? { ...x, ...now } : x)) }), said(e.name, dmOnly));
   const found = entries.data?.entries ?? [];
 
   return (

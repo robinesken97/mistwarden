@@ -23,7 +23,7 @@ import {
   type BreakdownTerm,
 } from '@/utils/rules/fifthEdition';
 import { collectModifiers, rollNoteParts, rollNotes, type RollSelector } from '@/utils/rules/effects';
-import { rollDiceExpression, rollDiceTerms, sourceTerm } from '@/utils/rules/effects/evaluate';
+import { keepSheetModifiers, rollDiceExpression, rollDiceTerms, sourceTerm } from '@/utils/rules/effects/evaluate';
 import type { StatTarget } from '@/utils/rules/effects/model';
 import { heavyLoad, tableRulesOf } from '@/utils/rules/tableRules';
 import { dieHints } from '@/utils/featureBlocks';
@@ -68,6 +68,8 @@ export function sheetCore({ character, form: formView, castInForm = false, rollR
   const locked = onOwnPage && equipSlotsMode(rollRules?.automation) === 'auto';
   const restsOwn = (ability: string | undefined) => onOwnPage && (held?.mind === 'form' || ['str', 'dex', 'con'].includes(ability ?? ''));
   const data = form && formView ? withForm(stored, formView) : stored;
+  // A change of the sheet makes another one.
+  keepSheetModifiers(data);
   // A form refuses a new cast (SRD 5.1) unless the campaign's rule or the druid's Beast Spells lets it through: a lock of
   // its own, not the Equipment slots one. `castOutOfUse` is what the Spells tab and a weapon's Cast rows say of it.
   const beastSpells = held?.mind === 'own' && collectSheetFeatures(data).some((f) => /^beast spells$/i.test(f.name));
