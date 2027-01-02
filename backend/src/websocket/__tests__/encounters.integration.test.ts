@@ -18,6 +18,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { backgroundWork } from '../../utils/backgroundWork';
 import { withMapsLocked, writersWaitingFor } from '../../utils/mapTokens';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { sendEffectsState } from '../../services/effects';
 import { clearEncounters, closeStaleEncounter, lookForEncounters, resetEncounters, type AttackOutsideFight, type EncounterClosed, type EncounterNear, type EncounterSpotted, type EncounterStarted, type SpottedPair } from '../../services/encounters';
 import { addCombatants, endCombat, forgetSentOrders, startCombat } from '../../services/initiative';
 import type { InitiativeAsk, InitiativeMissing } from '../../services/initiativeAsks';
@@ -884,6 +885,24 @@ describe('initiative asked of the players', () => {
     // A typed total is taken as it is.
     roll(player, 'goblin', { typed: { total: 9 } });
     await until('rolled', () => getState(campaignId).combatants.some((c) => c.tokenId === 'goblin' && c.initiative === 9));
+  });
+
+  it('says it anew as an aura that adds to it starts and ends while they are asked', async () => {
+    await call(gm, 'initiative.ask.all');
+    await settled();
+    const bonuses = (socket: ClientSocket) => of<InitiativeAsk>(socket, 'initiative.ask').map((a) => a.tokens.map((t) => t.bonus));
+    const { id } = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: otherCharId, effect: toJson({
+      name: 'Quick company', source: { kind: 'area', name: 'Quick company', id: `aura:${mapId}:brann:0` }, modifiers: [{ kind: 'bonus', target: 'initiative', amount: 3 }],
+    }) } });
+    await sendEffectsState(server.io, campaignId);
+    await settled();
+    expect(bonuses(other)).toEqual([[2], [5]]);
+    await prisma.activeEffect.delete({ where: { id } });
+    await sendEffectsState(server.io, campaignId);
+    await settled();
+    expect(bonuses(other)).toEqual([[2], [5], [2]]);
+    // Nobody else's card changed.
+    expect(bonuses(player)).toEqual([[2]]);
   });
 
   it('closes with their own roll, real dice included, and with the DM\'s', async () => {

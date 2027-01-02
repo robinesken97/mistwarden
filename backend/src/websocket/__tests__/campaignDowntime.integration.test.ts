@@ -128,6 +128,14 @@ describe('the days between adventures', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });
 
+  it.each(['normal', 'gritty'])('end the pace of the travel before them, with %s rests', async (restVariant) => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { restVariant }, beforeFight: { pace: { pace: 'fast' } } } });
+    const { body } = await send('apply', days({ downtimeId: randomUUID(), days: 1, passTime: true }));
+    const { beforeFight } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { beforeFight: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    expect([body.timePassed, beforeFight]).toEqual([true, null]);
+  });
+
   it('tell a request sent again whether the time passed with the first, from the sheet too', async () => {
     const body = days({ downtimeId: randomUUID(), days: 1, passTime: true });
     const both = await Promise.all([send('apply', body), send('apply', body)]);

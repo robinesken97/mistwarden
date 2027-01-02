@@ -846,6 +846,99 @@ describe('the options of a choice', () => {
     expect(await picked(HIDDEN.toLowerCase())).toBe(await picked(`nobody knows ${run}`));
   });
 
+  it('are not had by a typed one once its feature is written with a pick', async () => {
+    // Two picks, so that one is open beside what is typed.
+    await prisma.featureMapping.create({ data: { kind: 'class', owner: 'fighter', name: 'second style', source: OPEN, mapping: { choice: { name: 'Second Style', count: 3, write: 'suffix', options: [{ name: 'Left' }, { name: 'Right', detail: 'required' }] } } } });
+    await prisma.featureMapping.create({ data: { kind: 'class', owner: 'fighter', name: `veiled ${run}`, source: SECRET, mapping: { choice: { name: 'Second Style', count: 3, options: [{ name: HIDDEN }] } } } });
+    const feature = 'class:fighter:second style';
+    const origin = { kind: 'class', owner: 'Fighter', level: 1 };
+    const entry = (name: string) => fighter({ featuresAndTraits: [{ name, description: '', origin }] });
+    const library = async () => JSON.stringify((await agents.player.get(`/api/characters/${id}/library`).expect(200)).body);
+    const pick = async (who: Who, more: object) => expect((await agents[who].post(`/api/characters/${id}/choices`).send({ action: 'pick', feature, ...more })).body.message).toBeUndefined();
+    const names = async () => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { featuresAndTraits: Array<{ name: string }> }).featuresAndTraits.map((f) => f.name);
+    try {
+      // Typed beside the options, then the feature is named anew for a pick.
+      expect((await agents.player.put(`/api/characters/${id}`).send({ data: entry(`Second Style (${HIDDEN})`) })).status).toBe(200);
+      await pick('player', { option: 'Left' });
+      expect(await names()).toEqual([`Second Style (Left, ${HIDDEN})`]);
+      expect(await library()).not.toContain(HIDDEN);
+      // Typed as the text of a pick.
+      expect((await agents.player.put(`/api/characters/${id}`).send({ data: entry('Second Style') })).status).toBe(200);
+      await pick('player', { option: 'Right', detail: `this, ${HIDDEN}` });
+      expect(await names()).toEqual([`Second Style (Right: this, ${HIDDEN})`]);
+      expect(await library()).not.toContain(HIDDEN);
+      // The same with the picks of a level-up, and of a new character.
+      await prisma.character.update({ where: { id }, data: { data: entry('Second Style') as never } });
+      const choiceChanges = [{ action: 'pick', feature, option: 'Right', detail: `this, ${HIDDEN}` }];
+      const levelUps = [{ className: 'Fighter', classLevel: 2, level: 2, hpGain: 6, at: new Date().toISOString(), changes: [] }];
+      const saved = await agents.player.put(`/api/characters/${id}`).send({ data: { ...entry('Second Style'), level: 2, classes: [{ name: 'Fighter', level: 2 }], levelUps }, choiceChanges });
+      expect([saved.status, saved.body.error && saved.body]).toEqual([200, undefined]);
+      expect(await library()).not.toContain(HIDDEN);
+      expect(JSON.stringify(saved.body.character.data.levelUps)).not.toContain('typedNames');
+      const made = await agents.player.post('/api/characters').send({ name: 'Edda', gameSystem: 'FIFTH_EDITION', data: entry('Second Style'), choiceChanges, campaignId: table });
+      expect(made.status).toBe(201);
+      await prisma.character.delete({ where: { id } });
+      id = made.body.character.id;
+      expect(await library()).not.toContain(HIDDEN);
+    } finally {
+      await prisma.featureMapping.deleteMany({ where: { owner: 'fighter', name: { in: ['second style', `veiled ${run}`] } } });
+    }
+  });
+
+  it('are not had by a typed one once the DM makes another pick, but once the DM picks it', async () => {
+    const owner = 'fighter';
+    const choice = (name: string, options: string[], more: object = {}) => ({ choice: { name, count: 2, options: options.map((o) => ({ name: o })), ...more } });
+    await prisma.featureMapping.createMany({ data: [
+      { kind: 'class', owner, name: 'alpha', source: SECRET, mapping: choice('Alpha', ['Left', 'Right', HIDDEN], { write: 'suffix' }) },
+      { kind: 'class', owner, name: 'beta', source: OPEN, mapping: choice('Beta', ['One', 'Two']) },
+    ] });
+    const origin = { kind: 'class', owner: 'Fighter', level: 1 };
+    const change = async (body: object) => expect((await agents.dm.post(`/api/characters/${id}/choices`).send(body)).body.message).toBeUndefined();
+    const library = async () => JSON.stringify((await agents.player.get(`/api/characters/${id}/library`).expect(200)).body);
+    try {
+      for (const [typed, body] of [
+        // By itself it is an option of the Fighting Style.
+        [HIDDEN, { action: 'pick', feature: 'class:fighter:beta', option: 'One' }],
+        [`Alpha (${HIDDEN})`, { action: 'pick', feature: 'class:fighter:beta', option: 'One' }],
+        [`Alpha (${HIDDEN})`, { action: 'pick', feature: 'class:fighter:alpha', option: 'Left' }],
+      ] as const) {
+        await prisma.character.update({ where: { id }, data: { data: fighter() as never } });
+        const entries = [...(typed === HIDDEN ? ['Alpha'] : []), typed, 'Beta'].map((name) => ({ name, description: '', origin }));
+        expect((await agents.player.put(`/api/characters/${id}`).send({ data: fighter({ featuresAndTraits: [...fighter().featuresAndTraits, ...entries] }) })).status).toBe(200);
+        await change(body);
+        expect([typed, body, (await library()).includes(HIDDEN)]).toEqual([typed, body, false]);
+      }
+      // The DM gives it: taken back and picked, in one go and one after the other.
+      const given = { feature: 'class:fighter:alpha', option: HIDDEN };
+      const typedOne = (await prisma.character.findUniqueOrThrow({ where: { id } })).data;
+      await change({ changes: [{ action: 'unpick', ...given }, { action: 'pick', ...given }] });
+      expect(await library()).toContain(HIDDEN);
+      await prisma.character.update({ where: { id }, data: { data: typedOne as never } });
+      await change({ action: 'unpick', feature: 'class:fighter:alpha', option: HIDDEN });
+      expect(await library()).not.toContain(HIDDEN);
+      await change({ action: 'pick', feature: 'class:fighter:alpha', option: HIDDEN });
+      expect(await library()).toContain(HIDDEN);
+      await change({ action: 'pick', feature: 'class:fighter:beta', option: 'Two' });
+      expect(await library()).toContain(HIDDEN);
+    } finally {
+      await prisma.featureMapping.deleteMany({ where: { owner, name: { in: ['alpha', 'beta'] } } });
+    }
+  });
+
+  it('stay beside a further pick of who has one rightly', async () => {
+    await prisma.featureMapping.create({ data: { kind: 'class', owner: 'fighter', name: 'more styles', source: OPEN, mapping: { level: 1, morePicks: { choice: STYLE, count: 1 } } } });
+    try {
+      const whole = fighter({ featuresAndTraits: [...fighter().featuresAndTraits, { name: 'More Styles', description: '', origin: { kind: 'class', owner: 'Fighter', level: 1 } }] });
+      await prisma.character.update({ where: { id }, data: { data: whole as never } });
+      for (const [who, option] of [['dm', HIDDEN], ['player', 'Archery']] as const) expect((await agents[who].post(`/api/characters/${id}/choices`).send({ action: 'pick', feature: STYLE, option })).body).not.toHaveProperty('error');
+      const { choices } = (await agents.player.get(`/api/characters/${id}/choices`).expect(200)).body;
+      expect(choices[0].picked.map((p: { name: string }) => p.name)).toEqual([HIDDEN, 'Archery']);
+      expect(JSON.stringify((await agents.player.get(`/api/characters/${id}/library`).expect(200)).body.mappings)).toContain(HIDDEN);
+    } finally {
+      await prisma.featureMapping.deleteMany({ where: { owner: 'fighter', name: 'more styles' } });
+    }
+  });
+
   it('stay with a character brought in again from its own file, and with no other', async () => {
     expect((await agents.dm.post(`/api/characters/${id}/choices`).send({ action: 'pick', feature: STYLE, option: HIDDEN })).status).toBe(200);
     const file = (await agents.player.get(`/api/characters/${id}`)).body.character.data;

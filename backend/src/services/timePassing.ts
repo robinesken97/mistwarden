@@ -28,6 +28,7 @@ import { BURNING_GEAR } from '../utils/rules/itemUse';
 import { deathSaveStatus, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { withGearLight } from '../utils/tokenSenses';
+import { walksOn } from '../utils/travelMap';
 import { bestEffort } from '../websocket/utils';
 // Cycles (these import effectClock.ts, which imports this file), used at call time only.
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
@@ -238,8 +239,10 @@ export async function dueSaves(campaignId: string, { minutes, longRest }: { minu
 
 /** The campaign's own table of this name is the one rolled. */
 export const ENCOUNTER_TABLE_NAME = 'Random encounters';
+/** How long one check stands for, in minutes. */
+export const CHECK_MINUTES = 240;
 /** One check for every 4 hours begun. None under an hour, and none over a day: that much passes between adventures. */
-export const encounterChecks = (minutes: number): number => (minutes < 60 || minutes > 1440 ? 0 : Math.ceil(minutes / 240));
+export const encounterChecks = (minutes: number): number => (minutes < 60 || minutes > 1440 ? 0 : Math.ceil(minutes / CHECK_MINUTES));
 
 /** The campaign's own encounter table, with the tables its rows can go on to; null where it has none. */
 export async function encounterTable(campaignId: string): Promise<{ table: StoredTable; tables: Map<string, StoredTable> } | null> {
@@ -249,20 +252,21 @@ export async function encounterTable(campaignId: string): Promise<{ table: Store
   return table ? { table, tables } : null;
 }
 
+/** One check on that table: its line, and whether anything comes up (utils/travelMap.ts walksOn). */
+export async function rollCheck(campaignId: string, userId: string, { table, tables }: NonNullable<Awaited<ReturnType<typeof encounterTable>>>): Promise<{ text: string; comesUp: boolean }> {
+  const { steps, creatures } = await rollForGm(campaignId, userId, table, tables, false);
+  const text = steps.map((s) => s.result).join(', ');
+  const with_ = creatures?.length ? ` (${creatures.map((c) => `${c.count} ${c.name}`).join(', ')})` : '';
+  return { text: `${steps[0] ? `${steps[0].roll}: ` : ''}${text || 'no row'}${with_}`, comesUp: !walksOn(text, creatures?.filter((c) => c.count > 0)) };
+}
+
 export async function checkEncounters(campaignId: string, userId: string, minutes: number): Promise<void> {
   await bestEffort('time.encounters', async () => {
     const checks = encounterChecks(minutes);
-    if (checks === 0) return;
-    const own = await encounterTable(campaignId);
+    const own = checks > 0 ? await encounterTable(campaignId) : null;
     if (!own) return;
-    const { table, tables } = own;
     const lines: string[] = [];
-    for (let n = 1; n <= checks; n++) {
-      const { steps, creatures } = await rollForGm(campaignId, userId, table, tables, false);
-      const text = steps.map((s) => s.result).join(', ') || 'no row';
-      const with_ = creatures?.length ? ` (${creatures.map((c) => `${c.count} ${c.name}`).join(', ')})` : '';
-      lines.push(`${checks > 1 ? `${n}. ` : ''}${steps[0] ? `${steps[0].roll}: ` : ''}${text}${with_}`);
-    }
+    for (let n = 1; n <= checks; n++) lines.push(`${checks > 1 ? `${n}. ` : ''}${(await rollCheck(campaignId, userId, own)).text}`);
     await tellGms(campaignId, ENCOUNTER_TABLE_NAME, `${ENCOUNTER_TABLE_NAME}: ${lines.join(' · ')}`);
   });
 }

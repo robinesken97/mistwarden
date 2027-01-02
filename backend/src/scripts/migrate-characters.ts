@@ -23,6 +23,9 @@ import { createPrismaClient } from '../config/prismaClient';
 import { sheetAsSent } from '../legacy/sheetConversion';
 import { oldHorrorD100Likeness } from '../legacy/horrorD100Sheet';
 import { toJson } from '../utils/prisma-json';
+import { prisma as servicesClient } from '../config/database';
+import { withTypedNames, withoutForeignSources } from '../services/heldEntries';
+import { dropUnknownLinks } from '../services/itemLinks';
 
 interface MigrationReport {
   totalCharacters: number;
@@ -166,6 +169,16 @@ function holdBack(
 }
 
 /**
+ * A Flexible sheet made a 5E one as a player's own file brought in is (POST /api/characters): a 5E sheet says what its
+ * readers have of the library's DM only entries, and nobody checked what this one names and links.
+ */
+async function asFifthEdition(userId: string, campaignId: string | null, data: unknown): Promise<unknown> {
+  const reader = { userId, isGm: false };
+  const noted = await withTypedNames(campaignId, reader, null, data);
+  return dropUnknownLinks(GameSystem.FIFTH_EDITION, campaignId, reader, await withoutForeignSources(campaignId, reader, null, noted));
+}
+
+/**
  * Main migration function. Previews by default; writes only when `dryRun` is
  * false. `where` narrows the characters looked at.
  */
@@ -195,6 +208,9 @@ async function migrateCharacters(
       name: true,
       gameSystem: true,
       data: true,
+      userId: true,
+      campaignId: true,
+      updatedAt: true,
       campaign: { select: { gameSystem: true } },
     },
   });
@@ -219,7 +235,7 @@ async function migrateCharacters(
 
     report.systemsInferred[inference.system] = (report.systemsInferred[inference.system] ?? 0) + 1;
     const heldBack = holdBack(inference.confidence, inference.system, character.campaign);
-    report.changes.push({
+    const change: MigrationReport['changes'][number] = {
       characterId: character.id,
       characterName: character.name,
       inferredSystem: inference.system,
@@ -227,17 +243,22 @@ async function migrateCharacters(
       reason: inference.reason,
       applied: heldBack === null,
       ...(heldBack ? { heldBack } : {}),
-    });
+    };
+    report.changes.push(change);
 
     if (!dryRun && heldBack === null) {
       // Only while it still has no game system, in case it was given one since.
       // A Horror d100 sheet, always in the shape before 1.7.0 here, is given
       // the rebuilt sheet in the same write, as every stored one has.
-      const converted = sheetAsSent(inference.system, character.data);
-      await prisma.character.updateMany({
-        where: { id: character.id, gameSystem: null },
+      const converted = inference.system === GameSystem.FIFTH_EDITION
+        ? await asFifthEdition(character.userId, character.campaignId, character.data)
+        : sheetAsSent(inference.system, character.data);
+      const { count } = await prisma.character.updateMany({
+        // Not over a sheet saved since it was read above.
+        where: { id: character.id, gameSystem: null, updatedAt: character.updatedAt },
         data: converted !== character.data ? { gameSystem: inference.system, data: toJson(converted) } : { gameSystem: inference.system },
       });
+      if (count === 0) Object.assign(change, { applied: false, heldBack: 'changed meanwhile, run this again' });
     }
   }
 
@@ -353,7 +374,7 @@ if (require.main === module) {
       console.error('Migration failed:', error);
       process.exitCode = 1;
     })
-    .finally(() => prisma.$disconnect());
+    .finally(() => Promise.all([prisma.$disconnect(), servicesClient.$disconnect()]));
 }
 
 export { migrateCharacters, inferGameSystem };

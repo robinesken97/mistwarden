@@ -33,6 +33,10 @@ export interface ScoreBonus {
 export interface ScorePartsEntry { base: number; bonuses: ScoreBonus[] }
 export type ScorePartsField = Partial<Record<ScoreAbility, ScorePartsEntry>>;
 
+/** What a bonus placed by the creator's "Custom origin" says: it stands in place of a species' own (under the 2024 rules it is the background's), and no species takes it along. */
+export const CUSTOM_ORIGIN = 'Custom origin';
+export const isCustomOrigin = (b: Pick<ScoreBonus, 'kind' | 'source'>): boolean => b.kind === 'own' && b.source === CUSTOM_ORIGIN;
+
 /** What the bonuses add to the base. */
 export const bonusSum = (bonuses: readonly ScoreBonus[] | undefined): number => (bonuses ?? []).reduce((sum, b) => sum + (b.removed ? 0 : b.amount), 0);
 

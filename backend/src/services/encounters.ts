@@ -4,7 +4,7 @@
  * The campaign's `automation.encounters`: `suggest` (the default) or `off`; 5E campaigns alone.
  *
  * When it looks: after anything was written to the map the table is on (utils/mapTokens.ts onMapWritten: a token put down, shown or hidden, a
- * door, a wall, a light, an area), while a session runs, no fight is active and the map has dynamic lighting. LOOK_DELAY_MS after
+ * door, a wall, a light, an area), while a session runs and the map has dynamic lighting. LOOK_DELAY_MS after
  * the first write, so the write is answered by then and those that follow it quickly are judged together; one look at a time
  * for each campaign, and one more after it where something was written meanwhile.
  *
@@ -21,6 +21,10 @@
  * is told once, and again only after all of it was farther than FAR_FT, or by what tells a pair again. Who is deleted, dead or that far leaves the
  * open hint, who joins a group of it is told with it. It closes as the sides see each other (`spotted`, and encounter.spotted follows), as one of the party hides (`sneaking`), with
  * the last of its creatures (`gone`), and as an encounter does.
+ *
+ * While a fight runs (`duringFight`): a second group. Told are hostile creatures that are not in the order, once each, as the first of the party sees one or is
+ * seen by it. Those in sight as the fight starts were left out of it by the DM, so they are known (lookFromStart). `surprise` names the newcomers alone,
+ * judged against everyone who fights on the map, and `encounter.join` adds them in one step. There is no hint.
  *
  * `encounter.attack`: an attack was made and no fight runs, for the DM to start one.
  *
@@ -44,11 +48,11 @@ import { getState } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { aurasAfterShown } from './areaZones';
-import { addCombatants, askInitiative, FIGHT_RUNS, resendInitiativeState, rollInitiativeGroup } from './initiative';
+import { addCombatants, askInitiative, FIGHT_RUNS, NO_FIGHT, resendInitiativeState, rollInitiativeGroup } from './initiative';
 import { playedTokens } from './initiativeAsks';
 import { resendSheetHp } from './sheetHp';
-import { sidesOf } from './sides';
-import { anyHiding, livingOf, onStealthKept, surpriseAmong, whoSeesWhom, type SurpriseSuggestion, type SurpriseWhy } from './stealth';
+import { partyCharacters, sidesOf } from './sides';
+import { anyHiding, livingOf, onStealthKept, sneaksTooFast, surpriseAmong, whoSeesWhom, type SurpriseSuggestion, type SurpriseWhy } from './stealth';
 import { campaignSettings, mapTokens, surpriseSkipsTurn, type EconomyActor, type Outcome } from './turnEconomy';
 
 /** How long after the first write a look begins: after the answer to it, and with what follows at once. */
@@ -79,6 +83,8 @@ export interface EncounterSpotted {
   surprise: SurpriseSuggestion;
   /** Why each of them is surprised or not; empty under the 2024 surprise rule. */
   surpriseWhy: SurpriseWhy[];
+  /** A fight runs: the creatures are not in it. `surprise` and `surpriseWhy` are of them alone. */
+  duringFight?: true;
 }
 
 /** How near a hostile creature is to a character as the DM is told of it. */
@@ -94,11 +100,11 @@ export interface EncounterNear { encounterId: string; mapId: string; groups: Nea
 export interface AttackOutsideFight { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string } }
 
 /** Why an encounter, or the hint before it, is open no longer. */
-export type EncounterCloseReason = 'spotted' | 'sneaking' | 'gone' | 'dismissed' | 'reset' | 'started' | 'ended' | 'map' | 'session' | 'off';
+export type EncounterCloseReason = 'spotted' | 'sneaking' | 'gone' | 'dismissed' | 'reset' | 'started' | 'joined' | 'ended' | 'map' | 'session' | 'off';
 /** `encounter.closed`: to the GMs alone. */
 export interface EncounterClosed { encounterId: string; reason: EncounterCloseReason }
 
-interface Met { mapId: string; /** The pairs told and not out of sight since (pairKey). */ told: Set<string>; /** The creatures of the groups told of or seen, until a group is farther than FAR_FT. */ near: Set<string>; open: EncounterSpotted | EncounterNear | null }
+interface Met { mapId: string; /** A fight has just started: the next look tells nothing of those in sight. */ quiet?: boolean; /** The pairs told and not out of sight since (pairKey). */ told: Set<string>; /** The creatures of the groups told of or seen, until a group is farther than FAR_FT. */ near: Set<string>; open: EncounterSpotted | EncounterNear | null }
 const met = new Map<string, Met>();
 
 const isHint = (open: Met['open']): open is EncounterNear => !!open && 'groups' in open;
@@ -153,8 +159,21 @@ export async function afterEncounterSettings(campaignId: string): Promise<void> 
 
 /** The same without a word, for a campaign that is gone, or every one (a restore, tests). */
 export function clearEncounters(campaignId?: string): void {
-  if (campaignId === undefined) met.clear();
-  else met.delete(campaignId);
+  for (const kept of [met, startedJust]) {
+    if (campaignId === undefined) kept.clear();
+    else kept.delete(campaignId);
+  }
+}
+
+/** Campaigns whose fight started and whose table was not looked at since. */
+const startedJust = new Set<string>();
+/** A fight starts: look who is in sight of it and was left out, so that only who comes later is told. */
+export function lookFromStart(campaignId: string): void {
+  startedJust.add(campaignId);
+  inBackgroundAfter('the map as a fight starts', 0, async () => {
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+    if (campaign?.currentMapId) lookSoon(campaign.currentMapId);
+  });
 }
 
 // ── Looking ──
@@ -200,12 +219,8 @@ const creatureOf = (token: Token, fogged: ReadonlyMap<string, boolean>): Spotted
 /** The hostile creatures and the characters among these tokens. */
 async function partiesOf(campaignId: string, tokens: readonly Token[]): Promise<{ hostile: Token[]; characters: Token[] }> {
   const creatures = tokens.filter((t) => t.type !== 'object');
-  // Without its disposition a token is the party's only as a character's or a player's: a friendly creature is not.
-  const [sides, own] = await Promise.all([sidesOf(campaignId, creatures), sidesOf(campaignId, creatures.map((t) => ({ ...t, disposition: undefined })))]);
-  return {
-    hostile: creatures.filter((t) => sides.get(t.id) === 'hostile'),
-    characters: creatures.filter((t) => sides.get(t.id) === 'party' && own.get(t.id) === 'party'),
-  };
+  const [sides, party] = await Promise.all([sidesOf(campaignId, creatures), partyCharacters(campaignId, creatures)]);
+  return { hostile: creatures.filter((t) => sides.get(t.id) === 'hostile'), characters: creatures.filter((t) => party.has(t.id)) };
 }
 
 /** Look at the map the table is on and tell the DMs who met since the look before. */
@@ -213,11 +228,12 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   const table = await tableToLookAt(mapId);
   if (!table) return;
   const { campaignId } = table;
-  if (getState(campaignId).active) return;
+  const running = getState(campaignId).active;
   if (!table.on) return forgetEncounters(io, campaignId, 'off');
   if (met.get(campaignId)?.mapId !== mapId) {
     await closeOpen(io, campaignId, 'map');
-    met.set(campaignId, { mapId, told: new Set(), near: new Set(), open: null });
+    met.set(campaignId, { mapId, told: new Set(), near: new Set(), open: null, quiet: running && startedJust.has(campaignId) });
+    startedJust.delete(campaignId);
   }
   // A fight, a reset or another map meanwhile puts another in its place: this look is then of no use.
   const now = met.get(campaignId)!;
@@ -225,17 +241,21 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
 
   const [stored, read] = await Promise.all([mapTokens(campaignId, mapId, true), mapTokens(campaignId, mapId)]);
   if (!stored || !read) return;
-  const { hostile, characters } = await partiesOf(campaignId, stored.tokens);
+  const inOrder = new Set(getState(campaignId).combatants.map((c) => c.tokenId));
+  const { characters, hostile: foes } = await partiesOf(campaignId, stored.tokens);
+  const hostile = running ? foes.filter((t) => !inOrder.has(t.id)) : foes;
   const seen = hostile.length > 0 && characters.length > 0
     ? await whoSeesWhom(campaignId, mapId, [...hostile.map((viewer) => ({ viewer, targets: characters })), ...characters.map((viewer) => ({ viewer, targets: hostile }))], new Set(characters.map((t) => t.id)))
     : new Map<string, Set<string>>();
   if (!seen) return;
 
-  const inOrder = new Set(getState(campaignId).combatants.map((c) => c.tokenId));
   const fogged = new Map(read.tokens.map((t) => [t.id, t.visible === false]));
   const inSight = new Set<string>();
   const seenNow = new Set<string>();
   const fresh: SpottedPair[] = [];
+  // In a fight a creature is news once, whoever of the party sees it next.
+  const toldOf = new Set([...now.told].map((key) => key.split('|')[0]));
+  const known = (creatureId: string) => toldOf.has(creatureId);
   for (const creature of hostile) {
     for (const character of characters) {
       const [creatureSees, characterSees] = [seen.get(creature.id)?.has(character.id) === true, seen.get(character.id)?.has(creature.id) === true];
@@ -244,7 +264,7 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
       inSight.add(key);
       seenNow.add(creature.id);
       // Both in the order already: the DM is setting up that fight.
-      if (now.told.has(key) || (inOrder.has(creature.id) && inOrder.has(character.id))) continue;
+      if (now.told.has(key) || (running ? now.quiet || known(creature.id) : inOrder.has(creature.id) && inOrder.has(character.id))) continue;
       fresh.push({
         creature: creatureOf(creature, fogged),
         character: { tokenId: character.id, name: character.name },
@@ -255,27 +275,31 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   const isFresh = new Set(fresh.map((p) => pairKey(p.creature.tokenId, p.character.tokenId)));
   // One that comes into sight again while the encounter is open takes the place of what was told of it.
   const opened = before && !isHint(before) ? before : null;
-  const kept = (opened?.pairs ?? []).filter((p) => !isFresh.has(pairKey(p.creature.tokenId, p.character.tokenId)) && fogged.has(p.creature.tokenId) && fogged.has(p.character.tokenId));
+  const kept = (opened?.pairs ?? []).filter((p) => !(running && inOrder.has(p.creature.tokenId)) && !isFresh.has(pairKey(p.creature.tokenId, p.character.tokenId)) && fogged.has(p.creature.tokenId) && fogged.has(p.character.tokenId));
   const pairs = [...fresh, ...kept.map((p) => ({ ...p, isNew: false }))];
   const among = [...new Set(pairs.flatMap((p) => [p.creature.tokenId, p.character.tokenId]))].map((tokenId) => ({ tokenId, mapId }));
   // Somebody of it was deleted or moved to another scene: told again without them, judged anew.
   const fewer = !!opened && kept.length + fresh.length < opened.pairs.length;
-  const surprise = fresh.length > 0 || (fewer && pairs.length > 0) ? await surpriseAmong(campaignId, among) : null;
-  const groups = table.near ? await groupsNear(campaignId, stored, hostile.filter((t) => !inOrder.has(t.id)), characters, fogged) : [];
+  const surprise = fresh.length > 0 || (fewer && pairs.length > 0) ? (running ? await surpriseOfNewcomers(campaignId, among, new Set(pairs.map((p) => p.creature.tokenId))) : await surpriseAmong(campaignId, among)) : null;
+  const sneaks = !surprise && await anyHiding(campaignId, { mapId, tokens: stored.tokens }, characters);
+  const groups = table.near && !running ? await groupsNear(campaignId, stored, hostile.filter((t) => !inOrder.has(t.id)), characters, fogged) : [];
 
   // From here on nothing is awaited until it is stored.
-  if (met.get(campaignId) !== now || getState(campaignId).active) return;
+  if (met.get(campaignId) !== now || getState(campaignId).active !== running) return;
   // Dismissed meanwhile: what was told before must not come back with what is new.
   if (now.open !== before) return lookSoon(mapId);
-  now.told = inSight;
+  // One the DM takes out of the order while it is in sight is no news either.
+  now.told = running ? new Set([...inSight, ...foes.filter((t) => inOrder.has(t.id)).map((t) => pairKey(t.id, 'in the order'))]) : inSight;
+  now.quiet = false;
   const hint = isHint(before) ? before : null;
   const has = (ids: ReadonlySet<string>) => (g: NearGroup) => g.creatures.some((c) => ids.has(c.tokenId));
   const idsOf = (list: readonly NearGroup[]) => new Set(list.flatMap((g) => g.creatures.map((c) => c.tokenId)));
   // Known: told of before or seen now, and not farther than FAR_FT since. Whoever joined a known group is known with it.
-  const known = groups.filter((g) => has(now.near)(g) || has(seenNow)(g));
-  now.near = idsOf(known);
+  const knownGroups = groups.filter((g) => has(now.near)(g) || has(seenNow)(g));
+  now.near = idsOf(knownGroups);
   if (!surprise) {
-    const sneaks = anyHiding(campaignId, { mapId, tokens: stored.tokens }, characters);
+    // Added by hand, or gone: nobody is left to join.
+    if (running) return opened && kept.length === 0 ? closeOpen(io, campaignId, 'joined') : undefined;
     if (hint && (inSight.size > 0 || sneaks || !table.near)) return closeOpen(io, campaignId, inSight.size > 0 ? 'spotted' : sneaks ? 'sneaking' : 'off');
     if (fewer) {
       await closeOpen(io, campaignId, 'gone');
@@ -283,13 +307,13 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
       return lookSoon(mapId);
     }
     if (opened || inSight.size > 0 || sneaks) return;
-    const news = groups.filter((g) => g.nearestFt <= NEAR_FT && !known.includes(g));
+    const news = groups.filter((g) => g.nearestFt <= NEAR_FT && !knownGroups.includes(g));
     const told = idsOf(hint?.groups ?? []);
     // A group told of whom others have joined is news again.
-    const stay = known.filter(has(told)).map((g) => ({ ...g, isNew: g.creatures.some((c) => !told.has(c.tokenId)) }));
+    const stay = knownGroups.filter(has(told)).map((g) => ({ ...g, isNew: g.creatures.some((c) => !told.has(c.tokenId)) }));
     const all = [...news, ...stay];
     if (all.length === 0) return hint ? closeOpen(io, campaignId, 'gone') : undefined;
-    now.near = idsOf([...known, ...news]);
+    now.near = idsOf([...knownGroups, ...news]);
     const left = idsOf(stay);
     if (news.length === 0 && left.size === told.size && [...told].every((id) => left.has(id))) return;
     const near: EncounterNear = { encounterId: hint?.encounterId ?? randomUUID(), mapId, groups: all };
@@ -297,10 +321,18 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
     return tellDms(io, campaignId, (gm) => gm.emit('encounter.near', near));
   }
   if (hint) await closeOpen(io, campaignId, 'spotted');
-  if (met.get(campaignId) !== now || getState(campaignId).active) return;
-  now.open = { encounterId: opened?.encounterId ?? randomUUID(), mapId, pairs, surprise: surprise.suggestion, surpriseWhy: surprise.why };
+  if (met.get(campaignId) !== now || getState(campaignId).active !== running) return;
+  now.open = { encounterId: opened?.encounterId ?? randomUUID(), mapId, pairs, surprise: surprise.suggestion, surpriseWhy: surprise.why, ...(running && { duringFight: true as const }) };
   const spotted = now.open;
   await tellDms(io, campaignId, (gm) => gm.emit('encounter.spotted', spotted));
+}
+
+/** Who of these newcomers to the fight is surprised, by everyone who fights on the map and by those they met. */
+async function surpriseOfNewcomers(campaignId: string, among: ReadonlyArray<{ tokenId: string; mapId: string }>, newcomers: ReadonlySet<string>): Promise<Awaited<ReturnType<typeof surpriseAmong>>> {
+  const all = new Map([...getState(campaignId).combatants.filter((c) => c.mapId === among[0].mapId), ...among].map(({ tokenId, mapId }) => [tokenId, { tokenId, mapId }]));
+  const { suggestion, why } = await surpriseAmong(campaignId, [...all.values()]);
+  const [surprised, unknown, byHearingOnly = []] = [suggestion.surprised, suggestion.unknown, suggestion.byHearingOnly].map((ids) => ids?.filter((id) => newcomers.has(id)));
+  return { suggestion: { ...suggestion, surprised: surprised!, unknown: unknown!, byHearingOnly: byHearingOnly.length ? byHearingOnly : undefined }, why: why.filter((w) => newcomers.has(w.tokenId)) };
 }
 
 /** The maps to look at: `waiting` before its look begins, `looking` during it, `again` where it was written to meanwhile. */
@@ -332,7 +364,7 @@ function lookSoon(mapId: string): void {
 function closeHintAsPartyHides(campaignId: string, token: Token): void {
   if (!isHint(met.get(campaignId)?.open ?? null)) return;
   void bestEffort('the hint as the party hides', async () => {
-    if ((await partiesOf(campaignId, [token])).characters.length > 0 && isHint(met.get(campaignId)?.open ?? null)) await closeOpen(getSocketInstance(), campaignId, 'sneaking');
+    if ((await partyCharacters(campaignId, [token])).has(token.id) && !(await sneaksTooFast(campaignId, token)) && isHint(met.get(campaignId)?.open ?? null)) await closeOpen(getSocketInstance(), campaignId, 'sneaking');
   });
 }
 
@@ -427,20 +459,29 @@ async function showTokens(io: Server, campaignId: string, mapId: string, tokenId
  *
  * Refused as a whole before anything is done where it cannot be meant: a fight runs, the map is not the one the table is on, nobody
  * named is there, or those gone leave no opponent. After that a part that fails is named in `failed`, and the others go on.
+ *
+ * `joinEncounter` (`encounter.join`) is the same for a fight that runs, and only then: the creatures not in it yet join it with their initiative. Nobody
+ * who fights already is marked surprised or rolled for, and no player is asked: one whose creature joins rolls in the tracker.
  */
-export async function startEncounter(io: Server, actor: EconomyActor, data: EncounterStart): Promise<Outcome<EncounterStarted>> {
+export const startEncounter = (io: Server, actor: EconomyActor, data: EncounterStart) => openFight(io, actor, data, false);
+export const joinEncounter = (io: Server, actor: EconomyActor, data: EncounterStart) => openFight(io, actor, data, true);
+
+async function openFight(io: Server, actor: EconomyActor, data: EncounterStart, running: boolean): Promise<Outcome<EncounterStarted>> {
   if (actor.role !== 'GM') return refuse(ENCOUNTER_DM_ONLY);
   const { campaignId } = actor;
   const { mapId } = data;
   if (starting.has(campaignId)) return refuse('The encounter is being started');
   starting.add(campaignId);
   try {
-    if (getState(campaignId).active) return refuse(FIGHT_RUNS);
+    if (getState(campaignId).active !== running) return refuse(running ? NO_FIGHT : FIGHT_RUNS);
     const [campaign, map] = await Promise.all([prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }), mapTokens(campaignId, mapId, true)]);
     if (!map || campaign?.currentMapId !== mapId) return refuse('An encounter starts on the map the table is on');
     const there = new Set(map.tokens.map((t) => t.id));
-    const joining = [...new Set(data.tokenIds)].filter((id) => there.has(id));
-    if (joining.length === 0) return refuse('None of those creatures is on the map');
+    const named = [...new Set(data.tokenIds)].filter((id) => there.has(id));
+    if (named.length === 0) return refuse('None of those creatures is on the map');
+    const fighting = new Set(running ? getState(campaignId).combatants.map((c) => c.tokenId) : []);
+    const joining = named.filter((id) => !fighting.has(id));
+    if (joining.length === 0) return refuse('Those creatures are in the fight already');
 
     const gone = [...new Set(data.tokenIds)].filter((id) => !there.has(id));
     // Deleted as the DM pressed: nobody is left to fight, unless one is in the order already.
@@ -460,19 +501,20 @@ export async function startEncounter(io: Server, actor: EconomyActor, data: Enco
       }
     };
     failed('add', gone, GONE);
+    failed('add', named.filter((id) => fighting.has(id)), 'In the fight already');
 
-    const show = (data.show ?? []).filter((id) => there.has(id));
+    const show = (data.show ?? []).filter((id) => joining.includes(id));
     await part('show', show, async () => {
       out.shown = await showTokens(io, campaignId, mapId, new Set(show));
       const after = new Map((await mapTokens(campaignId, mapId))?.tokens.map((t) => [t.id, t]));
       failed('show', show.filter((id) => after.get(id)?.visible === false), 'Still under the fog: reveal the fog there to show it');
     });
 
-    const marked = (data.surprised ?? []).filter((id) => there.has(id));
+    const marked = (data.surprised ?? []).filter((id) => joining.includes(id));
     const skips = surpriseSkipsTurn((await campaignSettings(campaignId)).rules);
     if (!skips) failed('surprise', marked, 'Under this campaign\'s surprise rule nobody skips a turn: no mark was set');
     await part('add', joining, async () => {
-      const outcome = await addCombatants(io, actor, { tokenIds: joining, mapId, surprised: new Set(skips ? marked : []), beforeFight: true });
+      const outcome = await addCombatants(io, actor, { tokenIds: joining, mapId, surprised: new Set(skips ? marked : []), fight: running ? 'running' : 'before' });
       if (!outcome.ok) return failed('add', joining, outcome.error);
       out.added = outcome.added;
       failed('add', outcome.missing, GONE);
@@ -484,7 +526,7 @@ export async function startEncounter(io: Server, actor: EconomyActor, data: Enco
     // As they stand now: one shown above can be asked for.
     const waiting = () => getState(campaignId).combatants.filter((c) => c.initiative === null && joining.includes(c.tokenId)).map((c) => c.tokenId);
     if (!isIn()) return { ok: true, ...out };
-    if (getState(campaignId).active) {
+    if (!running && getState(campaignId).active) {
       if (!out.failed.some((f) => f.error === FIGHT_RUNS)) failed('ask', waiting(), FIGHT_RUNS);
       return { ok: true, ...out };
     }
@@ -493,6 +535,7 @@ export async function startEncounter(io: Server, actor: EconomyActor, data: Enco
       players = await playedTokens(campaignId, (await mapTokens(campaignId, mapId, true))?.tokens ?? []);
       const ask = waiting().filter((id) => players.has(id));
       if (ask.length === 0) return;
+      if (running) return failed('roll', ask, 'Its player rolls in the tracker');
       const outcome = await askInitiative(io, campaignId, ask);
       if (outcome.ok) out.asked = outcome.asked;
       else failed('ask', ask, outcome.error);
@@ -506,7 +549,7 @@ export async function startEncounter(io: Server, actor: EconomyActor, data: Enco
         else failed('roll', roll, outcome.error);
       });
     }
-    if (isIn()) await closeOpen(io, campaignId, 'started');
+    if (isIn()) await closeOpen(io, campaignId, running ? 'joined' : 'started');
     return { ok: true, ...out };
   } finally {
     starting.delete(campaignId);
