@@ -385,6 +385,66 @@ describe("gear a book prints as the SRD does", () => {
   });
 });
 
+describe('gear of one name with a version of the campaign', () => {
+  type Listed = { id: string; name: string; hidden: boolean; sameAs?: string };
+  async function table() {
+    const [dm, user] = [await signIn(), await signIn()];
+    const campaignId = await campaignOf(dm.id);
+    await prisma.campaignMembership.create({ data: { userId: user.id, campaignId, role: 'PLAYER', characterIds: [] } });
+    const name = `Wick ${randomUUID().slice(0, 8)}`;
+    const gear = (source: string, more: object = {}) => prisma.itemTemplate.create({ data: { name, source, kind: 'gear', gameSystem: 'FIFTH_EDITION', costCp: 1, weightLb: 1, ...more } });
+    const list = async (who: { agent: Agent }) => ((await who.agent.get(`/api/campaigns/${campaignId}/items`)).body.items as Listed[]).filter((i) => i.name.startsWith(name));
+    const change = async (id: string, body: object) => {
+      const made = await dm.agent.post(`/api/campaigns/${campaignId}/items/${id}/override`).send({});
+      expect((await dm.agent.put(`/api/campaigns/${campaignId}/items/${made.body.id}`).send(body)).status).toBe(200);
+      return made.body.id as string;
+    };
+    return { dm, user, campaignId, gear, list, change, clear: () => prisma.itemTemplate.deleteMany({ where: { name: { startsWith: name }, campaignId: null } }) };
+  }
+  const brief = (items: Listed[]) => Object.fromEntries(items.map((i) => [i.id, i.sameAs ?? null]));
+
+  it('is the one entry with a new price, for the DM and the players', async () => {
+    const t = await table();
+    const [srd, book] = [await t.gear('srd', { description: 'It burns.' }), await t.gear(`custom:${tag}`)];
+    const own = await t.change(srd.id, { costCp: 9 });
+    for (const who of [t.dm, t.user]) expect(brief(await t.list(who))).toEqual({ [own]: null, [book.id]: own });
+    await t.clear();
+  });
+
+  it('hidden, keeps every entry of the name from the players, who are not told of it, but for one they hold', async () => {
+    const t = await table();
+    const [srd, book] = [await t.gear('srd', { description: 'It burns.' }), await t.gear(`custom:${tag}`)];
+    const own = await t.change(srd.id, { hidden: true });
+    expect(brief(await t.list(t.dm))).toEqual({ [own]: null, [book.id]: own });
+    expect(await t.list(t.user)).toEqual([]);
+    await heroOf(t.user.id, t.campaignId, [{ name: book.name, libraryItemId: book.id }]);
+    expect(brief(await t.list(t.user))).toEqual({ [book.id]: null });
+    await t.clear();
+  });
+
+  it('under another name leaves the name to the rest', async () => {
+    const t = await table();
+    const [srd, book] = [await t.gear('srd', { description: 'It burns.' }), await t.gear(`custom:${tag}`)];
+    const own = await t.change(srd.id, { name: `${srd.name} of mine`, hidden: true });
+    expect(brief(await t.list(t.dm))).toEqual({ [own]: null, [book.id]: null });
+    expect(brief(await t.list(t.user))).toEqual({ [book.id]: null });
+    await t.clear();
+  });
+
+  it('goes by the edition the campaign prefers before the fuller entry', async () => {
+    const t = await table();
+    const other = `custom:${tag}-2024`;
+    await prisma.librarySource.create({ data: { tag: other, edition: '2024' } });
+    await prisma.campaignSource.create({ data: { campaignId: t.campaignId, tag: other, allowed: true } });
+    // Both editions are allowed, and the newer print wins.
+    await prisma.campaign.update({ where: { id: t.campaignId }, data: { contentPolicy: '2024-legacy-fallback' } });
+    const [bare, full] = [await t.gear(other), await t.gear(`custom:${tag}`, { subtype: 'Lights', description: 'It burns.' })];
+    expect(brief(await t.list(t.user))).toEqual({ [bare.id]: null, [full.id]: bare.id });
+    await t.clear();
+    await prisma.librarySource.delete({ where: { tag: other } });
+  });
+});
+
 it('gives ammunition by the piece, more of it on the same row, and a magic arrow as one', async () => {
   const dm = await signIn();
   const campaignId = await campaignOf(dm.id);
