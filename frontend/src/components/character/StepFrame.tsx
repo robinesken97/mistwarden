@@ -168,7 +168,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
         className="relative flex h-full w-full sm:gap-2 sm:p-2 min-[1800px]:[zoom:1.25]">
         {stepsOpen && <div className="absolute inset-0 z-10 sm:hidden" onClick={() => setStepsOpen(false)} />}
         <nav ref={rail} aria-label="Steps" onKeyDown={moveFocus}
-          className={cn(TABLE_CARD, 'shrink-0 self-start p-1 sm:w-23 sm:px-0.5 sm:max-h-full sm:overflow-y-auto', stepsOpen ? cn('max-sm:absolute max-sm:right-2 max-sm:z-20 max-sm:w-60 max-sm:overflow-y-auto',
+          className={cn(TABLE_CARD, 'shrink-0 self-start p-1 sm:min-w-23 sm:px-0.5 sm:max-h-full sm:overflow-y-auto', stepsOpen ? cn('max-sm:absolute max-sm:right-2 max-sm:z-20 max-sm:w-60 max-sm:overflow-y-auto',
             // With the facts under the title the menu opens over them, never through a line.
             stacked ? 'max-sm:top-[53px] max-sm:max-h-[calc(100%_-_61px)]' : 'max-sm:top-[68px] max-sm:max-h-[calc(100%_-_76px)]') : 'max-sm:hidden')}>
           <ol className="flex flex-col gap-1">
@@ -177,7 +177,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
                 <button type="button" aria-disabled={(backOnly && i > index) || undefined} onClick={() => { if (backOnly && i > index) return; setStepsOpen(false); onStep(i); }} aria-current={i === index ? 'step' : undefined}
                   aria-label={`${s.label}${marks[i] ? ` (${marks[i]})` : ''}`}
                   className={cn('flex w-full items-center rounded-xl text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-                    'sm:h-14 sm:short:h-[2.625rem] sm:flex-col sm:justify-center sm:gap-1.5 max-sm:h-11 max-sm:px-3 max-sm:text-base', editing ? 'max-sm:gap-1.5' : 'max-sm:gap-4',
+                    'sm:h-14 sm:short:h-[2.625rem] sm:flex-col sm:justify-center sm:gap-1.5 sm:px-2 sm:whitespace-nowrap max-sm:h-11 max-sm:px-3 max-sm:text-base', editing ? 'max-sm:gap-1.5' : 'max-sm:gap-4',
                     i === index ? 'bg-fill-on text-brand-ink' : backOnly && i > index ? 'cursor-default text-ink-muted opacity-50' : 'text-ink-muted hover:bg-fill hover:text-ink')}>
                   {/* Editing has no marks, so the word stands 6 px from its symbol; else the gap holds the mark. */}
                   <span aria-hidden="true" className={cn('relative flex h-[1.0625rem] w-5 shrink-0 items-center justify-center [&>svg]:size-[1.0625rem]', editing && 'max-sm:w-[1.0625rem]')}>
@@ -210,7 +210,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               </p>}
             </div>
             <Button type="button" variant="soft-ghost" className="-my-0.5 !px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
-              <List className={cn('size-4 shrink-0', !onCreateNow && 'ink-gap')} aria-hidden="true" />{/* Beside the menu a phone has no room for the word too. */}<span className={cn(CAP, onCreateNow && 'sr-only')}>Steps</span>
+              <List className={cn('size-4 shrink-0', !onCreateNow && !cancel && 'ink-gap')} aria-hidden="true" />{/* Beside the menu, or a title as long as "Change background", a phone has no room for the word too. */}<span className={cn(CAP, (onCreateNow || cancel) && 'sr-only')}>Steps</span>
             </Button>
             <div className="-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
               {onCreateNow && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onCreateNow}>Create as it is</Button>}
