@@ -198,8 +198,8 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onRefusal, onClo
 const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 const TRIM = NAME_TRIM;
 
-/** The row whose turn it is (sketch tisch-panels 4): the lighter surface, no hairline against it. */
-const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 [.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)] [--row-rule:transparent] [&+[data-row-item]]:[--row-rule:transparent]';
+/** The row whose turn it is (sketch tisch-panels 4): the lighter surface, no hairline against it. First in the list: 8 px from the head's word to it. */
+const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 first:mt-1 [--turn-gap:var(--color-fill-on)] [--row-rule:transparent] [&+[data-row-item]]:[--row-rule:transparent]';
 
 /** Green over half, amber from a quarter, red below, as the sketch's dot before the hit points. */
 const TIER_DOT = { full: 'bg-success-ink', good: 'bg-success-ink', low: 'bg-warning-ink', critical: 'bg-danger-ink' } as const;
@@ -401,7 +401,7 @@ function CombatantRow({
 
   const shown = entry.hp && (entry.hp.form ?? entry.hp);
   return (
-    <div data-row-item="" data-tour={tourAnchor('turn', name)} className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, '[.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
+    <div data-row-item="" data-tour={tourAnchor('turn', name)} className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, 'first:mt-1 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
     <Row
       draggable={rowDrags}
       onDragStart={isGM ? (e) => {
