@@ -231,7 +231,7 @@ function RollDetails({ of, roll, notes, label, shown, more }: { of: keyof typeof
   if (roll?.parts && roll.terms.length > 0) {
     return (
       <div className="pr-2 pl-14 @max-[23.125rem]/log:pl-12">
-        {(dice.length > 1 || more) && <div data-log-dice="" className="flex items-center border-t border-hairline py-[0.6875rem]"><div className="-mx-[0.1875rem] flex flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1"><Dice dice={dice} size={32} /></div>{more && <span className={MORE_SPOT}>{more}</span>}</div>}
+        {(dice.length > 1 || more) && <div data-log-dice="" className="border-t border-hairline py-[0.6875rem]"><div className="flex items-center"><div className="-mx-[0.1875rem] flex flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1"><Dice dice={dice} size={32} /></div>{more && <span className={MORE_SPOT}>{more}</span>}</div></div>}
         <div className="border-t border-hairline py-1.5"><PartList of={roll.parts} /></div>
         <Sentences notes={notes} lines={extras(roll)} className="pb-3 [text-box:trim-end_cap_alphabetic]" />
       </div>
