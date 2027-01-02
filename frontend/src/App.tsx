@@ -74,6 +74,7 @@ const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Sc
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
 const PartyDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PartyDev')) : null;
 const StandInDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/StandInDev')) : null;
+const ChaseDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ChaseDev')) : null;
 const LogDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogDev')) : null;
 const LogRowsDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogRowsDev')) : null;
 const LogStreamDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogStreamDev')) : null;
@@ -309,6 +310,7 @@ function App() {
           {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}
           {StatSkillsDev && <Route path="/dev/stat-skills" element={<StatSkillsDev />} />}
           {SheetEditorDev && <Route path="/dev/sheet-editor" element={<SheetEditorDev />} />}
+          {ChaseDev && <Route path="/dev/chase" element={<ChaseDev />} />}
           {MapTools && <Route path="/dev/map-tools" element={<MapTools />} />}
           {AreaLook && <Route path="/dev/area-look" element={<AreaLook />} />}
           {TokenPortraits && <Route path="/dev/token-portrait" element={<TokenPortraits />} />}
