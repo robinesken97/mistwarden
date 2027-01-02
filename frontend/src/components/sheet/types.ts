@@ -80,6 +80,8 @@ export interface SheetProps {
   foretold?: SheetForetold;
   /** Rolls a row of the roll menu that spends a feature (a die added to the roll, a granted die, an extra d20); without it the menu lists none. */
   rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
+  /** No campaign's table is open: what only the server can roll is not offered. */
+  offTable?: boolean;
   /** Gives up a granted die whose time is over; without it the menu only rolls them. */
   onDropDie?: (die: HeldDie) => void;
   /** The campaign tracks what a character carries; off, the Inventory hides the carried weight and capacity. Default on, as for a sheet without a campaign. */

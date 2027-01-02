@@ -13,6 +13,7 @@ import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useDiceMacros } from '@/hooks/useDiceMacros';
 import { useLogStream } from '@/hooks/useLogStream';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { CampaignRole } from '@/types';
 import { cn } from '@/utils/cn';
@@ -33,8 +34,9 @@ export default function LogPanel() {
   const saved = useDiceMacros(campaign?.id);
   // A spectator rolls nothing, so rerolls nothing.
   const off = userRole === CampaignRole.SPECTATOR;
+  const dm = userRole === CampaignRole.GM;
   // The DM's checks are asked for here, where the answers appear, in a fight and outside one.
-  const asks = userRole === CampaignRole.GM && campaign?.gameSystem === 'FIFTH_EDITION';
+  const asks = dm && campaign?.gameSystem === 'FIFTH_EDITION';
   const [window, setWindow] = useState<'check' | 'stealth' | null>(null);
   const [flood, setFlood] = useState(false);
   const reroll = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood || status !== 'connected' });
@@ -59,7 +61,7 @@ export default function LogPanel() {
         />,
         head,
       )}
-      <LogList {...stream} under={under} onWhisperBack={(message) => composer.current?.whisperBack(message)} />
+      <LogList {...stream} under={under} onUndo={dm ? useCombatEvents.getState().askUndo : undefined} onWhisperBack={(message) => composer.current?.whisperBack(message)} />
       {/* A short sheet: the foot scrolls before it takes the whole list. */}
       <div className={cn('flex min-h-0 flex-col', compact && 'max-h-[max(80%,8rem)] overflow-y-auto overscroll-contain')}>
         <LogFoot

@@ -9,6 +9,7 @@ import type { MarkKind } from '@/components/ui/ConsequenceMark';
 import type { Message, Token } from '@/types';
 import type { RollTerm } from '@/utils/rollKinds';
 import type { RollTerm as BonusTerm } from '@/utils/rules/effects/rollTerms';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
 import type { SpellKind } from '@/utils/spellKinds';
 
@@ -98,6 +99,8 @@ export interface LogEntry {
   line?: { text: string; userId: string | null };
   /** A character's cast that names a slot, for "Place creatures" (useLogSummon.tsx). */
   cast?: { characterId: string; spell: string; slotLevel: number };
+  /** The applied event this DM may still take back: what the entry's menu opens the card of. */
+  undo?: CombatEventSent;
 }
 
 // ── A row ──

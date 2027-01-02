@@ -38,7 +38,7 @@ const WORDS = { action: 'an action', bonus: 'a bonus action' } as const;
  * What a use takes: said before it is pressed. `short`: too little is left for it. `limit`: it is the feature's own uses that are gone where another
  * feature pays, which the server refuses the DM too. `payer`: whose counter it is taken from, where one counts it. `unit`: what the counter counts.
  */
-export interface Price { text?: string; short: boolean; limit?: true; payer?: string; unit: Unit }
+export interface Price { text?: string; short: boolean; limit?: true; payer?: string; unit: Unit; /** Another feature that pays, by its place in the list, and how many it gives for the least of it. */ from?: { index: number; amount: number } }
 export type Unit = 'point' | 'use';
 
 /** Whether a use can go on: the server lets the DM go on without a price that is short, and says so. */
@@ -53,12 +53,13 @@ function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], am
   const unit: Unit = payer?.pool ? 'point' : 'use';
   const word = (n: number) => `${unit}${n === 1 ? '' : 's'}`;
   const of = payer && !same(payer.name)(feature.name) ? ` of ${payer.name}` : '';
+  const from = of && left !== undefined ? { from: { index: features.indexOf(payer!), amount } } : {};
   // A feature that counts uses of its own and costs another's points has those uses as its limit.
   const own = feature.uses && !names.some(same(feature.name)) ? feature.uses.max - feature.uses.used : undefined;
   const counter = left !== undefined ? payer!.name : own !== undefined ? feature.name : undefined;
   if (own === 0) return { text: 'Needs 1 use, 0 left.', short: true, limit: true, payer: counter, unit };
   if (names.length > 0 && (left ?? 0) < amount) {
-    return { text: left === undefined ? `Needs ${amount} of ${payer?.name ?? names[0]}, which the sheet does not count.` : `Needs ${amount} ${word(amount)}${of}, ${left} left.`, short: true, payer: counter, unit };
+    return { text: left === undefined ? `Needs ${amount} of ${payer?.name ?? names[0]}, which the sheet does not count.` : `Needs ${amount} ${word(amount)}${of}, ${left} left.`, short: true, payer: counter, unit, ...from };
   }
   const upTo = Math.min(most, left ?? most);
   const parts = [
@@ -67,7 +68,7 @@ function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], am
     own !== undefined && '1 use',
     action && WORDS[action],
   ].filter((p): p is string => !!p);
-  return { ...(parts.length > 0 && { text: `Costs ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.` }), short: false, payer: counter, unit };
+  return { ...(parts.length > 0 && { text: `Costs ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.${of && left !== undefined ? ` ${left} ${word(left)} left.` : ''}` }), short: false, payer: counter, unit, ...from };
 }
 
 /** What a block's `cost` takes, else one of the feature's own uses where it counts them. */
@@ -116,7 +117,8 @@ export function tradeLevels(sheet: Sheet, feature: FeatureEntry, trade: SlotTrad
   });
 }
 
-const SLOTS = 'the spell slots';
+/** Who pays where a slot does. */
+export const SLOTS = 'the spell slots';
 
 /** What `points` of a chosen cost take, or from its least to its most; of one that takes a slot, one of that level, or of any it may have. */
 function chosenPrice(sheet: Sheet, feature: FeatureEntry, block: ChosenCost, points?: number): Price {
@@ -176,11 +178,47 @@ export function aheadRule(sheet: Sheet, die: Pick<AheadDie, 'feature' | 'sides'>
     .flatMap((f) => blocksOf(sheet, f, 'rollAhead')).find((m) => m.sides === die.sides);
 }
 
+/** What a block costs at the least. */
+const priceOfBlock = (sheet: Sheet, feature: FeatureEntry, block: Of<BlockKind>): Price =>
+  (block.kind === 'chosenCost' ? spendPrice(sheet, feature, block) : block.kind === 'slotTrade' && block.slot ? slotPrice(sheet, feature, block) : priceOf(sheet, feature, block.kind === 'rollAhead' || block.kind === 'slotTrade' ? {} : block));
+
+/** The other features this one's blocks are paid from, and what one press gives back to each: as much as a use takes, never more than is spent. */
+export function givenBack(sheet: Sheet, feature: FeatureEntry): Array<{ index: number; name: string; amount: number; unit: Unit }> {
+  const features = collectSheetFeatures(sheet);
+  const found = new Map<number, { index: number; name: string; amount: number; unit: Unit }>();
+  for (const block of BLOCK_KINDS.flatMap((kind): Of<BlockKind>[] => blocksOf(sheet, feature, kind))) {
+    const { from, unit } = priceOfBlock(sheet, feature, block);
+    if (!from || found.has(from.index)) continue;
+    const { name, pool, uses } = features[from.index];
+    const amount = Math.min(from.amount, pool?.used ?? uses?.used ?? 0);
+    if (amount > 0) found.set(from.index, { index: from.index, name, amount, unit });
+  }
+  return [...found.values()];
+}
+
+/** What a block's button says. */
+export const blockWord = (block: Of<BlockKind>): string => {
+  switch (block.kind) {
+    case 'allyActs': return 'Order';
+    case 'placesArea': return 'Place';
+    case 'showsDefenses': return 'Study';
+    case 'makesItem': return 'Make';
+    case 'rollAhead': return 'Roll';
+    case 'chosenCost': return 'heal' in block.does ? 'Heal' : 'Use';
+    case 'slotTrade': return block.slot?.spent ? 'Regain' : 'Make';
+  }
+};
+/** The closed row's button opens the row alone: it says what the button there says, or that it opens where there are several. */
+export function rowWord(sheet: Sheet, feature: FeatureEntry): string {
+  const words = new Set(BLOCK_KINDS.flatMap((kind) => blocksOf(sheet, feature, kind).map(blockWord)));
+  return words.size === 1 ? [...words][0] : 'Open';
+}
+
 /** Whether any of a feature's blocks can be used now, or a die it rolled ahead is left: else its row's "Use" is off. */
 export function canUseBlocks(sheet: Sheet, feature: FeatureEntry, dm: boolean): boolean {
   const pays = (block: Of<BlockKind>): boolean => {
     if (block.kind === 'slotTrade') return (['slot', 'points'] as const).some((way) => tradeLevels(sheet, feature, block, way).some((l) => !l.no));
-    return canPay(block.kind === 'chosenCost' ? spendPrice(sheet, feature, block) : priceOf(sheet, feature, block.kind === 'rollAhead' ? {} : block), dm);
+    return canPay(priceOfBlock(sheet, feature, block), dm);
   };
   return aheadOf(sheet, feature).length > 0 || BLOCK_KINDS.some((kind) => blocksOf(sheet, feature, kind).some(pays));
 }

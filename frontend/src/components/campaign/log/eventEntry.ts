@@ -11,6 +11,7 @@ import { NOT_CONFIRMED, type CombatConsequence, type CombatEventSent, type Comba
 import type { HitPart } from '@/utils/rules/effects/res';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { isHiddenRoll } from '@/utils/secretRolls';
+import { mayTakeBack } from '@/utils/undoCards';
 import { spellKind } from '@/utils/spellKinds';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import type { LogCaption, LogDetails, LogEntry, LogMiddle, LogName, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRoller, LogRow, LogState } from './model';
@@ -262,5 +263,6 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     head: headed && !alone ? headRow() : null,
     rows: castRolls.length > 0 ? castRolls.map(castRow) : alone ? [headRow()] : targets,
     ...(caster && { cast: { characterId: caster, spell: head.spell!.name, slotLevel: Number(event.spell!.slotLevel) } }),
+    ...(viewer.isGm && mayTakeBack(event) && { undo: event }),
   };
 }

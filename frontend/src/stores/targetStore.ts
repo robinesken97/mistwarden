@@ -45,6 +45,8 @@ export interface TargetChoice {
   reachFrom?: readonly ContextToken[];
   /** The own token may be pressed. */
   self: boolean;
+  /** Whom it is for, where that is one side alone: the bar says so, and the others are dimmed like what is out of reach. */
+  side?: 'ally' | 'foe';
   /** What the button after a refusal that allows it says; a spell's by default. */
   anywayWord?: string;
   /** What the button that leaves the choice says; "Without target" by default. */

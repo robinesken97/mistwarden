@@ -29,17 +29,19 @@ const gift = (block: object, entry: object = { uses: { max: 3, used: 1, recharge
 const pool = (used: number) => ({ name: 'Test Pool', pool: { max: 5, used, recharge: 'long' } });
 const sheetOf = (features: object[], more: object = {}) => ({ ...aldric, concentration: null, spellcasting: undefined, featuresAndTraits: features, ...more });
 const slots = (...of: [number, number][]) => ({ spellcasting: { slots: Object.fromEntries(of.map(([total, expended], i) => [i + 1, { total, expended }])) } });
+const featurePools = { shift: vi.fn(), set: vi.fn() };
 const show = (data: object) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })}>
-    <Sheet character={character(data, { campaignId: 'k1' })} onRoll={vi.fn()} onSetFeatureUses={vi.fn()} live={{ slotsOnCast: 'auto' } as never} />
+    <Sheet character={character(data, { campaignId: 'k1' })} onRoll={vi.fn()} onSetFeatureUses={vi.fn()} live={{ slotsOnCast: 'auto', featurePools } as never} />
   </QueryClientProvider>,
 );
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const press = (name: string | RegExp) => userEvent.click(button(name));
-/** The row's own "Use" opens it. */
-const open = async (data: object) => { show(data); await press(`Use ${NAME}`); };
+/** The closed row's own button opens it, and says what the one in there does. */
+const CLOSED = new RegExp(`^\\w+ ${NAME}$`);
+const open = async (data: object) => { show(data); await press(CLOSED); };
 /** One with nothing to use: its "Use" is off, its row opens all the same. */
-const openSpent = async (data: object) => { show(data); expect(button(`Use ${NAME}`)).toBeDisabled(); await press(new RegExp(`^${NAME}`)); };
+const openSpent = async (data: object) => { show(data); expect(button(CLOSED)).toBeDisabled(); await press(new RegExp(`^${NAME}`)); };
 const sent = () => socket.useFeature.mock.calls.map(([data]) => { const { requestId, characterId, featureIndex, featureName, ...what } = data; expect([typeof requestId, characterId, featureName, typeof featureIndex]).toEqual(['string', 'c1', NAME, 'number']); return what; });
 const pick = async (field: string, option: RegExp | string) => { await userEvent.click(screen.getByRole('combobox', { name: field })); await userEvent.click(await screen.findByRole('option', { name: option })); };
 /** The map's answer to the choice that is open. */
@@ -63,7 +65,7 @@ describe('a trade with the spell slots', () => {
 
   it('makes a slot: the level is asked, the price said, and the points not enough for one are off', async () => {
     await open(sheetOf([pool(3), gift(trade, {})], slots([4, 1], [2, 0])));
-    expect(screen.getByText('A slot costs 2 points of Test Pool and a bonus action.')).toBeInTheDocument();
+    expect(screen.getByText('A slot costs 2 points of Test Pool and a bonus action. 2 points left.')).toBeInTheDocument();
     await press('Make a slot');
     expect(socket.useFeature).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('combobox', { name: 'Spell slot' }));
@@ -102,9 +104,25 @@ describe('a price that is chosen', () => {
     expect(screen.getByText(/Costs 1 to 3 points of Test Pool\./)).toBeInTheDocument();
     await press('Heal');
     await pick('Points', /^3/);
-    expect(screen.getByText('Costs 3 points of Test Pool.')).toBeInTheDocument();
+    expect(screen.getByText('Costs 3 points of Test Pool. 3 points left.')).toBeInTheDocument();
     await press('Heal');
     expect(sent()).toEqual([{ do: 'spend', points: 3 }]);
+  });
+
+  it('gives the points back to the feature that paid, from the menu beside the button', async () => {
+    await open(sheetOf([pool(2), gift({ ...heal, least: 2 }, {})]));
+    expect(screen.getByText(/3 points left\./)).toBeInTheDocument();
+    await press(`More for ${NAME}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Give back 2 points' }));
+    expect(featurePools.shift).toHaveBeenCalledWith(0, 'Test Pool', 2);
+  });
+
+  it('takes the question from the map as its row is closed by hand', async () => {
+    await open(sheetOf([gift({ kind: 'allyActs', does: ['attack'], feet: 60 })]));
+    await press('Order');
+    expect(useTargets.getState().choice).not.toBeNull();
+    await press(new RegExp(`^${NAME}`));
+    expect(useTargets.getState().choice).toBeNull();
   });
 
   it('sends what real dice showed, and with real dice waits for it', async () => {
@@ -195,7 +213,7 @@ describe('a price that is chosen', () => {
 
   it('leaves the choice of another block of the same feature alone', async () => {
     await open(sheetOf([pool(2), { ...gift({ ...heal, to: 'one', feet: 30 }, {}), effects: [{ name: NAME, source: { kind: 'feature', name: NAME }, modifiers: [{ ...heal, to: 'one', feet: 30 }, { kind: 'allyActs', does: ['attack'], feet: 60 }] }] }]));
-    await press('Give a command');
+    await press('Order');
     const other = useTargets.getState().choice;
     await press('Heal');
     expect(screen.getByRole('combobox', { name: 'Points' })).toBeEnabled();
@@ -229,13 +247,13 @@ describe('the one button of an opened row', () => {
     await open(sheetOf([sign]));
     expect(screen.queryByRole('button', { name: `Use ${NAME}` })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Use one' })).toBeNull();
-    expect(button('Give a command')).toHaveFocus();
+    expect(button('Order')).toHaveFocus();
   });
 
   it('has the correction of its counter by hand behind the "..."', async () => {
     const set = vi.fn();
-    render(<QueryClientProvider client={new QueryClient()}><Sheet character={character(sheetOf([sign]), { campaignId: 'k1' })} onRoll={vi.fn()} onSetFeatureUses={set} live={{ slotsOnCast: 'auto' } as never} /></QueryClientProvider>);
-    await press(`Use ${NAME}`);
+    render(<QueryClientProvider client={new QueryClient()}><Sheet character={character(sheetOf([sign]), { campaignId: 'k1' })} onRoll={vi.fn()} onSetFeatureUses={set} live={{ slotsOnCast: 'auto', featurePools } as never} /></QueryClientProvider>);
+    await press(CLOSED);
     await press(`More for ${NAME}`);
     await userEvent.click(screen.getByRole('button', { name: 'Give one back' }));
     await press(`More for ${NAME}`);
@@ -249,22 +267,22 @@ describe('a command, a place and a study', () => {
   it('commands the ally chosen on the map, and the bar says the refusal', async () => {
     await open(sheetOf([gift({ kind: 'allyActs', does: ['attack'], feet: 60, action: 'bonus' })]));
     expect(screen.getByText('Costs 1 use and a bonus action. An ally may attack at once.')).toBeInTheDocument();
-    await press('Give a command');
+    await press('Order');
     socket.useFeature.mockResolvedValueOnce({ ok: false, error: 'That creature cannot react' });
     expect(await onMap('o')).toEqual({ ok: false, error: 'That creature cannot react.' });
     socket.useFeature.mockResolvedValueOnce({ ok: true, asked: true });
     await onMap('o');
     expect(sent()).toEqual([{ do: 'order', target: { tokenId: 'o' } }, { do: 'order', target: { tokenId: 'o' } }]);
-    expect(toast()).toEqual([`The ally's player is asked. To take it back, change the counter of ${NAME} by hand.`]);
+    expect(toast()).toEqual([`Ogre's player is asked. To take it back, use the menu beside the button.`]);
   });
 
   it('asks for the creature at its place where the map is not open, and takes the one selected', async () => {
     table.map = null;
     await open(sheetOf([gift({ kind: 'allyActs', does: ['attack'], feet: 60 })]));
-    await press('Give a command');
+    await press('Order');
     expect(screen.getByRole('alert')).toHaveTextContent('Select the creature on the map first.');
     act(() => useGameStore.setState({ selectedTokenId: 'o' }));
-    await press('Give a command');
+    await press('Order');
     expect(sent()).toEqual([{ do: 'order', target: { tokenId: 'o' } }]);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
@@ -309,7 +327,7 @@ describe('a command, a place and a study', () => {
     await press('Study');
     await onMap('o');
     const list = document.querySelector('[data-fact-list][aria-label="What Ogre is"]')!;
-    expect([...list.querySelectorAll('[data-fact]')].map((f) => f.textContent)).toEqual(['StudiedOgre', expect.stringMatching(/^Immune.*Poison/), 'ResistantNothing', expect.stringMatching(/^Vulnerable.*Cold, .*Fire/), 'ConditionsImmune to Charmed']);
+    expect([...list.querySelectorAll('[data-fact]')].map((f) => f.textContent)).toEqual(['StudiedOOgre', expect.stringMatching(/^Immune.*Poison/), 'ResistantNothing', expect.stringMatching(/^Vulnerable.*Cold, .*Fire/), 'ConditionsImmune to Charmed']);
   });
 });
 
@@ -324,7 +342,7 @@ describe('an item made', () => {
     fireEvent.click(button('Make'));
     expect(sent()).toEqual([{ do: 'make' }]);
     await act(async () => answer({ ok: true, warning: 'The oldest is gone' }));
-    expect(toast()).toEqual([`Test Charm is in the inventory. To take it back, change the counter of ${NAME} by hand.`, 'The oldest is gone.']);
+    expect(toast()).toEqual([`Test Charm is in the inventory. To take it back, use the menu beside the button.`, 'The oldest is gone.']);
   });
 
   it('sends the same id again where no answer came, and a new one after the answer', async () => {
@@ -348,17 +366,17 @@ describe('dice rolled ahead', () => {
     let windows = 0;
     socket.useFeature.mockImplementationOnce(async () => { await Promise.resolve(); windows = useTableCards.getState().ownRolls; return { ok: true }; });
     await open(sheetOf([gift(ahead)]));
-    await press('Roll ahead');
+    await press('Roll');
     expect(sent()).toEqual([{ do: 'rollAhead' }]);
     // The row shows them, so no window for a secret roll opens over it.
     expect([windows, useTableCards.getState().ownRolls]).toEqual([1, 0]);
     cleanup();
     table.automation = { dice: 'table' };
     await open(sheetOf([gift(ahead)]));
-    await press('Roll ahead');
+    await press('Roll');
     await userEvent.type(screen.getByRole('textbox', { name: 'Die 1' }), '7');
     await userEvent.type(screen.getByRole('textbox', { name: 'Die 2' }), '3');
-    expect(button('Roll ahead')).toBeDisabled();
+    expect(button('Roll')).toBeDisabled();
     await userEvent.clear(screen.getByRole('textbox', { name: 'Die 1' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Die 1' }), '5{Enter}');
     expect(sent()[1]).toEqual({ do: 'rollAhead', typed: [5, 3] });
@@ -366,7 +384,7 @@ describe('dice rolled ahead', () => {
 
   it("gives one to a roll by hand, by its id", async () => {
     await open(sheetOf([gift(ahead)], held));
-    expect(screen.getByText(/The 2 left are replaced\./)).toBeInTheDocument();
+    expect(screen.getByText(/The 2 dice left are replaced\./)).toBeInTheDocument();
     await press('Rolled ahead 2');
     await press("Use the 2 on a roll");
     expect(sent()).toEqual([{ do: 'spendAhead', die: 'b' }]);
@@ -377,12 +395,14 @@ describe('dice rolled ahead', () => {
   it('offers them in the roll menu of the rolls they are for, and sends the id', () => {
     const data = sheetOf([gift(ahead)], held) as never;
     const rows = dieRows(data, 'check', '1d20+3').filter((r) => r.use.type === 'ahead');
-    expect(rows.map((r) => r.label)).toEqual([`Add 4 (${NAME}, rolled ahead)`, `Add 2 (${NAME}, rolled ahead)`]);
-    expect(rows.map((r) => r.sides)).toEqual([6, 6]);
+    expect(rows.map((r) => r.label)).toEqual(['Add 4', 'Add 2']);
+    expect(rows.map((r) => r.rolled)).toEqual([{ sides: 6, value: 4, group: `${NAME}, rolled ahead` }, { sides: 6, value: 2, group: `${NAME}, rolled ahead` }]);
+    // Only the server can roll it: none without a table.
+    expect(dieRows(data, 'check', '1d20+3', false).filter((r) => r.use.type === 'ahead')).toEqual([]);
     expect(dieRows(data, 'attack', '1d20+3').filter((r) => r.use.type === 'ahead')).toEqual([]);
     expect(tableDieRoll('c1', rows[0].use, '1d20+3', 'Athletics Check')).toEqual({ expression: '1d20+3', purpose: 'Athletics Check', kind: 'check', ahead: { characterId: 'c1', id: 'a' } });
     const given = sheetOf([gift({ ...ahead, does: 'replace', sides: 20, on: undefined })], { aheadDice: [{ id: 'd', sides: 20, value: 17, feature: NAME }] }) as never;
-    expect(dieRows(given, 'save', '1d20+3').filter((r) => r.use.type === 'ahead').map((r) => r.label)).toEqual([`Use 17 as the d20 (${NAME}, rolled ahead)`]);
+    expect(dieRows(given, 'save', '1d20+3').filter((r) => r.use.type === 'ahead').map((r) => r.label)).toEqual(['Use 17 as the d20']);
     expect(dieRows(given, 'save', '2d20kh1+3').filter((r) => r.use.type === 'ahead')).toEqual([]);
   });
 });

@@ -20,6 +20,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { isAnyTrapOpen } from '@/hooks/useFocusTrap';
 import { keyBelongsToMap, mapKeyAction } from './keyboard';
 import { TAP_SLOP_PX } from './gestures';
+import { OUT_OF_REACH } from './namePlates';
 import { targetLook, type TargetLook } from './layers/drawTargets';
 import type { MapControls, MapTool, PointerAt } from './tools/types';
 import type { MapLayer } from './useRenderLoop';
@@ -175,7 +176,7 @@ export function useTargetTool({
   const mark = cursor && look ? look.marks.get(cursor) : undefined;
   const rays = cursor ? look?.rays?.get(cursor) : undefined;
   /** For the live region: the creature the keys stand on, by the name this viewer may use. */
-  const said = at ? [tokenDisplayName(at), mark === 'dim' && 'out of reach', mark === 'picked' && (rays ? `${rays} ${rays === 1 ? 'ray' : 'rays'}` : 'chosen')].filter(Boolean).join(', ') : '';
+  const said = at ? [tokenDisplayName(at), mark === 'dim' && (look!.barred.get(cursor!) ?? OUT_OF_REACH).toLowerCase(), mark === 'picked' && (rays ? `${rays} ${rays === 1 ? 'ray' : 'rays'}` : 'chosen')].filter(Boolean).join(', ') : '';
 
   return { tool, key, drawnRef, said, takes, picked };
 }

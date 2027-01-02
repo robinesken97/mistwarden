@@ -174,8 +174,8 @@ export interface DieRow {
   key: string;
   label: string;
   use: DieUse;
-  /** The sides of a die rolled already, whose label says what it showed. */
-  sides?: number;
+  /** A die rolled already: its sides, what it showed, and the head its rows stand under. */
+  rolled?: { sides: number; value: number; group: string };
   /** On a granted die: the words of the button that gives it up unrolled. */
   drop?: string;
 }
@@ -187,9 +187,9 @@ const left = (n: number | undefined) => (n === undefined ? '' : `, ${n} left`);
  * `expression`, in this order: the sheet's own dice actions that can be used
  * now (a die to add, or a d20 that counts as 20 on a plain d20 test), the dice
  * granted to the sheet that fit the roll, the extra d20 of a feature with a
- * use left, and the dice a feature rolled ahead that are for this roll. A die another creature's roll gets (`whose: 'other'`) is no row.
+ * use left, and (only at the table, where the server makes the roll) the dice a feature rolled ahead that are for this roll. A die another creature's roll gets (`whose: 'other'`) is no row.
  */
-export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: string): DieRow[] {
+export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: string, atTable = true): DieRow[] {
   if (!kind) return [];
   const plainD20 = FORETOLD_D20.test(expression.trim());
   const actions = dieChoices(sheet, kind, 'own').flatMap((c): DieRow[] => {
@@ -206,11 +206,11 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
   const extra = extraD20Expression(expression) !== null && kind !== 'damage'
     ? extraD20Options(sheet, kind).map((o): DieRow => ({ key: `extra-${o.index}`, label: `Extra d20 (${o.name}, ${o.usesLeft} left)`, use: { type: 'extraD20', index: o.index, name: o.name } }))
     : [];
-  const ahead = (sheet.aheadDice ?? []).flatMap((d): DieRow[] => {
+  const ahead = (atTable ? sheet.aheadDice ?? [] : []).flatMap((d): DieRow[] => {
     const rule = aheadRule(sheet, d);
     if (!rule || (rule.on && !rule.on.includes(kind)) || (rule.does === 'replace' && !plainD20)) return [];
     const text = { add: `Add ${d.value}`, subtract: `Subtract ${d.value}`, replace: `Use ${d.value} as the d20` }[rule.does];
-    return [{ key: `ahead-${d.id}`, label: `${text} (${d.feature}, rolled ahead)`, sides: d.sides, use: { type: 'ahead', id: d.id } }];
+    return [{ key: `ahead-${d.id}`, label: `${text}`, rolled: { sides: d.sides, value: d.value, group: `${d.feature}, rolled ahead` }, use: { type: 'ahead', id: d.id } }];
   });
   return [...actions, ...granted, ...extra, ...ahead];
 }

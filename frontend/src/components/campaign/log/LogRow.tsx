@@ -8,6 +8,7 @@
 import Unfold from '@/components/ui/Unfold';
 import { Fragment, memo, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { BowArrow, EyeOff, Heart, ShieldCheck, ShieldHalf, Skull, Sword } from 'lucide-react';
+import { RowMore } from '@/components/campaign/panelList';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { CONSEQUENCE_MARKS } from '@/components/ui/ConsequenceMark';
 import DiceTerm from '@/components/ui/DiceTerm';
@@ -325,10 +326,12 @@ interface LogRowProps {
   label?: string;
   /** A third line under the second: the ring, die and result stand on the middle of all three. */
   status?: LogEntry['status'];
+  /** Its entry has a menu (LogStream): right click, a long press, and "..." where the row stands open. */
+  menu?: { key: string; open: boolean; onPress: (from: HTMLElement) => void };
   className?: string;
 }
 
-function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, className }: LogRowProps) {
+function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, menu, className }: LogRowProps) {
   const detailsId = useId();
   const { ring, name, states, second, middle, result, tint, details } = row;
   const opens = details !== null;
@@ -349,6 +352,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
     <div
       role="listitem"
       data-log-row={row.key}
+      data-menu={menu?.key}
       data-open={open && opens ? '' : undefined}
       data-tint={tint ?? undefined}
       className={cn(
@@ -358,6 +362,8 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
           : tint === 'fumble' ? cn('bg-danger-ink/14', opens && 'hover:bg-danger-ink/22')
             : open && opens ? 'bg-fill-on' : opens && 'hover:bg-fill-on',
         open && opens && 'ring-1 ring-brand-ink/50 ring-inset',
+        // No text selection or callout from a held finger.
+        menu && 'pointer-coarse:select-none [-webkit-touch-callout:none]',
         className,
       )}
     >
@@ -382,7 +388,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
           <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && result.word !== ONE_LINE && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
         </>}
       </Tag>
-      {details && <Unfold open={open}><div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div></Unfold>}
+      {details && <Unfold open={open}><div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} />{menu && <div className="flex justify-end px-1 pb-1"><RowMore name={name.text} menuKey={menu.key} open={menu.open} onPress={menu.onPress} /></div>}</div></Unfold>}
     </div>
   );
 }

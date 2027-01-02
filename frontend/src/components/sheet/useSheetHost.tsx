@@ -291,7 +291,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
 
   return {
     character, ownerName, canEdit, showOriginalValues, isGMEditingOtherCharacter,
-    actions: { ...actions, sheetProps: { ...actions.sheetProps, standInNote: standInNote(character, user?.id, campaign?.memberships) } },
+    actions: { ...actions, sheetProps: { ...actions.sheetProps, offTable: own && !own.atTable, standInNote: standInNote(character, user?.id, campaign?.memberships) } },
     onEdit: canEdit ? handleEdit : undefined,
     rollHandler,
     rollTerms: termsOf,

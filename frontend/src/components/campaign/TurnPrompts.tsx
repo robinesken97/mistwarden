@@ -53,6 +53,7 @@ import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import LastingOffers from './LastingOffers';
 import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { TableCards } from '@/components/campaign/combat/TableCards';
+import { LogRing } from '@/components/campaign/log/parts';
 import { CombatSavePrompts, GmCombatCards } from '@/components/campaign/combat/CombatPrompts';
 import PromptCard, { FoldingNotice } from '@/components/ui/PromptCard';
 import TitleTile from '@/components/ui/TitleTile';
@@ -146,6 +147,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const title = offer.title ?? (opportunity ? 'Opportunity attack' : hit ? 'Reaction' : 'Readied action');
   // The server words it to the reactor ("... hits you."); the DM reads who is hit.
   const hitText = isGm ? offer.text.replace(/\byou\.$/, `${offer.reactorName}.`) : offer.text;
+  // Under its own name as the title a feature's card does not say that name again, in the question or its options.
+  const untitled = (text: string) => (offer.title && text.startsWith(offer.title) ? text.slice(offer.title.length).replace(/^:?\s*/, '') : text);
+  const question = untitled(hitText);
   const trigger = offer.triggerName ?? 'A creature';
   // Words the server alone knows: a feature lets some creatures react to one that enters their reach (backend services/reactions.ts).
   const verb = / enters your reach\.$/.test(offer.text) ? 'enters' : 'leaves';
@@ -250,7 +254,8 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   // Choices that name whom they help are too long, and too many, for segments (backend services/combatEvents.ts, choicesFor).
   const inMenu = options.some((o) => o.key.includes('>')) && options.length > 1;
   /** What the answer is made with; nothing until one of several is picked, nor where the menu has said it all. */
-  const shown = options.length > 1 && (!option || (inMenu && slot === undefined && !option.typed)) ? null : attacks ? (
+  const price = options.length === 1 ? untitled(options[0].name).replace(/^\((.*)\)$/, '$1') : '';
+  const shown = options.length > 1 && !offer.title && (!option || (inMenu && slot === undefined && !option.typed)) ? null : attacks ? (
     <StaticLibraryRow
       // No slot: the rem grid of slotted rows, so the ring and the text grow together on a wide screen.
       slots={[]}
@@ -261,6 +266,13 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
         ...(weapon ? [<span><ArrowRightFromLine aria-hidden="true" {...REACH_INK} className={INLINE} />Reach {weapon.reach} ft</span>] : []),
         ...(weapon && weapon.bonus !== null ? [<span className="text-brand-ink"><Crosshair aria-hidden="true" className={INLINE} />{formatModifier(weapon.bonus)} to hit</span>] : []),
       ]}
+    />
+  ) : offer.title && slot === undefined && !option?.typed ? (isGm || price) && (
+    <StaticLibraryRow
+      slots={[]}
+      symbol={<LogRing ring={{ kind: 'creature', token: reactor ?? null }} name={offer.reactorName} />}
+      name={offer.reactorName}
+      parts={price ? [price] : []}
     />
   ) : hit || opportunity ? (
     <StaticLibraryRow
@@ -287,18 +299,18 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       // Both are reactions: the reaction's own symbol (Robin 19.12.), not the Ready action's bell.
       icon={own ?? <ElementIcon name="reaction" size={20} />}
       countdown={left !== null && total > 0 ? { left } : undefined}
-      lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? hitText : offer.text}
+      lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? question.charAt(0).toUpperCase() + question.slice(1) : offer.text}
       note={attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
-      row={(
+      row={(shown || options.length > 1 || weapons.length > 1) && (
         <>
           {options.length > 1 && (
             <li className={cn('list-none pt-3', shown ? 'pb-1' : 'pb-3', inMenu && 'fields-mid')}>
               {inMenu ? (
                 <Select aria-label="Reaction" className={SELECT_BOX} value={picked ?? ''} disabled={busy} onChange={(e) => setPicked(e.target.value || null)}>
                   {!picked && <option value="">Choose a reaction</option>}
-                  {options.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
+                  {options.map((o) => <option key={o.key} value={o.key}>{untitled(o.name)}</option>)}
                 </Select>
-              ) : <ChoiceSegments label="Reaction" hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, o.name] as const)} />}
+              ) : <ChoiceSegments label="Reaction" hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, untitled(o.name)] as const)} />}
             </li>
           )}
           {weapons.length > 1 && (

@@ -264,7 +264,7 @@ function TurnUse({ table, sheet, feature, name, turning, icon, place, onSetUses,
   const press = () => once(async () => {
     if (turning?.one && place) {
       return chooseTargets({
-        ...place.ctx, source: { key: `turn:${name}`, name, symbol: icon, sheet: table.characterId }, need: { kind: 'one' }, self: false, reachFt: { near: 30 }, without: null,
+        ...place.ctx, source: { key: `turn:${name}`, name, symbol: icon, sheet: table.characterId }, need: { kind: 'one' }, self: false, side: 'foe', reachFt: { near: 30 }, without: null,
         send: async ([tokenId]) => {
           const answer = await send(tokenId);
           return answer.ok ? { ok: true, eventIds: [] } : { ok: false, error: sentence(answer.error) };
@@ -326,7 +326,7 @@ function StateUse({ table, sheet, views, icon, place, state, choice, spent, free
   const start = async () => {
     if (state.foeWithin && place) {
       return chooseTargets({
-        ...place.ctx, source: { key: `state:${state.key}`, name: state.name, symbol: icon, sheet: table.characterId }, need: { kind: 'one' }, self: false, reachFt: { near: state.foeWithin }, without: null,
+        ...place.ctx, source: { key: `state:${state.key}`, name: state.name, symbol: icon, sheet: table.characterId }, need: { kind: 'one' }, self: false, side: 'foe', reachFt: { near: state.foeWithin }, without: null,
         send: async ([tokenId]) => {
           const answer = await apply({ tokenId });
           return answer.ok ? { ok: true, eventIds: [] } : { ok: false, error: sentence(answer.error) };
@@ -407,7 +407,7 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
     close();
     chooseTargets({
       ...place!.ctx, source: { key: `feature:${index}:${feature.name}`, name: feature.name, symbol: icon, sheet: table.characterId },
-      need: atMost ? { kind: 'several', max: atMost } : { kind: 'one' }, self: !heal.others, reachFt: { near: heal.feet ?? 5 }, anywayWord: 'Use anyway',
+      need: atMost ? { kind: 'several', max: atMost } : { kind: 'one' }, self: !heal.others, side: 'ally', reachFt: { near: heal.feet ?? 5 }, anywayWord: 'Use anyway',
       without: () => { setListed(true); setChoosing(true); },
       send: async (tokenIds, _area, how) => {
         const targets = tokenIds.map((tokenId) => ({ ...given, tokenId }));

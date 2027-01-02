@@ -12,6 +12,7 @@ import { useAttackTarget } from '@/components/character-sheets/fifth-edition/com
 import { DamageWords, Fact, FactList, FACT_ICON, PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { ForetoldRolls } from '@/components/character-sheets/fifth-edition/components/ForetoldRolls';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { LogRing } from '@/components/campaign/log/parts';
 import { gridFrame } from '@/components/campaign/map/layers/types';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
@@ -27,12 +28,12 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { shownOnCard } from '@/stores/tableCardsStore';
-import { cancelTargets, chooseTargets, useTargets, type Sent } from '@/stores/targetStore';
+import { cancelTargets, chooseTargets, useTargets, type Sent, type TargetChoice } from '@/stores/targetStore';
 import type { FeatureUseAck, FeatureUseRequest } from '@/types/featureUse';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { areaPivot, type AreaSpec } from '@/utils/areaGeometry';
 import type { FeatureEntry } from '@/utils/featureEntries';
-import { aheadCount, aheadOf, BLOCK_KINDS, blocksOf, canPay, placedDice, priceOf, slotPrice, spendPrice, spendSteps, tradeLevels, type BlockKind, type Of, type TradeLevel } from '@/utils/featureUseBlocks';
+import { aheadCount, aheadOf, BLOCK_KINDS, blocksOf, blockWord, canPay, placedDice, priceOf, SLOTS, slotPrice, spendPrice, spendSteps, tradeLevels, type BlockKind, type Of, type TradeLevel } from '@/utils/featureUseBlocks';
 import { modifierTitle } from '@/utils/itemEffects';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { diceSpan, typedDice } from '@/utils/typedTotal';
@@ -49,7 +50,7 @@ type Typed = { typed?: { total: number } | number[] };
 type Taken = Extract<FeatureUseAck, { ok: true }>;
 
 /** What a studied creature was found to be, until another is: kept over the row closing and the sheet giving way to the map. */
-const useStudied = create<Record<string, { name: string; shown: NonNullable<Taken['shown']> }>>(() => ({}));
+const useStudied = create<Record<string, { tokenId: string; shown: NonNullable<Taken['shown']> }>>(() => ({}));
 
 /** Sends a use, and says at its place why it was refused, or what it took: no price is given back by the app, so the toast says where. */
 function useBlock({ table, feature, index, icon, block, which }: BlockProps & { block: Of<BlockKind>; which?: number }) {
@@ -69,7 +70,8 @@ function useBlock({ table, feature, index, icon, block, which }: BlockProps & { 
     kept.answered({ lost, taken: answer.ok });
     if (!answer.ok) return { ok: false, error: sentence(answer.error), ...(lost && { lost }) };
     const spent = what.do !== 'spendAhead' && !(what.do === 'spend' && answer.asked) && payer;
-    showToast(answer.repeated ? `${EARLIER_COUNTED}.` : `${said(answer)}${spent ? ` To take it back, change the counter of ${payer} by hand.` : ''}`, 'success');
+    const back = spent && (payer.startsWith(SLOTS) ? `change the counter of ${payer} by hand` : `use the menu beside the button`);
+    showToast(answer.repeated ? `${EARLIER_COUNTED}.` : `${said(answer)}${back ? ` To take it back, ${back}.` : ''}`, 'success');
     if (answer.warning) showToast(sentence(answer.warning), 'warning');
     return { ok: true, eventIds: [] };
   };
@@ -84,14 +86,14 @@ function useBlock({ table, feature, index, icon, block, which }: BlockProps & { 
     });
     return taken;
   };
-  const choice = (feet: number, self: boolean) => ({
+  const choice = (feet: number, self: boolean, side?: TargetChoice['side']) => ({
     mapId: onMap!.mapId, actorTokenId: onMap!.tokenId, secret: false, source: { key, name: feature.name, symbol: icon, sheet: table.characterId },
-    self, reachFt: { near: feet }, without: null,
+    self, side, reachFt: { near: feet }, without: null,
   });
   /** One creature: chosen on the map where the character stands on the one shown, else the one selected there. */
-  const creature = (feet: number, self: boolean, send: (tokenId: string) => Parameters<typeof ask>, done?: () => void) => {
+  const creature = (feet: number, self: boolean, side: TargetChoice['side'], send: (tokenId: string) => Parameters<typeof ask>, done?: () => void) => {
     setProblem('');
-    if (onMap) chooseTargets({ ...choice(feet, self), need: { kind: 'one' }, send: async ([tokenId]) => { const answer = await ask(...send(tokenId)); if (answer.ok) done?.(); return answer; } });
+    if (onMap) chooseTargets({ ...choice(feet, self, side), need: { kind: 'one' }, send: async ([tokenId]) => { const answer = await ask(...send(tokenId)); if (answer.ok) done?.(); return answer; } });
     else if (marked) void press(...send(marked)).then((taken) => { if (taken) done?.(); });
     else setProblem('Select the creature on the map first.');
   };
@@ -142,6 +144,20 @@ function useOpen<T>(focus = false) {
   const [open, setOpen] = useState<T | null>(null);
   const was = useRef(focus);
   return { open, back: was.current, show: (now: T | null) => { was.current = true; setOpen(now); } };
+}
+
+/** A creature by the name this viewer may use. */
+const nameOf = (tokenId: string): string => { const token = useGameStore.getState().tokens[tokenId]; return token ? tokenDisplayName(token) : 'The creature'; };
+
+/** A creature in a fact: its ring as the target bar's list has it, and its name. */
+function CreatureName({ tokenId }: { tokenId: string }) {
+  const token = useGameStore((s) => s.tokens[tokenId]);
+  return (
+    <span className="-my-2 flex items-center gap-1.5">
+      <span className="flex size-6 shrink-0 items-center justify-center [&>*]:scale-60"><LogRing ring={{ kind: 'creature', token: token ?? null }} name={nameOf(tokenId)} /></span>
+      <span className={CAP}>{nameOf(tokenId)}</span>
+    </span>
+  );
 }
 
 /** What the block does, where the feature's own text does not say it. */
@@ -202,7 +218,8 @@ function SpendBlock(props: Kind<'chosenCost'>) {
   const [total, setTotal] = useState('');
   const steps = spendSteps(sheet, feature, block);
   const price = spendPrice(sheet, feature, block);
-  const verb = 'heal' in block.does ? 'Heal' : 'Use';
+  const verb = blockWord(block);
+  const side = 'heal' in block.does || 'tempHp' in block.does ? 'ally' : 'damage' in block.does || block.save ? 'foe' : undefined;
   const reset = (to: true | null) => { setTotal(''); setPicked(null); show(to); };
   const go = (to: true | null) => { leave(); reset(to); };
   if (!open) {
@@ -215,12 +232,12 @@ function SpendBlock(props: Kind<'chosenCost'>) {
   const off = waiting || !canPay(at.price, table.isGm) || wrong || (byHand && !!at.dice && typed === undefined);
   const send = (tokenId?: string): Parameters<typeof press> => [
     { do: 'spend', points: at.points, ...(tokenId && { target: { tokenId } }), ...(which && { which }) },
-    (answer) => (answer.asked ? 'A card asks first, nothing is spent yet.' : `${feature.name} used ${block.slot ? `with a level ${at.points} slot` : `for ${at.points}`}.`),
+    (answer) => (answer.asked ? 'A card asks first, nothing is spent yet.' : `${feature.name} used${tokenId ? ` on ${nameOf(tokenId)}` : ''} ${block.slot ? `with a level ${at.points} slot` : `for ${at.points} ${price.unit}${at.points === 1 ? '' : 's'}`}.`),
     at.price.payer, typed != null ? { typed: { total: typed } } : undefined,
   ];
   const submit = async () => {
     if (off || busy) return;
-    if (block.to === 'one') { creature(block.feet ?? 5, true, send, () => reset(null)); return; }
+    if (block.to === 'one') { creature(block.feet ?? 5, true, side, send, () => reset(null)); return; }
     if (await press(...send())) go(null);
   };
   const names = block.slot ? 'Spell slot' : price.unit === 'use' ? 'Uses' : 'Points';
@@ -241,9 +258,9 @@ function OrderBlock(props: Kind<'allyActs'>) {
   const { table, sheet, feature, block, which, more, focus } = props;
   const { busy, problem, creature } = useBlock(props);
   const price = priceOf(sheet, feature, block);
-  return <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={
+  return <Shown problem={problem} more={more} lines={[price.text, sentence(modifierTitle(block) ?? '')]} buttons={
     <Button variant="soft" autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)}
-      onClick={() => creature(block.feet, false, (tokenId) => [{ do: 'order', target: { tokenId }, ...(which && { which }) }, (a) => (a.asked ? "The ally's player is asked." : 'The command is given.'), price.payer])}>Give a command</Button>} />;
+      onClick={() => creature(block.feet, false, 'ally', (tokenId) => [{ do: 'order', target: { tokenId }, ...(which && { which }) }, (a) => (a.asked ? `${nameOf(tokenId)}'s player is asked.` : `${nameOf(tokenId)} has its order.`), price.payer])}>{blockWord(block)}</Button>} />;
 }
 
 function PlaceBlock(props: Kind<'placesArea'>) {
@@ -269,7 +286,7 @@ function PlaceBlock(props: Kind<'placesArea'>) {
     );
   }
   return <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={
-    <Button variant="soft" autoFocus={back} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => (dice ? go(true) : place())}>Place</Button>} />;
+    <Button variant="soft" autoFocus={back} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => (dice ? go(true) : place())}>{blockWord(block)}</Button>} />;
 }
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -282,19 +299,18 @@ function StudyBlock(props: Kind<'showsDefenses'>) {
   const studied = useStudied((s) => s[key]);
   const price = priceOf(sheet, feature, block);
   const study = (tokenId: string): Parameters<ReturnType<typeof useBlock>['press']> => {
-    const token = useGameStore.getState().tokens[tokenId];
-    const name = token ? tokenDisplayName(token) : 'The creature';
+    const name = nameOf(tokenId);
     return [{ do: 'study', target: { tokenId }, ...(which && { which }) }, ({ shown }) => {
-      if (shown) useStudied.setState({ [key]: { name, shown } });
+      if (shown) useStudied.setState({ [key]: { tokenId, shown } });
       return `${name} studied.`;
     }, price.payer];
   };
   return (
     <div className="flex flex-col gap-4">
-      <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={<Button variant="soft" autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => creature(block.feet, false, study)}>Study</Button>} />
+      <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={<Button variant="soft" autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => creature(block.feet, false, 'foe', study)}>{blockWord(block)}</Button>} />
       {studied && (
-        <FactList ruled="closed" aria-label={`What ${studied.name} is`}>
-          <Fact label="Studied">{studied.name}</Fact>
+        <FactList ruled="closed" aria-label={`What ${nameOf(studied.tokenId)} is`}>
+          <Fact label="Studied"><CreatureName tokenId={studied.tokenId} /></Fact>
           {SHOWN.map(([label, symbol, list]) => (
             <Fact key={label} label={label} icon={<ElementIcon name={symbol} size={14} className={FACT_ICON} />}>
               {studied.shown[list].length > 0 ? <DamageWords text={studied.shown[list].join(', ').split(', ').map(capital).join(', ')} /> : 'Nothing'}
@@ -314,7 +330,7 @@ function MakeBlock(props: Kind<'makesItem'>) {
   const price = priceOf(sheet, feature, block);
   return <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={
     <Button variant="soft" autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)}
-      onClick={() => void press({ do: 'make', ...(which && { which }) }, () => `${block.item.name} is in the inventory.`, price.payer)}>Make</Button>} />;
+      onClick={() => void press({ do: 'make', ...(which && { which }) }, () => `${block.item.name} is in the inventory.`, price.payer)}>{blockWord(block)}</Button>} />;
 }
 
 function AheadBlock(props: Kind<'rollAhead'>) {
@@ -334,7 +350,7 @@ function AheadBlock(props: Kind<'rollAhead'>) {
     const off = !shown.every(fits);
     const submit = async () => { if (!off && !busy && await roll(shown)) go(null); };
     return (
-      <Question label={`Roll ahead: ${feature.name}`} verb="Roll ahead" busy={busy} off={off} problem={problem} onBack={() => go(null)} onSend={() => void submit()}>
+      <Question label={`Roll ahead: ${feature.name}`} verb={blockWord(block)} busy={busy} off={off} problem={problem} onBack={() => go(null)} onSend={() => void submit()}>
         <EditorField label={`What ${count}d${block.sides} showed`} hint={`Each from 1 to ${block.sides}. ${price.text ?? ''}`.trim()}>
           <div className="flex flex-wrap justify-center gap-2">
             {shown.map((n, i) => (
@@ -348,8 +364,8 @@ function AheadBlock(props: Kind<'rollAhead'>) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <Shown problem={problem} more={more} lines={[price.text, titled(block, feature), held.length > 0 && `The ${held.length === 1 ? 'one' : held.length} left ${held.length === 1 ? 'is' : 'are'} replaced.`]}
-        buttons={<Button variant="soft" autoFocus={back} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => (byHand ? go(true) : void roll())}>Roll ahead</Button>} />
+      <Shown problem={problem} more={more} lines={[price.text, titled(block, feature), held.length > 0 && (held.length === 1 ? 'The die left is replaced.' : `The ${held.length} dice left are replaced.`)]}
+        buttons={<Button variant="soft" autoFocus={back} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => (byHand ? go(true) : void roll())}>{blockWord(block)}</Button>} />
       {held.length > 0 && (
         <ForetoldRolls name={feature.name} ahead={block} values={held.map((d) => d.value)}
           actions={{ spend: (value) => void press({ do: 'spendAhead', die: held.find((d) => d.value === value)!.id }, () => `The ${value} is used.`) }} />
