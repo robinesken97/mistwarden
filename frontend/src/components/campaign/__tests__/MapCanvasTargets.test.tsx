@@ -140,6 +140,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
+import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useOpenSheet } from '@/stores/openSheetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -606,5 +607,51 @@ describe('what a player may not know', () => {
       return structuredClone(out);
     };
     expect(await sent({ ...bandit, visible: false } as Token)).toEqual(await sent());
+  });
+});
+
+describe('an upright phone\'s target bar, which comes up over the map\'s foot', () => {
+  const original = HTMLDivElement.prototype.getBoundingClientRect;
+  beforeEach(() => {
+    HTMLDivElement.prototype.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, right: 400, bottom: 800, width: 400, height: 800, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+  });
+  afterEach(() => {
+    HTMLDivElement.prototype.getBoundingClientRect = original;
+    useTableChrome.setState({ notices: 0 });
+  });
+  const open = (layout: 'phone' | 'tablet' = 'phone') => {
+    render(<LayoutProvider compact layout={layout}><MapCanvas /></LayoutProvider>, { wrapper });
+    // Their centres are at y 675: in sight, and under a bar that reaches 300 up.
+    show(token('pc', 'Aldra', 2, { position: { x: 2, y: 6 }, type: TokenType.PLAYER, controlledBy: 'me' }), token('wolf', 'Wolf', 3, { position: { x: 3, y: 6 } }));
+    choose();
+  };
+  const notices = (up: number) => act(() => { useTableChrome.setState({ notices: up }); });
+  const pressAt = (clientY: number) => { mouse.down(surface(), { clientX: 175, clientY }); mouse.up(surface(), { clientX: 175, clientY }); };
+
+  it('brings the acting creature and its neighbour back into sight over it', async () => {
+    open();
+    notices(300);
+    // Two squares over the bar's edge at 500, and two more for whoever stands under it.
+    pressAt(300);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
+  });
+
+  it('leaves the view alone on a tablet, whatever comes up over its foot', async () => {
+    const cover = useTableChrome.getState().mapCover;
+    open('tablet');
+    act(() => { useTableChrome.setState({ mapCover: { ...cover, bottom: 300 } }); });
+    pressAt(675);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
+    act(() => { useTableChrome.setState({ mapCover: cover }); });
+  });
+
+  it('leaves the view alone once the attack is sent', async () => {
+    open();
+    act(() => { useTargets.setState({ sending: true }); });
+    notices(300);
+    act(() => { useTargets.setState({ sending: false }); });
+    pressAt(675);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
   });
 });

@@ -155,6 +155,8 @@ const ROWS: Row[] = [
   { route: 'POST /api/campaigns/:campaignId/ai/session-summary', limiter: 'aiLimiter', limit: 10, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/ai/session-summary`).send({}) },
   // Each refused before it is acted on: a body that does not validate, or a map that is not there.
   { route: 'PUT /api/campaigns/:campaignId/event-prompts', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/event-prompts`).send({}) },
+  // The row's campaign is not a practice one, so each is refused (409) and still counts.
+  { route: 'POST /api/campaigns/:campaignId/practice/fight', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/practice/fight`) },
   { route: 'PUT /api/campaigns/:campaignId/vibe/current', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/vibe/current`).send({}) },
   { route: 'PUT /api/campaigns/:campaignId/atmosphere/effect', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/atmosphere/effect`).send({}) },
   { route: 'PUT /api/campaigns/:campaignId/atmosphere/audio', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/atmosphere/audio`).send({}) },

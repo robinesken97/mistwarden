@@ -108,6 +108,9 @@ import type {
 import { withKnownCreatureChoices, withKnownTemplateChoices } from '@/utils/knownChoices';
 import { saveBlob } from '@/utils/download';
 
+/** How the practice fight has to stand for a step of the tour (backend services/practiceCampaign.ts PRACTICE_MOMENTS). */
+export type PracticeMoment = 'start' | 'fight' | 'damage' | 'save' | 'turn' | 'reaction';
+
 /** The answer of POST /api/characters/:id/feature-sync (utils/rules/effects/resync.ts). */
 export type FeatureSync = Omit<ResyncResult, 'sheet'> & { dryRun: boolean; character?: Character };
 
@@ -659,6 +662,12 @@ class ApiClient {
   /** Put a practice campaign back as it was made (its GM only). */
   async resetPracticeCampaign(campaignId: string): Promise<{ message: string; mapId: string }> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/practice/reset`);
+    return response.data;
+  }
+
+  /** Put the practice campaign's fight alone back to its start, or to the moment a step of the tour needs (its GM only). */
+  async restartPracticeFight(campaignId: string, moment: PracticeMoment = 'start'): Promise<{ message: string; mapId: string }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/practice/fight`, { moment });
     return response.data;
   }
 

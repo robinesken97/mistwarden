@@ -19,3 +19,5 @@ const mark = (name: string) => {
 export const atTable = mark('data-at-table');
 /** The ref of a card that lies over the side panel, which hides while it is open. */
 export const hidesPanel = mark('data-panel-hidden');
+/** The ref of the tour while it runs: the map rail's hint for a touch screen stays away. */
+export const touring = mark('data-touring');

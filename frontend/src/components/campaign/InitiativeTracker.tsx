@@ -97,6 +97,7 @@ import { useAreasOnScreen } from './map/areasOnScreen';
 import type { MapArea } from '@/types/areas';
 import CombatantPicture, { combatantDown, DownMark, tokenPictureEntry } from './CombatantPicture';
 import { PartsLine } from '@/components/ui/TermParts';
+import { tourAnchor } from './tour/tourSteps';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -372,7 +373,7 @@ function CombatantRow({
 
   const shown = entry.hp && (entry.hp.form ?? entry.hp);
   return (
-    <div data-row-item="" className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, '[.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
+    <div data-row-item="" data-tour={tourAnchor('turn', name)} className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, '[.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
     <Row
       draggable={rowDrags}
       onDragStart={isGM ? (e) => {
@@ -1153,7 +1154,7 @@ export default function InitiativeTracker() {
             <div ref={listRef} className="row-list row-list-note">
               {rows}
               {isGM && viewedMapId && (
-                <div data-row-item="">
+                <div data-row-item="" data-tour="turn-add">
                   <button type="button" className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" onClick={() => setShowAddModal(true)}>
                     <AddLine>Add combatant</AddLine>
                   </button>
@@ -1163,7 +1164,7 @@ export default function InitiativeTracker() {
           </RowGroup>
         </div>
       </div>
-      {foot && <div data-initiative-foot="" className="shrink-0 border-t border-hairline p-4">{foot}</div>}
+      {foot && <div data-initiative-foot="" data-tour="turn-foot" className="shrink-0 border-t border-hairline p-4">{foot}</div>}
 
       {isGM && <PassTime open={showPassTime} rules={campaign?.rules} onClose={() => setShowPassTime(false)} />}
       {isGM && showAskCheck && <AskCheckDialog onClose={() => setShowAskCheck(false)} />}

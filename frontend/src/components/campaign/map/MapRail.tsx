@@ -235,11 +235,12 @@ export function useRailHint(coarse: boolean) {
   };
 }
 
+/** Names the rail on a touch screen; away while the tour speaks, whose ring would run through it. */
 export function RailHint({ onDismiss }: { onDismiss: () => void }) {
   const covered = useTableChrome((st) => st.waiting > 0 || st.stripRoom > 0);
   if (covered) return null;
   return (
-    <div className="absolute right-[calc(100%+8px)] top-0 z-30 flex h-11 items-center gap-2 whitespace-nowrap rounded-full border border-brand bg-surface/95 pl-4 text-sm font-medium text-brand-ink shadow-lg">
+    <div className="absolute right-[calc(100%+8px)] top-0 z-30 flex h-11 [[data-touring]_&]:hidden items-center gap-2 whitespace-nowrap rounded-full border border-brand bg-surface/95 pl-4 text-sm font-medium text-brand-ink shadow-lg">
       Press and hold for names.
       <button type="button" onClick={onDismiss} aria-label="Close hint" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted hover:text-ink">
         <X className="w-4 h-4" aria-hidden="true" />
