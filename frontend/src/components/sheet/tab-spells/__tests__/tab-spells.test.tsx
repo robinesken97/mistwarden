@@ -197,13 +197,13 @@ describe('casting and concentration', () => {
 
 describe('preparing', () => {
   const prepare = () => userEvent.click(button(/Prepared/));
-  const toggle = (name: string) => userEvent.click(screen.getByRole('switch', { name: `Prepare ${name}` }));
+  const toggle = (name: string) => userEvent.click(screen.getByRole('checkbox', { name: `Prepare ${name}` }));
 
   it('saves nothing until the closing button, which says the count below the maximum and Done at it', async () => {
     const l = live();
     await open(caster('sp-paladin'), { live: l });
     await prepare();
-    expect(screen.queryByRole('switch', { name: 'Prepare Sanctuary' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Prepare Sanctuary' })).toBeNull();
     expect(screen.getAllByRole('img', { name: 'Always prepared' }).length).toBe(4);
     await toggle('Bless');
     expect(button('Save 4 of 5')).toBeEnabled();
@@ -222,7 +222,7 @@ describe('preparing', () => {
     await toggle('Bless');
     await userEvent.click(button('Save 4 of 5'));
     expect(l.setPrepared).toHaveBeenCalledWith(expect.any(Number), 'Bless', false);
-    expect(screen.queryByRole('switch', { name: 'Prepare Bless' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'Prepare Bless' })).toBeNull();
   });
 
   it('takes everything back with Cancel', async () => {
@@ -232,14 +232,14 @@ describe('preparing', () => {
     await toggle('Bless');
     await userEvent.click(button('Cancel'));
     expect(l.setPrepared).not.toHaveBeenCalled();
-    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
   it('warns over the maximum, which stays possible', async () => {
     await open(caster('sp-paladin'), { live: live() });
     await prepare();
     await toggle('Find Steed');
-    expect(screen.getByRole('status')).toHaveTextContent('Over your maximum. Fine if your DM allows it.');
+    expect(screen.getByRole('status')).toHaveTextContent(/^6 of 5 prepared\. .*Take one away, or keep it if your DM allows it\.$/);
   });
 });
 
@@ -266,7 +266,7 @@ describe('the dice line', () => {
 
 describe('a list that changes under the tab', () => {
   const prepare = () => userEvent.click(button(/Prepared/));
-  const toggle = (name: string) => userEvent.click(screen.getByRole('switch', { name: `Prepare ${name}` }));
+  const toggle = (name: string) => userEvent.click(screen.getByRole('checkbox', { name: `Prepare ${name}` }));
 
   it('keeps Cancel and Done to the Spells tab, and the choice for when it returns', async () => {
     await open(caster('sp-paladin'), { live: live() });
@@ -275,7 +275,7 @@ describe('a list that changes under the tab', () => {
     await userEvent.click(screen.getByRole('tab', { name: /^Inventory/ }));
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-    expect(screen.getByRole('switch', { name: 'Prepare Bless' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Prepare Bless' })).not.toBeChecked();
     expect(button('Cancel')).toBeInTheDocument();
   });
 
@@ -299,7 +299,7 @@ describe('a list that changes under the tab', () => {
     // Bless is removed and Cure Wounds moves to the first place; Find Steed stands one earlier.
     const spells = casting.spells.filter((s) => s.name !== 'Bless');
     update(shown, caster('sp-paladin', { spellcasting: { ...casting, spells } }), l);
-    expect(screen.getByRole('switch', { name: 'Prepare Cure Wounds' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Prepare Cure Wounds' })).toBeChecked();
     await userEvent.click(button('Done'));
     expect(l.setPrepared).toHaveBeenCalledTimes(1);
     expect(l.setPrepared).toHaveBeenCalledWith(spells.findIndex((s) => s.name === 'Find Steed'), 'Find Steed', true);
@@ -393,6 +393,71 @@ describe('the last round', () => {
 const changed = (l: SheetLive, character: Character) => vi.mocked(l.changeSpells!).mock.lastCall![0](character.data as FifthEditionCharacterData);
 const names = (sheet: FifthEditionCharacterData) => sheet.spellcasting!.spells!.map((s) => s.name);
 
+describe('a class that prepares from its whole list', () => {
+  const key = queryKeys.campaignSpells(caster('sp-paladin').campaignId!);
+  const ring = (name: string) => screen.getByRole('checkbox', { name: `Prepare ${name}` });
+  /** The dev page's library, its spells on the Paladin's list, with one the sheet has no row of. */
+  const withPaladinList = () => {
+    const stored = queryClient.getQueryData<SpellSummary[]>(key)!;
+    const command = { id: 'lib-command', name: 'Command', level: 1, school: 'Enchantment', castingTime: '1 action', range: '60 feet', source: 'srd' } as SpellSummary;
+    queryClient.setQueryData(key, [...stored, command].map((s) => ({ ...s, classes: ['Paladin'] })));
+    onTestFinished(() => { queryClient.setQueryData(key, stored); });
+  };
+  const all = () => userEvent.click(button('All Paladin spells'));
+
+  it('shows what is ready first, the whole list one press away', async () => {
+    withPaladinList();
+    await open(caster('sp-paladin'), { live: live({ changeSpells: vi.fn() }) });
+    expect(button('Prepared')).toHaveAttribute('aria-pressed', 'true');
+    expect(button('Cure Wounds')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Find Steed' })).toBeNull();
+    await all();
+    expect(ring('Find Steed')).not.toBeChecked();
+    expect(ring('Cure Wounds')).toBeChecked();
+    expect(ring('Command')).not.toBeChecked();
+    expect(row('Command').getByText('Paladin')).toBeInTheDocument();
+    await userEvent.click(button('Command'));
+    expect(screen.queryByRole('button', { name: /^(Remove|Cast|Concentrate)/ })).toBeNull();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search spells' }), 'steed');
+    expect(screen.queryByRole('checkbox', { name: 'Prepare Command' })).toBeNull();
+    expect(ring('Find Steed')).toBeInTheDocument();
+  });
+
+  it('saves everything as one change, takes a spell back with a second press, and writes nothing by opening', async () => {
+    withPaladinList();
+    const l = live({ changeSpells: vi.fn() });
+    const aldric = caster('sp-paladin');
+    await open(aldric, { live: l });
+    await all();
+    await userEvent.click(ring('Command'));
+    expect(screen.getByRole('status')).toHaveTextContent(/^6 of 5 prepared\./);
+    await userEvent.click(ring('Command'));
+    expect(screen.queryByRole('status')).toBeNull();
+    await userEvent.click(button('Done'));
+    expect(l.changeSpells).not.toHaveBeenCalled();
+
+    await all();
+    await userEvent.click(ring('Cure Wounds'));
+    await userEvent.click(ring('Command'));
+    await userEvent.click(button('Done'));
+    expect(l.setPrepared).not.toHaveBeenCalled();
+    expect(l.changeSpells).toHaveBeenCalledTimes(1);
+    const after = changed(l, aldric);
+    const made = (name: string) => after.spellcasting!.spells!.find((s) => s.name === name);
+    expect(made('Command')).toMatchObject({ prepared: true, librarySpellId: 'lib-command', level: 1 });
+    expect(made('Cure Wounds')?.prepared ?? false).toBe(false);
+  });
+
+  it.each(['who only looks', 'whose library names no spell for the class'])('keeps every row for someone %s', async (who) => {
+    withPaladinList();
+    if (who !== 'who only looks') queryClient.setQueryData<SpellSummary[]>(key, (all) => all!.map((s) => ({ ...s, classes: [] })));
+    await open(caster('sp-paladin'), { live: who === 'who only looks' ? undefined : live({ changeSpells: vi.fn() }) });
+    expect(button('All')).toBeInTheDocument();
+    expect(button('Find Steed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'All Paladin spells' })).toBeNull();
+  });
+});
+
 describe('adding and removing spells', () => {
   it('removes after a second press, and only the row that was tapped', async () => {
     const l = live({ changeSpells: vi.fn() });
@@ -471,8 +536,11 @@ describe('adding and removing spells', () => {
 
     await userEvent.click(button('Add spell'));
     await userEvent.click(await screen.findByRole('button', { name: 'Add Guidance' }));
+    // A second press takes it back; what the sheet has already rests.
+    await userEvent.click(button('Take back Guidance'));
+    expect(screen.queryByText('Added Guidance.')).toBeNull();
     await userEvent.click(button('Add Guidance'));
-    expect(screen.getByText('Guidance is on the sheet already.')).toBeInTheDocument();
+    expect(button('On sheet Bless')).toBeDisabled();
     await userEvent.click(button('Done'));
     expect(l.changeSpells).toHaveBeenCalledTimes(1);
     expect(names(changed(l, aldric)).filter((n) => n === 'Guidance')).toHaveLength(1);

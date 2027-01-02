@@ -1,10 +1,10 @@
 // Added for Mistwarden on 2026-12-23.
 /** The Spells tab: the figures, the action filter, a group per level with its slots, and what the old spell block could do. */
 
-import { Fragment, useCallback, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useCallback, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, MoreHorizontal, ShieldCheck, X } from 'lucide-react';
-import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import { useLibraryReadable, useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { ArmorNoCasting, castBlockOf, castingTimeOf, spellCost } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
 import { hasDarts } from '@/utils/combatRequests';
@@ -17,7 +17,14 @@ import Tooltip from '@/components/ui/Tooltip';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { SEGMENT_BUTTON, SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
+import { SearchBox } from '@/components/ui/SearchBox';
 import StateIcon from '@/components/ui/StateIcon';
+import { useCampaignSpellsQuery } from '@/hooks/queries';
+import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
+import { classSpells, openSpells } from '@/utils/rules/classSpells';
+import { listed } from '@/utils/listed';
+import { prepareListSpells } from '@/utils/sheetSpells';
+import { levelsUpTo, spellSourceName, takeAway } from '@/utils/spellTask';
 import type { Ability } from '@/utils/levelUp';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { breakdownText } from '@/utils/breakdownText';
@@ -34,19 +41,21 @@ import { arcaneRecovery, levelName, type SlotPool } from '@/utils/sheetMechanics
 import { classSymbol } from '@/utils/libraryRowContent';
 import { TAB_AWAY_SELECTOR, useTabFoot } from '../SheetFrame';
 import Later from '@/components/ui/Later';
-import { AddSpellRow, AddSpellWindow, openPicks, SpellPickRow, SpellPickWindow } from './AddSpell';
+import { AddSpellRow, AddSpellWindow, openPicks, SpellPickRow, SpellPickWindow, WholeListRow } from './AddSpell';
 import ClassHead, { ClassMark, OPEN_CLASSES_MAX, workings } from './ClassHead';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
 import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
-import { classCasts, classRoom, classTerms, concentratesOnRow, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
+import { classCasts, classRoom, classTerms, concentratesOnRow, rowClassOf, isLocked, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, withLists, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
 /** The symbols' widths by their ink, so the gap to the word is the same for all three. */
 const SYMBOL_INK = { action: 'w-[.8333rem]', bonus: 'w-[.9167rem]', reaction: 'w-[.7031rem]' };
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
 const EXTRA_FILTERS = [['ritual', 'Ritual'], ['concentration', 'Concentration']] as const;
+/** The "..." menu's way to the whole list. */
+const WHOLE = 'whole';
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const OVER_MAX = `Over your maximum. Fine if your ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]} allows it.`;
 
@@ -142,6 +151,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   /** The feature's pick whose window is open, by its key (rules/effects/innate.ts). */
   const [picking, setPicking] = useState<string | null>(null);
   const [classFilter, setClassFilter] = useState('');
+  const [search, setSearch] = useState('');
   const { tip, props: tipProps } = usePartsTipByHand();
   const castBlockId = useId();
   const formNoteId = useId();
@@ -153,9 +163,20 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const casts = hasSpellcasting(data);
   const limit = fifthEditionPreparedMax(data, edition);
   const prepares = casts && limit.prepares;
-  const preparable = prepares ? rows.filter((row) => isPreparable(data, row, edition)) : [];
-  const state = prepareState(data.spellcasting?.spells ?? [], preparable, draft ?? new Map(), limit.max);
   const preparing = !!draft && !!live && prepares;
+  // A class that prepares from its whole list (Cleric, Druid, Paladin) needs no row for what it does not prepare: the tab shows what is ready,
+  // the list is one press away. Only where the library can be read and names spells for the class, and for whoever may change the sheet.
+  const ways = useMemo(() => classSpells(data, { edition }), [data, edition]);
+  const fromList = useLibraryReadable(campaignId) && prepares && live?.changeSpells ? ways.filter((c) => c.way === 'list' && c.highest > 0) : [];
+  const library = useCampaignSpellsQuery(fromList.length ? campaignId : null, fromList.length > 0);
+  const named = useMemo(() => new Set(library.data?.flatMap((s) => s.classes ?? []).map((c) => c.toLowerCase())), [library.data]);
+  const whole = library.isPending ? fromList : fromList.filter((c) => named.has(c.name.toLowerCase()));
+  const wholeTitle = whole.length ? `All ${listed(whole.map((c) => c.name))} spells` : '';
+  const mappings = useFeatureMappingsQuery().data;
+  const openLists = preparing && whole.length > 0;
+  const lists = useMemo(() => (openLists && library.data ? openSpells(data, library.data, { edition, mappings }).classes.filter((c) => c.way === 'list' && c.listed) : []), [openLists, data, library.data, edition, mappings]);
+  const preparable = withLists(prepares ? rows.filter((row) => isPreparable(data, row, edition)) : [], lists);
+  const state = prepareState(data.spellcasting?.spells ?? [], preparable, draft ?? new Map(), limit.max);
   const filtered = preparing ? 'all' : filter;
   const hasCosts = rows.some((row) => spellCost(castingTimeOf(row)));
   const extras = EXTRA_FILTERS.filter(([key]) => rows.some((row) => row.spell[key]));
@@ -173,7 +194,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const casting = classCasts(data, edition);
   const multi = casting.length > 0;
   const classOf = (row: SpellsRow) => (multi ? rowClassOf(data, row, casting) : undefined);
-  const room = multi && limit.mode === 'computed' ? classRoom(data, rows, preparable, draft ?? new Map(), casting) : null;
+  const room = multi && limit.mode === 'computed' ? classRoom(data, [...rows, ...preparable.filter((row) => row.index < 0)], preparable, draft ?? new Map(), casting) : null;
   const maxOf = (name: string | undefined) => casting.find((c) => c.name === name)?.prepared?.total;
   const complete = room ? room.open.length === 0 : state.complete;
   // Class by class, one's surplus fills no other's room: the button must not read "14 of 14" and still be open.
@@ -181,11 +202,14 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const over = prepares && (room
     ? casting.some((c) => (room.counts.get(c.name) ?? 0) > (c.prepared?.total ?? Infinity))
     : limit.max !== undefined && state.count > limit.max);
-  const isFull = (name: string | undefined) => (room
-    ? (room.counts.get(name!) ?? 0) >= (maxOf(name) ?? Infinity)
-    : limit.max !== undefined && state.count >= limit.max);
+  const tooMany = (count: number, max: number, why = '') => `${count} of ${max} prepared. ${why} ${takeAway(count - max)}`;
+  const whyOf = (name: string | undefined, max: number) => ways.find((c) => c.name === name && c.max === max)?.why.spells;
+  /** In prepare mode, what is over the maximum with its reason. Never a stop. */
+  const overNote = !over ? '' : room
+    ? casting.filter((c) => (room.counts.get(c.name) ?? 0) > (c.prepared?.total ?? Infinity)).map((c) => tooMany(room.counts.get(c.name)!, c.prepared!.total, whyOf(c.name, c.prepared!.total))).join(' ')
+    : tooMany(state.count, limit.max!, multi ? '' : whyOf(ways[0]?.name, limit.max!));
   // The hint of prepare mode: each class that prepares; from four classes on only those with room.
-  const named = casting.length > OPEN_CLASSES_MAX ? room?.open : casting.filter((c) => c.prepared);
+  const asked = casting.length > OPEN_CLASSES_MAX ? room?.open : casting.filter((c) => c.prepared);
   /** The class a row is cast with, and its own ability where that is not what the head shows. */
   const castWith = (row: SpellsRow) => {
     const cls = classOf(row);
@@ -197,17 +221,25 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   // From three casting classes the "..." also keeps one class's spells.
   const classes = casting.length > 2 ? casting.map((c) => c.name) : [];
   const byClass = !preparing && classes.includes(classFilter) ? classFilter : '';
+  /** Without a filter and under each: what is ready. The spells a list class does not prepare stand in its whole list. */
+  const ready = whole.length ? rows.filter((row) => !isUnprepared(data, row, prepares, edition) || concentratesOnRow(held, row)
+    || (multi && !whole.some((c) => c.name === classOf(row)))) : rows;
+  /** "Prepared" in place of "All", where nothing unprepared is left among them (a wizard's book is). */
+  const onlyReady = whole.length > 0 && !ready.some((row) => isUnprepared(data, row, prepares, edition) && !concentratesOnRow(held, row));
+  const wanted = search.trim().toLowerCase();
   const groups = preparing
-    ? levelGroups(undefined, preparable, 'all')
-    : levelGroups(data.spellcasting, byClass ? rows.filter((row) => classOf(row) === byClass || concentratesOnRow(held, row)) : rows, filtered, held)
+    ? levelGroups(undefined, lists.length && wanted ? preparable.filter((row) => row.spell.name.toLowerCase().includes(wanted)) : preparable, 'all')
+    : levelGroups(data.spellcasting, byClass ? ready.filter((row) => classOf(row) === byClass || concentratesOnRow(held, row)) : ready, filtered, held)
       .filter((group) => !byClass || group.rows.length);
   const extra = extras.some(([value]) => value === filter) ? filter : '';
   // What the "..." has checked; with classes it is two choices in one menu, so it is a `multiple` select.
   const marked = [extra, `class:${byClass}`].filter(Boolean);
+  const openPreparing = () => { setSearch(''); setDraft(new Map()); root?.scrollIntoView?.(); };
   const mark = (next: string[]) => {
     const value = next.find((v) => !marked.includes(v)) ?? marked.find((v) => !next.includes(v))!;
     const on = next.includes(value);
-    if (value.startsWith('class:')) setClassFilter(on ? value.slice(6) : '');
+    if (value === WHOLE) openPreparing();
+    else if (value.startsWith('class:')) setClassFilter(on ? value.slice(6) : '');
     else setFilter(on ? value as SpellFilter : 'all');
   };
   // A single casting class: what the prepared figure is made of, on hover or a long press (a press prepares).
@@ -220,7 +252,11 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const foot = useTabFoot(root);
 
   const close = (save: boolean) => {
-    if (save) for (const { index, name, on } of state.changes) live?.setPrepared(index, name, on);
+    if (save) {
+      for (const { index, name, on } of state.changes) live?.setPrepared(index, name, on);
+      // Last, and one change: it takes rows away, and the places above are those of the sheet as it stands.
+      if (state.listChanges.length) live?.changeSpells?.((stored) => lists.reduce((sheet, cls) => prepareListSpells(sheet, cls, state.listChanges.filter((c) => c.cls === cls), mappings), stored));
+    }
     setDraft(null);
   };
 
@@ -228,6 +264,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const add = !preparing && filtered === 'all' && live?.changeSpells ? (
     <>
       {openPicks(data).map((of) => <SpellPickRow key={of.key} of={of} onPress={() => setPicking(of.key)} />)}
+      {whole.length > 0 && <WholeListRow title={wholeTitle} onPress={openPreparing} />}
       {!byClass && <AddSpellRow sheet={data} onPress={() => setAdding(true)} />}
     </>
   ) : null;
@@ -236,15 +273,15 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   // block further down needs the heights above it.
   const placeOf = new Map(groups.flatMap((group) => group.rows).map((row, i) => [row, i]));
   const line = (row: SpellsRow) => {
-    const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.slotsBy ?? ''}${row.index}`;
+    const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.slotsBy ?? ''}${row.index}${row.index < 0 && row.list ? row.spell.class : ''}`;
     return (
       <Later key={key} index={props.column ? 0 : placeOf.get(row) ?? 0}><SpellLine rowKey={key} aim={preparing || (props.realDice && !(row.linked?.attackType || (row.linked && hasDarts(row.linked)))) ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
         unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} castWith={castWith(row)} open={openRow.key === key} onToggle={() => openRow.toggle(key)} onRepick={setPicking}
         onRollAttack={props.onRoll && !props.realDice ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined}
         prepare={preparing ? {
-          on: !!row.spell.alwaysPrepared || (draft.get(spellKey(row.spell)) ?? !!row.spell.prepared),
-          locked: !!row.spell.alwaysPrepared,
-          full: isFull(classOf(row)),
+          on: isLocked(row) || (draft.get(spellKey(row.spell)) ?? !!row.spell.prepared),
+          locked: isLocked(row),
+          source: row.list && spellSourceName(row.list.spell),
           set: (on) => setDraft(new Map(draft).set(spellKey(row.spell), on)),
         } : undefined} /></Later>
     );
@@ -255,9 +292,11 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
 
   // With a row per class above, the note only says what the row cannot.
   const note = [
-    room ? (named?.length ? '' : 'Every class has its spells.')
+    room ? (asked?.length ? '' : 'Every class has its spells.')
+      : lists.length === 1 ? `Choose ${limit.max ?? 'yours'} from all ${lists[0].name} spells of ${levelsUpTo(lists[0].highest)}.`
       : limit.max === undefined ? 'Choose your prepared spells.' : `Choose ${limit.max} ${limit.max === 1 ? 'spell' : 'spells'}.`,
-    preparable.some((row) => row.spell.alwaysPrepared) ? 'Always prepared spells are locked.' : '',
+    lists.length ? 'Press a circle again to take a spell back.' : '',
+    preparable.some(isLocked) ? 'Always prepared spells are locked.' : '',
   ].filter(Boolean).join(' ');
 
   return (
@@ -269,7 +308,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {/* 26 px: the figures' own line box then puts 28 px of ink under the tabs, as drawn. */}
       {casts && !preparing && multi && (
         <ClassHead data={data} casts={casting} counts={room?.counts ?? new Map()} total={state.count} max={limit.max} computed={limit.mode === 'computed'} prepares={prepares}
-          onPrepare={live ? () => setDraft(new Map()) : undefined} />
+          onPrepare={live ? openPreparing : undefined} />
       )}
       {casts && !preparing && !multi && (
         // Three figures: the middle one on the row's middle, the other two flush.
@@ -281,7 +320,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
               icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>} />
           )}
           {prepares && (
-            <Figure label="Prepared" rollParts={preparedBy} icon={<BookOpen aria-hidden="true" />} onClick={live ? () => setDraft(new Map()) : undefined}
+            <Figure label="Prepared" rollParts={preparedBy} icon={<BookOpen aria-hidden="true" />} onClick={live ? openPreparing : undefined}
               value={<span className={cn(TRIM, over && 'text-warning-ink')}>{limit.max === undefined ? state.count : `${state.count}/${limit.max}`}</span>} />
           )}
         </div>
@@ -289,23 +328,25 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {over && !preparing && <p data-over-max="" role="status" className="mt-4 text-sm text-warning-ink">{OVER_MAX}</p>}
 
       {/* Trimmed to the baseline: the head below then stands 28 px of ink under it, as drawn (bogen-offen 4-zauber). */}
-      {preparing && room && !!named?.length && (
+      {preparing && room && !!asked?.length && (
         // 26 px: the parts' own -4 px margin and the symbol's air then make 24 px of ink under the tab bar.
         <div data-class-room="" role="status" className="parts-line mt-[1.625rem] text-sm">
           <span className="library-row-parts">
-            {named.map(({ name }) => <span key={name}><OriginGlyph kind="class" name={name}>{`${name} ${room.counts.get(name) ?? 0} of ${maxOf(name)}`}</OriginGlyph></span>)}
+            {asked.map(({ name }) => <span key={name}><OriginGlyph kind="class" name={name}>{`${name} ${room.counts.get(name) ?? 0} of ${maxOf(name)}`}</OriginGlyph></span>)}
           </span>
         </div>
       )}
-      {preparing && note && <p className={cn(room && !named?.length ? 'mt-5' : 'mt-4', 'text-sm text-ink-muted [text-box:trim-end_cap_alphabetic]')}>{note}</p>}
+      {preparing && note && <p className={cn(room && !asked?.length ? 'mt-5' : 'mt-4', 'text-sm text-ink-muted [text-box:trim-end_cap_alphabetic]')}>{note}</p>}
+
+      {lists.length > 0 && <div className="mt-4 flex"><SearchBox value={search} onChange={setSearch} placeholder="Search" aria-label="Search spells" /></div>}
 
       {tip && !preparing && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
 
-      {(hasCosts || extras.length > 0 || classes.length > 0) && !preparing && (
+      {(hasCosts || extras.length > 0 || classes.length > 0 || whole.length > 0) && !preparing && (
         <div data-spells-filter="" className="@container mt-4 flex items-center gap-2">
           {/* A 360 px phone has 16 px type and no room for the segment symbols beside the "...": the words stay. */}
           <div role="group" aria-label="Show spells" className={cn('flex min-w-0 flex-1', SEGMENT_TRACK)}>
-            {FILTERS.map(([value, label]) => (
+            {FILTERS.map(([value, all]) => [value, value === 'all' && onlyReady ? 'Prepared' : all] as const).map(([value, label]) => (
               <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
                 className={cn(SEGMENT_BUTTON, 'flex-auto gap-1.5! px-1!', filter === value ? cn(SEGMENT_ON, 'px-2!', 'bg-brand-ink/22! [&_svg]:text-brand-ink') : SEGMENT_OFF)}>
                 {value !== 'all' && <span className={cn('flex shrink-0 justify-center @max-[21.5rem]:hidden', SYMBOL_INK[value])}><TurnSymbol slot={value} size={16} /></span>}
@@ -314,9 +355,9 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
             ))}
           </div>
           {/* Ritual and Concentration have no segment: the "..." holds them, and picking the chosen one again clears it. */}
-          {(extras.length > 0 || classes.length > 0) && (
+          {(extras.length > 0 || classes.length > 0 || whole.length > 0) && (
             <Select asButton aria-label={byClass ? `More spell filters: ${byClass}` : 'More spell filters'} multiple={classes.length > 0}
-              value={classes.length ? marked : extra} onPick={(v) => setFilter(filter === v ? 'all' : v as SpellFilter)}
+              value={classes.length ? marked : extra} onPick={(v) => (v === WHOLE ? openPreparing() : setFilter(filter === v ? 'all' : v as SpellFilter))}
               // With classes the menu takes several; Ritual and Concentration still close it, as with one class.
               closeOn={(v) => !v.startsWith('class:')}
               onChange={(e) => { if (classes.length) mark(Array.from(e.target.selectedOptions, (o) => o.value)); }}
@@ -324,6 +365,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
               display={<MoreHorizontal aria-hidden="true" className={cn('size-5', (extra || byClass) && 'text-brand-ink')} />}
               className="w-11! flex-none px-0!">
               {extras.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {whole.length > 0 && <option value={WHOLE}>{wholeTitle}</option>}
               {classes.length > 0 && (
                 <optgroup label="Class">
                   <option value="class:">All classes</option>
@@ -356,7 +398,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
         </RowGroup>
       ))}
       {/* 28 px of ink under the head numbers (their line box has 4 of them), 24 to the add row (its air has 12). */}
-      {!preparing && groups.length === 0 && !heldElsewhere && (
+      {groups.length === 0 && (preparing ? !!wanted : !heldElsewhere) && (
         <p className="mt-6 text-center text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{rows.length ? 'No spell matches.' : 'No spells recorded.'}</p>
       )}
       {groups.length === 0 && add && <div className="mt-3">{add}</div>}
@@ -410,7 +452,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {preparing && (
         <WhileShown root={root} foot={foot}>
           <div data-prepare-bar="" className="sticky bottom-0 z-20 flex-none border-t border-hairline bg-fill p-4">
-            {over && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">{OVER_MAX}</p>}
+            {overNote && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">{overNote}</p>}
             <div className="grid grid-cols-2 gap-2">
               <Button type="button" variant="soft" className="bg-fill-on!" onClick={() => close(false)}>Cancel</Button>
               <Button type="button" variant={complete ? 'primary' : 'soft'} className={complete ? undefined : 'bg-fill-on!'} onClick={() => close(true)}>

@@ -178,7 +178,11 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
         )}
       </div>
       {before && (
-        <ItemPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} onClose={() => { set({ items: before }); setBefore(null); }} onDone={() => setBefore(null)} onPick={(row) => {
+        <ItemPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} onClose={() => { set({ items: before }); setBefore(null); }} onDone={() => setBefore(null)}
+          // Only what was added since the picker opened is taken back by its check.
+          rowState={(row) => ({ chosen: state.items.slice(before.length).some((i) => i.libraryItemId === row.id) })}
+          toggles={{ onUnpick: (row) => set({ items: state.items.filter((i, at) => at < before.length || i.libraryItemId !== row.id) }) }}
+          onPick={(row) => {
           const armor = armorOf(row);
           set({ items: [...state.items, { name: row.name, quantity: 1, libraryItemId: row.id, ...libraryRowData(row), ...(armor && { armor }) }] });
           return `Added ${row.name}.`;

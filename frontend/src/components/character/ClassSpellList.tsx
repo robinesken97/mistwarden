@@ -5,9 +5,10 @@
  * lock. A wizard's row has two rings: in the book, then prepared.
  */
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, Check, Lock, Sparkles, Target, TriangleAlert } from 'lucide-react';
+import { BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, Lock, Sparkles, Target, TriangleAlert } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { BlockRows } from '@/components/ui/Block';
+import { ChoiceRing } from '@/components/ui/ChoiceRing';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { SearchBox } from '@/components/ui/SearchBox';
 import SlotGem from '@/components/ui/SlotGem';
@@ -26,7 +27,7 @@ import { COMPACT_LAYOUT_QUERY, PHONE_QUERY } from '@/constants/layout';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { RING_TONE } from '@/utils/spellKinds';
 import { rangeInBrief } from '@/utils/libraryRowContent';
-import { givenCantrip, listName, ordinalLevel, spellKey } from '@/utils/spellTask';
+import { givenSpell, listName, ordinalLevel, spellKey, spellSourceName } from '@/utils/spellTask';
 import { cn } from '@/utils/cn';
 import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
 import type { SpellSummary } from '@/types/spells';
@@ -42,19 +43,6 @@ const meaning = (v: string) => `${[/V/.test(v) && 'V is your voice', /S/.test(v)
 
 /** What the slots' gem is drawn in (SlotGem). */
 const ACCENT = { '--sheet-accent': 'var(--color-accent)' } as CSSProperties;
-const RING = 'group/ring -my-0.5 grid size-11 place-items-center rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-brand';
-
-/** A ring that chooses; `book`: the wizard's first one. */
-function Ring({ label, on, book, onChange }: { label: string; on: boolean; book?: boolean; onChange: () => void }) {
-  const Glyph = book ? BookOpen : Check;
-  return (
-    <button type="button" role="checkbox" aria-checked={on} aria-label={label} title={label} onClick={onChange} className={RING}>
-      <span className={cn('grid size-6 place-items-center rounded-full border-[1.5px]', on ? 'border-accent bg-accent text-accent-text' : 'border-ink/40 group-hover/ring:border-brand-ink', book && !on && 'text-ink-muted')}>
-        {(on || book) && <Glyph className="size-3.5" strokeWidth={book ? 2.25 : 3} aria-hidden="true" />}
-      </span>
-    </button>
-  );
-}
 
 export interface ClassSpellListProps {
   cls: OpenClassSpells<SpellSummary>;
@@ -90,16 +78,11 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
   const rows = sheet.spellcasting?.spells ?? [];
 
   const teacher = (s: Entry) => taught?.get(spellKey(s.name));
-  const given = (s: Entry) => s.state === 'always' || s.state === 'given' || teacher(s) !== undefined || givenCantrip(s);
+  const given = (s: Entry) => teacher(s) !== undefined || givenSpell(s);
   const inBook = (s: Entry) => s.state === 'book' || s.state === 'prepared';
   const on = (s: Entry) => (book && s.level > 0 ? inBook(s) : s.state === 'known' || s.state === 'prepared');
   const standing = (s: Entry) => (s.level === 0 || cls.way === 'known' ? 'Always known' : s.state === 'always' ? 'Always prepared' : 'Given');
-  /** Who gives it, or whose list it is on. */
-  const sourceOf = (s: Entry) => {
-    const from = teacher(s) ?? (s.sources.find((x) => x.kind === 'always' || x.kind === 'given') ?? s.sources[0])?.text.split(':')[0];
-    if (from && (given(s) || !s.sources.some((x) => x.kind === 'sheet'))) return from.replace(/ spell list$/, '');
-    return s.spell ? 'Added' : 'Your own';
-  };
+  const sourceOf = (s: Entry) => spellSourceName(s, teacher(s));
   const symbolOf = (s: Entry) => <SpellSymbol row={{ spell: rows[s.rows[0]] ?? { name: s.name, level: s.level }, linked: s.spell ?? null, index: -1 } as SpellsRow} />;
   const ownText = (s: Entry) => rows[s.rows[0]]?.description;
   const textOf = (s: Entry) => (s.spell ? <SpellText campaignId={campaignId} spell={s.spell} /> : <p className="whitespace-pre-wrap">{ownText(s) || 'Not in the Spell Library.'}</p>);
@@ -115,11 +98,11 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
     // A wizard's rows all keep both places, so the sources stand in one column.
     const room = book && <span className="w-11 max-sm:hidden" />;
     if (given(s)) return <>{room}{lock}</>;
-    if (!book || s.level === 0) return <>{room}<Ring label={`${s.level > 0 && cls.way === 'list' ? 'Prepare' : 'Choose'} ${s.name}`} on={on(s)} onChange={() => onToggle(s)} /></>;
+    if (!book || s.level === 0) return <>{room}<ChoiceRing label={`${s.level > 0 && cls.way === 'list' ? 'Prepare' : 'Choose'} ${s.name}`} on={on(s)} onChange={() => onToggle(s)} /></>;
     return (
       <>
-        <Ring book label={`${s.name}: in the book`} on={inBook(s)} onChange={() => onToggle(s)} />
-        {inBook(s) ? <Ring label={`Prepare ${s.name}`} on={s.state === 'prepared'} onChange={() => onPrepare?.(s)} /> : <span className="w-11" />}
+        <ChoiceRing book label={`${s.name}: in the book`} on={inBook(s)} onChange={() => onToggle(s)} />
+        {inBook(s) ? <ChoiceRing label={`Prepare ${s.name}`} on={s.state === 'prepared'} onChange={() => onPrepare?.(s)} /> : <span className="w-11" />}
       </>
     );
   };

@@ -72,12 +72,12 @@ describe('two casting classes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Prepared Cleric: 3 of 8' }));
     expect(hint()).toBe('Cleric 3 of 8Wizard 2 of 6');
     expect(screen.getByRole('button', { name: 'Save 5 of 14' })).toBeInTheDocument();
-    // The switch says it: no "Not prepared" beside one that is off.
+    // The circle says it: no "Not prepared" beside one that is off.
     expect(row('Guiding Bolt').queryByText('Not prepared')).toBeNull();
-    await userEvent.click(screen.getByRole('switch', { name: 'Prepare Guiding Bolt' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Prepare Guiding Bolt' }));
     expect(hint()).toBe('Cleric 4 of 8Wizard 2 of 6');
     // Nothing left to choose in either class.
-    await userEvent.click(screen.getByRole('switch', { name: 'Prepare Misty Step' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Prepare Misty Step' }));
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(l.setPrepared).toHaveBeenCalledTimes(2);
   });

@@ -152,8 +152,14 @@ export function RefreshLibraryLists({ campaignId }: { campaignId: string | null 
 const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** A picker that takes several, each taken back by its check; `rowState` says which rows are `chosen`. */
+interface TakenBack<T> {
+  toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (row: T) => void };
+  rowState?: (row: T) => Pick<Row, 'chosen' | 'disabled' | 'describedBy' | 'action'>;
+}
+
 /** `title`, `action`, `chosenId` and the first `kind` for a field that takes one item (the hand damage's Weapon: "Use", weapons first). */
-export function ItemPicker({ campaignId, onClose, onDone, onPick, title = 'Add item from library', subtitle, action, chosenId, kind: firstKind = '' }: PickerProps<ItemSummary> & { title?: string; subtitle?: string | readonly string[]; action?: string; chosenId?: string; kind?: string }) {
+export function ItemPicker({ campaignId, onClose, onDone, onPick, title = 'Add item from library', subtitle, action, chosenId, kind: firstKind = '', toggles, rowState }: PickerProps<ItemSummary> & { title?: string; subtitle?: string | readonly string[]; action?: string; chosenId?: string; kind?: string } & TakenBack<ItemSummary>) {
   const query = useCampaignItemsQuery(campaignId, true);
   const trackEncumbrance = useOptionalCampaign()?.trackEncumbrance ?? false;
   const [search, setSearch] = useState('');
@@ -210,10 +216,12 @@ export function ItemPicker({ campaignId, onClose, onDone, onPick, title = 'Add i
         symbol: <SymbolGlyph src={itemSymbol(i.kind, i).src} className="size-5 text-ink" />,
         tone: i.kind === 'potion' && libraryItemFacts(i).useRoll ? 'helps' as const : undefined,
         details: () => ({ facts: itemDetailFacts(i, trackEncumbrance), actions: <ItemText campaignId={campaignId} item={i} />, source: itemSourceLine(i, titles) }),
+        ...rowState?.(i),
       }))}
       onPick={(id) => onPick(items.find((i) => i.id === id)!)}
       onClose={onClose}
       onDone={onDone}
+      toggles={toggles && { ...toggles, onUnpick: (id) => toggles.onUnpick(items.find((i) => i.id === id)!) }}
       action={action}
       chosenId={chosenId}
     />
@@ -239,9 +247,7 @@ export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9,
   subtitle?: string | readonly string[]; maxLevel?: number; minLevel?: number; initialLevel?: number; ritual?: boolean; schools?: readonly string[]; names?: readonly string[]; classLists?: readonly string[]; only?: ReadonlySet<string>; byClass?: boolean; groupBy?: (spell: SpellSummary) => readonly string[]; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
   /** Off over a phone sheet (the level-up), as Modal's: that one already shows its grab handle. */
   phoneSheetHandle?: boolean;
-  toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
-  rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled' | 'describedBy' | 'action'>;
-}) {
+} & TakenBack<SpellSummary>) {
   const query = useCampaignSpellsQuery(campaignId, true);
   const { titles } = useLibrarySources(campaignId);
   const [search, setSearch] = useState('');
@@ -516,7 +522,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
                         <Tooltip content={chosen ? 'Remove' : ''}>
                           <Button type="button" variant={chosen ? 'ghost' : 'soft'} className="h-10! min-h-0! w-20 px-0! text-sm" aria-pressed={chosen || undefined} disabled={r.disabled}
                             aria-describedby={!chosen && r.disabled ? r.describedBy : undefined}
-                            onClick={() => (chosen ? toggles!.onUnpick(r.id) : setSaid(onPick(r.id, r.group)))}
+                            onClick={() => { if (chosen) toggles!.onUnpick(r.id); setSaid(chosen ? '' : onPick(r.id, r.group)); }}
                             aria-label={chosen ? `Take back ${r.name}${where}` : `${r.action ?? action} ${r.name}${where}`}>
                             {chosen ? <Check className="mx-auto size-5 text-brand-ink" strokeWidth={2} aria-hidden="true" /> : r.action ?? action}
                           </Button>

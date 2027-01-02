@@ -23,6 +23,7 @@ import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { useSheetActions } from '@/components/character/useSheetActions';
 import Sheet from '@/components/sheet/Sheet';
 import { SpellAreaCampaign } from '@/utils/spells';
+import { CLERIC_SPELLS } from './clericSample';
 
 const CAMPAIGN = 'dev-campaign';
 const QUERY = new URLSearchParams(window.location.search);
@@ -86,8 +87,15 @@ const SPELLS: Entry[] = [
   spell('Meteor Swarm', 9, 'Evocation', '1 mile', 'Instantaneous', { saveAbility: 'dexterity', damage: '20d6 fire; 20d6 bludgeoning' }),
   spell('Wish', 9, 'Conjuration', 'Self', 'Instantaneous'),
 ];
-const LIBRARY = SPELLS.map((s) => ({
-  source: 'srd', gameSystem: null, campaignId: null, components: 'V, S', concentration: false, ritual: false, area: null, element: null, updatedAt: '2026-12-01T00:00:00.000Z', ...s, id: s.name,
+// Whose lists they stand on, as far as this page's casters read them: a Cleric and a Paladin prepare from the whole list.
+const LISTS: Record<string, string[]> = {
+  Cleric: ['Guidance', 'Light', 'Sacred Flame', 'Spare the Dying', 'Thaumaturgy', 'Bless', 'Cure Wounds', 'Detect Magic', 'Guiding Bolt', 'Healing Word', 'Shield of Faith', 'Aid', 'Hold Person', 'Lesser Restoration', 'Prayer of Healing',
+    'Spiritual Weapon', 'Beacon of Hope', 'Dispel Magic', 'Mass Healing Word', 'Revivify', 'Spirit Guardians', 'Banishment', 'Death Ward', 'Guardian of Faith', 'Flame Strike', 'Mass Cure Wounds'],
+  Paladin: ['Bless', 'Cure Wounds', 'Detect Magic', 'Divine Favor', 'Shield of Faith', 'Aid', 'Lesser Restoration', 'Command', 'Detect Evil and Good', 'Detect Poison and Disease', 'Protection from Evil and Good', 'Purify Food and Drink', 'Locate Object', 'Protection from Poison', 'Zone of Truth'],
+};
+const listsOf = (name: string, more: readonly string[] = []) => [...new Set([...more, ...Object.keys(LISTS).filter((c) => LISTS[c].includes(name))])];
+const LIBRARY = [...SPELLS, ...CLERIC_SPELLS.filter((c) => !SPELLS.some((s) => s.name === c.name))].map((s) => ({
+  source: 'srd', gameSystem: null, campaignId: null, components: 'V, S', concentration: false, ritual: false, area: null, element: null, updatedAt: '2026-12-01T00:00:00.000Z', ...s, id: s.name, classes: listsOf(s.name, s.classes),
 })) as unknown as SpellSummary[];
 
 type Row = NonNullable<NonNullable<FifthEditionCharacterData['spellcasting']>['spells']>[number];

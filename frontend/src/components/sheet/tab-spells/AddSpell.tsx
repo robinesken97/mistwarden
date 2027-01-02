@@ -9,7 +9,7 @@
 
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useState } from 'react';
-import { Plus, Sparkles } from 'lucide-react';
+import { BookOpenCheck, Plus, Sparkles, type LucideIcon } from 'lucide-react';
 import { SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { listFullMessage, listIsFull } from '@/components/character-sheets/ListLimitNote';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -31,12 +31,12 @@ import { useUnsaved } from '@/components/common/useUnsaved';
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 /** A row that adds something to the list: a dashed ring with a plus, pressed as a whole. */
-function PlusRow({ title, line, disabled, onPress }: { title: string; line?: string; disabled?: boolean; onPress: () => void }) {
+function PlusRow({ title, line, icon: Icon = Plus, disabled, onPress }: { title: string; line?: string; icon?: LucideIcon; disabled?: boolean; onPress: () => void }) {
   return (
     <div data-row-item="">
       <Row
         className="relative"
-        lead={<span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-dashed border-ink/30 text-ink-secondary"><Plus className="size-5" /></span>}
+        lead={<span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-dashed border-ink/30 text-ink-secondary"><Icon className="size-5" /></span>}
         title={(
           <button type="button" disabled={disabled} onClick={onPress}
             className={cn(CAP, 'block min-h-0! min-w-0! text-left text-ink-secondary outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand disabled:opacity-50')}>
@@ -53,6 +53,9 @@ export function AddSpellRow({ sheet, onPress }: { sheet: FifthEditionCharacterDa
   const full = listIsFull(sheet.spellcasting?.spells);
   return <PlusRow title="Add spell" disabled={full} line={full ? listFullMessage(SHEET_LIST_MAX) : undefined} onPress={onPress} />;
 }
+
+/** Opens the whole list of a class that prepares from it. */
+export const WholeListRow = ({ title, onPress }: { title: string; onPress: () => void }) => <PlusRow icon={BookOpenCheck} title={title} line="Choose what you prepare." onPress={onPress} />;
 
 /** A spell a feature gives without a slot and lets the player pick (rules/effects/innate.ts `pick`). */
 type SpellPick = InnateSpell & { pick: NonNullable<InnateSpell['pick']> };
@@ -147,8 +150,10 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
           if (picks.length) changeSpells((stored) => addLibrarySpells(stored, picks));
           onClose();
         }}
+        // What the sheet has already rests: its own row takes it off.
+        rowState={(spell) => (picks.some((p) => p.id === spell.id) ? { chosen: true } : spells.some((s) => s.librarySpellId === spell.id) ? { disabled: true, action: 'On sheet' } : {})}
+        toggles={{ onUnpick: (spell) => setPicks(picks.filter((p) => p.id !== spell.id)) }}
         onPick={(spell, group) => {
-          if ([...spells.map((s) => s.librarySpellId), ...picks.map((p) => p.id)].includes(spell.id)) return { refused: `${spell.name} is on the sheet already.` };
           if (spells.length + picks.length >= SHEET_LIST_MAX) return { refused: listFullMessage(SHEET_LIST_MAX) };
           const forClass = casting.find((c) => c === group);
           setPicks([...picks, { ...spell, forClass }]);

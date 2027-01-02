@@ -58,6 +58,8 @@ export function ItemLibrary({ inventory, campaignId, addItems, onClose }: {
         if (picks.length) void addItems((stored) => picks.reduce(withLibraryItem, stored));
         onClose();
       }}
+      rowState={(item) => ({ chosen: picks.some((p) => p.id === item.id) })}
+      toggles={{ onUnpick: (item) => setPicks(picks.filter((p) => p.id !== item.id)) }}
       onPick={(item) => {
         const before = picks.reduce(withLibraryItem, inventory);
         const next = withLibraryItem(before, item);

@@ -41,13 +41,21 @@ export const levelsUpTo = (highest: number) => (highest <= 1 ? '1st level' : hig
 export const listName = (c: Pick<OpenClassSpells, 'lists'>) => c.lists[c.lists.length - 1];
 
 const sentence = (s: string) => s[0].toUpperCase() + s.slice(1);
-const takeAway = (n: number) => (n === 1 ? 'Take one away, or keep it if your DM allows it.' : `Take ${n} away, or keep them if your DM allows it.`);
+export const takeAway = (n: number) => (n === 1 ? 'Take one away, or keep it if your DM allows it.' : `Take ${n} away, or keep them if your DM allows it.`);
 /** "a Cleric", "an Artificer". */
 export const aClass = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 const orWords = (words: readonly string[]) => words.map((w) => w.toLowerCase()).join(' or ');
 
 /** A cantrip a species or feat gives already: nobody chooses it again. */
 export const givenCantrip = (s: OpenSpell) => s.level === 0 && s.state === 'open' && s.sources.some((x) => x.kind === 'given');
+/** Given by a feature, a species or a feat: nobody chooses it or takes it back. */
+export const givenSpell = (s: OpenSpell) => s.state === 'always' || s.state === 'given' || givenCantrip(s);
+/** Who gives a spell, or whose list it is on. `teacher`: who teaches it, where a lesson does (the builder). */
+export function spellSourceName(s: OpenSpell, teacher?: string): string {
+  const from = teacher ?? (s.sources.find((x) => x.kind === 'always' || x.kind === 'given') ?? s.sources[0])?.text.split(':')[0];
+  if (from && (teacher !== undefined || givenSpell(s) || !s.sources.some((x) => x.kind === 'sheet'))) return from.replace(/ spell list$/, '');
+  return s.spell ? 'Added' : 'Your own';
+}
 const held = (s: OpenSpell) => s.state === 'prepared' || s.state === 'known' || s.state === 'book';
 
 export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {

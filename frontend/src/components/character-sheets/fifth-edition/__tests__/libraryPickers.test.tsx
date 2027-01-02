@@ -76,7 +76,7 @@ beforeEach(() => {
 });
 
 describe('the item picker', () => {
-  it('lists the campaign\'s items, filters them, and adds a row copied from one; one more of it adds to that row', async () => {
+  it('lists the campaign\'s items, filters them, and adds a row copied from one; a second press takes it back, and one more of a row there adds to it', async () => {
     const save = open();
     tab(/Inventory/);
     fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
@@ -91,9 +91,15 @@ describe('the item picker', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Ironwood Staff' }));
     expect(within(dialog).getByRole('status')).toHaveTextContent(/^Added Ironwood Staff\.$/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Take back Ironwood Staff' }));
+    expect(within(dialog).getByRole('status')).toBeEmptyDOMElement();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Ironwood Staff' }));
-    expect(within(dialog).getByRole('status')).toHaveTextContent(/^One more Ironwood Staff\.$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
+    for (const press of ['Add', 'Take back', 'Add']) fireEvent.click(await screen.findByRole('button', { name: `${press} Ironwood Staff` }));
+    expect(screen.getByText('One more Ironwood Staff.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
     const saved = await save();
     expect(saved.inventory.map((r) => r.name)).toEqual(['Rope', 'Ironwood Staff']);
@@ -152,8 +158,8 @@ describe('the spell picker', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add spell from library' });
     chooseOption(within(dialog).getByLabelText('Level'), '1');
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Hush Bell' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Take back Hush Bell' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add Hush Bell' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent(/^Hush Bell is on the sheet already\.$/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
 
     expect((await save()).spellcasting.spells).toEqual([{
