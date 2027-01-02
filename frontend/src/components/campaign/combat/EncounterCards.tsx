@@ -36,13 +36,14 @@ import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, Ini
 import { cn } from '@/utils/cn';
 import { areSurprised, encounterStart, failedWords, inQuestion, meetWords, metCharacters, metCreatures, oneSided, pressDoes, pressOf, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative, UNDECIDED, type EncounterChanges, type MetCreature } from '@/utils/encounterCard';
 import { listed } from '@/utils/listed';
+import { RING_INK } from '@/utils/spellKinds';
 
 /** A row's second line as whole parts, short hairlines between them. All of it quiet (data-plain): a symbol stands for a creature here, not for a value. */
 const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts" data-plain="">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 const IN_LINE = cn('mr-1.5 inline-block size-4.5', ICON_ON_CAPS_18);
 
-// Quiet beside "Hidden" and the other words of a second line (data-plain), no value.
-const SURPRISED = <span key="surprised" data-plain="" className="whitespace-nowrap"><ActionIcon name="surprised" size={18} className={IN_LINE} />Surprised</span>;
+// The word is quiet beside "Hidden" and the others of a second line (data-plain), the symbol red as in the turn order.
+const SURPRISED = <span key="surprised" data-plain="" className="whitespace-nowrap"><ActionIcon name="surprised" size={18} className={cn(IN_LINE, RING_INK.harms)} />Surprised</span>;
 
 /** "Borin 20 ft | See each other | Seen by Aria 25 ft | Does not see them | Stays under the fog". */
 function aboutCreature(c: MetCreature): ReactNode[] {

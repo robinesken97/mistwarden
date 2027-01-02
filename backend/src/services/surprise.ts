@@ -20,7 +20,7 @@ import { collectModifiers, switchableStates } from '../utils/rules/effects/evalu
 import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { campaignSettings, emitToTokenPeople, mapTokens, surpriseSkipsTurn, tokenSheet } from './turnEconomy';
 
-/** The line a surprised combatant's turn says. */
+/** The line a surprised combatant's turn says, and the button that ends it: the DM's or the player's own. */
 const surprisedText = (name: string) => `${name} is surprised: no move, no action and no reaction this turn.`;
 
 /** The turn of `prevTokenId` has ended: its surprise is over. Changes the stored state; true where it took a mark off. */
@@ -47,8 +47,8 @@ export async function promptSurprise(io: Server, campaignId: string): Promise<vo
     const wakes = sheet ? collectModifiers({ sheet }).flatMap(({ source, modifier: m }) => (m.kind === 'actSurprised' ? [`${source.name}: use ${switchableStates(sheet).find((s) => s.key === m.state)?.name ?? m.state} first, then it can act.`] : [])) : [];
     // The DM and who plays the token read its name whole, also one kept from the others (utils/tokenMask.ts).
     const name = token ? tokenDisplayName(token) : UNKNOWN_CREATURE;
-    await emitToTokenPeople(io, campaignId, [token], 'effect.hook', {
-      effect: 'Surprised', text: [surprisedText(name), ...wakes].join(' '), tokenId: entry.tokenId, ...(entry.characterId && { characterId: entry.characterId }),
-    });
+    await emitToTokenPeople(io, campaignId, [token], 'effect.hook', (role: string) => ({
+      effect: 'Surprised', text: [surprisedText(name), ...wakes, `Press ${role === 'GM' ? 'Next turn' : 'End turn'} when you are ready to go on.`].join(' '), tokenId: entry.tokenId, ...(entry.characterId && { characterId: entry.characterId }),
+    }));
   });
 }

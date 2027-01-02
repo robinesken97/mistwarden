@@ -21,7 +21,7 @@ import { ROTATION_STEP } from '@/utils/tokenRotation';
 import type { Weakness } from '@/utils/rules/creatureTraits';
 import { WEAKNESS_LABEL, type CreatureMenuView } from './creatureMenu';
 import HideSymbol from './HideSymbol';
-import { HIDE, STOP_HIDING } from '../sneaking';
+import { HIDE, HIDE_HINT, STOP_HIDING } from '../sneaking';
 import { TOKEN_SIZES, sizeLabel } from './tokenResize';
 
 /** What the menu's items do, each given the token the menu is open on. */
@@ -253,7 +253,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     if (hide) {
       fight.push(hide.hiding
         ? command('hide', STOP_HIDING, HideSymbol, () => act.stopHiding?.(hide.tokenIds))
-        : command('hide', HIDE, HideSymbol, () => act.hide?.(hide.tokenIds)));
+        : command('hide', HIDE, HideSymbol, () => act.hide?.(hide.tokenIds), { title: HIDE_HINT }));
     }
     if (reckless) rare.fight.push({ id: 'reckless', label: 'Attack recklessly', icon: Swords, checked: !!reckless.effectId, run: () => act.setReckless?.(token, reckless) });
     if (inLair !== undefined) rare.fight.push({ id: 'lair', label: 'Mark as in Lair', icon: Castle, checked: inLair, run: () => act.setInLair?.(token, !inLair) });

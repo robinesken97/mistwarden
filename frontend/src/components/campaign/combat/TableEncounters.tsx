@@ -23,7 +23,7 @@ import type { Campaign, CombatantEntry } from '@/types';
 import type { HiddenCreature } from '@/types/initiativeTools';
 import type { EncounterAttackEvent, EncounterClosedEvent, EncounterNearEvent, EncounterSpottedEvent, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
 import { brokenWords, nearWords, tooFast } from '@/utils/beforeFight';
-import { areSurprised, besidesFighters, initiativeAdds, failedWords, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
+import { areSurprised, besidesFighters, initiativeAdds, failedWords, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
 import { apiErrorMessage } from '@/utils/errors';
 import { focusTheMap } from '@/utils/focusTheMap';
 import { listed } from '@/utils/listed';
@@ -150,7 +150,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
     setSpotted((was) => (was?.encounterId === encounterId ? null : was));
     setNear((was) => (was?.encounterId === encounterId ? null : was));
     focusTheMap();
-    showToast(`Dismissed until ${until}. ${LOOK_AGAIN} in the Initiative tab brings it back too.`, 'info', 8000, { label: 'Bring it back', onClick: () => void ask(socket.resetEncounters()) });
+    showToast(`Dismissed until ${until}.`, 'info', 8000, { label: 'Bring it back', onClick: () => void ask(socket.resetEncounters()) });
   };
   const y2024 = campaign?.rules?.surprise === '2024-disadvantage-initiative';
 
@@ -191,7 +191,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
     const met = spotted.pairs.flatMap((p) => [p.creature, p.character]);
     const inSight = new Set(met.map((c) => c.tokenId));
     const card = {
-      event: spotted, fighting, busy, onDismiss: () => void dismiss(spotted.encounterId, 'they meet again or somebody new comes into sight'),
+      event: spotted, fighting, busy, onDismiss: () => void dismiss(spotted.encounterId, 'they meet again'),
       onStart: (sent: EncounterStartEvent) => void (active ? join(sent, met) : start(sent, met, spotted.surprise.surprised)),
       nobody: nobodySurprised(spotted, hidden, y2024),
     };

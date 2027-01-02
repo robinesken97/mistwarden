@@ -3578,6 +3578,7 @@ describe('a creature shown under the fog in a broken night, and a surprised turn
   const EVENING = { day: 4712, minute: 1200 };
   const LATER = { day: 4712, minute: 1260 };
   const LINE = 'Aldra is surprised: no move, no action and no reaction this turn.';
+  const press = (who: Who) => ` Press ${who === 'gm' ? 'Next turn' : 'End turn'} when you are ready to go on.`;
   const calm = {} as Record<Who, Array<[string, unknown]>>;
   const seen = {} as Record<Who, Array<[string, unknown]>>;
   const turned = {} as Record<Who, Array<[string, unknown]>>;
@@ -3631,7 +3632,7 @@ describe('a creature shown under the fog in a broken night, and a surprised turn
 
   it.each(WHO)('%s reads the line of the surprised turn only as the GM or who plays it', (who) => {
     const lines = turned[who].filter(([e, p]) => e === 'effect.hook' && (p as { effect: string }).effect === 'Surprised').map(([, p]) => (p as { text: string }).text);
-    expect(lines).toEqual(who === 'gm' || who === 'alice' ? [LINE] : []);
+    expect(lines).toEqual(who === 'gm' || who === 'alice' ? [LINE + press(who)] : []);
   });
 });
 

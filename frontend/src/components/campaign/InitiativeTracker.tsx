@@ -77,7 +77,7 @@ import AwardXp, { type XpCreature } from '@/components/campaign/AwardXp';
 import EncounterLine from '@/components/campaign/EncounterLine';
 import StealthWindow from '@/components/campaign/StealthWindow';
 import TurnLine from '@/components/campaign/TurnLine';
-import { HIDE, hideWithStealth, STOP_HIDING, stopHiding } from '@/components/campaign/sneaking';
+import { HIDE, HIDE_HINT, hideWithStealth, STOP_HIDING, stopHiding } from '@/components/campaign/sneaking';
 import { useBeforeFight } from '@/stores/beforeFightStore';
 import { openSheet } from '@/stores/openSheetStore';
 import { pressTarget, takesCreatures, useTargets } from '@/stores/targetStore';
@@ -94,6 +94,7 @@ import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharac
 import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import { LOOK_AGAIN } from '@/utils/encounterCard';
+import { RING_INK } from '@/utils/spellKinds';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import { scrollToRow } from '@/utils/scrollToRow';
 import type { TypedRoll } from '@/types';
@@ -200,8 +201,6 @@ const TRIM = NAME_TRIM;
 /** The row whose turn it is (sketch tisch-panels 4): the lighter surface, no hairline against it. */
 const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 [.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)] [--row-rule:transparent] [&+[data-row-item]]:[--row-rule:transparent]';
 
-const STATE_INK: Record<TokenState['ring'], string> = { helps: 'text-ring-help', harms: 'text-ring-harm', plain: 'text-ring-plain', concentration: 'text-spirit-ink' };
-
 /** Green over half, amber from a quarter, red below, as the sketch's dot before the hit points. */
 const TIER_DOT = { full: 'bg-success-ink', good: 'bg-success-ink', low: 'bg-warning-ink', critical: 'bg-danger-ink' } as const;
 
@@ -212,8 +211,8 @@ function StateMarks({ states, surprised }: { states: TokenState[]; surprised: bo
   const rest = states.slice(room);
   return (
     <span className="inline-flex items-center gap-1" data-states="">
-      {surprised && <ActionIcon name="surprised" size={16} label="Surprised" className={STATE_INK.harms} />}
-      {states.slice(0, room).map((state) => <StateIcon key={`${state.icon}:${state.name}`} name={state.icon} size={16} label={state.name} className={STATE_INK[state.ring]} />)}
+      {surprised && <ActionIcon name="surprised" size={16} label="Surprised" className={RING_INK.harms} />}
+      {states.slice(0, room).map((state) => <StateIcon key={`${state.icon}:${state.name}`} name={state.icon} size={16} label={state.name} className={RING_INK[state.ring]} />)}
       {rest.length > 0 && <Tooltip content={rest.map((s) => s.name).join(', ')} tap><span className={cn('text-sm font-normal text-ink-muted', TRIM)}>+{rest.length}</span></Tooltip>}
     </span>
   );
@@ -752,7 +751,7 @@ export default function InitiativeTracker() {
       if (is5e && token && token.type !== TokenType.OBJECT) {
         const hides = hiding.hidden.some((h) => h.tokenId === token.id);
         items.push({
-          kind: 'command', id: 'hide', label: hides ? STOP_HIDING : HIDE,
+          kind: 'command', id: 'hide', label: hides ? STOP_HIDING : HIDE, title: hides ? undefined : HIDE_HINT,
           run: () => { if (socket) void (hides ? stopHiding : hideWithStealth)(socket, [token.id], showToast); },
         });
       }

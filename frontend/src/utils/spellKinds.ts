@@ -24,6 +24,9 @@ export const RING_TONE: Readonly< Record<RingKind, string>> = {
   concentration: 'border-spirit-ink text-spirit-ink',
 };
 
+/** A state's symbol by kind where it stands without a ring, behind a name or in a line. */
+export const RING_INK: Readonly<Record<RingKind, string>> = { helps: 'text-ring-help', harms: 'text-ring-harm', plain: 'text-ring-plain', concentration: 'text-spirit-ink' };
+
 export const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'").replace(/\s+/g, ' ');
 
 // Every SRD 5.1 spell by name, since most rows and the log know nothing but
