@@ -104,7 +104,7 @@ function measure({ touch, root: rootSelector = '#wide-panel' }) {
   }
   const shown = (el) => {
     // Laid out but not seen: a hidden tab's panel, screen-reader-only text.
-    if (el.closest('[inert], .sr-only')) return false;
+    if (el.closest('[inert], .sr-only, .panel-away')) return false;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return false;
     const st = getComputedStyle(el);

@@ -39,7 +39,7 @@ const PORTRAIT_HINT = /\bbg-black\/50\b/;
 /**
  * A mark shown under a hover, `group-hover:opacity-60`, or with a further
  * variant before the opacity, as a roll's dice icon has to stay hidden over a
- * value in its row that does not roll (`group-hover:not-group-has-[…]:opacity-60`).
+ * value in its row that does not roll (`group-has-` and the value's mark).
  */
 const HOVER_SHOWN = /group-hover:(?:\S*:)?opacity-(\d+)/;
 

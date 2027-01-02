@@ -191,7 +191,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                     ) : (
                       <div className="flex items-center gap-1">
                         <span className="font-medium text-ink">{weapon.name}</span>
-                        {rollsSkill && <Dices className="w-3 h-3 text-ink-secondary opacity-0 group-hover:not-group-has-[[data-not-a-roll]:hover]:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />}
+                        {rollsSkill && <Dices className="w-3 h-3 text-ink-secondary opacity-0 group-hover:opacity-60 [@media(hover:hover)]:group-has-[[data-not-a-roll]:hover]:opacity-0 [@media(hover:none)]:opacity-60 transition-opacity" />}
                       </div>
                     )}
                   </td>

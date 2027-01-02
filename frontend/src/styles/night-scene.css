@@ -240,8 +240,9 @@
   }
 }
 
-/* While a tile on the page draws the scene, the page's own has hills and mist only. */
-.night-scene:has(~ * .night-scene-box) :is(.scene-moon, .scene-tower, .scene-window) {
+/* While a tile on the page draws the scene, the page's own has hills and mist only. Not asked at the table (`:not` stands first),
+   which covers the picture: the browser would search the whole page for the tile at every change. */
+.night-scene:not(:where([data-at-table] *)):has(~ * .night-scene-box) :is(.scene-moon, .scene-tower, .scene-window) {
   display: none;
 }
 
@@ -282,7 +283,7 @@
 }
 
 @media (min-width: 768px) and (max-width: 1279px) {
-  .night-scene:has(~ [data-page-frame], ~ * [data-page-frame]) :is(.scene-tower, .scene-window) {
+  .night-scene:not(:where([data-at-table] *)):has(~ [data-page-frame], ~ * [data-page-frame]) :is(.scene-tower, .scene-window) {
     display: none;
   }
 }
@@ -295,18 +296,18 @@
   }
 
   /* Whole, in front of the near ridge. */
-  .night-scene:has(~ [data-page-frame], ~ * [data-page-frame]) :is(.scene-tower, .scene-window) {
+  .night-scene:not(:where([data-at-table] *)):has(~ [data-page-frame], ~ * [data-page-frame]) :is(.scene-tower, .scene-window) {
     z-index: 1;
   }
 
-  .night-scene:has(~ [data-page-frame], ~ * [data-page-frame]) .scene-tower {
+  .night-scene:not(:where([data-at-table] *)):has(~ [data-page-frame], ~ * [data-page-frame]) .scene-tower {
     bottom: 0;
     left: calc((100% - 65rem) / 4 - 1.75rem);
     width: 3.5rem;
     height: 11rem;
   }
 
-  .night-scene:has(~ [data-page-frame], ~ * [data-page-frame]) .scene-window {
+  .night-scene:not(:where([data-at-table] *)):has(~ [data-page-frame], ~ * [data-page-frame]) .scene-window {
     bottom: 6.6rem;
     left: calc((100% - 65rem) / 4 - 0.25rem);
     width: 0.6rem;

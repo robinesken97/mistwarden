@@ -57,4 +57,22 @@ describe('useConcentrationSave', () => {
     act(() => said({ characterId: 'c1', dc: 10, damage: 10, spell: 'Web', total: 3, passed: false, ended: false }));
     expect(result.current.check).toBeNull();
   });
+
+  it('rolls an owed save by itself once the sheet shows, and not while it is put aside', () => {
+    const socket = { on: () => {}, off: () => {}, emitConcentrationRoll: vi.fn(), emitConcentrationDismiss: () => {} };
+    let open = false;
+    const listeners = new Set<() => void>();
+    const shown = { now: () => open, on: (changed: () => void) => { listeners.add(changed); return () => { listeners.delete(changed); }; } };
+    const owed = { ...web('a'), pendingSaves: [{ dc: 10, damage: 10 }] };
+    const { unmount } = renderHook(() => useConcentrationSave({ socket: socket as never, characterId: 'c1', concentration: owed, mayRoll: true, ownsCharacter: true, shown, mode: 'auto' }));
+    expect(socket.emitConcentrationRoll).not.toHaveBeenCalled();
+    open = true;
+    listeners.forEach((changed) => changed());
+    expect(socket.emitConcentrationRoll).toHaveBeenCalledOnce();
+    // Away and back again: the same save is asked for once.
+    listeners.forEach((changed) => changed());
+    expect(socket.emitConcentrationRoll).toHaveBeenCalledOnce();
+    unmount();
+    expect(listeners.size).toBe(0);
+  });
 });

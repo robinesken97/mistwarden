@@ -163,8 +163,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(own('/ui/Block.tsx')).toMatch(/'hint text-sm text-ink-muted'/);
     expect(own('/ui/Field.tsx')).toMatch(/className="hint text-sm /);
     expect(STYLESHEETS['/src/index.css']).toMatch(/\.hint \{ line-height: var\(--row-l2-lh\); text-box: trim-both cap alphabetic; text-wrap: pretty; \}/);
-    // Two notes under a prompt card's buttons keep the 12 px between them.
-    expect(own('/ui/PromptCard.tsx')).toMatch(/className="flex shrink-0 flex-col gap-3">\{children\}/);
+    // Two notes under a prompt card's buttons stand 12 px from them (the card's 16 less 4) and from each other.
+    expect(own('/ui/PromptCard.tsx')).toMatch(/className="-mt-1 flex shrink-0 flex-col gap-3">\{children\}/);
     // The Safari 17 fallback is layered, so a caller's margin utility still wins.
     expect(STYLESHEETS['/src/index.css']).toMatch(/@layer components \{ @supports not \(text-box: trim-both cap alphabetic\) \{ \.hint \{ margin-block/);
     // No hand-drawn 12 px note beside the Hint in the pass-time card.

@@ -5,6 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import { configure } from '@testing-library/react';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { stackSettle } from '@/components/ui/stackSettle';
+import { paint } from '@/utils/afterPaint';
 
 // findBy* and waitFor give up after one second by default. On a loaded machine
 // or a small CI runner a mocked request and the re-render after it can take
@@ -16,6 +17,8 @@ configure({ asyncUtilTimeout: 3000 });
 settle.ms = 0;
 // The same for the prompt cards over the map (stackSettle.ts).
 stackSettle.ms = 0;
+// What waits for the next frame to be on the screen (utils/afterPaint.ts): jsdom draws none.
+paint.waits = false;
 
 // jsdom has no pointer capture, and MapCanvas asks for it on every touch and
 // pen press. Stubbed once, on Element, so a test can spy on it;
@@ -40,4 +43,11 @@ if (typeof Element !== 'undefined' && !('setPointerCapture' in Element.prototype
 // once, on Element, so a test can still define or spy on its own.
 if (typeof Element !== 'undefined' && !('scrollTo' in Element.prototype)) {
   Object.defineProperty(Element.prototype, 'scrollTo', { configurable: true, writable: true, value() {} });
+}
+
+// jsdom says it knows content-visibility and hides nothing by it: what is put aside that way (SheetFrame's tabs) is `hidden` in a test,
+// as in a browser without it.
+if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function') {
+  const supports = CSS.supports.bind(CSS) as (...args: string[]) => boolean;
+  CSS.supports = ((...args: string[]) => args[0] !== 'content-visibility' && supports(...args)) as typeof CSS.supports;
 }

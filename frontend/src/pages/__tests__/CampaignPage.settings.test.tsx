@@ -58,6 +58,7 @@ vi.mock('@/components/campaign/CampaignInfo', () => ({ default: () => null, Invi
 vi.mock('@/components/sheet/SheetHost', () => ({ default: () => null }));
 vi.mock('@/components/campaign/CampaignRoster', nothing);
 vi.mock('@/components/campaign/TableRefusals', nothing);
+vi.mock('@/components/campaign/combat/TableEncounters', nothing);
 vi.mock('@/components/campaign/SessionPanels', nothing);
 vi.mock('@/components/campaign/LeaveCampaign', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);

@@ -14,6 +14,7 @@ import type { AutomationKey, AutomationPreset, AutomationValues } from '@/consta
 
 const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
 const TWO_STATE_MODES = AUTOMATION_MODES.filter(([mode]) => mode !== 'suggest');
+const ENCOUNTER_OPTIONS = [['suggest', 'Suggest'], ['off', 'By hand']] as const;
 const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
 
 
@@ -66,6 +67,17 @@ export function ReactionTimeoutRow({ values, onChange }: { values: AutomationVal
       <RowLabel label="Time to react" hint="How long a reaction card waits. With a limit it counts down and running out means Skip. The DM can resolve any open reaction. The presets leave it as set." />
       <ChoiceSegments label="Time to react" hideLabel value={values.reactionTimeout} options={REACTION_TIMEOUT_OPTIONS} className={SEG}
         onChange={(reactionTimeout) => onChange({ ...values, reactionTimeout })} />
+    </div>
+  );
+}
+
+/** Whether the DM is told of hostile creatures and characters that come into each other's sight. 5E campaigns alone; no preset changes it. */
+export function EncountersRow({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
+  return (
+    <div className={BLOCK_ROW}>
+      <RowLabel label="Encounters" hint="Tells you when hostile creatures and characters come into sight, and prepares the fight. The presets leave it as set." />
+      <ChoiceSegments label="Encounters" hideLabel value={values.encounters ?? 'suggest'} options={ENCOUNTER_OPTIONS} className={SEG}
+        onChange={(encounters) => onChange({ ...values, encounters })} />
     </div>
   );
 }

@@ -40,8 +40,9 @@ export function ChoiceList({ children }: { children: ReactNode }) {
   return <div onKeyDown={moveFocus}><BlockRows className={AROUND_OPEN}>{children}</BlockRows></div>;
 }
 
-/** Stacked, the first half's last row may be the opened one: no hairline under it either. */
-const UNDER_OPEN_HALF = '[&>:has(>[data-open]:last-child)+*>:first-child>:first-child]:border-t-transparent!';
+/** Stacked, the first half's last row may be the opened one: no hairline under it either. Named to the row it is: a rule on just
+    anything behind a :has() restyles the whole page at every change (styles/__tests__/hasUniversal.test.ts). */
+const UNDER_OPEN_HALF = '[&>.row-list:has(>[data-open]:last-child)+.row-list>:first-child>.row]:border-t-transparent!';
 
 /** A list in two columns from 1024 px (the first one longer by the odd row), one below that. */
 export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => ReactNode }) {

@@ -204,6 +204,14 @@ describe('the rolls', () => {
     expect(await rollGroup(['gone', 'g1'], [10])).toEqual({ ok: true, rolls: [{ tokenIds: ['g1'], value: 12 }] });
   });
 
+  it('leave a value that is there alone with `unsetOnly`', async () => {
+    await scene([gob('g1'), big('o')], [['g1', 17], ['o', null]]);
+    const roll = (tokenIds: string[]) => withDice([10], () => call(gm, 'initiative.rollGroup', { mapId, tokenIds, unsetOnly: true }));
+    expect(await roll(['g1'])).toEqual({ ok: true, rolls: [] });
+    expect((await roll(['g1', 'o'])).rolls?.map((r) => r.tokenIds)).toEqual([['o']]);
+    expect(getState(campaignId)!.combatants.find((c) => c.tokenId === 'g1')?.initiative).toBe(17);
+  });
+
   it('leave out a creature removed from the order meanwhile, and one whose token is gone', async () => {
     await scene([gob('g1'), gob('g2'), gob('g3')], [['g1', null], ['g2', null], ['g3', null]]);
     let release!: () => void;
