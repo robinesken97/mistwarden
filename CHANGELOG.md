@@ -152,6 +152,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- **Add combatant** stays open until **Done** and marks who is in the order, so that a whole group is added at once.
+- Damage by hand, in the tracker and on a token's card, takes one press: type the number, press **Damage**. Where the creature resists, is immune or is vulnerable to something, it still asks for the type and the weapon first, and **Damage by type or weapon** in **⋯** always does.
+- The short rest's window has the character's Hit Dice, each with **Use**, also with real dice.
+- A level typed under **Edit** takes the hit point maximum and the Hit Dice along on a sheet of one class, and so do a typed class and Constitution, as long as nobody has typed those numbers.
 - On a hex map the edge of the fog follows the hexes instead of cutting them into squares.
 - **Edit** on a 5E sheet opens the creator's window: the species, classes, background and abilities the character has, each ability score with its base and its bonuses, and every field of the sheet under **All fields**. Only the DM corrects a bonus of a character in a campaign. **Level up** and **Remove level** are in its **Class** step, and the sheet's own page opens it in place. Closing a window with unsaved changes asks the same question everywhere, with **Keep editing** first.
 - The tabs of the character sheet, the Library, Scenes, Notes, campaign settings, administration, the stat block and the DM tools look calmer: no dark band, the open tab has a line in the accent colour under it. On the character's own wide page the count of effects stands beside the word, no longer on it.
@@ -191,6 +195,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- On a phone the map takes the free room between the top bar and the target bar while a target is chosen, with whoever can be taken in sight. It stayed at the top of the screen, its far creatures under the bar.
+- The first step of the character builder is marked done once something is chosen on it, and the menus of tokens and doors on the map are menus for screen readers too.
 - The **Party** tab shows a character's new level, class and name at once. It kept the old ones until the page was loaded again.
 - The X of a folded stat block closes it again. It opened the block instead.
 - On the 5E sheet a spell that cannot be aimed on the map, such as Magic Missile, no longer says its damage was rolled when it was not. A spell that was refused offers **Try again** in place of **Cast on 0**, and Slow reads −2 AC, not +-2.

@@ -9,7 +9,7 @@ import {
   Float32BufferAttribute,
   Mesh,
   MeshStandardMaterial,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   Quaternion,
@@ -120,7 +120,7 @@ export function createThreeView(host: HTMLElement): DiceView {
   // Keep shadows and resolution modest: the reference device has 2 GB RAM.
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = PCFSoftShadowMap;
+  renderer.shadowMap.type = PCFShadowMap;
   host.append(canvas);
 
   const scene = new Scene();
