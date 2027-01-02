@@ -22,6 +22,7 @@ import { WEATHER_KINDS, WEATHER_LABELS, type WeatherKind } from '@/utils/weather
 import { RowGroup } from '@/components/ui/Row';
 import { CAP, CHOSEN, useRowMenu } from './panelList';
 import ScenesMenu from './ScenesMenu';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 /** A weather's symbol, in a mood, in the weather's tiles and in the top bar. */
 export const WEATHER_ICONS: Record<WeatherKind, LucideIcon> = { rain: centred(CloudRain, 0.5), storm: CloudLightning, snow: Snowflake, mist: CloudFog, sand: Wind, ash: centred(Flame, 0.5), leaves: centred(Leaf, -0.5), sparkles: Sparkles };
@@ -176,6 +177,10 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
   // One that is neither: another GM's own, kept as it is unless changed.
   const othersPlaylist = !!playlists && !!mood?.playlistId && ![...playlists, ...own].some((p) => p.id === mood.playlistId);
 
+  const values = JSON.stringify([name, hue, effect, playlistId]);
+  const [opened] = useState(values);
+  const unsaved = useUnsaved(values !== opened, onClose, { busy: saving });
+
   const failed = (e: unknown, fallback: string) => {
     setError((e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback);
     setSaving(false);
@@ -199,15 +204,16 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
   return (
       <Modal mid
         open
-        onClose={onClose}
+        onClose={unsaved.close}
         title={mood ? 'Edit mood' : 'New mood'}
         icon={Cloud}
         closeDisabled={saving}
         footer={<>
-          <Button variant="soft" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button variant="soft" onClick={unsaved.close} disabled={saving}>Cancel</Button>
           <Button variant="soft-accent" onClick={save} loading={saving} disabled={!mood && !name.trim()}>{mood ? 'Save' : 'Create'}</Button>
         </>}
       >
+        {unsaved.dialog}
         <div className="flex flex-col gap-u24">
           <Field label="Name" required>
             {(props) => <Input {...props} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Name of the mood" />}

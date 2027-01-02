@@ -17,6 +17,7 @@ import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
 import api from '@/services/api';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiValidationIssues, errorMessage, errorSummary } from '@/utils/errors';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 /** Set when the character was made and publishing it as a template was not. */
 export interface TemplatePublishFailure {
@@ -296,6 +297,8 @@ export default function NewCharacterModal({
     }
   };
 
+  const unsaved = useUnsaved(isOpen && name.trim() !== '', handleClose, { busy: loading });
+
   const isFormValid = name.trim().length >= 2;
 
   const nameField = (
@@ -391,7 +394,7 @@ export default function NewCharacterModal({
   return (
     <Modal mid
       open={isOpen}
-      onClose={handleClose}
+      onClose={unsaved.close}
       title="Create new character"
       icon={User}
       size="md"
@@ -400,7 +403,7 @@ export default function NewCharacterModal({
       footClassName="pt-u8!"
       footer={
         <>
-          <Button type="button" onClick={handleClose} disabled={loading} variant="secondary" className="disabled:opacity-50 disabled:cursor-not-allowed">
+          <Button type="button" onClick={unsaved.close} disabled={loading} variant="secondary" className="disabled:opacity-50 disabled:cursor-not-allowed">
             Cancel
           </Button>
           <Button type="submit" form={FORM_ID} disabled={loading || !isFormValid}>
@@ -416,6 +419,7 @@ export default function NewCharacterModal({
         </>
       }
     >
+      {unsaved.dialog}
       {/* Error Alert */}
       {error && (
                 <div className="mb-4 bg-spirit-red/10 border border-spirit-red/30 rounded-lg p-4 max-h-60 overflow-y-auto">

@@ -17,6 +17,7 @@ import api from '@/services/api';
 import { CampaignRole } from '@/types';
 import type { MemberScores } from '@/types/scores';
 import { apiErrorMessage } from '@/utils/errors';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const SCORES_MAX = 20;
 
@@ -26,6 +27,9 @@ function ScoresDialog({ campaignId, member, onClose }: { campaignId: string; mem
   const [busy, setBusy] = useState(false);
   const change = (id: number, patch: { name?: string; value?: string }) => { setError(''); setRows((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r))); };
   const bad = rows.some((r) => !r.name.trim() || !/^-?\d{1,6}$/.test(r.value.trim()));
+  const values = JSON.stringify(rows);
+  const [opened] = useState(values);
+  const unsaved = useUnsaved(values !== opened, () => onClose(), { busy });
   const save = async () => {
     setBusy(true);
     try {
@@ -37,13 +41,14 @@ function ScoresDialog({ campaignId, member, onClose }: { campaignId: string; mem
     }
   };
   return (
-    <Modal open onClose={() => onClose()} title={`Scores of ${member.name}`} closeDisabled={busy} phoneSheet fitContent
+    <Modal open onClose={unsaved.close} title={`Scores of ${member.name}`} closeDisabled={busy} phoneSheet fitContent
       footer={(
         <>
-          <Button variant="soft" onClick={() => onClose()} disabled={busy}>Cancel</Button>
+          <Button variant="soft" onClick={unsaved.close} disabled={busy}>Cancel</Button>
           <Button variant="soft-accent" onClick={() => void save()} loading={busy} disabled={busy || bad}>Save</Button>
         </>
       )}>
+      {unsaved.dialog}
       <div className="flex flex-col gap-3">
         {rows.map((r, i) => (
           <div key={r.id} className="flex items-center gap-2">

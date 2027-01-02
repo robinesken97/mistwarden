@@ -20,6 +20,7 @@ import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DcPart from '@/components/ui/DcPart';
 import ElementIcon from '@/components/ui/ElementIcon';
+import { Hint } from '@/components/ui/Block';
 import Modal from '@/components/ui/Modal';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import TogglePill from '@/components/ui/TogglePill';
@@ -48,6 +49,7 @@ const SAVES_LISTED = 3;
 const DEADLY = 6;
 
 type Check = 'none' | 'navigate' | 'forage';
+const CHECK_LINE = { navigate: 'Whether the party keeps to its way or gets lost.', forage: 'Whether the party finds food and water on its way.' } as const;
 
 const VESSELS: ReadonlyArray<[WaterVehicle, string]> = [['galley', 'Galley'], ['keelboat', 'Keelboat'], ['longship', 'Longship'], ['rowboat', 'Rowboat'], ['sailingShip', 'Sailing ship'], ['warship', 'Warship']];
 /** The saves for travelling too long, on the march or in the water. */
@@ -281,7 +283,7 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
           </div>
         )}
         <div className="mt-6">
-          <ChoiceSegments<TravelBy> label="Travel by" value={draft.by} options={[['foot', 'Foot'], ['mount', 'Mount'], ['ship', 'Ship'], ['swim', 'Swim']]} onChange={(by) => set({ by })} />
+          <ChoiceSegments<TravelBy> label="Travel by" value={draft.by} options={[['foot', 'Foot'], ['mount', 'Mount'], ['ship', 'Ship'], ['swim', 'Swim']]} onChange={(by) => set({ by })} className="fields-mid" />
         </div>
         {draft.by === 'ship' ? (
           <div className="mt-3">
@@ -292,8 +294,8 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
             </SettingsRow>
           </div>
         ) : (
-          <div className="mt-3">
-            <ChoiceSegments label="Pace" value={draft.pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={(pace) => set({ pace })} />
+          <div className="mt-6">
+            <ChoiceSegments label="Pace" value={draft.pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={(pace) => set({ pace })} className="fields-mid" />
           </div>
         )}
         <div className="mt-3">
@@ -311,8 +313,9 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
           </SettingsRow>
         </div>
         {shown && <ForecastGroups {...shown} />}
-        <div className="mt-3">
+        <div className="fields-mid block-col mt-3 flex flex-col gap-3">
           <ChoiceSegments<Check> label="Check" value={draft.check} options={[['none', 'None'], ['navigate', 'Navigate'], ['forage', 'Forage']]} onChange={(check) => set({ check })} />
+          {draft.check !== 'none' && <Hint>{CHECK_LINE[draft.check]}</Hint>}
         </div>
         {draft.check !== 'none' && (
           <div className="mt-1">

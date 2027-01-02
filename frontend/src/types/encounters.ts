@@ -53,8 +53,8 @@ export interface EncounterNearEvent {
   groups: Array<{ creatures: SpottedPair['creature'][]; /** From the nearest of them to the nearest character. */ nearestFt: number; isNew: boolean }>;
 }
 
-/** `encounter.attack`: an attack was made while no fight runs. `encounter.start` takes the two as its `tokenIds`. */
-export interface EncounterAttackEvent { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string } }
+/** `encounter.attack`: an attack was made while no fight runs. `encounter.start` takes the two as its `tokenIds`. `surprise` is of the two alone. */
+export interface EncounterAttackEvent extends Pick<EncounterSpottedEvent, 'mapId' | 'surprise' | 'surpriseWhy'> { attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string } }
 
 /** `encounter.closed`, for either. `spotted`, `sneaking` and `gone` (its creatures are dead, deleted or more than 90 feet away): a hint alone. */
 export interface EncounterClosedEvent { encounterId: string; reason: 'spotted' | 'sneaking' | 'gone' | 'dismissed' | 'reset' | 'started' | 'joined' | 'ended' | 'map' | 'session' | 'off' }

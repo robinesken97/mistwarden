@@ -322,8 +322,10 @@ describe('a creature on another plane over the field', () => {
 });
 
 it('reads no more than it has to where no field and nobody away is there', async () => {
+  // A scene of its own: what the tests before set off may still read theirs.
+  const still = await prisma.map.create({ data: { campaignId, name: 'Still', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens()) } });
   const find = jest.spyOn(prisma.map, 'findUnique');
-  await settleAntimagic(io(), campaignId, mapId, new Set(), false, readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens));
-  expect(find).not.toHaveBeenCalled();
+  await settleAntimagic(io(), campaignId, still.id, new Set(), false, readTokens(still.tokens));
+  expect(find.mock.calls.filter(([asked]) => asked.where.id === still.id)).toEqual([]);
   find.mockRestore();
 });

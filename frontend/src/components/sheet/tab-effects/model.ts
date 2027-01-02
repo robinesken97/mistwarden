@@ -8,7 +8,7 @@ import { exhaustionLevel, isPrepared, type ExhaustionRule } from '@/utils/rules/
 import { DISPEL_MAGIC_LEVEL } from '@/utils/rules/effects/dispel';
 import { castLevels } from '@/utils/sheetMechanics';
 import { DISPEL_MAGIC, dispelCastLeft } from '@/utils/spellTurn';
-import { effectLeft } from '@/utils/effectView';
+import { effectLeft, wardLeft } from '@/utils/effectView';
 import { effectRingKind, spellKey, type RingKind } from '@/utils/spellKinds';
 import { concentratingOn, conditionState, effectState } from '@/utils/tokenStates';
 import { heldGrantedDice } from '@/utils/featureBlocks';
@@ -32,8 +32,10 @@ const SPELL_FACTS: Record<string, string> = { 'death ward': '1 HP instead of 0, 
 export const spellFact = (name: string): string | undefined => SPELL_FACTS[spellKey(name)];
 
 /** The one fact an effect's second line leads with, or nothing where neither its modifiers nor its spell's name say one in words. */
-export function effectSummary(effect: Pick<Effect, 'modifiers' | 'hooks'> & { source?: Effect['source'] }): Summary[] {
+export function effectSummary(effect: Pick<Effect, 'modifiers' | 'hooks' | 'absorbed'> & { source?: Effect['source'] }): Summary[] {
   const out: Summary[] = [];
+  const ward = wardLeft(effect);
+  if (ward) out.push({ text: ward });
   const lowered = new Set<string>();
   for (const modifier of effect.modifiers) {
     if (modifier.kind === 'tempHp' && typeof modifier.amount === 'number') out.push({ heart: true, text: `+${modifier.amount} temp HP` });

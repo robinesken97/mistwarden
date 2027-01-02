@@ -7,3 +7,6 @@ export type DiceMode = (typeof DICE_MODES)[number];
 export function parseDiceMode(value: string | null): DiceMode {
   return DICE_MODES.includes(value as DiceMode) ? (value as DiceMode) : '3d';
 }
+
+/** `software`: the 3D view found no graphics card (three-view.ts), so the simple view throws the dice until the page is loaded again. */
+export const device = { software: false };

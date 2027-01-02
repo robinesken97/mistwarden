@@ -13,6 +13,7 @@ import type { useLogStream } from '@/hooks/useLogStream';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Message } from '@/types';
 import { cn } from '@/utils/cn';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { useDiceLogOnScreen } from '@/utils/diceLogOnScreen';
 import LogStream from './LogStream';
 import { LOG_BUTTON } from './Said';
@@ -25,6 +26,7 @@ export interface LogListProps extends Pick<Stream,
 'blocks' | 'loading' | 'error' | 'reload' | 'hasOlder' | 'loadOlder' | 'loadingOlder' | 'olderCount' | 'quiet' | 'latest' | 'onAtNewest' | 'showSecret' | 'hasSecret' | 'retry' | 'discard'> {
   onWhisperBack?: (message: Message) => void;
   under?: (entryKey: string) => ReactNode;
+  onUndo?: (event: CombatEventSent) => void;
   defaultOpen?: readonly string[];
   className?: string;
   /** What the list is read out as. */
@@ -75,7 +77,7 @@ function Failed({ text, onRetry }: { text: string; onRetry?: () => void }) {
   );
 }
 
-export default function LogList({ blocks, loading, error, reload, hasOlder, loadOlder, loadingOlder, olderCount, quiet, latest, onAtNewest, showSecret, hasSecret, retry, discard, onWhisperBack, under, defaultOpen, className, label = 'Table log' }: LogListProps) {
+export default function LogList({ blocks, loading, error, reload, hasOlder, loadOlder, loadingOlder, olderCount, quiet, latest, onAtNewest, showSecret, hasSecret, retry, discard, onWhisperBack, under, onUndo, defaultOpen, className, label = 'Table log' }: LogListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   // The list itself: a panel whose foot leaves the list no height shows no roll.
   useDiceLogOnScreen(scroller);
@@ -251,7 +253,7 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
             ? !newest && <p className={cn(QUIET_LINE, 'flex flex-1 items-center justify-center px-4')}>{nothing}</p>
             : (
               <div className={cn(hasOlder && 'mt-6')}>
-                <LogStream blocks={blocks} defaultOpen={defaultOpen} under={under} onWhisperBack={onWhisperBack} onRetry={retry} onDiscard={discard} />
+                <LogStream blocks={blocks} defaultOpen={defaultOpen} under={under} onUndo={onUndo} onWhisperBack={onWhisperBack} onRetry={retry} onDiscard={discard} />
               </div>
             )}
           {newest && <div className={cn(!empty && 'mt-6', empty && 'my-auto')}><Failed text={newest} onRetry={reload} /></div>}

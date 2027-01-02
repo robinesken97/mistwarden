@@ -4,6 +4,7 @@
 // (TokenCards.tsx, never in a production build). The states:
 //   ?creature            the DM's card of a charmed, frightened dragon that flies and burrows, with its afflictions
 //   ?creature=player     the card of a player's flying character, with Fly
+//   ?creature=companion  the player's card of a companion that acts on command; ?creature=ward the DM's card of a character with a ward
 //   ?creature=menu       the DM's token menu on one of two selected creatures (&open: Weakness opened, &open=<id>: that submenu), beside it as a phone's sheet
 //   ?creature=height     a player's token menu with Height
 //   ?creature=dialog     the Affliction window (&affliction=<id>: drow-poison, madness-short ...)
@@ -34,7 +35,11 @@ const DRAGON = token('dragon', 'Black Dragon', {
 });
 const ILSE = token('ilse', 'Ilse', { type: TokenType.PLAYER, disposition: TokenDisposition.FRIENDLY, controlledBy: 'me', elevation: 30 });
 const SPAWN = token('spawn', 'Vampire Spawn');
-const TOKENS = [DRAGON, ILSE, SPAWN];
+const BRUTE = token('brute', 'Ash Brute', { disposition: TokenDisposition.FRIENDLY, controlledBy: 'me', onCommand: true, statActions: [
+  { kind: 'action', name: 'Slam', description: 'Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 8 (1d8 + 4) bludgeoning damage.' },
+  { kind: 'reaction', name: 'Interpose', description: 'The brute gives an attacker within 5 feet disadvantage on one attack roll.' }] });
+const OTTILIE = token('ottilie', 'Ottilie', { type: TokenType.PLAYER, disposition: TokenDisposition.FRIENDLY, controlledBy: 'other' });
+const TOKENS = [DRAGON, ILSE, SPAWN, BRUTE, OTTILIE];
 
 const effect = (id: string, target: string, fx: Pick<Effect, 'name' | 'source'> & Partial<Effect>, extra: Partial<EffectView> = {}): EffectView => ({
   id, targetTokenId: target, remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { modifiers: [], tone: 'harmful', ...fx } as Effect, ...extra,
@@ -46,6 +51,7 @@ const EFFECTS: EffectView[] = [
   effect('plague', 'dragon', affliction('aff:sewer-plague;x=1;i', 'Sewer Plague'), { hidden: true }),
   effect('rot', 'dragon', affliction('aff:sight-rot;p=2;d=1', 'Sight Rot'), { hidden: true }),
   effect('mucus', 'dragon', affliction('aff:crawler-mucus;s=0', 'Crawler Mucus'), { remainingRounds: 8 }),
+  effect('ward', 'ottilie', { name: 'Guardian Light', source: { kind: 'feature', name: 'Guardian Light' }, modifiers: [{ kind: 'absorb', points: 14, stays: true }], duration: { until: 'long' }, absorbed: 5, tone: 'beneficial' }),
   effect('fly', 'ilse', { name: 'Fly', source: { kind: 'spell', name: 'Fly' }, modifiers: [{ kind: 'set', target: 'speed.fly', value: 60 }], tone: 'beneficial' }, { remainingRounds: 90, canEnd: false }),
 ];
 const COMBAT = {
@@ -77,7 +83,7 @@ export default function CreatureActionsSample({ state, query }: { state: string;
   if (state === 'dialog' || state === 'done') {
     return (
       <main className="min-h-page bg-canvas p-4 text-ink">
-        <AfflictionDialog initialTargetIds={state === 'done' ? TOKENS.map((t) => t.id) : ['dragon', 'spawn']} onClose={noop}
+        <AfflictionDialog initialTargetIds={state === 'done' ? [DRAGON, ILSE, SPAWN].map((t) => t.id) : ['dragon', 'spawn']} onClose={noop}
           initialAffliction={query.get('affliction') ?? (state === 'done' ? 'sewer-plague' : undefined)} initialDone={state === 'done' ? DONE : undefined} />
       </main>
     );
@@ -93,13 +99,13 @@ export default function CreatureActionsSample({ state, query }: { state: string;
       </main>
     );
   }
-  const player = state === 'player';
-  const shown = player ? ILSE : DRAGON;
+  const player = state === 'player' || state === 'companion';
+  const shown = state === 'companion' ? BRUTE : state === 'ward' ? OTTILIE : player ? ILSE : DRAGON;
   return (
     <main className="min-h-page bg-canvas p-4 text-ink">
       <h1 className="mb-4 text-xl font-semibold">Token card (dev): {player ? "a player's character that flies" : 'the DM and a creature'}</h1>
       <div className="relative h-[110rem] max-w-[36rem] rounded-xl bg-surface-dark">
-        <TokenDetailsCard token={shown} hp={null} mayMove gmView={!player} onClose={noop} onEndEffect={noop} onHideEffect={player ? undefined : noop} />
+        <TokenDetailsCard token={shown} hp={null} mayMove gmView={!player} onRoll={noop} onClose={noop} onEndEffect={noop} onHideEffect={player ? undefined : noop} />
       </div>
     </main>
   );

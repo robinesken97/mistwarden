@@ -13,7 +13,7 @@ const seat = vi.hoisted(() => ({ role: 'GM', user: 'u1' }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: seat.user } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', gameSystem: 'FIFTH_EDITION' }, userRole: seat.role }) }));
 const requestCheck = vi.hoisted(() => vi.fn());
-vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { requestCheck } }) }));
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { requestCheck, emitInitiativeRequestState: () => {} } }) }));
 const showToast = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 const api = vi.hoisted(() => ({ getCampaignCharacters: vi.fn(), previewTravel: vi.fn(), applyTravel: vi.fn(), confirmTravel: vi.fn() }));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EncounterSpottedEvent, SpottedPair, SurpriseWhy } from '@/types/encounters';
-import { areSurprised, encounterStart, failedWords, inQuestion, metCharacters, metCreatures, nobodySurprised, oneSided, pressDoes, initiativeAdds, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative } from '../encounterCard';
+import { areSurprised, besidesFighters, encounterStart, failedWords, inQuestion, metCharacters, metCreatures, nobodySurprised, oneSided, pressDoes, initiativeAdds, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative } from '../encounterCard';
 
 const pair = (creature: string, character: string, distanceFt: number, over: Partial<SpottedPair> = {}, kept: Partial<SpottedPair['creature']> = {}): SpottedPair => ({
   creature: { tokenId: creature, name: creature, hidden: false, ...kept }, character: { tokenId: character, name: character }, creatureSees: true, characterSees: true, distanceFt, isNew: false, ...over,
@@ -31,7 +31,7 @@ describe('encounterCard', () => {
   });
 
   it('names an open decision before who is new and who would be surprised', () => {
-    expect(spottedNote({ open: ['wolf'], fresh: 1, surprised: ['ogre'], nobody: '' })).toBe('wolf: you decide on surprise. 1\u00a0creature just joined. ogre notices no opponent and would be surprised.');
+    expect(spottedNote({ open: ['wolf'], fresh: 1, surprised: ['ogre'], nobody: '' })).toBe('wolf: you decide on surprise. 1\u00a0creature\u00a0just\u00a0joined. ogre notices no opponent and would be surprised.');
     expect(spottedNote({ open: [], fresh: 0, surprised: ['wolf', 'ogre'], nobody: '' })).toBe('wolf and ogre notice no opponent and would be surprised.');
     const changed = (surprised: string[], added: string[], removed: string[]) => spottedNote({ open: [], fresh: 0, surprised, nobody: 'Why.', added, removed });
     expect([changed([], ['ogre'], []), changed([], [], ['wolf']), changed([], [], []), changed(['wolf'], [], ['ogre']), changed(['wolf'], ['ogre'], ['rat'])]).toEqual([
@@ -85,7 +85,7 @@ describe('encounterCard', () => {
     expect(pressDoes([c('Wolf', false, false, false), c('Ogre', false, true, false)])).toBe('Roll initiative shows Wolf to the players. Ogre stays under the fog.');
     expect(pressDoes([c('Ogre', false, true), c('Spy', true, true)])).toBe('Roll initiative asks the players to roll. Ogre and Spy stay under the fog.');
     // One sentence where another follows: more than one is counted, and the fog stands in the row.
-    expect([[c('Archer'), c('Ogre', false, true)], [c('Archer'), c('Spy')], [c('Ogre', false, true)]].map((all) => pressDoes(all, true))).toEqual(['Roll initiative shows Archer.', 'Roll initiative shows 2 creatures.', 'Roll initiative asks the players to roll.']);
+    expect([[c('Archer'), c('Ogre', false, true)], [c('Archer'), c('Spy')], [c('Ogre', false, true)]].map((all) => pressDoes(all, true))).toEqual(['Roll initiative shows Archer to the players.', 'Roll initiative shows 2 creatures to the players.', 'Roll initiative asks the players to roll.']);
     // More names than two lines hold: both are counted, the rows name them.
     expect(pressDoes([c('Archer'), c('Spy'), c('Ogre', false, true)])).toBe('Roll initiative shows 2 creatures to the players. 1 stays under the fog.');
   });
@@ -105,6 +105,15 @@ describe('encounterCard', () => {
   it('sends the creatures left in, every character, the hidden ones to show and the marks of those that join', () => {
     const event = spotted([pair('wolf', 'aria', 5), pair('ogre', 'aria', 5, {}, { hidden: true }), pair('spy', 'aria', 5, {}, { hidden: true })], { surprised: ['aria', 'spy'] });
     expect(encounterStart(event, new Set(['spy']), (id) => event.surprise.surprised.includes(id))).toEqual({ mapId: 'm', tokenIds: ['wolf', 'ogre', 'aria'], show: ['ogre'], surprised: ['aria'] });
+  });
+
+  it('leaves those who fight out of what is sent, and is over once all of them do', () => {
+    const event = spotted([pair('wolf', 'aria', 5), pair('spy', 'aria', 5, {}, { hidden: true })], { surprised: ['aria', 'spy', 'wolf'] });
+    const on = new Set(['aria', 'wolf']);
+    const left = besidesFighters(event, on)!;
+    expect(left.pairs.map((p) => p.creature.tokenId)).toEqual(['spy']);
+    expect(encounterStart(left, new Set(), () => true, on)).toEqual({ mapId: 'm', tokenIds: ['spy'], show: ['spy'], surprised: ['spy'] });
+    expect(besidesFighters(event, new Set([...on, 'spy']))).toBeNull();
   });
 
   it('gives the reason of a suggestion and of what it cannot judge', () => {

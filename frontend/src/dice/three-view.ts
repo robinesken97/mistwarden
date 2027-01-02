@@ -7,6 +7,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { add, mul, type Face } from './geometry';
 import { seeded } from './plan';
 import type { DiceView } from './layer';
+import { device } from './mode';
 import { crackPicture, facePictures, roundedBody, softSpot } from './mesh';
 import { bodyOf, support } from './throw';
 import { CAMERA, DISTANCE, FULL_WIDTH, lookAt, type Played, type ShownDie } from './timeline';
@@ -15,19 +16,22 @@ const GOLD = '255,196,92';
 const SPARKS = 34;
 const SHADOW = 0.3;
 /** WebGL worked out by the processor: the light of the room alone would freeze the whole table for seconds. */
-const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render/i;
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|software|offscreen/i;
 
 interface Drawn { group: Group; body: Mesh<BufferGeometry, MeshStandardMaterial>; spot: Mesh<PlaneGeometry, MeshBasicMaterial>; crack: Mesh<PlaneGeometry, MeshBasicMaterial> | null; color: Color }
 
 const bodyLook = (p: { map: Texture; depth: Texture }) => ({ map: p.map, emissiveMap: p.map, bumpMap: p.depth, bumpScale: 4, roughnessMap: p.depth, roughness: 1, metalness: 0.06 });
 
 export function createThreeView(host: HTMLElement): DiceView {
+  // Asked once per page: the view is let go after a rest and built again with the next roll.
+  if (device.software) throw new Error('Software WebGL');
   const canvas = document.createElement('canvas');
   canvas.className = 'dice-gl';
   // Throws without WebGL, and below without a graphics card; the simple view then takes over.
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
   const gl = renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info');
   if (SOFTWARE.test(String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))) {
+    device.software = true;
     renderer.dispose();
     renderer.forceContextLoss();
     throw new Error('Software WebGL');

@@ -15,7 +15,6 @@
 import { useEffect, useId, useState } from 'react';
 import { FilePlus } from 'lucide-react';
 import { Modal, Button, Field, Input, Textarea } from '@/components/ui';
-import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,6 +22,7 @@ import { PlatformRole, AssetScope, type Asset } from '@/types';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { MAX_DOCUMENT_NAME_LENGTH, MAX_TYPED_DOCUMENT_BYTES } from '@/utils/documentLimits';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 interface NewDocumentDialogProps {
   isOpen: boolean;
@@ -49,11 +49,9 @@ export default function NewDocumentDialog({
   const [scope, setScope] = useState<AssetScope>(lockedScope ?? AssetScope.USER);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
-    setConfirmingDiscard(false);
     setName('');
     setFormat('md');
     setContent('');
@@ -66,10 +64,11 @@ export default function NewDocumentDialog({
   // Closing from Escape, the X or Cancel throws away what was typed, so once
   // there is any, ask first. Saving closes through onClose directly.
   const hasText = name.trim().length > 0 || content.trim().length > 0;
-  const requestClose = () => {
-    if (hasText) setConfirmingDiscard(true);
-    else onClose();
-  };
+  const unsaved = useUnsaved(isOpen && hasText, onClose, {
+    busy: saving,
+    message: `What you have written${name.trim() ? ` in "${name.trim()}"` : ''} has not been saved. If you close now, it is lost.`,
+    cancelLabel: 'Keep writing',
+  });
 
   const handleSave = async () => {
     setSaving(true);
@@ -102,14 +101,14 @@ export default function NewDocumentDialog({
     <>
     <Modal mid
       open={isOpen}
-      onClose={requestClose}
+      onClose={unsaved.close}
       title="New document"
       icon={FilePlus}
       size="md"
       closeDisabled={saving}
       footer={
         <>
-          <Button type="button" variant="soft" onClick={requestClose} disabled={saving} className="flex-auto">
+          <Button type="button" variant="soft" onClick={unsaved.close} disabled={saving} className="flex-auto">
             Cancel
           </Button>
           <Button type="button" variant="soft-accent" onClick={handleSave} disabled={!canSave} loading={saving} className="flex-auto">
@@ -166,16 +165,7 @@ export default function NewDocumentDialog({
         </p>
       </div>
     </Modal>
-    <UnsavedDialog
-      isOpen={confirmingDiscard}
-      message={`What you have written${name.trim() ? ` in "${name.trim()}"` : ''} has not been saved. If you close now, it is lost.`}
-      cancelLabel="Keep writing"
-      onConfirm={() => {
-        setConfirmingDiscard(false);
-        onClose();
-      }}
-      onCancel={() => setConfirmingDiscard(false)}
-    />
+    {unsaved.dialog}
     </>
   );
 }

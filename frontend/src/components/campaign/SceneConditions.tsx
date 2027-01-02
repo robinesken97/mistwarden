@@ -20,6 +20,7 @@ import { ABILITY_KEYS } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { cn } from '@/utils/cn';
 import type { CampaignMap } from '@/types';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 export type SceneCondition = NonNullable<CampaignMap['sceneConditions']>[number];
 type Effect = SceneCondition['effects'][number];
@@ -157,6 +158,11 @@ function ConditionDialog({ initial, sceneName, onClose, onSave }: { initial: Sce
   const whole = (text: string, max: number) => /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= max;
   const ready = label.trim() !== '' && (!asks || (whole(dc, 30) && whole(every, 1440)));
 
+  // Everything set here, as it was opened: compared whole.
+  const values = JSON.stringify([label, shown, effects, asks, ability, dc, every]);
+  const [opened] = useState(values);
+  const unsaved = useUnsaved(values !== opened, onClose, { busy });
+
   const submit = async () => {
     setBusy(true);
     setError(null);
@@ -176,13 +182,14 @@ function ConditionDialog({ initial, sceneName, onClose, onSave }: { initial: Sce
 
   const footer = (
     <>
-      <Button type="button" variant="soft" onClick={onClose} disabled={busy}>Cancel</Button>
+      <Button type="button" variant="soft" onClick={unsaved.close} disabled={busy}>Cancel</Button>
       <Button type="button" variant="soft-accent" onClick={submit} disabled={!ready || busy}>Save</Button>
     </>
   );
 
   return (
-    <Modal mid open onClose={onClose} title={initial ? 'Edit condition' : 'Add condition'} subtitle={sceneName} icon={CloudSun} layer="overlay" closeDisabled={busy} fitContent panelClassName="p-u16 border-float-edge bg-surface sm:max-w-md" footer={footer}>
+    <Modal mid open onClose={unsaved.close} title={initial ? 'Edit condition' : 'Add condition'} subtitle={sceneName} icon={CloudSun} layer="overlay" closeDisabled={busy} fitContent panelClassName="p-u16 border-float-edge bg-surface sm:max-w-md" footer={footer}>
+      {unsaved.dialog}
       <BlockStack className="min-h-0 overflow-y-auto overscroll-contain">
         <Block>
           <FieldLabel htmlFor={nameId}>Name</FieldLabel>

@@ -6,7 +6,7 @@
 // colour chosen (map/paint/drawnMapSize.ts)
 // ============================================
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { MapPin, Loader2, ZoomIn, ZoomOut, Grid3x3 } from 'lucide-react';
 import { api } from '@/services/api';
 import mapService from '@/services/map.service';
@@ -38,6 +38,7 @@ import GridDetected from './GridDetected';
 import type { GridType } from '@/utils/tokenCentre';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FIELD, FieldLabel, OnOff, SCENE_SEG, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
 
@@ -214,7 +215,7 @@ export default function CreateMapModal({
 
   const canSubmit = (drawing ? drawnSize.fits : !!mapAssetId) && name.trim().length > 0 && !isSubmitting;
 
-  const handleClose = useCallback(() => onClose(), [onClose]);
+  const unsaved = useUnsaved(isOpen && name.trim() !== '', onClose, { busy: isSubmitting });
 
   /**
    * Draw a map: make the blank picture, upload it into the campaign's
@@ -317,7 +318,7 @@ export default function CreateMapModal({
     <>
       <Button
         type="button"
-        onClick={onClose}
+        onClick={unsaved.close}
         variant="soft"
         className="sm:w-40"
         disabled={isSubmitting}
@@ -338,7 +339,8 @@ export default function CreateMapModal({
   );
 
   return (
-    <Modal mid open={isOpen} onClose={aligning ? () => setAligning(false) : handleClose} title={aligning ? 'Fit the grid' : (start === 'drawing' ? 'Blank scene' : 'Create scene')} subtitle={aligning ? undefined : campaignName} icon={aligning ? Grid3x3 : MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+    <Modal mid open={isOpen} onClose={aligning ? () => setAligning(false) : unsaved.close} title={aligning ? 'Fit the grid' : (start === 'drawing' ? 'Blank scene' : 'Create scene')} subtitle={aligning ? undefined : campaignName} icon={aligning ? Grid3x3 : MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+            {unsaved.dialog}
             {aligning && previewImageUrl && (
               <GridAlign
                 imageUrl={previewImageUrl}

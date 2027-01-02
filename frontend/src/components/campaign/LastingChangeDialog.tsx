@@ -26,6 +26,7 @@ import { nameOption } from '@/components/ui/nameSymbol';
 import { lastingSymbol } from './lastingSymbols';
 import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import { cn } from '@/utils/cn';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const KINDS = ['hpMax', 'scoreLower', 'scoreSet', 'damage', 'condition', 'curse'] as const satisfies readonly LastingKind[];
 const KIND_WORDS: Record<LastingKind, string> = {
@@ -101,6 +102,7 @@ export default function LastingChangeDialog({ characterId, name, onClose }: Last
     else onClose();
   };
 
+  const unsaved = useUnsaved(!dead && (curse !== '' || daily !== '' || source !== ''), onClose, { busy });
   const score = kind === 'scoreLower' || kind === 'scoreSet';
   const numberLabel = kind === 'scoreSet' ? 'Set to' : 'Lower by';
   return (
@@ -108,15 +110,16 @@ export default function LastingChangeDialog({ characterId, name, onClose }: Last
       mid
       icon={LastingIcon}
       open
-      onClose={onClose}
+      onClose={unsaved.close}
       title="Lasting change"
       subtitle={name}
       closeDisabled={busy}
       footer={dead ? <Button type="button" variant="soft-accent" onClick={onClose}>Done</Button> : <>
-        <Button type="button" variant="soft" onClick={onClose} disabled={busy}>Cancel</Button>
+        <Button type="button" variant="soft" onClick={unsaved.close} disabled={busy}>Cancel</Button>
         <Button type="button" variant="soft-accent" onClick={give} loading={busy} disabled={!ready || unknown}>Add change</Button>
       </>}
     >
+      {unsaved.dialog}
       {dead ? (
         <p role="alert" className="text-base text-ink">The hit point maximum of {name} is 0, so {name} dies.</p>
       ) : (

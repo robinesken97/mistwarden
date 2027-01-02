@@ -53,6 +53,7 @@ import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import LastingOffers from './LastingOffers';
 import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { TableCards } from '@/components/campaign/combat/TableCards';
+import { LogRing } from '@/components/campaign/log/parts';
 import { CombatSavePrompts, GmCombatCards } from '@/components/campaign/combat/CombatPrompts';
 import PromptCard, { FoldingNotice } from '@/components/ui/PromptCard';
 import TitleTile from '@/components/ui/TitleTile';
@@ -74,13 +75,15 @@ import RollEntry from '@/components/ui/RollEntry';
 import StatusPill from '@/components/ui/StatusPill';
 import { extractAttackBonus } from '@/utils/npcRolls';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
+import { formatModifier, isInspirationDie, skillLabel } from '@/utils/rules/fifthEdition';
 import { levelLabel } from '@/utils/combatEventRows';
 import { useCreatureAim } from '@/components/campaign/map/creature/useCreatureAim';
 import { pressTarget, rollWithoutTarget, useTargets } from '@/stores/targetStore';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, CONTEST_NAMES, contestBonus, contestSkills } from '@/utils/turnActions';
+import { choiceSymbol } from '@/utils/optionIcons';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { cn } from '@/utils/cn';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ActionIcon from '@/components/ui/ActionIcon';
@@ -145,6 +148,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const title = offer.title ?? (opportunity ? 'Opportunity attack' : offer.free ? 'Use it now?' : hit ? 'Reaction' : 'Readied action');
   // The server words it to the reactor ("... hits you."); the DM reads who is hit.
   const hitText = isGm ? offer.text.replace(/\byou\.$/, `${offer.reactorName}.`) : offer.text;
+  // Under its own name as the title a feature's card does not say that name again, in the question or its options.
+  const untitled = (text: string) => (offer.title && text.startsWith(offer.title) ? text.slice(offer.title.length).replace(/^:?\s*/, '') : text);
+  const question = untitled(hitText);
   const trigger = offer.triggerName ?? 'A creature';
   // Words the server alone knows: a feature lets some creatures react to one that enters their reach (backend services/reactions.ts).
   const verb = / enters your reach\.$/.test(offer.text) ? 'enters' : 'leaves';
@@ -152,6 +158,11 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   // Of several, none is taken by a slip: the attack alone stands picked, as the server's own default.
   const [picked, setPicked] = useState<string | null>(() => (options.length === 1 || options.some((o) => o.key === ATTACK_OPTION) ? (options.find((o) => o.key === ATTACK_OPTION) ?? options[0]).key : null));
   const option = options.find((o) => o.key === picked);
+  // A die given to it is named with what it does: "Bardic Inspiration: d8 on Armor Class".
+  const [named, does] = option?.dice ? option.name.split(': ') : [option?.name];
+  // Its own symbol, else its class's; a die of Bardic Inspiration comes from another's sheet.
+  const feature = option?.name.split(': ')[0] ?? '';
+  const drawn = own ?? glyphByName(sheet, feature) ?? (isInspirationDie({ featureName: feature }) ? <SymbolGlyph src={choiceSymbol('Bard').src} /> : null);
   // A mount carries its riders past the reach: the card names each, and the attack is made on the one picked.
   const struckId = option?.key.startsWith(`${ATTACK_OPTION}>`) ? option.key.slice(ATTACK_OPTION.length + 1) : offer.triggerTokenId;
   const melee = useReactionAttack(reactor, sheet, struckId ?? null, !!useSheetView(reactor?.characterId ?? '').realDice);
@@ -203,7 +214,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
     }
     // Dice the option rolls itself, on the table with that switch or the campaign's.
     const throws = choice === 'use' && !!option?.dice && !!reactor?.characterId && (diceAtTable || !!readSheetView(reactor.characterId).realDice);
-    const own = throws ? await asked.typedRoll(option!.dice!, option!.name, { icon: <Dices aria-hidden="true" className="size-5" /> }) : null;
+    const own = throws ? await asked.typedRoll(option!.dice!, option!.name, { icon: drawn ?? <Dices aria-hidden="true" className="size-5" /> }) : null;
     if (throws && !own) return;
     setBusy(true);
     const done = await (choice === 'use' && option
@@ -252,7 +263,8 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   // Choices that name whom they help are too long, and too many, for segments (backend services/combatEvents.ts, choicesFor).
   const inMenu = (options.some((o) => o.key.includes('>')) && options.length > 1) || options.length > 5;
   /** What the answer is made with; nothing until one of several is picked, nor where the menu has said it all. */
-  const shown = options.length > 1 && (!option || offer.free || (inMenu && slot === undefined && !option.typed)) ? null : attacks ? (
+  const price = options.length === 1 ? untitled(options[0].name).replace(/^\((.*)\)$/, '$1') : '';
+  const shown = options.length > 1 && (!option || offer.title || offer.free || (inMenu && slot === undefined && !option.typed)) ? null : attacks ? (
     <StaticLibraryRow
       // No slot: the rem grid of slotted rows, so the ring and the text grow together on a wide screen.
       slots={[]}
@@ -264,12 +276,20 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
         ...(weapon && weapon.bonus !== null ? [<span className="text-brand-ink"><Crosshair aria-hidden="true" className={INLINE} />{formatModifier(weapon.bonus)} to hit</span>] : []),
       ]}
     />
+  ) : offer.title && slot === undefined && !option?.typed ? (isGm || price) && (
+    <StaticLibraryRow
+      slots={[]}
+      symbol={<LogRing ring={{ kind: 'creature', token: reactor ?? null }} name={offer.reactorName} />}
+      name={offer.reactorName}
+      parts={price ? [price] : []}
+    />
   ) : hit || opportunity ? (
     <StaticLibraryRow
       slots={option?.typed ? [{ width: TOTAL_SLOT, center: true, node: <TotalField label="New total of the save" value={entered} onChange={setEntered} onEnter={() => { if (typeof again === 'number' && !busy) void answer('use'); }} invalid={!!entered && again === null} disabled={busy} /> }] : []}
-      symbol={<SymbolDisc ring={KIND_RING[spellKind({ name: option?.name })]} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : own ?? (offer.free ? nameSymbol(option?.name.replace(/ \(.*$/, '') ?? '', { size: 20 }) ?? <Sparkles aria-hidden="true" className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />)}</SymbolDisc>}
-      name={option?.name ?? (options.map((o) => o.name).join(' or ') || 'Reaction')}
+      symbol={<SymbolDisc ring={KIND_RING[spellKind({ name: option?.name })]} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : drawn ?? (offer.free ? nameSymbol(option?.name.replace(/ \(.*$/, '') ?? '', { size: 20 }) ?? <Sparkles aria-hidden="true" className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />)}</SymbolDisc>}
+      name={named ?? (options.map((o) => o.name).join(' or ') || 'Reaction')}
       parts={[
+        ...(does ? [does] : []),
         ...(isGm ? [offer.reactorName] : []),
         ...(slot !== undefined ? [slotPart(levelLabel(slot))] : []),
       ]}
@@ -289,18 +309,18 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       // A reaction has its own symbol (Robin 19.12.), not the Ready action's bell; what costs none has another.
       icon={own ?? (offer.free ? Sparkles : <ElementIcon name="reaction" size={20} />)}
       countdown={left !== null && total > 0 ? { left } : undefined}
-      lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? hitText : offer.text}
-      note={offer.free ? `${options.length > 1 ? 'Pick one. ' : ''}It costs no reaction.` : attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
-      row={(
+      lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? question.charAt(0).toUpperCase() + question.slice(1) : offer.text}
+      note={offer.free ? `${options.length > 1 && !/which [^?]+\?$/i.test(question) ? 'Pick one. ' : ''}It costs no reaction.` : attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
+      row={(shown || options.length > 1 || weapons.length > 1) && (
         <>
           {options.length > 1 && (
             <li className={cn('list-none pt-3', shown ? 'pb-1' : 'pb-3', inMenu && 'fields-mid')}>
               {inMenu ? (
                 <Select aria-label={offer.free ? 'Creature' : 'Reaction'} className={SELECT_BOX} value={picked ?? ''} disabled={busy} onChange={(e) => setPicked(e.target.value || null)}>
                   {!picked && <option value="">{offer.free ? 'Choose a creature' : 'Choose a reaction'}</option>}
-                  {options.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
+                  {options.map((o) => <option key={o.key} value={o.key}>{untitled(o.name)}</option>)}
                 </Select>
-              ) : <ChoiceSegments label={offer.free ? 'Use it for' : 'Reaction'} hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, o.name] as const)} />}
+              ) : <ChoiceSegments label={offer.free ? 'Use it for' : 'Reaction'} hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, untitled(o.name)] as const)} />}
             </li>
           )}
           {weapons.length > 1 && (
@@ -458,10 +478,10 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     <SideRow side={shown[side]} token={token} bonus={contest[side].skill ? bonus(side, contest[side].skill) : null} status={status(side)} />;
   // Two rows share one list, so a hairline parts them; a side this member rolls for is a roll block instead.
   const sides = !rolls('attacker', attackerToken) && !rolls('target', targetToken)
-    ? <ul className="row-list -mt-2.5!">{row('attacker', attackerToken)}{row('target', targetToken)}</ul>
+    ? <ul className="row-list -mt-2!">{row('attacker', attackerToken)}{row('target', targetToken)}</ul>
     : (['attacker', 'target'] as const).map((side) => {
       const token = side === 'attacker' ? attackerToken : targetToken;
-      return rolls(side, token) ? <div key={side}>{rollBlock(side)}</div> : <ul key={side} className="row-list -mt-2.5!">{row(side, token)}</ul>;
+      return rolls(side, token) ? <div key={side}>{rollBlock(side)}</div> : <ul key={side} className={cn('row-list', side === 'attacker' ? '-mt-2!' : '-mt-2.5!')}>{row(side, token)}</ul>;
     });
 
   // The table's Grappled row on the target: who grapples lets go, who is held escapes.

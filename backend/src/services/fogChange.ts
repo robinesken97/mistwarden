@@ -27,6 +27,7 @@ import type { SendTurn } from '../utils/mapTokens';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { aurasAfterShown, withAreaWalls } from './areaZones';
+import { releaseAsSeen } from './calendar';
 import { seenUnder } from './effects';
 import { fogCoverOf, fogCoversOf, FOG_SELECT, underFogOf, type FoggedMap } from './fogCover';
 import { resendInitiativeState } from './initiative';
@@ -143,6 +144,7 @@ export async function afterFogCrossed(io: Server, campaignId: string, mapId: str
     if (all.size === 0) return;
     if (getCombatState(campaignId).active) await resendInitiativeState(io, campaignId);
     const crossed = readTokens(map.tokens).filter((t) => concerned.get(t.id)?.size);
+    await releaseAsSeen(campaignId, mapId, crossed);
     await aurasAfterShown(io, campaignId, mapId, crossed.map((t) => t.id));
     if (areas) await resendAreasOf(campaignId, mapId, concerned);
     const sheetIds = [...new Set(crossed.flatMap((t) => t.characterId ?? []))];

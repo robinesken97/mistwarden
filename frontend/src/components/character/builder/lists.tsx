@@ -2,6 +2,7 @@
  * The builder's lists (sketch nacht/skizzen/bauen): ruled rows to choose from on the shared Row, the row that adds
  * one of the player's own, and the head of what is chosen.
  */
+import FoldHead from '@/components/campaign/npcEditor/FoldHead';
 import Unfold from '@/components/ui/Unfold';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
@@ -14,7 +15,7 @@ import ItemKindIcon, { type ItemKindSymbol } from '@/components/ui/ItemKindIcon'
 import { BlockRows } from '@/components/ui/Block';
 import { Input, Select } from '@/components/ui/Input';
 import { moveFocus } from '@/components/ui/menu';
-import { Row } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { cn } from '@/utils/cn';
 import type { GrantWhat } from '@/utils/rules/effects';
@@ -22,8 +23,8 @@ import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
-/** A running line of a step: 14/20 in the second ink, 16 px of ink under what stands above it. */
-export const PROSE = 'text-sm leading-5 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
+/** A running line of a step: 14/20 in the second ink, 16 px of ink under what stands above it; about 80 characters at most. */
+export const PROSE = 'max-w-[36rem] text-sm leading-5 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
 /** No hairline on an opened row, nor under it; nor round one whose details stand beside the list. `!`: index.css draws the line outside the layers; see-through, so no row changes its height. */
 export const AROUND_OPEN = '[&>[data-open]>:first-child]:border-t-transparent! [&>[data-open]+*>:first-child]:border-t-transparent! [&>[data-lit]>:first-child]:border-t-transparent! [&>[data-lit]+*>:first-child]:border-t-transparent!';
@@ -141,17 +142,29 @@ export function LibraryText({ text, className }: { text: string; className?: str
   return <div className={cn('prose-notes -my-1 min-w-0 overflow-x-auto py-1 text-sm leading-5', CAP, className)} style={{ color: 'inherit' }}><Markdown terms>{text}</Markdown></div>;
 }
 
-/** The head of what is chosen: its ring, as wide as the rows' under it, its name and one line on it. */
-export function DetailHead({ ring, title, intro, children }: { ring: ReactNode; title: string; intro?: string | null; /** What there is to choose, over the text, where it is seen without scrolling. */ children?: ReactNode }) {
+/** About ten lines in the details beside a list: longer, and a text there starts closed. */
+export const isLongText = (text: string) => text.split('\n').reduce((lines, line) => lines + Math.ceil(line.trim().length / 60), 0) > 10;
+
+/** A book's own text, under what the choice gives: a long one is closed until it is asked for. */
+export function FromTheBook({ text, className }: { text: string | null | undefined; className?: string }) {
+  if (!text?.trim()) return null;
+  const body = <LibraryText text={text} className="text-ink-secondary" />;
+  return isLongText(text)
+    ? <div className={cn('row-group', className)}><FoldHead key={text} title="From the book" value="">{body}</FoldHead></div>
+    : <RowGroup title="From the book" as="div" className={className}>{body}</RowGroup>;
+}
+
+/** The head of what is chosen: its ring beside its name; a line on it and what there is to choose stand under both, as wide as the column. */
+export function DetailHead({ ring, title, intro, children }: { ring: ReactNode; title: string; intro?: string | null; children?: ReactNode }) {
   return (
     // On a phone it follows its list in one column: space parts the two.
-    <div className={cn('flex gap-3 max-sm:mt-5', intro || children ? 'items-start' : 'items-center')}>
-      {ring}
-      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', !!(intro || children) && 'pt-0.5')}>
-        <h3 className={cn(CAP, 'font-body text-xl leading-5 font-bold text-ink break-words')}>{title}</h3>
-        {children && <div className={cn('flex flex-col gap-4 pt-3', intro && 'pb-1.5')}>{children}</div>}
-        {intro && <LibraryText text={intro} className="text-ink-muted" />}
+    <div className="flex flex-col gap-4 max-sm:mt-5">
+      <div className="flex items-center gap-3">
+        {ring}
+        <h3 className={cn(CAP, 'min-w-0 flex-1 font-body text-xl leading-5 font-bold text-ink break-words')}>{title}</h3>
       </div>
+      {intro && <p className="text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{intro}</p>}
+      {children}
     </div>
   );
 }
