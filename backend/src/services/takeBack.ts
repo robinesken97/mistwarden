@@ -236,7 +236,7 @@ class Turn {
       const found = of === 'token' ? this.tokenNow(rowId) : null;
       const live = sheet ? sheetPools(sheet.row.gameSystem, sheet.data) : found && tokenPools(found.token);
       if (!live) {
-        this.say(turned[0], `${this.nameOfRow(turned[0])} is no longer there, or keeps no hit points now.`);
+        this.say(turned[0], `${this.nameOfRow(turned[0])} is no longer there.`);
         for (const c of turned) await this.store(tx, c, c.change as unknown as Change);
         continue;
       }

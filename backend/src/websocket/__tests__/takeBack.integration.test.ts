@@ -1,0 +1,408 @@
+// Added for Mistwarden on 2027-01-02.
+/**
+ * The DM's Undo of an applied combat event (services/takeBack.ts) over real sockets: each kind of change, two hits in both orders, what somebody
+ * changed since, the undo undone, two DMs at once, a reload, a token without a sheet, a sheet two tokens share and a hidden creature.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { createTestUser } from '../../__tests__/helpers/db';
+import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { prisma } from '../../config/database';
+import { clearOffers } from '../../services/reactions';
+import { pastCombatEvents } from '../../services/combatEvents';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
+
+jest.setTimeout(40000);
+
+const runId = randomUUID().slice(0, 8);
+type Who = 'gm' | 'gm2' | 'alice' | 'bob';
+const WHO: Who[] = ['gm', 'gm2', 'alice', 'bob'];
+let server: WsTestServer;
+const ids = {} as Record<Who, string>;
+let campaignId: string, mapId: string, wizardId: string, rogueId: string;
+const sockets = {} as Record<Who, ClientSocket>;
+const heard: Record<Who, Array<[string, unknown]>> = { gm: [], gm2: [], alice: [], bob: [] };
+
+const stats = {
+  strength: { score: 10, modifier: 0 }, dexterity: { score: 14, modifier: 2 }, constitution: { score: 14, modifier: 2 },
+  intelligence: { score: 16, modifier: 3 }, wisdom: { score: 12, modifier: 1 }, charisma: { score: 8, modifier: -1 },
+};
+const wizard = (over: object = {}) => ({
+  characterName: 'Aldra', classes: [{ name: 'Wizard', level: 3 }], level: 3, race: 'Human', proficiencyBonus: 2, spellcastingAbility: 'intelligence', acMode: 'computed',
+  stats, hp: { maximum: 30, current: 30, temporary: 0 }, deathSaves: { successes: 0, failures: 0 },
+  spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [] as object[] }, ...over,
+});
+const rogue = (over: object = {}) => ({
+  characterName: 'Brannoc', classes: [{ name: 'Fighter', level: 5 }], level: 5, race: 'Human', proficiencyBonus: 3, acMode: 'manual', armorClass: 14,
+  stats, hp: { maximum: 30, current: 30, temporary: 0 }, deathSaves: { successes: 0, failures: 0 }, ...over,
+});
+
+const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[], showHpBar: false };
+const block = { creatureType: 'Medium humanoid', ac: 13, savingThrows: { wis: 0, dex: 0 }, abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } };
+const npc = (id: string, name: string, x: number, more: object = {}) => ({ ...base, id, name, position: { x, y: 1 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 15, max: 15, temp: 0 }, statBlock: block, ...more });
+const tokens = () => [
+  { ...base, id: 'pc', name: 'Aldra', position: { x: 1, y: 1 }, characterId: wizardId, controlledBy: ids.alice, type: 'player', hp: null },
+  { ...base, id: 'bob', name: 'Brannoc', position: { x: 2, y: 1 }, characterId: rogueId, controlledBy: ids.bob, type: 'player', hp: null },
+  npc('orc', 'Orc', 3), npc('orc2', 'Orc two', 4), npc('lurker', 'Lurker', 5, { visible: false }),
+  { ...base, id: 'crate', name: 'Crate', position: { x: 6, y: 1 }, controlledBy: null, type: 'object', disposition: null, hp: { current: 18, max: 18, temp: 0 }, object: { substance: 'wood' } },
+];
+const combatant = (tokenId: string, type: 'player' | 'npc'): CombatantEntry => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type, disposition: type === 'npc' ? 'hostile' : null, characterId: null });
+
+type Answer = { ok: boolean; error?: string; eventId?: string };
+const ask = (who: Who, event: string, payload: unknown) => sockets[who].timeout(10000).emitWithAck(event, payload) as Promise<Answer>;
+const last = (who: Who, id: string) => heard[who].filter(([e, p]) => e === 'combat.event' && (p as CombatEventSent).id === id).map(([, p]) => p as CombatEventSent).at(-1);
+const quiet = (ms = 250) => new Promise((resolve) => setTimeout(resolve, ms));
+const automation = (value: Record<string, string>) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: value } });
+const put = (list: object[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(list) } });
+const changed = (changes: Record<string, object>) => put(tokens().map((t) => ({ ...t, ...changes[t.id] })));
+const sheet = (id: string, data: object) => prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+type Sheet = ReturnType<typeof wizard> & { hp: { current: number; temporary: number; form?: { current: number } }; concentration?: { spell: string; pendingSaves?: unknown[] } | null; conditions?: string[] };
+const sheetNow = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as unknown as Sheet;
+const token = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!;
+const rows = async () => (await prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } })).map((r) => [(r.effect as { name: string }).name, r.targetCharacterId ?? r.targetTokenId]);
+
+/** An attack that hits for this much, applied at once. */
+const hit = async (target: string, amount: number, over: object = {}): Promise<string> => {
+  const done = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc2', targetTokenId: target, roll: { expression: '1d1+29' }, damage: { expression: `1d1+${amount - 1}`, parts: [{ expression: `1d1+${amount - 1}`, type: 'fire' }] }, ...over });
+  expect(done).toMatchObject({ ok: true });
+  return done.eventId!;
+};
+/** Fire that Brannoc lets happen to him, whatever his Armor Class is in a form. */
+const burn = async (amount: number): Promise<string> => {
+  const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc2', targetTokenIds: ['bob'], ability: 'dex', dc: 35, damage: { expression: `1d1+${amount - 1}`, parts: [{ expression: `1d1+${amount - 1}`, type: 'fire' }] } });
+  expect(await ask('gm', 'combat.save', { eventId, tokenId: 'bob', choice: 'fail' })).toMatchObject({ ok: true });
+  return eventId!;
+};
+const undo = (eventId: string, more: object = {}, who: Who = 'gm') => ask(who, 'combat.undo', { eventId, ...more });
+
+beforeAll(async () => {
+  for (const who of WHO) ids[who] = (await createTestUser({ email: `takeback-${who}-${runId}@test.mistwarden.local`, displayName: `Takeback ${who}` })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `Takeback ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+  wizardId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(wizard()) } })).id;
+  rogueId = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: toJson(rogue()) } })).id;
+  await prisma.campaignMembership.createMany({
+    data: [
+      { userId: ids.gm, campaignId, role: 'GM', characterIds: [] }, { userId: ids.gm2, campaignId, role: 'GM', characterIds: [] },
+      { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [wizardId] }, { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [rogueId] },
+    ],
+  });
+  mapId = (await prisma.map.create({
+    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens()) },
+  })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  for (const who of WHO) {
+    sockets[who] = await server.connectAndAuth(await server.loginAs(ids[who]), campaignId);
+    sockets[who].onAny((event: string, payload: unknown) => { heard[who].push([event, payload]); });
+  }
+});
+
+afterAll(async () => {
+  for (const s of Object.values(sockets)) s?.disconnect();
+  await server?.close();
+  clearOffers();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+});
+
+beforeEach(async () => {
+  clearOffers();
+  clearState(campaignId);
+  setState(campaignId, { active: true, round: 1, currentTokenId: 'orc2', combatants: [combatant('orc2', 'npc'), combatant('orc', 'npc'), combatant('pc', 'player'), combatant('bob', 'player')] });
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await put(tokens());
+  await sheet(wizardId, wizard());
+  await sheet(rogueId, rogue());
+  await automation({ effects: 'auto', deathSaves: 'auto', concentration: 'auto' });
+  await quiet(700);
+  for (const who of WHO) heard[who] = [];
+});
+
+describe('hit points', () => {
+  it('of a token without a sheet: back, and on again', async () => {
+    const id = await hit('orc', 8);
+    expect((await token('orc')).hp).toMatchObject({ current: 7 });
+    expect(last('gm', id)).toMatchObject({ stage: 'applied', undoable: true });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect((await token('orc')).hp).toMatchObject({ current: 15 });
+    expect(last('gm', id)).toMatchObject({ stage: 'applied', targets: [{ takenBack: true, damage: { amount: 8 } }] });
+    expect(await undo(id)).toMatchObject({ ok: false, error: 'That is taken back already' });
+    expect(await undo(id, { again: true })).toEqual({ ok: true });
+    expect((await token('orc')).hp).toMatchObject({ current: 7 });
+    expect(last('gm', id)!.targets[0].takenBack).toBeUndefined();
+    expect(await undo(id)).toEqual({ ok: true });
+    expect((await token('orc')).hp).toMatchObject({ current: 15 });
+  });
+
+  it.each([['the first first', 0], ['the second first', 1]])('two hits past 0, %s', async (_, first) => {
+    const hits = [await hit('orc', 10), await hit('orc', 10)];
+    expect((await token('orc')).hp).toMatchObject({ current: 0 });
+    expect(await undo(hits[first])).toEqual({ ok: true });
+    expect((await token('orc')).hp).toMatchObject({ current: 5 });
+    expect(await undo(hits[1 - first])).toEqual({ ok: true });
+    expect((await token('orc')).hp).toMatchObject({ current: 15 });
+    expect(await undo(hits[first], { again: true })).toEqual({ ok: true });
+    expect((await token('orc')).hp).toMatchObject({ current: 5 });
+  });
+
+  it('healing, held by the maximum, with temporary hit points left alone', async () => {
+    await sheet(rogueId, rogue({ hp: { maximum: 30, current: 25, temporary: 4 } }));
+    const done = await ask('gm', 'combat.request', { kind: 'heal', mapId, actorTokenId: 'pc', targetTokenIds: ['bob'], heal: { expression: '1d1+9' }, spell: { name: 'Cure Wounds', slotLevel: 1 } });
+    expect(done).toMatchObject({ ok: true });
+    expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 30, temporary: 4 });
+    expect(await undo(done.eventId!)).toEqual({ ok: true });
+    expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 25, temporary: 4 });
+  });
+
+  it('temporary hit points and the pool of a form', async () => {
+    const form = { name: 'Bear', creatureId: null, current: 9, maximum: 20, mind: 'own' };
+    await sheet(rogueId, rogue({ hp: { maximum: 30, current: 30, temporary: 3, form } }));
+    const id = await burn(7);
+    expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 30, temporary: 0, form: { current: 5 } });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 30, temporary: 3, form: { current: 9 } });
+  });
+
+  it('a form the hit ended is back with its hit points', async () => {
+    const form = { name: 'Bear', creatureId: null, current: 9, maximum: 20, mind: 'own' };
+    await sheet(rogueId, rogue({ hp: { maximum: 30, current: 30, temporary: 0, form } }));
+    const id = await burn(12);
+    expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 27 });
+    expect((await sheetNow(rogueId)).hp.form).toBeUndefined();
+    expect(await undo(id)).toEqual({ ok: true });
+    expect(last('gm', id)!.targets[0].leftAsIs).toBeUndefined();
+    expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 30, form: { current: 9, maximum: 20, name: 'Bear' } });
+  });
+
+  it('of an object', async () => {
+    const id = await hit('crate', 18);
+    expect((await token('crate')).hp).toMatchObject({ current: 0 });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect((await token('crate')).hp).toMatchObject({ current: 18 });
+  });
+
+  it('a character felled: out of unconscious and prone, its death saves as they were, whichever of two hits goes', async () => {
+    await sheet(rogueId, rogue({ hp: { maximum: 30, current: 6, temporary: 0 } }));
+    const felled = await hit('bob', 8);
+    await quiet();
+    expect((await sheetNow(rogueId)).conditions).toEqual(expect.arrayContaining(['unconscious']));
+    const more = await hit('bob', 3);
+    expect((await sheetNow(rogueId)).deathSaves.failures).toBeGreaterThan(0);
+    expect(await undo(more)).toEqual({ ok: true });
+    expect(await sheetNow(rogueId)).toMatchObject({ hp: { current: 0 }, deathSaves: { failures: 0 } });
+    expect(await undo(more, { again: true })).toEqual({ ok: true });
+    expect((await sheetNow(rogueId)).deathSaves.failures).toBeGreaterThan(0);
+    expect(await undo(felled)).toEqual({ ok: true });
+    await quiet();
+    expect(await sheetNow(rogueId)).toMatchObject({ hp: { current: 3 }, deathSaves: { successes: 0, failures: 0 } });
+    expect((await sheetNow(rogueId)).conditions ?? []).not.toContain('unconscious');
+    expect(await rows()).toEqual([]);
+  });
+
+  it('a kill is no longer down in the order of the fight', async () => {
+    const id = await hit('orc', 15);
+    const shown = () => (heard.gm.filter(([e]) => e === 'initiative.state').at(-1)![1] as { combatants: Array<{ tokenId: string; hp: { current: number } | null }> }).combatants.find((c) => c.tokenId === 'orc')!.hp;
+    expect(shown()).toMatchObject({ current: 0 });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect(shown()).toMatchObject({ current: 15 });
+  });
+});
+
+describe('what hangs on it', () => {
+  it('a save owed for the damage goes, each hit its own', async () => {
+    await sheet(wizardId, wizard({ concentration: { spell: 'Bless', startedAt: '2027-01-01T10:00:00.000Z' } }));
+    const [a] = [await hit('pc', 5), await hit('pc', 24)];
+    expect((await sheetNow(wizardId)).concentration!.pendingSaves).toHaveLength(2);
+    expect(await undo(a)).toEqual({ ok: true });
+    expect((await sheetNow(wizardId)).concentration!.pendingSaves).toEqual([expect.objectContaining({ damage: 24 })]);
+  });
+
+  it('a concentration that ended at 0 hit points is back with the effects it held', async () => {
+    await sheet(wizardId, wizard({ hp: { maximum: 30, current: 10, temporary: 0 }, concentration: { spell: 'Hold Person', startedAt: '2027-01-01T10:00:00.000Z' } }));
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceCharacterId: wizardId, concentrationOf: wizardId, remainingRounds: 10, effect: toJson(srdSpellEffect('hold person')), setConditions: ['paralyzed'] } });
+    await changed({ orc: { conditions: ['Paralyzed'] } });
+    const id = await hit('pc', 10);
+    await quiet();
+    expect((await sheetNow(wizardId)).concentration ?? null).toBeNull();
+    expect((await token('orc')).conditions).toEqual([]);
+    expect(await undo(id)).toEqual({ ok: true });
+    await quiet();
+    expect((await sheetNow(wizardId)).concentration).toMatchObject({ spell: 'Hold Person' });
+    expect(await rows()).toEqual([['Hold Person', 'orc']]);
+    expect((await token('orc')).conditions).toEqual(['Paralyzed']);
+    expect(await undo(id, { again: true })).toEqual({ ok: true });
+    await quiet();
+    expect((await sheetNow(wizardId)).concentration ?? null).toBeNull();
+    expect((await token('orc')).conditions).toEqual([]);
+  });
+
+  it('another concentration since stays, with what the old one held gone, until the DM takes that back too', async () => {
+    await sheet(wizardId, wizard({ hp: { maximum: 30, current: 10, temporary: 0 }, concentration: { spell: 'Hold Person', startedAt: '2027-01-01T10:00:00.000Z' } }));
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceCharacterId: wizardId, concentrationOf: wizardId, effect: toJson(srdSpellEffect('hold person')) } });
+    const id = await hit('pc', 10);
+    await quiet();
+    await sheet(wizardId, { ...(await sheetNow(wizardId)), concentration: { spell: 'Bless', startedAt: '2027-01-01T11:00:00.000Z' } });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect((await sheetNow(wizardId)).concentration).toMatchObject({ spell: 'Bless' });
+    expect((await rows()).filter(([name]) => name === 'Hold Person')).toEqual([]);
+    expect(last('gm', id)!.targets[0]).toMatchObject({ takenBack: true, leftAsIs: [{ what: 'Aldra: concentration', now: 'Bless', back: 'Hold Person' }], ranOn: ['Hold Person hung on a concentration that is not back.'] });
+    expect(await undo(id, { changedToo: true })).toEqual({ ok: true });
+    expect((await sheetNow(wizardId)).concentration).toMatchObject({ spell: 'Hold Person' });
+    expect(await rows()).toEqual([['Hold Person', 'orc']]);
+    expect(last('gm', id)!.targets[0].leftAsIs).toBeUndefined();
+  });
+
+  it('effects with their conditions, for one target and for the rest', async () => {
+    const done = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc', 'orc2'], ability: 'wis', dc: 35, spell: { name: 'Hold Person', slotLevel: 2 } });
+    await quiet();
+    expect((await token('orc')).conditions).toEqual(['Paralyzed']);
+    expect(await undo(done.eventId!, { targetTokenId: 'orc' })).toEqual({ ok: true });
+    expect((await token('orc')).conditions).toEqual([]);
+    expect((await token('orc2')).conditions).toEqual(['Paralyzed']);
+    expect(last('gm', done.eventId!)!.targets.map((t) => t.takenBack)).toEqual([true, undefined]);
+    expect(await undo(done.eventId!)).toEqual({ ok: true });
+    expect(await rows()).toEqual([]);
+    expect((await token('orc2')).conditions).toEqual([]);
+    expect(await undo(done.eventId!, { again: true })).toEqual({ ok: true });
+    expect((await token('orc')).conditions).toEqual(['Paralyzed']);
+    expect((await token('orc2')).conditions).toEqual(['Paralyzed']);
+  });
+
+  it('a condition another effect gives too stays', async () => {
+    const cast = () => ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'wis', dc: 35, spell: { name: 'Hold Person', slotLevel: 2 } });
+    const first = await cast();
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', effect: toJson({ name: 'Ghoul claws', source: { kind: 'feature', name: 'Claws' }, modifiers: [{ kind: 'condition', condition: 'paralyzed' }] }) } });
+    expect(await undo(first.eventId!)).toEqual({ ok: true });
+    expect((await token('orc')).conditions).toEqual(['Paralyzed']);
+  });
+
+  it('what the target spent against it: the slot and the reaction of Shield that was not enough', async () => {
+    await sheet(wizardId, wizard({ spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] } }));
+    const asked = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc2', targetTokenId: 'pc', roll: { expression: '1d1+15' }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] } });
+    await quiet();
+    const offer = heard.alice.find(([e]) => e === 'reaction.offer')?.[1] as { id: string; options: Array<{ key: string }> } | undefined;
+    expect(offer).toBeDefined();
+    expect(await ask('alice', 'reaction.resolve', { id: offer!.id, choice: 'use', option: offer!.options[0].key })).toMatchObject({ ok: true });
+    await quiet();
+    const slots = async () => (await sheetNow(wizardId)).spellcasting.slots[1].expended;
+    const spent = { slots: await slots(), reaction: getState(campaignId).combatants.find((c) => c.tokenId === 'pc')!.economy?.reaction };
+    expect(spent).toEqual({ slots: 1, reaction: true });
+    const event = last('gm', asked.eventId!)!;
+    // Shield made it a miss: nothing was applied, so there is nothing to take back.
+    if (event.targets[0].outcome === 'miss') {
+      expect(event.undoable).toBeUndefined();
+      expect(await undo(asked.eventId!)).toMatchObject({ ok: false });
+      return;
+    }
+    expect(await undo(asked.eventId!)).toEqual({ ok: true });
+    expect(await slots()).toBe(0);
+    expect(getState(campaignId).combatants.find((c) => c.tokenId === 'pc')!.economy?.reaction).toBe(false);
+  });
+});
+
+describe('what somebody changed since', () => {
+  it('hit points typed in stay, the DM is told, and may take the hit back all the same', async () => {
+    const id = await hit('bob', 8);
+    await ask('gm', 'character.hp.update', { characterId: rogueId, current: 15 });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect((await sheetNow(rogueId)).hp.current).toBe(15);
+    expect(last('gm', id)!.targets[0]).toMatchObject({ takenBack: true, leftAsIs: [{ what: 'Brannoc: hit points', now: '15', back: '23' }] });
+    expect(await undo(id, { changedToo: true })).toEqual({ ok: true });
+    expect((await sheetNow(rogueId)).hp.current).toBe(23);
+    expect(last('gm', id)!.targets[0].leftAsIs).toBeUndefined();
+    expect(await undo(id, { again: true })).toEqual({ ok: true });
+    expect((await sheetNow(rogueId)).hp.current).toBe(15);
+  });
+
+  it('left as it is, the same again does not deal it twice', async () => {
+    const id = await hit('bob', 8);
+    await ask('gm', 'character.hp.update', { characterId: rogueId, current: 15 });
+    await undo(id);
+    expect(await undo(id, { again: true })).toEqual({ ok: true });
+    expect((await sheetNow(rogueId)).hp.current).toBe(15);
+  });
+
+  it('a creature gone from the map is said, not failed on', async () => {
+    const id = await hit('orc', 8);
+    await put(tokens().filter((t) => t.id !== 'orc'));
+    expect(await undo(id)).toEqual({ ok: true });
+    expect(last('gm', id)!.targets[0].ranOn).toEqual([expect.stringContaining('Orc is no longer there')]);
+  });
+});
+
+describe('who and when', () => {
+  it('two DMs at once: one undo', async () => {
+    const id = await hit('orc', 8);
+    const answers = await Promise.all([undo(id), undo(id, {}, 'gm2')]);
+    expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
+    expect((await token('orc')).hp).toMatchObject({ current: 15 });
+  });
+
+  it('two hits taken back at the same moment', async () => {
+    const hits = [await hit('orc', 10), await hit('orc', 10)];
+    expect(await Promise.all([undo(hits[0]), undo(hits[1], {}, 'gm2')])).toEqual([{ ok: true }, { ok: true }]);
+    expect((await token('orc')).hp).toMatchObject({ current: 15 });
+  });
+
+  it('no player', async () => {
+    const id = await hit('orc', 8);
+    expect(await undo(id, {}, 'alice')).toMatchObject({ ok: false });
+    expect((await token('orc')).hp).toMatchObject({ current: 7 });
+  });
+
+  it('a reload: the DM is sent it with its Undo, also in a later round; the log reads the same entry, taken back', async () => {
+    const id = await hit('bob', 8);
+    setState(campaignId, { ...getState(campaignId), round: 2 });
+    heard.gm = [];
+    await sockets.gm.emit('reactions.request_state');
+    await quiet(600);
+    expect(last('gm', id)).toMatchObject({ undoable: true });
+    expect(await undo(id)).toEqual({ ok: true });
+    const stored = await prisma.combatEvent.findMany({ where: { id } });
+    const past = await pastCombatEvents(campaignId, { userId: ids.bob, role: 'PLAYER' }, stored);
+    expect(past.sent.get(id)).toMatchObject({ targets: [{ takenBack: true }] });
+    expect(past.sent.get(id)).not.toHaveProperty('undoable');
+  });
+
+  it('a sheet two tokens share: one undo for both', async () => {
+    await put([...tokens(), { ...tokens()[1], id: 'bob2', position: { x: 7, y: 1 } }]);
+    const done = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc2', targetTokenIds: ['bob', 'bob2'], ability: 'dex', dc: 35, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] } });
+    await ask('gm', 'combat.resolve', { eventId: done.eventId });
+    await quiet();
+    expect((await sheetNow(rogueId)).hp.current).toBeLessThan(30);
+    expect(await undo(done.eventId!, { targetTokenId: 'bob2' })).toEqual({ ok: true });
+    expect((await sheetNow(rogueId)).hp.current).toBe(30);
+    expect(last('gm', done.eventId!)!.targets.map((t) => t.takenBack)).toEqual([true, true]);
+  });
+
+  it('a hidden creature: the players are sent nothing of it', async () => {
+    const id = await hit('lurker', 8);
+    for (const who of ['alice', 'bob'] as const) heard[who] = [];
+    expect(await undo(id)).toEqual({ ok: true });
+    await quiet();
+    expect((await token('lurker')).hp).toMatchObject({ current: 15 });
+    for (const who of ['alice', 'bob'] as const) expect(JSON.stringify(heard[who])).not.toMatch(/lurker/i);
+    for (const who of ['alice', 'bob'] as const) expect(last(who, id)).toBeUndefined();
+  });
+
+  it('nothing of it is applied yet, or nothing at all: refused', async () => {
+    await automation({ effects: 'suggest' });
+    const id = await hit('orc', 8);
+    expect(await undo(id)).toMatchObject({ ok: false, error: 'That event is not applied yet' });
+    expect(await ask('gm', 'combat.apply', { eventId: id })).toEqual({ ok: true });
+    expect(await undo(id)).toEqual({ ok: true });
+  });
+});

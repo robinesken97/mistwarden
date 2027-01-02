@@ -4961,9 +4961,13 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
   return prompts;
 }
 
+/** So many of the newest applied events keep their card with Undo (as frontend utils/undoCards.ts has it). */
+const UNDO_CARDS = 5;
+
 /**
  * The events still open for this member (a reload), oldest first, each as they may see it: those not applied yet (saves
- * waiting, reactions open, the GM's apply), those whose new form is still to be chosen (`awaitsForm`) and, in a fight, those of its current round.
+ * waiting, reactions open, the GM's apply), those whose new form is still to be chosen (`awaitsForm`), to a GM the newest
+ * that can be taken back and, in a fight, those of its current round.
  * One that waits before its roll and lost its cards goes on from here (resumeLost).
  * shortcut: a fight has no start time to bound by, so open events count from the last day and the round's applied ones
  * from the last hour, the newest 50 of each; bound them by the fight once initiativeState records when it started.
@@ -4989,7 +4993,12 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
     where: { campaignId, unansweredAt: null, createdAt: { gte: new Date(now - 3600_000) }, data: { path: ['awaitsForm'], array_contains: [] } },
     orderBy: { createdAt: 'desc' }, take: 50, select,
   });
-  const rows = new Map([...(await open), ...(await unchosen), ...(await ofRound)].map((r) => [r.id, r]));
+  // The DM's cards of what was applied, whose Undo lasts as long as they do (services/takeBack.ts).
+  const undoable = role !== 'GM' ? Promise.resolve([]) : prisma.combatEvent.findMany({
+    where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['undoable'], equals: true } }] },
+    orderBy: { createdAt: 'desc' }, take: UNDO_CARDS, select,
+  });
+  const rows = new Map([...(await open), ...(await unchosen), ...(await undoable), ...(await ofRound)].map((r) => [r.id, r]));
   const events = [...rows.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     .flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [parsed.data] : []; });
   if (events.length === 0) return [];
