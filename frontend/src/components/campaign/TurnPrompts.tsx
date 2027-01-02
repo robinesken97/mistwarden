@@ -88,6 +88,7 @@ import { INLINE, REACH_INK } from '@/components/campaign/map/creature/entryParts
 import { KIND_RING, spellKind } from '@/utils/spellKinds';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { slotPart, withSymbol } from '@/components/ui/nameSymbol';
+import { glyphByName } from '@/components/sheet/tab-sheet/featureGlyph';
 import { playsToken, useStandIns } from '@/utils/standIns';
 import { COMBAT_CARD } from './tour/tourSteps';
 
@@ -122,7 +123,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const socket = useOptionalWebSocket()?.socket;
   const tableRoll = useTableRoll(socket);
   const { showToast } = useToast();
-  const timeout = useOptionalCampaign()?.campaign?.automation?.reactionTimeout;
+  const automation = useOptionalCampaign()?.campaign?.automation;
+  const timeout = automation?.reactionTimeout;
+  const diceAtTable = automation?.dice === 'table';
   const reactor = useGameStore((s) => s.tokens[offer.reactorTokenId]) as Token | undefined;
   const sheetQuery = useSheetQuery(reactor?.characterId);
   const sheet = sheetQuery.data;
@@ -138,7 +141,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const [busy, setBusy] = useState(false);
   const opportunity = offer.kind === 'opportunityAttack';
   const hit = offer.kind === 'event';
-  const title = opportunity ? 'Opportunity attack' : hit ? 'Reaction' : 'Readied action';
+  // A feature just used asks in its own name, not as a reaction.
+  const own = offer.title ? glyphByName(sheet, offer.title) : null;
+  const title = offer.title ?? (opportunity ? 'Opportunity attack' : hit ? 'Reaction' : 'Readied action');
   // The server words it to the reactor ("... hits you."); the DM reads who is hit.
   const hitText = isGm ? offer.text.replace(/\byou\.$/, `${offer.reactorName}.`) : offer.text;
   const trigger = offer.triggerName ?? 'A creature';
@@ -194,12 +199,16 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       typed = d20 ? faces && typedOf(d20, faces) : await asked.typedRoll(attack, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
       if (!typed) return;
     }
+    // Dice the option rolls itself, on the table with that switch or the campaign's.
+    const throws = choice === 'use' && !!option?.dice && !!reactor?.characterId && (diceAtTable || !!readSheetView(reactor.characterId).realDice);
+    const own = throws ? await asked.typedRoll(option!.dice!, option!.name, { icon: <Dices aria-hidden="true" className="size-5" /> }) : null;
+    if (throws && !own) return;
     setBusy(true);
     const done = await (choice === 'use' && option
-      ? socket.resolveReaction(offer.id, choice, { option: option.key, ...(slot !== undefined && { slotLevel: slot }), ...(typeof again === 'number' && { typed: { total: again } }) })
+      ? socket.resolveReaction(offer.id, choice, { option: option.key, ...(slot !== undefined && { slotLevel: slot }), ...(own ? { typed: { total: own.total } } : typeof again === 'number' && { typed: { total: again } }) })
       : socket.resolveReaction(offer.id, choice));
     setBusy(false);
-    if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : done.error, 'error'); return; }
+    if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : own ? `${done.error} Your roll came to ${own.total}.` : done.error, 'error'); return; }
     // A readied spell is let go: it is cast from the sheet, without a slot.
     if (choice === 'use' && offer.kind === 'ready' && readied) showToast(`Cast ${readied.name} from the sheet now. It takes no slot.`, 'info');
     // The attack is rolled as any attack is: from here, for the reactor's token.
@@ -256,7 +265,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   ) : hit || opportunity ? (
     <StaticLibraryRow
       slots={option?.typed ? [{ width: TOTAL_SLOT, center: true, node: <TotalField label="New total of the save" value={entered} onChange={setEntered} onEnter={() => { if (typeof again === 'number' && !busy) void answer('use'); }} invalid={!!entered && again === null} disabled={busy} /> }] : []}
-      symbol={<SymbolDisc ring={KIND_RING[spellKind({ name: option?.name })]} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />}</SymbolDisc>}
+      symbol={<SymbolDisc ring={KIND_RING[spellKind({ name: option?.name })]} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : own ?? <ElementIcon name="reaction" size={20} />}</SymbolDisc>}
       name={option?.name ?? (options.map((o) => o.name).join(' or ') || 'Reaction')}
       parts={[
         ...(isGm ? [offer.reactorName] : []),
@@ -276,7 +285,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
     <PromptCard
       title={title}
       // Both are reactions: the reaction's own symbol (Robin 19.12.), not the Ready action's bell.
-      icon={<ElementIcon name="reaction" size={20} />}
+      icon={own ?? <ElementIcon name="reaction" size={20} />}
       countdown={left !== null && total > 0 ? { left } : undefined}
       lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? hitText : offer.text}
       note={attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}

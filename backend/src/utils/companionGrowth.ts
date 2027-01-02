@@ -25,7 +25,14 @@ export type GrowthKey = (typeof GROWTH_KEYS)[number];
 /** The most [written, printed] pairs a block stored before 2026-12-26 holds of one number (companionPrinted.ts). */
 export const GROWTH_PRINTED_MAX = 500;
 /** `attack` is every "+N to hit", `saveDc` every "DC N … saving throw", `damage` the bonus of each hit's own damage, `saves` the saving throws the block lists, all six where it lists none. `owner`: the character it grows with, where the token does not say (services/companions.ts). `printed`: companionPrinted.ts. */
-export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: unknown; boons?: CreatureBoon[] };
+export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: unknown; boons?: CreatureBoon[]; bond?: CompanionBond };
+/** What binds it to its owner besides (services/companionTurn.ts): it acts right after the owner, acts only for the owner's bonus action, and is whole again after a long rest. */
+export interface CompanionBond { turn?: 'owner'; command?: 'bonus'; returns?: 'long' }
+/** A stat block's bond, or null. */
+export const bondOf = (statBlock: unknown): CompanionBond | null => {
+  const { bond } = rec(rec(statBlock).growth);
+  return bond && typeof bond === 'object' ? (bond as CompanionBond) : null;
+};
 
 /** The bounds of each number, as the stat block's own are (validators/statBlock.ts). */
 const BOUNDS: Record<GrowthKey, [number, number]> = { ac: [0, 99], hpMax: [1, 99_999], attack: [-20, 60], saveDc: [1, 40], damage: [-20, 99], saves: [-20, 50] };

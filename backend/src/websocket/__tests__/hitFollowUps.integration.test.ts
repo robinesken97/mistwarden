@@ -1400,6 +1400,63 @@ describe('a mark that the next hit of an ally uses up', () => {
   });
 });
 
+describe('a mark that doubles the next hit, whoever makes it', () => {
+  const mark = (over: object = {}, effect: object = {}) => prisma.activeEffect.create({ data: {
+    campaignId, targetTokenId: 'ghoul', sourceTokenId: 'bobs', sourceCharacterId: bobId, appliedById: ids.gm, ...over,
+    effect: toJson({ name: 'Test Opening', source: { kind: 'feature', name: 'Test Opening' }, modifiers: [{ kind: 'nextHitDoubled' }], ...effect }),
+  } });
+  const ten = { targetTokenId: 'ghoul', damage: { expression: '10', parts: [{ expression: '10', type: 'slashing' }] } };
+  const at = (actor: string, over: object = {}) => strike(actor, 'Club', { ...ten, ...over });
+  const taken = async (actor: string, over: object = {}) => (await eventAt(await at(actor, over), 'applied')).targets[0].damage?.amount;
+  beforeEach(() => place({ ghoul: { hp: hp(400) } }));
+
+  it.each(['guard', 'bobs', 'wolf'])('doubles the hit of %s, and is gone with it, not with a miss', async (actor) => {
+    await mark();
+    expect(await taken(actor, { roll: { expression: '1d1+1', settled: true } })).toBeUndefined();
+    expect(await rows()).toHaveLength(1);
+    expect([await taken(actor), (await rows()).length, await taken(actor)]).toEqual([20, 0, 10]);
+  });
+
+  it('is a vulnerability: no more with one of its own, and half of it against a resistance', async () => {
+    await mark();
+    await place({ ghoul: { hp: hp(400), statBlock: { ...WEAK, damageVulnerabilities: 'slashing' } } });
+    expect(await taken('guard')).toBe(20);
+    await mark();
+    await place({ ghoul: { hp: hp(400), statBlock: { ...WEAK, damageResistances: 'slashing' } } });
+    expect(await taken('guard', { damage: { expression: '11', parts: [{ expression: '11', type: 'slashing' }] } })).toBe(10);
+  });
+
+  it('doubles a hit on a player character too', async () => {
+    await mark({ targetTokenId: null, targetCharacterId: bobId, sourceTokenId: 'guard', sourceCharacterId: null });
+    const four = { targetTokenId: 'bobs', damage: { expression: '2', parts: [{ expression: '2', type: 'slashing' }] } };
+    expect([await taken('guard', four), (await rows()).length, await taken('guard', four)]).toEqual([4, 0, 2]);
+  });
+
+  it('counts for the first applied of two hits that wait for the DM, and a hit not applied leaves it', async () => {
+    await mark();
+    const mine = () => strike('hero', 'Club', ten, 'alice');
+    const [one, two] = [await mine(), await mine()];
+    expect([(await eventAt(one, 'resolved')).targets[0].damage?.amount, (await eventAt(two, 'resolved')).targets[0].damage?.amount, (await rows()).length]).toEqual([20, 20, 1]);
+    for (const eventId of [two, one]) { await ask('combat.apply', { eventId }); await eventAt(eventId, 'applied'); }
+    expect([(await eventAt(two, 'applied')).targets[0].damage?.amount, (await eventAt(one, 'applied')).targets[0].damage?.amount]).toEqual([20, 10]);
+  });
+
+  it('is said to the DM alone, and stays, where effects are by hand', async () => {
+    await automation({ effects: 'manual' });
+    await mark();
+    const event = await eventAt(await at('guard'), 'resolved');
+    expect([followUps(event), event.targets[0].damage?.amount, (await rows()).length]).toMatchObject([[{ name: 'Test Opening', result: 'byHand' }], 10, 1]);
+  });
+
+  it('comes with a hit by a feature of the sheet, not for that hit itself', async () => {
+    await sheet({ featuresAndTraits: [{ name: 'Test Opening', effects: [{ name: 'Test Opening', source: { kind: 'feature', name: 'Test Opening' }, modifiers: [],
+      trigger: { on: 'hit', weaponAttack: true, duration: { rounds: 2 }, hooks: [{ at: 'turnEnd', of: 'source', action: { end: true } }], action: { modifiers: [{ kind: 'nextHitDoubled' }] } } }] }] });
+    expect(await taken('hero')).toBe(10);
+    expect((await rows()).map((r) => (r.effect as { name: string }).name)).toEqual(['Next hit doubled']);
+    expect(await taken('guard')).toBe(20);
+  });
+});
+
 describe('a trigger of one turn or of the first round', () => {
   const mark = (name: string, more: Partial<Trigger>) => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers: [], trigger: { on: 'hit', duration: { rounds: 1 }, action: { modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' }] }, ...more } }] });
   const fight = (turnId: string, round = 1, currentTokenId = 'hero') => setState(campaignId, { active: true, round, turnId, currentTokenId, combatants: [combatant('hero', heroId), combatant('guard')],

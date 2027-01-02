@@ -117,6 +117,7 @@ import { passLasting } from './lastingChanges';
 import { promptTurnEnd } from './eventPrompts';
 // A cycle (afflictions.ts rolls its saves here), used at call time only.
 import { suspendedRows } from './afflictions';
+import { companionsReturn } from './companionTurn';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 // A cycle (featureTurn.ts imports this file), used at call time only.
 import { dropFlurryMarks } from './featureTurn';
@@ -1157,6 +1158,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
   await passDoorRounds(io, campaignId, minutes * 10);
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).
   if (rest) await restCreatures(io, campaignId, rest);
+  if (rest === 'long') await companionsReturn(io, campaignId, byHand);
   if (rest) await dropFlurryMarks(campaignId);
   // Torches burn down, and who is stable long enough wakes (services/timePassing.ts).
   await passBurning(io, campaignId, minutes);

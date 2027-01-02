@@ -380,6 +380,7 @@ describe('a swarm', () => {
     expect(await hpOf('wolf')).toBe(5);
     await until(() => notices().some((t) => t.startsWith('No healing:')), 'the notice');
     expect(heard.alice.filter(([e]) => e === 'effect.hook')).toEqual([]);
+    expect(await healToken(server.io, campaignId, 'wolf', 8, undefined, true)).toMatchObject({ gained: 0, hp: { current: 5, temp: 0 } });
     expect(await healToken(server.io, campaignId, 'zombie', 8)).toMatchObject({ gained: 8 });
   });
 });

@@ -43,7 +43,7 @@ import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { imbuedEffects } from './imbue';
 import { gateRefusal } from './itemGate';
-import { DAMAGE_TYPES, DICE_SIDES, SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
+import { DAMAGE_TYPES, DICE_SIDES, SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type FeatureState, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName, type FeatureNote } from './srdFeatures';
@@ -256,8 +256,14 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
   return out;
 }
 
+/** How a state stands to others, and its light; `change` only where this sheet has reached its level (model.ts FeatureState). */
+export type StateBonds = Pick<FeatureState, 'group' | 'change' | 'with' | 'light'>;
+const bondsOf = ({ group, change, with: needs, light }: FeatureState, data: unknown): StateBonds => ({
+  ...(group && { group }), ...(change && (change.class ? sheetClassLevel(data, change.class) : formulaValue({ totalLevel: true }, data)) >= (change.level ?? 0) && { change }), ...(needs && { with: needs }), ...(light && { light }),
+});
+
 /** The states the sheet's features can switch on, each key once, with the effect that does it: what `effect.apply` puts on the holder. */
-export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true; /** It names a creature this near. */ foeWithin?: number; /** Its feature's uses pay it and have not begun. */ notBegun?: true }> {
+export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true; /** It names a creature this near. */ foeWithin?: number; /** Its feature's uses pay it and have not begun. */ notBegun?: true } & StateBonds> {
   const out = new Map<string, ReturnType<typeof switchableStates>[number]>();
   const listed = listedFeatures(data);
   for (const definition of featureEffects(data, listed)) {
@@ -265,7 +271,7 @@ export function switchableStates(data: unknown): Array<{ key: string; name: stri
     const effect = definition.off ? undefined : stateEffect(definition);
     if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, {
       key: effect.inState.key, name: effect.name, effect, ...(definition.state?.cost && { cost: definition.state.cost }),
-      ...(definition.state?.action && { action: definition.state.action }), ...(definition.state?.noSpells && { noSpells: true as const }), ...(definition.state?.foeWithin && { foeWithin: definition.state.foeWithin }), ...(notBegun && { notBegun }),
+      ...(definition.state?.action && { action: definition.state.action }), ...(definition.state?.noSpells && { noSpells: true as const }), ...(definition.state?.foeWithin && { foeWithin: definition.state.foeWithin }), ...(notBegun && { notBegun }), ...bondsOf(definition.state!, data),
     });
   }
   return [...out.values()];

@@ -26,7 +26,7 @@ import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rule
 import { itemHit } from '../../utils/rules/effects/attacks';
 import { objectHit, objectOf } from '../../utils/rules/worldRules';
 import { rechargeEntries } from '../../utils/creatureActions';
-import { canHeal, fortitudeDc, relentlessFor } from '../../utils/rules/creatureTraits';
+import { canGainTempHp, canHeal, fortitudeDc, relentlessFor } from '../../utils/rules/creatureTraits';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
 import { campaignEffectsMode, seenBy, sentTokenHp } from '../../services/effects';
@@ -290,9 +290,9 @@ export async function damageToken(
  * them (services/effectClock.ts runHook: Regeneration, the Regenerate spell
  * on a creature) or a healing cast (services/combatEvents.ts), `gained` what it got: never above its maximum, under the map's lock. The table is
  * sent the map and order again, as after damage. Null where the token is on
- * no map of the campaign, is a character's, or keeps no hit points.
+ * no map of the campaign, is a character's, or keeps no hit points. `temp`: temporary ones instead, never added to what it has: the higher counts.
  */
-export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number, /** As damageToken's. */ within?: (tx: Prisma.TransactionClient, gained: number) => Promise<void>): Promise<{ hp: { current: number; max: number; temp: number }; gained: number; mapId: string } | null> {
+export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number, /** As damageToken's. */ within?: (tx: Prisma.TransactionClient, gained: number) => Promise<void>, temp = false): Promise<{ hp: { current: number; max: number; temp: number }; gained: number; mapId: string } | null> {
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
   const mapId = maps.find((m) => readTokens(m.tokens).some((t) => t.id === tokenId))?.id;
   if (!mapId) return null;
@@ -303,18 +303,19 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     const index = tokens.findIndex((t) => t.id === tokenId);
     const token = tokens[index];
     if (!map || index === -1 || token.characterId || !token.hp) return null;
-    // A swarm regains none (creatureTraits.ts): the GMs are told, and may still set its hit points by hand.
-    barred = amount > 0 && !canHeal(token.statBlock);
-    const hp = applyHitPointChange(token.hp, barred ? 0 : Math.max(0, amount));
+    // A swarm gains neither kind (creatureTraits.ts): the GMs are told, and may still set its hit points by hand.
+    barred = amount > 0 && !(temp ? canGainTempHp : canHeal)(token.statBlock);
+    const held = token.hp.temp ?? 0;
+    const hp = barred ? token.hp : temp ? { ...token.hp, temp: Math.max(held, amount) } : applyHitPointChange(token.hp, Math.max(0, amount));
     tokens[index] = { ...token, hp };
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-    const gained = Math.max(0, hp.current - token.hp.current);
+    const gained = temp ? hp.temp - held : Math.max(0, hp.current - token.hp.current);
     await within?.(tx, gained);
     return { hp, gained };
   });
   if (!healed) return null;
   if (barred) {
-    await tell(io, campaignId, { ...fortitudeRow(tokenId), id: `statblock:${tokenId}:healing` }, { name: 'No healing', source: { kind: 'feature', name: 'No healing' }, modifiers: [] }, "No healing: its stat block says it can't regain hit points.", null);
+    await tell(io, campaignId, { ...fortitudeRow(tokenId), id: `statblock:${tokenId}:healing` }, { name: 'No healing', source: { kind: 'feature', name: 'No healing' }, modifiers: [] }, `No healing: its stat block says it can't ${temp ? 'gain temporary' : 'regain'} hit points.`, null);
     return { ...healed, mapId };
   }
   // One that was down stands again: it takes the rows of the areas it is in.

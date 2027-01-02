@@ -166,6 +166,8 @@ export interface TransformLimits {
   types?: string[];
   noSpeed?: Array<{ speed: TransformSpeed; below: number }>;
   hoursDivisor?: number;
+  /** What of the turn taking the shape is, which the server then takes. Of several blocks a bonus action goes before an action; nothing is taken where none says it. */
+  action?: 'action' | 'bonus';
   /**
    * The uses a form takes that only this block allows (1 where absent). Such a block's creatures are judged by its own limits,
    * not added to the others' (services/transform.ts).

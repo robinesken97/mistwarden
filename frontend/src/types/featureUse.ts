@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2027-01-02.
 /** `feature.use`: one use of a feature whose effect says what it does, as the server takes and answers it (backend services/featureUse.ts, validators/featureUse.ts). */
 
+import type { TypedRoll } from '.';
 import type { FeatureHealRequest } from './featureHeal';
 
 type Creature = { tokenId: string } | { characterId: string };
@@ -9,10 +10,10 @@ type Use = Pick<FeatureHealRequest, 'requestId' | 'characterId' | 'featureIndex'
 export type FeatureUseRequest = Use & (
   /** Points or uses for a slot of `level`, or a slot of it for them. */
   | { do: 'trade'; way: 'slot' | 'points'; level: number }
-  /** So many points of a price that is chosen, on `target` where it falls on another creature. */
-  | { do: 'spend'; points: number; target?: Creature }
-  /** The point its aura or area is placed at, in map pixels; `area.move` moves it. */
-  | { do: 'place'; mapId: string; at: { x: number; y: number } }
+  /** So many points of a price that is chosen, on `target` where it falls on another creature. `typed`: what its dice showed at the table. */
+  | { do: 'spend'; points: number; target?: Creature; typed?: TypedRoll }
+  /** The point its aura or area is placed at, in map pixels; `area.move` moves it. `typed`: what the dice of its temporary hit points showed at the table. */
+  | { do: 'place'; mapId: string; at: { x: number; y: number }; typed?: TypedRoll }
   /** The creature whose defenses the feature shows. */
   | { do: 'study'; target: Creature }
   /** The item the feature makes. */

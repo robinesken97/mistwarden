@@ -663,6 +663,34 @@ describe('the states of features', () => {
     localStorage.clear();
   });
 
+  describe('one of several', () => {
+    const form = (name: string, key: string, state: object = {}) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [], state: { key, duration: { rounds: 100 }, group: 'form', ...state } });
+    const shaper = (state: object, used = 0) => of('Druid', 5, [{ name: 'Test Form', ...uses(2, used), effects: [form('Bow', 'bow', state), form('Cup', 'cup', state)] }]);
+
+    it('offers each by its name, and the others beside the one that is on, for no use, where it may be changed', async () => {
+      show(shaper({ change: {} }, 2));
+      expect(button('Use Test Form (Bow)')).toBeDisabled();
+      withEffects(on('bow', 'Test Form (Bow)'));
+      expect(button('End Test Form (Bow)')).toHaveTextContent('End');
+      noButton('Use Test Form (Bow)');
+      await userEvent.click(button('Use Test Form (Cup)'));
+      expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ effect: expect.objectContaining({ inState: { key: 'cup' } }) }));
+    });
+
+    it('offers no other where it may not', () => {
+      show(shaper({}));
+      withEffects(on('bow', 'Test Form (Bow)'));
+      noButton('Use Test Form (Cup)');
+    });
+
+    it('offers what goes with a state only while that is on', () => {
+      show(of('Barbarian', 5, [{ name: 'Rage', ...uses(3) }, { name: 'Test Form', effects: [form('Bow', 'bow', { with: 'rage' }), form('Cup', 'cup', { with: 'rage' })] }]));
+      noButton(/Test Form/);
+      withEffects(on('rage', 'Rage'));
+      expect(button('Use Test Form (Bow)')).toHaveTextContent('Bow');
+    });
+  });
+
   it('a price the sheet counts nowhere is not none left: Use works, and the server says what it took', async () => {
     const oath = { classes: [{ name: 'Paladin', level: 5, subclass: 'Oath of Devotion' }] };
     show(of('Paladin', 5, [{ name: 'Channel Divinity: Sacred Weapon', ...uses(1) }], oath));

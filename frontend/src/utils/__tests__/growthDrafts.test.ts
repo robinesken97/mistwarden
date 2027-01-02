@@ -7,7 +7,7 @@ const stored: CompanionGrowth = { ac: { sum: [11, { proficiency: true }] }, hpMa
 
 describe('growth drafts', () => {
   it('shows each number as text', () => {
-    expect(growthDrafts(stored)).toEqual({ ac: '11 + PB', hpMax: '5 + 5 x Ranger level', attack: '', saveDc: 'Set by an import.', damage: '', saves: '', owner: 'c1' });
+    expect(growthDrafts(stored)).toEqual({ ac: '11 + PB', hpMax: '5 + 5 x Ranger level', attack: '', saveDc: 'Set by an import.', damage: '', saves: '', owner: 'c1', turn: false, command: false, returns: false });
   });
 
   it('writes a class name with capitals at its words only', () => {
@@ -23,6 +23,10 @@ describe('growth drafts', () => {
     expect(growthFromDrafts(stored, growthDrafts(stored))).toEqual({ growth: stored });
     expect((growthFromDrafts(stored, growthDrafts(stored)) as { growth: unknown }).growth).toBe(stored);
     expect(growthFromDrafts(undefined, growthDrafts(undefined))).toEqual({ growth: undefined });
+    // What binds it to its owner stays beside a changed number, and is taken off alone.
+    const bound = { ac: 12, bond: { turn: 'owner' as const, command: 'bonus' as const } };
+    expect(growthFromDrafts(bound, { ...growthDrafts(bound), ac: '13', returns: true })).toEqual({ growth: { ac: 13, bond: { turn: 'owner', command: 'bonus', returns: 'long' } } });
+    expect(growthFromDrafts(bound, { ...growthDrafts(bound), turn: false, command: false })).toEqual({ growth: { ac: 12 } });
   });
 
   it('reads a typed field, keeps a formula no text can write, and drops an emptied one', () => {

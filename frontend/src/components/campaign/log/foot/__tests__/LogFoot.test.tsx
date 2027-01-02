@@ -3,7 +3,6 @@ import { it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CampaignRole, type DiceMacro, type DiceRollAck, type DiceRollEvent, type DiceRolledEvent } from '@/types';
 import { cardKey, useCombatEvents } from '@/stores/combatEventsStore';
-import { clearTour, saveTour } from '@/components/campaign/tour/tourSteps';
 import { shownOnCard } from '@/stores/tableCardsStore';
 import LogFoot from '../LogFoot';
 
@@ -295,12 +294,12 @@ it.each([
   expect(dialog()).not.toBeInTheDocument();
 });
 
-it('stays closed while this campaign’s tour runs', () => {
+it('stays closed while the tour is on this page', () => {
   foot({ role: CampaignRole.GM });
-  saveTour('c1', 'fight', 2);
+  document.body.toggleAttribute('data-touring', true);
   arrive(rolled({ id: 'r1' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  clearTour();
+  document.body.removeAttribute('data-touring');
   arrive(rolled({ id: 'r2' }));
   expect(screen.getByRole('dialog')).toBeInTheDocument();
 });

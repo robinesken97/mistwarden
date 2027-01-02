@@ -71,7 +71,7 @@ import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardCl
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
 import { say } from './featureTurn';
-import { claimNextHits } from './markedFoes';
+import { claimNextHits, doubledByMark, doubledSaid } from './markedFoes';
 import { takeCoats } from './weaponStates';
 import { flaskPlans } from './thrownFlasks';
 import { forceMove, playersSeeing, sightAudience, sightNamed } from './forcedMove';
@@ -499,6 +499,8 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token || (await isDead(campaignId, token))) continue;
     const next = hit && alive(target) ? await claimNextHits(campaignId, tokens, actor, token, mode !== 'manual') : [];
+    // Counted in the damage where effects act (combatEvents.ts damageTarget).
+    if (hit && mode === 'manual') next.push(...(await doubledByMark(campaignId, token)).map(doubledSaid));
     if (next.length > 0 && mode !== 'manual') await resendEffects(campaignId, io);
     const ours = [...next, ...(alive(target) ? plans : plans.filter(stays))].slice(0, FOLLOW_UPS_MAX);
     if (ours.length === 0) continue;
