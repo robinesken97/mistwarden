@@ -402,6 +402,21 @@ describe('a swarm', () => {
     expect(await diceOf('Bites')).toBe('2d4');
   });
 
+  it('an action and a legendary one of the same full name: the attack works, and is lowered only where both say the same', async () => {
+    const entry = (low: string) => ({ name: 'Bites', description: `Melee Weapon Attack: +4 to hit, reach 0 ft., one target. Hit: 10 (4d4) piercing damage${low}.` });
+    const [fewer, least] = [', or 5 (2d4) piercing damage if the swarm is bloodied', ', or 2 (1d4) piercing damage if the swarm is bloodied'];
+    const told = () => notices().filter((t) => t.startsWith('Bites: Wolf has several entries of this name')).length;
+    const at = async (current: number, action: string, legendary: string) => {
+      await place({ wolf: { hp: hp(current, 22), statBlock: { ac: 12, traits: [], actions: [entry(action)], legendaryActions: [entry(legendary)] } } });
+      return (await bites()).dice;
+    };
+    expect([await at(22, fewer, ''), await at(22, fewer, least), told()]).toEqual(['4d4', '4d4', 0]);
+    expect([await at(11, fewer, fewer), await at(11, fewer, `${fewer}. It may be used once`), told()]).toEqual(['2d4', '2d4', 0]);
+    expect([await at(11, fewer, ''), await at(11, '', fewer), await at(11, fewer, least)]).toEqual(['4d4', '4d4', '4d4']);
+    await until(() => told() === 3, 'the line to the DM');
+    expect(JSON.stringify(heard.alice)).not.toContain('several entries');
+  });
+
   it('lowers each part of a damage of several, in other words too', async () => {
     const some = swarm(11);
     some.wolf.statBlock.actions = [{ name: 'Bites', description: 'Melee Weapon Attack: +4 to hit, reach 0 ft., one target. Hit: 10 (4d4) piercing damage plus 7 (2d6) poison damage, or 2 piercing damage plus 3 (1d6) poison damage if the swarm is bloodied.' }];

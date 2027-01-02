@@ -138,7 +138,7 @@ import { termLabel, type RollTerm } from '../utils/rules/effects/rollTerms';
 import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
 import { ABOUT_TARGET, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt, traitFacts, traitWaitsFor } from '../utils/rules/targetContext';
-import { creatureTraits, halvedDice, recklessTrait, traitModifiers, traitNotes, traitNoteText, traitReasons, withoutLowered } from '../utils/rules/creatureTraits';
+import { creatureTraits, halvedDice, recklessTrait, traitModifiers, traitNotes, traitNoteText, traitReasons } from '../utils/rules/creatureTraits';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { insideWeapon, siegeCover } from '../utils/siegeCover';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
@@ -1196,7 +1196,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const touched = request.spell && lastingSpellOf(request.spell.name) ? (request.casting?.metamagic?.includes('Twinned Spell') ? 2 : 1) : null;
   if (touched && 'targetTokenIds' in request && request.targetTokenIds.length > touched) return refuse(`${request.spell!.name} names at most ${creatures(touched)}`);
   // Which of two entries it is decides its damage and reach: never guessed.
-  if (request.kind === 'attack' && !request.spell && !event.siege && request.weapon && actor && entryTexts(actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor.statBlock, request.weapon.name).length > 1) {
+  if (request.kind === 'attack' && !request.spell && !event.siege && request.weapon && actor && entryUnclear(actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor.statBlock, request.weapon.name)) {
     return refuse(`The stat block has several different entries "${baseEntryName(request.weapon.name)}". Attack with one by its full name`);
   }
   // A legendary action's attack is its own, whomever it is on.
@@ -1584,20 +1584,20 @@ async function afterAttack(io: Server, { member, actor, table }: Pick<Asked, 'me
   return stands;
 }
 
-/** The texts of the entries an attack of this name may be made with: those of exactly that name, else those of it without the notes in brackets ("Bites" for "Bites (Rats)"). */
-function entryTexts(block: unknown, name: string): string[] {
+/** The texts of the entries an attack of this name may be made with, each once: those of exactly that name, else those of it without the notes in brackets ("Bites" for "Bites (Rats)"). */
+function entryTexts(block: unknown, name: string): { exact: boolean; texts: string[] } {
   const all = (['actions', 'bonusActions', 'reactions', 'legendaryActions'] as const).flatMap((list) => entriesOf(block, list));
   const exact = all.filter((e) => e.name.trim().toLowerCase() === name.trim().toLowerCase());
   const named = exact.length > 0 ? exact : all.filter((e) => baseEntryName(e.name).toLowerCase() === baseEntryName(name).toLowerCase());
-  const texts = [...new Set(named.map((e) => e.description))];
-  // Several of one full name: the first, as ever, but where one has a lower damage the app would have to guess which is meant.
-  return exact.length > 0 && !texts.some((t) => withoutLowered(t) !== t) ? texts.slice(0, 1) : texts;
+  return { exact: exact.length > 0, texts: [...new Set(named.map((e) => e.description))] };
 }
+/** Whether only the notes in brackets, which the name leaves out, tell the entries it may mean apart. */
+const entryUnclear = (block: unknown, name: string): boolean => { const { exact, texts } = entryTexts(block, name); return !exact && texts.length > 1; };
 
-/** The text of the stat block entry an attack is made with, its form's in a form; empty for none of that name, or for several that differ (refused where the attack is asked for). */
+/** The text of the stat block entry an attack is made with, its form's in a form: the first of several of one full name; empty for none of that name, or for an unclear one (refused where the attack is asked for). */
 async function entryTextOf(name: string, actor: Token | null, sheet: unknown): Promise<string> {
-  const texts = entryTexts(sheet ? (await formCreatureOf(sheet))?.statBlock : actor?.statBlock, name);
-  return texts.length === 1 ? texts[0] : '';
+  const block = sheet ? (await formCreatureOf(sheet))?.statBlock : actor?.statBlock;
+  return entryUnclear(block, name) ? '' : entryTexts(block, name).texts[0] ?? '';
 }
 
 /** How far a melee attack reaches, in feet: as its request says, else its stat block entry's text ("reach 10 ft."), else the SRD's weapon of that name; 5 where nothing says. */
@@ -1805,7 +1805,7 @@ async function resolveAttack(
   const mayHit = target.outcome === 'miss' && !!actorSheet;
   if (request.damage && mode !== 'manual' && (target.outcome !== 'miss' || mayHit)) {
     // What the hit deals besides, where the request left it out (services/hitFollowUps.ts).
-    const fewer = actorSheet || event.siege ? null : await halfSwarm(asked.actor, request);
+    const fewer = actorSheet || event.siege ? null : await halfSwarm(campaignId, asked.actor, request);
     if (fewer) target.byTraits = [...(target.byTraits ?? []), `Half its hit points or fewer: ${fewer.expression} damage`];
     const damage = event.siege ? request.damage : await withPlainDamage(campaignId, asked.actor, fewer ? { ...request, damage: fewer } : request, await campaignEffectsMode(campaignId), event.opportunity === true, event.ranFt);
     const traits: HitTraits = {
@@ -1841,10 +1841,17 @@ async function resolveAttack(
 }
 
 /** The attack's damage where the entry's text lowers it for an attacker with half its hit points or fewer, a swarm (creatureTraits.ts halvedDice); null for any other. */
-async function halfSwarm(actor: Token | null, { damage, weapon }: CombatAttackRequest): Promise<NonNullable<CombatAttackRequest['damage']> | null> {
+async function halfSwarm(campaignId: string, actor: Token | null, { damage, weapon }: CombatAttackRequest): Promise<NonNullable<CombatAttackRequest['damage']> | null> {
   if (!actor || !damage || !weapon?.name) return null;
   const full = damage.parts ?? [{ expression: damage.expression, type: null }];
-  const dice = halvedDice(await entryTextOf(weapon.name, actor, null), full.map((p) => p.expression), actor.hp);
+  const { exact, texts } = entryTexts(actor.statBlock, weapon.name);
+  if (!exact && texts.length > 1) return null;
+  const [dice = null, ...others] = texts.map((text) => halvedDice(text, full.map((p) => p.expression), actor.hp));
+  // Two entries of one full name, an action and a legendary one: lowered only where both say the same.
+  if (others.some((o) => JSON.stringify(o) !== JSON.stringify(dice))) {
+    await tellGms(campaignId, weapon.name, `${weapon.name}: ${tokenDisplayName(actor)} has several entries of this name, which differ at half its hit points or fewer. The full damage is rolled: lower it by hand if it should be.`, actor.id);
+    return null;
+  }
   if (!dice) return null;
   const parts = full.map((p, i) => ({ ...p, expression: dice[i] }));
   return { ...damage, expression: parts.map((p) => p.expression).join('+'), ...(damage.parts && { parts }) };
