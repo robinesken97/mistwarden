@@ -30,6 +30,7 @@
 // their current hit points stop at it (hitPointsSent, 2026-12-22).
 // ============================================
 
+import { ChangedOnly } from '../websocket/changedOnly';
 import type { GameSystem, Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
@@ -300,9 +301,12 @@ export async function emitToSheetHpReaders(
   if (!sheet) return;
   const sockets = await campaignSockets(io, campaignId);
   const rule = await sheetReadRule(campaignId, [sheet], sockets.map(readerOf));
+  const changed = ChangedOnly.now();
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
-    if (rule.named(reader, sheet)) s.emit(event, payloadFor(reader, rule.whole(reader, sheet)));
+    if (!rule.named(reader, sheet)) continue;
+    const payload = payloadFor(reader, rule.whole(reader, sheet));
+    if (!changed || changed.passes(s, `${event} ${characterId}`, payload)) s.emit(event, payload);
   }
 }
 

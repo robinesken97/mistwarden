@@ -199,6 +199,8 @@ export interface CombatTargetRow {
   passedBy: string | null;
   disadvantage: string | null;
   reactions: string[];
+  /** The DM took back what was put on it. */
+  takenBack: boolean;
 }
 
 const KNOWN_CONSEQUENCES: ReadonlySet<string> = new Set(COMBAT_CONSEQUENCE_KINDS);
@@ -267,6 +269,7 @@ export function targetRow(event: CombatEventSent, t: CombatTargetSent, index: nu
     passedBy: t.passedBy ?? null,
     disadvantage: t.disadvantage ?? null,
     reactions: (t.reactions ?? []).map((r) => r.name),
+    takenBack: t.takenBack === true,
   };
 }
 

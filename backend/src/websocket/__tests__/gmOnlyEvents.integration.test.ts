@@ -77,6 +77,7 @@ let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
 const waitingEventId = randomUUID();
 const resolvedEventId = randomUUID();
+const appliedEventId = randomUUID();
 /** The player's character with one lasting change (services/lastingChanges.ts), as before each test. */
 let characterId = '';
 const lasting = lastingEntry({ kind: 'hpMax', reduceBy: 2 }, { id: randomUUID(), source: 'Wraith', ends: 'removeCurse', givenAt: '2026-12-21T10:00:00.000Z' });
@@ -137,6 +138,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'check.request': () => ({ targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } }),
   'combat.apply': () => ({ eventId: resolvedEventId }),
   'combat.resolve': () => ({ eventId: waitingEventId }),
+  'combat.undo': () => ({ eventId: appliedEventId }),
   'condition.source': () => ({ tokenId: tokenB, condition: 'frightened', sourceTokenId: null }),
   'effect.accept': () => ({ id: pendingEffectId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
@@ -213,6 +215,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'stealth.ask.party': 'check.prompt',
   'combat.apply': 'combat.event',
   'combat.resolve': 'combat.event',
+  'combat.undo': 'combat.event',
   'condition.source': 'effects.state',
   'effect.accept': 'effects.state',
   'effect.hide': 'effects.state',
@@ -367,7 +370,10 @@ beforeEach(async () => {
   await prisma.combatEvent.createMany({ data: [
     { id: waitingEventId, campaignId, data: combatEvent(waitingEventId, 'rolled', { pending: true }) },
     { id: resolvedEventId, campaignId, data: combatEvent(resolvedEventId, 'resolved', { outcome: 'fail', damage: { amount: 0, applied: false, defenses: [] } }) },
+    { id: appliedEventId, campaignId, data: combatEvent(appliedEventId, 'applied', { outcome: 'fail', damage: { amount: 1, applied: true, defenses: [] } }) },
   ] });
+  // What it changed (services/appliedChanges.ts), for the undo.
+  await prisma.appliedChange.create({ data: { campaignId, eventId: appliedEventId, kind: 'token', rowId: tokenA, mapId, change: { differences: [] } } });
   clearState(campaignId);
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [
     { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },

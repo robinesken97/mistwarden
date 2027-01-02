@@ -125,6 +125,8 @@ A link such as "Automation, Opportunity attacks" in a note at the table opens th
 - **Player results**, under **Before the first session**: when a player's attack, spell or feature takes effect. The presets of **How you play** leave it as you set it.
   - With **Wait for the DM**, set in every campaign until you change it, you press **Apply** on the card.
   - With **Apply at once** the damage, the healing and the effects go on by themselves, after every reaction has been asked and answered. A spell that needs concentration goes on once the caster's sheet holds it. Nothing goes on by itself while **Effects on others** or **Attack and damage** is on **By hand**.
+  - Either way you can take a result back. Once it is applied, a button at the foot of the map says **Undo** and its name; open it and press **Undo** for all, or the arrow beside one creature. **Apply again** puts it back on. The last five results of the hour keep their card until you press **Done**, and it does not matter which of two hits you take back first. What somebody changed since stays as it is: the card names the value, and **Undo that too** takes that back as well. Where the app cannot know the right number, because the creature has changed shape since, for example, nothing changes and a message says what to set by hand.
+  - A rest or a potion counts for the hit points it gave. At full hit points that is none, and the app counts as if there had been no rest: if you take back healing from before it, check the hit points.
   - What the app cannot decide still waits for you: a creature without an Armor Class or a saving throw, defenses it cannot read, the player's own word on what the creature is (Divine Smite), a spell you judge (Heat Metal), one that harms without a save or an attack (Sleep), one the library has no entry for, a new form, and any target the player does not see.
   - So does a spell that names whom it works on where the target is not known to be such a creature, as Hold Person on a beast or on a creature without a type in its stat block. A spell that is not the SRD's always waits where its text names a creature type.
   - **Apply at once** trusts your players' dice. The app compares a roll with the Armor Class or the DC, but never the dice and bonuses with the character sheet. Nor does it check a spell's range, the size of its area or how many targets it allows at its slot.
@@ -909,7 +911,8 @@ In a 5E campaign Mistwarden reads these traits from the text of the stat block, 
 
 - Blood Frenzy, Ambusher, Assassinate and Grappler give advantage on an attack against a creature that is hurt, surprised, has not acted yet, or is held by the attacker. Assassinate makes a hit on a surprised creature critical.
 - Sure-Footed gives advantage on a save against being knocked prone.
-- Relentless leaves a boar at 1 hit point once, and comes back after a rest.
+- Relentless leaves a boar at 1 hit point as often as its name or text allows, and comes back after that rest. Where no limit can be read, you are only told.
+- A sentence that holds only sometimes ("While it is in water, ...") is never counted by itself. You get a note with the sentence when the rest of it fits.
 - A swarm deals its lower damage at half its hit points, and no healing reaches it. You can still set its hit points by hand.
 
 If the players could learn something hidden from such a roll, such as the wounds of a creature whose hit points they are not shown, it stays out of the roll and a line tells you so.

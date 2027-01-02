@@ -232,7 +232,7 @@ describe('one fact of a stat block', () => {
   it('goes with the stat block it was of, by an edit as by a link to another creature, and stays through any other edit', async () => {
     const put = (body: object) => agents.gm.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/wyrm`).send(body).expect(200);
     const kept = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'wyrm')!.sharedFacts;
-    const own = tokens()[0].statBlock;
+    const own = block({ lairActions: LAIR, regionalEffects: REGIONAL });
     await share({ kind: 'ac' });
     await put({ name: 'Old wyrm' });
     await put({ statBlock: own });
