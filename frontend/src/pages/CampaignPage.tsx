@@ -12,7 +12,8 @@
 // slot or a sheet), and the token quick editor.
 // ============================================
 
-import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useMemo, lazy, memo, Suspense, type ComponentProps } from 'react';
+import { useAfterPaint } from '@/hooks/useAfterPaint';
 import CreatureConcentrationNotices from '@/components/campaign/CreatureConcentrationNotices';
 import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
@@ -75,6 +76,92 @@ import CampaignSettingsLayer from '@/components/campaign/CampaignSettingsLayer';
 import { useStandInMenu } from '@/components/campaign/useStandInMenu';
 import FirstCharacter from '@/components/campaign/FirstCharacter';
 import { playsSheet, useStandIns } from '@/utils/standIns';
+import { atTable } from '@/utils/pageMarks';
+
+// ============================================
+// The table's parts. A tab, a window opened or a tool must not draw all of them anew, so each reads what it shows by
+// itself and renders again only with its own props.
+// ============================================
+
+/** The map, under the banner of one the GM is preparing. */
+const TableMap = memo(function TableMap({ onEditToken, onShowShortcuts }: { onEditToken: (token: Token) => void; onShowShortcuts: () => void }) {
+  return (
+    <div className="flex h-full w-full flex-col">
+      <PreparingBanner />
+      <div className="min-h-0 flex-1">
+        <Suspense
+          fallback={
+            <div className="w-full h-full flex items-center justify-center" aria-live="polite" aria-label="Loading map">
+              <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-hidden="true" />
+            </div>
+          }
+        >
+          <MapCanvas onEditToken={onEditToken} onShowShortcuts={onShowShortcuts} />
+        </Suspense>
+      </div>
+    </div>
+  );
+});
+
+/** The Party tab, for the GM with the map's tokens. */
+const PartyPart = memo(function PartyPart({ isGM, standIn, onEditToken }: { isGM: boolean; standIn: ComponentProps<typeof CampaignRoster>['standIn']; onEditToken: (token: Token) => void }) {
+  return (
+    // Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are.
+    <div className="flex flex-col gap-y-(--block-gap)">
+      <CampaignRoster standIn={standIn} />
+      {/* Token Roster — GM only */}
+      {isGM && <TokenRoster onEditToken={onEditToken} />}
+    </div>
+  );
+});
+
+/** Each library renders only as it opens or closes, not for another one's press: a real campaign lists hundreds of scenes and creatures. */
+const Library = {
+  MapManager: memo(MapManager),
+  TokenManager: memo(TokenManager),
+  CreatureLibrary: memo(CreatureLibrary),
+  TokenTemplateLibrary: memo(TokenTemplateLibrary),
+  ItemLibrary: memo(ItemLibrary),
+  TablesLibrary: memo(TablesLibrary),
+  SpellLibrary: memo(SpellLibrary),
+  OptionsLibrary: memo(OptionsLibrary),
+};
+
+/** The Library panel: each library's content, drawn in the panel slot (wide) or a sheet (compact). */
+const LibraryPart = memo(function LibraryPart({ isGM }: { isGM: boolean }) {
+  // After the tab pressed shows chosen: a library can take a while to draw.
+  const library = useAfterPaint(useTableChrome((s) => s.library ?? s.libraryLeaving));
+  const libraryClose = useTableChrome((s) => s.libraryClose);
+  const tabbed = useMemo(() => ({ title: 'Library', subtitle: wideTabSubtitle('library', isGM), icon: LibraryBig, tabs: <LibraryTabs isGM={isGM} /> }), [isGM]);
+  return (
+    <InPanelContext.Provider value={true}>
+      <PanelCloseContext.Provider value={libraryClose}>
+        {isGM && <Library.MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
+        {/* The Library tab: one header, its sub-tabs under it (LibraryTabs). */}
+        <PanelTabsContext.Provider value={tabbed}>
+          {isGM && (
+            <>
+              <Library.TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />
+              <Library.CreatureLibrary isOpen={library === 'creatures'} onClose={closeLibrary} />
+              <Library.TokenTemplateLibrary isOpen={library === 'templates'} onClose={closeLibrary} />
+              {/* The GM's alone: players reach the items they may see from a sheet's Add from library. */}
+              <Library.ItemLibrary isOpen={library === 'items'} onClose={closeLibrary} />
+              <Library.TablesLibrary isOpen={library === 'tables'} onClose={closeLibrary} />
+            </>
+          )}
+          {/* Every member reads the Spell Library. */}
+          <Library.SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
+          {/* Every member browses what the character builder offers. */}
+          <Library.OptionsLibrary isOpen={library === 'options'} onClose={closeLibrary} />
+        </PanelTabsContext.Provider>
+      </PanelCloseContext.Provider>
+    </InPanelContext.Provider>
+  );
+});
+
+/** Made once, as they take nothing from the page. */
+const SHEET_PART = <SheetHost />;
+const SESSION_PART = <SessionPanels />;
 
 // ============================================
 // Campaign Page Content (inside provider)
@@ -151,17 +238,15 @@ function CampaignPageContent() {
   const [isAtmospherePanelOpen, setIsAtmospherePanelOpen] = useState(false);
   // The keyboard shortcuts window, opened from the header or by ? on the map.
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  // Scenes, the Library tab's panels and Documents: shown in the panel slot,
-  // or a sheet on a compact layout (DesktopTable).
-  const library = useTableChrome((s) => s.library ?? s.libraryLeaving);
-  const libraryClose = useTableChrome((s) => s.libraryClose);
+  const showShortcuts = useCallback(() => setIsShortcutsOpen(true), []);
   // The token in the quick editor, with the map it was opened on, which its
   // saves name: the map on screen can change under it (the table moved from
   // elsewhere, the map being prepared deleted).
   const [quickEdit, setQuickEdit] = useState<{ token: Token; mapId: string } | null>(null);
-  const editToken = (token: Token) => {
-    if (viewedMap) setQuickEdit({ token, mapId: viewedMap.id });
-  };
+  const viewedMapId = viewedMap?.id;
+  const editToken = useCallback((token: Token) => {
+    if (viewedMapId) setQuickEdit({ token, mapId: viewedMapId });
+  }, [viewedMapId]);
   const layout = useTableLayout();
 
   // The table reports which tool was clicked; the open/close state
@@ -270,60 +355,11 @@ function CampaignPageContent() {
   // and moved into the slots of the arrangement on screen, so a change of
   // arrangement remounts none of them.
   const tableParts: TableParts = {
-    sheet: <SheetHost />,
-    map: (
-      // The banner over a map the GM is preparing, then the map below it.
-      <div className="flex h-full w-full flex-col">
-        <PreparingBanner />
-        <div className="min-h-0 flex-1">
-          <Suspense
-            fallback={
-              <div className="w-full h-full flex items-center justify-center" aria-live="polite" aria-label="Loading map">
-                <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-hidden="true" />
-              </div>
-            }
-          >
-            <MapCanvas onEditToken={editToken} onShowShortcuts={() => setIsShortcutsOpen(true)} />
-          </Suspense>
-        </div>
-      </div>
-    ),
-    session: <SessionPanels />,
-    party: (
-      // Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are.
-      <div className="flex flex-col gap-y-(--block-gap)">
-        <CampaignRoster standIn={standInMenu.standIn} />
-        {/* Token Roster — GM only */}
-        {userRole === 'GM' && (
-          <TokenRoster onEditToken={editToken} />
-        )}
-      </div>
-    ),
-    // The Library panel: each library's content, drawn in the panel slot (wide) or a sheet (compact).
-    library: (
-      <InPanelContext.Provider value={true}>
-      <PanelCloseContext.Provider value={libraryClose}>
-        {userRole === 'GM' && <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
-        {/* The Library tab: one header, its sub-tabs under it (LibraryTabs). */}
-        <PanelTabsContext.Provider value={{ title: 'Library', subtitle: wideTabSubtitle('library', userRole === 'GM'), icon: LibraryBig, tabs: <LibraryTabs isGM={userRole === 'GM'} /> }}>
-          {userRole === 'GM' && (
-            <>
-              <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />
-              <CreatureLibrary isOpen={library === 'creatures'} onClose={closeLibrary} />
-              <TokenTemplateLibrary isOpen={library === 'templates'} onClose={closeLibrary} />
-              {/* The GM's alone: players reach the items they may see from a sheet's Add from library. */}
-              <ItemLibrary isOpen={library === 'items'} onClose={closeLibrary} />
-              <TablesLibrary isOpen={library === 'tables'} onClose={closeLibrary} />
-            </>
-          )}
-          {/* Every member reads the Spell Library. */}
-          <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
-          {/* Every member browses what the character builder offers. */}
-          <OptionsLibrary isOpen={library === 'options'} onClose={closeLibrary} />
-        </PanelTabsContext.Provider>
-      </PanelCloseContext.Provider>
-      </InPanelContext.Provider>
-    ),
+    sheet: SHEET_PART,
+    map: <TableMap onEditToken={editToken} onShowShortcuts={showShortcuts} />,
+    session: SESSION_PART,
+    party: <PartyPart isGM={userRole === 'GM'} standIn={standInMenu.standIn} onEditToken={editToken} />,
+    library: <LibraryPart isGM={userRole === 'GM'} />,
   };
 
   return (
@@ -331,7 +367,7 @@ function CampaignPageContent() {
     // shell is the dynamic viewport height, since on a phone or a tablet the
     // browser's toolbar comes and goes and h-screen (100vh) is the height
     // without it. The shell clears a notch or a home-screen app's status bar.
-    <div data-table-page="" className="flex-1 min-h-0 flex flex-col bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
+    <div ref={atTable} data-table-page="" className="flex-1 min-h-0 flex flex-col bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
       {/* A sheet's Place area places on the map shown (utils/spells.ts). */}
       <SpellAreaCampaign.Provider value={viewedMap && campaign ? campaign.id : null}>
       <TableHosts parts={tableParts}>
@@ -340,7 +376,7 @@ function CampaignPageContent() {
           campaign={campaign}
           isOwner={isOwner}
           onOpenTool={(key) => sessionPanelOpeners[key]()}
-          onOpenShortcuts={() => setIsShortcutsOpen(true)}
+          onOpenShortcuts={showShortcuts}
           onLeft={endTable}
         />
       </TableHosts>

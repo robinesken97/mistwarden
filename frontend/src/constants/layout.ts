@@ -56,6 +56,14 @@ export const PHONE_QUERY = '(width < 40rem)';
 export type TableLayout = 'wide' | 'tablet' | 'phone' | 'phone-landscape';
 
 /**
+ * A table panel that is not shown but stays laid out (its lists keep their place, what measures them goes on). Of the two
+ * classes `invisible` is what an older browser goes by; where content-visibility is known, `panel-away` (index.css) puts
+ * the panel aside whole, and the browser need not work out the styles of everything in it each time it comes or goes.
+ * Give the panel `aria-hidden` with it. In one put aside `scrollIntoView` does nothing: utils/scrollToRow.ts.
+ */
+export const PANEL_AWAY = 'invisible panel-away';
+
+/**
  * The floating cards of the table's frame on the wide layout and a tablet (the
  * top cards, the rail, the panel, the sheet, the map's tools): one family,
  * opaque, 8 px from the screen's edge and from each other.

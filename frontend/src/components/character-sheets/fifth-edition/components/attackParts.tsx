@@ -96,10 +96,12 @@ export function castableExtras(sheet: FifthEditionCharacterData | undefined, run
   const seen = new Set<string>();
   return (sheet.spellcasting?.spells ?? []).flatMap((spell) => {
     const key = spell.name && spellKey(spell.name);
-    if (!key || seen.has(key) || names.has(key) || awaitsPreparing(sheet, spell, undefined, edition)) return [];
-    seen.add(key);
+    if (!key || seen.has(key) || names.has(key)) return [];
+    // Before the prepared maximum, which goes through the whole sheet: most of a book has no such effect.
     const effect = srdSpellEffect(spell.name);
-    const rider = effect && ridersOf(collectModifiers({ sheet, applied: [effect] }), sheet, target).find((r) => r.effectName === effect.name && 'expression' in r.damage);
+    if (!effect || awaitsPreparing(sheet, spell, undefined, edition)) return [];
+    seen.add(key);
+    const rider = ridersOf(collectModifiers({ sheet, applied: [effect] }), sheet, target).find((r) => r.effectName === effect.name && 'expression' in r.damage);
     return rider && 'expression' in rider.damage ? [{ name: spell.name, spell, dice: rider.damage.expression.replace(/^\+/, ''), type: rider.type }] : [];
   });
 }

@@ -10,6 +10,7 @@
 // ============================================
 
 import { Dices, ScrollText, Skull, Sparkles, type LucideIcon } from 'lucide-react';
+import { useLayoutEffect } from 'react';
 import HeadTabs from '@/components/sheet-head/HeadTabs';
 import { LibrarySegments } from './LibraryControls';
 import { LIBRARY_ICONS } from './libraryIcons';
@@ -33,19 +34,32 @@ const MAIN: SubTab[] = [
 /** What a player's Library holds. */
 const PLAYER_PANELS: readonly LibraryTabPanel[] = ['spells', 'options'];
 
+/** The tab the focus goes to once its panel shows; null: none was pressed. */
+let focusNext: LibraryTabPanel | null = null;
+// Closed before that panel came: what opens it later has the focus elsewhere.
+useTableChrome.subscribe((s) => { if (!s.library) focusNext = null; });
+
 /**
  * Opens `panel` and keeps the focus on its tab: each panel draws its own
- * header, so the row the focus was in is gone once the next panel shows.
+ * header, so the row the focus was in is gone once the next panel shows,
+ * which may take longer than a frame.
  */
 function show(panel: LibraryTabPanel) {
+  if (useTableChrome.getState().library !== panel) focusNext = panel;
   openLibrary(panel);
-  requestAnimationFrame(() => document.getElementById(`library-tab-${panel === 'templates' ? 'tokens' : panel}`)?.focus());
 }
 
 export default function LibraryTabs({ isGM }: { isGM: boolean }) {
   const library = useTableChrome((s) => s.library ?? s.libraryLeaving);
   // The strip is drawn in the Library tab alone, never over Scenes or Documents.
   const main = (library === 'templates' ? 'tokens' : library) as LibraryTabPanel;
+  // The row of the panel that now shows, not the one whose tab was pressed.
+  useLayoutEffect(() => {
+    const next = focusNext;
+    focusNext = null;
+    // Lost with the row it was in, unless it has gone on to another place meanwhile.
+    if (next && (!document.activeElement || document.activeElement === document.body)) document.getElementById(`library-tab-${next}`)?.focus();
+  }, []);
   const tabs = isGM ? MAIN : MAIN.filter((t) => PLAYER_PANELS.includes(t.id));
   return (
     <div className="shrink-0">
