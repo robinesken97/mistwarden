@@ -244,7 +244,8 @@ def handler_body(code, m):
 
 IF = re.compile(r'if\s*\(')
 RETURN = re.compile(r'return\b')
-BARE_RETURN = re.compile(r'return\s*(?:;|(?=\}))')
+# `return false;` too: an act that can be undone says so that it was refused (services/tableUndo.ts undoableEvent).
+BARE_RETURN = re.compile(r'return\s*(?:false\s*)?(?:;|(?=\}))')
 GM_TERM = re.compile(r"""socket\.role\s*!==?\s*(['"])GM\1""")
 
 
@@ -268,7 +269,7 @@ def refuses_every_non_gm(code, plain, i):
     `return;`, and its condition is `socket.role !== 'GM'` alone or as one side
     of an `||`, or its branch says "Only the GM". `socket.role !== 'GM' && ...`
     refuses only some non-GMs (the character owner test, a spectator refusal),
-    so it is not one. Nor is a branch that returns a value: that is a helper
+    so it is not one. Nor is a branch that returns another value than `false`: that is a helper
     answering its caller, which then decides.
     """
     paren = code.index('(', i)
