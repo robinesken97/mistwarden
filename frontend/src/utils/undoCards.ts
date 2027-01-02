@@ -13,6 +13,12 @@ export const UNDO_CARDS = 5;
 /** What `combat.undo` is asked, and the word of the button. */
 export interface Undo { label: string; targetTokenId?: string; again?: true; changedToo?: true }
 
+/** How long the server keeps what an event changed (backend services/takeBack.ts KEPT_MS). */
+const KEPT_MS = 24 * 3600_000;
+
+/** Whether the DM can still take this event back, from its card or its entry in the log. */
+export const mayTakeBack = (e: CombatEventSent): boolean => e.stage === 'applied' && e.undoable === true && Date.now() - Date.parse(e.createdAt) < KEPT_MS;
+
 /** Oldest first, so that the newest is the one that stands open (ui/noticeFold.ts). */
 export const undoCards = (s: Pick<CombatEventsState, 'events' | 'closed'>): CombatEventSent[] =>
   allEvents({ events: s.events, prompts: {}, offers: {} }).filter((e) => e.stage === 'applied' && e.undoable).slice(-UNDO_CARDS).filter((e) => !s.closed.includes(e.id));

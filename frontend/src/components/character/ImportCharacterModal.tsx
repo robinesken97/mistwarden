@@ -20,6 +20,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import { ListScroll, RingSymbol } from '@/components/common/ChangeList';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
 import type { CharacterData } from '@/types';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 interface ImportCharacterModalProps {
   onClose: () => void;
@@ -134,6 +135,9 @@ export default function ImportCharacterModal({
   };
 
   // Handle import
+  const offeredName = previewData && (nameConflict ? `${previewData.name} (Imported)` : previewData.name);
+  const unsaved = useUnsaved(previewData !== null && (importName !== offeredName || importDescription !== ''), onClose, { busy: isLoading });
+
   const handleImport = async () => {
     if (!previewData) return;
 
@@ -165,7 +169,7 @@ export default function ImportCharacterModal({
   return (
     <Modal mid
       open
-      onClose={onClose}
+      onClose={unsaved.close}
       title={isTemplate ? 'Import template' : 'Import character'}
       icon={Upload}
       size="md"
@@ -174,7 +178,7 @@ export default function ImportCharacterModal({
       phoneSheet
       footer={previewData && (
         <>
-          <Button onClick={onClose} disabled={isLoading} variant="secondary">
+          <Button onClick={unsaved.close} disabled={isLoading} variant="secondary">
             Cancel
           </Button>
           <Button
@@ -197,6 +201,7 @@ export default function ImportCharacterModal({
         </>
       )}
     >
+      {unsaved.dialog}
       <ListScroll>
         {isTemplate && !previewData && (
           <ModalLead>

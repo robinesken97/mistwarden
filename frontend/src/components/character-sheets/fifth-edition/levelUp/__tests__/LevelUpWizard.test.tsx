@@ -88,6 +88,21 @@ describe('the level-up wizard', () => {
     expect(await screen.findByRole('heading', { name: 'Class' })).toBeInTheDocument();
   });
 
+  it('asks before it loses a choice, and closes at once without one', async () => {
+    const onClose = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><LevelUpWizard character={character({ classes: [{ name: 'Fighter', level: 1 }] })} onClose={onClose} onApplied={vi.fn()} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await nextUntil('Hit points');
+    fireEvent.click(screen.getByRole('button', { name: /^Roll/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    const ask = screen.getByRole('dialog', { name: 'Discard changes?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
   it('opens what the level brings inside the chosen row on a phone, and beside the list elsewhere', async () => {
     const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 639px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));

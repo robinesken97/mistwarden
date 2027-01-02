@@ -32,11 +32,11 @@ import FormatBar from '@/components/common/FormatBar';
 import Markdown from '@/components/common/Markdown';
 import { Button, Textarea } from '@/components/ui';
 import Modal, { HEAD_ACTION } from '@/components/ui/Modal';
-import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import PdfViewer from './PdfViewer';
 import { apiErrorMessage } from '@/utils/errors';
 import api from '@/services/api';
 import '@/styles/note-markdown.css';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 export type DocumentFormat = 'pdf' | 'markdown' | 'text';
 
@@ -121,9 +121,6 @@ export default function DocumentReader({
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  // Which way out the person asked for while the draft has unsaved changes:
-  // closing the reader, or only leaving edit mode.
-  const [confirmingDiscard, setConfirmingDiscard] = useState<'close' | 'cancel' | null>(null);
 
   const format = documentFormat(filename);
   const url = documentId ? api.getDocumentUrl(documentId) : '';
@@ -131,7 +128,6 @@ export default function DocumentReader({
   // Text formats are fetched and rendered here. A PDF is left to the iframe.
   useEffect(() => {
     setEditing(false);
-    setConfirmingDiscard(null);
     setPdfFailed(false);
     if (!isOpen || !documentId || format === 'pdf') {
       setText(null);
@@ -179,20 +175,7 @@ export default function DocumentReader({
   // Closing, or cancelling the edit, drops the draft. Ask first once it differs
   // from what is saved.
   const hasChanges = editing && draft !== (text ?? '');
-  const requestClose = () => {
-    if (hasChanges) setConfirmingDiscard('close');
-    else onClose();
-  };
-  const requestCancelEdit = () => {
-    if (hasChanges) setConfirmingDiscard('cancel');
-    else setEditing(false);
-  };
-  const discardChanges = () => {
-    const wanted = confirmingDiscard;
-    setConfirmingDiscard(null);
-    if (wanted === 'close') onClose();
-    else setEditing(false);
-  };
+  const unsaved = useUnsaved(isOpen && hasChanges, onClose, { busy: saving });
 
   const handleSave = async () => {
     if (!documentId) return;
@@ -215,7 +198,7 @@ export default function DocumentReader({
     <>
     <Modal
       open={isOpen}
-      onClose={requestClose}
+      onClose={unsaved.close}
       title={name}
       icon={FileText}
       size="xl"
@@ -237,7 +220,7 @@ export default function DocumentReader({
       )}
       footer={editing && (
         <>
-          <Button type="button" variant="soft" onClick={requestCancelEdit} disabled={saving} className="flex-auto sm:flex-none">Cancel</Button>
+          <Button type="button" variant="soft" onClick={() => unsaved.ask(() => setEditing(false))} disabled={saving} className="flex-auto sm:flex-none">Cancel</Button>
           <Button type="button" variant="soft-accent" onClick={handleSave} loading={saving} className="flex-auto sm:flex-none">Save</Button>
         </>
       )}
@@ -335,11 +318,7 @@ export default function DocumentReader({
         )}
       </div>
     </Modal>
-    <UnsavedDialog
-      isOpen={confirmingDiscard !== null}
-      onConfirm={discardChanges}
-      onCancel={() => setConfirmingDiscard(null)}
-    />
+    {unsaved.dialog}
     </>
   );
 }

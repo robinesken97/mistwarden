@@ -6,7 +6,7 @@
 
 import { useOriginWords } from '@/hooks/useOriginWords';
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { Award, BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
+import { Award, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord, { VALUE_WORD } from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
 import CasterWord from '@/components/ui/CasterWord';
@@ -38,9 +38,10 @@ import { XP_BY_LEVEL, backgroundSkillOptions, backgroundSkillPicks, speciesNumbe
 import { MULTICLASS_PREREQUISITES } from '@/utils/rules/tableRules';
 import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
+import { optionSymbol } from '@/utils/libraryRowContent';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { plainLine } from '@/utils/plainText';
-import { AROUND_OPEN, ChoiceList, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
+import { AROUND_OPEN, ChoiceList, ChoiceRow, DetailHead, grantIcon, FromTheBook, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
 import { choosesVersion, pickedRow, sameName, type OnePerName } from '@/utils/onePerName';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
@@ -96,7 +97,7 @@ export function ClassRing({ name, className = 'size-10', plain }: { name: string
 
 /** A species' ring: the drawing the Library's row shows. */
 export const speciesDisc = (row: OriginRow, className = 'size-10') => <SymbolDisc src={originSymbol('species', row).src} ring={CHOICE_RING} className={className} />;
-export const backgroundDisc = (className = 'size-10') => <SymbolDisc icon={BookOpen} ring={CHOICE_RING} className={className} />;
+export const backgroundDisc = (className = 'size-10') => <SymbolDisc src={optionSymbol('background').src} ring={CHOICE_RING} className={className} />;
 
 /** A class's main abilities: the SRD's multiclass prerequisites, else its spellcasting ability. */
 export function primary(row: ClassListRow): Ability[] {
@@ -117,6 +118,8 @@ export interface OriginStepProps {
   set: (patch: Partial<BuilderState>) => void;
   /** Editing a character: what can be changed about the one it has. The list and every choice inside it stay away. */
   stored?: ReactNode;
+  /** Another one for a finished character: from the library only, a name of one's own is typed on its sheet, and a class keeps its level. */
+  another?: boolean;
 }
 
 /** A species row's line: bonuses (six alike folded to "+1 to all"), speed, subspecies. */
@@ -135,47 +138,58 @@ function speciesLine(s: SpeciesRow) {
 /** The list's search and its group of rows, then "Your own" with the add row. */
 function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn, hitDie, children }: {
   noun: string; plural: string; group: string; search: string; onSearch: (s: string) => void; count: number;
-  own: ReactNode; onOwn: (name: string, hitDie: number) => void; hitDie?: boolean; children: ReactNode;
+  own: ReactNode; /** Without it only the library's are offered. */ onOwn?: (name: string, hitDie: number) => void; hitDie?: boolean; children: ReactNode;
 }) {
   return (
     <>
-      <SearchBox value={search} onChange={onSearch} aria-label={`Search ${plural}`} placeholder={`Search ${plural}`} />
+      <SearchBox value={search} onChange={onSearch} aria-label={`Search ${plural}`} placeholder={`Search ${plural}`} well />
       <RowGroup title={group} count={count} as="div">{children}</RowGroup>
-      <RowGroup title="Your own" as="div">
-        {own && <ChoiceList>{own}</ChoiceList>}
-        <OwnEntry label={`Add your own ${noun}`} field={`Name of your own ${noun}`} placeholder={`Your own ${noun}`} hitDie={hitDie} onOwn={onOwn} />
-      </RowGroup>
+      {onOwn && (
+        <RowGroup title="Your own" as="div">
+          {own && <ChoiceList>{own}</ChoiceList>}
+          <OwnEntry label={`Add your own ${noun}`} field={`Name of your own ${noun}`} placeholder={`Your own ${noun}`} hitDie={hitDie} onOwn={onOwn} />
+        </RowGroup>
+      )}
     </>
   );
 }
 
-/** The one a stored character has, where the creator has its list; a phone has it in the details' head alone. */
-const StoredOne = ({ group, lead, title, line, children }: { group: string; lead: ReactNode; title: string; line: ReactNode; children: ReactNode }) => {
-  const phone = useMediaQuery('(max-width: 639px)');
-  return (
-    <>
-      {!phone && <RowGroup title={group} as="div"><BlockRows><Row lead={lead} title={title} line={line} /></BlockRows></RowGroup>}
-      {children}
-    </>
-  );
-};
+/** The one a stored character has, where the creator has its list. */
+const StoredOne = ({ group, lead, title, line, children }: { group: string; lead: ReactNode; title: string; line: ReactNode; children: ReactNode }) => (
+  <>
+    <RowGroup title={group} as="div"><BlockRows><Row lead={lead} title={title} line={line} /></BlockRows></RowGroup>
+    {children}
+  </>
+);
 const NOT_LISTED = 'Not in the library';
 
 // A head over an opened row keeps its block's width here: facts and fields stand over it, not the row's list alone.
 const HEADS_IN_LINE = '[&>.row-group>.group-head]:mx-0! [&>.group-head]:mx-0!';
 
+const DETAIL_COLUMN = cn('flex min-w-0 flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]', HEADS_IN_LINE);
+
 /** What is chosen, beside the list; nothing chosen says what to do. */
 export const Detail = ({ label, empty, children }: { label: string; empty: string; children: ReactNode }) => (
-  <aside aria-label={label} className={cn('flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]', HEADS_IN_LINE)}>
+  <aside aria-label={label} className={cn('@container', DETAIL_COLUMN)}>
     {children || <p className="text-sm text-ink-muted">{empty}</p>}
   </aside>
 );
 
-/** Fields under each other: 24 from one to the next one's label. */
-const FIELDS = 'flex flex-col gap-6';
+/** What the choice gives: its facts, then its features (`rows`), then the book's text. Where the details are wide the features stand beside the rest. */
+export const DetailParts = ({ facts, rows, story }: { facts: ReactNode; rows: ReactNode; story?: ReactNode }) => (
+  <div className={cn(DETAIL_COLUMN, '@min-[672px]:grid @min-[672px]:grid-cols-2 @min-[672px]:grid-rows-[auto_1fr] @min-[672px]:mt-3 @min-[672px]:items-start @min-[672px]:gap-x-12')}>
+    <div className={DETAIL_COLUMN}>{facts}</div>
+    {/* Its first head's line stands on the line over the facts; a hairline in the middle of the gap parts the two. */}
+    {rows && <div className={cn(DETAIL_COLUMN, '@min-[672px]:relative @min-[672px]:self-stretch @min-[672px]:before:absolute @min-[672px]:before:inset-y-0 @min-[672px]:before:-left-6 @min-[672px]:before:w-px @min-[672px]:before:bg-hairline', '@min-[672px]:col-start-2 @min-[672px]:row-span-2 @min-[672px]:row-start-1 @min-[672px]:[&>.row-group:first-child>.group-head]:mt-[-.5cap]!')}>{rows}</div>}
+    {story && <div className={DETAIL_COLUMN}>{story}</div>}
+  </div>
+);
+
+/** Fields under each other: 24 from one to the next one's label; beside each other where the details are wide. */
+const FIELDS = 'flex flex-col gap-6 @min-[672px]:grid @min-[672px]:auto-cols-fr @min-[672px]:grid-flow-col @min-[672px]:gap-x-12';
 export const factIcon = (Icon: typeof Ruler) => <Icon className={RULED_ICON} aria-hidden="true" />;
 
-export function SpeciesStep({ state, set, stored, species }: OriginStepProps & { species: SpeciesRow[] }) {
+export function SpeciesStep({ state, set, stored, another, species }: OriginStepProps & { species: SpeciesRow[] }) {
   const words = useOriginWords();
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
@@ -189,8 +203,8 @@ export function SpeciesStep({ state, set, stored, species }: OriginStepProps & {
 
   const marks = [
     ...numbers.abilityBonuses.map((b) => abilityBonus(b.ability, b.value)),
-    numbers.abilityChoices ? `+1 to ${numbers.abilityChoices} of your choice` : null,
-    numbers.flexibleAbilities ? '+2 and +1, or +1 to three, of your choice' : null,
+    numbers.abilityChoices ? `+1 to ${COUNT_WORDS[numbers.abilityChoices] ?? numbers.abilityChoices} ${numbers.abilityChoices === 1 ? 'ability' : 'abilities'} of your choice` : null,
+    numbers.flexibleAbilities ? '+2 and +1, or +1 to three abilities, of your choice' : null,
   ].filter(Boolean);
   // What the library does not say has no row.
   const facts = row && !!(row.data.size || row.data.speed || numbers.darkvision) && (
@@ -205,7 +219,7 @@ export function SpeciesStep({ state, set, stored, species }: OriginStepProps & {
   const named = row?.data.subspecies.some((s) => s.from);
   const subBook = named && sub ? sub.from?.source ?? row!.source : undefined;
   const pick = !stored && row && row.data.subspecies.length > 0 && (
-    <EditorField label={words.SubOne} htmlFor="builder-subspecies" hint={named ? `${words.SubMany} from all books are listed.` : undefined}>
+    <EditorField label={words.SubOne} htmlFor="builder-subspecies" hint={named ? `${words.SubMany} from all books are listed. Base means none of them.` : `Base means no ${words.SubOne.toLowerCase()}.`}>
       <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} display={subBook && <FitText full={`${sub!.name} (${title(subBook)})`} short={`${sub!.name} (${sourceName(subBook)})`} />}
         onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
         <option value="">Base</option>
@@ -222,7 +236,7 @@ export function SpeciesStep({ state, set, stored, species }: OriginStepProps & {
   };
   const languages = [...numbers.languages, numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean);
   const head = state.species && (
-    <DetailHead ring={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} intro={row ? row.description : stored ? NOT_LISTED : `Your own ${words.one}`}>{(version || pick) && <div className={FIELDS}>{version}{pick}</div>}</DetailHead>
+    <DetailHead ring={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} intro={row ? undefined : stored ? NOT_LISTED : `Your own ${words.one}`}>{(version || pick) && <div className={FIELDS}>{version}{pick}</div>}</DetailHead>
   );
 
   const source = row && <SourceLine sources={[row.source, sub?.from?.source]} />;
@@ -230,11 +244,11 @@ export function SpeciesStep({ state, set, stored, species }: OriginStepProps & {
   const opened = row && (
     <>
       {(version || pick) && <div className={FIELDS}>{version}{pick}</div>}
-      {row.description && <LibraryText text={row.description} className="text-ink-secondary" />}
       {facts}
       <Marks>{marks}</Marks>
       {numbers.traits.map((t) => <p key={t} className={PROSE}><b className="font-semibold text-ink">{t}.</b> <RuleText text={traitText(t)} /></p>)}
       {languages.length > 0 && <Marks>{languages}</Marks>}
+      <FromTheBook text={row.description} className={WHOLE_ROW} />
       {source}
     </>
   );
@@ -246,19 +260,21 @@ export function SpeciesStep({ state, set, stored, species }: OriginStepProps & {
           <>
             {head}
             {row && (
-              <>
-                {facts}
-                <RowGroup title="Ability scores" as="div">{marks.length ? <Marks>{marks}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
-                {numbers.traits.length > 0 && (
+              <DetailParts facts={(
+                <>
+                  {facts}
+                  <RowGroup title="Ability Score Increase" as="div">{marks.length ? <Marks>{marks}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
+                  <RowGroup title="Languages" as="div">{languages.length ? <Marks>{languages}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
+                </>
+              )}
+                rows={numbers.traits.length > 0 && (
                   <RowGroup title="Traits" count={numbers.traits.length} as="div">
                     <BlockRows>
                       {numbers.traits.map((t) => <Row key={t} lead={speciesDisc(row)} title={t} line={terms(traitText(t))} />)}
                     </BlockRows>
                   </RowGroup>
                 )}
-                <RowGroup title="Languages" as="div">{languages.length ? <Marks>{languages}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
-                {source}
-              </>
+                story={<><FromTheBook text={row.description} />{source}</>} />
             )}
           </>
         )}
@@ -268,7 +284,7 @@ export function SpeciesStep({ state, set, stored, species }: OriginStepProps & {
         <StoredOne group={words.One} lead={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} // With a subspecies its bonuses are not the species' alone: the details add them up.
           line={row ? (state.species.subspecies ? row.name : speciesLine(row)) : NOT_LISTED}>{stored}</StoredOne>
       ) : <ChooseColumn noun={words.one} plural={words.many} group={words.Many} search={search} onSearch={setSearch} count={found.length}
-        onOwn={(name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
+        onOwn={another ? undefined : (name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
         own={state.species && !row && <ChoiceRow selected title={state.species.name} line={`Your own ${words.one}`} lead={speciesDisc(state.species)} onClick={() => undefined} />}>
         <TwoUp items={found} render={(s) => (
           <ChoiceRow key={s.id} selected={s === entry} title={s.name} lead={speciesDisc(s)}
@@ -314,7 +330,10 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, s
       {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}><CasterWord kind={prog.casterKind} /></Fact>}
     </FactList>
   );
+  // Mistwarden's own sentence on an SRD class stands under the name, a book's text at the end.
   const about = row ? classIntro(name, intro) : intro;
+  const book = row && about && about === intro?.trim() ? about : undefined;
+  const lead = book ? undefined : about;
   // The class's features by level, the chosen subclass's among them.
   const subclass = pickedRow(full?.subclasses, { name: subclassName, source: subclassSource });
   const features = (prog?.levels.slice(0, level) ?? []).map((l, i) => ({
@@ -328,19 +347,20 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, s
   const proficient = prog && (second ? multiclassText(name, prog, second, chosen)
     : sentences([[prog.proficiencies?.armor, prog.proficiencies?.weapons, prog.proficiencies?.tools, ...(chosen ?? [])].filter(Boolean).join(', '), !chosen && skills && chooseText(skills.count, skills.from.length, 'skill')]));
 
+  const group = inRow ? WHOLE_ROW : undefined;
+  const gives = <>{facts}{picks}{proficient && <RowGroup title="Proficiencies" as="div" className={group}><p className={PROSE}>{proficient}</p></RowGroup>}</>;
+  const rows = features.length > 0 && features.map((l) => (
+    <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div" className={group}>
+      <FeatureRows name={name} rows={l.rows} Ring={Ring} />
+    </RowGroup>
+  ));
+  const story = <><FromTheBook text={book} className={group} />{row && <SourceLine sources={[row.source, subclass?.source]} />}</>;
+
+  if (inRow) return <>{first}{row && lead && <LibraryText text={lead} className="text-ink-secondary" />}{gives}{rows}{story}</>;
   return (
     <>
-      {!inRow ? <DetailHead ring={<Ring name={name} />} title={name} intro={about}>{first}</DetailHead>
-        : <>{first}{row && about && <LibraryText text={about} className="text-ink-secondary" />}</>}
-      {facts}
-      {picks}
-      {features.map((l) => (
-        <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div" className={inRow ? WHOLE_ROW : undefined}>
-          <FeatureRows name={name} rows={l.rows} Ring={Ring} />
-        </RowGroup>
-      ))}
-      {proficient && <RowGroup title="Proficiencies" as="div" className={inRow ? WHOLE_ROW : undefined}><p className={PROSE}>{proficient}</p></RowGroup>}
-      {row && <SourceLine sources={[row.source, subclass?.source]} />}
+      <DetailHead ring={<Ring name={name} />} title={name} intro={lead}>{first}</DetailHead>
+      <DetailParts facts={gives} rows={rows} story={story} />
     </>
   );
 }
@@ -391,7 +411,7 @@ export function SubclassField({ id, prog, level, options, value, source, onChang
     <>
       <EditorField label="Subclass" htmlFor={id} hint={prog.subclassTitle ? `${prog.subclassTitle}, chosen from level ${prog.subclassLevel}.` : undefined}>
         <Select id={id} value={held?.id ?? ''} onChange={(e) => { const s = options.find((x) => x.id === e.target.value); onChange(s?.name, s?.source); }} className={SELECT_BOX}>
-          <option value="">Choose later</option>
+          <option value="">{(!held && value) || 'Choose later'}</option>
           {options.map((s) => <option key={s.id} value={s.id}>{/* Without a campaign both editions are listed. */options.some((x) => x !== s && sameName(x.name, s.name)) ? `${s.name} (${title(s.source)})` : s.name}</option>)}
         </Select>
       </EditorField>
@@ -400,7 +420,7 @@ export function SubclassField({ id, prog, level, options, value, source, onChang
   );
 }
 
-export function ClassStep({ state, set, classes, subclasses, detail, Ring = ClassRing }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined; /** Draws a class's ring in place of the builder's own marks. */ Ring?: typeof ClassRing }) {
+export function ClassStep({ state, set, another, classes, subclasses, detail, Ring = ClassRing }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined; /** Draws a class's ring in place of the builder's own marks. */ Ring?: typeof ClassRing }) {
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = classes.find((c) => c.id === state.cls?.id);
@@ -413,7 +433,7 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
       intro={row ? (detail?.id === row.id ? detail.description : null) : 'Your own class'}
       first={(
         <div className={FIELDS}>
-          <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />
+          {!another && <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />}
           {prog && (
             <SubclassField id="builder-subclass" prog={prog} level={level} options={subclasses.filter((s) => row && sameName(s.className, row.name))} value={state.cls.subclass} source={state.cls.subclassSource}
               onChange={(subclass, subclassSource) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass, subclassSource } })} />
@@ -425,7 +445,7 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
   return (
     <StepColumns aside={phone ? undefined : <Detail label="Selected class" empty="Choose a class, or add your own.">{details(false)}</Detail>}>
       <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
-        onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] })}
+        onOwn={another ? undefined : (name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] })}
         own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={parts([<DieWord die={state.cls.hitDie} />])} lead={<Ring name={state.cls.name} />} onClick={() => undefined} open={phone ? details(true) : undefined} />}>
         <TwoUp items={found} render={(c) => (
           <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<Ring name={c.name} />}
@@ -445,7 +465,7 @@ const skillWord = (name: string) => {
   return <span className={cn('whitespace-nowrap', VALUE_WORD)}><Icon className={PART_ICON} aria-hidden="true" />{name}</span>;
 };
 
-export function BackgroundStep({ state, set, stored, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
+export function BackgroundStep({ state, set, stored, another, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = pickedRow(backgrounds, state.background?.id ? state.background : null);
@@ -485,12 +505,12 @@ export function BackgroundStep({ state, set, stored, backgrounds, numbers }: Ori
   const opened = d && (
     <>
       {version}
-      {row?.description && <LibraryText text={row.description} className="text-ink-secondary" />}
       {facts}
       {proficient && proficient.length > 0 && <Marks>{proficient}</Marks>}
       {selects}
       {d.feature && <p className={PROSE}><b className="font-semibold text-ink">{d.feature}.</b> <RuleText text={featureLine} /></p>}
       {equipment && <p className={PROSE}><b className="font-semibold text-ink">Equipment:</b> {equipment}</p>}
+      <FromTheBook text={row?.description} className={WHOLE_ROW} />
       {source}
     </>
   );
@@ -500,24 +520,31 @@ export function BackgroundStep({ state, set, stored, backgrounds, numbers }: Ori
       <Detail label="Selected background" empty="Choose a background, or add your own.">
         {state.background && (
           <>
-            <DetailHead ring={row || stored ? backgroundDisc() : <ClassRing name={state.background.name} />} title={state.background.name} intro={row ? row.description : stored ? NOT_LISTED : 'Your own background'}>{version}</DetailHead>
+            <DetailHead ring={row || stored ? backgroundDisc() : <ClassRing name={state.background.name} />} title={state.background.name} intro={row ? undefined : stored ? NOT_LISTED : 'Your own background'}>{version}</DetailHead>
             {d && (
-              <>
-                {facts}
-                {proficient && proficient.length > 0 && (
-                  <RowGroup title="Proficiencies" as="div">
-                    <Marks>{proficient}</Marks>
-                    {selects && <div className="mt-3 flex flex-col gap-2">{selects}</div>}
-                  </RowGroup>
-                )}
-                {d.feature && (
-                  <RowGroup title="Feature" as="div">
-                    <BlockRows><Row lead={backgroundDisc()} title={d.feature} line={terms(featureLine)} /></BlockRows>
-                  </RowGroup>
-                )}
-                {equipment && <RowGroup title="Equipment" count={d.equipment.length} as="div"><p className={PROSE}>{equipment}</p></RowGroup>}
-                {source}
-              </>
+              <DetailParts facts={(
+                <>
+                  {facts}
+                  {proficient && proficient.length > 0 && (
+                    <RowGroup title="Proficiencies" as="div">
+                      <Marks>{proficient}</Marks>
+                      {selects && <div className="mt-3 flex flex-col gap-2">{selects}</div>}
+                    </RowGroup>
+                  )}
+                  {equipment && <RowGroup title="Equipment" count={d.equipment.length} as="div"><p className={PROSE}>{equipment}</p></RowGroup>}
+                </>
+              )}
+                rows={(
+                  <>
+                    {d.feature && (
+                      <RowGroup title="Feature" as="div">
+                        <BlockRows><Row lead={backgroundDisc()} title={d.feature} line={terms(featureLine)} /></BlockRows>
+                      </RowGroup>
+                    )}
+                    <FromTheBook text={row?.description} />
+                    {source}
+                  </>
+                )} />
             )}
           </>
         )}
@@ -526,7 +553,7 @@ export function BackgroundStep({ state, set, stored, backgrounds, numbers }: Ori
       {stored && state.background ? (
         <StoredOne group="Background" lead={backgroundDisc()} title={state.background.name} line={row ? lineOf(row) : NOT_LISTED}>{stored}</StoredOne>
       ) : <ChooseColumn noun="background" plural="backgrounds" group="Backgrounds" search={search} onSearch={setSearch} count={found.length}
-        onOwn={(name) => set({ background: { name }, backgroundSkills: [] })}
+        onOwn={another ? undefined : (name) => set({ background: { name }, backgroundSkills: [] })}
         own={state.background && !row && <ChoiceRow selected title={state.background.name} line="Your own background" lead={<ClassRing name={state.background.name} />} onClick={() => undefined} />}>
         <ChoiceList>
           {found.map((b) => (

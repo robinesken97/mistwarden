@@ -38,7 +38,8 @@ export interface SheetProps {
    * a form refuses it (SRD 5.1, Wild Shape and Polymorph), whatever the Equipment slots rule says; Beast Spells casts anyway (druid 18).
    */
   castInForm?: boolean;
-  onEdit?: () => void;
+  /** Opens the editor, on this step where one is named (EditHost.step). */
+  onEdit?: (step?: string) => void;
   /** Called when the user clicks a rollable stat. Omit outside campaign context. */
   onRoll?: SheetRollHandler;
   /**
@@ -80,6 +81,8 @@ export interface SheetProps {
   foretold?: SheetForetold;
   /** Rolls a row of the roll menu that spends a feature (a die added to the roll, a granted die, an extra d20); without it the menu lists none. */
   rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
+  /** No campaign's table is open: what only the server can roll is not offered. */
+  offTable?: boolean;
   /** Gives up a granted die whose time is over; without it the menu only rolls them. */
   onDropDie?: (die: HeldDie) => void;
   /** The campaign tracks what a character carries; off, the Inventory hides the carried weight and capacity. Default on, as for a sheet without a campaign. */

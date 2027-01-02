@@ -21,10 +21,10 @@ export default function MoreMenu({ label, title, items, className = 'w-11 px-0!'
         onMouseDown={menu ? (e) => e.stopPropagation() : undefined}
         onClick={(e) => {
           if (menu) return show(null);
-          // The menu is 16 rem wide (the sketch's), its right edge on the button's, 4 px under it.
+          // The menu is 16 rem wide (the sketch's), its right edge on the button's, 4 px under it; on a phone it stays on the screen.
           const at = e.currentTarget.getBoundingClientRect();
           const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-          show({ x: at.right - 16 * rem, y: at.bottom + 4, above: at.top - 4, button: e.currentTarget, byKeyboard: e.detail === 0 });
+          show({ x: Math.max(8, at.right - 16 * rem), y: at.bottom + 4, above: at.top - 4, button: e.currentTarget, byKeyboard: e.detail === 0 });
         }}>
         <MoreHorizontal className="size-4.5" aria-hidden="true" />
       </Button>

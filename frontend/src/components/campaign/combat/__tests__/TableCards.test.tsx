@@ -254,6 +254,17 @@ describe('a check the DM asks for, with the character\'s switch for real dice', 
     expect(card()).toHaveTextContent('Roll the d20 twice and type the total of the lower with your bonus.');
   });
 
+  it('says for Stealth that the total is secret, and which armor makes it two d20', async () => {
+    getCharacter.mockResolvedValue({ character: { data: { ...SHEET, conditions: ['Poisoned'], inventory: [{ name: 'Chain Mail', equipped: true }] } } });
+    const STEALTH: CheckPrompt = { ...PROMPT, check: { kind: 'skill', ability: 'dex', skill: 'stealth' }, label: 'Dexterity (Stealth) Check', d20: { mode: 'disadvantage' } };
+    asked(STEALTH);
+    expect(await screen.findByText(/Disadvantage: Poisoned, Chain Mail( \(not proficient\), Chain Mail)?\. Only you and the DM see the total\.$/)).toBeInTheDocument();
+    act(() => { store().checkOver('q1'); store().checkAsked({ ...STEALTH, d20: {} }); });
+    expect(card()).not.toHaveTextContent('Disadvantage');
+    act(() => { store().checkOver('q1'); store().checkAsked(PROMPT); });
+    expect(card()).not.toHaveTextContent('Only you and the DM');
+  });
+
   it('names no bonus where the sheet cannot be read, and still says which of two counts', async () => {
     getCharacter.mockRejectedValue(new Error('no'));
     asked({ ...PROMPT, d20: { mode: 'advantage' } });

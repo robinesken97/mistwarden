@@ -8,12 +8,12 @@ import { useOriginWords } from '@/hooks/useOriginWords';
 import { useEffect, useId, useState } from 'react';
 import { Flag, Sparkles, User, Shield, Swords, ScrollText } from 'lucide-react';
 import api from '@/services/api';
-import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Input } from '@/components/ui/Input';
 import { CAP, FieldLabel, TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import { AiHelpPanel, AiOffNotice, AiTrigger, Chip, useAiHelpStatus } from './AiHelp';
 import type { BackstoryRequest } from '@/types/aiHelp';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 export type BackstoryFacts = Pick<BackstoryRequest, 'name' | 'species' | 'className' | 'background' | 'alignment'>;
 
@@ -35,14 +35,13 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
   const [open, setOpen] = useState(false);
   // A draft stands in the panel: Escape, the X or the trigger asks before it is lost.
   const [drafted, setDrafted] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const close = () => { setOpen(false); setDrafted(false); setAsking(false); };
-  const askClose = () => (drafted ? setAsking(true) : close());
+  const close = () => { setOpen(false); setDrafted(false); };
   const [keywords, setKeywords] = useState('');
   const [length, setLength] = useState<BackstoryRequest['length']>('medium');
   // Keywords whose draft was used or thrown away are written off: they no longer hold the builder.
   const [spent, setSpent] = useState('');
   const done = () => { setSpent(keywords); close(); };
+  const unsaved = useUnsaved(drafted, done, { message: 'It has not been put into your backstory. If you close now, it is lost.' });
   const keywordsId = useId();
   const offId = useId();
   const written = drafted || (keywords.trim() !== '' && keywords !== spent);
@@ -60,11 +59,14 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
   return (
     // Escape is the panel's while a draft stands, not the builder's around it. The open question has its own: it is a
     // portal, whose keys still pass through here.
-    <div className="flex flex-col gap-3" onKeyDown={(e) => { if (e.key === 'Escape' && drafted && !asking) { e.stopPropagation(); askClose(); } }}>
-      <div className="grid min-h-11 grid-cols-[1fr_auto_1fr] items-center gap-3">
-        <span />
-        {label}
-        <span className="justify-self-end"><AiTrigger label="Write with AI" status={status} open={open} onToggle={() => (open ? askClose() : setOpen(true))} describedBy={offId} /></span>
+    <div className="flex flex-col gap-3" onKeyDown={(e) => { if (e.key === 'Escape' && drafted && !unsaved.asking) { e.stopPropagation(); unsaved.close(); } }}>
+      {/* Three columns keep the label on the middle; where the button would push it aside, it stands under the label. */}
+      <div className="@container">
+        <div className="grid min-h-11 items-center justify-items-center gap-3 @min-[26rem]:grid-cols-[1fr_auto_1fr]">
+          <span className="hidden @min-[26rem]:block" />
+          {label}
+          <span className="@min-[26rem]:justify-self-end"><AiTrigger label="Write with AI" status={status} open={open} onToggle={() => (open ? unsaved.close() : setOpen(true))} describedBy={offId} /></span>
+        </div>
       </div>
       <AiOffNotice status={status} id={offId} />
       {open && status && status.serverEnabled && status.allowed && (
@@ -92,7 +94,7 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
           useLabel="Use draft"
           useHint="Edit the text freely. Nothing is saved until you press Use draft. Your own text in the field is kept if you discard."
           onUse={(text) => { onUse(text); done(); }}
-          onClose={askClose}
+          onClose={drafted ? unsaved.close : close}
           onDiscard={done}
           onDraftChange={setDrafted}
           privacy={`your keywords and your character's name, ${words.one}, class, background and alignment. Nothing else.`}
@@ -107,14 +109,7 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
           </div>
         </AiHelpPanel>
       )}
-      {asking && (
-        <UnsavedDialog
-          isOpen
-          message="It has not been put into your backstory. If you close now, it is lost."
-          onConfirm={done}
-          onCancel={() => setAsking(false)}
-        />
-      )}
+      {unsaved.dialog}
     </div>
   );
 }

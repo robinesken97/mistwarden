@@ -17,6 +17,7 @@ import Modal, { DIALOG_ACTIONS, ModalLead } from '@/components/ui/Modal';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Input } from '@/components/ui/Input';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 export const SHOWN_ONCE = 'Share this temporary password securely. It is shown only once, and they will be asked to change it at their first sign-in.';
 
@@ -68,6 +69,8 @@ export default function CreateUserDialog({ open, mode, smtp, onClose, onCreated,
     onClose();
   };
 
+  const unsaved = useUnsaved(open && !success && !created && (form.email !== '' || form.displayName !== ''), close, { busy: creating });
+
   const create = async () => {
     setCreating(true);
     setError('');
@@ -98,11 +101,12 @@ export default function CreateUserDialog({ open, mode, smtp, onClose, onCreated,
   return (
     <Modal
       open={open}
-      onClose={close}
+      onClose={unsaved.close}
       title={mode === 'invite' ? 'Invite user' : 'Create user'}
       icon={mode === 'invite' ? Mail : UserPlus}
       closeDisabled={!!created || creating}
     >
+      {unsaved.dialog}
       {success ? (
         /* Invited, or created with the details emailed: no password to show */
         <>
@@ -142,7 +146,7 @@ export default function CreateUserDialog({ open, mode, smtp, onClose, onCreated,
             <ChoiceSegments label="Role" value={form.platformRole} options={[['USER', 'User'], ['ADMIN', 'Admin']] as const} onChange={(platformRole) => setForm((f) => ({ ...f, platformRole }))} />
           </div>
           <div className={cn(DIALOG_ACTIONS, 'pt-4')}>
-            <Button variant="soft" onClick={close} disabled={creating}>Cancel</Button>
+            <Button variant="soft" onClick={unsaved.close} disabled={creating}>Cancel</Button>
             <Button variant="primary" onClick={() => void create()} loading={creating} disabled={creating || !form.email.trim()}>
               {mode === 'invite' ? 'Send invitation' : 'Create user'}
             </Button>

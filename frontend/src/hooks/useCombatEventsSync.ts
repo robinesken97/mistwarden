@@ -5,7 +5,8 @@
 // stores/combatEventsStore, as useInitiativeSync mirrors `initiative.state`,
 // and the table's other cards (checks the DM asks for, the DM's own rules, a
 // lair's turn, legendary actions, Turn Undead) into stores/tableCardsStore,
-// and the Stealth totals this member rolled into tab-sheet/hiding.ts.
+// the Stealth totals this member rolled into tab-sheet/hiding.ts, and what
+// counts before a fight (the DM's alone) into stores/beforeFightStore.
 // Mount it ONCE on the table page, above its loading screen: a card resolved
 // while the page loads is heard, so it never comes back stale.
 //
@@ -22,7 +23,9 @@
 import { useContext, useEffect } from 'react';
 import { AuthContext } from '@/contexts/AuthContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useTellHandDice } from '@/components/sheet/useSheetView';
 import { forget, keep, useHidden } from '@/components/sheet/tab-sheet/hiding';
+import { NOTHING_BEFORE, useBeforeFight } from '@/stores/beforeFightStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useGameStore } from '@/stores/gameStore';
@@ -30,6 +33,7 @@ import { clearTargetResult } from '@/stores/targetStore';
 import type { CombatAreaMoment, CombatEventSent, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { CreatureConcentration } from '@/types';
 import type { ReactionOffer } from '@/types/economy';
+import type { RestNightEvent, StealthHidingEvent, TravelPaceEvent } from '@/types/beforeFight';
 import { heardStandIn, useStandIns, type StandInChanged } from '@/utils/standIns';
 import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, LegendaryNotice, RestOffer, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 
@@ -38,6 +42,7 @@ export const AREA_MOMENT_MS = 1500;
 
 export function useCombatEventsSync(campaignId: string | undefined) {
   const { socket, joinedEpoch } = useWebSocket();
+  useTellHandDice(socket, joinedEpoch);
 
   useEffect(() => {
     const store = useCombatEvents.getState;
@@ -69,6 +74,20 @@ export function useCombatEventsSync(campaignId: string | undefined) {
       socket.off('combat.save.prompt', prompt);
       socket.off('reaction.offer', offered);
       socket.off('reaction.resolved', resolved);
+    };
+  }, [socket]);
+
+  useEffect(() => {
+    const night = (told: RestNightEvent) => useBeforeFight.setState(told);
+    const pace = (told: TravelPaceEvent) => useBeforeFight.setState(told);
+    const hiding = (told: StealthHidingEvent) => useBeforeFight.setState({ hiding: told });
+    socket.onRestNight(night);
+    socket.onTravelPace(pace);
+    socket.onStealthHiding(hiding);
+    return () => {
+      socket.off('rest.night', night);
+      socket.off('travel.pace', pace);
+      socket.off('stealth.hiding', hiding);
     };
   }, [socket]);
 
@@ -154,6 +173,8 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     useHidden.setState({}, true);
     return () => useCombatEvents.getState().reset();
   }, [joinedEpoch, campaignId, standInChanges]);
+
+  useEffect(() => useBeforeFight.setState(NOTHING_BEFORE, true), [joinedEpoch, campaignId]);
 
   const fighting = useGameStore((s) => s.combat.active);
   useEffect(() => {

@@ -17,6 +17,7 @@
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
 //   ?encounter=one|three|six|hidden|new|waiting|failed|ready, with ?player ask|several|rolled|failed   the encounter cards (encounterSample.tsx), no fight yet; &strip: first the banner at the top of the map
+//   ?encounter=near|toofast|attack|night, ?pace=fast|normal|slow, ?hiding, ?canwatch[=broken]   what counts before a fight (encounterSample.tsx)
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
 //   ?art=figure|round|owl|shade|dragon|none   the ogre is a Bandit Captain with that picture (tokenArt/draw.mjs)
 //   ?block=1         the ogre has its stat block, none is open: a press on it opens it
@@ -46,7 +47,7 @@ import { useWeatherStore } from '@/stores/weatherStore';
 import type { WeatherKind } from '@/utils/weather';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
+import { classPicture, itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
 import { chooseTargets, pressTarget, type TargetNeed } from '@/stores/targetStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { SpellAreaCampaign } from '@/utils/spells';
@@ -79,7 +80,7 @@ import LibraryTabs from '@/components/campaign/LibraryTabs';
 import { wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { closeLibrary, useTableChrome } from '@/stores/tableChromeStore';
-import EncounterSample, { encounterTokens, keptFromPlayers } from './encounterSample';
+import EncounterSample, { encounterTokens, keptFromPlayers, sampleBefore } from './encounterSample';
 import { sampleEvents, sampleRolls } from './eventSample';
 import { Table, token, noop, CAMPAIGN_ID, PLAYER, SAMPLE_MOODS } from './panelHarness';
 import { EFFECTS, paladin, sheet as sampleSheet } from './sheet/aldric';
@@ -307,7 +308,9 @@ const TOKENS = SCENE ? SCENE.tokens : ENCOUNTER ? [
   const its = SHEETS[i];
   if (!its) return t;
   const { hp } = its.data as unknown as { hp: { current: number; maximum: number; temporary: number } };
-  return { ...t, name: its.name, characterId: its.id, ...(its.tokenImageUrl && { imageUrl: its.tokenImageUrl }), conditions: [], hp: { current: hp.current, max: hp.maximum, temp: hp.temporary } };
+  // ?target: a square to the side, so that Maren's name plate does not lie on Aldric's temporary hit points.
+  const position = Q.has('target') && its.name === 'Maren' ? { ...t.position, x: t.position.x + 1 } : t.position;
+  return { ...t, position, name: its.name, characterId: its.id, ...(its.tokenImageUrl && { imageUrl: its.tokenImageUrl }), conditions: [], hp: { current: hp.current, max: hp.maximum, temp: hp.temporary } };
 });
 
 const area = (id: string, over: Partial<MapArea>): MapArea => ({
@@ -377,16 +380,18 @@ const seed = () => {
 };
 
 /** ?target=: what the sheet hands over when an action is pressed, answered as sent. */
-const TARGET_NEEDS: Record<string, [name: string, need: TargetNeed, near: number | null]> = {
+const TARGET_NEEDS: Record<string, [name: string, need: TargetNeed, near: number | null, side?: 'ally' | 'foe']> = {
   one: ['Glaive', { kind: 'one' }, 10],
+  ally: ['Battle Call', { kind: 'one' }, 60, 'ally'],
+  foe: ['Daunting Gaze', { kind: 'one' }, 30, 'foe'],
   several: ['Bless', { kind: 'several', max: 3 }, 30],
   rays: ['Scorching Ray', { kind: 'rays', count: 3 }, 120],
   area: ['Fireball', { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } }, null],
 };
 const chooseSample = () => {
-  const [name, need, near] = TARGET_NEEDS[Q.get('target') ?? ''] ?? [];
+  const [name, need, near, side] = TARGET_NEEDS[Q.get('target') ?? ''] ?? [];
   if (!name || !need) return;
-  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={need.kind === 'one' ? itemSymbol('weapon', { name }).src : spellSymbol({ name }).src!} />, sheet: SHEET ? 'Aldric' : undefined }, need, mode: need.kind === 'one' ? 'normal' : undefined, reachFt: near ? { near } : null, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: noop });
+  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={side ? classPicture({ name: 'Paladin' })! : need.kind === 'one' ? itemSymbol('weapon', { name }).src : spellSymbol({ name }).src!} />, sheet: SHEET ? 'Aldric' : undefined }, need, mode: need.kind === 'one' && !side ? 'normal' : undefined, side, reachFt: near ? { near } : null, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: side === 'ally' ? null : noop });
   for (const id of Q.get('marks')?.split(',') ?? []) pressTarget(id);
 };
 
@@ -404,6 +409,7 @@ function Inner() {
   const scene = useMemo(() => sceneOf(tableScene), [tableScene]);
   useEffect(() => {
     seed();
+    sampleBefore(Q);
     if (TRAVEL) startOnScene();
     if (SKETCH && campaign) campaign.vibeSettings = sketchVibe(CASE) as typeof campaign.vibeSettings;
     const pressed = Q.get('press') ? pressThrough(Q.get('press')!.split(',')) : noop;

@@ -43,6 +43,8 @@ interface TableChromeState {
   mapTop: number;
   /** The height a banner floating under the top cards takes, its gap included; 0: none. Part of the map's cover on top. */
   banner: number;
+  /** The same for the travel pace's card under it (PaceCard). */
+  pace: number;
   /** How far up from the window's foot the floating notices reach (TableNoticeHost); 0: none. */
   notices: number;
   /** How far down from the window's top the notices reach while they stand under the top cards, over what is held open below them; 0: at the foot. */
@@ -51,6 +53,8 @@ interface TableChromeState {
   toastRoom: number;
   /** A notice that stays until it is answered is up (ToastContainer), wherever it stands. */
   toastWaits: boolean;
+  /** On a phone away from the table, the place under the page's top cards (FrameTop) where a notice that stays stands and pushes the page down. */
+  toastSlot: HTMLElement | null;
   /** The height the strip of an encounter in sight (SpottedStrip) takes under the top cards, its gap included; 0: none. */
   stripRoom: number;
   /** An upright phone's video player, its gap included: kept free under the top cards, so it stays on screen above any number of cards. */
@@ -128,10 +132,12 @@ export const useTableChrome = create<TableChromeState>(() => ({
   mapCover: NO_COVER,
   mapTop: 0,
   banner: 0,
+  pace: 0,
   notices: 0,
   stackFoot: 0,
   toastRoom: 0,
   toastWaits: false,
+  toastSlot: null,
   stripRoom: 0,
   videoRoom: 0,
   sheetHead: null,
@@ -156,15 +162,19 @@ export const useTableChrome = create<TableChromeState>(() => ({
 }));
 
 /** The ref of a banner floating under the top cards: the map's own controls stand under it. */
-export function floatingBanner(el: HTMLElement | null) {
+export const floatingBanner = (el: HTMLElement | null) => roomUnderTopCards('banner', el);
+/** The same for the travel pace's card, which stands under that banner. */
+export const floatingPace = (el: HTMLElement | null) => roomUnderTopCards('pace', el);
+
+function roomUnderTopCards(key: 'banner' | 'pace', el: HTMLElement | null) {
   if (!el) return undefined;
-  const measure = () => useTableChrome.setState({ banner: el.offsetHeight + 8 });
+  const measure = () => useTableChrome.setState({ [key]: el.offsetHeight + 8 });
   measure();
   const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
   observer?.observe(el);
   return () => {
     observer?.disconnect();
-    useTableChrome.setState({ banner: 0 });
+    useTableChrome.setState({ [key]: 0 });
   };
 }
 

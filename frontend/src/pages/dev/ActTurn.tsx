@@ -41,6 +41,7 @@ const token = (id: string, name: string, extra: Partial<Token>): Token => ({
 
 const TOKENS = [
   token('brann', 'Brann', { type: TokenType.PLAYER, disposition: TokenDisposition.FRIENDLY, characterId: 'char-brann', controlledBy: 'u1' }),
+  token('korga', 'Korga', { type: TokenType.PLAYER, disposition: TokenDisposition.FRIENDLY, characterId: 'char-korga', controlledBy: 'u1' }),
   token('fanatic', 'Cult Fanatic', {
     type: TokenType.NPC, disposition: TokenDisposition.HOSTILE,
     statBlock: { abilities: { str: 12, dex: 14, con: 12, int: 10, wis: 13, cha: 14 } } as Token['statBlock'],
@@ -52,6 +53,13 @@ const SHEET = {
   stats: { strength: { score: 16 }, dexterity: { score: 12 } },
   skills: { athletics: { proficient: true } },
   attacks: [{ name: 'Longsword', attackBonus: 5, range: 5, damageRoll: '1d8+3', damageType: 'slashing' }],
+  featuresAndTraits: [{ name: 'Warding Guard', source: 'srd', description: '', origin: { kind: 'class', owner: 'Cleric' } }],
+} as unknown as FifthEditionCharacterData;
+
+/** Whose features ask by card: each card carries its class's symbol. */
+const KORGA = {
+  ...SHEET, classes: [{ name: 'Barbarian', level: 5 }],
+  featuresAndTraits: ['Wild Weapons', 'Wild Luck'].map((name) => ({ name, source: 'srd', description: '', origin: { kind: 'class', owner: 'Barbarian' } })),
 } as unknown as FifthEditionCharacterData;
 
 const effect = (id: string, name: string, extra: Partial<EffectView>): EffectView => ({
@@ -104,6 +112,7 @@ export default function ActTurn() {
       },
     });
     queryClient.setQueryData(turnSheetKey('char-brann'), SHEET);
+    queryClient.setQueryData(turnSheetKey('char-korga'), KORGA);
     return null;
   });
   const [automation, setAutomation] = useState({ ...AUTOMATION_DEFAULTS, ...(new URLSearchParams(window.location.search).has('off') && { movement: 'manual' as const }) });

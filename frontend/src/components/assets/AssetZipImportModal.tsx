@@ -23,6 +23,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
 import { formatFileSize } from '@/utils/format';
 import { AssetScope, AssetType, PlatformRole, type AssetZipImportJob, type Campaign } from '@/types';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 interface AssetZipImportModalProps {
   isOpen: boolean;
@@ -86,6 +87,8 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
     reset();
     onClose();
   };
+
+  const unsaved = useUnsaved(isOpen && !job && tags.trim() !== '', () => { setTags(''); handleClose(); }, { busy: uploading });
 
   const follow = async (jobId: string, turn: number) => {
     let stored = 0;
@@ -164,7 +167,7 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
   return (
     <Modal mid
       open={isOpen}
-      onClose={handleClose}
+      onClose={unsaved.close}
       title="Import ZIP"
       icon={FileArchive}
       size="md"
@@ -179,12 +182,13 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
           </>
         ) : (
           <>
-            <Button variant="secondary" onClick={handleClose} disabled={uploading}>Cancel</Button>
+            <Button variant="secondary" onClick={unsaved.close} disabled={uploading}>Cancel</Button>
             {file ? <Button onClick={start} disabled={running}>Import</Button> : <Button onClick={pick} icon={Upload}>Choose a ZIP file</Button>}
           </>
         )
       }
     >
+      {unsaved.dialog}
       <ListScroll>
       <div className="flex flex-col gap-6">
         {!job && (

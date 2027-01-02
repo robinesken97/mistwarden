@@ -44,7 +44,7 @@ import type socketClient from '@/services/socket';
 import { api } from '@/services/api';
 import { checkKey, shownOnCard, turningKey, useTableCards, type DueSave, type ToldEvent } from '@/stores/tableCardsStore';
 import RollSituationRows from '@/components/character-sheets/RollSituationRows';
-import { addedWords, askedRoll, ruledD20, totalHint } from '@/components/sheet/askedRoll';
+import { addedWords, askedRoll, modeWords, ruledD20, totalHint } from '@/components/sheet/askedRoll';
 import { openRest } from '@/stores/openSheetStore';
 import { useSheetView } from '@/components/sheet/useSheetView';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
@@ -53,7 +53,8 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { CampaignAutomation } from '@/types/librarySources';
 import type { TableRoll } from '@/types/rollTables';
 import { appliedWords, doesWords } from '@/utils/tableResults';
-import { asSentence } from '@/utils/format';
+import { restWords } from '@/utils/beforeFight';
+import { aOrAn, asSentence } from '@/utils/format';
 import type { CheckOutcome, CheckPrompt, CheckState, EventAsks, EventPromptCard, LairNotice, LegendaryNotice, RestOffer, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
@@ -74,23 +75,33 @@ export const CARD = cn(PLACE, 'max-w-[28rem]');
 export const WIDE_CARD = cn(PLACE, 'max-w-[36rem]');
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const abilityOf = (key: AbilityKey) => FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)].toLowerCase() as Ability;
-const aOrAn = (label: string) => (/^[AEIOU]/.test(label) ? 'an' : 'a');
 export const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Sends one thing at a time and says a refusal as a toast; resolves with the answer, or null where it was refused. */
 export function useAsk() {
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
-  const ask = async <T extends { ok: true }>(work: Promise<T | { ok: false; error: string }>, onRefused?: (error: string) => void): Promise<T | null> => {
+  const ask = async <A extends { ok: true } | { ok: false; error: string }>(work: Promise<A>, onRefused?: (error: string) => void): Promise<Extract<A, { ok: true }> | null> => {
     setBusy(true);
     const answer = await work;
     setBusy(false);
-    if (answer.ok) return answer as T;
+    if (answer.ok) return answer as Extract<A, { ok: true }>;
     showToast(answer.error, 'error');
     onRefused?.(answer.error);
     return null;
   };
   return { busy, ask };
+}
+
+/** The broken long rest goes on from where it was: the night's strip and card, and the travel card. */
+export function useGoOnResting(socket: Pick<typeof socketClient, 'emitTimePass'>) {
+  const { showToast } = useToast();
+  const { busy, ask } = useAsk();
+  const resume = () => void ask(socket.emitTimePass({ rest: 'long', resume: true })).then((answer) => {
+    const came = answer && restWords(answer);
+    if (came) showToast(came, 'success');
+  });
+  return { resting: busy, resume };
 }
 
 /** A creature's symbol: its token's, or its name's letter where the token is not on this screen. */
@@ -186,6 +197,9 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
     ...[usedWords(check, (key) => FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.label ?? key) ?? []].flat(),
     ...(check.sight ? ['It needs sight.'] : []),
     ...(prompt.helped ? ['Helped: roll two d20, the higher counts.'] : []),
+    ...[modeWords(ruling?.mode, known?.reasons) ?? []].flat(),
+    // The server keeps every Stealth total from the others.
+    ...(check.skill === 'stealth' ? ['Only you and the DM see the total.'] : []),
   ];
   const roll = () => { if (!busy && total !== null && (!byHand || total !== undefined)) void send(total === undefined ? {} : { typed: { total } }); };
   return (
@@ -263,7 +277,7 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
     <PromptCard
       title={request.label}
       icon={check.kind === 'save' ? ShieldCheck : Dices}
-      lead={<LeadWithDc dc={dc} ability={check.ability} save={check.kind === 'save'} beside>{duel ? (duel.result === 'tie' ? <><Who>{duel.name}</Who> and <Who>{duel.against.name}</Who> tie, nothing changes</> : <><Who>{duel.result === 'won' ? duel.name : duel.against.name}</Who> wins against <Who>{duel.result === 'won' ? duel.against.name : duel.name}</Who></>) : verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
+      lead={<LeadWithDc dc={dc} ability={check.ability} save={check.kind === 'save'} beside>{duel ? (duel.result === 'tie' ? <><Who>{duel.name}</Who> and <Who>{duel.against.name}</Who> tie, nothing changes</> : <><Who>{duel.result === 'won' ? duel.name : duel.against.name}</Who> wins against <Who>{duel.result === 'won' ? duel.against.name : duel.name}</Who></>) : verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open && request.byApp ? <><Who>{creatures[0].name}</Who> rolls real dice and is asked for {aOrAn(request.label)} <What>{request.label}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
       note={open && waiting.length > 0 ? `${inWords} Waiting for ${listed(waiting.map((c) => c.name))}.` : `${inWords}${nobodyHides ? ' Nobody is hiding there.' : ''}`}
       row={(
         <TargetList results={creatures.filter((c) => c.result).map((c) => c.creatureId)}>
@@ -289,12 +303,12 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
         </TargetList>
       )}
       ruled
-      primary={open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: done, /* What was found is the thing to press. */ soft: findingsOf(outcomes).length > 0 }}
-      secondary={open ? { label: 'Withdraw', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy } : undefined}
+      primary={open && request.byApp ? { label: 'I settle it by hand', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy, soft: true } : open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: done, /* What was found is the thing to press. */ soft: findingsOf(outcomes).length > 0 }}
+      secondary={open && !request.byApp ? { label: 'Withdraw', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy } : undefined}
       aria-label={`${request.label}, ${open ? 'asked' : 'result'}`}
       className={WIDE_CARD}
     >
-      {open ? <Hint>End closes it with what was rolled. Withdraw takes it back.</Hint> : null}
+      {open ? <Hint>{request.byApp ? 'What it decides waits for the number. Roll has the app roll it. I settle it by hand ends the request, and what it decides is yours.' : 'End closes it with what was rolled. Withdraw takes it back.'}</Hint> : null}
     </PromptCard>
   );
 }

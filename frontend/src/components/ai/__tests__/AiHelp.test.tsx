@@ -137,7 +137,7 @@ describe('a written backstory draft', () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('button', { name: 'Write draft' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull());
   });
 
   it('lets Escape close the open question, keeping the draft', async () => {
@@ -241,6 +241,7 @@ describe('session summary help', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
     expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Discard changes?' })).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());

@@ -125,7 +125,8 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
     // Scrolls inside the card where the map is short, so it takes the presses on it (the rest of the card, and all of the hover card, lets them through to the map: that one may come up over the token under the pointer).
     // 4 px of room on every side, so the scroller does not clip the discs' rings, the buttons' focus rings or the ink over and under the trimmed lines (an i's dot, a comma).
     // 16 px stand over the stack already (mt-3 and py-1): a first head adds the rest of its 28.
-    <BlockStack className={`mt-3 -ml-1 -mb-1 [&>:first-child>.group-head:first-child]:[--sub-above:1rem] min-h-0 overflow-y-auto overscroll-contain py-1 pl-1 ${SCROLL_TO_EDGE_CARD} empty:hidden ${className}`}>
+    // A list's last row keeps its own 12 px of air: they count in the card's 16 at the foot.
+    <BlockStack className={`mt-3 -ml-1 -mb-1 has-[>:last-child>ul:last-child>.library-row-static-li:last-child]:-mb-4 [&>:first-child>.group-head:first-child]:[--sub-above:1rem] min-h-0 overflow-y-auto overscroll-contain py-1 pl-1 ${SCROLL_TO_EDGE_CARD} empty:hidden ${className}`}>
       <ActionsSlot {...slot} />
       <ConditionsSection {...slot} />
       <EffectsSection {...slot} effects={effects} onEnd={onEnd} onAccept={onAccept} onHide={onHide} />

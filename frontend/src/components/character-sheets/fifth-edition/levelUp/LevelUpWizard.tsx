@@ -25,9 +25,9 @@ import AbilityWord from '@/components/ui/AbilityWord';
 import Modal from '@/components/ui/Modal';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
 import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '@/components/character/stepSymbols';
-import { AddRow, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
+import { AddRow, ChoiceRow, DetailHead, FromTheBook, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
-import { abilityWords, ClassGlyph, ClassRing, effectLine, factIcon, Detail, FeatureRows, firstSentence, multiclassText, primary, SavesFact, WHOLE_ROW } from '@/components/character/builder/originSteps';
+import { abilityWords, ClassGlyph, ClassRing, effectLine, factIcon, Detail, DetailParts, FeatureRows, firstSentence, multiclassText, primary, SavesFact, WHOLE_ROW } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList } from '../components/FactList';
@@ -527,6 +527,7 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
         problem={problem ?? (step !== 'split' ? prepared?.error ?? undefined : undefined)}
         note={missing ?? (step !== 'split' && prepared ? leftOutNote(prepared.leftOut) : undefined)}
         busy={saving}
+        unsaved={!!split || !!classId || !!subclassName || rolled || !!feat || spells.length > 0 || !!replaced || declined.length > 0 || [points, grantPicks, featurePicks].some((p) => Object.keys(p).length > 0)}
         onClose={() => { if (!saving) onClose(); }}
       >
         {step === 'split' && (
@@ -800,6 +801,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const others = library.filter((c) => !has(c));
   const phone = useMediaQuery('(max-width: 639px)');
   const intro = selected && classIntro(selected.name, detail?.description);
+  const book = intro && intro === detail?.description?.trim() ? intro : undefined;
   const gains = preview ? [...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((name) => {
     const text = detail && featureDescription(detail, name);
     return { name, text, line: effectLine(name, { level: preview.classLevel, origin: { kind: 'class', owner: selected!.name }, short: shortOf(detail?.shorts, name), text }) };
@@ -851,11 +853,12 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const opened = selected && preview && (
     <>
       {subclassPick}
-      {intro && <LibraryText text={intro} className="text-ink-secondary" />}
+      {intro && !book && <LibraryText text={intro} className="text-ink-secondary" />}
       {facts}
       {newFeatures}
       {proficiencies}
       {prerequisites}
+      <FromTheBook text={book} className={WHOLE_ROW} />
       {loading}
     </>
   );
@@ -882,13 +885,8 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   return (
     <StepColumns aside={selected && preview && !phone ? (
       <Detail label="Selected class" empty="">
-        <DetailHead ring={<Ring name={selected.name} />} title={selected.name} intro={intro} />
-        {facts}
-        {subclassPick}
-        {newFeatures}
-        {proficiencies}
-        {prerequisites}
-        {loading}
+        <DetailHead ring={<Ring name={selected.name} />} title={selected.name} intro={book ? undefined : intro} />
+        <DetailParts facts={<>{facts}{subclassPick}{proficiencies}</>} rows={<>{newFeatures}{prerequisites}</>} story={<><FromTheBook text={book} />{loading}</>} />
       </Detail>
     ) : undefined}>
       {held.length > 0 && <RowGroup title={held.length > 1 ? 'Your classes' : 'Your class'}><ChoiceList>{held.map(choice)}</ChoiceList></RowGroup>}
@@ -898,6 +896,36 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
         </RowGroup>
       )}
     </StepColumns>
+  );
+}
+
+/** How the hit points of a class's levels are taken: its dice rolled here, or their average. */
+export function HitDieTiles({ die, rule, mode, title, rolled, average, onRoll, onAverage }: {
+  die: number; /** The campaign's hit points on level-up rule: which ways are open. */ rule: LevelUpHp; mode: 'average' | 'roll'; title: string;
+  /** What came up, once it is rolled. */
+  rolled?: ReactNode;
+  average: number; onRoll: () => void; onAverage: () => void;
+}) {
+  const ways = levelUpHpWays(rule);
+  const tile = (on: boolean) => cn('relative flex flex-col items-center gap-4 rounded-xl bg-fill p-4 text-base font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:text-ink-muted',
+    on ? 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand)_50%,transparent)]' : 'enabled:hover:bg-fill-on');
+  const mark = <Check className="absolute top-3 right-3 size-5 text-brand-ink max-sm:top-auto max-sm:bottom-5" aria-hidden="true" />;
+  const face = (on: boolean) => cn('mt-auto flex h-[1.875rem] items-center gap-1.5', on ? '[&>*]:!text-brand-ink' : '[&>*]:!text-ink'); // mt-auto: the two dice share a line when one title wraps.
+  const closed = <span className={cn(PROSE, 'font-normal')}>Not open in this campaign.</span>;
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {/* A rule that leaves only the roll takes the first one; a click after it is no second try. */}
+      <button type="button" aria-pressed={mode === 'roll'} disabled={!ways.roll} className={tile(mode === 'roll')} onClick={rolled && !ways.average ? undefined : onRoll}>
+        <span className={TRIM}>{title}</span>
+        {!ways.roll ? closed : <span className={face(mode === 'roll')}>{rolled ?? <DieIcon face={die as DieFace} size={30} />}</span>}
+        {mode === 'roll' && mark}
+      </button>
+      <button type="button" aria-pressed={mode === 'average'} disabled={!ways.average} className={tile(mode === 'average')} onClick={onAverage}>
+        <span className={TRIM}>Take the average</span>
+        {!ways.average ? closed : <span className={face(mode === 'average')}><DieIcon face={die as DieFace} size={30} />{average}</span>}
+        {mode === 'average' && mark}
+      </button>
+    </div>
   );
 }
 
@@ -915,11 +943,6 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, parts, a
   const rollDie = () => { onRoll(levelUpHpDie(rule, die, (sides) => 1 + Math.floor(Math.random() * sides))); onMode('roll'); };
   const shown = mode === 'roll' && rolled;
   const gained = mode === 'average' || rolled ? gain : undefined;
-  const tile = (on: boolean) => cn('relative flex flex-col items-center gap-4 rounded-xl bg-fill p-4 text-base font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:text-ink-muted',
-    on ? 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand)_50%,transparent)]' : 'enabled:hover:bg-fill-on');
-  const mark = <Check className="absolute top-3 right-3 size-5 text-brand-ink" aria-hidden="true" />;
-  const face = (on: boolean) => cn('mt-auto flex h-[1.875rem] items-center gap-1.5', on ? '[&>*]:!text-brand-ink' : '[&>*]:!text-ink'); // mt-auto: the two dice share a line when one title wraps.
-  const closed = <span className={cn(PROSE, 'font-normal')}>Not open in this campaign.</span>;
   return (
     <StepColumns halves aside={(
       <RowGroup title="What you gain" icon={Heart} note={gained !== undefined ? <RuleText text={`Current hit points rise by ${gained} too.`} /> : undefined}>
@@ -934,19 +957,8 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, parts, a
       </RowGroup>
     )}>
       <RowGroup title="Your hit die" icon={Dices} note={rule === 'rerollOnes' && ways.roll ? 'Constitution is added either way. Roll at the table or here. A 1 is rolled once more.' : 'Constitution is added either way.'}>
-        <div className="grid grid-cols-2 gap-3">
-          {/* A rule that leaves only the roll takes the first one; a click after it is no second try. */}
-          <button type="button" aria-pressed={mode === 'roll'} disabled={!ways.roll} className={tile(mode === 'roll')} onClick={shown && !ways.average ? undefined : rollDie}>
-            <span className={TRIM}>Roll d{die}</span>
-            {!ways.roll ? closed : <span className={face(mode === 'roll')}>{shown ? <><RolledDie faces={die} value={roll} size={30} trim="y" />{roll}</> : <DieIcon face={die as DieFace} size={30} />}</span>}
-            {mode === 'roll' && mark}
-          </button>
-          <button type="button" aria-pressed={mode === 'average'} disabled={!ways.average} className={tile(mode === 'average')} onClick={() => onMode('average')}>
-            <span className={TRIM}>Take the average</span>
-            {!ways.average ? closed : <span className={face(mode === 'average')}><DieIcon face={die as DieFace} size={30} />{averageHitDie(die)}</span>}
-            {mode === 'average' && mark}
-          </button>
-        </div>
+        <HitDieTiles die={die} rule={rule} mode={mode} title={`Roll d${die}`} rolled={shown ? <><RolledDie faces={die} value={roll} size={30} trim="y" />{roll}</> : undefined} average={averageHitDie(die)}
+          onRoll={rollDie} onAverage={() => onMode('average')} />
         {ways.roll && (
           <div className="pt-6">
             <Stepper label={`d${die} rolled at the table`} heading="Rolled a real die? Enter it." value={rolled ? roll : undefined} start={averageHitDie(die)} min={1} max={die} onChange={(n) => { onRoll(n); onMode('roll'); }} />

@@ -31,6 +31,7 @@ import { FIFTH_EDITION_SKILLS, skillLabel } from '@/utils/rules/fifthEdition';
 import { apiErrorMessage } from '@/utils/errors';
 import { coinWords, LIFESTYLE_CP_PER_DAY, LIFESTYLES, SPELL_SCHOOLS, type Lifestyle, type SpellSchool } from '@/utils/rules/dayRules';
 import { randomId } from '@/utils/uuid';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 /** As the server's (backend validators/downtime.ts). */
 const DAYS_MAX = 365;
@@ -95,12 +96,12 @@ function activityOf(draft: Draft): DowntimeActivity | string {
 
 /** One character's costs, or why there are none. */
 function resultRow(c: DowntimeResult): ListRow {
-  const saved = c.saved ? [`Saving throw ${c.saved.total === null ? '' : `${c.saved.total}, `}${c.saved.passed ? 'passed' : 'failed'}`] : c.status === 'applied' && c.save ? ['Roll its save by hand'] : [];
+  const saved = c.saved ? [`Saving throw ${c.saved.total === null ? '' : `${c.saved.total}, `}${c.saved.passed ? 'passed' : 'failed'}`] : c.status === 'applied' && c.save && !c.asked ? ['Roll its save by hand'] : [];
   const ventured = c.ventured ? [
     ...c.ventured.checks.map((check) => `${skillLabel(check.skill)} ${check.total === null ? 'is yours to roll' : `${check.total}, ${check.passed ? 'passed' : 'failed'}`}`),
     ...(c.ventured.gainCp > 0 ? [`Brings ${coinWords(c.ventured.gainCp)}`] : []),
     ...(c.ventured.complication ? [<span key="complication" className="text-warning-ink">{`Complication: ${c.ventured.complication.text ?? 'say what happens'}`}</span>] : []),
-  ] : c.status === 'applied' && c.venture ? ['Roll its checks by hand'] : [];
+  ] : c.asked ? ['Its player is asked for the rolls, and you are told'] : c.status === 'applied' && c.venture ? ['Roll its checks by hand'] : [];
   return {
     id: c.characterId,
     symbol: <TokenSymbolAvatar name={c.name} type="player" disposition="friendly" characterId={c.characterId} className="size-10" />,
@@ -166,6 +167,9 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
     }
   });
 
+  // Closing keeps the draft (PassTime holds it), so only leaving the page asks.
+  const { dialog } = useUnsaved(!done && draft.name.trim() !== '', onClose);
+
   if (done) {
     const some = (status: DowntimeResult['status']) => done.characters.some((c) => c.status === status);
     return (
@@ -199,6 +203,7 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
           <Button type="button" variant="soft-accent" onClick={apply} loading={sending.pending()} disabled={!sendable}>Apply</Button>
         </>
       )}>
+      {dialog}
       <ListBody lead={<span role="status">{lead}</span>} problem={problem ?? refused}>
         {state.unsure && !sending.pending() && (
           <div className="mt-6">

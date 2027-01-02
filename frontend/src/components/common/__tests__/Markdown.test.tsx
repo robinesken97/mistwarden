@@ -32,6 +32,16 @@ describe('Markdown', () => {
       expect(table?.textContent).toContain('50 MB');
     });
 
+    it('marks a first column that only counts, and no other', () => {
+      const figures = (rows: string[]) => {
+        const { container } = render(<Markdown>{['| Head | 2 |', '|---|---|', ...rows.map((first) => `| ${first} | 1 |`)].join('\n')}</Markdown>);
+        return [...container.querySelectorAll('[data-figures]')].map((cell) => cell.textContent);
+      };
+      expect(figures(['1', '02–05', '1st', '3rd-4th', '**20+**'])).toEqual(['Head', '1', '02–05', '1st', '3rd-4th', '20+']);
+      expect(figures(['1', 'Rope'])).toEqual([]);
+      expect(figures(['', '2'])).toEqual([]);
+    });
+
     it('turns a single newline into a line break', () => {
       const { container } = render(<Markdown>{'line one\nline two'}</Markdown>);
       // One paragraph, with a <br> between the lines, not one run-on line.
@@ -241,6 +251,13 @@ describe('Markdown', () => {
       expect(container.querySelector('td [data-rule-term="distance"]')).not.toBeNull();
       expect(container.querySelector('p')!.textContent).toBe('Take fire damage.');
       expect(container.querySelector('rule-term')).toBeNull();
+    });
+
+    it('draws the dice of a table head and no other term there', () => {
+      const { container } = render(<Markdown terms>{'| d8 | Fire damage |\n|---|---|\n| 1 | fire damage |'}</Markdown>);
+      expect(container.querySelector('th [data-rule-term="dice"] svg')).toHaveAttribute('data-die', '8');
+      expect(container.querySelectorAll('th [data-rule-term]')).toHaveLength(1);
+      expect(container.querySelector('td [data-rule-term="damage"]')).not.toBeNull();
     });
 
     it('finds a term half in bold, and reads its sentence to the end', () => {

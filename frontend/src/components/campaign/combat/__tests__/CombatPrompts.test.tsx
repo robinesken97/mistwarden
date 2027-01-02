@@ -579,6 +579,21 @@ describe('the DM\'s Undo of what was applied', () => {
     expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
   });
 
+  it('opened from its entry in the log it stands open, however old and though it was closed, until it is closed again', async () => {
+    const old = applied([on('imp', 'Imp')], { id: 'old', createdAt: '2026-01-01T00:00:00.000Z' });
+    store().eventArrived(old);
+    store().close('old');
+    for (const id of ['a', 'b', 'c', 'd', 'e']) store().eventArrived(applied([on('imp', 'Imp')], { id }));
+    gm();
+    expect(screen.queryByRole('region')).toBeNull();
+    act(() => store().askUndo(old));
+    expect(screen.getByRole('region', { name: 'Fireball, applied' })).toBeInTheDocument();
+    await userEvent.click(button('Undo'));
+    expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('old', {});
+    await userEvent.click(button('Done'));
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
   it('says what a press does, also for several', () => {
     store().eventArrived(applied([on('imp', 'Imp')]));
     store().eventArrived(applied([on('imp', 'Imp')], { id: 'e2' }));
@@ -592,5 +607,36 @@ describe('the DM\'s Undo of what was applied', () => {
     gm();
     expect(screen.getByRole('region', { name: 'Fireball, result' })).toBeInTheDocument();
     expect(button('Undo Fireball')).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('a save that a hit asks for, with real dice', () => {
+  const hit = (over: Partial<CombatEventSent> = {}) => event({ kind: 'attack', spell: undefined, weapon: { name: 'Bite' }, against: { kind: 'ac' }, onSuccess: undefined, targets: [{ creature: creature('orc', 'Grak'), outcome: 'hit', pending: true }], askedSaves: [{ tokenId: 'orc', name: 'Bite', ability: 'con', dc: 11, answer: { choice: 'roll', by: { userId: 'u', role: 'GM' } } }, { tokenId: 'orc', name: 'Bite', ability: 'str', dc: 13 }], ...over });
+  const asks = { ...PROMPT, spell: null, action: 'Bite', ability: 'con' as const, dc: 11, at: 0 };
+
+  it('comes back from a reaction window, asks for the save alone, and the next one of the same hit stands after its answer', async () => {
+    store().eventArrived(hit({ stage: 'awaitingReaction', targets: [{ creature: creature('orc', 'Grak'), outcome: 'hit' }] }));
+    store().eventArrived(hit());
+    store().promptArrived(asks);
+    player();
+    const card = () => screen.getByRole('region', { name: 'Saving throw' });
+    expect(card()).toHaveTextContent('Maren\'s Bite asks for a saving throw');
+    expect(card()).not.toHaveTextContent(/A fail takes/);
+    socket.answerSave.mockImplementationOnce(async () => { store().promptArrived({ ...asks, ability: 'str', dc: 13, at: 1 }); return ok; });
+    await userEvent.click(button('Let it fail'));
+    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'fail', at: 0 });
+    expect(card()).toHaveTextContent(/DC\s*13/);
+  });
+
+  it('the GM has the app roll it, or skips it: each press says which of the hit\'s saves it means', async () => {
+    store().eventArrived(hit());
+    gm();
+    expect(screen.getByRole('region', { name: 'Attack, saves' })).toHaveTextContent('The hit asks Grak for a saving throw, with real dice. What follows waits for it.');
+    expect(button('Skip the save')).toHaveAttribute('title', 'No save: only the hit lands, no half damage.');
+    await userEvent.click(button('Skip the save'));
+    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'pass', at: 1 });
+    await userEvent.click(button('Roll and go on'));
+    expect(socket.answerSave).toHaveBeenLastCalledWith({ eventId: 'e1', tokenId: 'orc', choice: 'roll', at: 1 });
+    expect(socket.resolveCombatEvent).not.toHaveBeenCalled();
   });
 });

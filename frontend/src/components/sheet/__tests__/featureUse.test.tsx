@@ -574,6 +574,32 @@ describe('the states of features', () => {
     socket.emitEffectEnd.mockReset().mockResolvedValue({ ok: true });
   });
 
+  it('a feature with more than two states has one button beside its name, and the states in its opened row', async () => {
+    const form = (name: string) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [{ kind: 'bonus', target: 'save.wis', amount: 1 }], state: { key: name.toLowerCase(), duration: { rounds: 100 }, action: 'bonus', group: 'form' } });
+    const druid = of('Druid', 10, [{ name: 'Test Form', effects: ['Bow', 'Cup', 'Serpent'].map(form) }]);
+    const { unmount } = show(druid);
+    expect(screen.queryByRole('button', { name: 'Use Test Form (Cup)' })).toBeNull();
+    await userEvent.click(button('Open Test Form'));
+    await userEvent.click(button('Use Test Form (Cup)'));
+    expect(socket.emitEffectApply).toHaveBeenCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Test Form (Cup)' }) }));
+    unmount();
+    withEffects(on('cup', 'Test Form (Cup)', { remainingRounds: 7 }));
+    show(druid);
+    expect(screen.getByText('Cup')).toBeInTheDocument();
+    expect(screen.getByText('7 rounds left')).toBeInTheDocument();
+    expect(button('End Test Form (Cup)')).toHaveTextContent('End');
+  });
+
+  it('five forms or more wrap into as many columns as fit, up to four stand in one row', async () => {
+    const form = (name: string) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [], state: { key: name.toLowerCase(), duration: { rounds: 100 }, group: 'form' } });
+    for (const [names, wraps] of [[['Bow', 'Cup', 'Serpent', 'Crown'], false], [['Bow', 'Cup', 'Serpent', 'Crown', 'Key'], true]] as const) {
+      show(of('Druid', 10, [{ name: 'Test Form', effects: names.map(form) }]));
+      await userEvent.click(button('Open Test Form'));
+      expect(button('Use Test Form (Cup)').closest('.grid')!.className.includes('auto-fit')).toBe(wraps);
+      cleanup();
+    }
+  });
+
   it('Use starts it at the table and leaves the use to the server; a refusal and what the rules say are told', async () => {
     socket.emitEffectApply.mockResolvedValueOnce({ ok: false, error: 'Too many effects' });
     show(holy());
@@ -607,7 +633,7 @@ describe('the states of features', () => {
     cleanup();
     withEffects(on('rage', 'Rage', { canUndo: true }));
     show(barbarian(3));
-    expect(screen.getByText(/^On, /)).toBeTruthy();
+    expect(screen.getByText('On')).toBeTruthy();
     await userEvent.click(button('Undo Rage'));
     expect(socket.emitEffectEnd).toHaveBeenLastCalledWith('on-rage', true);
     withEffects(on('rage', 'Rage', { remainingRounds: 7 }));

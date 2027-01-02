@@ -35,10 +35,14 @@ export interface CombatEventsState {
   /** The events whose "not set" card this tab closed: an applied event comes again after a reload while its round runs. */
   closed: readonly string[];
   close: (id: string) => void;
+  /** The applied event whose card the DM opened from the log: it stands open until it is closed, however old. */
+  undoAsked: string | null;
+  askUndo: (event: CombatEventSent) => void;
   eventArrived: (event: CombatEventSent) => void;
   promptArrived: (prompt: CombatSavePrompt) => void;
   /** This member's own answer was taken (an ok `combat.save` ack): the prompt closes before the event comes again. */
-  promptAnswered: (eventId: string, tokenId: string) => void;
+  /** `at`: which of a hit's saves (CombatSavePrompt). */
+  promptAnswered: (eventId: string, tokenId: string, at?: number) => void;
   offerArrived: (offer: ReactionOffer) => void;
   offerResolved: (id: string) => void;
   areaArrived: (moment: CombatAreaMoment) => void;
@@ -59,21 +63,25 @@ export const targetTokenId = (target: CombatTargetSent): string | null => ('toke
 
 const stillPending = (event: CombatEventSent, tokenId: string) => !event.unanswered && event.targets.some((t) => targetTokenId(t) === tokenId && t.pending === true);
 
+/** A hit whose follow-up asks its target for a save: it waits at `rolled` with the damage known. */
+const asksAfterHit = (event: CombatEventSent) => event.against?.kind === 'ac' && event.targets.some((t) => t.pending);
+
 /**
  * An event only moves forward (rolled, awaitingReaction, resolved, applied): one at an earlier stage than the kept one is
  * an old copy (a reload's re-send read before a live change landed) and is dropped. One step back is live: a hit whose
  * first reaction window closed waits for its damage (`awaitsDamage`, stage `rolled` again); once the damage is rolled it is old too.
+ * So is a hit that asks its target for a save before what follows it (asksAfterHit).
  * shortcut: the payload carries no version, so an old copy at the SAME stage still replaces the kept one (a save answered
  * meanwhile reads as open until the event comes again); send the stored row's updatedAt with the event if a screen needs it.
  */
 export const behind = (event: CombatEventSent, kept: CombatEventSent | undefined) =>
   !!kept && COMBAT_EVENT_STAGES.indexOf(event.stage) < COMBAT_EVENT_STAGES.indexOf(kept.stage)
-  && !(event.awaitsDamage && kept.stage === 'awaitingReaction' && !kept.damage);
+  && !(kept.stage === 'awaitingReaction' && ((event.awaitsDamage && !kept.damage) || asksAfterHit(event)));
 
-/** `events` with `event` put in, the oldest dropped past MAX_EVENTS. */
-function withEvent(events: CombatEventsState['events'], event: CombatEventSent): CombatEventsState['events'] {
+/** `events` with `event` put in, the oldest dropped past MAX_EVENTS, never `kept`. */
+function withEvent(events: CombatEventsState['events'], event: CombatEventSent, kept?: string | null): CombatEventsState['events'] {
   const next = { ...events, [event.id]: event.area ? { ...event, at: events[event.id]?.at ?? Date.now() } : event };
-  const ids = Object.keys(next);
+  const ids = Object.keys(next).filter((id) => id !== kept);
   if (ids.length <= MAX_EVENTS) return next;
   const oldest = ids.sort((a, b) => next[a].createdAt.localeCompare(next[b].createdAt)).slice(0, ids.length - MAX_EVENTS);
   for (const id of oldest) delete next[id];
@@ -94,13 +102,19 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
   close: (id) => set((s) => {
     const closed = [...s.closed, id].slice(-50);
     optionalSessionStorage.setItem(CLOSED_KEY, JSON.stringify(closed));
-    return { closed };
+    return { closed, ...(s.undoAsked === id && { undoAsked: null }) };
+  }),
+  undoAsked: null,
+  askUndo: (event) => set((s) => {
+    const closed = s.closed.filter((id) => id !== event.id);
+    optionalSessionStorage.setItem(CLOSED_KEY, JSON.stringify(closed));
+    return { closed, undoAsked: event.id, events: withEvent(s.events, event, event.id) };
   }),
   eventArrived: (event) => set((s) => {
     if (behind(event, s.events[event.id])) return s;
     // A prompt of this event closes once the event says its target no longer waits.
     const prompts = Object.fromEntries(Object.entries(s.prompts).filter(([, p]) => p.eventId !== event.id || stillPending(event, p.tokenId)));
-    return { events: withEvent(s.events, event), prompts };
+    return { events: withEvent(s.events, event, s.undoAsked), prompts };
   }),
   promptArrived: (prompt) => set((s) => {
     // A prompt that comes after its event already said the save is answered (a late resend) stays closed.
@@ -108,9 +122,10 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
     if (event && !stillPending(event, prompt.tokenId)) return s;
     return { prompts: { ...s.prompts, [promptKey(prompt.eventId, prompt.tokenId)]: prompt } };
   }),
-  promptAnswered: (eventId, tokenId) => set((s) => {
+  promptAnswered: (eventId, tokenId, at) => set((s) => {
     const prompts = { ...s.prompts };
-    delete prompts[promptKey(eventId, tokenId)];
+    // The next save of the same hit may be here before the answer to this one.
+    if (prompts[promptKey(eventId, tokenId)]?.at === at) delete prompts[promptKey(eventId, tokenId)];
     return { prompts };
   }),
   offerArrived: (offer) => set((s) => ({ offers: { ...s.offers, [offer.id]: offer } })),
@@ -126,8 +141,8 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
     return { moments };
   }),
   // `later` stays: a card the DM put aside must not come back with every reconnect, and its ids are never used again.
-  reset: () => set({ events: {}, prompts: {}, offers: {}, moments: {} }),
-  fightEnded: () => set((s) => ({ events: Object.fromEntries(Object.entries(s.events).filter(([, e]) => e.round === null || e.stage !== 'applied')) })),
+  reset: () => set({ events: {}, prompts: {}, offers: {}, moments: {}, undoAsked: null }),
+  fightEnded: () => set((s) => ({ events: Object.fromEntries(Object.entries(s.events).filter(([id, e]) => e.round === null || e.stage !== 'applied' || id === s.undoAsked)) })),
 }));
 
 type Slice = Pick<CombatEventsState, 'events' | 'prompts' | 'offers'>;

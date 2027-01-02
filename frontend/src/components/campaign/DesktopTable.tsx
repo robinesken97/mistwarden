@@ -68,6 +68,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useOpenSheet, type ShownCharacter } from '@/stores/openSheetStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import { useBeforeFight } from '@/stores/beforeFightStore';
 import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome, NO_COVER, floatingBanner } from '@/stores/tableChromeStore';
 import { holdNotices, useHeld } from '@/components/ui/noticeFold';
 import { useSheet } from '@/components/campaign/compact/BottomSheet';
@@ -87,6 +88,7 @@ import { useCreatureBar } from '@/components/campaign/map/creature/CreatureBar';
 import TargetFoot, { useTargetFold } from '@/components/campaign/TargetFoot';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
+import PaceCard from '@/components/campaign/PaceCard';
 import SceneLine from '@/components/campaign/SceneLine';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import { NoSessionBanner, SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
@@ -613,7 +615,9 @@ export default function DesktopTable({
 
   // How much of the map lies under the frame: the top cards, the rail and an
   // open panel, or the sheet and the tab card. The map keeps its size.
-  const banner = useTableChrome((st) => st.banner);
+  const banner = useTableChrome((st) => st.banner + st.pace);
+  const paceCard = useBeforeFight((st) => st.pace);
+  const asPlayer = useTableChrome((st) => st.playerPreview);
   useLayoutEffect(() => {
     const room = area.current;
     if (!room) return undefined;
@@ -652,9 +656,9 @@ export default function DesktopTable({
         ? { foot: room.clientHeight - tabList.current.offsetTop, height: sheet.offsetHeight + 8 } : null;
       const head0 = useTableChrome.getState().sheetHead;
       if (head0?.foot !== head?.foot || head0?.height !== head?.height) useTableChrome.setState({ sheetHead: head });
-      // The room between the two top cards, where a notice stands if it fits on one line (ToastContainer).
-      const cards = bar?.children.length === 2 ? [...bar.children].map((c) => c.getBoundingClientRect()) : null;
-      const headerRoom = cards ? { top: cards[0].top, left: cards[0].right, right: cards[1].left } : null;
+      // The room between the two top cards, where a notice stands if it fits on one line (ToastContainer): on the wide layout from the travel pace's card on.
+      const cards = bar && (bar.children.length === 2 || layout === 'wide') ? [...bar.querySelectorAll(':scope > [data-table-card], [aria-label="Travel pace"]')].map((c) => c.getBoundingClientRect()).slice(-2) : null;
+      const headerRoom = cards?.length === 2 ? { top: cards[0].top, left: cards[0].right, right: cards[1].left } : null;
       const room0 = useTableChrome.getState().headerRoom;
       if (room0?.top !== headerRoom?.top || room0?.left !== headerRoom?.left || room0?.right !== headerRoom?.right) useTableChrome.setState({ headerRoom });
     };
@@ -662,7 +666,7 @@ export default function DesktopTable({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
-  }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, atmosphere, banner, drawnPeek, notices, mapRail, targetsOnMap]);
+  }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, atmosphere, banner, paceCard, asPlayer, drawnPeek, notices, mapRail, targetsOnMap]);
   useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, mapTop: 0, headerRoom: null, sheetHead: null, tabCorner: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
@@ -1105,6 +1109,7 @@ export default function DesktopTable({
         </span>
       </div>
       {layout === 'phone-landscape' && tabs}
+      {isGM && layout === 'wide' && <PaceCard inRow />}
       <div data-table-card className={cn(TABLE_CARD, 'pointer-events-auto flex h-13 min-w-0 items-center gap-1 px-[0.1875rem]', layout === 'phone' && 'max-[375px]:px-0')}>
         {barButtons}
       </div>
@@ -1120,6 +1125,7 @@ export default function DesktopTable({
       {/* Relative, so it clips what is absolutely placed inside it. */}
       <div ref={area} className={cn('relative flex min-h-0 flex-1 overflow-hidden', docked && 'flex-col')}>
         {topCards}
+        {isGM && layout !== 'wide' && <PaceCard inRow={false} />}
         {/* Under the top cards, between the panel and the map's tools. */}
         {(paused || ended) && (
           <div ref={floatingBanner} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>

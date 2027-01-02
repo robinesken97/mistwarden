@@ -42,6 +42,7 @@ import { campaignEffectsMode, endEffect, type EffectMember, type EffectOutcome }
 import { endedOn } from './spellResults';
 // A cycle (effectClock.ts imports this file), used at call time only.
 import { rollRowSave } from './effectClock';
+import { goOnWhileAsked } from './realDice';
 import { toGms, tellGms } from './falls';
 import { resendInitiativeState } from './initiative';
 import { emitHitPoints, hitPointsSent, hpMaxBonuses, withinMaximum } from './sheetHp';
@@ -231,7 +232,7 @@ async function repeatSave(io: Server, campaignId: string, character: Pick<Charac
   if (mode === 'manual') return byHand();
   // shortcut: a year of saves at once ends the matter for any table.
   for (let i = 0; i < Math.min(saves, 12); i++) {
-    const saved = await rollRowSave(io, campaignId, { targetCharacterId: character.id, targetTokenId: null, hidden: false }, ability, name, dc);
+    const saved = await rollRowSave(io, campaignId, { targetCharacterId: character.id, targetTokenId: null, hidden: false }, ability, name, dc, undefined, { mayAsk: true });
     if (!saved || saved.passed === null) return byHand();
     if (!saved.passed) continue;
     const ended = mode === 'auto' && (await endLastingChange(io, { campaignId, userId: '', role: 'GM' }, { characterId: character.id, id: entry.id })).ok;
@@ -289,7 +290,8 @@ export async function passLasting(io: Server, campaignId: string, { minutes, res
       const hp = await sendSheet(io, campaignId, outcome.character, numbers || !!lowered);
       if (ended.length > 0) await sayClosed(campaignId, id, ended);
       for (const { source, text } of said) await tellGms(campaignId, source, text);
-      if (outcome.answer.due) await repeatSave(io, campaignId, outcome.character, outcome.answer.due);
+      const { character, answer: { due } } = outcome;
+      if (due) await goOnWhileAsked(campaignId, { targetCharacterId: character.id }, 'lasting.save', () => repeatSave(io, campaignId, character, due));
       if (lowered && was > 0 && hp?.max === 0) await sayMaximumZero(campaignId, name, lowered);
     });
   }

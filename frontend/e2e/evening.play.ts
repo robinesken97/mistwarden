@@ -615,6 +615,8 @@ test('hybrid: everyone types their save against a Fireball, the DM applies it', 
   const middle = await place(ada, 10, 10);
   await ada.mouse.move(...middle);
   await ada.mouse.click(...middle);
+  // An evoker is asked first whom the spell spares (Sculpt Spells).
+  await button(ada, 'Spare nobody').click();
   // Aelin and Corin stand beside the ogre.
   for (const [player, total] of [['ada', '16'], ['cy', '4']] as const) {
     await pages[player].getByRole('textbox', { name: /otal/ }).last().fill(total);
@@ -632,6 +634,64 @@ test('hybrid: everyone types their save against a Fireball, the DM applies it', 
   expect(was.ada - (await hitPoints('ada')), 'half on a 16 against DC 15').toBe(Math.floor(full / 2));
   expect([full, Math.floor(full / 2)]).toContain(ogre - (await tokenOf('Ogre')).hp!.current);
   expect((await sheet('ada')).spellcasting!.slots['3'].expended).toBe(1);
+});
+
+test('hybrid: a spider bites, its player types the save, and the DM skips the next one', async () => {
+  const { gm, cy } = pages;
+  // Outside a fight nobody answers the spider's way to its place.
+  await endFight();
+  await openTab(gm, 'Library');
+  await gm.getByRole('tab', { name: /^Creatures/ }).click();
+  await gm.getByRole('searchbox', { name: 'Search creatures' }).fill('Giant Spider');
+  await button(gm, 'Giant Spider').first().click();
+  await button(gm, 'Place on map').click();
+  await expect.poll(async () => !!(await tokenOf('Giant Spider'))).toBe(true);
+  const { x, y } = (await tokenOf(HERO.cy)).position;
+  await drag(gm, 'Giant Spider', x - 2, y);
+  await fight(['Ogre', 'Giant Spider']);
+  await nextUntil('Giant Spider');
+  await gm.mouse.click(...(await aimed(gm, 'Giant Spider')));
+  const asked = cy.getByRole('region', { name: 'Saving throw' });
+  /** Until a bite lands and its save waits. */
+  const bite = async () => {
+    for (let i = 0; i < 20 && !(await asked.isVisible()); i++) {
+      // The block unfolds by itself once the last card is gone.
+      await gm.waitForTimeout(700);
+      const whole = button(gm, /^Show the whole head of Giant Spider/);
+      if (await whole.count()) await whole.click();
+      await button(gm, /^To hit/).first().click();
+      await aimAt(gm, HERO.cy);
+      await gm.waitForTimeout(1500);
+      if (!(await asked.isVisible())) await putAway();
+    }
+    await expect(asked).toBeVisible();
+    await expect(asked).toContainText('Bite');
+    await expect(asked, 'the DC stays with the DM').not.toContainText('11');
+  };
+  /** The DM applies it; the damage of the poison was a secret roll of theirs, which comes up in a window of its own. */
+  const take = async () => {
+    await onCard(button(gm, /^Apply (?!again)/).first());
+    const secret = gm.getByRole('dialog', { name: 'Secret roll' });
+    await gm.waitForTimeout(1500);
+    if (await secret.isVisible()) await secret.getByRole('button', { name: 'Close', exact: true }).click();
+    await putAway();
+  };
+  const before = await hitPoints('cy');
+  await bite();
+  await expect(gm.getByText('The hit asks Corin for a saving throw', { exact: false })).toBeVisible();
+  expect(await hitPoints('cy'), 'nothing lands before the number is in').toBe(before);
+  await asked.getByRole('textbox', { name: /otal/ }).fill('12');
+  await onCard(button(cy, 'Use total'));
+  await take();
+  const bitten = await hitPoints('cy');
+  expect(bitten).toBeLessThan(before);
+
+  await bite();
+  await onCard(button(gm, 'Skip the save'));
+  await expect(asked).toHaveCount(0);
+  await take();
+  // 1d8 + 3 piercing and no poison.
+  expect(bitten - (await hitPoints('cy'))).toBeLessThanOrEqual(11);
 });
 
 test('everything by hand: hit points and a fall to 0 by the DM, and nothing by itself', async () => {

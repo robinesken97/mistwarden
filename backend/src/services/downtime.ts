@@ -36,21 +36,26 @@ import { sheetIsDead } from '../utils/rules/hitPoints';
 import { restMinutes, tableRulesOf } from '../utils/rules/tableRules';
 import type { DowntimeApply, DowntimePreview } from '../validators/downtime';
 import { bestEffort, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
-import { passTime, playerController, rollOneDie, rollRowSave, skillCheck } from './effectClock';
+import { passTime, playerController, rollOneDie, rollRowSave, skillCheck, d20Ruling } from './effectClock';
 import { termsReadBy } from './effects';
-import { gmRoller, rollForMember } from './dice';
+import { gmRoller, rollForMember, type DiceRoller } from './dice';
 import { rollForGm } from './libraryTables';
 import type { StoredTable, TableRow } from './randomTables';
-import { checkBonus } from './rollRequests';
+import { checkBonus, askRoll, type RollGiven } from './rollRequests';
 import { passControlTime } from './effectControl';
 import { passLongRests } from './longRest';
 import { clearPace } from './travelPace';
 import { passCalendar } from './calendar';
+import { endNight } from './nightWatch';
 import { passSceneTime } from './sceneSaves';
+import { typedExpression, typedWords } from './typedRolls';
+import { firstDieIs } from '../utils/foretold';
+import { tellGms } from './falls';
+import { throwsRealDice } from './realDice';
 
 /** `refused`: the days do not allow it (`reason`). `not-found` names the id alone. `short`: the purse does not pay for it, nothing is written. */
 export type DowntimeStatus = 'ready' | 'applied' | 'short' | 'refused' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
-export interface DowntimeResult extends Partial<DowntimeOutcome> { characterId: string; name?: string; status: DowntimeStatus; reason?: string; /** The save after recuperating, once rolled; null where the server cannot. */ ventured?: Ventured; saved?: { total: number | null; passed: boolean } | null }
+export interface DowntimeResult extends Partial<DowntimeOutcome> { characterId: string; name?: string; status: DowntimeStatus; reason?: string; /** The save after recuperating, once rolled; null where the server cannot. */ ventured?: Ventured; /** Its player rolls real dice and is asked for the save or the checks: what comes of them is told to the DMs. */ asked?: true; saved?: { total: number | null; passed: boolean } | null }
 
 /** What the checks of an activity came to. A check without a total is the DM's to roll: its bonus cannot be read. */
 export interface Ventured { checks: Array<{ skill: string; dc: number; total: number | null; passed: boolean | null }>; gainCp: number; /** The DM's alone: the d100 came up within the chance; `text` what the table says. */ complication?: { text?: string } }
@@ -95,6 +100,8 @@ async function passDays(campaignId: string, userId: string, days: number): Promi
     const minutes = days * DAY;
     const rest = restMinutes(tableRulesOf(rules).restVariant, 'long');
     const io = getSocketInstance();
+    // A night that waits is over before the days pass.
+    await endNight(campaignId);
     if (minutes > rest) await passTime(io, campaignId, { minutes: minutes - rest });
     await passTime(io, campaignId, minutes >= rest ? { rest: 'long' } : { minutes });
     await passSceneTime(campaignId, minutes);
@@ -112,7 +119,7 @@ async function passDays(campaignId: string, userId: string, days: number): Promi
 }
 
 /** One check of a character away from the map, as a check the DM asks for is rolled: for its player and the DM, or the DM alone. */
-async function rollVentureCheck(campaignId: string, character: Character, { skill, dc }: { skill: string; dc: number }): Promise<Ventured['checks'][number]> {
+async function rollVentureCheck(campaignId: string, character: Character, { skill, dc }: { skill: string; dc: number }, asks = false): Promise<Ventured['checks'][number]> {
   const unread = { skill, dc, total: null, passed: null };
   const player = await playerController(campaignId, character.userId);
   const by = player ?? await gmRoller(campaignId);
@@ -123,17 +130,43 @@ async function rollVentureCheck(campaignId: string, character: Character, { skil
   if (!by || !bonus) return unread;
   const made = await skillCheck(campaignId, { id: '', characterId: character.id, conditions: [] }, skill, ability, `1d20${formatModifier(bonus.total)}`, !player);
   const label = `${skillLabel(skill)} Check`;
-  const rolled = await rollForMember(getSocketInstance(), by, {
-    expression: made.expression, terms: await termsReadBy(campaignId, by, row, [...bonus.terms, ...(made.terms ?? [])]), characterName: character.name, sheetId: character.id,
-    purpose: `${label} between adventures`, label, kind: 'check', secret: true,
-  }, undefined, undefined, undefined, undefined, made.floor);
+  const io = getSocketInstance();
+  const terms = await termsReadBy(campaignId, by, row, [...bonus.terms, ...(made.terms ?? [])]);
+  const roll = (roller: DiceRoller, { typed, face }: RollGiven = {}) => rollForMember(io, roller, {
+    expression: typed ? typedExpression(typed) : face !== undefined ? made.expression.replace(/^2d20k[hl]1/, '1d20') : made.expression, terms, characterName: character.name, sheetId: character.id,
+    purpose: `${label} between adventures${typed ? typedWords(typed) : ''}`, label, kind: 'check', secret: true,
+  }, undefined, face !== undefined ? firstDieIs(face) : undefined, undefined, undefined, made.floor);
+  if (asks) {
+    const d20 = d20Ruling(made.ruled);
+    const answered = await askRoll(io, campaignId, { characterId: character.id, tokenId: null, name: character.name, check: { kind: 'skill', ability, skill }, label, dc, showDc: false, ...(d20 && { d20 }) }, async (member, given) => {
+      const done = await roll(member.role === 'PLAYER' ? { campaignId, userId: member.userId, role: 'PLAYER' } : by, given);
+      return done.ok ? { total: done.roll.result, passed: done.roll.result >= dc, rollId: done.roll.id } : null;
+    });
+    return answered ? { skill, dc, total: answered.total, passed: answered.passed } : unread;
+  }
+  const rolled = await roll(by);
   return rolled.ok ? { skill, dc, total: rolled.roll.result, passed: rolled.roll.result >= dc } : unread;
 }
 
+/** The days' checks and save of a player who rolls real dice: asked one after the other, and the DMs are told what came of them. */
+async function askForDays(campaignId: string, userId: string, character: Character, { venture, save }: DowntimeResult): Promise<void> {
+  const tell = (text: string) => tellGms(campaignId, 'Downtime', `${character.name}: ${text}`);
+  if (venture) {
+    const { checks, gainCp, complication } = await runVenture(campaignId, userId, character, venture, true);
+    await tell([
+      ...checks.map((c) => `${skillLabel(c.skill)} ${c.total === null ? 'is yours to judge' : `${c.total}, ${c.passed ? 'passed' : 'failed'}`}`),
+      ...(gainCp > 0 ? [`brings ${gainCp / 100} gp`] : []), ...(complication ? [`a complication${complication.text ? `: ${complication.text}` : ''}`] : []),
+    ].join('. '));
+  }
+  if (!save) return;
+  const rolled = await rollRowSave(getSocketInstance(), campaignId, { targetCharacterId: character.id, targetTokenId: null, hidden: false }, save.ability, 'Recuperating', save.dc, undefined, { keptTo: await playerController(campaignId, character.userId), mayAsk: true });
+  await tell(`the save after recuperating ${!rolled || rolled.passed === null ? 'is yours to judge' : `${rolled.passed ? 'succeeds' : 'fails'}${rolled.total === null ? '' : ` with ${rolled.total}`}`}.`);
+}
+
 /** Roll an activity's checks, add what they bring to the purse, and see whether a complication comes of it. */
-async function runVenture(campaignId: string, userId: string, character: Character, venture: Venture): Promise<Ventured> {
+async function runVenture(campaignId: string, userId: string, character: Character, venture: Venture, asks = false): Promise<Ventured> {
   const checks: Ventured['checks'] = [];
-  for (const check of venture.checks) checks.push(await rollVentureCheck(campaignId, character, check));
+  for (const check of venture.checks) checks.push(await rollVentureCheck(campaignId, character, check, asks));
   const gainCp = ventureGain(venture, checks.filter((c) => c.passed).length);
   if (gainCp > 0) {
     const updated = await prisma.$transaction(async (tx) => {
@@ -242,6 +275,11 @@ async function applyNow(campaignId: string, userId: string, request: DowntimeApp
   // Once the days are over, and only for a sheet just written: a repeat rolls nothing.
   for (const character of written) {
     const result = results.get(character.id)!;
+    if ((result.venture || result.save) && (await throwsRealDice(campaignId, { targetCharacterId: character.id }))) {
+      result.asked = true;
+      void bestEffort('downtime.asked', () => askForDays(campaignId, userId, character, result));
+      continue;
+    }
     if (result.venture) await bestEffort('downtime.venture', async () => { result.ventured = await runVenture(campaignId, userId, character, result.venture!); });
     if (!result.save) continue;
     await bestEffort('downtime.save', async () => {

@@ -137,6 +137,8 @@ const ROWS: EventRow[] = [
   // Said and rolled
   { event: 'chat.message', may: MEMBERS, atOwnTable: true, payload: () => ({ content: 'Good evening' }) },
   { event: 'dice.roll', may: PLAYING, atOwnTable: true, payload: () => ({ expression: '1d20' }) },
+  // Kept for the sender's own connection; it counts only for a character they play (realDiceSaves).
+  { event: 'dice.hand', may: MEMBERS, atOwnTable: true, payload: () => ({ characterIds: [] }) },
   { event: 'map.ping', may: MEMBERS, unanswered: true, silentTo: ['stranger'], payload: () => ({ mapId, x: 100, y: 100 }) },
 
   // The sheet

@@ -40,15 +40,29 @@ export function unpackPack(inventory: FifthEditionInventoryItem[], index: number
   return next;
 }
 
+/** What a save may add to a row by itself: an item's effects by its name. */
+const BY_ITSELF = new Set(['effects', 'libraryEffects']);
+/** Whether somebody changed the row; a field left out, empty or off says the same. */
+function changed(now: FifthEditionInventoryItem, then: FifthEditionInventoryItem): boolean {
+  const [a, b] = [now, then] as unknown as Array<Record<string, unknown>>;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].some((key) => !BY_ITSELF.has(key) && JSON.stringify(a[key] || null) !== JSON.stringify(b[key] || null));
+}
+
 export const PACK_CHANGED = 'The inventory has changed since. Take the things out by hand.';
 
 /**
- * Unpacking taken back: `before` and `after` are the inventory it found and left. Whatever else changed on a row stays; a row that
- * came, went or moved since, or one of the things used up, throws PACK_CHANGED.
+ * Unpacking taken back: `before` and `after` are the inventory it found and left. Whatever else changed on a row that was there
+ * stays. It throws PACK_CHANGED where a row came, went or moved since, where one of the things was used or changed (its notes, worn),
+ * and where something else was put into the container that came with the pack.
  */
 export function packedAgain(now: readonly FifthEditionInventoryItem[], before: readonly FifthEditionInventoryItem[], after: readonly FifthEditionInventoryItem[]): FifthEditionInventoryItem[] {
   const count = (row: FifthEditionInventoryItem) => row.quantity ?? 1;
   if (now.length !== after.length || now.some((row, i) => row.name !== after[i].name || (i >= before.length && count(row) !== count(after[i])))) throw new Error(PACK_CHANGED);
+  const fresh = after.filter((row, i) => i >= before.length || row.name !== before[i].name);
+  const gone = fresh.map((row) => row.name).filter((name) => !before.some((row) => sameText(row.name, name)));
+  now.forEach((row, i) => {
+    if (fresh.includes(after[i]) ? changed(row, after[i]) : !sameText(row.containedIn, after[i].containedIn) && gone.some((name) => sameText(name, row.containedIn))) throw new Error(PACK_CHANGED);
+  });
   return before.map((was, i) => {
     if (was.name !== after[i].name) {
       if (count(now[i]) !== count(after[i])) throw new Error(PACK_CHANGED);

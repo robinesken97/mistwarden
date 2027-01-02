@@ -29,6 +29,7 @@ import RuleText from '@/components/ui/RuleText';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const ON_SAVE = [['half', 'Half'], ['none', 'None'], ['full', 'Full']] as const;
@@ -110,14 +111,16 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
   const attack = (change: Partial<TrapRules['attack']>) => setDraft((r) => ({ ...r, attack: { ...r.attack, ...change } }));
   const problem = trapRulesProblem(draft, card);
   const { condition, always } = draft;
+  const unsaved = useUnsaved(JSON.stringify(draft) !== JSON.stringify(rules), onClose);
   return (
     <Modal
-      open onClose={onClose} title="Trap rules" icon={Bomb} size="sm" phoneSheet fitContent
+      open onClose={unsaved.close} title="Trap rules" icon={Bomb} size="sm" phoneSheet fitContent
       footer={<>
-        <Button type="button" variant="soft" onClick={onClose}>Cancel</Button>
+        <Button type="button" variant="soft" onClick={unsaved.close}>Cancel</Button>
         <Button type="button" variant="soft-accent" disabled={problem !== null} onClick={() => { onDone(draft); onClose(); }}>Done</Button>
       </>}
     >
+      {unsaved.dialog}
       <div className="-mx-4 min-h-0 overflow-y-auto px-4 pb-1.5">
         <ChoiceSegments label="Damage on a made save" value={draft.onSave} options={ON_SAVE} onChange={(onSave) => set({ onSave })} className="fields-mid" />
         <FoldHead title="Attack" value={draft.attacks ? <><Crosshair {...SYMBOL} />{attackWords(draft)}</> : attackWords(draft)}>

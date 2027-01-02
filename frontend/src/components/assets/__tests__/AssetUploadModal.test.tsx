@@ -373,3 +373,22 @@ describe('upload progress', () => {
   });
 });
 
+
+describe('leaving the window', () => {
+  const pick = () => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(['png'], 'Cave.png', { type: 'image/png' })] } });
+
+  it('asks nothing for the name the file gave, and asks for a name typed over it', async () => {
+    campaigns = [];
+    const onClose = vi.fn();
+    render(<AssetUploadModal isOpen onClose={onClose} onSuccess={() => undefined} defaultType={AssetType.TOKEN} />);
+    pick();
+    expect(await screen.findByPlaceholderText('Enter asset name')).toHaveValue('Cave');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    pick();
+    fireEvent.change(screen.getByPlaceholderText('Enter asset name'), { target: { value: 'Deep cave' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog', { name: 'Discard changes?' })).toBeInTheDocument();
+  });
+});

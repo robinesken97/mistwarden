@@ -87,6 +87,13 @@ export const FAILURE_LIMITER_WAIT_MS = 15 * 1000;
  */
 const waitDeadlines = new WeakMap<Request, number>();
 
+/** When this request's one wait ends: `waitMs` from now where it has not waited before (also hashingPerAddress). */
+export function waitDeadline(req: Request, waitMs: number): number {
+  const deadline = waitDeadlines.get(req) ?? Date.now() + waitMs;
+  waitDeadlines.set(req, deadline);
+  return deadline;
+}
+
 /** The refusal for a request that waited `waitMs` without its turn coming. */
 export const STILL_CHECKING_MESSAGE = 'Other attempts are still being checked. Please try again in a moment.';
 
@@ -176,8 +183,7 @@ export function failureLimiter(options: FailureLimiterOptions): FailureLimiter {
       // The wait is timed from when it began, not from each turn it missed, and
       // from when it began at the first limiter that held this request.
       if (waitTimer !== undefined) return;
-      const deadline = waitDeadlines.get(req) ?? Date.now() + waitMs;
-      waitDeadlines.set(req, deadline);
+      const deadline = waitDeadline(req, waitMs);
       waitTimer = setTimeout(() => {
         stopWaiting();
         if (!res.destroyed && !res.writableEnded) {

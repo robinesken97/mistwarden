@@ -235,6 +235,13 @@ describe('the tracker from the keyboard', () => {
   describe("the die where a value is missing", () => {
     const unrolled = (tokenId: string, name: string): CombatantEntry => ({ ...entry(tokenId, name, 0), initiative: null });
 
+    it('says whom a companion stands behind, where the server told it', () => {
+      seat.role = 'GM';
+      useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'h', combatants: [{ ...entry('h', 'Hero', 12), characterId: 'c1' }, { ...entry('w', 'Wolf', 12), follows: 'c1' }] });
+      render(<InitiativeTracker />);
+      expect(screen.getByText('Acts after Hero')).toBeInTheDocument();
+    });
+
     it('names the combatant for the DM', () => {
       seat.role = 'GM';
       useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [unrolled('h', 'Hero'), entry('o', 'Ogre', 6)] });

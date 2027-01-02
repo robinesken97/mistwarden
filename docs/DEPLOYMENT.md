@@ -347,7 +347,7 @@ curl -s -w '\n%{http_code} %{content_type}\n' https://mistwarden.example.com/api
 
 ### Visitor addresses and sign-in limits
 
-Mistwarden limits how often one visitor may get a password wrong: five failed sign-ins in fifteen minutes, then that visitor waits. Only a wrong password counts (so does a wrong password or code when changing two-factor settings, and a password reset link that no longer works). Typing the right password never does, even when everyone in a household signs in at the same moment. Only two passwords from one address are checked at once, though: a third person pressing **Sign In** in the same second is asked to try again in a moment, which counts for nothing.
+Mistwarden limits how often one visitor may get a password wrong: five failed sign-ins in fifteen minutes, then that visitor waits. Only a wrong password counts (so does a wrong password or code when changing two-factor settings, and a password reset link that no longer works). Typing the right password never does, even when everyone in a household signs in at the same moment. Only two passwords from one address are checked at once: up to ten more people pressing **Sign In** in the same second wait their turn, and one beyond those is asked to try again in a moment, which counts for nothing.
 
 Wrong passwords are also counted for the account itself, whatever addresses they come from: ten in an hour for one email address, and that account refuses sign-in for an hour, from everywhere, with "Too many failed sign-ins for this account, please try again later". A new password opens the account at once, whether the owner sets it with the **Forgot password?** link, you give them a temporary one from **Admin → Users**, or they change it from a device still signed in. You can also open it without changing the password: a locked account shows **Locked until** on its row in **Admin → Users**, and **Clear lock** there clears it after asking. The counts are kept in memory, so restarting the backend also clears them. Each time an account locks, a line appears in **Admin → Activity**, so you can see when someone is guessing at your users' passwords.
 
@@ -1272,16 +1272,16 @@ To remove the pack, delete its tracks in the Library: they carry the tag `starte
 
 ## Per-User Permissions
 
-Beyond the platform role (Admin / User), two permissions are granted individually from **Admin Panel → Users**, as pill toggles beside each user's role. Both default to off, including on upgrade, and neither appears for admins, who have both implicitly.
+Beyond the platform role (Admin / User), two permissions are granted individually from **Admin Panel → Users**, in the **...** menu of each user's row. Both default to off, including on upgrade, and neither appears for admins, who have both implicitly.
 
 | Permission | Grants |
 |---|---|
-| **Global Assets** | Upload, re-scope and delete instance-wide assets that every user can see |
-| **Templates** | Edit or delete anyone's character template, not just their own — for curating what users have published |
+| **Manage global assets** | Upload files that every user can see, and change or delete their own of these |
+| **Edit all templates** | Edit or delete anyone's character template, not just their own — for curating what users have published |
 
 Grant these sparingly: both write content visible to every user on the instance. Revoking either takes effect on the user's next request; they do not need to sign out.
 
-The **USER** / **ADMIN** pill beside a name changes that person's role, and it asks first: making someone an administrator spells out what that gives them, and taking it away says they lose the Admin Panel. Nothing changes until you confirm.
+The role at the end of a row, **User** or **Admin**, changes what that person is, and it asks first: making someone an administrator spells out what that gives them, and taking it away says they lose the Admin Panel. Nothing changes until you confirm.
 
 An instance always keeps at least one admin. While you are the only one, you cannot remove your own admin role or delete your own account; promote another user to **Admin** first. Nothing else can make someone an admin once setup has run, so this is what stops an instance ending up with nobody able to manage it.
 

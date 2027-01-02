@@ -22,6 +22,7 @@ import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ActionIcon from '@/components/ui/ActionIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import { escapeWords, holdSymbol, useEscape } from '@/components/character/useEscape';
+import { STOP_HIDING } from '@/components/campaign/sneaking';
 import MoveButton from '@/components/character/MoveButton';
 import { useBonusMoves } from '@/components/character/useBonusMoves';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
@@ -221,7 +222,7 @@ const Actions: FC<TabProps> = ({ props, core, openRow }) => {
 
 const HIDE = TURN_ROWS.find((row) => row.key === 'hide')!;
 const hideLine = (total: number | null, idle: ReactNode = HIDE.meta) => (total === null ? idle : <span className="text-brand-ink">Stealth {total}</span>);
-const StopHiding = ({ onStop }: { onStop: () => void }) => <SheetRowButton className="w-auto! bg-fill-on! px-3! text-brand-ink!" onClick={onStop}>Stop hiding</SheetRowButton>;
+const StopHiding = ({ onStop }: { onStop: () => void }) => <SheetRowButton className="w-32!" onClick={onStop}>{STOP_HIDING}</SheetRowButton>;
 
 /** Around the whole list, since its row is another one as the list opens or shuts: the number window stays with what is typed, and goes with its token or as a fight starts. */
 function Hiding({ children, ...of }: Omit<Parameters<typeof useHiding>[0], 'say'> & { children: (hiding: ReturnType<typeof useHiding>) => ReactNode }) {

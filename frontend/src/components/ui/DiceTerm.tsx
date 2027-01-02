@@ -2,7 +2,7 @@
 // ============================================
 // DiceTerm: the one way dice are written (rules §5 "Dice terms"): the count and the modifier bold in ink, "d8" quieter, the
 // damage type's symbol directly behind the dice it belongs to, its word in the tooltip; with a source, that stands under its
-// dice. "1d8 + 3 [slashing] + 3d8 [radiant]". No die symbol before a term.
+// dice. "1d8 + 3 [slashing] + 3d8 [radiant]". No die symbol before a term, but in a reading text (RuleText).
 // ============================================
 
 import { Fragment, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';

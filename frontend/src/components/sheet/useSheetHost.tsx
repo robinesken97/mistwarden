@@ -64,6 +64,8 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   const held = useState(initialCharacter);
   const [character, setCharacter] = state ?? held;
   const [showEditor, setShowEditor] = useState(false);
+  /** Where the editor opens, for an opener that is about one step. */
+  const [editStep, setEditStep] = useState<string>();
   const editorSection = useState<TabId>('character');
   // The owner's name comes with the character: GET /api/characters/:id names
   // its owner to anyone who may read it. Asking GET /api/users/:id instead was
@@ -138,7 +140,8 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
     membership?.role === 'GM' && character.userId !== user?.id;
 
   // Handle edit - open editor modal
-  const handleEdit = () => {
+  const handleEdit = (step?: string) => {
+    setEditStep(step);
     setShowEditor(true);
   };
 
@@ -236,6 +239,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       socket: canRoll ? own.socket : null,
       onRoll: canRoll ? own.roll : undefined,
     }),
+    ...(canRoll && !isGmViewer && campaign?.automation?.dice === 'table' && { askSaves: asked.total }),
     ...(realDice && canRoll && {
       askTotal: asked.total,
       askTyped: asked.typedRoll,
@@ -291,7 +295,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
 
   return {
     character, ownerName, canEdit, showOriginalValues, isGMEditingOtherCharacter,
-    actions: { ...actions, sheetProps: { ...actions.sheetProps, standInNote: standInNote(character, user?.id, campaign?.memberships) } },
+    actions: { ...actions, sheetProps: { ...actions.sheetProps, offTable: own && !own.atTable, standInNote: standInNote(character, user?.id, campaign?.memberships) } },
     onEdit: canEdit ? handleEdit : undefined,
     rollHandler,
     rollTerms: termsOf,
@@ -305,7 +309,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
         {actions.dialogs}
         {asked.dialog}
         {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} sectionState={editorSection} isDm={isGmViewer}
-          edit={{ onLevelUp: levels.onLevelUp, levelUpOff: levels.levelUpOff, onUndoLevelUp: levels.onUndoLevelUp }} />}
+          edit={{ onLevelUp: levels.onLevelUp, levelUpOff: levels.levelUpOff, onUndoLevelUp: levels.onUndoLevelUp, onChange: levels.onChangeOrigin, step: editStep }} />}
       </>
     ),
   };

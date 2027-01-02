@@ -9,10 +9,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { allEvents, eventsAwaitingApply, eventsOfRound, openReactionCards, pendingSaves, useCombatEvents } from '@/stores/combatEventsStore';
+import { NOTHING_BEFORE, useBeforeFight } from '@/stores/beforeFightStore';
 import { useGameStore } from '@/stores/gameStore';
 import { useHidden } from '@/components/sheet/tab-sheet/hiding';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useTargets } from '@/stores/targetStore';
+import { useSheetView } from '@/components/sheet/useSheetView';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
 
@@ -37,10 +39,11 @@ const client = {
   onReactionResolved: vi.fn((cb: (r: { id: string }) => void) => handlers.set('reaction.resolved', cb)),
   ...Object.fromEntries(Object.entries({
     onCombatArea: 'combat.area', onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onRestOffer: 'rest.offer', onRestOver: 'rest.over', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
-    onStealthKept: 'stealth.kept', onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
+    onStealthKept: 'stealth.kept', onRestNight: 'rest.night', onTravelPace: 'travel.pace', onStealthHiding: 'stealth.hiding', onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   on: vi.fn((event: string, cb: (data: never) => void) => handlers.set(event, cb)),
   off: vi.fn((event: string) => handlers.delete(event)),
+  emitDiceHand: vi.fn((_ids: string[]) => undefined),
   emitReactionsRequestState: vi.fn(() => {
     server.requests += 1;
     // As handlers/economy.ts: the open cards, then the open prompts, then the open events.
@@ -257,6 +260,17 @@ describe('the table\'s other cards', () => {
     expect(cards().lair).toBeNull();
   });
 
+  it('keeps what counts before a fight, and nothing of an earlier visit to the table', () => {
+    const { rerender } = renderHook(() => useCombatEventsSync('c1'));
+    push('rest.night', { night: null, canWatch: [{ characterId: 'a', name: 'Aria' }] });
+    push('travel.pace', { pace: { pace: 'fast', passivePerceptionModifier: -5, canUseStealth: false } });
+    push('stealth.hiding', { mapId: 'm1', hidden: [{ tokenId: 'g', total: 12 }] });
+    expect(useBeforeFight.getState()).toMatchObject({ canWatch: [{ characterId: 'a' }], pace: { pace: 'fast' }, hiding: { hidden: [{ total: 12 }] } });
+    joinedEpoch = 2;
+    rerender();
+    expect(useBeforeFight.getState()).toEqual(NOTHING_BEFORE);
+  });
+
   it('puts a creature\'s concentration on its token, and takes it off again', () => {
     useGameStore.setState({ tokensMapId: 'm1', tokens: { mage: { id: 'mage', creatureState: { form: { name: 'bat', size: { width: 1, height: 1 } } } } as never } });
     renderHook(() => useCombatEventsSync('c1'));
@@ -355,4 +369,15 @@ describe('a stand-in for a player who is away', () => {
     said({ userId: 'tomas', until: 'session' });
     expect(pendingSaves(store())).toHaveLength(1);
   });
+});
+
+it('tells the server on each join, and with each change, whose dice are thrown by hand here', () => {
+  localStorage.setItem('sheet-view:pc', JSON.stringify({ realDice: true }));
+  localStorage.setItem('sheet-view:other', JSON.stringify({ oneColumn: true }));
+  client.emitDiceHand.mockClear();
+  const { result } = renderHook(() => { useCombatEventsSync('c1'); return useSheetView('other'); });
+  expect(client.emitDiceHand).toHaveBeenLastCalledWith(['pc']);
+  act(() => result.current.set({ realDice: true }));
+  expect(client.emitDiceHand.mock.lastCall![0].sort()).toEqual(['other', 'pc']);
+  localStorage.clear();
 });

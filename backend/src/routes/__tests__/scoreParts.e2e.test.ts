@@ -396,6 +396,23 @@ describe('another species or class, for a player in a campaign', () => {
   });
 });
 
+describe('the undo of a player\'s change of class: the earlier sheet sent whole (frontend utils/originUndo.ts)', () => {
+  it('keeps what the DM alone sees, as the DM has it by then', async () => {
+    const save = (damage: number) => ({ dc: Math.max(10, Math.floor(damage / 2)), damage, hidden: true });
+    const secret = (hidden: string, damage: number) => ({ conditions: ['prone', hidden], hiddenConditions: [hidden], concentration: { spell: 'Bless', pendingSaves: [save(damage)] } });
+    const seen = async () => (await player.get(`/api/characters/${id}`)).body.character.data as Sheet;
+    await prisma.character.update({ where: { id }, data: { data: toJson(sheet({ class: 'Fighter', classes: [{ name: 'Fighter', level: 3 }], ...secret('poisoned', 12) })) } });
+    const before = await seen();
+    expect(JSON.stringify(before)).not.toMatch(/poisoned|"damage":12/);
+    expect((await put(player, { ...before, class: 'Wizard', classes: [{ name: 'Wizard', level: 3 }] })).status).toBe(200);
+    // The DM's own screen in between: another hidden condition, more damage, a bonus of theirs.
+    await prisma.character.update({ where: { id }, data: { data: toJson({ ...await stored(), ...secret('charmed', 40), stats: { ...before.stats, intelligence: score(18) }, scoreParts: { intelligence: { base: 15, bonuses: [{ ...ELF, amount: 3 }] } } }) } });
+    const now = await seen();
+    expect((await put(player, { ...before, conditions: now.conditions })).status).toBe(200);
+    expect(await stored()).toMatchObject({ class: 'Fighter', ...secret('charmed', 40), scoreParts: { intelligence: { base: 15, bonuses: [{ amount: 3 }] } } });
+  });
+});
+
 describe('a sheet that goes elsewhere', () => {
   it('keeps its parts made anew from a file, copied and as a template', async () => {
     const made = await player.post('/api/characters').send({ name: 'Elowen', gameSystem: 'FIFTH_EDITION', campaignId, data: await stored() });

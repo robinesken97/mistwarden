@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
+import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Select';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { MONTHS, datePartsOf, dateWords, dayOf, gameDateOf, moonPhaseOf, seasonOf, type GameDate } from '@/utils/calendar';
@@ -49,15 +50,15 @@ export default function CalendarDate() {
   const date = gameDateOf(campaign?.calendar);
   const set = (next: GameDate | null) => { setEditing(false); void save({ calendar: next }, 'Could not change the date.'); };
   return (
-    <div role="group" aria-label="Date" className="pt-3">
+    <div role="group" aria-label="Date">
       {date && (
         <>
-          <p className="text-base font-bold">{dateWords(date)}</p>
-          <Hint>{skyWords(date)}</Hint>
+          <p className="text-base font-bold [text-box:trim-both_cap_alphabetic]">{dateWords(date)}</p>
+          <Hint className="mt-3">{skyWords(date)}</Hint>
         </>
       )}
       {editing ? <DateFields from={date ?? { day: 0, minute: 8 * 60 }} onSet={set} onCancel={() => setEditing(false)} /> : (
-        <div className="mt-1 flex gap-2">
+        <div className={cn('flex gap-2', date && 'mt-4')}>
           <Button type="button" variant="soft" size="sm" onClick={() => setEditing(true)}>{date ? 'Change date' : 'Keep a calendar'}</Button>
           {date && <Button type="button" variant="soft" size="sm" onClick={() => set(null)}>Stop the calendar</Button>}
         </div>

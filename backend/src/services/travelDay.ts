@@ -38,13 +38,16 @@ import type { CheckRequest } from '../validators/rollRequests';
 import { rationOf, type TravelApply, type TravelConfirm, type TravelPreview } from '../validators/travel';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, sendSystemMessage } from '../websocket/utils';
 import { passTime, playerController, rollRowSave } from './effectClock';
+import { tellGms } from './falls';
+import { throwsRealDice } from './realDice';
 import { afterMaps } from './effectConditions';
 import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
 import { passLongRests } from './longRest';
 import type { RestKind } from '../utils/rules/tableRules';
-import { passCalendar } from './calendar';
-import { endNight } from './nightWatch';
+import type { HeldClock, Waiting } from './beforeFight';
+import { holdMinutes, passCalendar } from './calendar';
+import { endNight, strainNight } from './nightWatch';
 import { setPace } from './travelPace';
 import { passSceneTime } from './sceneSaves';
 import { checkEncounters } from './timePassing';
@@ -275,11 +278,32 @@ export async function sayMiles(campaignId: string, miles: number, pace: TravelPa
   await sendSystemMessage(campaignId, `The group travels ${miles} ${miles === 1 ? 'mile' : 'miles'} ${manner}.`);
 }
 
-/** Minutes pass for the effects, the scene, the long rests and the control, `rest` where they are a rest's; how many effects ended. `part`: of a broken night (services/nightWatch.ts), as passTime has it. The calendar and the encounters are the caller's. */
-export async function passHours(campaignId: string, userId: string, minutes: number, rest?: RestKind, part?: { over: boolean }): Promise<number> {
-  const ended = await passTime(getSocketInstance(), campaignId, rest ? { rest } : { minutes }, part && { minutes, ...part });
+/**
+ * What began while those minutes waited has not lived through them: an effect or an area is given them before they pass.
+ * shortcut: not the minutes of a Knock nor the hours of a creature stable since; give them theirs too if a table minds.
+ */
+async function spareWhatBegan(campaignId: string, waiting: readonly Waiting[]): Promise<void> {
+  for (const { at, minutes } of waiting) {
+    const [rounds, since] = [{ increment: minutes * 10 }, { gt: new Date(at) }];
+    await prisma.activeEffect.updateMany({ where: { campaignId, createdAt: since }, data: { remainingRounds: rounds, controlRounds: rounds } });
+    await prisma.mapArea.updateMany({ where: { map: { campaignId }, createdAt: since }, data: { remainingRounds: rounds } });
+  }
+}
+
+/** Minutes pass for the effects, the scene, the long rests and the control, `rest` where they are a rest's; how many effects ended. `part`: of a broken night (services/nightWatch.ts), as passTime has it, with the clock `held` for it (services/calendar.ts), whose minutes pass now. Where one waits other minutes wait with it, and another rest ends it. The calendar and the encounters are the caller's. */
+export async function passHours(campaignId: string, userId: string, more: number, rest?: RestKind, part?: { over: boolean; held?: HeldClock }): Promise<number> {
+  if (!part && rest) await endNight(campaignId);
+  else if (!part && await holdMinutes(campaignId, more)) {
+    await strainNight(campaignId, more);
+    return 0;
+  }
+  const waiting = part?.held?.waiting ?? [];
+  const minutes = more + waiting.reduce((sum, w) => sum + w.minutes, 0);
+  if (part && !part.over && minutes === 0) return 0;
+  await spareWhatBegan(campaignId, waiting);
+  const ended = await passTime(getSocketInstance(), campaignId, rest ? { rest } : { minutes }, part && { minutes, over: part.over, waiting });
   await passSceneTime(campaignId, minutes);
-  await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, rest === 'long' && part?.over !== false);
+  await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, rest === 'long' && part?.over !== false, part?.held?.rested);
   await passControlTime(campaignId, minutes);
   return ended;
 }
@@ -324,17 +348,38 @@ function keptFor(key: string, now: TravelNumbers): Kept | undefined {
 }
 
 /** The saves of the day, rolled as any save the server rolls: bonuses, effects and exhaustion count, and the character's player and the DM read it. */
-async function saveAsker(campaignId: string, c: Found): Promise<AskSave> {
+async function saveAsker(campaignId: string, c: Found, /** Of its player, with real dice (rollRowSave). */ mayAsk?: true): Promise<AskSave> {
   const keptTo = await playerController(campaignId, c.userId);
   return async (save, level) => {
     // The sheet still says the level the day began with: the disadvantage of level 3 is named here once the march has led there.
     const newlyTired = level >= 3 && exhaustionLevel(c.sheet.exhaustionLevel) < 3;
     const rolled = await rollRowSave(
       getSocketInstance(), campaignId, { targetCharacterId: c.id, targetTokenId: null, hidden: false }, save.ability, { march: 'Forced march', swim: 'Long swimming', water: 'Thirst' }[save.for], save.dc, undefined,
-      { keptTo, ...(newlyTired && { disadvantage: `Exhaustion ${level}` }) },
+      { keptTo, ...(newlyTired && { disadvantage: `Exhaustion ${level}` }), ...(mayAsk && { mayAsk }) },
     );
     return rolled && rolled.passed !== null ? { total: rolled.total, passed: rolled.passed } : null;
   };
+}
+
+/** The days whose saves a player with real dice is asked for now, by keyOf. */
+const asking = new Set<string>();
+const ASKED = 'Its player rolls real dice and is asked for the saves. The day goes on its sheet once they are in';
+
+/** Ask a player for the saves of the day, and count the day for that one character with them: as the DM's apply, whose time passes once. */
+async function askForDay(campaignId: string, userId: string, c: Found, asked: TravelApply, day: ReturnType<typeof dayOf>, part?: PartOfDay): Promise<void> {
+  const key = keyOf(campaignId, asked.dayId, c.id);
+  if (asking.has(key)) return;
+  asking.add(key);
+  try {
+    const outcome = await travelDay(c.who, day, await saveAsker(campaignId, c, true));
+    if (!outcome) return await tellGms(campaignId, 'Travel', `${c.name}: the saves of this day of travel are yours to judge.`);
+    kept.set(key, { asked: JSON.stringify(day), outcome, expiresAt: Date.now() + KEPT_MS });
+    const done = (await inTurn(campaignId, () => applyPart(campaignId, userId, { ...asked, characterIds: [c.id] }, part)))?.characters[0];
+    const failed = outcome.saves.filter((s) => !s.passed).length;
+    await tellGms(campaignId, 'Travel', `${c.name}: ${failed} of ${outcome.saves.length} saves failed, exhaustion ${outcome.before.exhaustionLevel} to ${outcome.after.exhaustionLevel}.${done?.status === 'applied' ? '' : ' It is not written on the sheet.'}`);
+  } finally {
+    asking.delete(key);
+  }
 }
 
 /** How the group set out, by campaign and `dayId`: once levels are written the same day would come to other miles. */
@@ -368,7 +413,16 @@ export async function applyPart(campaignId: string, userId: string, asked: Trave
     const result = (status: TravelStatus, reasons: string[], outcome?: TravelOutcome) => results.set(c.id, { ...outcome, characterId: c.id, name: c.name, status, reasons });
     if (c.sheet.lastTravelDay === request.dayId) { result('already-applied', [ALREADY]); continue; }
     if (mode === 'manual') { result('by-hand', ['This campaign keeps effects by hand: the preview has the numbers']); continue; }
-    const outcome = keptFor(key(c.id), travelNumbers(c.sheet))?.outcome ?? await travelDay(c.who, dayOf(request, c.id, part), await saveAsker(campaignId, c));
+    const before = keptFor(key(c.id), travelNumbers(c.sheet))?.outcome;
+    if (!before && (await throwsRealDice(campaignId, { targetCharacterId: c.id }))) {
+      const day = dayOf(request, c.id, part);
+      if ((await travelDay(c.who, day, always(true)))?.saves.length) {
+        result('by-hand', [ASKED]);
+        void bestEffort('travel.saves', () => askForDay(campaignId, userId, c, asked, day, part));
+        continue;
+      }
+    }
+    const outcome = before ?? await travelDay(c.who, dayOf(request, c.id, part), await saveAsker(campaignId, c));
     if (!outcome) { result('by-hand', ['The server cannot roll its save: roll it by hand']); continue; }
     const dies = diedOfExhaustion(outcome.after.exhaustionLevel);
     result('waiting', dies ? [...outcome.reasons, 'Confirm it: exhaustion 6 is never written by itself'] : outcome.reasons, outcome);

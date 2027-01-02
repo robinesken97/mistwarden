@@ -29,8 +29,10 @@ type Library = 'class library' | 'character options';
 export interface FeatureGroup {
   key: string;
   kind: OriginKind;
-  /** The library row's name; "Feats" and "Other" for the last two groups. */
+  /** The library row's name; a species has the sheet's own name for it ("High Elf"), "Feats" and "Other" the last two groups. */
   name: string;
+  /** The library row's name where `name` is another: its text is read by it. */
+  owner?: string;
   /** A class group's level, from the sheet's class split. */
   level?: number;
   /** A subclass group's class, from the sheet's class split: its rows show that class's symbol. */
@@ -97,12 +99,18 @@ function libraryOrigin(name: string, data: FifthEditionCharacterData, library: O
   return kind === 'feat' ? FEAT : STORED[kind] ? { ...STORED[kind]!, name: owner } : null;
 }
 
+/** A species under the name the sheet has for it, as its head and the editor say it: "High Elf" for Elf. */
+const speciesNamed = (owner: string, data: FifthEditionCharacterData) => {
+  const race = data.race?.trim();
+  return race && !same(race, owner) && slug(race).includes(slug(owner)) ? { name: race, owner } : { name: owner };
+};
+
 /** The origin of one feature, or null for none. */
-function originOf(feature: FeatureEntry, data: FifthEditionCharacterData, library?: OriginLibrary): { kind: OriginKind; name: string; library?: Library } | null {
+function originOf(feature: FeatureEntry, data: FifthEditionCharacterData, library?: OriginLibrary): { kind: OriginKind; name: string; owner?: string; library?: Library } | null {
   const stored = feature.origin;
   if (stored?.kind === 'feat') return FEAT;
   const hit = stored && STORED[stored.kind];
-  if (stored && hit) return { ...hit, name: stored.owner };
+  if (stored && hit) return { ...hit, ...(stored.kind === 'species' ? speciesNamed(stored.owner, data) : { name: stored.owner }) };
   const pointer = parseFeaturePointer(feature.description);
   if (!pointer) return (library && libraryOrigin(feature.name, data, library)) || srdOrigin(feature.name, data);
   if (pointer.library === 'class library') {
@@ -110,7 +118,7 @@ function originOf(feature: FeatureEntry, data: FifthEditionCharacterData, librar
   }
   // A feat's text is held back under the feat's own name; the builder stores a subspecies as the race, so species is matched by elimination.
   if (same(pointer.owner, feature.name)) return FEAT;
-  return { kind: same(pointer.owner, data.background) ? 'Background' : 'Species', name: pointer.owner, library: pointer.library };
+  return same(pointer.owner, data.background) ? { kind: 'Background', name: pointer.owner, library: pointer.library } : { kind: 'Species', ...speciesNamed(pointer.owner, data), library: pointer.library };
 }
 
 /** Each class followed by its subclass, then species, background, "Feats" and "Other" (the approved mock's order, 13.12.); the features of a group in the order the sheet lists them. */
@@ -132,7 +140,7 @@ export function groupFeatures(data: FifthEditionCharacterData, features: Feature
     const key = origin ? `${origin.kind}:${origin.name.trim().toLowerCase()}` : 'Other';
     if (!groups.has(key)) {
       groups.set(key, origin
-        ? { key, kind: origin.kind, name: origin.name, ...(origin.library ? { library: origin.library } : {}), ...(origin.kind === 'Class' && levelOf(origin.name) ? { level: levelOf(origin.name) } : {}), ...(origin.kind === 'Subclass' && classOf(origin.name) ? { ofClass: classOf(origin.name) } : {}), items: [] }
+        ? { key, kind: origin.kind, name: origin.name, ...(origin.owner ? { owner: origin.owner } : {}), ...(origin.library ? { library: origin.library } : {}), ...(origin.kind === 'Class' && levelOf(origin.name) ? { level: levelOf(origin.name) } : {}), ...(origin.kind === 'Subclass' && classOf(origin.name) ? { ofClass: classOf(origin.name) } : {}), items: [] }
         : { key, kind: 'Other', name: 'Other', items: [] });
     }
     groups.get(key)!.items.push({ feature, index });

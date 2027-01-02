@@ -23,7 +23,7 @@ import { fireReady, openFor, resolveReaction, skipEventCardsOf } from '../../ser
 import { teleportToken } from '../../services/teleport';
 import { dropShape, openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { openRollRequests } from '../../services/rollRequests';
-import { openStealth } from '../../services/stealth';
+import { hidingNow, openStealth } from '../../services/stealth';
 import { openRestOffers } from '../../services/restOffers';
 import { openTurnCards } from '../../services/turnUndead';
 import { openEventPrompts } from '../../services/eventPrompts';
@@ -133,6 +133,11 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
       const totals = await openStealth(campaignId, role, userId);
       if (socket.campaignId !== campaignId) return;
       for (const total of totals) socket.emit('stealth.kept', total);
+      if (role === 'GM') {
+        const hiding = await hidingNow(campaignId);
+        if (socket.campaignId !== campaignId || socket.role !== 'GM') return;
+        if (hiding.hidden.length > 0) socket.emit('stealth.hiding', hiding);
+      }
       const rests = await openRestOffers(campaignId, role, userId);
       if (socket.campaignId !== campaignId) return;
       for (const offer of rests) socket.emit('rest.offer', offer);

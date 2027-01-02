@@ -13,13 +13,13 @@ import api from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import Modal, { ModalLead } from '@/components/ui/Modal';
-import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { BlockStack } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
 import { FIELD } from '@/components/ui/SettingsBlocks';
 import { Input, Textarea, Select } from '@/components/ui/Input';
 import { pictureForTemplate, TEMPLATE_PUBLISHED_WITHOUT_PICTURE } from '@/utils/templatePicture';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 interface NewCharacterTemplateModalProps {
   onClose: () => void;
@@ -45,9 +45,8 @@ export default function NewCharacterTemplateModal({
   const [gameSystem, setGameSystem] = useState(initial?.gameSystem ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
   const changed = name !== (initial?.name ?? '') || description !== '' || gameSystem !== (initial?.gameSystem ?? '');
-  const requestClose = () => (changed ? setAsking(true) : onClose());
+  const unsaved = useUnsaved(changed, onClose, { busy: saving });
 
   // When prefilled from an existing sheet the system is fixed — the data only
   // makes sense against the system it was written for.
@@ -103,13 +102,13 @@ export default function NewCharacterTemplateModal({
     <>
     <Modal mid
       open
-      onClose={requestClose}
+      onClose={unsaved.close}
       title={initial?.data !== undefined ? 'Save as template' : 'New character template'}
       icon={FileText}
       closeDisabled={saving}
       footer={
         <>
-          <Button variant="soft" onClick={requestClose} disabled={saving}>
+          <Button variant="soft" onClick={unsaved.close} disabled={saving}>
             Cancel
           </Button>
           <Button variant="soft-accent" onClick={handleSubmit} loading={saving}>
@@ -182,7 +181,7 @@ export default function NewCharacterTemplateModal({
           </Field>
       </BlockStack>
     </Modal>
-    <UnsavedDialog isOpen={asking} onConfirm={onClose} onCancel={() => setAsking(false)} />
+    {unsaved.dialog}
     </>
   );
 }
