@@ -36,10 +36,13 @@ export function Name({ name }: { name: LogName }) {
       {name.text}
       {/* Hidden as everywhere: the struck eye before the muted word. */}
       {name.hidden && (
-        <span className="text-sm font-normal whitespace-nowrap text-ink-muted">
-          <Hidden>,</Hidden>{' '}
-          <Cut size={14} mode="name" className="mr-[0.3125rem] inline-flex [vertical-align:calc(.35em-0.4375rem)]"><EyeOff aria-hidden="true" size={14} strokeWidth={1.6} /></Cut>
-          Hidden
+        <span className="text-sm font-normal text-ink-muted">
+          {/* 8 px to the name, 6 in a narrow log, where the mark then ends 8 px before the column's line; as a space it is gone where the mark wraps. */}
+          <Hidden>,</Hidden><span className="[word-spacing:0.25rem] @max-[23.125rem]/log:[word-spacing:0.125rem]">{' '}</span>
+          <span className="whitespace-nowrap">
+            <Cut size={14} mode="name" className="mr-[0.3125rem] inline-flex [vertical-align:calc(.35em-0.4375rem)]"><EyeOff aria-hidden="true" size={14} strokeWidth={1.6} /></Cut>
+            Hidden
+          </span>
         </span>
       )}
     </>

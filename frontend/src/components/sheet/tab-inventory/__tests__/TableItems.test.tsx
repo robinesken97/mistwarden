@@ -219,6 +219,27 @@ describe('gear used on somebody', () => {
     expect(id(2)).not.toBe(id(0));
   });
 
+  it('uses a hunting trap and a climber\'s kit on who carries them, asking for no creature', async () => {
+    show({ rows: [{ name: 'Hunting Trap', quantity: 2 }, { name: "Climber's Kit", quantity: 1 }] });
+    useGameStore.setState({ selectedTokenId: 't2' });
+    open('Hunting Trap');
+    press('Use Hunting Trap');
+    expect(screen.queryByRole('combobox', { name: 'Target' })).toBeNull();
+    await waitFor(() => expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ characterId: 'c1', itemIndex: 0, itemName: 'Hunting Trap', requestId: expect.any(String) }));
+    open("Climber's Kit");
+    await waitFor(() => press("Use Climber's Kit"));
+    await waitFor(() => expect(socket.applyItem).toHaveBeenLastCalledWith({ characterId: 'c1', itemIndex: 1, itemName: "Climber's Kit", requestId: expect.any(String) }));
+  });
+
+  it('asks where the campaign asks whether a trap counts, still for no creature', async () => {
+    show({ rows: [{ name: 'Hunting Trap', quantity: 2 }], live: fake({ ammoCharges: 'suggest' }) });
+    open('Hunting Trap');
+    press('Use Hunting Trap');
+    expect(screen.queryByRole('combobox', { name: 'Target' })).toBeNull();
+    press('Do not count');
+    await waitFor(() => expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ characterId: 'c1', itemIndex: 0, itemName: 'Hunting Trap', spend: false, requestId: expect.any(String) }));
+  });
+
   it('has the plain use and nothing of the table on a character\'s own page', () => {
     const live = fake();
     show({ table: false, live });

@@ -9,6 +9,7 @@ import { CharacterSheetProps } from '../types';
 import type { CharacterData } from '../../../types';
 import { HorrorD100CharacterView } from './HorrorD100CharacterView';
 import { HorrorD100CharacterEditor } from './HorrorD100CharacterEditor';
+import { useCancelEdit } from '../useCancelEdit';
 
 /**
  * HorrorD100CharacterSheet - Mode switcher for the Horror d100 character sheet
@@ -23,12 +24,7 @@ export const HorrorD100CharacterSheet: React.FC<CharacterSheetProps> = (props) =
     if (currentMode === 'edit') editStarted();
   }, [currentMode]);
 
-  // Handle cancel - return to view mode
-  const handleCancel = () => {
-    // Discarding the edit leaves nothing outstanding for a host to warn about.
-    onDirtyChange?.(false);
-    setCurrentMode('view');
-  };
+  const cancelEdit = useCancelEdit(onDirtyChange, () => setCurrentMode('view'));
 
   // Saving leaves edit mode only through the editor's onDone, which it calls
   // when nothing was typed while the save was in flight. Going back to the
@@ -42,14 +38,17 @@ export const HorrorD100CharacterSheet: React.FC<CharacterSheetProps> = (props) =
   // Render based on mode
   if (currentMode === 'edit') {
     return (
-      <HorrorD100CharacterEditor
-        character={character}
-        onSave={handleSave}
-        onCancel={handleCancel}
-        onDirtyChange={onDirtyChange}
-        onDone={() => setCurrentMode('view')}
-        allowTokenPicture={allowTokenPicture}
-      />
+      <>
+        <HorrorD100CharacterEditor
+          character={character}
+          onSave={handleSave}
+          onCancel={cancelEdit.cancel}
+          onDirtyChange={cancelEdit.onDirtyChange}
+          onDone={() => setCurrentMode('view')}
+          allowTokenPicture={allowTokenPicture}
+        />
+        {cancelEdit.dialog}
+      </>
     );
   }
 

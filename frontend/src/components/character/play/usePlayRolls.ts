@@ -1,9 +1,9 @@
 /**
  * The play page's rolls and its roll log.
  *
- * Rolls go to the campaign's table when the character has one, the page is
- * joined to it and the session is not paused (the server's dice, shown to the
- * table); otherwise they are worked out here with the same parser the server
+ * Rolls go to the campaign's table when the character has one and the page is
+ * joined to it, during a pause too (the server's dice, shown to the table);
+ * otherwise they are worked out here with the same parser the server
  * rolls by (utils/dice-parser.ts, byte for byte). The log lists what the table
  * rolled while the page is joined, plus the page's own lines (a cast). Without a
  * campaign the last entries are kept in this browser (localStorage), a
@@ -72,8 +72,6 @@ export interface PlayRollsOptions {
   joined: boolean;
   /** Joins again (a number that changes each time the page joins), to read the history then. */
   joinedEpoch?: number;
-  /** The campaign's session is paused and this user is not its GM: the table is not rolled at. */
-  paused: boolean;
   /** What a roll of this sheet is made of, as the field of a roll (components/sheet/useSheetRollTerms.ts). */
   termsOf?: RollTermsOf;
 }
@@ -101,11 +99,11 @@ export interface PlayRolls {
   onClickCapture: ReturnType<typeof useRollFeedback>['onClickCapture'];
 }
 
-export function usePlayRolls({ character, user, campaignId, socket, joined, joinedEpoch = 0, paused, termsOf = () => ({}) }: PlayRollsOptions): PlayRolls {
+export function usePlayRolls({ character, user, campaignId, socket, joined, joinedEpoch = 0, termsOf = () => ({}) }: PlayRollsOptions): PlayRolls {
   const { showToast } = useToast();
   const [entries, setEntries] = useState<PlayLogEntry[]>(() => (campaignId ? [] : stored(character.id)));
   const counter = useRef(0);
-  const atTable = !!campaignId && !!socket && joined && !paused;
+  const atTable = !!campaignId && !!socket && joined;
   const tableRoll = useTableRoll(socket);
   const feedback = useRollFeedback(socket);
 

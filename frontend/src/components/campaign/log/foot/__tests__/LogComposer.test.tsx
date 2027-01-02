@@ -85,8 +85,8 @@ it.each([
 });
 
 it.each([
-  ['/w Ma hi', MARAS, 'That name fits more than one person: Mara, Mara Lee. Choose one in the To list.'],
-  ['/w Mara hi', MARAS, 'That name fits more than one person: Mara, Mara Lee. Choose one in the To list.'],
+  ['/w Ma hi', MARAS, 'That name fits more than one person: Mara, Mara Lee. Choose the person in the list beside the box.'],
+  ['/w Mara hi', MARAS, 'That name fits more than one person: Mara, Mara Lee. Choose the person in the list beside the box.'],
   ['/w Zed hi', MARAS, 'Nobody in this campaign is called "Zed".'],
   ['/w Mara', without('maralee'), 'Write your message after the name.'],
 ])('refuses %p, says why and sends it to no one', (text, memberships, refusal) => {
@@ -107,7 +107,7 @@ it('names whoever a typed /w will reach, whatever the To list says', () => {
   expect(screen.getByText('Only you and Cole can see this.')).toBeTruthy();
   expect(screen.queryByText('Only you and Mara can see this.')).toBeNull();
   type('/w Ma hi');
-  expect(screen.getByText('That name fits more than one person: Mara, Mara Lee. Choose one in the To list.')).toBeTruthy();
+  expect(screen.getByText('That name fits more than one person: Mara, Mara Lee. Choose the person in the list beside the box.')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
   type('Back to Mara');
   expect(screen.getByText('Only you and Mara can see this.')).toBeTruthy();

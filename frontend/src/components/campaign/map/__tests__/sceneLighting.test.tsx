@@ -25,7 +25,7 @@ const walls = (over: Partial<GmWallControlsProps> = {}) => render(
 describe('the Walls tab', () => {
   it('has both switches, and says the walls do nothing for the players yet', () => {
     walls();
-    expect(screen.getByText('This scene has walls. They change nothing the players see until Dynamic lighting is on.')).toBeInTheDocument();
+    expect(screen.getByText('This scene has walls. Until Dynamic lighting is on, the players see only its doors and windows.')).toBeInTheDocument();
     // True with fog of war on, too, which hides what it hides whatever the lighting does.
     expect(screen.getByText('Off. Walls and lights hide nothing.')).toBeInTheDocument();
     expect(switchOf('Global light')).toBeDisabled();

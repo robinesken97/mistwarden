@@ -219,7 +219,7 @@ export default function MFASection({ children }: { children?: ReactNode }) {
                 : 'Not enabled'}
               {isAdmin && (
                 <span className="row-line block">
-                  {isEnabled ? 'Required for admin accounts and cannot be disabled.' : 'Admin accounts should enable it.'}
+                  {isEnabled ? 'Required for admin accounts and cannot be disabled.' : 'Admin accounts must turn it on within 7 days.'}
                 </span>
               )}
             </>

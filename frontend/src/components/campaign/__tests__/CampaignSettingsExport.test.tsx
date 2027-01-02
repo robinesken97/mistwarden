@@ -36,16 +36,21 @@ beforeEach(() => {
 const exportButton = () => screen.getByRole('button', { name: /Export campaign/ });
 
 describe('Export Campaign', () => {
-  it("shows the server's reason when it refuses the export", async () => {
-    const reason = "This campaign's files add up to 734 MB, more than the 500 MB a campaign archive can hold on this server.";
+  it('says under the switches why the archive is too large, until something is left out', async () => {
+    const reason = 'This campaign\u2019s files add up to 734 MB, more than the 500 MB a campaign archive can hold on this server. Turn off Include audio to export.';
     downloadCampaignExport.mockRejectedValue(
       Object.assign(new Error('Request failed with status code 422'), { response: { status: 422, data: { message: reason } } })
     );
     render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Include audio' }));
+    expect(downloadCampaignExport).not.toHaveBeenCalled();
 
     fireEvent.click(exportButton());
 
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith(reason, 'error'));
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(showToast).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('switch', { name: 'Include audio' }));
+    expect(screen.queryByText(reason)).not.toBeInTheDocument();
   });
 
   it('asks for the archive under the campaign name, with the audio choice', async () => {
