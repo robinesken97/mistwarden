@@ -2048,7 +2048,8 @@ describe('one fact of a stat block, of a creature in sight and of a hidden one',
 
   it.each(MEMBERS)('%s is sent the two facts in words and nothing beside them', (who) => {
     expect(facts[who]).toEqual([{ kind: 'ac', text: '47' }, { kind: 'trait', text: TRAIT }]);
-    for (const text of [OTHER, TEXT, '48', HIDDEN_TOKEN, 'sharedFacts', 'statBlock']) expect({ text, found: new RegExp(`(?<![\\w-])${text}(?![\\w-])`).test(got[who]) }).toEqual({ text, found: false });
+    // The hidden creature's Armor Class as a fact or a stat block would carry it: a bare 48 is a minute of some time too.
+    for (const text of [OTHER, TEXT, '"text":"48"', '"ac":48', HIDDEN_TOKEN, 'sharedFacts', 'statBlock']) expect({ text, found: got[who].includes(text) }).toEqual({ text, found: false });
   });
 });
 
