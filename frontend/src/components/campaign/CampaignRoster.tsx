@@ -894,7 +894,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
           : downed ? <>{character.name}<span className="ml-2 text-sm font-semibold text-danger-ink">Down</span></> : character.name}
         pill={differs && <StatusPill size="md" tone="muted">{systemLabel}</StatusPill>}
         line={(
-          <span className="flex flex-col">
+          <span className="parts-line flex flex-col">
             {facts(<PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine>, ...classFacts(character.classes))}
             {character.standIn && <span className="mt-3"><PresenceLine userName={character.standIn.name} online={character.standIn.online}>{character.standIn.name} stands in</PresenceLine></span>}
             {/* In the colours and tiers of the map's bars, 10.5 px under the name (sketch .bar). */}

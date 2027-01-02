@@ -232,6 +232,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A saving throw that nothing decides no longer changes hit points on its own. Where neither the spell nor the area says what a passed save leaves of the damage, the half stays a proposal and waits for the DM's **Apply**, also with **Effects on others** on Auto. The other targets still take theirs at once. The same holds for the damage of a zone whose save has no DC. The DM's card says which half is a guess.
 - A player can no longer ask for the bare effect of a spell that needs a saving throw or an attack (Hold Person): the server refuses it.
 - A feature whose own mapping gives its uses only from a later level gets them on levelling up to it, and offers or accepts nothing that spends them before that.
+- On a small screen, the notices at the table no longer cover the top bar while a page's reminder stands above it, and the offer of the tour no longer lies over an open window.
+- The Scenes list leaves a scene's name more room: where the panel is narrow, its button says Show.
+- The second lines of the Party tab have their dividers again, and the mark of a hidden creature in the dice log stands clear of its name.
 
 ## [2.0.0] - 2026-12-27
 

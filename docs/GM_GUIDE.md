@@ -54,7 +54,7 @@ This starts where the [Quick start](../README.md#quick-start-docker) ends: Mistw
 
 5. Open the **Scenes** tab, press **+** and choose **New scene**. Press **Upload** to add a picture of a map. If Mistwarden finds the grid in it, press **Apply**. Otherwise type how many squares it is wide and high. Press **Create**.
    No picture at hand? **Draw a map** makes an empty one to paint on.
-6. Press **Show to players** on the scene's row. Until then only you see it.
+6. Press **Show to players** on the scene's row (**Show** where the panel is narrow). Until then only you see it.
 
 **Bring the players in.**
 
@@ -568,7 +568,7 @@ A save never deletes a picture: the drawn picture is written over, and an upload
 
 ### Switching scenes
 
-Open the **Scenes** panel and press **Show to players** on the row of the scene you want. Its **⋯** menu has it too. The view of all connected players changes at once. A press on the row itself opens the scene for you alone. When there are tokens on the map the table is on, you are first asked which to bring along: tick them, then press **Switch scene**. If they cannot be read (a dropped connection, say), the switch stops and the panel says why. Press **Show to players** again. **Show to players** always takes your own screen with the table, so if you were preparing another map (below), you stop preparing it.
+Open the **Scenes** panel and press **Show to players** on the row of the scene you want (**Show** where the panel is narrow). Its **⋯** menu has it too. The view of all connected players changes at once. A press on the row itself opens the scene for you alone. When there are tokens on the map the table is on, you are first asked which to bring along: tick them, then press **Switch scene**. If they cannot be read (a dropped connection, say), the switch stops and the panel says why. Press **Show to players** again. **Show to players** always takes your own screen with the table, so if you were preparing another map (below), you stop preparing it.
 
 *GIF pending — Switching scenes, showing player view update.*
 

@@ -602,9 +602,10 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     const tap = map.isTemplate || preparing ? undefined : active
       ? (preparedMapId ? { label: 'Back to the table', title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); }, busy: false } : undefined)
       : { label: 'Open to prepare', title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: openingId === map.id };
+    // A narrow panel leaves the room to the name: the button says Show there.
     const end = map.isTemplate
       ? <SheetRowButton className={ROW_BUTTON} aria-label={`Use template ${map.name}`} title="Use template: a fresh copy, opened on your screen only." disabled={openingId === map.id} onClick={() => { void handleUseTemplate(map); }}>Use</SheetRowButton>
-      : !active && <SheetRowButton className={cn(ROW_BUTTON, 'px-2.5! text-sm! whitespace-nowrap')} aria-label={`${SHOW}: ${map.name}`} title="The players move to this scene." disabled={switchingToId === map.id} onClick={() => setActive(map)}>{SHOW}</SheetRowButton>;
+      : !active && <SheetRowButton className={cn(ROW_BUTTON, 'px-2.5! text-sm! whitespace-nowrap')} aria-label={`${SHOW}: ${map.name}`} title="The players move to this scene." disabled={switchingToId === map.id} onClick={() => setActive(map)}><span>Show<span className="@max-[30rem]:hidden"> to players</span></span></SheetRowButton>;
     return (
       <Fragment key={map.id}>
         <Row
@@ -639,7 +640,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     );
   };
   const shared = sharedRows(near.drawn);
-  const rows = (list: CampaignMap[]) => <div className="row-list">{shared.take(list).map(sceneRow)}</div>;
+  const rows = (list: CampaignMap[]) => <div className="row-list @container">{shared.take(list).map(sceneRow)}</div>;
   const group = (title: string, list: CampaignMap[], { count = true } = {}) => list.length > 0 && (
     <RowGroup key={title} title={title} count={count ? list.length : undefined}>{rows(list)}</RowGroup>
   );

@@ -291,7 +291,7 @@ From here you can:
 - Make a scene: press **+** beside the search, then **New scene**. **Use a picture** takes a map picture from your asset library, or one you add there with **Upload**, which goes to your **Personal** library unless you choose **Campaign** (see [Adding Maps to Your Campaign](GM_GUIDE.md#adding-maps-to-your-campaign)). **Draw a map** starts a blank map of the size and color you choose (see [Drawing a map](GM_GUIDE.md#drawing-a-map))
 - Bring in a map from a mapping tool with its walls and lights: **+ › Import map file (.uvtt)**
 - Start from a scene template you saved: **Use** beside it on the **Templates** tab (see [Scene templates](GM_GUIDE.md#scene-templates))
-- **Show to players**, on a scene's row and in its **⋯** menu, moves all players to that scene at once. Where the table's scene has tokens, it first asks which of them come along. A new scene is on no player's screen until you press it, your first one included
+- **Show to players**, on a scene's row (**Show** where the panel is narrow) and in its **⋯** menu, moves all players to that scene at once. Where the table's scene has tokens, it first asks which of them come along. A new scene is on no player's screen until you press it, your first one included
 - **Open to prepare**, in the **⋯** menu or by clicking the scene, opens a scene on your own screen only, while the table stays where it is (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays))
 - More in a scene's **⋯** menu: **Pin**, **Move to folder**, **Duplicate**, **Save as template**, **Edit**, **Export as .uvtt file** and **Delete**. The scene the players are on cannot be deleted
 

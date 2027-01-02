@@ -44,7 +44,7 @@ You need a browser and the link or the QR code your DM sent you. There is nothin
 2. Press **Create account**. Fill in the boxes. **Display name** is the name the others see. The password needs at least 12 characters, with a capital letter, a small letter, a number and a special character.
 3. Press **Create account and join**.
 
-If you have an account, press **Sign in** in step 2. If the page says that an account has to be approved first, wait until your DM tells you it is done, then sign in. The invitation is on your dashboard.
+If you have an account, press **Sign in** in step 2. If the page says that an account has to be approved first, wait until your DM tells you it is done, then sign in. The invitation is on your dashboard: press **View** on it, then **Accept and create character**.
 
 **Make a character (5E).**
 

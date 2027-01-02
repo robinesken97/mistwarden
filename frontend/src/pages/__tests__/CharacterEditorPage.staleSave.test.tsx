@@ -108,9 +108,10 @@ describe('a stale save on the full-page editor', () => {
     fireEvent.change(await screen.findByPlaceholderText('Character Name'), { target: { value: 'Aldra the Bold' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     const question = await screen.findByRole('dialog', { name: 'Discard changes?' });
-    expect(screen.queryByText('The sheet')).toBeNull();
+    expect(screen.getByPlaceholderText('Character Name')).toHaveValue('Aldra the Bold');
     fireEvent.click(within(question).getByRole('button', { name: 'Discard' }));
-    expect(await screen.findByText('The sheet')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByPlaceholderText('Character Name')).toBeNull());
+    expect(updateCharacter).not.toHaveBeenCalled();
   });
 
   it('saves nothing and keeps the edits when told to keep editing, and asks again on the next save', async () => {

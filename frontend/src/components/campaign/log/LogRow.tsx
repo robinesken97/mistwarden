@@ -37,7 +37,8 @@ export function Name({ name }: { name: LogName }) {
       {/* Hidden as everywhere: the struck eye before the muted word. */}
       {name.hidden && (
         <span className="text-sm font-normal whitespace-nowrap text-ink-muted">
-          <Hidden>,</Hidden>{' '}
+          {/* 8 px to the name, more than the symbol's 6 to its word; as a space it is gone where the mark wraps. */}
+          <Hidden>,</Hidden><span className="[word-spacing:0.25rem]">{' '}</span>
           <Cut size={14} mode="name" className="mr-[0.3125rem] inline-flex [vertical-align:calc(.35em-0.4375rem)]"><EyeOff aria-hidden="true" size={14} strokeWidth={1.6} /></Cut>
           Hidden
         </span>
