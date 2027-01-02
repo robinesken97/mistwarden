@@ -55,6 +55,8 @@ import { clearState, getState, setState as putState, projectCombatState, toldEco
 import { forgetSentOrders, rollInitiative } from '../../services/initiative';
 import { spellEffectFor } from '../../utils/rules/effects/srdSpells';
 import { clearRestOffers } from '../../services/restOffers';
+import { onFeatureTurn } from '../../services/featureTurn';
+import { playersSeeing } from '../../services/forcedMove';
 import { clearOffers, offerReaction, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, pastCombatEvents, openSavePrompts } from '../../services/combatEvents';
@@ -13572,6 +13574,91 @@ describe('what features do at a moment, where a creature nobody is sent is what 
     expect(found(all, { 'token name': HIDDEN_FORMS['token name'], 'sheet name': HIDDEN_FORMS['sheet name'] })).toEqual([]);
     expect(all).not.toContain(PREY);
     expect(all).not.toMatch(/Test Reaping: |Test Gloating|Test Hidden Curse|"spread"|"second"|"ranFt"|"newCast"/);
+  });
+});
+
+/**
+ * The dice of a creature's own features and reactions (forcedMove.ts ownDiceReaders): Brannoc's turn heals him, a cast of his does, and he takes off of a
+ * hit, each time in plain sight, where Carl and the spectator are not sent him, and as a shape. Who is not sent him reads no such roll.
+ */
+describe('the dice of features and reactions, of a creature some members are not sent', () => {
+  const [RENEWAL, ECHO, PARRY] = ['Test Renewal', 'Test Echo', 'Test Turning Blade'];
+  const SCENES = ['open', 'unsent', 'shape'] as const;
+  type Roll = { id: string; purpose: string | null; label: string | null; characterName: string | null; userId: string | null };
+  const made = {} as Record<(typeof SCENES)[number], { rolls: string[]; full: string[]; shape: string[] }>;
+  const live = {} as Record<Who, Roll[]>;
+
+  beforeAll(async () => {
+    const before = { data: (await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } })).data, state: getState(campaignId) };
+    const dice = { count: 1, sides: 4 };
+    const feature = (name: string, modifiers: object[], more: object = {}) => ({ name, description: '', effects: [{ name, source: { kind: 'feature', name }, modifiers, ...more }] });
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(sheet('Brannoc', { hp: { current: 50, maximum: 200, temporary: 0 }, featuresAndTraits: [
+      feature(RENEWAL, [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', dice } }]), feature(ECHO, [], { trigger: { on: 'castSpell', action: { heal: dice } } }),
+      feature(PARRY, [{ kind: 'reaction', reaction: { on: 'hit', do: 'reduce', dice } }]),
+    ] })) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'auto' } } });
+    const entry = (tokenId: string, type: 'player' | 'npc', characterId: string | null = null) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const rolls = () => (of('gm', 'dice.rolled').concat(of('gm', 'dice.rolled.secret')) as Array<Roll & { kind: string; expression: string }>).filter((r) => r.expression === '1d4');
+    for (const scene of SCENES) {
+      const spots: Record<string, object> = { bob: { position: { x: 8, y: 1 }, ...(scene === 'shape' && { obscured: true }) }, orc: { position: { x: 9, y: 1 } } };
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...spots[t.id] }))), lightingEnabled: scene === 'unsent', wallSegments: toJson([]) } });
+      clearOffers();
+      clearState(campaignId);
+      setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', combatants: [entry('orc', 'npc'), entry('bob', 'player', bobPcId)] });
+      const had = rolls().length;
+      await onFeatureTurn(getSocketInstance(), campaignId, { prev: null, next: 'bob' });
+      await until(() => rolls().length === had + 1, `the turn's dice, ${scene}`);
+      await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'Shield', slotLevel: 1 } });
+      await until(() => rolls().length === had + 2, `the cast's dice, ${scene}`);
+      const event = (await ask('gm', 'combat.request', attack('orc', 'bob', 40, { secret: false }))).eventId!;
+      const card = () => (of('bob', 'reaction.offer') as ReactionOffer[]).find((c) => c.eventId === event);
+      await until(() => !!card(), `the card, ${scene}`);
+      expect(await ask('bob', 'reaction.resolve', { id: card()!.id, choice: 'use' })).toMatchObject({ ok: true });
+      await until(() => rolls().length === had + 3, `the reaction's dice, ${scene}`);
+      const { full, shape } = await playersSeeing(campaignId, 'bob');
+      made[scene] = { rolls: rolls().slice(had).map((r) => r.id), full, shape };
+    }
+    await barrier();
+    for (const who of WHO) live[who] = of(who, 'dice.rolled').concat(of(who, 'dice.rolled.secret')) as Roll[];
+    clearOffers();
+    clearState(campaignId);
+    setState(campaignId, before.state);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(before.data) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false } });
+  });
+
+  const history = async (who: Who) => {
+    const agent = request.agent(app);
+    await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD }).expect(200);
+    return ((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Roll[] }).rolls;
+  };
+
+  it('reaches the GM and Bob each time, and the scenes differ in who is sent him', async () => {
+    for (const who of ['gm', 'bob'] as const) {
+      for (const read of [live[who], await history(who)]) for (const scene of SCENES) expect(made[scene].rolls.filter((id) => !read.some((r) => r.id === id))).toEqual([]);
+    }
+    expect(made.open.full).toHaveLength(MEMBERS.length);
+    for (const id of [ids.carl, ids.spec]) {
+      expect(made.unsent.full.concat(made.unsent.shape)).not.toContain(id);
+      expect(made.shape.shape).toContain(id);
+    }
+    for (const scene of ['open', 'unsent'] as const) expect(made[scene].rolls.map((id) => live.bob.find((r) => r.id === id)!.purpose)).toEqual([RENEWAL, ECHO, PARRY]);
+  });
+
+  it.each(MEMBERS)('%s reads them only where they are sent him, and as a shape neither his name nor the feature', async (who) => {
+    for (const read of [live[who], await history(who)]) {
+      for (const scene of SCENES) {
+        const { rolls, full, shape } = made[scene];
+        const got = rolls.flatMap((id) => read.filter((r) => r.id === id));
+        expect({ scene, got: got.length }).toEqual({ scene, got: full.concat(shape).includes(ids[who]) ? 3 : 0 });
+        if (!shape.includes(ids[who])) continue;
+        expect(JSON.stringify(got)).not.toMatch(/Brannoc|Test /);
+        expect(got.map((r) => r.userId)).toEqual([null, null, null]);
+      }
+    }
   });
 });
 

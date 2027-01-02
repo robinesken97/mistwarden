@@ -181,7 +181,7 @@ import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffect
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
-import { memberSent } from './forcedMove';
+import { memberSent, ownDiceReaders } from './forcedMove';
 import { againstSent, anyReads, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
@@ -4275,17 +4275,18 @@ function reductionTerms(amount: Formula, data: unknown, name: string): Breakdown
   });
 }
 
-/** Roll a reaction's own dice as who answered its card: an ordinary roll of the reactor's, secret for a creature no player controls and in a secret event. Null where it could not be rolled. */
+/** Roll a reaction's own dice as who answered its card: a roll of the reactor's for who is sent it (ownDiceReaders), secret for a creature no player controls and in a secret event. Null where it could not be rolled. */
 async function rollReaction(io: Server, campaignId: string, event: CombatEvent, { token, name: label }: { token: Token; name: string }, actor: EconomyActor | undefined, data: { expression: string; kind: 'check' | 'custom'; purpose: string; terms?: RollTerm[] }, floor?: Parameters<typeof rollForMember>[7], hidden = false) {
   const roller = actor ?? await gmRoller(campaignId);
   if (!roller) return null;
   const name = token.characterId ? (await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { name: true } }))?.name : undefined;
-  const secret = hidden || event.secret || !(await playerController(campaignId, token.controlledBy ?? null));
+  const gmsAlone = hidden || event.secret || !(await playerController(campaignId, token.controlledBy ?? null));
+  const { secret, audience, named } = gmsAlone ? { secret: true, audience: undefined, named: true } : await ownDiceReaders(campaignId, token);
   const rolled = await rollForMember(io, { campaignId, userId: roller.userId, role: roller.role }, {
-    ...data, terms: await termsReadBy(campaignId, roller, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, data.terms),
-    label, characterName: name ?? tokenDisplayName(token), tokenId: token.id, mapId: (event.actor ?? event.targets[0].creature).mapId,
+    ...data, ...(!named && { purpose: data.kind === 'check' ? 'Ability check' : 'Reaction' }), terms: await termsReadBy(campaignId, roller, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, data.terms),
+    label: named ? label : 'Reaction', characterName: name ?? tokenDisplayName(token), tokenId: token.id, mapId: (event.actor ?? event.targets[0].creature).mapId,
     ...(token.characterId && roller.role !== 'GM' && { characterId: token.characterId }), ...(secret && { secret: true }),
-  }, undefined, undefined, undefined, undefined, floor);
+  }, undefined, undefined, undefined, audience, floor);
   if (!rolled.ok) logger.warn('a reaction could not be rolled', { campaignId, eventId: event.id, error: rolled.error });
   return rolled.ok ? rolled.roll : null;
 }
