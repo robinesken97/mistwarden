@@ -35,10 +35,10 @@ const heard: Record<Who, Array<[string, unknown]>> = { gm: [], gm2: [], alice: [
 const stats = Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((k) => [k, { score: 10, modifier: 0 }]));
 const rogue = { characterName: 'Brannoc', classes: [{ name: 'Fighter', level: 5 }], level: 5, race: 'Human', class: 'Fighter', proficiencyBonus: 3, acMode: 'manual', armorClass: 14, stats, speed: 30, hp: { maximum: 30, current: 30, temporary: 0 }, deathSaves: { successes: 0, failures: 0 } };
 const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[], showHpBar: false };
-const npc = (id: string, name: string, x: number, more: object = {}) => ({ ...base, id, name, position: { x, y: 1 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 15, max: 15, temp: 0 }, ...more });
+const npc = (id: string, name: string, x: number, more: object = {}) => ({ ...base, statBlock: { ac: 10 }, id, name, position: { x, y: 1 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 15, max: 15, temp: 0 }, ...more });
 const tokens = () => [
   { ...base, id: 'bob', name: 'Brannoc', position: { x: 1, y: 1 }, characterId: rogueId, controlledBy: ids.bob, type: 'player', hp: null },
-  { ...base, id: 'hound', name: 'Hound', position: { x: 1, y: 4 }, controlledBy: ids.alice, type: 'player', hp: { current: 9, max: 9, temp: 0 } },
+  { ...base, statBlock: { ac: 10 }, id: 'hound', name: 'Hound', position: { x: 1, y: 4 }, controlledBy: ids.alice, type: 'player', hp: { current: 9, max: 9, temp: 0 } },
   npc('orc', 'Orc', 5), npc('lurker', 'Lurker', 7, { visible: false }),
 ];
 const combatant = (tokenId: string, type: 'player' | 'npc', initiative = 10): CombatantEntry => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type, disposition: type === 'npc' ? 'hostile' : null, characterId: tokenId === 'bob' ? rogueId : null });
@@ -292,6 +292,7 @@ describe('the slot of a cast that its sheet spends (castEventId)', () => {
   const slots = async () => ((await sheet()) as unknown as ReturnType<typeof caster>).spellcasting.slots[1].expended;
   const save = (body: object) => http.bob.put(`/api/characters/${rogueId}`).set(from('bob')).send(body).then((r) => expect(r.status).toBe(200));
   const undo = (eventId: string, again = false) => sockets.gm.timeout(15000).emitWithAck('combat.undo', { eventId, ...(again && { again }) }) as Promise<Answer>;
+  const apply = async (eventId: string) => expect(await sockets.gm.timeout(15000).emitWithAck('combat.apply', { eventId })).toMatchObject({ ok: true });
   /** A spell that hurts the orc, or not: the DM's Undo is there for its slot alone then. */
   const cast = async (hurts = true): Promise<string> => {
     await prisma.character.update({ where: { id: rogueId }, data: { data: toJson(caster(0)) } });
@@ -299,6 +300,7 @@ describe('the slot of a cast that its sheet spends (castEventId)', () => {
     const done = await sockets.bob.timeout(15000).emitWithAck('combat.request', { kind: 'attack', mapId, actorTokenId: 'bob', targetTokenId: 'orc', roll: { expression: hurts ? '1d1+29' : '1d1-20' }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] }, spell: { name: 'Fire Bolt', slotLevel: 1 } }) as Answer & { eventId: string };
     expect(done).toMatchObject({ ok: true });
     await save({ data: caster(1), castEventId: done.eventId });
+    await apply(done.eventId);
     return done.eventId;
   };
 
@@ -330,6 +332,7 @@ describe('the slot of a cast that its sheet spends (castEventId)', () => {
     setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', combatants: [combatant('bob', 'player'), combatant('orc', 'npc')] });
     const done = await sockets.gm.timeout(15000).emitWithAck('combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'hound', roll: { expression: '1d1+29' }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] } }) as Answer & { eventId: string };
     await save({ data: caster(1), castEventId: done.eventId });
+    await apply(done.eventId);
     expect(await undo(done.eventId)).toEqual({ ok: true });
     expect(await slots()).toBe(1);
   });
