@@ -34,7 +34,7 @@ import {
   type RerollRollKind,
   type RerollRuleKind,
 } from '../../utils/rules/fifthEdition';
-import { asOneValue, featureEffectFields, formulaSchema } from '../effects';
+import { aheadHasUses, asOneValue, featureEffectFields, formulaSchema } from '../effects';
 import { DAMAGE_TYPES, SHEET_TAGS, WEAPON_MARKS, type StateTag } from '../../utils/rules/effects/model';
 
 /**
@@ -201,5 +201,5 @@ export const fifthEditionFeatureEntrySchema = z.union([
     cost: featureCostSchema.optional(),
     // The effect core (Mistwarden, 2026-12-12): what the feature does to numbers and rolls, where it came from, and which blocks were edited by hand.
     ...featureEffectFields,
-  }),
+  }).refine(...aheadHasUses),
 ]);

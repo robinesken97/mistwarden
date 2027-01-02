@@ -44,6 +44,14 @@ export function withAheadDice(character: Pick<Character, 'data'>, dice: readonly
   return toJson(dice.length > 0 ? { ...rest, aheadDice: dice } : rest);
 }
 
+/** A whole sheet as it is saved, with the dice `stored` holds whatever it sent for them, as only the server writes them; none where the save is a long rest, or there is no stored sheet. */
+export function sheetKeepingAhead<T>(sent: T, stored: unknown, rest?: 'short' | 'long'): T {
+  const dice = rest === 'long' ? [] : aheadDiceOf(stored);
+  if (!sent || typeof sent !== 'object' || (dice.length === 0 && !('aheadDice' in sent))) return sent;
+  const { aheadDice: _sent, ...own } = sent as T & { aheadDice?: unknown };
+  return (dice.length > 0 ? { ...own, aheadDice: dice } : own) as T;
+}
+
 /** How many dice of a feature were used in the turn now, by campaign, character and feature. In memory, as the turn is. */
 const used = new Map<string, { turnId: string; times: number }>();
 

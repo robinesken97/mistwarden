@@ -2,6 +2,7 @@
 /** The payload of `feature.use` (services/featureUse.ts): one use of a feature whose effect says what it does (utils/rules/effects/model.ts), told apart by `do`. */
 
 import { z } from 'zod';
+import { AHEAD_DICE_MAX } from '../utils/rules/effects/model';
 import { FeatureHealSchema } from './featureHeal';
 
 const base = {
@@ -24,8 +25,8 @@ export const FeatureUseSchema = z.discriminatedUnion('do', [
   z.object({ ...base, do: z.literal('study'), target: creature }).strict(),
   /** The item the feature makes. */
   z.object({ ...base, do: z.literal('make') }).strict(),
-  /** The feature's dice rolled ahead of time, anew. */
-  z.object({ ...base, do: z.literal('rollAhead') }).strict(),
+  /** The feature's dice rolled ahead of time, anew. `ask`: only answers what it rolls; `typed`: what each die showed at the table. */
+  z.object({ ...base, do: z.literal('rollAhead'), ask: z.boolean().optional(), typed: z.array(z.number().int().min(1).max(20)).min(1).max(AHEAD_DICE_MAX).optional() }).strict(),
   /** One of them, by its id, for another creature's roll, which the DM changes by hand; one's own roll names it itself (validators/dice.ts `ahead`). */
   z.object({ ...base, do: z.literal('spendAhead'), die: z.string().min(1).max(100) }).strict(),
   /** The ally that may attack or move at once. */

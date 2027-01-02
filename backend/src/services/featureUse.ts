@@ -53,14 +53,14 @@ import { addMade, madeSource, rowToMake } from './madeItems';
 import { addArea } from './mapAreas';
 import { placedSource, placers } from './placedAuras';
 import { afterUse, carryUse, holderOfCharacter, tellsOf, type MomentHolder } from './moments';
-import { canReact, endOffer, giveFreeMove, isDown, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type EventCardClose } from './reactions';
+import { endOffer, giveFreeMove, isDown, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type EventCardClose } from './reactions';
 import { defensesShown, defensesText, type ShownDefenses } from './shownDefenses';
 import { sidesOf } from './sides';
 import { formOf } from './transform';
-import { campaignSettings, changeEconomy, mapTokens, surpriseRefusal } from './turnEconomy';
+import { CANNOT_ACT, campaignSettings, changeEconomy, incapacitatedRefusal, mapTokens, surpriseRefusal } from './turnEconomy';
 import { noteSpent } from './turnEvents';
 
-export type FeatureUsed = { ok: true; warning?: string; asked?: true; shown?: ShownDefenses } | { ok: false; error: string };
+export type FeatureUsed = { ok: true; warning?: string; asked?: true; shown?: ShownDefenses; expression?: string } | { ok: false; error: string };
 const refuse = (error: string) => ({ ok: false as const, error });
 
 type User = Extract<Awaited<ReturnType<typeof featureUser>>, { ok: true }>;
@@ -77,7 +77,11 @@ export function blocksOf<K extends Modifier['kind']>(sheet: unknown, entry: Pick
 
 const once = answeredOnce<FeatureUsed>();
 export const useFeature = (io: Server, member: HealMember, character: Character, data: FeatureUseRequest): Promise<FeatureUsed & Repeated> =>
-  once(member, data.requestId, () => oneUseAtATime(member.campaignId, async () => {
+  // What only asks is not remembered as the use (services/doorTry.ts does the same).
+  (data.do === 'rollAhead' && data.ask ? runUse(io, member, character, data) : once(member, data.requestId, () => runUse(io, member, character, data)));
+
+const runUse = (io: Server, member: HealMember, character: Character, data: FeatureUseRequest): Promise<FeatureUsed> =>
+  oneUseAtATime(member.campaignId, async () => {
     // As it is when its turn comes.
     const now = await prisma.character.findUnique({ where: { id: character.id } });
     if (!now) return refuse('This character is gone');
@@ -89,7 +93,7 @@ export const useFeature = (io: Server, member: HealMember, character: Character,
     const user = await featureUser(member, now.id);
     if (!user.ok) return user;
     return run({ ...user, io, member, gm: member.role === 'GM', character: now, sheet, entry, data });
-  }));
+  });
 
 const run = (using: Using): Promise<FeatureUsed> => {
   const { data } = using;
@@ -207,7 +211,7 @@ async function spend(using: Using, { points, target, which }: FeatureUseOf<'spen
   const onto = block.to ? await targetOf(using, target, block.feet ?? 5) : null;
   if (onto && !onto.ok) return onto;
   const harms = !!block.save || 'damage' in block.does;
-  const pay = () => carryOut(using, block.action, async (tx) => {
+  const take = () => carryOut(using, block.action, async (tx) => {
     const limit = await takeLimit(tx, using, payers);
     const spent = await takeNamedCost(tx, character.id, { from: payers, amount: points });
     if (spent.ok) return spent.character;
@@ -215,6 +219,13 @@ async function spend(using: Using, { points, target, which }: FeatureUseOf<'spen
     warnings.push(spent.error);
     return limit;
   }, payers);
+  // A card is used later than it was asked for: the creature may have gone, or be farther off by then.
+  const pay = async () => {
+    const now = onto ? await featureUser(member, character.id) : null;
+    if (now && !now.ok) return now;
+    const there = now ? await targetOf({ ...using, ...now, warnings: [] }, target, block.feet ?? 5) : null;
+    return there?.ok === false ? there : take();
+  };
   const holder = own ?? (await holderOfCharacter(member.campaignId, character.id))!;
   const name = entry.name.slice(0, 100);
   const used = await carryUse(io, member.campaignId, holder, { source: { kind: 'feature', name }, trigger: { on: 'used', ...forPoints(block, points) } }, sheet,
@@ -231,7 +242,7 @@ const HIDDEN_BAR = 'It cannot take reactions now';
  * The card goes to the ally's player and the DM, and costs the ally its reaction only as it is used. The attack is then rolled from the ally's own sheet, as
  * in answer to a reaction's card, and a move is its player's to make. Without cards (outside a fight, effects by hand) it is said.
  * Where the ally's player is not sent who orders it, the DM is told in place of the card.
- * An effect hidden from the players that keeps the ally from reacting is told to the DM alone: the order is given, and no card comes.
+ * An effect or a condition hidden from the players that keeps the ally from reacting is told to the DM alone: the order is given, and no card comes.
  */
 async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Promise<FeatureUsed> {
   const { io, member, sheet, entry, own } = using;
@@ -250,8 +261,8 @@ async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Pr
   const entryOf = () => getState(campaignId).combatants.find((c) => c.tokenId === token.id);
   const asks = fight.active && !!mapId && !!entryOf() && (await campaignEffectsMode(campaignId)) !== 'manual';
   const unseen = !!own && !(await tellsOf(campaignId, own.token, token));
-  const bar = block.reaction ? await cannotReact(campaignId, token, using.settings.rules) : null;
-  if (bar && bar !== HIDDEN_BAR) return refuse(`${who}: ${bar}`);
+  const barred = block.reaction ? await cannotReact(campaignId, token, using.settings.rules) : null;
+  if (barred && barred !== HIDDEN_BAR) return refuse(`${who}: ${barred}`);
   const made = await carryOut(using, block.action, (tx) => payUse(tx, using, block.cost), block.cost ? costPayerNames(block.cost) : []);
   if (!made.ok) return made;
   const name = entry.name.slice(0, 100);
@@ -261,9 +272,9 @@ async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Pr
     await tellGms(campaignId, name, `${name}: ${does}. Its player is not shown ${tokenDisplayName(own!.token)}, so nobody was asked: do it by hand.`, token.id);
     return done(using);
   }
-  if (bar) await tellGms(campaignId, name, `${name}: ${does}, but an effect hidden from the players keeps it from reacting: nobody was asked.`, token.id);
-  if (bar || !asks) {
-    if (!bar) await sayOf(io, campaignId, named.at, name, `${does} (by hand)`);
+  if (barred) await tellGms(campaignId, name, `${name}: ${does}, but what is hidden from the players keeps it from reacting: nobody was asked.`, token.id);
+  if (barred || !asks) {
+    if (!barred) await sayOf(io, campaignId, named.at, name, `${does} (by hand)`);
     // Answered as where a card went out, so that what is hidden is not read from the answer.
     return done(using, asks ? { asked: true } : {});
   }
@@ -274,11 +285,15 @@ async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Pr
   return done(using, { asked: true });
 }
 
-/** Why this creature takes no reaction now, or null. */
+/** An open reason first; HIDDEN_BAR where all there are is the DM's alone. */
+const bar = ({ refusal }: { refusal?: string }, byEffect: string | undefined): string | null =>
+  (refusal && refusal !== CANNOT_ACT ? refusal : byEffect ?? (refusal ? HIDDEN_BAR : null));
+
+/** Why this creature takes no reaction now, or null: HIDDEN_BAR for a condition or an effect only the DM sees. */
 async function cannotReact(campaignId: string, token: Token, rules: Parameters<typeof surpriseRefusal>[1]): Promise<string | null> {
   const fighting = getState(campaignId).active ? getState(campaignId).combatants.find((c) => c.tokenId === token.id) : undefined;
   if (fighting && economyOf(fighting).reaction) return 'the reaction is used this round';
-  return surpriseRefusal(fighting, rules, 'react') ?? (canReact(token) ? null : 'it is incapacitated') ?? (await reactionsBarred(campaignId, [token])).get(token.id) ?? null;
+  return surpriseRefusal(fighting, rules, 'react') ?? bar(await incapacitatedRefusal(campaignId, 'PLAYER', token), (await reactionsBarred(campaignId, [token])).get(token.id));
 }
 
 const closeOrder = (campaignId: string, name: string, block: AllyActs): EventCardClose => (io, card, choice, by, answer) => oneAtATime(card.id, async () => {
@@ -290,6 +305,7 @@ const closeOrder = (campaignId: string, name: string, block: AllyActs): EventCar
     if (!token || (await isDown(campaignId, token))) return refuse('It cannot act now');
     if (block.reaction) {
       const barred = await cannotReact(campaignId, token, (await campaignSettings(campaignId)).rules);
+      if (barred === HIDDEN_BAR) await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} would act now, but what is hidden from the players keeps it from reacting.`, token.id);
       if (barred) return refuse(barred);
       const spent = changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
       if (!spent.ok) return spent;
@@ -312,8 +328,8 @@ async function sayOf(io: Server, campaignId: string, { token }: MomentHolder, na
 
 // ── Dice rolled ahead (model.ts RollAhead) ──
 
-/** The dice are thrown here and logged as a secret roll, for the character's owner and the DMs. Those the feature still had give way; other features' stay. */
-async function rollAhead(using: Using, { which }: FeatureUseOf<'rollAhead'>): Promise<FeatureUsed> {
+/** The dice are thrown here, or at the table and typed in (in every campaign, as a typed total is: services/typedRolls.ts), and logged as a secret roll, for the character's owner and the DMs. Those the feature still had give way; other features' stay. */
+async function rollAhead(using: Using, { which, ask, typed }: FeatureUseOf<'rollAhead'>): Promise<FeatureUsed> {
   const { io, member, character, sheet, entry, own } = using;
   const block = blocksOf(sheet, entry, 'rollAhead')[which ?? 0];
   if (!block) return refuse(`${entry.name} rolls no dice ahead`);
@@ -321,10 +337,12 @@ async function rollAhead(using: Using, { which }: FeatureUseOf<'rollAhead'>): Pr
   if (count < 1) return refuse(`${entry.name} rolls no die at this level`);
   const name = entry.name.slice(0, 100);
   const same = (d: AheadDie) => baseFeatureName(d.feature) === baseFeatureName(entry.name) && d.sides === block.sides;
-  // One that counts no uses rolls anew once all of the old ones are used.
-  if (!entry.uses && aheadDiceOf(character.data).some(same)) return refuse(`${entry.name} still has dice to use`);
-  const thrown = Array.from({ length: count }, () => Math.random());
-  const rolled = thrown.map((n) => Math.floor(n * block.sides) + 1);
+  // Without uses nothing would limit how often they are rolled anew (validators/effects.ts aheadWithoutUses).
+  if (!entry.uses) return refuse(`${entry.name} needs uses on the sheet to roll dice ahead`);
+  const expression = `${count}d${block.sides}`;
+  if (ask) return { ok: true, expression };
+  if (typed && (typed.length !== count || typed.some((n) => n > block.sides))) return refuse(`Type what each of the ${expression} showed`);
+  const rolled = typed ?? Array.from({ length: count }, () => Math.floor(Math.random() * block.sides) + 1);
   const made = await carryOut(using, undefined, async (tx) => {
     await payUse(tx, using, undefined);
     const fresh = (await lockAndRead(tx, [character.id])).get(character.id);
@@ -334,9 +352,10 @@ async function rollAhead(using: Using, { which }: FeatureUseOf<'rollAhead'>): Pr
     return tx.character.update({ where: { id: character.id }, data: { data: withAheadDice(fresh, dice) } });
   });
   if (!made.ok) return made;
+  const shown = [...rolled];
   await rollForMember(io, member, {
-    expression: `${count}d${block.sides}`, kind: 'custom', purpose: `${name}: rolled ahead`, label: name, characterName: character.name, secret: true, ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: character.id }),
-  }, undefined, () => thrown.shift() ?? Math.random());
+    expression, kind: 'custom', purpose: `${name}: rolled ahead${typed ? ' (typed)' : ''}`, label: name, characterName: character.name, secret: true, ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: character.id }),
+  }, undefined, () => (shown.length > 0 ? (shown.shift()! - 0.5) / block.sides : Math.random()));
   return done(using);
 }
 
@@ -440,6 +459,7 @@ async function placeArea(using: Using, { mapId, at, which }: FeatureUseOf<'place
   const map = own?.mapId === mapId ? await mapTokens(campaignId, mapId) : null;
   const frame = map && await prisma.map.findUnique({ where: { id: mapId }, select: GRID_FRAME_SELECT });
   if (!own || !map || !frame) return refuse(`${entry.name} is placed on the map its holder stands on`);
+  const free = !block.cost && !entry.uses;
   const point = { ...own.token, position: cellAt(at, frame), size: { width: 1, height: 1 } };
   const far = tokenDistanceFt(own.token, point, map) > block.range ? `${entry.name} is placed within ${block.range} feet` : null;
   if (far && !gm) return refuse(far);
@@ -475,7 +495,7 @@ async function placeArea(using: Using, { mapId, at, which }: FeatureUseOf<'place
   };
   const made = await carryOut(using, block.action, write, block.cost ? costPayerNames(block.cost) : [], async (run) => {
     let spent: Character | null = null;
-    const put = await addArea({ campaignId, userId, role }, mapId, parsed.data, false, { id: areaId, within: async (tx) => { spent = await run(tx); } });
+    const put = await addArea({ campaignId, userId, role }, mapId, parsed.data, false, { id: areaId, free, within: async (tx) => { spent = await run(tx); } });
     if (!put.ok) throw new NotPaid(put.error);
     return spent;
   });

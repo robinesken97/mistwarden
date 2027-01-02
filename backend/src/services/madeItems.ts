@@ -22,6 +22,7 @@ import type { EndedRow } from './effectConditions';
 import { mappingRows } from './featureMappings';
 import { inventoryRowFrom } from './itemGive';
 import { campaignItem, campaignItems } from './itemLinks';
+import { ownRow } from './placedAuras';
 import { srdCurse } from './srdCurses';
 
 /** What the effect that counts an item's time names the item by: effects.ts NAMED, so a second one at once is no repeat. Written out, as that file is not loaded yet here. */
@@ -71,12 +72,12 @@ export async function addMade(tx: Prisma.TransactionClient, campaignId: string, 
   return { written, gone: [...gone] };
 }
 
-/** The time of these items is over: they are gone from whoever carries them. Never throws. */
-export async function takeMadeItems(rows: ReadonlyArray<Pick<EndedRow, 'campaignId' | 'targetCharacterId' | 'effect' | 'pending'>>): Promise<void> {
-  const ids = new Set(rows.flatMap((r) => (r.pending ? [] : idOf(r) ?? [])));
-  if (ids.size === 0) return;
+/** The time of these items is over: they are gone from whoever carries them in this campaign, each only where who bears its effect made it. Never throws. */
+export async function takeMadeItems(rows: ReadonlyArray<Pick<EndedRow, 'campaignId' | 'targetCharacterId' | 'sourceCharacterId' | 'effect' | 'pending'>>): Promise<void> {
+  const makers = new Map(rows.flatMap((r): Array<[string, string]> => { const id = idOf(r); return r.pending || !id || !ownRow(r) ? [] : [[id, makerOf(r.targetCharacterId!)]]; }));
+  if (makers.size === 0) return;
   const { campaignId } = rows[0];
-  const over = (r: Row) => !!r.madeBy && ids.has(r.madeBy.id);
+  const over = (r: Row) => !!r.madeBy && makers.get(r.madeBy.id) === r.madeBy.maker;
   await bestEffort('items.made.over', async () => {
     // The maker too where it has left the campaign, and its effects ended with that.
     const all = await prisma.character.findMany({ where: { gameSystem: 'FIFTH_EDITION', OR: [{ campaignId }, { id: { in: rows.flatMap((r) => r.targetCharacterId ?? []) } }] }, select: { id: true, data: true } });

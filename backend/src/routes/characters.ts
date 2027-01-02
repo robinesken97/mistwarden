@@ -53,6 +53,7 @@ import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
 import { sheetKeepingDowntime, sheetKeepingTravelFields } from '../utils/travelFields';
+import { sheetKeepingAhead } from '../utils/aheadDice';
 import { keepLasting } from '../utils/lastingChanges';
 import { keepScoreParts } from '../utils/scoreParts';
 import { lastingChanges } from '../utils/rules/effects/lasting';
@@ -368,7 +369,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       // wrote, or the one the request carries, as a character file exported
       // from 1.7.0 does (legacy/sheetConversion.ts).
       // A form is the server's to write (services/transform.ts): a created or imported sheet brings none along.
-      sheetData = droppedForm(validationResult.data);
+      sheetData = sheetKeepingAhead(droppedForm(validationResult.data), null);
       if (finalGameSystem === 'FIFTH_EDITION') {
         sheetData = await withEffectsOnSave(null, sheetData, () => mappingRowsFor(campaignId ?? null, libraryReaderOf(req, membershipToJoin?.role === 'GM'), async () => []));
         // Before anything is worked out from the sheet: it names no DM only entry's book its maker may not see.
@@ -1104,7 +1105,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // does not have.
     const sheetToStore = (storedData: Prisma.JsonValue) => {
       // The form stored now: one that started or ended since the read above is not put back.
-      const kept = sheetSystem === 'FIFTH_EDITION' ? withStoredForm(storedData, sheetData) : sheetData;
+      // Dice rolled ahead of time are the server's too (utils/aheadDice.ts), and over with a long rest.
+      const kept = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingAhead(withStoredForm(storedData, sheetData), storedData, rest) : sheetData;
       const form = restores ? formOf(storedData) : null;
       const formed = form ? { ...(kept as object), hp: { ...(hpOf(kept) as object), form: { ...form, current: form.maximum } } } : kept;
       // Hit points the save did not name came with the form read above: where that form is over, its end wrote newer ones.
@@ -2242,9 +2244,9 @@ router.post('/:id/copy', authenticated, async (req: AuthenticatedRequest, res: R
     // Nor what 0 hit points set by themselves: the row that would take it off again stays with the original.
     const stored = originalCharacter.campaignId ? await sheetOffAtZero(prisma, originalCharacter.campaignId, id, readJsonObject(sheet)) : readJsonObject(sheet);
     // A copy is in no form and under no effect: the form's row, its tokens and its hit points belong to the character copied.
-    const copiedSheet = droppedForm(originalCharacter.gameSystem && stored
+    const copiedSheet = sheetKeepingAhead(droppedForm(originalCharacter.gameSystem && stored
       ? applyIdentityToSheet(originalCharacter.gameSystem, sheetOffEffects(originalCharacter.gameSystem, stored), name, '')
-      : sheet);
+      : sheet), null);
     const copiedCharacter = await prisma.$transaction(async (tx) => {
       await roomForCharacter(tx, userId);
       return tx.character.create({

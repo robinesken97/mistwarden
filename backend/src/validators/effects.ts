@@ -794,6 +794,11 @@ export const listSpellsSchema = z.array(z.union([spellName, z.object({ level: wh
 /** A line for the sheet with its number worked out, `{n}` in its place. */
 export const featureNoteSchema = z.object({ text: z.string().trim().min(1).max(300), amount: formulaSchema.optional() }).strict();
 
+/** A feature that rolls dice ahead counts its uses, or nothing would limit how often it rolls them anew (services/featureUse.ts rollAhead). For `refine`. */
+export const aheadHasUses: [(entry: { uses?: unknown; effects?: Effect[] }) => boolean, { path: string[]; message: string }] = [
+  ({ uses, effects }) => !!uses || !effects?.some((e) => e.modifiers.some((m) => m.kind === 'rollAhead')), { path: ['uses'], message: 'A feature that rolls dice ahead needs uses' },
+];
+
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {
   effects: z.array(asOneValue(effectSchema)).max(EFFECTS_PER_SOURCE_MAX).optional(),

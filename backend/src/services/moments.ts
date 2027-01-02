@@ -112,6 +112,10 @@ interface Ready { plan: PlannedFollowUp; onto: Onto; /** Of an effect hidden fro
 export const tellsOf = async (campaignId: string, holder: Token, other: Token): Promise<boolean> =>
   !holder.id || !(await playerController(campaignId, other.controlledBy ?? null)) || (await sentToItsPlayers(campaignId, other, holder.id));
 
+/** Whoever plays the other creature would read of a holder they are not sent (tellsOf): the DM is told in place of it. */
+const leftToDm = (campaignId: string, { token }: MomentHolder, { name, does }: PlannedFollowUp, other: MomentHolder) =>
+  tellGms(campaignId, name, `${name}: ${does.startsWith(tokenPublicName(other.token)) ? '' : `${tokenDisplayName(other.token)} `}${does}. Its player is not shown ${tokenDisplayName(token)}, so nothing was done: apply it by hand.`, token.id || undefined);
+
 /**
  * A use its player asked for does what it does (services/featureUse.ts), as `automation.effects` is: `suggest` asks in a fight by the same card, and takes
  * the price as that is used; else it is spent now, and carried out, or said where effects are kept by hand.
@@ -121,10 +125,9 @@ export async function carryUse(io: Server, campaignId: string, holder: MomentHol
   if (!plan) return { ok: false, error: `${source.name} does nothing this can carry out` };
   const mode = await campaignEffectsMode(campaignId);
   const other = onto && 'other' in onto ? onto.other : null;
-  // Whoever plays the other creature would read of a holder they are not sent.
   if (other && !(await tellsOf(campaignId, holder.token, other.token))) {
     const spent = await about.pay();
-    if (spent.ok) await tellGms(campaignId, plan.name, `${plan.name}: ${tokenDisplayName(other.token)} ${plan.does}. Its player is not shown ${tokenDisplayName(holder.token)}, so nothing was done: apply it by hand.`, holder.token.id || undefined);
+    if (spent.ok) await leftToDm(campaignId, holder, plan, other);
     return spent;
   }
   if (mode === 'suggest' && getState(campaignId).active && holder.mapId) {
@@ -399,7 +402,10 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
     }
     const spent = await about.pay?.();
     if (spent?.ok === false) return spent;
-    await bestEffort('moments.use', () => act(io, campaignId, { token, mapId: card.mapId }, plan, onto && 'among' in onto ? { tokenId: picked! } : onto));
+    const holder = { token, mapId: card.mapId };
+    const other = onto && 'other' in onto ? onto.other : null;
+    if (other && !(await tellsOf(campaignId, token, other.token))) await leftToDm(campaignId, holder, plan, other);
+    else await bestEffort('moments.use', () => act(io, campaignId, holder, plan, onto && 'among' in onto ? { tokenId: picked! } : onto));
   }
   await endOffer(io, card.id, choice, by);
   return { ok: true };

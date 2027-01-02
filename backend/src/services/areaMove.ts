@@ -94,7 +94,7 @@ const turnNow = (campaignId: string): string => {
 };
 
 /** The spell an area moves as, or null: its library spell's name, else its label. */
-async function movingSpell(area: Pick<MapArea, 'id' | 'spellId' | 'label'>): Promise<MovingArea | null> {
+async function movingSpell(area: Pick<MapArea, 'id' | 'spellId' | 'label' | 'casterCharacterId'>): Promise<MovingArea | null> {
   const named = area.spellId ? (await prisma.spellTemplate.findUnique({ where: { id: area.spellId }, select: { name: true } }))?.name : null;
   const own = MOVING_AREAS[(named ?? area.label ?? '').trim().toLowerCase()];
   if (own) return own;

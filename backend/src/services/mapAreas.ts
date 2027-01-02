@@ -430,11 +430,11 @@ const labels = (actor: AreaActor) => (actor.opId ? { opId: actor.opId } : {});
  * where one already there dispels it (services/spellLight.ts).
  * `anyway`: placed though the creature it names lets go of another spell for it.
  */
-export async function addArea(actor: AreaActor, mapId: string, area: NewArea, anyway = false, /** One a feature places (services/featureUse.ts): whether players may draw is not asked, its id is the caller's, and `within` runs in its transaction. */ byFeature?: { id: string; within: (tx: Prisma.TransactionClient) => Promise<void> }): Promise<AreaOutcome> {
+export async function addArea(actor: AreaActor, mapId: string, area: NewArea, anyway = false, /** One a feature places (services/featureUse.ts): whether players may draw is asked only where nothing pays for it (`free`), its id is the caller's, and `within` runs in its transaction. */ byFeature?: { id: string; free: boolean; within: (tx: Prisma.TransactionClient) => Promise<void> }): Promise<AreaOutcome> {
   const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ row: MapArea; dispelled: MapArea[] }>> => {
     const map = await readableMap(tx, mapId, actor);
     if (!map) return { refused: AREA_MAP_NOT_FOUND };
-    if (!byFeature && !canDraw(actor.role, map.campaign)) return { refused: drawRefusal(actor.role, map.campaign) };
+    if ((!byFeature || byFeature.free) && !canDraw(actor.role, map.campaign)) return { refused: drawRefusal(actor.role, map.campaign) };
     if ((area.blocksSight || area.blocksMovement) && actor.role !== 'GM') return { refused: AREA_WALL_GM_ONLY };
     // A player places a trigger only as its caster places a Glyph of Warding: hidden, once only (playersGlyph).
     if (area.kind === 'trigger' && actor.role !== 'GM' && !playersGlyph(area)) return { refused: AREA_TRIGGER_GM_ONLY };

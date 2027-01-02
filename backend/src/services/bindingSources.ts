@@ -52,6 +52,8 @@ import type { ReachMap } from './reactions';
 import { visibleFrom } from './spellLibrary';
 import { inLineOfSight } from './stealth';
 import { campaignSettings, mapTokens, tokenSheet, type EconomyActor, type Outcome } from './turnEconomy';
+import { countsItem } from './madeItems';
+import { placedAreaOf } from './placedAuras';
 import { playsToken } from '../utils/standIns';
 
 export type SourcedCondition = ConditionSource['condition'];
@@ -326,12 +328,14 @@ export async function setConditionSource(io: Server, actor: EconomyActor, { toke
 
 /**
  * Whether an effect as sent claims a source that is the server's own word: a grapple won in a contest
- * (services/turnEconomy.ts decide), the DM's on a condition (sourceRow), or a mark (turnEconomy.ts markFoe). A player's
- * `effect.apply` with it is refused: the rows that say so bind a creature to another.
+ * (services/turnEconomy.ts decide), the DM's on a condition (sourceRow), a mark (turnEconomy.ts markFoe), or the area or item
+ * whose time an effect counts (placedAuras.ts, madeItems.ts). A player's `effect.apply` with it is refused: the rows that say so
+ * bind a creature to another, or take an area or an item along as they end.
  */
 export const claimsServerSource = ({ name, source }: Pick<Effect, 'name' | 'source'>): boolean =>
   (source.kind === 'condition' && ['grapple', 'set by the dm'].includes(source.name.trim().toLowerCase()))
-  || (source.name.trim().toLowerCase() === 'mark' && name.trim().toLowerCase() === 'marked');
+  || (source.name.trim().toLowerCase() === 'mark' && name.trim().toLowerCase() === 'marked')
+  || placedAreaOf({ effect: { source } }) !== null || countsItem({ effect: { source } });
 
 /** A creature's conditions were written: the DM's word on the source of one it no longer has goes with it. */
 export async function dropLooseSources(campaignId: string, creature: { characterId: string } | { tokenId: string }): Promise<void> {

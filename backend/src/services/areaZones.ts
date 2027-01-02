@@ -482,7 +482,7 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
     const placedHere = placedGrants(placing);
     const holderOf = new Map(placing.map((r) => [placedAreaOf(r), r.targetCharacterId]));
     const asPlaced = (area: MapArea): AuraArea => {
-      const aura = placedHere.get(area.id)?.aura;
+      const aura = area.casterCharacterId && holderOf.get(area.id) === area.casterCharacterId ? placedHere.get(area.id)?.aura : undefined;
       return aura ? { ...area, effect: 'aura', grant: { modifiers: aura.modifiers, hooks: aura.hooks, holderHooks: [], ...(aura.harmful && { harmful: true }) }, ...(aura.reach && { reach: aura.reach }), placedBy: { side: aura.side, characterId: holderOf.get(area.id) ?? null } } : area;
     };
     const zones: AuraArea[] = [...areas.map(asPlaced), ...featureAuraAreas(mapId, tokens, sheets, frame, applied)];

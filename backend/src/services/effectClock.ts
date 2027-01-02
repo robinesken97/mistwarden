@@ -66,6 +66,7 @@ import type { TypedRoll } from '../validators/typedRoll';
 import { typedExpression, typedWords } from './typedRolls';
 import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
+import { endAheadDice } from './aheadRest';
 import { restWards } from './pointWards';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
@@ -1139,6 +1140,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     return count;
   });
   ended += await passLasting(io, campaignId, { minutes, rest, byHand });
+  if (rest === 'long') await endAheadDice(campaignId, byHand);
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });

@@ -4,7 +4,7 @@
  * `showsDefenses`): as the rules count it in a hit, from its sheet or form, its stat block and the table's effects on it.
  */
 
-import { heldEffectsOn, immuneConditions, FIFTH_EDITION_CONDITIONS } from '../utils/sheetConditions';
+import { heldEffectsOn, immuneConditions, sheetWithoutHiddenConditions, FIFTH_EDITION_CONDITIONS } from '../utils/sheetConditions';
 import { formDefenses } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
@@ -27,10 +27,10 @@ function wordsOf(m: Resist): string {
 /** `open`: what the players may be told. `all`: with what effects and conditions hidden from them give, the DM's. `unread`: text of the stat block no rule reads. */
 export async function defensesShown(campaignId: string, token: Token): Promise<{ open: ShownDefenses; all: ShownDefenses; unread: string[] }> {
   const held = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
-  const sheet = (await sheetOf(campaignId, token))?.data;
-  const printed = sheet ? null : statBlockDefenses(token.statBlock);
+  const whole = (await sheetOf(campaignId, token))?.data;
+  const printed = whole ? null : statBlockDefenses(token.statBlock);
   const hiddenConditions = new Set((token.hiddenConditions ?? []).map((c) => c.toLowerCase()));
-  const read = async (applied: typeof held, conditions: readonly string[]): Promise<ShownDefenses> => {
+  const read = async (sheet: unknown, applied: typeof held, conditions: readonly string[]): Promise<ShownDefenses> => {
     const effects = [...applied.map((h) => h.effect), ...(sheet ? [] : formDefenses(formOfToken(token)))] as Effect[];
     const mods = printed ? [...printed.modifiers, ...petrifiedDefenses(conditions), ...collectModifiers({ applied: effects })] : (await defensesOnSheet(sheet, effects)).modifiers;
     const of = (level: DefenseLevel) => [...new Set(mods.flatMap(({ modifier: m }) => (m.kind === 'resist' && m.level === level && m.damage.length > 0 ? [wordsOf(m)] : [])))]
@@ -42,7 +42,7 @@ export async function defensesShown(campaignId: string, token: Token): Promise<{
   };
   const own = (Array.isArray(token.conditions) ? token.conditions : []).map(String);
   const open = own.filter((c) => !hiddenConditions.has(c.toLowerCase()));
-  return { open: await read(held.filter((h) => !h.hidden), open), all: await read(held, [...own, ...(token.hiddenConditions ?? [])]), unread: printed?.unread ?? [] };
+  return { open: await read(sheetWithoutHiddenConditions(whole), held.filter((h) => !h.hidden), open), all: await read(whole, held, [...own, ...(token.hiddenConditions ?? [])]), unread: printed?.unread ?? [] };
 }
 
 /** In one line: "immune to poison; vulnerable to thunder; cannot be charmed". */

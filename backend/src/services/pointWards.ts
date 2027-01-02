@@ -103,13 +103,16 @@ export async function refillWard(io: Server, campaignId: string, characterId: st
 
 /** A rest gives the wards their points back whose rule names it: a long rest those of a short one too. In the rest's own transaction, for what it did not end. */
 export async function restWards(tx: Prisma.TransactionClient, campaignId: string, rest: 'short' | 'long'): Promise<void> {
-  const worn = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), effect: { path: ['absorbed'], gt: 0 } } });
-  for (const row of worn) {
+  const where = { ...inForce(campaignId), effect: { path: ['absorbed'], gt: 0 } };
+  const worn = (await tx.activeEffect.findMany({ where, select: { id: true } })).map((r) => r.id);
+  if (worn.length === 0) return;
+  // Read again under the lock, as a hit reads them: one at the same moment counts before the rest or after it, never under it.
+  await tx.$queryRaw`SELECT id FROM "ActiveEffect" WHERE id = ANY(${worn}) ORDER BY id FOR UPDATE`;
+  for (const row of await tx.activeEffect.findMany({ where: { ...where, id: { in: worn } } })) {
     const effect = readEffects([row.effect])?.[0];
     const refills = pointWard(effect)?.refills;
     if (!refills || (rest === 'short' && refills === 'long')) continue;
     const { absorbed: _taken, ...whole } = effect!;
-    // A hit at the same moment may have ended it.
-    await tx.activeEffect.updateMany({ where: { id: row.id }, data: { effect: toJson(whole) } });
+    await tx.activeEffect.update({ where: { id: row.id }, data: { effect: toJson(whole) } });
   }
 }
