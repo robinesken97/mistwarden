@@ -16,7 +16,7 @@ import { drawFog } from '../layers/drawFog';
 import { drawTokens, linkPath, TOKEN_RINGS_CLEARANCE, placeholderColor, type TokenDrawState } from '../layers/drawTokens';
 import { drawWalls } from '../layers/drawWalls';
 import { badgeLayout, badgeReach } from '../stateBadges';
-import { furnitureScale, drawNamePlate } from '../namePlates';
+import { coveredBy, furnitureScale, drawNamePlate, type MapBox } from '../namePlates';
 import { drawFogSelection, type FogSelectionState } from '../layers/drawOverlays';
 import { drawPings, PING_DURATION_MS, type ActivePing, type PingDrawState } from '../layers/drawPings';
 import { drawSpiritLayer } from '../layers/drawBackground';
@@ -2466,5 +2466,55 @@ describe('the state badges', () => {
     // The token ends at y 150; the plate starts 2 px under the badge's ring (and 3 px under the token when none hangs below).
     expect(plateY(['Prone'])).toBeCloseTo(150 + reach.below + 2, 5);
     expect(plateY([])).toBeCloseTo(150 + 3 * furnitureScale(50), 5);
+  });
+});
+
+describe('a travel map from far away', () => {
+  // A cell is 8 px wide on screen.
+  const far: Viewport = { ...viewport3x3, zoom: 0.16, mapWidth: 60, mapHeight: 60 };
+  const px = (n: number) => n * far.zoom;
+  const way = Array.from({ length: 30 }, (_, i) => ({ x: 10 + i, y: 30 }));
+  const draw = (tokens: Token[], more: Partial<TokenDrawState> = {}) => {
+    const ctx = makeMockCtx(), plateBoxes: MapBox[] = [];
+    drawTokens(ctx, baseTokenState({ tokens, isGM: true, nameMode: 'always', travelWay: way, plateBoxes, ...more }), far);
+    return { ctx, boxes: plateBoxes.map((b) => ({ x: px(b.x), y: px(b.y), w: px(b.w), h: px(b.h) })) };
+  };
+  const place = (id: string, x: number, y: number) => makeToken(id, { type: TokenType.OBJECT, imageUrl: '', position: { x, y } });
+  const ground = { way: way.map((c) => { const p = cellCentre(c, { width: 60, height: 60, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 }); return { x: px(p.x), y: px(p.y) }; }), round: [] };
+
+  it('puts no name on the way, whichever side of it the place stands on', () => {
+    for (const y of [26, 28, 29, 30, 31, 32, 34]) {
+      const { boxes } = draw([place('a', 25, y)]);
+      expect(boxes).toHaveLength(1);
+      expect(coveredBy(boxes[0]!, ground, 2)).toBe(0);
+    }
+  });
+
+  it('puts no name on the marker, a moon or another name', () => {
+    const at = { x: 25, y: 40 };
+    const [alone] = draw([place('a', at.x, at.y)]).boxes;
+    const middle = { x: (alone!.x + alone!.w / 2) / far.zoom, y: (alone!.y + alone!.h / 2) / far.zoom, r: 10 / far.zoom };
+    const [clear] = draw([place('a', at.x, at.y)], { travelMarks: [middle] }).boxes;
+    expect(coveredBy(clear!, { way: [], round: [{ x: px(middle.x), y: px(middle.y), r: 10 }] }, 0)).toBe(0);
+    const [one, two] = draw([place('a', 25, 40), place('b', 28, 40)]).boxes;
+    expect(one!.x < two!.x + two!.w && one!.x + one!.w > two!.x && one!.y < two!.y + two!.h && one!.y + one!.h > two!.y).toBe(false);
+  });
+
+  it('leaves a name off rather than put it on the party', () => {
+    const party = { ...place('p', 25, 40), party: true, name: '' } as Token, mill = place('a', 27, 40);
+    const at = cellCentre(party.position, { width: 60, height: 60, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 });
+    const view = { x: 0, y: 0, w: 480, h: 480 };
+    const on = (box: MapBox) => coveredBy(box, { way: [], round: [{ x: px(at.x), y: px(at.y), r: 8 }] }, 0);
+    expect(draw([party, mill], { nameRoom: { view, covered: [] } }).boxes.map(on)).toEqual([0]);
+    // No room but across the party.
+    const strip = { x: px(at.x) - 20, y: px(at.y) - 8, w: 90, h: 24 };
+    expect(draw([party, mill], { nameRoom: { view: strip, covered: [] } }).boxes.filter((box) => on(box) > 0)).toEqual([]);
+  });
+
+  it('draws the party at least 16 px wide, and only on a travel map', () => {
+    const party = { ...place('p', 5, 5), party: true } as Token;
+    const widest = (ctx: MockCtx) => Math.max(...ctx.calls.filter((c) => c.method === 'arc').map((c) => 2 * px(c.args[2] as number)));
+    expect(widest(draw([party]).ctx)).toBeGreaterThanOrEqual(15);
+    expect(widest(draw([party], { travelWay: undefined }).ctx)).toBeLessThan(12);
   });
 });

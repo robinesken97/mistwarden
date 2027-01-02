@@ -8,8 +8,9 @@
 import { z } from 'zod';
 import { GameDateSchema } from '../validators/campaigns';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
+import { DAY_MAX } from '../utils/calendar';
 import { cellOnMap, type GridFrame } from '../utils/tokenCentre';
-import { readTravel, readTravelFrom, ROUTE_CELLS_MAX, routeProblem, sameCell, type MapTravel, type TravelFrom } from '../utils/travelMap';
+import { MARCH_ENDS, nightsWith, readTravel, readTravelFrom, ROUTE_CELLS_MAX, routeProblem, sameCell, type MapTravel, type TravelFrom } from '../utils/travelMap';
 import { MET_CREATURES_MAX } from '../validators/mapTravel';
 import { MAP_LIMITS } from '../validators/mapLimits';
 
@@ -19,9 +20,9 @@ export const mapRef = (index: number): string => `map-${index}`;
 export function travelForArchive(stored: unknown, fileOf: ReadonlyMap<string, string>): object | null {
   const travel = readTravel(stored);
   if (!travel) return null;
-  const { trail, route, stop, today, lastSceneId, battleFeet } = travel;
+  const { trail, nights, route, stop, today, lastSceneId, battleFeet } = travel;
   const scene = lastSceneId && fileOf.get(lastSceneId);
-  return { trail, ...(route && { route }), stop: stop ?? null, ...(today && { today: { ...today, fed: undefined } }), ...(scene && { lastSceneId: scene }), ...(battleFeet && { battleFeet }) };
+  return { trail, ...(nights && { nights }), ...(route && { route }), stop: stop ?? null, ...(today && { today: { ...today, fed: undefined } }), ...(scene && { lastSceneId: scene }), ...(battleFeet && { battleFeet }) };
 }
 
 export function travelFromForArchive(stored: unknown, fileOf: ReadonlyMap<string, string>): TravelFrom | null {
@@ -35,6 +36,7 @@ const ref = z.string().max(100);
 /** Each part on its own: one that is not well formed is left off, and the journey keeps the rest. */
 const ImportTravelSchema = z.object({
   trail: z.array(cell).max(ROUTE_CELLS_MAX),
+  nights: z.array(cell.extend({ day: z.number().int().min(0).max(DAY_MAX).optional().catch(undefined) })).max(ROUTE_CELLS_MAX).optional().catch(undefined),
   route: z.array(cell.extend({ hard: z.boolean().optional() })).min(2).max(ROUTE_CELLS_MAX).optional().catch(undefined),
   stop: z.object({
     encounter: z.object({
@@ -43,6 +45,7 @@ const ImportTravelSchema = z.object({
     }).strip().optional().catch(undefined),
     placeTokenId: ref.optional().catch(undefined),
     night: z.boolean().optional().catch(undefined),
+    why: z.enum(MARCH_ENDS).optional().catch(undefined),
     at: GameDateSchema.optional().catch(undefined),
   }).strip().nullable().optional().catch(null),
   today: z.object({ hours: z.number().min(0).max(1000), miles: z.number().min(0).max(100000), began: GameDateSchema.optional().catch(undefined) }).strip().optional().catch(undefined),
@@ -58,15 +61,17 @@ export interface ArchiveIds { sceneOf: (file: string | null | undefined) => stri
 export function importedTravel(raw: unknown, party: { x: number; y: number } | undefined, map: GridFrame, { sceneOf, tokenOf }: ArchiveIds): MapTravel | null {
   const parsed = ImportTravelSchema.safeParse(raw);
   if (!parsed.success) return null;
-  const { trail, route, stop, today, lastSceneId, battleFeet } = parsed.data;
+  const { nights, route, stop, today, lastSceneId, battleFeet } = parsed.data;
+  const trail = parsed.data.trail.filter((c) => cellOnMap(c, map));
+  const slept = nightsWith(nights, null, null, trail);
   const place = stop?.placeTokenId && tokenOf(stop.placeTokenId);
   const scene = sceneOf(lastSceneId);
-  const why = stop && { ...(stop.encounter && { encounter: stop.encounter }), ...(place && { placeTokenId: place }), ...(stop.night && { night: true }) };
+  const why = stop && { ...(stop.encounter && { encounter: stop.encounter }), ...(place && { placeTokenId: place }), ...(stop.night && { night: true, ...(stop.why && { why: stop.why }) }) };
   const kept = why && Object.keys(why).length > 0 ? { ...why, ...(stop?.at && { at: stop.at }) } : null;
   return {
-    trail: trail.filter((c) => cellOnMap(c, map)),
+    trail, ...(slept.length > 0 && { nights: slept }),
     ...(route && party && !routeProblem(route, party, map) && { route }),
-    stop: kept && sameCell(trail[trail.length - 1], party) ? kept : null,
+    stop: kept && sameCell(parsed.data.trail[parsed.data.trail.length - 1], party) ? kept : null,
     ...(today && { today }), canTakeBack: false, ...(scene && { lastSceneId: scene }), ...(battleFeet && { battleFeet }),
   };
 }

@@ -35,8 +35,9 @@ import { CHOICE_SAMPLES, SAMPLE_SPELLS, choiceServer } from './choicesSample';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const PICKER = QUERY.get('picker');
-// The Tome's pickers are the tome sample's.
-const STATE = QUERY.get('state') ?? (PICKER === 'tome' || PICKER === 'swap' ? 'tome' : PICKER === 'second' ? 'champion' : 'warlock');
+// A picker opens on the sample that has its choice.
+const SAMPLE_OF: Record<string, string> = { tome: 'tome', swap: 'tome', second: 'champion', style: 'fighter', metamagic: 'sorcerer', enemy: 'ranger', explorer: 'ranger', ancestry: 'dragonborn' };
+const STATE = QUERY.get('state') ?? SAMPLE_OF[PICKER ?? ''] ?? 'warlock';
 const READER = QUERY.has('reader');
 /** ?stale: the server fills the choice behind the picker's back once, so the first Done is refused as the server words it. */
 const STALE = QUERY.has('stale');

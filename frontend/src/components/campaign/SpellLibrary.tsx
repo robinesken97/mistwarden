@@ -42,8 +42,7 @@ import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { EditorField, EditorHead, EditorWindow } from './EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import { schoolIcon } from './schoolIcon';
-import NoticeText from '@/components/common/NoticeText';
-import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
+import SrdCredit from '@/components/common/SrdCredit';
 import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText, joinComponents, splitComponents, withoutHigherLevels } from '@/utils/spells';
 import { dmOnlyNote, fromSources, itemSourceTitle, rangeInBrief, sortLibrary } from '@/utils/libraryRowContent';
 import { FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
@@ -289,13 +288,7 @@ function SpellLibraryContent() {
         )}
         {near.drawn < shown.length && <div ref={near.end} />}
         </div>
-      {mayListSrd && (
-        // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown: under the list it credits.
-        <div className="space-y-1 px-4 py-2 border-t border-hairline">
-          <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
-          <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
-        </div>
-      )}
+      {mayListSrd && <SrdCredit />}
       </LibraryScroll>
 
       {menu && menuSpell && (

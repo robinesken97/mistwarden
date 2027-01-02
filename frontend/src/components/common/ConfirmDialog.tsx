@@ -157,13 +157,10 @@ export default function ConfirmDialog({
     >
       {list ? <ListBody lead={message} problem={problem}>{thing && <ul className="mt-3"><li data-row-item=""><SheetRow {...thing} /></li></ul>}{children}</ListBody> : (
       <div className="space-y-u12">
-        {/* First line trimmed to its capitals, so the 16 px under the head's line are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
-        {/* The quiet question's is muted and trimmed at both ends, as its sketch has it. */}
-        <p className={cn('text-sm', variant === 'quiet'
-          ? 'text-ink-muted [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]'
-          : 'text-ink-secondary [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]')}>{message}</p>
+        {/* Trimmed at both ends, so the 16 px under the head's line and over the buttons are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
+        <p className={cn('text-sm [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]', variant === 'quiet' ? 'text-ink-muted' : 'text-ink-secondary')}>{message}</p>
         {children}
-        {problem && <p role="alert" className="text-sm text-danger-ink">{problem}</p>}
+        {problem && <p role="alert" className="hint text-sm text-danger-ink">{problem}</p>}
       </div>
       )}
     </Modal>

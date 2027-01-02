@@ -31,8 +31,7 @@ import AbilityWord from '@/components/ui/AbilityWord';
 import CasterWord from '@/components/ui/CasterWord';
 import { DieWord } from '@/components/ui/DieButton';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import NoticeText from '@/components/common/NoticeText';
-import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
+import SrdCredit from '@/components/common/SrdCredit';
 import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { FILTER_SCOPES, spellScope } from '@/utils/spells';
@@ -352,20 +351,14 @@ function OptionsLibraryContent() {
               ))}
             </RowGroup>
             {near.drawn < Math.min(shown.length, SHOWN_MAX) && <div ref={near.end} />}
-            {shown.length > SHOWN_MAX && <p className="pb-4 pt-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {shown.length}. Search to narrow the list.</p>}
+            {shown.length > SHOWN_MAX && <p className="hint py-3 text-sm text-ink-muted">Showing {SHOWN_MAX} of {shown.length}. Search to narrow the list.</p>}
           </div>
         )}
         {/* They have no "+": the DM is told where more come from. */}
         {isGM && segment !== 'conditions' && entries.length > 0 && (
-          <p className="pb-4 pt-2 text-xs text-ink-muted">More {noun} come from books. An administrator imports books in the Library tab of the Admin Panel.</p>
+          <p className="hint py-3 text-sm text-ink-muted">More {noun} come from books. An administrator imports books in the Library tab of the Admin Panel.</p>
         )}
-        {srd && (
-          // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown.
-          <div className="mt-4 space-y-1 border-t border-hairline py-2">
-            <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
-            <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
-          </div>
-        )}
+        {srd && <SrdCredit />}
       </LibraryScroll>
     </>
   );

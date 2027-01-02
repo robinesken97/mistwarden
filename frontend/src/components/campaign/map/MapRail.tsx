@@ -365,6 +365,14 @@ export interface MapRailProps {
   bottom?: number;
 }
 
+/** More of a scrolling rail past this end: its symbols fade into its own surface, which stays whole (a mask would let the map through). */
+const RailFade = ({ at, slim }: { at: 'top' | 'bottom'; slim: boolean }) => (
+  // Over the rail's own 4 px of padding too.
+  <div aria-hidden="true" data-rail-fade={at} className={cn('pointer-events-none sticky z-10 h-0 shrink-0', at === 'top' ? 'top-0' : 'bottom-0', !slim && (at === 'top' ? '-mb-1' : '-mt-1'))}>
+    <div className={cn('absolute inset-x-0 h-13 from-surface to-transparent', at === 'top' ? '-top-1 bg-linear-to-b' : '-bottom-1 bg-linear-to-t')} />
+  </div>
+);
+
 /**
  * The rail: the fold cell, a line, then the tools' cells, the GM's layers and
  * the view's, top to bottom in one column with a line between groups, or in two
@@ -425,12 +433,13 @@ export function MapRail({ folded, onFold, onNameHeld, view, tools, gm, twoColumn
         // Its cards stand over the token's bar, which comes later in the page (both z-30).
         centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2 has-data-rail-slide:z-31',
         // Not for a rail that fits: its hint stands outside it, which a scrolling box would cut off.
-        scrolls && cn('max-h-full overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })),
+        scrolls && cn('max-h-full overflow-y-auto overscroll-contain'),
       )}
       style={centred ? undefined : { marginTop: top || undefined, marginRight: right || undefined }}
     >
       {hint}
       <div data-rail-inner="" className={cn('flex flex-col', gap)}>
+        {scrolls && (more === 'start' || more === 'both') && <RailFade at="top" slim={slim} />}
         {/* The press stays off the document, so folding leaves an open popover open. */}
         <div data-rail-item="fold" className="self-center" onPointerDown={(e) => e.stopPropagation()}>
           <RailCell label={folded ? 'Show tools' : 'Hide tools'} icon={ChevronUp} iconClassName={cn('transition-transform duration-180 ease-out', folded && 'rotate-180')} expanded={!folded} quiet tour="rail-fold" onNameHeld={onNameHeld} onClick={onFold} />
@@ -440,6 +449,7 @@ export function MapRail({ folded, onFold, onNameHeld, view, tools, gm, twoColumn
         <div data-rail-body="" className={cn('flex empty:hidden', twoColumns ? 'items-start gap-1' : cn('flex-col', gap))}>
           {twoColumns ? [column([t], 'inner'), column([g, v], 'outer')] : column([t, g, v], 'one')}
         </div>
+        {scrolls && (more === 'end' || more === 'both') && <RailFade at="bottom" slim={slim} />}
       </div>
     </nav>
   );
