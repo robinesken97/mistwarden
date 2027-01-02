@@ -55,7 +55,7 @@ export function LeaveCampaignDialog({ campaign, onClose, onLeft }: {
       title={`Leave ${campaign.name}?`}
       icon={LogOut}
       variant="quiet"
-      message="You stop seeing and playing in this campaign straight away. To come back, the DM has to invite you again."
+      message="You stop seeing and playing in this campaign straight away. To come back, you need an invitation or the campaign's invitation link."
       confirmLabel="Leave campaign"
       isLoading={leaving}
       onConfirm={() => void handleLeave()}

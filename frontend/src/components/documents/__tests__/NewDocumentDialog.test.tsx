@@ -116,7 +116,7 @@ describe('closing a document with text in it', () => {
     render(<NewDocumentDialog isOpen onClose={onClose} onCreated={vi.fn()} />);
     await escape();
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('dialog', { name: 'Close without saving?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).not.toBeInTheDocument();
   });
 
   it('asks on Escape once something is typed, and Keep writing leaves the text alone', async () => {
@@ -126,10 +126,10 @@ describe('closing a document with text in it', () => {
 
     await escape();
 
-    const ask = await screen.findByRole('dialog', { name: 'Close without saving?' });
+    const ask = await screen.findByRole('dialog', { name: 'Discard changes?' });
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(within(ask).getByRole('button', { name: 'Keep writing' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Close without saving?' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).not.toBeInTheDocument());
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Document content')).toHaveValue('Session 3: the bridge');
   });
@@ -140,7 +140,7 @@ describe('closing a document with text in it', () => {
     fireEvent.change(screen.getByLabelText('Document name'), { target: { value: 'Session 3' } });
 
     await escape();
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Close without saving?' })).getByRole('button', { name: 'Discard' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Discard changes?' })).getByRole('button', { name: 'Discard' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -151,13 +151,13 @@ describe('closing a document with text in it', () => {
     fireEvent.change(screen.getByLabelText('Document content'), { target: { value: 'notes' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
-    expect(await screen.findByRole('dialog', { name: 'Close without saving?' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Keep writing' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Close without saving?' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).not.toBeInTheDocument());
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0]);
-    expect(await screen.findByRole('dialog', { name: 'Close without saving?' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -170,7 +170,7 @@ describe('closing a document with text in it', () => {
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole('dialog', { name: 'Close without saving?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).not.toBeInTheDocument();
   });
 });
 

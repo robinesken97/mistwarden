@@ -1174,17 +1174,17 @@ describe('drawWalls', () => {
     const player = makeMockCtx();
     drawWalls(player, wallsState({ wallSegments: [secret].map(wallForPlayers) }), viewport3x3);
     const plain = makeMockCtx();
-    drawWalls(plain, wallsState({ wallSegments: [{ ...door, type: 'wall' }] }), viewport3x3);
+    drawWalls(plain, wallsState({ wallSegments: [] }), viewport3x3);
     expect(player.calls).toEqual(plain.calls);
     const open = makeMockCtx();
     drawWalls(open, wallsState({ isGM: true, wallSegments: [{ ...secret, type: 'door-open', stuck: undefined }] }), viewport3x3);
     expect(count(open, 'fillText')).toBe(0);
   });
 
-  it('players with lighting OFF see doors AND wall outlines', () => {
+  it('players with lighting OFF see doors and windows, and no wall: its lines would be the floor plan', () => {
     const ctx = makeMockCtx();
-    drawWalls(ctx, wallsState(), viewport3x3);
-    // Two segments drawn: one moveTo/lineTo pair each, plus the door indicator arc
+    drawWalls(ctx, wallsState({ wallSegments: [wall, door, { ...wall, id: 'w2', type: 'window' }] }), viewport3x3);
+    // The door and the window: one moveTo/lineTo pair each, plus the door indicator arc
     expect(count(ctx, 'moveTo')).toBe(2);
     expect(count(ctx, 'arc')).toBe(1); // closed-door center dot
   });

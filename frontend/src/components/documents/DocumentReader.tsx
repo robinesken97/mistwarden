@@ -337,7 +337,6 @@ export default function DocumentReader({
     </Modal>
     <UnsavedDialog
       isOpen={confirmingDiscard !== null}
-      title={confirmingDiscard === 'cancel' ? 'Stop editing without saving?' : undefined}
       onConfirm={discardChanges}
       onCancel={() => setConfirmingDiscard(null)}
     />

@@ -82,8 +82,8 @@ const headings = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h
 it('groups the scenes under their folders, in the order sent, and folds a folder', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await screen.findByText('Room 2');
-  // Each folder under its path, in the order sent, then what stands in no folder; the live scene heads the list.
-  expect(headings()).toEqual(['Act I2', 'Act I / Arc C2', 'Act II1', 'No folder1']);
+  // Each folder under its path, in the order sent, after what stands in no folder; the live scene heads the list.
+  expect(headings()).toEqual(['No folder1', 'Act I2', 'Act I / Arc C2', 'Act II1']);
   expect(screen.getByRole('button', { name: 'Act I / Arc C, 2 scenes' })).toHaveAttribute('aria-expanded', 'true');
   // Folding Act I hides Arc C and its scenes.
   fireEvent.click(screen.getByRole('button', { name: 'Act I, 2 scenes' }));
@@ -101,8 +101,8 @@ it('moves a scene down in its folder and a folder up among its siblings', async 
   fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move down' }));
   await waitFor(() => expect(sent).toContainEqual({ method: 'put', url: '/api/campaigns/campaign-1/maps/r2', body: { position: 1 } }));
 
-  // A folder head has a "..." of its own, as a row has; a right click opens the same menu.
-  fireEvent.click(screen.getByRole('button', { name: 'More for Act II' }));
+  // A folder head has no "...": a right click opens its menu.
+  fireEvent.contextMenu(screen.getByRole('button', { name: /^Act II, / }), { button: 2 });
   fireEvent.click(within(screen.getByRole('menu', { name: 'More for folder Act II' })).getByRole('menuitem', { name: 'Move up' }));
   await waitFor(() => expect(sent).toContainEqual({ method: 'put', url: '/api/campaigns/campaign-1/maps/folders', body: { folders: ['Act II', 'Act I/Arc C', 'Act I'] } }));
 });

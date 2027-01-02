@@ -159,7 +159,7 @@ function useOpenRows() {
 function PartyTab() {
   useOpenRows();
   return (
-    <div className="flex flex-col gap-y-(--block-gap)">
+    <div className="flex flex-col">
       <CampaignRoster />
       {AS === 'gm' && <TokenRoster onEditToken={noop} />}
     </div>

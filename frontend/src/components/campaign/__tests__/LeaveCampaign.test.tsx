@@ -128,7 +128,7 @@ describe('asking first', () => {
     expect(within(dialog).getByText('Leave The Sunken Crown?')).toBeInTheDocument();
     expect(dialog).toHaveTextContent('Back to My characters');
     expect(dialog).toHaveTextContent('Campaigns you have left');
-    expect(dialog).toHaveTextContent('the DM has to invite you again');
+    expect(dialog).toHaveTextContent("you need an invitation or the campaign's invitation link");
   });
 
   it('sends nothing on Cancel', () => {

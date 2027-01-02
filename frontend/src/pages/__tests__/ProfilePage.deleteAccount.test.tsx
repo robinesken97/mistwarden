@@ -44,7 +44,7 @@ describe('the Delete Account confirmation', () => {
 
     expect(screen.getByText('Personal files you uploaded that nothing uses.')).toBeInTheDocument();
     expect(screen.getByText(/iles you uploaded into a campaign and documents you shared into one stay there/)).toBeInTheDocument();
-    expect(screen.getByText(/They stay on the server with no owner/)).toBeInTheDocument();
+    expect(screen.getByText(/One used in a single campaign of yours becomes that campaign's\./)).toBeInTheDocument();
   });
 
   // Templates and creatures outlive their author, and the confirmation did

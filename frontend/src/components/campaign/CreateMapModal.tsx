@@ -21,7 +21,7 @@ import { detectedGridForMap } from '@/utils/mapSize';
 import { diagonalStepCosts } from '@/utils/geometry';
 import { stepsWords } from '@/utils/travelRoute';
 import { Button, Modal } from '@/components/ui';
-import { ScrollBody } from '@/components/ui/Modal';
+import { ModalLead, ScrollBody } from '@/components/ui/Modal';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { DRAWN_MAP_BACKGROUND, DRAWN_MAP_GRID_SIZE, drawnPictureSize, drawnSizeNote } from './map/paint/drawnMapSize';
@@ -357,6 +357,8 @@ export default function CreateMapModal({
                   {error}
                 </div>
               )}
+
+              <ModalLead>Players see it once you press Show to players.</ModalLead>
 
               {/* A picture, or a map drawn here, unless chosen before. */}
               {!start && (

@@ -78,7 +78,7 @@ describe('the order', () => {
   });
 
   it('says on a folded group how much of it is not the default', () => {
-    show([SRD], { rules: { castInForm: true, lineHit: 'third', equipCostWeapon: 'bonus' } as never, useCreatureSize: true, automation: { dice: 'table' } }, { folded: true });
+    show([SRD], { rules: { castInForm: true, lineHit: 'third', equipCostWeapon: 'bonus' } as never, useCreatureSize: false, automation: { dice: 'table' } }, { folded: true });
     expect(head('Spells')).toHaveAccessibleName('Spells, 2 changed');
     expect(head('Combat')).toHaveAccessibleName('Combat, 1 changed');
     expect(head('Map')).toHaveAccessibleName('Map, 1 changed');

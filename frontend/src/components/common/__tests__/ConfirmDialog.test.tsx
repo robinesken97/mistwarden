@@ -35,7 +35,7 @@ describe('UnsavedDialog', () => {
   it('asks the one question, keeps editing by default, and says Discard in red', () => {
     const onCancel = vi.fn();
     render(<UnsavedDialog isOpen onConfirm={vi.fn()} onCancel={onCancel} />);
-    expect(screen.getByRole('dialog', { name: 'Close without saving?' })).toHaveTextContent('Your changes will be lost.');
+    expect(screen.getByRole('dialog', { name: 'Discard changes?' })).toHaveTextContent('Your changes will be lost.');
     const keep = screen.getByRole('button', { name: 'Keep editing' });
     const discard = screen.getByRole('button', { name: 'Discard' });
     expect(keep.className).toContain('btn-primary');
