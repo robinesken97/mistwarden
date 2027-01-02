@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } from '@/test/srdOrigins';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState } from '../characterBuilder';
+import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState, type Improvement } from '../characterBuilder';
 import { levelUp, undoLastLevelUp, type LevelUpChoices } from '../levelUp';
 import { addedPick, bringsBack, changeBack, hitDieLevels, OriginChangeError, planChange, recordedRolls, storedState, withHitDieRolls, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
 import { readProficiencyGroups } from '../proficiencies';
@@ -792,4 +792,28 @@ describe('whether a player could bring it back', () => {
     // Another subclass touches no bonus.
     expect(change(fighter, toClass('Fighter', {}, 'Another'), { classes: SRD_CLASSES.filter((c) => c.name !== 'Fighter') })).toBe(true);
   });
+});
+
+it('what both give is told as staying, not passed over', () => {
+  const both = (before: Sheet, to: OriginChange) => planChange(before, to, LIBRARY).rows.filter((r) => r.why === 'both').map((r) => `${r.what}: ${r.name}`);
+  const fighter = build('Fighter', 5);
+  expect(both(fighter, toSpecies('Half-Orc'))).toEqual(['feature: Darkvision', 'languages: Common']);
+  expect(both(fighter, toClass('Paladin'))).toEqual(expect.arrayContaining(['armor: All armor', 'weapons: Martial weapons']));
+  expect(both(fighter, toClass('Rogue'))).not.toContain('armor: All armor');
+});
+
+it('an improvement or feat half made is still open', () => {
+  const left = (improvement: Partial<Improvement>) => {
+    const change = toClass('Fighter', { improvements: { 6: { mode: 'one', abilities: [], feat: null, ...improvement } } });
+    const open = planChange(build('Wizard', 6), change, { ...LIBRARY, feats: [{ id: 'f', name: 'Steady', source: 'custom', data: { abilityBonus: { value: 1, from: ['strength', 'dexterity'] } } } as never] }).open;
+    return open.find((o) => o.kind === 'improvement' && o.level === 6)?.left;
+  };
+  expect(left({})).toBe(1);
+  expect(left({ abilities: ['strength'] })).toBe(0);
+  expect(left({ mode: 'two', abilities: ['strength', ''] })).toBe(1);
+  expect(left({ mode: 'two', abilities: ['strength', 'dexterity'] })).toBe(0);
+  expect(left({ mode: 'feat', feat: { name: ' ' } })).toBe(1);
+  expect(left({ mode: 'feat', feat: { name: 'My own' } })).toBe(0);
+  expect(left({ mode: 'feat', feat: { id: 'f', name: 'Steady', source: 'custom' } })).toBe(1);
+  expect(left({ mode: 'feat', feat: { id: 'f', name: 'Steady', source: 'custom', ability: 'strength' } })).toBe(0);
 });

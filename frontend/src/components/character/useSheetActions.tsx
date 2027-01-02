@@ -334,8 +334,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   // Nothing saved since: the sheet from before, whole. Else the old origin comes back to the sheet as it is now.
   const undoOrigin = (changed: Character, done: ChangeDone) => {
-    saveSheet((sheet) => (sameValue(sheet, changed.data) ? done.before : done.back(sheet)))
-      .then(() => showToast?.(`${done.was} is back.`, 'success'))
+    let kept: string[] = [];
+    saveSheet((sheet) => (sameValue(sheet, changed.data) ? done.before : done.back!(sheet)), undefined, (abilities) => { kept = abilities; })
+      .then(() => (kept.length ? showToast?.(`${done.was} is back. ${bonusesStayed(kept)}`, 'warning') : showToast?.(`${done.was} is back.`, 'success')))
       .catch((error: unknown) => showToast?.(saveProblem(error, `${done.was} could not be brought back.`), 'error'));
   };
 
@@ -346,7 +347,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The change, then Armor Class and speed worked out again where they follow the sheet.
   const settled = (sheet: FifthEditionCharacterData, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>
     settleDerivedStats(change(sheet));
-  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, resting?: { rest: RestKind; restOffer?: string; healHitPoints?: true }) => {
+  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, resting?: { rest: RestKind; restOffer?: string; healHitPoints?: true }, /** The abilities whose score bonuses the server left as they were. */ onKept?: (abilities: string[]) => void) => {
     const run = saves.current.then(async () => {
       // Another client saved between the read and the write (the server answers 409): the change is applied
       // again to what is stored now, so two people tapping at once both count.
@@ -354,7 +355,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const { character: fresh } = await api.getCharacter(character.id);
         unsaved.current.stored = fresh;
         try {
-          const { character: saved } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...resting });
+          const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...resting });
+          if (scoreBonusesKept?.length) onKept?.(scoreBonusesKept);
           unsaved.current.stored = saved;
           keepOwner(saved);
           onCharacterChanged?.(saved);
@@ -1142,7 +1144,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             setOrigin(null);
             keepOwner(saved);
             onCharacterChanged?.(saved);
-            showToast?.(`${done.was} is now ${done.now}.${bonusesKept?.length ? ` ${bonusesStayed(bonusesKept)}` : ''}`, bonusesKept?.length ? 'warning' : 'success', 0, { label: 'Undo', onClick: () => undoOrigin(saved, done) });
+            showToast?.(`${done.told}${bonusesKept?.length ? ` ${bonusesStayed(bonusesKept)}` : ''}`, bonusesKept?.length ? 'warning' : 'success', done.back && 0, done.back && { label: 'Undo', onClick: () => undoOrigin(saved, done) });
           }}
         />
       )}

@@ -6,7 +6,7 @@
 
 import { useOriginWords } from '@/hooks/useOriginWords';
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { Award, BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
+import { Award, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord, { VALUE_WORD } from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
 import CasterWord from '@/components/ui/CasterWord';
@@ -38,6 +38,7 @@ import { XP_BY_LEVEL, backgroundSkillOptions, backgroundSkillPicks, speciesNumbe
 import { MULTICLASS_PREREQUISITES } from '@/utils/rules/tableRules';
 import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
+import { optionSymbol } from '@/utils/libraryRowContent';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { plainLine } from '@/utils/plainText';
 import { AROUND_OPEN, ChoiceList, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, TwoUp, PROSE } from './lists';
@@ -96,7 +97,7 @@ export function ClassRing({ name, className = 'size-10', plain }: { name: string
 
 /** A species' ring: the drawing the Library's row shows. */
 export const speciesDisc = (row: OriginRow, className = 'size-10') => <SymbolDisc src={originSymbol('species', row).src} ring={CHOICE_RING} className={className} />;
-export const backgroundDisc = (className = 'size-10') => <SymbolDisc icon={BookOpen} ring={CHOICE_RING} className={className} />;
+export const backgroundDisc = (className = 'size-10') => <SymbolDisc src={optionSymbol('background').src} ring={CHOICE_RING} className={className} />;
 
 /** A class's main abilities: the SRD's multiclass prerequisites, else its spellcasting ability. */
 export function primary(row: ClassListRow): Ability[] {
@@ -153,16 +154,13 @@ function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn
   );
 }
 
-/** The one a stored character has, where the creator has its list; a phone has it in the details' head alone. */
-const StoredOne = ({ group, lead, title, line, children }: { group: string; lead: ReactNode; title: string; line: ReactNode; children: ReactNode }) => {
-  const phone = useMediaQuery('(max-width: 639px)');
-  return (
-    <>
-      {!phone && <RowGroup title={group} as="div"><BlockRows><Row lead={lead} title={title} line={line} /></BlockRows></RowGroup>}
-      {children}
-    </>
-  );
-};
+/** The one a stored character has, where the creator has its list. */
+const StoredOne = ({ group, lead, title, line, children }: { group: string; lead: ReactNode; title: string; line: ReactNode; children: ReactNode }) => (
+  <>
+    <RowGroup title={group} as="div"><BlockRows><Row lead={lead} title={title} line={line} /></BlockRows></RowGroup>
+    {children}
+  </>
+);
 const NOT_LISTED = 'Not in the library';
 
 // A head over an opened row keeps its block's width here: facts and fields stand over it, not the row's list alone.

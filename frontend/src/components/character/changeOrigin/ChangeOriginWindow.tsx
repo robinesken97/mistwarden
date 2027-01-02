@@ -37,20 +37,20 @@ import { addPicks, leftOutNote } from '@/utils/featureChoices';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
 import { averageHitDie, withSubclassCasting, type Ability } from '@/utils/levelUp';
 import { pickedRow, sameName } from '@/utils/onePerName';
-import { OriginChangeError, addedPick, changeBack, hitDieLevels, planChange, storedState, withHitDieRolls, type OpenChoice, type OriginChange } from '@/utils/originChange';
+import { OriginChangeError, addedPick, bringsBack, changeBack, hitDieLevels, planChange, storedState, withHitDieRolls, type OpenChoice, type OriginChange } from '@/utils/originChange';
 import { originWords } from '@/utils/originWords';
 import type { DieFace } from '@/utils/rollFormula';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import { levelUpHpDie, levelUpHpWays, tableRulesOf } from '@/utils/rules/tableRules';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
-import { ChangesAndStays, GoesAndComes } from './WhatChanges';
+import { ChangesAndStays, GoesAndComes, StartingGear } from './WhatChanges';
 import { useChangeLibrary } from './useChangeLibrary';
 
 type Sheet = FifthEditionCharacterData;
 type Ask = OpenChoice['kind'];
 
-/** What the undo needs: what it is called, the sheet from before, and how the old one comes back to a sheet changed since. */
-export interface ChangeDone { was: string; now: string; before: Sheet; back: (sheet: Sheet) => Sheet }
+/** What is told of the change, and what the undo needs: the sheet from before, and how the old one comes back to a sheet changed since. No `back` where the server would not let this person. */
+export interface ChangeDone { was: string; told: string; before: Sheet; back?: (sheet: Sheet) => Sheet }
 
 export interface ChangeOriginWindowProps {
   character: Character;
@@ -70,6 +70,32 @@ const ASKED: ReadonlyArray<{ id: string; label: string; title: string; icon: Rea
   { id: 'equipment', label: 'Equipment', title: 'Equipment', icon: <EquipmentSymbol />, asks: ['gear'] },
   { id: 'spells', label: 'Spells', title: 'Spells', icon: <SpellsSymbol />, asks: ['spells', 'lesson'] },
 ];
+
+/** Scores a player's later save cannot bring (backend utils/originBonuses.ts): they are made here or not at all. */
+const SCORES = ASKED[0].asks;
+
+/** What is still open, as "2 skills", and where it can be picked later. */
+function openWords(open: readonly OpenChoice[]): string {
+  const counts = new Map<string, number>();
+  const places = new Set<string>();
+  const add = (n: number, word: string, place = 'All fields') => { if (n > 0) { counts.set(word, (counts.get(word) ?? 0) + n); places.add(place); } };
+  for (const o of open) {
+    if (o.kind === 'skills') add(o.left, 'skill');
+    else if (o.kind === 'languages') add(o.left, 'language');
+    else if (o.kind === 'grant') add(o.left, o.offer.expertise ? 'expertise' : o.offer.what);
+    else if (o.kind === 'spells') { add(Math.max(0, o.cantrips.count - o.cantrips.chosen), 'cantrip'); add(Math.max(0, o.spells.count - o.spells.chosen), 'spell'); }
+    else if (o.kind === 'lesson') add(o.left, 'spell');
+    else if (o.kind === 'gear') add(o.left, 'weapon');
+    else if (o.kind === 'subclass') add(o.left, 'subclass', 'Class');
+    else if (o.kind === 'feature') add(o.left, o.choice.name, 'sheet');
+  }
+  if (!counts.size) return '';
+  const plural = (n: number, word: string) => (n === 1 || !/^(skill|language|tool|cantrip|spell|weapon)$/.test(word) ? word : `${word}s`);
+  const edit = ['Class', 'All fields'].filter((p) => places.has(p)).join(' or ');
+  const where = [edit && `in Edit, under ${edit}`, places.has('sheet') && 'on the sheet, under Features'].filter(Boolean).join(', or ');
+  const all = [...counts.values()].reduce((sum, n) => sum + n, 0);
+  return `Still open: ${[...counts].map(([word, n]) => `${n} ${plural(n, word)}`).join(', ')}. You can pick ${all === 1 ? 'it' : 'them'} later ${where}.`;
+}
 
 export default function ChangeOriginWindow(props: ChangeOriginWindowProps) {
   const here = useOptionalCampaign()?.campaign;
@@ -141,7 +167,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
   const rollsMissing = levels.length > 0 && !ways.average && levels.some((n) => rolls[n] === undefined);
   const maximum = plan && (levels.length ? withHitDieRolls(plan.preview, shown!.cls!.name, rolls).sheet : plan.preview).hp?.maximum;
 
-  const pickIcon = { class: <ClassSymbol className="size-[1.0625rem]" />, species: <SpeciesSymbol />, background: <BackgroundSymbol /> }[what];
+  const pickIcon = { class: <ClassSymbol className="size-[1.0625rem]" />, species: <SpeciesSymbol name={stored?.species?.name} />, background: <BackgroundSymbol /> }[what];
   const pickLabel = { class: 'Class', species: words.One, background: 'Background' }[what];
   const steps: FrameStep[] = [
     { id: 'pick', label: pickLabel, title: pickLabel, icon: pickIcon },
@@ -153,8 +179,17 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
   const index = Math.max(0, steps.findIndex((s) => s.id === at));
   const step = steps[index].id;
   const last = index === steps.length - 1;
-  const waiting = Object.fromEntries(steps.map((s, i) => [i, asked(ASKED.find((a) => a.id === s.id)?.asks ?? []).reduce((sum, o) => sum + o.left, 0) + (s.id === 'hp' && rollsMissing ? levels.filter((n) => rolls[n] === undefined).length : 0)]));
-  const stillOpen = Object.values(waiting).reduce((sum, n) => sum + n, 0);
+  const waiting = Object.fromEntries(steps.map((s, i) => [i, asked(s.id === 'pick' ? ['subclass'] : ASKED.find((a) => a.id === s.id)?.asks ?? []).reduce((sum, o) => sum + o.left, 0) + (s.id === 'hp' && rollsMissing ? levels.filter((n) => rolls[n] === undefined).length : 0)]));
+  const scoresLeft = asked(SCORES).reduce((sum, o) => sum + o.left, 0);
+  // A player in a campaign: the server keeps their scores and bonuses to what the rows they are sent give.
+  const bound = !isGm && campaignId !== null;
+  const blocked = [
+    rollsMissing && 'First enter the hit dice under Hit points.',
+    scoresLeft > 0 && `First make the ${scoresLeft === 1 ? 'choice' : `${scoresLeft} choices`} under Abilities.${bound ? ' Only your DM can set ability scores later.' : ''}`,
+  ].filter(Boolean).join(' ');
+  // Asked before anything is saved: what they are sent lacks what the DM keeps back, which the sheet itself is read with.
+  const forGood = !!plan && changed && bound && last && !bringsBack(plan.preview, sheet, { what, of, now: nameOf(shown, false) },
+    { ...library, species: offered.species, classes: library.classes.filter((c) => offered.classes.some((o) => sameName(o.name, c.name))) });
   const go = (to: number) => { setAt(steps[Math.max(0, Math.min(steps.length - 1, to))].id); setProblem(null); };
 
   const apply = async () => {
@@ -165,11 +200,17 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       // Worked out again on the character as stored now, and saved with the version it was read at.
       const { character: fresh } = await api.getCharacter(character.id);
       const before = fresh.data as Sheet;
-      let data = planChange(before, change, library).sheet;
+      const fresher = planChange(before, change, library);
+      let data = fresher.sheet;
       let loose = 0;
       if (levels.length) ({ sheet: data, loose } = withHitDieRolls(data, shown!.cls!.name, rolls));
       const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: settleDerivedStats(data), updatedAt: fresh.updatedAt });
-      onApplied(saved, { was, now, before, back: (later) => settleDerivedStats(changeBack(later, before, { what, of, now: nameOf(shown, false), loose }, library)) }, scoreBonusesKept);
+      const who = sheet.characterName || character.name;
+      onApplied(saved, {
+        was, before,
+        told: what === 'class' && same ? `${who}'s subclass is now ${now}.` : `${who} is now ${/^[aeiou]/i.test(now) ? 'an' : 'a'} ${now}.`,
+        ...(!forGood && { back: (later: Sheet) => settleDerivedStats(changeBack(later, before, { what, of, now: nameOf(shown, false), loose, took: fresher.took }, library)) }),
+      }, scoreBonusesKept);
     } catch (err) {
       setProblem(err instanceof OriginChangeError ? err.message
         : apiErrorStatus(err) === 409 ? 'The character was changed while you saved. Your choices are kept: save again.'
@@ -255,9 +296,14 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       const sub = classRow && pickedRow(library.subclasses?.filter((s) => sameName(s.className, classRow.name)) as typeof offered.subclasses, { name: shown.cls?.subclass, source: shown.cls?.subclassSource });
       return <SpellsStep state={shown} set={set} campaignId={campaignId} prog={classRow && withSubclassCasting(classRow, sub).progression} className={shown.cls?.name ?? ''} edition={edition} lessons={lessons} sheet={plan.preview} />;
     }
-    const page = { rows: plan.rows, maximum, was, now, keepGear, onKeepGear: setKeepGear };
+    const page = { rows: plan.rows, maximum, was, now, before: sheet, after: plan.preview, forGood };
     return (
-      <StepColumns halves top={<p className={PROSE}>{`Nothing is saved yet. Change to ${now} writes this to the sheet.`}</p>} aside={<ChangesAndStays {...page} />}>
+      <StepColumns halves top={(
+        <>
+          <p className={PROSE}>Nothing is saved yet. Press <b className="font-semibold text-ink">Change to {now}</b> to write this to the sheet.</p>
+          {(keepGear || plan.rows.some((r) => r.what === 'item')) && <StartingGear was={was} now={now} keep={keepGear} onKeep={setKeepGear} />}
+        </>
+      )} aside={<ChangesAndStays {...page} />}>
         <GoesAndComes {...page} />
       </StepColumns>
     );
@@ -267,10 +313,10 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
   return (
     <StepFrame title={`Change ${noun}`} icon={UserPen} steps={steps} index={index} marks={[]} open={waiting}
       facts={[sheet.characterName || character.name, changed ? `${was} to ${now}` : was].filter(Boolean)}
-      onStep={go} backOnly={!changed} onNext={() => (last ? void apply() : go(index + 1))} nextDisabled={!changed || (last && rollsMissing)}
-      finish={`Change to ${now}`} finishing="Changing" busy={saving} onCancel={onClose} onClose={onClose}
+      onStep={go} backOnly={!changed} onNext={() => (last ? void apply() : go(index + 1))} nextDisabled={!changed || (last && !!blocked)}
+      finish={`Change to ${now}`} finishing="Changing" busy={saving} cancel unsaved={Object.keys(picks).length > 0 && (!plan || changed)} onClose={onClose}
       problem={problem ?? planned?.refused}
-      note={[none && `${was} is what the sheet has. Choose another ${what === 'class' && stored?.cls?.subclass ? 'class or subclass' : 'one'} to go on.`, last && stillOpen > 0 && !rollsMissing && `${stillOpen === 1 ? 'One choice is' : `${stillOpen} choices are`} still open. You can make ${stillOpen === 1 ? 'it' : 'them'} on the sheet later.`, leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
+      note={[none && `${was} is what the sheet has. Choose another ${what === 'class' && stored?.cls?.subclass ? 'class or subclass' : 'one'} to go on.`, changed && !last && 'Nothing is saved yet.', last && blocked, last && openWords(asked([...ASKED.slice(1).flatMap((a) => a.asks), 'subclass'])), leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
       <fieldset disabled={saving} className="contents">{body()}</fieldset>
     </StepFrame>
   );

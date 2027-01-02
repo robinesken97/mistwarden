@@ -527,6 +527,7 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
         problem={problem ?? (step !== 'split' ? prepared?.error ?? undefined : undefined)}
         note={missing ?? (step !== 'split' && prepared ? leftOutNote(prepared.leftOut) : undefined)}
         busy={saving}
+        unsaved={!!split || !!classId || !!subclassName || rolled || !!feat || spells.length > 0 || !!replaced || declined.length > 0 || [points, grantPicks, featurePicks].some((p) => Object.keys(p).length > 0)}
         onClose={() => { if (!saving) onClose(); }}
       >
         {step === 'split' && (

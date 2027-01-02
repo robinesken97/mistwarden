@@ -20,14 +20,14 @@ import type { FifthEditionCharacterData, FifthEditionClassLevel, FifthEditionInv
 import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOptions';
 import type { ItemSummary } from '@/types/items';
 import {
-  ABILITIES, asiLevels, emptyBuilderState, flexibleValues, previewBuild, speciesNumbers, startingItems, weaponPickKey, weaponSlots, withClassFields, withWornGear,
+  ABILITIES, asiLevels, emptyBuilderState, featBonus, flexibleValues, previewBuild, speciesNumbers, startingItems, weaponPickKey, weaponSlots, withClassFields, withWornGear,
   type BuilderFeat, type BuilderItem, type BuilderState, type Improvement, type Lesson,
 } from '@/utils/characterBuilder';
 import { withPicks, type FeaturePicks } from '@/utils/featureChoices';
 import { readFeatureEntries, type FeatureEntry } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import {
-  applyLevelUp, averageHitDie, learnOffers, levelChanges, offerFromList, prepareLevelUpWithOffers, proposeClassSplit, undoLastLevelUp, withSubclassCasting,
+  ASI_FEATURE, applyLevelUp, averageHitDie, learnOffers, levelChanges, offerFromList, prepareLevelUpWithOffers, proposeClassSplit, undoLastLevelUp, withSubclassCasting,
   type Ability, type AlwaysSpellSource, type LevelUpChoices, type LibraryClass, type LibrarySubclass,
 } from '@/utils/levelUp';
 import { appliedItem, libraryChanged, linkedItem } from '@/utils/libraryRows';
@@ -95,9 +95,10 @@ export interface ChangedRow {
   to?: number;
   /**
    * Why it stays: the person's own; given by both, so that nobody can tell whose it is (`unsure`); an improvement both classes
-   * have at that level (`carried`). On a score taken from a sheet that does not say what it is made of: `assumed`.
+   * have at that level (`carried`); what the old and the new one both give by themselves (`both`). On a score taken from a
+   * sheet that does not say what it is made of: `assumed`.
    */
-  why?: 'own' | 'unsure' | 'carried' | 'assumed';
+  why?: 'own' | 'unsure' | 'carried' | 'both' | 'assumed';
 }
 
 /** A choice still to make (or made, `left` 0), with the field of the creator's state its picks go in. */
@@ -1133,6 +1134,21 @@ function withGear(sheet: Sheet, gear: ReturnType<typeof changedGear>, scope: Sco
 
 // ── What to show ──
 
+/** What the class, species or background gives by itself, without a choice. */
+function givenBy(built: Built, scope: Scope, library: ChangeLibrary): Partial<Record<ChangedKind, readonly string[]>> {
+  if (scope.what === 'species') {
+    const { skills, languages, traits, proficiencies } = speciesNumbers(pickedRow(library.species, built.state.species), built.state.species?.subspecies);
+    return { feature: traits, skill: skills, languages, armor: proficiencies, weapons: proficiencies, tools: proficiencies };
+  }
+  if (scope.what === 'background') { const data = pickedRow(library.backgrounds, built.state.background)?.data; return { skill: data?.skills, tools: data?.tools, languages: data?.languages }; }
+  const { level, row: { progression: { savingThrows, proficiencies, levels } } } = built.classes[scope.at];
+  return {
+    feature: levels.slice(0, level).flatMap((l) => l.features).filter((f) => f !== ASI_FEATURE),
+    // A further class gives neither its saving throws nor all of its proficiencies.
+    ...(scope.at === 0 && { save: savingThrows, armor: entriesOf(proficiencies?.armor ?? ''), weapons: entriesOf(proficiencies?.weapons ?? ''), tools: entriesOf(proficiencies?.tools ?? '') }),
+  };
+}
+
 function changedRows(was: Sheet, now: Sheet, old: Built, next: Built, scope: Scope, gives: Reference, comes: Reference, unsure: readonly Unsure[], gear: readonly ChangedRow[], library: ChangeLibrary): ChangedRow[] {
   const out: ChangedRow[] = [];
   const diff = (what: ChangedKind, before: readonly string[], after: readonly string[]) => {
@@ -1206,11 +1222,20 @@ function changedRows(was: Sheet, now: Sheet, old: Built, next: Built, scope: Sco
     if (assumed && why === 'unsure') keep('score', [`Bonuses of ${scope.old.sub || scope.old.name}`], 'unsure');
     if (assumed && (numbers.abilityChoices || numbers.flexibleAbilities)) keep('score', [`Free bonuses of ${scope.old.sub || scope.old.name}`], 'unsure');
   }
+  const [one, other] = [givenBy(old, scope, library), givenBy(next, scope, library)];
+  const on: Partial<Record<ChangedKind, string[]>> = { feature: features(now, false), skill: skilled(now, 1), save: saving(now), ...after };
+  for (const [what, names_] of Object.entries(on) as Array<[ChangedKind, string[]]>) {
+    keep(what, names_.filter((n) => [one, other].every((by) => by[what]?.some((g) => sameName(g, n))) && !out.some((r) => r.what === what && r.name === n)), 'both');
+  }
   return out;
 }
 
 /** The choices the new origin asks for, in the creator's terms. */
 function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, now: Reference, improvements: readonly number[], library: ChangeLibrary): OpenChoice[] {
+  /** A feat with its name, and with the score it raises where the player says which. */
+  const whole = (feat: BuilderFeat | null | undefined) => !!feat?.name.trim() && (!feat.id || !pickedRow(library.feats, feat)?.data.abilityBonus || !!featBonus(feat, rows(library.feats)));
+  /** Filled in whole, as the creator counts it (characterBuilder.ts chosenImprovements). */
+  const made = (i: Improvement | undefined) => !!i && (i.mode === 'feat' ? whole(i.feat) : new Set(i.abilities.filter(Boolean)).size >= (i.mode === 'one' ? 1 : 2));
   // Held twice only since the change.
   const twice = new Set(twiceOffers(now, was).map((o) => o.id));
   const { state } = next;
@@ -1233,7 +1258,7 @@ function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, no
     if (values.length && !state.customOrigin) { const chosen = state.speciesChoices.slice(0, values.length).filter(Boolean); out.push({ kind: 'abilities', field: 'speciesChoices', values, chosen, left: left(values.length, chosen.length) }); }
     skills('speciesSkills', numbers.skillChoices, numbers.skillsFrom);
     languages(numbers.languageChoices, 0);
-    if (numbers.featChoices) { const chosen = names(state.speciesFeats).slice(0, numbers.featChoices); out.push({ kind: 'feats', field: 'speciesFeats', count: numbers.featChoices, chosen, left: left(numbers.featChoices, chosen.length) }); }
+    if (numbers.featChoices) { const chosen = names(state.speciesFeats).slice(0, numbers.featChoices); out.push({ kind: 'feats', field: 'speciesFeats', count: numbers.featChoices, chosen, left: left(numbers.featChoices, state.speciesFeats.slice(0, numbers.featChoices).filter(whole).length) }); }
   }
   if (scope.what === 'background') {
     const data = pickedRow(library.backgrounds, state.background)?.data;
@@ -1255,7 +1280,7 @@ function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, no
         if (options.length > 1 || open) out.push({ kind: 'gear', field: 'equipmentChoices', line, options: [...options], chosen, left: open });
       });
     }
-    for (const level of improvements) out.push({ kind: 'improvement', field: 'improvements', level, left: c.improvements[level] ? 0 : 1 });
+    for (const level of improvements) out.push({ kind: 'improvement', field: 'improvements', level, left: made(c.improvements[level]) ? 0 : 1 });
     const row = prog.levels[c.level - 1];
     // Another subclass asks for spells only where it is what casts.
     if ((scope.whole || c.row.progression.casterKind === 'none') && (row?.cantripsKnown || row?.spellsKnown)) {
@@ -1340,7 +1365,7 @@ export function addedPick(what: OriginChange['what'], stored: BuilderState, pick
 /** What a change was, for the one that takes it back. */
 type Changed = Pick<OriginChange, 'what' | 'of'> & { now: string; /** What `withHitDieRolls` added beside the levels on record. */ loose?: number; /** The plan's `took`. */ took?: readonly FifthEditionInventoryItem[] };
 
-const planBack = (sheet: Sheet, before: Sheet, { what, of, now, loose = 0, took = [] }: Changed, library: ChangeLibrary, was: BuilderState): PlannedChange => {
+const planBack = (sheet: Sheet, { what, now, loose = 0, took = [] }: Changed, library: ChangeLibrary, was: BuilderState): PlannedChange => {
   const hp = sheet.hp && { ...sheet.hp, maximum: Math.max(1, sheet.hp.maximum - loose), current: Math.min(sheet.hp.current, Math.max(1, sheet.hp.current - loose)) };
   return planChange({ ...sheet, ...(hp && { hp }) }, { what, ...(what === 'class' && { of: now }), state: fieldsOf(what, was), gear: took }, library);
 };
@@ -1351,7 +1376,7 @@ const planBack = (sheet: Sheet, before: Sheet, { what, of, now, loose = 0, took 
  */
 export function changeBack(sheet: Sheet, before: Sheet, change: Changed, library: ChangeLibrary): Sheet {
   const was = storedState(before, library, change.of);
-  let { sheet: back } = planBack(sheet, before, change, library, was);
+  let { sheet: back } = planBack(sheet, change, library, was);
   if (change.what === 'class' && was.cls && !sameName(was.cls.name, change.now)) back = withHitDieRolls(back, was.cls.name, recordedRolls(before, was.cls.name)).sheet;
   // The record says again what the old one gave, also of gear that was kept or is long sold.
   const owner = (change.what === 'class' ? was.cls : change.what === 'background' ? was.background : null)?.name;
@@ -1380,5 +1405,5 @@ export function bringsBack(now: Sheet, before: Sheet, change: Changed, sent: Cha
   if (change.what === 'background' || (change.what === 'class' && sameName(old, change.now))) return true;
   if (change.what === 'species' ? !pickedRow(sent.species, was.species) : !sent.classes.some((c) => sameName(c.name, old))) return false;
   const bonuses = (sheet: Sheet) => ABILITIES.map((a) => rows(sheet.scoreParts?.[a]?.bonuses).map((b) => `${b.kind}|${lower(b.source)}|${b.amount}`).sort());
-  return equal(bonuses(planBack(now, before, change, sent, was).preview), bonuses(before));
+  return equal(bonuses(planBack(now, change, sent, was).preview), bonuses(before));
 }

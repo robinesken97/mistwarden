@@ -3,16 +3,20 @@
  * The last step of a change of class, species or background: what goes, what comes, what changes and what stays, read from
  * the plan (utils/originChange.ts) before anything is saved. A row a kind, so that twelve features are one row to read.
  */
-import type { ReactNode } from 'react';
-import { Award, CheckCheck, CircleCheckBig, Feather, Footprints, Heart, PenLine, ShieldCheck, Sparkles, Swords } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Award, CheckCheck, CircleCheckBig, Feather, Footprints, Heart, Lock, PenLine, Shield, ShieldCheck, Sparkles, Swords } from 'lucide-react';
 import { Change, ListGroup, type ListRow } from '@/components/common/ChangeList';
 import { grantIcon } from '@/components/character/builder/lists';
+import { firstSentence } from '@/components/character/builder/originSteps';
 import { EquipmentSymbol } from '@/components/character/stepSymbols';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { DieIcon } from '@/components/ui/DieButton';
+import RuleText from '@/components/ui/RuleText';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
 import { RowGroup } from '@/components/ui/Row';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { readFeatureEntries } from '@/utils/featureEntries';
 import { ORDINAL } from '@/utils/featureUses';
 import type { DieFace } from '@/utils/rollFormula';
 import type { ChangedKind, ChangedRow } from '@/utils/originChange';
@@ -28,9 +32,9 @@ const KINDS: ReadonlyArray<readonly [ChangedKind, string, ReactNode]> = [
   ['save', 'Saving throws', <ShieldCheck aria-hidden="true" />],
   ['skill', 'Skills', <CircleCheckBig aria-hidden="true" />],
   ['expertise', 'Expertise', <CheckCheck aria-hidden="true" />],
-  ['armor', 'Armor', glyph('armor')],
-  ['weapons', 'Weapons', glyph('weapon')],
-  ['tools', 'Tools', glyph('tool')],
+  ['armor', 'Armor proficiencies', glyph('armor')],
+  ['weapons', 'Weapon proficiencies', glyph('weapon')],
+  ['tools', 'Tool proficiencies', glyph('tool')],
   ['languages', 'Languages', glyph('language')],
   ['spell', 'Spells', <Sparkles aria-hidden="true" />],
   ['attack', 'Attacks', <Swords aria-hidden="true" />],
@@ -41,19 +45,35 @@ const KINDS: ReadonlyArray<readonly [ChangedKind, string, ReactNode]> = [
 function named(rows: readonly ChangedRow[]): ListRow[] {
   return KINDS.flatMap(([kind, title, symbol]): ListRow[] => {
     const counts = new Map<string, number>();
-    for (const r of rows) if (r.what === kind) counts.set(r.name, (counts.get(r.name) ?? 0) + 1);
+    // The library writes a list as a sentence, cut at its commas. A choice in it stays whole: "Artisan's tools of your choice: smith's tools, brewer's supplies, or mason's tools".
+    const names = rows.filter((r) => r.what === kind).map((r) => r.name).join('\n').replace(/: [^\n]+\n(?:(?!or )[^\n]+\n)*or /g, (choice) => choice.replace(/\n/g, ', ')).split('\n').filter(Boolean);
+    for (const n of names) { const name = `${n.charAt(0).toUpperCase()}${n.slice(1)}`; counts.set(name, (counts.get(name) ?? 0) + 1); }
     return counts.size ? [{ id: kind, symbol, title, parts: [...counts].map(([name, n]) => (n > 1 ? `${name} × ${n}` : name)) }] : [];
   });
 }
 
+/** The rows of a group. That of its features opens and tells what each one does, as `sheet` has them. */
+function NamedGroup({ name, note, rows, more = [], sheet }: { name: string; note: string; rows: readonly ChangedRow[]; more?: ListRow[]; sheet: FifthEditionCharacterData }) {
+  const [open, setOpen] = useState(false);
+  const texts = new Map(readFeatureEntries(sheet.featuresAndTraits).map((f) => [f.name, firstSentence(f.description)]));
+  const told = [...new Set(rows.flatMap((r) => (r.what === 'feature' && texts.get(r.name) ? [r.name] : [])))];
+  return (
+    <ListGroup name={name} note={note} rows={[...named(rows).map((row) => (row.id !== 'feature' || !told.length ? row : {
+      ...row, open, onToggle: () => setOpen(!open), chevron: true,
+      details: { actions: <div className="flex flex-col gap-3">{told.map((n) => <p key={n}><b className="font-semibold text-ink">{n}.</b> <RuleText text={texts.get(n)!} /></p>)}</div> },
+    })), ...more]} />
+  );
+}
+
 const figure = (r: ChangedRow): ListRow => {
-  const change = (unit = '') => <Change from={`${r.from ?? 0}${unit}`} to={`${r.to ?? 0}${unit}`} />;
+  const change = (unit = '') => <Change words from={`${r.from ?? 0}${unit}`} to={`${r.to ?? 0}${unit}`} />;
   const id = `${r.what}-${r.name}`;
   if (r.what === 'score') return { id, symbol: <AbilityIcon ability={r.name.toLowerCase() as Ability} />, title: r.name, trailing: change() };
   if (r.what === 'hitPoints') return { id, symbol: <Heart aria-hidden="true" />, title: r.name, trailing: change() };
-  if (r.what === 'hitDie') return { id, symbol: <DieIcon face={r.to as DieFace} className="text-inherit!" />, title: 'Hit die', trailing: <Change from={`d${r.from}`} to={`d${r.to}`} /> };
-  if (r.what === 'speed') return { id, symbol: <Footprints aria-hidden="true" />, title: r.name, parts: ['In feet'], trailing: change() };
-  if (r.what === 'darkvision') return { id, symbol: <StateIcon name="eye" />, title: r.name, parts: ['In feet'], trailing: change() };
+  if (r.what === 'hitDie') return { id, symbol: <DieIcon face={r.to as DieFace} className="text-inherit!" />, title: 'Hit die', trailing: <Change words from={`d${r.from}`} to={`d${r.to}`} /> };
+  if (r.what === 'armorClass') return { id, symbol: <Shield aria-hidden="true" />, title: r.name, trailing: change() };
+  if (r.what === 'speed') return { id, symbol: <Footprints aria-hidden="true" />, title: r.name, trailing: change(' ft') };
+  if (r.what === 'darkvision') return { id, symbol: <StateIcon name="eye" />, title: r.name, trailing: change(' ft') };
   const level = /^Level (\d)$/.exec(r.name)?.[1];
   return { id, symbol: <Sparkles aria-hidden="true" />, title: level ? `${ORDINAL[Number(level) - 1]}-level slots` : r.name, trailing: change() };
 };
@@ -65,27 +85,40 @@ export interface WhatChangesProps {
   /** The class, species or background that goes, and the one that comes. */
   was: string;
   now: string;
-  keepGear: boolean;
-  onKeepGear: (keep: boolean) => void;
+  /** The sheet as it is, and as it will be. */
+  before: FifthEditionCharacterData;
+  after: FifthEditionCharacterData;
+  /** This person could not bring the old one back. */
+  forGood: boolean;
+}
+
+/** Whether the gear is traded: over both columns, in sight before anything is scrolled. */
+export function StartingGear({ was, now, keep, onKeep }: { was: string; now: string; keep: boolean; onKeep: (keep: boolean) => void }) {
+  return (
+    <RowGroup title="Starting gear" icon={<EquipmentSymbol />} as="div">
+      <SettingsRow label="Keep the old starting gear" hint={keep ? 'No equipment goes and none comes.' : `Off: what ${was} started with goes, as far as it is still there, and what ${now} starts with comes.`}>
+        <OnOff label="Keep the old starting gear" checked={keep} onChange={onKeep} />
+      </SettingsRow>
+    </RowGroup>
+  );
 }
 
 /** What goes and what comes. */
-export function GoesAndComes({ rows, was, now }: Pick<WhatChangesProps, 'rows' | 'was' | 'now'>) {
+export function GoesAndComes({ rows, was, now, before, after, forGood }: WhatChangesProps) {
   const rolls = rows.filter((r) => r.what === 'hitPointRoll');
-  const goes = [
-    ...named(rows.filter((r) => r.group === 'taken')),
-    ...(rolls.length ? [{ id: 'rolls', symbol: <Heart aria-hidden="true" />, title: 'Hit points you rolled', parts: rolls.map((r) => `${r.name}: ${r.from}`) }] : []),
-  ];
   return (
     <>
-      <ListGroup name="What goes" note={`What ${was} gave.`} rows={goes} />
-      <ListGroup name="What comes" note={`What ${now} gives.`} rows={named(rows.filter((r) => r.group === 'added'))} />
+      <NamedGroup name="What goes" note={`What ${was} gave.`} sheet={before} rows={rows.filter((r) => r.group === 'taken')} more={[
+        ...(rolls.length ? [{ id: 'rolls', symbol: <Heart aria-hidden="true" />, title: 'Hit points you rolled', parts: rolls.map((r) => `${r.name}: ${r.from}`) }] : []),
+        ...(forGood ? [{ id: 'for-good', symbol: <Lock aria-hidden="true" />, title: `Only your DM can bring ${was} back.`, parts: ['This change has no Undo'] }] : []),
+      ]} />
+      <NamedGroup name="What comes" note={`What ${now} gives.`} sheet={after} rows={rows.filter((r) => r.group === 'added')} />
     </>
   );
 }
 
-/** What gets another number, what stays and why, and whether the gear is traded. */
-export function ChangesAndStays({ rows, maximum, was, now, keepGear, onKeepGear }: WhatChangesProps) {
+/** What gets another number, what stays and why. */
+export function ChangesAndStays({ rows, maximum, was, now, before, after }: WhatChangesProps) {
   const kept = (why: ChangedRow['why']) => rows.filter((r) => r.group === 'kept' && r.why === why);
   const changes = rows.filter((r) => r.group === 'changed').map((r) => (r.what === 'hitPoints' && maximum !== undefined ? { ...r, to: maximum } : r)).filter((r) => r.from !== r.to);
   const carried = kept('carried');
@@ -97,21 +130,18 @@ export function ChangesAndStays({ rows, maximum, was, now, keepGear, onKeepGear 
       ? { id: 'custom', symbol: <PenLine aria-hidden="true" />, title: 'Custom origin', parts: ['Its ability score bonuses stay', `Those of ${now} do not come`] }
       : { id: r.name, symbol: <PenLine aria-hidden="true" />, title: r.name, parts: ['In the ability scores themselves'] }];
   });
-  const gear = keepGear || rows.some((r) => r.what === 'item');
+  const both = kept('both');
+  // Spells are said to stay only where some do.
+  const spells = (sheet: FifthEditionCharacterData) => [...sheet.spellcasting?.cantrips ?? [], ...sheet.spellcasting?.spells ?? []].map((s) => (typeof s === 'string' ? s : s.name));
+  const spellsStay = spells(before).some((s) => spells(after).includes(s));
   return (
     <>
       <ListGroup name="New values" rows={changes.map(figure)}
         note={changes.some((r) => r.why === 'assumed') ? `The sheet does not say what its scores are made of. The bonuses of ${was} are taken off as the library has them.` : undefined} />
-      {gear && (
-        <RowGroup title="Starting gear" icon={<EquipmentSymbol />} as="div">
-          <SettingsRow label="Keep the old starting gear" hint={keepGear ? 'No equipment goes and none comes.' : `What ${was} started with goes, as far as it is still there.`}>
-            <OnOff label="Keep the old starting gear" checked={keepGear} onChange={onKeepGear} />
-          </SettingsRow>
-        </RowGroup>
-      )}
-      <ListGroup name="What stays" note="Added by hand, or from something else." rows={[
+      <NamedGroup name="What stays" note={spellsStay ? 'Level, gold, other spells and everything you added stay.' : 'Level, gold and everything you added stay.'} sheet={after} rows={kept('own')} more={[
+        ...said('own'),
+        ...(both.length ? [{ id: 'both', symbol: <CheckCheck aria-hidden="true" />, title: 'Given by both', parts: both.map((r) => (r.what === 'save' ? `${r.name} saving throw` : r.name)) }] : []),
         ...(carried.length ? [{ id: 'carried', symbol: <Award aria-hidden="true" />, title: 'Ability score improvements', parts: carried.map((r) => `Level ${r.name.split(' ').pop()}`) }] : []),
-        ...named(kept('own')), ...said('own'),
       ]} />
       <ListGroup name="Please check" note={`These stay, because the sheet does not say where they are from. Take out with Edit what came from ${was}.`} rows={[...named(kept('unsure')), ...said('unsure')]} />
     </>

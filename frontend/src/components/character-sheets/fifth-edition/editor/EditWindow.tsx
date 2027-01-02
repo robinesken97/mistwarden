@@ -9,11 +9,11 @@
 import { useContext, useId, useState, type ReactNode } from 'react';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import { PenLine, User } from 'lucide-react';
-import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ClassDetails, BackgroundStep, Detail, SpeciesStep } from '@/components/character/builder/originSteps';
 import { StoredAbilities } from '@/components/character/builder/abilitySkillSteps';
 import { ChoiceList, ChoiceRow, Marks, PROSE } from '@/components/character/builder/lists';
-import { AbilitiesSymbol, ClassSymbol } from '@/components/character/stepSymbols';
+import { AbilitiesSymbol, BackgroundSymbol, ClassSymbol, SpeciesSymbol } from '@/components/character/stepSymbols';
 import StepFrame, { StepColumns, type FrameStep } from '@/components/character/StepFrame';
 import BackTo from '@/components/ui/BackTo';
 import { Block, BlockStack } from '@/components/ui/Block';
@@ -29,10 +29,10 @@ import api from '@/services/api';
 import type { ClassListRow } from '@/types/classes';
 import { emptyBuilderState, speciesNumbers, withClassFields, type BuilderState } from '@/utils/characterBuilder';
 import { cn } from '@/utils/cn';
-import { classSymbol, optionSymbol } from '@/utils/libraryRowContent';
+import { classSymbol } from '@/utils/libraryRowContent';
 import { proposeClassSplit, type Ability } from '@/utils/levelUp';
 import { pickedRow } from '@/utils/onePerName';
-import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
+import { CHOICE_RING } from '@/utils/optionIcons';
 import type { OriginChange } from '@/utils/originChange';
 import { originWords } from '@/utils/originWords';
 import { hitDieOf, storedBackground, storedSpecies } from '@/utils/sheetDefaults';
@@ -60,7 +60,6 @@ export interface EditHost {
   standsIn?: boolean;
 }
 
-const railGlyph = (src: string) => <SymbolGlyph src={src} className="size-[1.0625rem]" />;
 const PERSON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6" /></svg>;
 const StoredRing = ({ name, className = 'size-10' }: { name: string; className?: string }) => <SymbolDisc src={classSymbol({ name }).src} ring={CHOICE_RING} className={className} />;
 const ABILITIES: readonly Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
@@ -109,10 +108,10 @@ function OriginStep({ form, host, kind, onChange, onByHand }: { form: EditorForm
   const label = kind === 'race' ? words.One : 'Background';
   const word = kind === 'race' ? words.one : 'background';
   const field = (
-    <Block className="not-first:mt-6 max-sm:mb-2">
+    <Block className="not-first:mt-3 max-sm:mb-2">
       {(onChange || host.standsIn) && <ChangeButton word={word} onPress={onChange} />}
       {onChange && host.unsaved && <p className={NOTE}>This saves your changes first.</p>}
-      <div className={cn((onChange || host.standsIn) && 'mt-6')}>
+      <div className={cn((onChange || host.standsIn) && 'mt-3')}>
       <TextEntry label={`Name of the ${word}`} id={`edit-${kind}`} maxLength={SHEET_SHORT_TEXT_MAX} value={now} error={form.errors[kind]} onChange={(value) => form.update(kind, value)}
         hint={<>The name alone changes here. What it gives is changed {onChange && 'with the button above, or by hand '}in <AllFieldsLink onClick={onByHand} />.</>} />
       </div>
@@ -176,7 +175,8 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
   const underList = cn('mt-3 border-t pt-3', classes.length > 0 && open === classes[classes.length - 1].name ? 'border-transparent' : 'border-hairline');
   return (
     <StepColumns aside={phone || !shown ? undefined : <Detail label="Opened class" empty="">{details(shown, false)}</Detail>}>
-      <RowGroup title="Classes" count={`Level ${form.data.level}`}>
+      {/* A phone's rows are closed at first, with their buttons inside. */}
+      <RowGroup title="Classes" count={`Level ${form.data.level}`} note={phone && classes.length > 1 && onChange ? `Open a class to change it${levelsEach ? ' or level it up' : ''}.` : undefined}>
         {classes.length === 0 ? <p className={PROSE}>This sheet names no class yet.</p> : (
           <ChoiceList>
             {classes.map((c) => {
@@ -254,9 +254,9 @@ export default function EditWindow({ form, host, bonusesToo, step, onStep, detai
   const words = originWords(library.edition);
   const steps: FrameStep[] = [
     { id: 'details', label: 'Name', title: 'Name and looks', icon: PERSON },
-    { id: 'species', label: words.One, icon: railGlyph(originSymbol('species', { name: data.race ?? '' }).src) },
+    { id: 'species', label: words.One, icon: <SpeciesSymbol name={data.race} /> },
     { id: 'class', label: 'Class', icon: <ClassSymbol className="size-[1.0625rem]" /> },
-    { id: 'background', label: 'Background', icon: railGlyph(optionSymbol('background').src) },
+    { id: 'background', label: 'Background', icon: <BackgroundSymbol /> },
     { id: 'abilities', label: 'Abilities', icon: <AbilitiesSymbol /> },
   ].map((s) => ({ title: s.label, ...s }));
   steps.push({ id: 'all', label: 'All fields', title: 'All fields', icon: <PenLine />, apart: true });

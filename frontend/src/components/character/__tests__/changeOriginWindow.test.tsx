@@ -16,7 +16,8 @@ import type { OriginChange } from '@/utils/originChange';
 import { useSheetActions } from '../useSheetActions';
 
 type Sheet = FifthEditionCharacterData;
-const mocks = vi.hoisted(() => ({ showToast: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn() }));
+/** `kept`: the species the DM keeps from players, which the sheet's own player is sent with the sheet alone. */
+const mocks = vi.hoisted(() => ({ showToast: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn(), kept: '' }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
 vi.mock('@/services/api', async () => {
   const { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } = await import('@/test/srdOrigins');
@@ -24,8 +25,8 @@ vi.mock('@/services/api', async () => {
     getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter,
     listCampaignClasses: async () => ({ classes: SRD_CLASSES, subclasses: SRD_SUBCLASSES }),
     getCampaignClass: async (_c: unknown, id: string) => { const c = SRD_CLASSES.find((x) => (x as { id?: string }).id === id)!; return { ...c, subclasses: SRD_SUBCLASSES.filter((s) => s.className === c.name) }; },
-    listCampaignCharacterOptions: async () => ({ species: SRD_SPECIES, backgrounds: SRD_BACKGROUNDS, feats: [] }),
-    getHeldEntries: async () => ({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] }),
+    listCampaignCharacterOptions: async () => ({ species: SRD_SPECIES.filter((s) => s.name !== mocks.kept), backgrounds: SRD_BACKGROUNDS, feats: [] }),
+    getHeldEntries: async () => ({ classes: [], subclasses: [], species: SRD_SPECIES.filter((s) => s.name === mocks.kept), backgrounds: [], feats: [], mappings: [] }),
   } as Record<string, unknown>, { get: (known, name: string) => known[name] ?? (name === 'then' ? undefined : async () => []) });
   return { api, default: api };
 });
@@ -49,6 +50,7 @@ function made(className: string, level: number): Sheet {
 let stored: Character;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.kept = '';
   mocks.getCharacter.mockImplementation(async () => ({ character: stored }));
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: Sheet; updatedAt: string }) => {
     if (body.updatedAt !== stored.updatedAt) throw Object.assign(new Error('stale'), { response: { status: 409 } });
@@ -112,7 +114,7 @@ describe.each([['a player', false], ['the DM', true]])('%s', (_who, isGm) => {
     expect(now()).toMatchObject({ class: 'Wizard', level: 5, hitDice: [{ class: 'Wizard', die: 'd6' }] });
     expect(features(now())).not.toContain('Second Wind');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(mocks.showToast.mock.calls[0].slice(0, 2)).toEqual(['Fighter is now Wizard.', 'success']);
+    expect(mocks.showToast.mock.calls[0].slice(0, 2)).toEqual(['Mira is now a Wizard.', 'success']);
     await undo();
     expect(mocks.showToast).toHaveBeenLastCalledWith('Fighter is back.', 'success');
     expect(now()).toEqual(before);
@@ -161,8 +163,22 @@ it('cancel writes nothing, and what the sheet has is no change', async () => {
   await waitFor(() => expect(button(/^Next/)).toBeDisabled());
   await pick(/^Wizard/);
   fireEvent.click(button('Cancel'));
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(mocks.updateCharacter).not.toHaveBeenCalled();
+});
+
+it('asks before the choices made are thrown away: Cancel, the X and Escape', async () => {
+  open('class', made('Fighter', 5));
+  await pick(/^Wizard/);
+  const ask = () => screen.queryByRole('dialog', { name: 'Discard changes?' });
+  for (const leave of [() => fireEvent.click(button('Cancel')), () => fireEvent.click(button('Close')), () => fireEvent.keyDown(document, { key: 'Escape' })]) {
+    leave();
+    expect(ask()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(ask()).toBeNull());
+    expect(dialog()).toBeInTheDocument();
+  }
 });
 
 it('undoes on the sheet as it is by then, what came since stays', async () => {
@@ -194,4 +210,65 @@ it('opens and closes a sheet without records unchanged', async () => {
   expect(button(/^Next/)).toBeDisabled();
   fireEvent.click(button('Cancel'));
   expect(mocks.updateCharacter).not.toHaveBeenCalled();
+});
+
+const toastAction = () => mocks.showToast.mock.calls[0][3];
+const BACK = 'Only your DM can bring High Elf back.';
+
+it('a player who could not bring the old species back is told so before, and gets no Undo', async () => {
+  mocks.kept = 'Elf';
+  open('species', made('Fighter', 5));
+  await pick(/^Half-Orc/);
+  await toLastPage();
+  expect(within(dialog()).getByText(BACK)).toBeInTheDocument();
+  await apply('Half-Orc');
+  expect(mocks.showToast.mock.calls[0][0]).toBe('Mira is now a Half-Orc.');
+  expect(toastAction()).toBeUndefined();
+});
+
+it.each([['the DM', true, 'Elf'], ['a player who has it in their library', false, '']])('%s is not', async (_who, isGm, kept) => {
+  mocks.kept = kept;
+  open('species', made('Fighter', 5), { isGm });
+  await pick(/^Half-Orc/);
+  await toLastPage();
+  expect(within(dialog()).queryByText(BACK)).toBeNull();
+  await apply('Half-Orc');
+  expect(toastAction()).toMatchObject({ label: 'Undo' });
+});
+
+it('an undo whose bonuses the server left as they were warns', async () => {
+  open('species', made('Fighter', 5));
+  await pick(/^Half-Orc/);
+  await toLastPage();
+  await apply('Half-Orc');
+  mocks.updateCharacter.mockImplementationOnce(async () => ({ character: stored, scoreBonusesKept: ['dexterity'] }));
+  await undo();
+  expect(mocks.showToast).toHaveBeenLastCalledWith('High Elf is back. Saved, but the bonuses to Dexterity stay as they were. Only your DM changes them.', 'warning');
+});
+
+it('an undo after a later save gives the starting gear back as it was', async () => {
+  const before = made('Fighter', 5);
+  open('class', before);
+  await pick(/^Wizard/);
+  await toLastPage();
+  await apply('Wizard');
+  stored = { ...stored, updatedAt: 'later', data: { ...now(), hp: { ...now().hp!, current: 1 } } as never };
+  await undo();
+  const gear = (sheet: Sheet) => (sheet.inventory ?? []).map((i) => i.name).sort();
+  expect(gear(before)).toContain('Chain mail');
+  expect(gear(now())).toEqual(gear(before));
+});
+
+it('cannot be saved before the ability scores are chosen, other choices may wait and are named', async () => {
+  open('species', made('Fighter', 5));
+  await pick(/^Half-Elf/);
+  await toLastPage();
+  expect(button('Change to Half-Elf')).toBeDisabled();
+  expect(within(dialog()).getByRole('status')).toHaveTextContent('First make the 2 choices under Abilities. Only your DM can set ability scores later.');
+  fireEvent.click(button(/^Abilities/));
+  chooseOption(await within(dialog()).findByRole('combobox', { name: 'Free +1, number 1' }), '+1 STR');
+  chooseOption(within(dialog()).getByRole('combobox', { name: 'Free +1, number 2' }), '+1 CON');
+  await toLastPage();
+  expect(button('Change to Half-Elf')).toBeEnabled();
+  expect(within(dialog()).getByRole('status')).toHaveTextContent('Still open: 2 skills, 1 language. You can pick them later in Edit, under All fields.');
 });

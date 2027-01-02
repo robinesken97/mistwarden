@@ -35,7 +35,8 @@ import { buildCharacter, emptyBuilderState } from '@/utils/characterBuilder';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { Ability } from '@/utils/levelUp';
 import library from '@/utils/__tests__/fixtures/srdLibrary.json';
-import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
+import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
+import type { ClassDetail, SubclassListRow } from '@/types/classes';
 import type { Character } from '@/types';
 import { sheet } from './sheet/aldric';
 
@@ -71,22 +72,18 @@ const WIZARD_3 = {
   name: 'Elowen Vance', campaignId: 'c1',
 } as Character;
 
-// Builder's classes hold what its own pictures need; here their levels, proficiencies and texts are the seeded SRD library's own.
-const SRD = library as unknown as { classes: ClassDetail[]; subclasses: Array<SubclassListRow & Pick<ClassDetail, 'featureTexts'>> };
-const { listCampaignClasses, getCampaignClass, listCampaignCharacterOptions } = api;
-const full = <T extends ClassListRow>(c: T): T => ({ ...c, progression: { ...c.progression, ...SRD.classes.find((x) => x.name === c.name)?.progression } });
+// One library in every picture: the seeded SRD library as it is, and of Builder's invented rows what it has none of.
+const SRD = library as unknown as { classes: ClassDetail[]; subclasses: Array<SubclassListRow & Pick<ClassDetail, 'featureTexts'>>; species: SpeciesRow[]; backgrounds: BackgroundRow[] };
+const { listCampaignCharacterOptions } = api;
+const srd = <T extends { name: string }>(rows: readonly T[]) => rows.map((row) => ({ ...row, id: `srd-${row.name}`, source: 'srd' }));
+const CLASSES = srd(SRD.classes), SUBCLASSES = srd(SRD.subclasses);
 Object.assign(api, {
   getHeldEntries: async () => ({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] }),
-  listCampaignClasses: async () => { const all = await listCampaignClasses(null); return { subclasses: [...all.subclasses, ...SRD.subclasses.filter((s) => !all.subclasses.some((x) => x.className === s.className)).map((s) => ({ ...s, id: s.name, source: 'srd' }))], classes: all.classes.map(full) }; },
-  getCampaignClass: async (_campaign: string | null, id: string) => {
-    const c = full(await getCampaignClass(null, id));
-    const texts = (rows: ReadonlyArray<{ name: string; featureTexts?: Record<string, string> | null }>, name: string) => rows.find((x) => x.name === name)?.featureTexts ?? {};
-    return { ...c, description: SRD.classes.find((x) => x.name === c.name)?.description ?? c.description, featureTexts: texts(SRD.classes, c.name), subclasses: c.subclasses.map((x) => ({ ...x, featureTexts: texts(SRD.subclasses, x.name) })) };
-  },
-  // The dwarf with the SRD's traits, so that a changed species has something that comes.
+  listCampaignClasses: async () => ({ classes: CLASSES, subclasses: SUBCLASSES }),
+  getCampaignClass: async (_campaign: string | null, id: string) => { const c = CLASSES.find((x) => x.id === id)!; return { ...c, subclasses: SUBCLASSES.filter((x) => x.className === c.name) }; },
   listCampaignCharacterOptions: async () => {
     const all = await listCampaignCharacterOptions(null);
-    return { ...all, species: all.species.map((s) => (s.name === 'Dwarf' ? { ...s, data: { ...s.data, darkvision: 60, languages: ['Common', 'Dwarvish'], proficiencies: ['Battleaxe', 'Handaxe', 'Light hammer', 'Warhammer'], traits: ['Darkvision', 'Dwarven Resilience', 'Dwarven Combat Training', 'Stonecunning'] } } : s)) };
+    return { ...all, species: srd(SRD.species), backgrounds: [...srd(SRD.backgrounds), ...all.backgrounds.filter((x) => x.name !== 'Acolyte')] };
   },
   getCampaignSources: async () => ({ edition: '2014', sources: [] }),
   getCharacter: async () => ({ character: V === '3d' ? WIZARD_3 : CHARACTER }),
