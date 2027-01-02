@@ -36,7 +36,7 @@
 import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
-import { inBackgroundAfter } from '../utils/backgroundWork';
+import { inBackground, inBackgroundAfter } from '../utils/backgroundWork';
 import logger from '../utils/logger';
 import { onMapWritten, withMapsLocked } from '../utils/mapTokens';
 import { readTokens, toJson } from '../utils/prisma-json';
@@ -44,7 +44,7 @@ import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { groupsOf, within } from '../utils/tokenGroups';
 import type { EncounterStart } from '../validators/encounters';
 import type { AuthenticatedFields } from '../websocket/auth';
-import { getState } from '../websocket/initiativeState';
+import { getState, onFightEmptied } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { aurasAfterShown } from './areaZones';
@@ -376,10 +376,13 @@ export async function tellAttackOutsideFight(io: Server, campaignId: string, map
 }
 
 let unhook: (() => void) | null = null;
-/** Look after every write to a map, once per process. */
+/** Look after every write to a map, and forget who met as a fight's last token is deleted; once per process. */
 export function registerEncounterHooks(): void {
   if (unhook) return;
-  const stops = [onMapWritten(lookSoon), onStealthKept(closeHintAsPartyHides)];
+  const stops = [
+    onMapWritten(lookSoon), onStealthKept(closeHintAsPartyHides),
+    onFightEmptied((campaignId) => inBackground('encounter', () => forgetEncounters(getSocketInstance(), campaignId, 'ended'))),
+  ];
   unhook = () => stops.forEach((stop) => stop());
 }
 

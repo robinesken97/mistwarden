@@ -10,7 +10,7 @@
  * - The sleepers notice nothing (services/stealth.ts isUnaware), so they are surprised. That they sleep is the DMs' alone until a fight
  *   starts: then those in it get the effect ASLEEP, which makes them unconscious and prone as 0 hit points do. Not where the campaign keeps
  *   effects by hand, nor on a sheet not every member reads: the DM is told.
- * - The night waits no longer once a day of travel is stored, a character of a player takes a long rest from its sheet, or the DM passes another rest.
+ * - The night waits no longer once the DM ends it, a day of travel is stored, a character of a player takes a long rest from its sheet, or the DM passes another rest.
  * - One wakes as it takes damage, also by hit points typed or saved lower, by another creature's action beside it (`rest.wake`), by the DM's word, and all do as the fight ends, however it does,
  *   and as the DM lets time pass outside one.
  * - The rest goes on with `time.pass { rest: 'long', resume: true }` for what was left of it. Not after an hour or more of strain, the rounds of
@@ -251,7 +251,7 @@ const NOT_ASLEEP = 'That creature is not asleep';
 const WAKE_FT = 5;
 
 /**
- * `rest.wake`: the DM wakes one sleeper or, naming none, all. With `tokenId` that creature does it: it is beside the sleeper, and in a fight it takes
+ * `rest.wake`: the DM wakes one sleeper or, naming none, all, and with `end` nobody goes on with the rest. With `tokenId` that creature does it: it is beside the sleeper, and in a fight it takes
  * its action by the rule of the other standard actions. A player names a creature of theirs, and can wake only whom they are told is asleep,
  * which nobody is before the fight.
  */
@@ -259,6 +259,13 @@ export async function wakeSleeper(io: Server, actor: EconomyActor, data: RestWak
   const { campaignId } = actor;
   const gm = actor.role === 'GM';
   const { characterId, tokenId } = data;
+  if (data.end) {
+    if (!gm) return refuse('Only the DM can end the night');
+    if (getState(campaignId).active) return refuse('A fight is running: end it first');
+    const woken = await wake(campaignId, null);
+    await endNight(campaignId);
+    return { ok: true, woken };
+  }
   if (!characterId) return gm ? { ok: true, woken: await wake(campaignId, null) } : refuse('Name the creature to wake');
   const inFight = await endUnconsciousBy(campaignId, [characterId], ASLEEP, true);
   if (inFight.length === 0 && !(gm && (await beforeFight(campaignId)).night?.asleep.includes(characterId))) return refuse(NOT_ASLEEP);

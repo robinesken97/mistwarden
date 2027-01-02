@@ -558,7 +558,10 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
   }
   if (next) await settleAfterFight(actor.campaignId, before.combatants.filter((c) => c.tokenId === tokenId));
   // The last one left: the fight is over.
-  if (before.active && next && !next.active) await nightAfterFight(actor.campaignId, before.round);
+  if (before.active && next && !next.active) {
+    await forgetEncounters(io, actor.campaignId, 'ended');
+    await nightAfterFight(actor.campaignId, before.round);
+  }
   return { ok: true, removed: next !== null };
 }
 

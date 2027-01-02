@@ -1034,7 +1034,7 @@ export default function InitiativeTracker() {
   // A long order scrolls: the row whose turn it is stays in sight, and is there when another tab showed meanwhile.
   useEffect(() => {
     scrollToRow(listRef.current?.querySelector('[aria-current="true"]'));
-  }, [combatState.currentTokenId, combatState.lairStop]);
+  }, [combatState.currentTokenId, combatState.lairStop?.turnId]);
 
   const note = !hasCombatants
     ? (isGM ? 'No combatants yet. Add tokens from the map to begin.' : 'No combatants yet.')

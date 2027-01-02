@@ -80,9 +80,10 @@ describe('no :has() rule styles just anything', () => {
   });
 
   it('nor does a component ask the page with body:has(...)', () => {
-    const asks = /(?<![\w-])(?:html|body|:root):has\(/;
+    // `body:has(...)` is the comment that names it.
+    const asks = /(?<![\w-])(?:html|body|:root):has\((?!\.{3})/;
     expect(asks.test('[body:has([data-open])_&]:hidden')).toBe(true);
-    expect(Object.entries(SOURCES).filter(([path, text]) => path.endsWith('.tsx') && asks.test(text)).map(([path]) => path)).toEqual([]);
+    expect(Object.entries(SOURCES).filter(([path, text]) => !path.endsWith('.test.ts') && asks.test(text)).map(([path]) => path)).toEqual([]);
   });
 
   it('nor does a utility class', () => {

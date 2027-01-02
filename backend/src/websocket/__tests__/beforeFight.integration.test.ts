@@ -353,6 +353,18 @@ describe('the night watch', () => {
     expect(JSON.stringify(saved.body.character?.data?.conditions ?? [])).not.toMatch(/unconscious/i);
   });
 
+  it('is given up by the DM\'s word alone, and not in a fight', async () => {
+    await broken(brannId);
+    expect(await call(player, 'rest.wake', { end: true })).toMatchObject({ ok: false });
+    await fight('brann', 'isra');
+    expect(await call(gm, 'rest.wake', { end: true })).toMatchObject({ ok: false });
+    await endCombat(server.io, dm());
+    expect((await kept())?.night).toBeDefined();
+    expect(await call(gm, 'rest.wake', { end: true })).toMatchObject({ ok: true });
+    expect((await kept())?.night).toBeUndefined();
+    expect(of(gm, 'rest.night').at(-1)).toMatchObject({ night: null });
+  });
+
   it('counts the rounds once where two DMs end the fight together', async () => {
     await broken(brannId);
     await fight('brann', 'isra');
@@ -449,6 +461,9 @@ describe('the pace of the last travel', () => {
   it.each([['fast', false], ['normal', false], ['slow', true]])('at a %s pace the party sneaks: %s', async (pace, sneaks) => {
     await travel(pace);
     for (const id of ['brann', 'isra']) await hide(id, 20);
+    // A look of the server's own may have told of them already.
+    await settled();
+    clearEncounters(campaignId);
     const told = await look();
     expect(told!.pairs.some((p) => p.creatureSees)).toBe(!sneaks);
     expect(told!.surprise.surprised).toEqual(sneaks ? ['goblin'] : []);

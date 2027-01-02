@@ -8,6 +8,7 @@ import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import { useTargets, type TargetChoice } from '@/stores/targetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { scrollToRow } from '@/utils/scrollToRow';
 
 const seat = vi.hoisted(() => ({ role: 'GM' }));
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -19,6 +20,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn(
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn() }, isConnected: true }),
 }));
+vi.mock('@/utils/scrollToRow', () => ({ scrollToRow: vi.fn() }));
 vi.mock('@/services/socket', () => ({ default: { onTokenDamaged: vi.fn(), on: vi.fn(), off: vi.fn(), emitTokenDamage: vi.fn() } }));
 
 const goblin = {
@@ -133,6 +135,18 @@ describe('what stands behind a name, and the lair', () => {
     expect(rows).toEqual(['Fast', 'Lair actions', 'Goblin']);
     expect(screen.getByText('Lair’s turn')).toBeInTheDocument();
     expect(document.querySelector('[aria-current="true"]')).toHaveTextContent('Lair actions');
+  });
+
+  it('scrolls to the lair once as its turn comes, not with every change of the order', () => {
+    seat.role = 'GM';
+    const order = (turnId: string) => ({ active: true, round: 1, currentTokenId: 'g', combatants: [entry], lairs: { g: {} }, lairStop: { turnId, round: 1 } }) as never;
+    useGameStore.getState().setCombatState(order('t'));
+    render(<InitiativeTracker />);
+    vi.mocked(scrollToRow).mockClear();
+    act(() => useGameStore.getState().setCombatState(order('t')));
+    expect(scrollToRow).not.toHaveBeenCalled();
+    act(() => useGameStore.getState().setCombatState(order('u')));
+    expect(scrollToRow).toHaveBeenCalledTimes(1);
   });
 });
 
