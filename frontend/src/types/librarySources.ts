@@ -23,6 +23,8 @@ export interface LibrarySource {
   edition: LibraryEdition;
   builtIn: boolean;
   importedAt: string;
+  /** Kept from players, what is imported into it later too; told an administrator and the campaign's DM alone. */
+  dmOnly?: boolean;
   /** `tables`: the random tables an administrator stored; absent from an older server, which has none. */
   counts: LibrarySourceCounts & { tables?: number };
 }
@@ -46,6 +48,8 @@ export interface LibraryDuplicate {
   className?: string;
   sources: string[];
   shown: string[];
+  /** The sources whose row of the name is DM only: `shown` and `versions` leave them out. */
+  dmOnly?: string[];
   /** Per edition, where the books differ: those with a version of their own, the fullest of them, and the book picked for every list (null: the fullest, "players": the players choose). */
   versions?: { edition: LibraryEdition; fullest: string; sources: string[]; shown: string | null }[];
 }
@@ -61,6 +65,8 @@ export interface ShownVersionBody {
 
 /** What every Markdown import of a book sends: the file, the tag without "custom:", the edition, optionally the title. */
 export interface BookImportBody {
+  /** Keeps the book from players from its first row on; left out, its mark stays. */
+  dmOnly?: boolean;
   markdown: string;
   sourceTag: string;
   edition: LibraryEdition;

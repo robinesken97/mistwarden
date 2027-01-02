@@ -4,10 +4,15 @@
  * same without a line of script, but the browser then searches the whole page at every element that comes or goes: 3 ms each
  * time with a full campaign on the table, for every tab and tool.
  */
-const mark = (name: string) => (element: HTMLElement | null) => {
-  if (!element) return undefined;
-  document.body.toggleAttribute(name, true);
-  return () => { document.body.toggleAttribute(name, false); };
+const mark = (name: string) => {
+  // While one page gives way to the next, both may be there: the mark goes with the last.
+  let there = 0;
+  return (element: HTMLElement | null) => {
+    if (!element) return undefined;
+    there += 1;
+    document.body.toggleAttribute(name, true);
+    return () => { there -= 1; document.body.toggleAttribute(name, there > 0); };
+  };
 };
 
 /** The ref of the campaign's table: it keeps clear of a notch itself, and the page's background picture lies under it unseen. */

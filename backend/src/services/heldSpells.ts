@@ -54,6 +54,7 @@ import { endConcentrationOf } from './concentration';
 import { formOf } from './transform';
 import { castAnyway, takeTurn } from './turnCosts';
 // Cycles (both read this file), used at call time only.
+import { askedByToken } from './heldEntries';
 import { castInFormRefusal, isSpoken, spellRowOf, tableMap } from './combatEvents';
 import { endReadyCard } from './reactions';
 import { endHiding } from './stealth';
@@ -237,7 +238,7 @@ async function begin(io: Server, actor: EconomyActor, token: Token, known: Known
 
 /** Ready a spell (the head of this file). */
 export async function readySpell(io: Server, actor: EconomyActor, token: Token, settings: CampaignSettings, data: EconomyUse, warning?: string): Promise<Held> {
-  const asked = data.spell!;
+  const asked = await askedByToken(actor.campaignId, data.spell!, actor.role === 'GM', token.characterId);
   const known = await knownSpell(actor.campaignId, token, asked, { dm: actor.role === 'GM', automation: settings.automation });
   if (!known.ok) return known;
   if (known.castingTime && spellCostKind(known.castingTime) !== 'action') return refuse('Only a spell with a casting time of 1 action can be readied');
@@ -291,7 +292,7 @@ export async function castLong(io: Server, actor: EconomyActor, token: Token, se
     await resendInitiativeState(io, campaignId);
     return { ...changed, ...(warning && { warning }) };
   }
-  const asked = data.spell!;
+  const asked = await askedByToken(actor.campaignId, data.spell!, actor.role === 'GM', token.characterId);
   const known = await knownSpell(campaignId, token, asked, { dm: actor.role === 'GM', automation: settings.automation, ritual: data.ritual === true });
   if (!known.ok) return known;
   const rounds = castingRounds(known.castingTime, data.ritual === true);

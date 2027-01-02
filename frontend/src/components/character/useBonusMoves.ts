@@ -107,7 +107,7 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
       if (!socket.isConnected()) throw new Error(await refunded() ? offline : `${offline} ${CHECK}`);
     }
     const answer: EconomyAck & { local?: boolean } = await socket.takeStandardAction({ tokenId, action, ...(bonus && { slot: 'bonus' as const }), ...(ki && { ki: true as const }) });
-    if (answer.ok) return answer.economy;
+    if (answer.ok) return answer.economy ?? null;
     // No answer: the turn may be marked, so the ki stays spent and the player looks.
     const unsure = ki && (answer.local || !await refunded());
     say(unsure ? `${answer.error} ${CHECK}` : answer.error);

@@ -35,7 +35,7 @@ const ROLES: Record<string, string> = { dm: 'GM', ann: 'PLAYER', ben: 'PLAYER', 
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: table.user, platformRole: 'USER' } }) }));
-vi.mock('@/contexts/CampaignContext', () => ({
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => null,
   useCampaign: () => ({
     userRole: ROLES[table.user], currentMap: table.map, viewedMap: { id: table.viewed },
     campaign: {

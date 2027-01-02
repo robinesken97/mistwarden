@@ -15,6 +15,7 @@ import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { CharacterOptions } from '@/types/characterOptions';
+import type { AdminLibraryEntry, HeldEntries, ShownEntryKind } from '@/types/dmOnly';
 import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts, ShownVersionBody } from '@/types/librarySources';
 import type { AdminFeatureMapping, FeatureMappingInput, LibraryTablesReport, StoredEncounterTable } from '@/types/libraryData';
 import type { EventPrompt, EventPromptInput } from '@/types/eventPrompts';
@@ -292,16 +293,28 @@ class ApiClient {
   }
 
   /** Mistwarden: the instance's feature mappings, readable by any signed-in user (backend routes/featureMappings.ts). */
-  async listFeatureMappings(): Promise<MappingRow[]> {
-    const response = await this.client.get<{ mappings: MappingRow[] }>('/api/feature-mappings');
+  async listFeatureMappings(campaignId: string | null = null): Promise<MappingRow[]> {
+    // With the campaign its DM is sent those of DM only entries too.
+    const response = await this.client.get<{ mappings: MappingRow[] }>('/api/feature-mappings', campaignId ? { params: { campaignId } } : undefined);
     return response.data.mappings;
   }
 
   /** Mistwarden: the library rows the names of a sheet point at, as inferOrigin reads them. */
-  async getFeatureOrigins(names: OriginNames, campaignId: string | null): Promise<OriginLibrary> {
-    const params = { class: names.classes, subclass: names.subclasses, race: names.race, background: names.background, campaignId: campaignId ?? undefined };
+  async getFeatureOrigins(names: OriginNames, campaignId: string | null, characterId: string | null = null): Promise<OriginLibrary> {
+    const params = { class: names.classes, subclass: names.subclasses, race: names.race, background: names.background, campaignId: campaignId ?? undefined, ...(characterId && { characterId }) };
     const response = await this.client.get<{ library: OriginLibrary }>('/api/feature-mappings/origins', { params, paramsSerializer: { indexes: null } });
     return response.data.library;
+  }
+
+  /** What a sheet has of the library's DM only entries, for whoever may read the sheet. */
+  async getHeldEntries(characterId: string): Promise<HeldEntries> {
+    const response = await this.client.get<HeldEntries>(`/api/characters/${characterId}/library`);
+    return response.data;
+  }
+
+  /** DM: show a DM only entry to the campaign's players, or hide it again. */
+  async setShownEntry(campaignId: string, kind: ShownEntryKind, id: string, shown: boolean): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/sources/entries/shown`, { kind, id, shown });
   }
 
   /** Mistwarden: the instance's fillable sheet form PDF, as bytes. */
@@ -1735,7 +1748,7 @@ class ApiClient {
 
   async listCreatures(
     campaignId: string,
-    params?: { search?: string; source?: string; cr?: string; type?: string; sort?: 'cr' | '-cr'; gameSystem?: string; limit?: number; offset?: number }
+    params?: { search?: string; source?: string; cr?: string; type?: string; sort?: 'cr' | '-cr'; gameSystem?: string; limit?: number; offset?: number; /** Leaves the filter menus' entries out. */ menus?: '0' }
   ): Promise<{ creatures: CreatureTemplate[]; total: number; limit: number; offset: number; importedSources?: string[]; creatureKinds?: string[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/creatures`, { params });
     return { ...response.data, creatures: response.data.creatures.map(withKnownCreatureChoices) };
@@ -2042,8 +2055,20 @@ class ApiClient {
     await this.client.put('/api/admin/library/versions', data);
   }
 
-  /** A source's display title (null clears it) and edition. Administrators only. */
-  async updateAdminLibrarySource(tag: string, data: { name?: string | null; edition?: LibraryEdition }): Promise<Omit<LibrarySource, 'counts'>> {
+  /** Entries of the server's library by name; without a search those marked DM only, or open, on their own. Administrators only. */
+  async listAdminLibraryEntries(search: string): Promise<{ entries: AdminLibraryEntry[]; more: boolean }> {
+    const response = await this.client.get('/api/admin/library/entries', { params: search ? { search } : {} });
+    return response.data;
+  }
+
+  /** Keeps one entry from players, or lets them see it. Administrators only. */
+  async setLibraryEntryDmOnly(kind: AdminLibraryEntry['kind'], id: string, dmOnly: boolean): Promise<AdminLibraryEntry> {
+    const response = await this.client.put(`/api/admin/library/entries/${kind}/${id}`, { dmOnly });
+    return response.data;
+  }
+
+  /** A source's display title (null clears it), edition and whether it is DM only. Administrators only. */
+  async updateAdminLibrarySource(tag: string, data: { name?: string | null; edition?: LibraryEdition; dmOnly?: boolean }): Promise<Omit<LibrarySource, 'counts'>> {
     const response = await this.client.patch(`/api/admin/library/${encodeURIComponent(tag)}`, data);
     return response.data;
   }

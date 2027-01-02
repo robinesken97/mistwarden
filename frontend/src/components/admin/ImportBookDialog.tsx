@@ -20,11 +20,12 @@
 import { useCallback, useState } from 'react';
 import Modal, { ModalLead, OVER_FOOTER } from '@/components/ui/Modal';
 import { cn } from '@/utils/cn';
+import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
-import type { BookImportBody, BookImportReport, LibraryEdition } from '@/types/librarySources';
+import type { BookImportBody, BookImportReport, LibraryEdition, LibrarySource } from '@/types/librarySources';
 import { KIND_ICONS, KIND_LABELS, countOf, type LibraryKind } from './adminLibrary';
 import { ListGroup, ListScroll, PictureGroup, RingSymbol, Value } from '@/components/common/ChangeList';
 import { OnOff, FieldLabel } from '@/components/ui/SettingsBlocks';
@@ -62,7 +63,8 @@ interface Check {
   warnings: Array<{ name: string; where: string; text: string }>;
 }
 
-export default function ImportBookDialog({ open, onClose, onImported }: { open: boolean; onClose: () => void; onImported: (summary: string) => void }) {
+/** `sources`: the books there are, whose DM only switch the import starts from. */
+export default function ImportBookDialog({ open, sources, onClose, onImported }: { open: boolean; sources: LibrarySource[]; onClose: () => void; onImported: (summary: string) => void }) {
   const [files, setFiles] = useState<File[]>([]);
   const [name, setName] = useState('');
   const [tag, setTag] = useState('');
@@ -74,21 +76,25 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
   const [off, setOff] = useState<FileKind[]>([]);
   /** Overwrite entries the tag already holds; off keeps them as stored. */
   const [replace, setReplace] = useState(false);
+  /** DM only, as switched here; null while untouched: as the book is. */
+  const [dmOnly, setDmOnly] = useState<boolean | null>(null);
 
   const sourceTag = tag.trim().toLowerCase();
+  const isDmOnly = dmOnly ?? sources.some((s) => s.tag === `${IMPORTED_SPELL_PREFIX}${sourceTag}` && s.dmOnly);
   const ready = files.length > 0 && TAG.test(sourceTag) && edition !== '';
   // Any change to what would be sent asks for a new check.
   const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setCheck(null); setError(null); setOff([]); };
 
   const close = () => {
     if (busy) return;
-    setFiles([]); setName(''); setTag(''); setEdition(''); setCheck(null); setError(null); setOff([]); setReplace(false);
+    setFiles([]); setName(''); setTag(''); setEdition(''); setCheck(null); setError(null); setOff([]); setReplace(false); setDmOnly(null);
     onClose();
   };
 
   const body = async (file: File, dryRun: boolean): Promise<BookImportBody> => ({
     markdown: await file.text(), sourceTag, edition: edition as LibraryEdition, name: name.trim() || undefined, dryRun,
     ...(replace && { replaceExisting: true }),
+    ...(!dryRun && dmOnly !== null && { dmOnly }),
   });
 
   const runCheck = async () => {
@@ -282,6 +288,14 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
                   }))}
                 />
               </div>
+              {brings.some((t) => t.found > 0) && (
+                <Row
+                  title="DM only"
+                  line="Players do not see this book. You can change it later in the Library tab."
+                  lineId="import-book-dm-only-help"
+                  trailing={<OnOff label="DM only" checked={isDmOnly} onChange={setDmOnly} disabled={busy !== null} describedBy="import-book-dm-only-help" />}
+                />
+              )}
               {/* A row stands before it: its 12 px of air are part of the head's 28. */}
               <div className="[--sub-air:var(--row-air)]">
                 <PictureGroup

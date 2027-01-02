@@ -61,6 +61,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useChangeReload } from '@/hooks/useChangeReload';
 import { useOnRejoin } from '@/hooks/useOnRejoin';
+import { sharedRows, useRowsNear } from '@/hooks/useRowsNear';
 import { useGameStore, type NotesTab } from '@/stores/gameStore';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
@@ -607,6 +608,9 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     }
   };
 
+  /** The notes near the part on screen, over all folders. */
+  const near = useRowsNear(Infinity, JSON.stringify([search, filter]));
+
   if (!campaignId) return null;
 
   // The GM's lore is in Handouts; a player also reads what is shared with them here, in no folder (the DM's folders are
@@ -695,6 +699,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     );
   };
 
+  const shared = sharedRows(near.drawn);
+
   /** Top folders in the writer's order, each followed by the folders in it; a folded one hides them. */
   const tree = (parent: string | null): string[] =>
     shownFolders
@@ -709,7 +715,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     return (
       <RowGroup as="div" key={path || 'none'}>
         <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} menuOpen={!!path && menuFolder === path} onMenu={toggleMenu} onToggle={() => toggleFolder(path)} />
-        <Unfold open={open}>{open && <div className="row-list">{here.filter((n) => !n.fromGm).concat(here.filter((n) => n.fromGm)).map((n) => noteRow(n))}</div>}</Unfold>
+        <Unfold open={open}>{open && <div className="row-list">{shared.take(here.filter((n) => !n.fromGm).concat(here.filter((n) => n.fromGm))).map((n) => noteRow(n))}</div>}</Unfold>
       </RowGroup>
     );
   };
@@ -762,7 +768,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
           {empty ? <p className={cn(NONE, CAP)}>{empty}</p> : query ? (
             timeGroups(hits, now).map((period) => (
               <RowGroup as="div" key={period.key} title={period.title} count={period.rows.length}>
-                <div className="row-list">{period.rows.map((n) => noteRow(n, true, period.key === 'today'))}</div>
+                <div className="row-list">{shared.take(period.rows).map((n) => noteRow(n, true, period.key === 'today'))}</div>
               </RowGroup>
             ))
           ) : (
@@ -771,6 +777,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
               {tree(null).map(folderGroup)}
             </>
           )}
+          {shared.more() && <div ref={near.end} />}
         </div>
       </LibraryScroll>
       {menu && menuItems.length > 0 && (

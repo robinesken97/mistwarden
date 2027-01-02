@@ -750,8 +750,8 @@ export async function rollForMember(
   };
   const rollerReader = { userId: roller.userId, role: roller.role };
 
-  // A check uses up what its creature had for its next one, and the Help it was made with. Only for a creature the roller may act for; a DM's secret one ends nothing, as that would show.
-  if ((kind === 'check' || kind === 'initiative') && !turned && !(secret && roller.role === 'GM')) {
+  // A check uses up what its creature had for its next one, and the Help it was made with. Only for a creature the roller may act for; a DM's secret one ends nothing, as that would show, but where its player is sent the roll.
+  if ((kind === 'check' || kind === 'initiative') && !turned && !(secret && roller.role === 'GM' && !audience?.sentTo.length)) {
     const mine = madeFor ?? (own && !lost && !(await ruleRefusal(own.id)) ? own.id : null);
     const creature = { characterId: mine ?? actsFor, tokenId: token && canControlToken(roller.role, token, roller.userId) ? token.id : null };
     if (kind === 'check') await bestEffort('dice.help', () => endHelped(io, roller.campaignId, creature));

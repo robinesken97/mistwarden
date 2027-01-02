@@ -36,6 +36,8 @@ const PLAYER_PANELS: readonly LibraryTabPanel[] = ['spells', 'options'];
 
 /** The tab the focus goes to once its panel shows; null: none was pressed. */
 let focusNext: LibraryTabPanel | null = null;
+// Closed before that panel came: what opens it later has the focus elsewhere.
+useTableChrome.subscribe((s) => { if (!s.library) focusNext = null; });
 
 /**
  * Opens `panel` and keeps the focus on its tab: each panel draws its own

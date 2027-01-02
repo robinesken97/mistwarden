@@ -40,8 +40,8 @@ function pairs(had: readonly Row[], sent: readonly Row[], tests: ReadonlyArray<(
   return out;
 }
 
-/** `after` as it is stored: `before` is the sheet it replaces, null for a new one. */
-export async function withEffectsOnSave<T>(before: unknown, after: T): Promise<T> {
+/** `after` as it is stored: `before` is the sheet it replaces, null for a new one. `mapped`: the mappings its writer may have (services/featureMappings.ts mappingRowsFor). */
+export async function withEffectsOnSave<T>(before: unknown, after: T, mapped: () => Promise<Awaited<ReturnType<typeof mappingRows>>> = mappingRows): Promise<T> {
   const [had, sent] = [rowsOf(before), rowsOf(after)];
   const bare = sent.filter((row) => row.effects === undefined);
   const emptied = (row: Row) => Array.isArray(row.effects) && row.effects.length === 0 && row.librarySyncedAt !== undefined;
@@ -50,7 +50,7 @@ export async function withEffectsOnSave<T>(before: unknown, after: T): Promise<T
   const applied = (row: Row, index: number) => emptied(row) && !kept[index];
   if (bare.length === 0 && !sent.some(applied)) return after;
   const isNew = (row: Row) => !had.some((r) => keyOf(r) === keyOf(row));
-  const mappings = bare.some(isNew) || sent.some(applied) ? await mappingRows() : [];
+  const mappings = bare.some(isNew) || sent.some(applied) ? await mapped() : [];
   // No row came, went or changed its place: then a row's place tells which it was.
   const inPlace = had.length === sent.length && had.every((r, i) => keyOf(r) === keyOf(sent[i]));
   const inventory = sent.map((row, index) => {

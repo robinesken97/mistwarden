@@ -73,7 +73,7 @@ cozyvtt/
 │   │   ├── types/         TypeScript type definitions
 │   │   └── utils/         Client-side helpers
 │   ├── e2e/               Playwright smoke tests against a running instance
-│   ├── scripts/           The panel geometry sweep (Playwright, run by hand)
+│   ├── scripts/           The panel geometry sweep, what a large map costs, the library's speed (Playwright, run by hand)
 │   └── public/            Static assets
 │
 ├── .github/               The CI workflow, Dependabot's settings and the issue templates
@@ -551,19 +551,78 @@ them, the map's tools and the character sheet's and a creature card's tabs in a
 real browser, the processor slowed four times, and prints for each how long it
 took to show pressed and to show its content, the longest blocked stretch, the
 components drawn and the requests sent, and what the parts not shown do while
-something happens. `seed-big-table.mjs` makes the campaign it is meant for, once,
-on an instance you can throw away. Run it before a release, and before and after
-a change, on the same machine, which does nothing else meanwhile:
+something happens. `measure-tabs-seed.ts` fills a database you can throw away with
+the campaign it is meant for, of the size of a well-used server, of twice that
+(`--size double`) or a fresh install (`--size fresh`), and prints the campaign's
+id. Run both before a release, and before and after a change, on the same machine,
+which does nothing else meanwhile:
 
 ```bash
-cd frontend
-npm run build && npx vite preview --port 4173     # with the backend on port 4000
-node scripts/seed-big-table.mjs --base http://localhost:4173 --creds creds.json
-node scripts/measure-tabs.mjs --base http://localhost:4173 --creds creds.json --campaign <campaign id>
+cd backend    # a database with `test` in its name, laid out by `npx prisma db push`
+DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test_tabs \
+  npx ts-node -T src/__tests__/helpers/measure-tabs-seed.ts --size owner --creds /tmp/creds.json
+
+cd frontend   # with the backend on port 4000, on that database
+npm run build && npx vite preview --port 4173
+node scripts/measure-tabs.mjs --base http://localhost:4173 --creds /tmp/creds.json --campaign <campaign id>
 ```
 
-`creds.json` is the sweep's. `--only Log,Measure` measures some, `--touch` an
+`--only Log,Measure` measures some, `--touch` an
 iPad on its side, `--browser webkit` WebKit, which cannot be slowed.
+
+### What a large map costs
+
+Two scripts measure it on castles they make themselves (500, 2000 and 5000
+wall pieces, 100 lights), each in about a minute. Run them before and after a
+change to sight, lights, walls or what a token move sends:
+
+```bash
+cd backend    # one token move, from the drop to the last answer, at a table of six
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureMapSpeed.ts   # --top 30 names the functions
+cd frontend   # the page's polygons and what a move, a door, a light and a pan redo
+node scripts/measure-map-speed.mjs
+```
+
+The first needs a test database as the backend tests do, and removes what it
+made. Compare only numbers from the same machine.
+
+A fresh install hides what a server in long use feels. `serverSize.ts`, beside
+the first script, seeds one campaign of such a size (334 scenes, 1090
+creatures, 2640 assets and the rest, all made up), and a third script times
+what the pages ask for on a fresh install, on that size and on twice that. Run
+it before a release:
+
+```bash
+cd backend
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureServerSize.ts
+# a move on that campaign's largest scene
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureMapSpeed.ts --server 1 --walls 1486 --lights 137 --tokens 48
+```
+
+### Measuring the libraries
+
+Two scripts, run by hand, say how fast the lists are: the Library's, and the
+scenes, pictures, notes, gallery and playlists. The first fills its database
+with one campaign of the size of a real, well-used server
+(`backend/src/__tests__/helpers/measure-library-seed.ts` has the numbers), twice that
+with `--size double`, or a fresh install with `--size fresh`. Run it before a
+release, and before and after a change, on the same machine.
+
+```bash
+cd backend    # each list route, as the DM and as a player: time, database statements, bytes
+DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measure-library.ts      # --only creatures for some, --sql for each statement's time
+
+cd frontend   # the tabs, scenes, notes and the sheet's pickers while somebody types, on the sample pages
+npx vite --port 5199 &
+node scripts/measure-library.mjs --base http://localhost:5199 --many 667
+```
+
+The first empties the database of its rows again, and refuses one without
+`test` in its name, as the suite does.
 
 ### Checking sign-in by hand
 
@@ -842,6 +901,12 @@ Some of those deserve a note:
   route needs one line in its `ROWS`. The server-wide limit on every `/api`
   request is mounted by `createApp` ahead of every router; the same file
   checks it is there and fires it.
+- **Every route and live event has a named decision about who may use it.**
+  `campaignRoleGuards.e2e.test.ts` lists the routes by who they are open to,
+  and `everyEvent.integration.test.ts` places every event a live connection
+  listens for. A new one fails there until it is added, with what a stranger, a
+  player and the DM are answered. `secretsSweep.e2e.test.ts` and the leak sweep
+  read a new GET route by themselves.
 - **A limiter key that uses the client address passes it through
   `ipKeyGenerator`.** express-rate-limit 8 counts an IPv6 client by its /56
   network, and a custom `keyGenerator` that reads `req.ip` must call
@@ -887,10 +952,10 @@ also does what self-hosters run and a developer usually does not:
   its own, which Prisma empties: the command is in the workflow, and the
   scratch database is the one "Running Migrations" above creates, named by
   `SHADOW_DATABASE_URL`.
-- **Collects test coverage** in both projects on a push or a manual start and
-  shows it in the job summary, per folder under `src/`. A report only: no
-  threshold fails yet. A pull request's run leaves it out, as it is slow, and
-  a new push to a pull request cancels the run of the commit before.
+- **Collects test coverage** in both projects on a push to `main` or a manual
+  start and shows it in the job summary, per folder under `src/`. A report
+  only: no threshold fails yet. Other runs leave it out, as it is slow. A new
+  push to a pull request or to `dev` cancels the run of the commit before.
 - **Builds both production images** with `docker compose build`, after
   reading `docker-compose.yml` with the example settings, then starts the
   stack and runs the browser smoke tests against it (see Browser smoke tests
@@ -926,6 +991,12 @@ build are one job (`Frontend checks`), its tests run in two shards, and
 shards. ts-jest only transpiles (`backend/jest.config.js`), so a type error in
 a backend test is found by `npx tsc --noEmit` (`Backend checks`), not by
 `npx jest`.
+
+**A draft into `dev` gets a short run**: types, lint, the doc checks, the
+frontend tests its changes reach, the backend tests it changed and the leak
+sweep. Mark it ready for review when it is done: that starts the full run, and
+only a full run counts for a merge. Run the backend tests your change can
+break yourself before that.
 
 A pull request into `dev` that changes nothing but `frontend/src`,
 `CHANGELOG.md` and `THIRD_PARTY_CREDITS.md` skips `Backend checks` and the

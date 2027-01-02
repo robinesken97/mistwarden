@@ -7,6 +7,7 @@
 import { cloneElement, isValidElement, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FC, type HTMLAttributes, type MouseEvent, type ReactNode, type RefObject, type UIEvent } from 'react';
 import { useAfterPaint } from '@/hooks/useAfterPaint';
 import { ArrowBigUp, CircleCheckBig, Footprints, Pencil, Shield, Star, Sparkles, Backpack, BookOpen, TriangleAlert, UserRound, Zap, type LucideIcon, PawPrint } from 'lucide-react';
+import { SheetCharacterContext } from '@/hooks/useHeldEntries';
 import HeadAbilities from '@/components/sheet-head/HeadAbilities';
 import HeadFacts from '@/components/sheet-head/HeadFacts';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
@@ -77,7 +78,12 @@ interface Props extends SheetProps {
   wide?: boolean;
 }
 
-export default function Sheet({ content, onOpenLarge, switchTo, end, wide = false, ...props }: Props) {
+/** The sheet, with what it has of the library's DM only entries at hand (hooks/useHeldEntries.ts); a template (`printable` false) is no character and has none. */
+export default function Sheet(props: Props) {
+  return <SheetCharacterContext.Provider value={props.printable === false ? null : props.character.id}><SheetBody {...props} /></SheetCharacterContext.Provider>;
+}
+
+function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, ...props }: Props) {
   // In a changed form, the own sheet shown instead: kept for that form only, so the next one opens on itself.
   const held = heldForm(props.character);
   const formKey = held ? held.effectId ?? held.creatureId : null;

@@ -11,7 +11,7 @@
  * can learn of shelter up to half a square past what they see.
  */
 
-import type { Map as MapRow } from '@prisma/client';
+import type { Map as MapRow, Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { setImmediate as nextTurn } from 'timers/promises';
 import { prisma } from '../config/database';
@@ -54,11 +54,17 @@ function breaks(): () => Promise<void> {
 /** How many cells are asked of a player's sight between two looks at the clock. */
 const CELLS_A_LOOK = 32;
 
+/** What is asked of a map first: all that is sent of its weather but what each player sees. */
+const LIGHT_SELECT = { campaignId: true, updatedAt: true, weather: true, shelteredAreas: true, width: true, height: true } as const satisfies Prisma.MapSelect;
+/** Whether a player is sent any sheltered ground of this map at all. */
+const hasShelter = (map: Pick<MapRow, 'weather' | 'shelteredAreas' | 'width' | 'height'>): boolean =>
+  readWeather(map.weather).kind !== 'none' && readShelteredAreas(map.shelteredAreas).length > 0 && fogFits(map);
+
 /** The sheltered ground each of these players is sent, by user id. Writes what is newly seen into their memory of the map. */
 async function shelterOf(campaignId: string, map: MapRow, players: readonly Viewer[]): Promise<(viewer: Viewer) => Box[]> {
   const boxes = readShelteredAreas(map.shelteredAreas);
   const raster = shelterRaster(map);
-  if (readWeather(map.weather).kind === 'none' || boxes.length === 0 || !fogFits(map)) return () => [];
+  if (!hasShelter(map)) return () => [];
   const pause = breaks();
   let underSky: ((col: number, row: number) => boolean) | undefined;
   if (map.fogEnabled) {
@@ -165,14 +171,17 @@ export const changes = new Map<string, number>();
 /** Send these sockets the weather of a map, each what it may have, in the map's turn. `always`: one that asked is answered even where nothing changed. */
 async function sendWeather(turn: Pick<SendTurn, 'lost'>, campaignId: string, mapId: string, sockets: readonly { emit: unknown }[], always: boolean, again = MAP_READ_AGAIN): Promise<void> {
   const change = changes.get(mapId);
-  const [map, campaign] = await Promise.all([
-    prisma.map.findUnique({ where: { id: mapId } }),
+  const [light, campaign] = await Promise.all([
+    prisma.map.findUnique({ where: { id: mapId }, select: LIGHT_SELECT }),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
   ]);
-  if (!map || map.campaignId !== campaignId) return;
+  if (!light || light.campaignId !== campaignId) return;
   const readers = sockets.map((s) => s as unknown as AuthenticatedSocket).filter((s) => canReadMap(s.role, mapId, campaign?.currentMapId));
   const players = readers.filter((s) => s.role !== 'GM');
-  const playersPart = players.length > 0 ? await shelterOf(campaignId, map, players) : null;
+  // What the players see of the sheltered ground takes the whole map, its walls and all; most maps have no weather, and this runs after every move.
+  const whole = players.length > 0 && hasShelter(light) ? await prisma.map.findUnique({ where: { id: mapId } }) : null;
+  const map = whole ?? light;
+  const playersPart = whole ? await shelterOf(campaignId, whole, players) : null;
   // Changed while this was made ready: read again, as sendMap does (websocket/shared.ts). After the last time the change's own send follows.
   const [latest, table] = await Promise.all([
     prisma.map.findUnique({ where: { id: mapId }, select: { updatedAt: true } }),
