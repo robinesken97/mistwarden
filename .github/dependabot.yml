@@ -82,6 +82,13 @@ updates:
       # in package.json; remove once the tests run on a newer jsdom.
       - dependency-name: jsdom
         versions: [">=31.1.0"]
+      # three 0.188 lets the ambient light shine on a surface too, which puts
+      # a pale film over the 3D dice (dice/three-view.ts) and changes their
+      # look. Remove once the dice are set up to look the same on it.
+      - dependency-name: three
+        versions: [">=0.188.0"]
+      - dependency-name: "@types/three"
+        versions: [">=0.188.0"]
 
   # Mistwarden, 2026-11-27: the MCP server (mcp/), held back as the others are.
   - package-ecosystem: npm
