@@ -234,7 +234,7 @@ interface CombatantRowProps {
   /** The menu offers the combatant's character sheet. */
   hasSheet: boolean;
   /** Open the row's menu at a point; `byKeyboard` puts the cursor in it. */
-  onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean) => void;
+  onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean, above?: number) => void;
   /** Who controls the creature now through an effect (Dominate Person). */
   controller?: string;
   states: TokenState[];
@@ -253,10 +253,10 @@ interface CombatantRowProps {
  * Where a right-click opens the menu. One from the keyboard (the menu key, or
  * Shift+F10) has no pointer position, so the menu opens under the element.
  */
-function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boolean } {
+function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boolean; above?: number } {
   if (e.clientX === 0 && e.clientY === 0) {
     const rect = (e.target as HTMLElement).getBoundingClientRect();
-    return { x: rect.left, y: rect.bottom, byKeyboard: true };
+    return { x: rect.left, y: rect.bottom, byKeyboard: true, above: rect.top };
   }
   return { x: e.clientX, y: e.clientY, byKeyboard: false };
 }
@@ -403,7 +403,7 @@ function CombatantRow({
         if (longPress.takeContextMenu(e)) return;
         e.preventDefault();
         const at = menuPoint(e);
-        onOpenMenu(entry.tokenId, at.x, at.y, at.byKeyboard);
+        onOpenMenu(entry.tokenId, at.x, at.y, at.byKeyboard, at.above);
       } : undefined}
       // No text selection or callout from a held finger; a value being
       // typed stays selectable.
@@ -441,7 +441,7 @@ function CombatantRow({
                 onClick: (e) => {
                   if (e.detail > 1) return;
                   const rect = e.currentTarget.getBoundingClientRect();
-                  onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
+                  onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0, rect.top);
                 },
               })
               : <span className={NAME_TRIM}>{name}</span>}
@@ -628,7 +628,7 @@ export default function InitiativeTracker() {
   // `opening` counts the menus opened, so each is a menu of its own, placed
   // at its point: a long-press on another row brings no mousedown to close
   // the one open.
-  const [menu, setMenu] = useState<{ tokenId: string; x: number; y: number; byKeyboard: boolean; opening: number } | null>(null);
+  const [menu, setMenu] = useState<{ tokenId: string; x: number; y: number; above?: number; byKeyboard: boolean; opening: number } | null>(null);
   const menuOpenings = useRef(0);
   const [characterRolls, setCharacterRolls] = useState<{ tokenId: string; characterId: string; x: number; y: number } | null>(null);
   const [creatureRolls, setCreatureRolls] = useState<{ tokenId: string; x: number; y: number } | null>(null);
@@ -1081,9 +1081,9 @@ export default function InitiativeTracker() {
         onMove={moveCombatant}
         hasMenu={items.length > 0}
         hasSheet={offersSheet(entry)}
-        onOpenMenu={(tokenId, x, y, byKeyboard) => {
+        onOpenMenu={(tokenId, x, y, byKeyboard, above) => {
           menuOpenings.current += 1;
-          setMenu({ tokenId, x, y, byKeyboard, opening: menuOpenings.current });
+          setMenu({ tokenId, x, y, above, byKeyboard, opening: menuOpenings.current });
         }}
         controller={controllerOf(entry)}
         states={token && isDrawn(token.id) ? tokenStates(token, effects) : []}
@@ -1201,6 +1201,7 @@ export default function InitiativeTracker() {
             key={menu.opening}
             x={menu.x}
             y={menu.y}
+            above={menu.above}
             autoFocus={menu.byKeyboard}
             items={combatantMenuItems(entry)}
             onClose={closeMenu}
@@ -1267,7 +1268,7 @@ export default function InitiativeTracker() {
                   // The combat list's picture (at the slot's 40 px) and masked name, brand ink and bold as the list's names; a creature someone else controls (Dominate Person) carries the same badge as there.
                   lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
                   // "Down" behind the name, as in the list: the dimmed picture says why.
-                  title={<span className="flex flex-wrap items-center gap-x-2">{tokenDisplayName(c)}<DownMark entry={c} /></span>}
+                  title={<span className="flex flex-wrap items-center gap-x-2 gap-y-3"><span className={NAME_TRIM}>{tokenDisplayName(c)}</span><DownMark entry={c} className={TRIM} /></span>}
                   pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
                   line={surpriseReason(c)}
                   trailing={(

@@ -346,6 +346,15 @@ describe("a combatant's menu, as each viewer is shown it", () => {
     expect(menuItem('Surprised')).not.toBeInTheDocument();
   });
 
+  it('opened near the lower edge ends over the name it belongs to', () => {
+    const at = (top: number, height: number) => ({ left: 40, right: 240, width: 200, top, height, bottom: top + height, x: 40, y: top, toJSON: () => ({}) });
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this === openCharacterMenu() ? at(0, 300) : at(window.innerHeight - 60, 20); });
+    render(<InitiativeTracker />);
+    fireEvent.contextMenu(screen.getByText('Alice'));
+    expect(openCharacterMenu()).toHaveStyle({ top: `${window.innerHeight - 360}px` });
+    rects.mockRestore();
+  });
+
   it('closes after an item, and on a press elsewhere', async () => {
     render(<InitiativeTracker />);
     fireEvent.contextMenu(screen.getByText('Alice'), { clientX: 40, clientY: 60 });
