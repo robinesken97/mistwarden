@@ -312,7 +312,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       return { ...plan, does: wordsOf(plan), notes: [] };
     }
     return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['Run it by hand.'] };
-  }).map((plan) => (plan.second ? { ...plan, does: cut(`${plan.does}; the same on another foe within ${plan.second} feet of it`) } : plan)).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet, plan.name)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
+  }).map((plan) => (plan.second ? { ...plan, does: cut(`${plan.does}, and the same on another foe within ${plan.second} feet of it`) } : plan)).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet, plan.name)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
 }
 
 /** `plan` as a pull where its feature is one of `pulls` (names as a mapping key holds them); any other as it was. */

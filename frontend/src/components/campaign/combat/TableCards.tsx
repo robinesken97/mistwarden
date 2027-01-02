@@ -206,13 +206,14 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
             {canCast && <Button variant="soft" disabled={busy} title={`Adds 1d${cantrip.die} to one roll. It needs your concentration.`} onClick={() => void cast()}>{`Cast ${cantrip.name}`}</Button>}
           </li>
         )}
+        {/* Over the button: what is switched on counts in the roll. */}
+        {offers.length > 0 && <li className="list-none border-t border-hairline"><RollSituationRows value={situation} onChange={setSituation} frightened={false} attack={false} offers={offers} /></li>}
       </>}
       note={notes.length > 0 ? notes.join(' ') : undefined}
       primary={{ label: byHand || entered ? 'Use total' : 'Roll', onClick: roll, disabled: busy || total === null || (byHand && total === undefined) }}
       className={CARD}
     >
       <Hint>{total === null ? TOTAL_WRONG : totalHint(ruling?.mode, { said: prompt.helped, floor: known?.floor })}</Hint>
-      {offers.length > 0 && <RollSituationRows value={situation} onChange={setSituation} frightened={false} attack={false} offers={offers} />}
     </PromptCard>
   );
 }

@@ -185,7 +185,7 @@ describe('a check the DM asks for', () => {
   it('has a switch for what the app cannot know, and sends it only where it is on', async () => {
     store().checkAsked({ ...PROMPT, offers: [LORE] });
     show(false);
-    expect(within(screen.getByRole('list', { name: 'Situation' })).getByText('Double proficiency +6')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Situation' })).getByText('Double proficiency +6, only about old stonework')).toBeInTheDocument();
     await press('Roll');
     expect(socket.answerCheck).toHaveBeenLastCalledWith({ requestId: 'q1', creatureId: 'brann' });
     act(() => store().checkAsked({ ...PROMPT, requestId: 'q2', offers: [LORE] }));

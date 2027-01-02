@@ -281,7 +281,7 @@ async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Pr
   }
   await offerReaction(io, campaignId, token, {
     kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: own?.token.id ?? null, triggerName: own ? tokenPublicName(own.token) : null,
-    text: `${name}: ${does}.`, mode: 'auto', options: block.does.map((d) => ({ key: d, name: d === 'attack' ? 'Attack' : `Move${block.half ? ' up to half your speed' : ''}` })),
+    text: `${name}: ${does}.`, mode: 'auto', options: block.does.map((d) => ({ key: d, name: d === 'attack' ? 'Attack' : `Move${block.half ? ' up to half your speed' : ''}` })), ...(!block.reaction && { free: true as const }),
   }, reactionTimeoutMs(using.settings.automation), closeOrder(campaignId, name, block), { on: `order:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, ...(!block.reaction && { free: true as const }) });
   return done(using, { asked: true });
 }

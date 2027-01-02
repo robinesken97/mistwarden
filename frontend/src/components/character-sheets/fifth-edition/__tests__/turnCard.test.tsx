@@ -335,6 +335,19 @@ describe('the contest and reaction cards with the switch for real dice', () => {
   afterEach(() => localStorage.clear());
   const type = async (value: string) => userEvent.type(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), `${value}{Enter}`);
 
+  it('says of what costs no reaction that it costs none, and is used on the one creature picked', async () => {
+    const offer: ReactionOffer = {
+      id: 'r9', kind: 'event', eventId: 'e9', reactorTokenId: 'reactor', reactorName: 'Wren', mapId: 'm', text: 'Arc Strike: 4 lightning damage on one more foe?', mode: 'auto', expiresAt: null, free: true,
+      options: [{ key: 'ogre', name: 'Ogre', note: '' }, { key: 'rat', name: 'Rat', note: '' }],
+    } as ReactionOffer;
+    wrap(<ReactionCard offer={offer} isGm={false} />);
+    expect(screen.getByText('Use it now?')).toBeInTheDocument();
+    expect(screen.getByText('Pick one. It costs no reaction.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Rat' }));
+    expect(screen.getByRole('button', { name: 'Use' })).toBeEnabled();
+  });
+
   it('sends the typed total of a grapple, with the sheet\'s bonus added', async () => {
     wrap(<ContestCard contest={contest} isGm={false} userId="u1" onDone={vi.fn()} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Roll Athletics for Brann' }));

@@ -361,7 +361,7 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => onPicture(e.target.files?.[0] ?? null)} />
           </label>
           {picture && <button type="button" onClick={() => onPicture(null)} className="touch-target text-sm text-ink-muted underline">Remove portrait</button>}
-          <Hint className="text-center">The token picture is set on the sheet, under Edit.</Hint>
+          <Hint className="text-center sm:max-w-44">The token picture is set on the sheet, under Edit.</Hint>
         </div>
         <div className="fields-mid field-row grid w-full min-w-0 flex-1 gap-4 sm:grid-cols-2">
           <EditorField label="Name" htmlFor="builder-name">

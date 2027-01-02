@@ -287,6 +287,8 @@ export interface ReactionOffer {
   /** An event card's: the combat event it answers, and the reactions the creature can take (`reaction.resolve` names one as `option`, a spell's slot as `slotLevel`). */
   eventId?: string;
   options?: Array<{ key: string; name: string; slotLevels?: number[]; weapons?: string[] }>;
+  /** Using it costs no reaction: what a feature or an item does at a moment of its holder's. */
+  free?: true;
 }
 
 /** `reaction.resolved`: the card closed. */

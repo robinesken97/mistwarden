@@ -118,6 +118,8 @@ export interface ReactionOffer {
   /** An event card's: the combat event it answers, and the reactions the creature can take. An opportunity attack lists `options` only where a feature gives it another. */
   eventId?: string;
   options?: ReactionChoice[];
+  /** Using it costs no reaction, whichever option is taken: the card says so. */
+  free?: true;
 }
 
 /** One reaction an event card offers: its key, its name, and a spell's slot levels left (lowest first). */
