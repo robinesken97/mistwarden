@@ -34,6 +34,6 @@ export function freePlace(wish: Spot, size: Size, room: Box, levels: readonly (r
   return null;
 }
 
-/** With no free place left: where it covers the least of them. */
-export const leastPlace = (wish: Spot, size: Size, room: Box, boxes: readonly Box[]): Spot =>
-  places(wish, size, room, boxes).map((at) => ({ at, covers: coveredBy({ ...at, ...size }, boxes) })).reduce((best, next) => (next.covers < best.covers ? next : best)).at;
+/** With no free place left: where it covers the least of them, and how much. */
+export const leastPlace = (wish: Spot, size: Size, room: Box, boxes: readonly Box[]): { at: Spot; covers: number } =>
+  places(wish, size, room, boxes).map((at) => ({ at, covers: coveredBy({ ...at, ...size }, boxes) })).reduce((best, next) => (next.covers < best.covers ? next : best));

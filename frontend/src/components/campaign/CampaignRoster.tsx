@@ -63,11 +63,13 @@ import { SymbolDisc } from './TokenSymbol';
 import { cn } from '@/utils/cn';
 import { useStandIns } from '@/utils/standIns';
 
+/** Where a menu opens: a press's point, or under a row's "..." with that button's top. */
+type MenuPoint = LongPressPoint & { above?: number };
 /** The menu of a member with no character, open at a point. */
-interface MemberMenu { x: number; y: number; userId: string; byKeyboard: boolean; opening: number }
+interface MemberMenu { x: number; y: number; above?: number; userId: string; byKeyboard: boolean; opening: number }
 
 /** A character's menu, open at a point. */
-interface CharacterMenu { x: number; y: number; characterId: string; characterUserId: string; byKeyboard: boolean; opening: number }
+interface CharacterMenu { x: number; y: number; above?: number; characterId: string; characterUserId: string; byKeyboard: boolean; opening: number }
 
 export default function CampaignRoster({ standIn }: {
   /** The DM's stand-in actions on a player's character (useStandInMenu); without them the menu has none. */
@@ -185,11 +187,12 @@ export default function CampaignRoster({ standIn }: {
   const userMembership = campaign?.memberships?.find(m => m.userId === user?.id);
 
   // A character's menu, opened at a point by its row's "...", a right-click or a long-press
-  const handleCharacterMenu = (at: LongPressPoint, characterId: string, characterUserId: string, byKeyboard = false) => {
+  const handleCharacterMenu = (at: MenuPoint, characterId: string, characterUserId: string, byKeyboard = false) => {
     menuOpenings.current += 1;
     setContextMenu({
       x: at.clientX,
       y: at.clientY,
+      above: at.above,
       characterId,
       characterUserId,
       byKeyboard,
@@ -457,7 +460,7 @@ export default function CampaignRoster({ standIn }: {
     memberMenuOf: memberMenu?.userId ?? null,
     onMemberMenu: (at, userId, byKeyboard) => {
       menuOpenings.current += 1;
-      setMemberMenu({ x: at.clientX, y: at.clientY, userId, byKeyboard, opening: menuOpenings.current });
+      setMemberMenu({ x: at.clientX, y: at.clientY, above: at.above, userId, byKeyboard, opening: menuOpenings.current });
     },
     onHpDelta: handleHpDelta,
     onHpSet: handleHpSet,
@@ -546,6 +549,7 @@ export default function CampaignRoster({ standIn }: {
           key={contextMenu.opening}
           x={contextMenu.x}
           y={contextMenu.y}
+          above={contextMenu.above}
           autoFocus={contextMenu.byKeyboard}
           items={characterMenuItems(contextMenu, user, userMembership)}
           onClose={handleCloseContextMenu}
@@ -559,6 +563,7 @@ export default function CampaignRoster({ standIn }: {
           key={memberMenu.opening}
           x={memberMenu.x}
           y={memberMenu.y}
+          above={memberMenu.above}
           autoFocus={memberMenu.byKeyboard}
           items={memberItems(memberMenu.userId)}
           onClose={() => setMemberMenu(null)}
@@ -653,12 +658,12 @@ interface RowsEnv {
   onToggleOpened: (characterId: string) => void;
   onCharacterClick: (characterId: string) => void;
   /** Open a character's menu at a point: its row's "...", a right-click, or a finger's long-press; and whose is open. */
-  onCharacterMenu: (at: LongPressPoint, characterId: string, characterUserId: string, byKeyboard?: boolean) => void;
+  onCharacterMenu: (at: MenuPoint, characterId: string, characterUserId: string, byKeyboard?: boolean) => void;
   characterMenuOf: string | null;
   /** Whether a member with no character has a menu for this viewer, whose is open, and opening it at a point. */
   hasMemberMenu: (userId: string) => boolean;
   memberMenuOf: string | null;
-  onMemberMenu: (at: LongPressPoint, userId: string, byKeyboard: boolean) => void;
+  onMemberMenu: (at: MenuPoint, userId: string, byKeyboard: boolean) => void;
   /** `critical`: a critical hit, two death save failures at 0 hit points (5E). */
   onHpDelta: (characterId: string, delta: number, critical?: boolean) => void;
   onHpSet: (characterId: string, current: number) => void;
@@ -736,15 +741,16 @@ function MemberRows({ member, env, isOnline }: { member: RosterMember; env: Rows
               },
             } satisfies HTMLAttributes<HTMLElement>)}
             trailing={hasMenu && (
-              <RowMore
+              // Its 44 px take no height: 12 px over and under the ring.
+              <span className="-my-2 flex"><RowMore
                 name={member.userName}
                 menuKey={member.userId}
                 open={env.memberMenuOf === member.userId}
                 onPress={(from) => {
                   const rect = from.getBoundingClientRect();
-                  env.onMemberMenu({ clientX: rect.left, clientY: rect.bottom }, member.userId, true);
+                  env.onMemberMenu({ clientX: rect.left, clientY: rect.bottom, above: rect.top }, member.userId, true);
                 }}
-              />
+              /></span>
             )}
             lead={seatDisc(member.role)}
             title={member.userName}
@@ -826,7 +832,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
           open={env.characterMenuOf === character.id}
           onPress={(from) => {
             const rect = from.getBoundingClientRect();
-            env.onCharacterMenu({ clientX: rect.left, clientY: rect.bottom }, character.id, character.userId, true);
+            env.onCharacterMenu({ clientX: rect.left, clientY: rect.bottom, above: rect.top }, character.id, character.userId, true);
           }}
         />
       </span>

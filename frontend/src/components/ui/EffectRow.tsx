@@ -38,7 +38,7 @@ export interface EffectRowAction {
 }
 
 /** Under the row, from the text column on: 40 px symbol and 12 px gap. */
-const ROW_DETAILS = 'flex flex-wrap gap-3 pb-2.5 pl-[3.25rem]';
+const ROW_DETAILS = 'flex flex-wrap gap-3 pb-3 pl-[3.25rem]';
 
 export interface EffectRowProps {
   /** The ring's symbol: a StateIcon at 20 px, or any 20 px symbol node. */

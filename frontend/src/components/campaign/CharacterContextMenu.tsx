@@ -23,6 +23,8 @@ import { cn } from '@/utils/cn';
 interface CharacterContextMenuProps {
   x: number;
   y: number;
+  /** The top of the button it opens under: flipped up, the menu ends there. */
+  above?: number;
   /** What the menu offers, in order. With none, no menu is drawn. */
   items: FlatMenuItem[];
   onClose: () => void;
@@ -39,6 +41,7 @@ interface CharacterContextMenuProps {
 export default function CharacterContextMenu({
   x,
   y,
+  above,
   items,
   onClose,
   leading,
@@ -57,7 +60,7 @@ export default function CharacterContextMenu({
   useEffect(() => {
     if (!menuRef.current) return;
     const rect = menuRef.current.getBoundingClientRect();
-    setPos(flipOntoScreen({ x, y }, rect, { width: window.innerWidth, height: window.innerHeight }));
+    setPos(flipOntoScreen({ x, y, above }, rect, { width: window.innerWidth, height: window.innerHeight }));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- measured as the menu opens at its point, and on a change of layout
   }, [compact]);
 
