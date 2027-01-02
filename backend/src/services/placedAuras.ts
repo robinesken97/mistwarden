@@ -13,18 +13,17 @@
 
 import type { MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { readEffects, type Effect } from '../utils/rules/effects/model';
+import { PLACED_SOURCE, readEffects, type Effect } from '../utils/rules/effects/model';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import type { EndedRow } from './effectConditions';
 // A cycle, used at call time only.
 import { endAreas } from './areaZones';
 
 /** What the effect names its area by; effects.ts NAMED, so one placed anew at once is no repeat. */
-const PLACED = 'named:placed:';
-export const placedSource = (areaId: string): string => `${PLACED}${areaId}`;
+export const placedSource = (areaId: string): string => `${PLACED_SOURCE}${areaId}`;
 export const placedAreaOf = ({ effect }: { effect: unknown }): string | null => {
   const id = (effect as { source?: { id?: unknown } } | null)?.source?.id;
-  return typeof id === 'string' && id.startsWith(PLACED) ? id.slice(PLACED.length) : null;
+  return typeof id === 'string' && id.startsWith(PLACED_SOURCE) ? id.slice(PLACED_SOURCE.length) : null;
 };
 
 /** Whether the character who bears this row put it on itself, as a feature that places an area or makes an item does. */
@@ -32,7 +31,7 @@ export const ownRow = (r: { targetCharacterId: string | null; sourceCharacterId:
 
 /** The rows of a campaign that count a placed area's time. */
 export const placers = (tx: Prisma.TransactionClient | typeof prisma, campaignId: string) =>
-  tx.activeEffect.findMany({ where: { campaignId, effect: { path: ['source', 'id'], string_starts_with: PLACED } } });
+  tx.activeEffect.findMany({ where: { campaignId, effect: { path: ['source', 'id'], string_starts_with: PLACED_SOURCE } } });
 
 /** What the placed auras give, by their area's id. */
 export function placedGrants(rows: ReadonlyArray<{ effect: unknown }>): Map<string, NonNullable<Effect['placed']>> {
@@ -44,8 +43,8 @@ export function placedGrants(rows: ReadonlyArray<{ effect: unknown }>): Map<stri
 
 /** How a feature lets its holder move this area, or undefined. */
 export async function placedMove(area: Pick<MapArea, 'id' | 'casterCharacterId'>): Promise<NonNullable<Effect['placed']>['move']> {
-  const row = await prisma.activeEffect.findFirst({ where: { targetCharacterId: area.casterCharacterId ?? '', effect: { path: ['source', 'id'], equals: placedSource(area.id) } } });
-  return row ? readEffects([row.effect])?.[0]?.placed?.move : undefined;
+  const rows = await prisma.activeEffect.findMany({ where: { targetCharacterId: area.casterCharacterId ?? '', effect: { path: ['source', 'id'], equals: placedSource(area.id) } } });
+  return placedGrants(rows).get(area.id)?.move;
 }
 
 /** These effects are over: so are the areas whose time they counted, of this campaign and placed by the character who bears the effect and put it on itself. Never throws. */

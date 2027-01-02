@@ -19,6 +19,7 @@ import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '../utils/
 import { lockAndRead, takeNamedCost, takeOwnUse } from '../utils/featureSpend';
 import { aheadDiceOf, aheadRule, claimAhead, takeAheadDie, withAheadDice, type AheadDie } from '../utils/aheadDice';
 import { forPoints } from '../utils/chosenCost';
+import { formOfToken } from '../utils/creatureState';
 import { toJson } from '../utils/prisma-json';
 import { baseFeatureName } from '../utils/rules/effects';
 import { auraGrantEffect, opposed } from '../utils/rules/effects/aura';
@@ -293,6 +294,8 @@ const bar = ({ refusal }: { refusal?: string }, byEffect: string | undefined): s
 async function cannotReact(campaignId: string, token: Token, rules: Parameters<typeof surpriseRefusal>[1]): Promise<string | null> {
   const fighting = getState(campaignId).active ? getState(campaignId).combatants.find((c) => c.tokenId === token.id) : undefined;
   if (fighting && economyOf(fighting).reaction) return 'the reaction is used this round';
+  // Not by its name, which is the DM's to say (turnEconomy.ts incapacitatedRefusal).
+  if (formOfToken(token)?.noActions) return 'it takes no actions in the form it is in';
   return surpriseRefusal(fighting, rules, 'react') ?? bar(await incapacitatedRefusal(campaignId, 'PLAYER', token), (await reactionsBarred(campaignId, [token])).get(token.id));
 }
 

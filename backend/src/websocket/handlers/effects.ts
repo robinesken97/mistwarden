@@ -27,7 +27,7 @@ import { campaignSettings, type EconomyActor } from '../../services/turnEconomy'
 import { restMinutes, tableRulesOf } from '../../utils/rules/tableRules';
 import { claimsServerSource, setConditionSource } from '../../services/bindingSources';
 import { passLongRests, tooSoonToRest } from '../../services/longRest';
-import { declineRest, forgetTakenRests, offerRests } from '../../services/restOffers';
+import { declineRest, offerRests } from '../../services/restOffers';
 import { RestDeclineSchema } from '../../validators/rests';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
@@ -265,7 +265,6 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       // What the rest gives back on a sheet is its player's to take (services/restOffers.ts).
       let offered: number | undefined;
       if (rest) offered = await offerRests(io, socket.campaignId, rest.rest);
-      else forgetTakenRests(socket.campaignId);
       ack?.({ ok: true, ended, ...(offered !== undefined && { offered }) });
     } catch (error) {
       logger.error('time.pass failed', { err: error });

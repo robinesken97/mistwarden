@@ -68,6 +68,7 @@ import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { endAheadDice } from './aheadRest';
 import { restWards } from './pointWards';
+import { forgetTakenRests } from './restOffers';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpStays, tempHpValue } from '../utils/rules/effects/tempHp';
@@ -1113,6 +1114,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   const minutes = rest
     ? restMinutes(tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).restVariant, rest)
     : (input as { minutes: number }).minutes;
+  // A rest a sheet took before these minutes is no longer the one the DM passes next (services/restOffers.ts).
+  if (!rest) forgetTakenRests(campaignId);
   const withConditions: EndedRow[] = [];
   let breathless: ActiveEffect[] = [];
   let over: ActiveEffect[] = [];

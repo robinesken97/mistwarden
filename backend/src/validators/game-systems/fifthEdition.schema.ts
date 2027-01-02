@@ -35,7 +35,7 @@ import {
 } from './sheetLimits';
 import { sheetList } from './sheetLists';
 import { ITEM_KINDS, ITEM_LIMITS } from '../items';
-import { asOneValue, featureEffectFields, modifierSchema } from '../effects';
+import { asOneValue, modifierSchema, sheetEffects } from '../effects';
 import { AHEAD_DICE_MAX, DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
 import { LASTING_DICE, LASTING_ENDS } from '../../utils/rules/effects/lasting';
@@ -373,7 +373,7 @@ const inventoryItemSchema = z.object({
   acBonus: manualBonusSchema.optional(),
   // Mistwarden (2026-12-25): what the item does while in use, checked as a feature entry's effects are; they speak instead of its SRD
   // mapping. The server stores an instance's mapping here (services/itemEffects.ts).
-  effects: featureEffectFields.effects,
+  effects: sheetEffects,
   // Mistwarden (2026-12-12): switches off what the item's effects or its SRD mapping do (rules/effects/srdFeatures.ts), say a Ring of Protection's +1.
   effectsOff: z.literal(true).optional(),
   // Mistwarden (2026-12-14): the Item Library row's own data, copied when it is given or added (services/itemGive.ts,
@@ -402,7 +402,7 @@ const inventoryItemSchema = z.object({
   // Mistwarden (2026-12-25): the option of a feature that is in the item (rules/effects/imbue.ts); set by POST /api/characters/:id/choices.
   imbued: z.object({
     feature: shortText.min(1).max(220), option: shortText.min(1).max(CHOICE_TEXT_MAX), name: shortText.min(1).max(CHOICE_TEXT_MAX), order: z.number().int().min(0).max(1_000_000),
-    bonus: z.number().int().min(1).max(3).optional(), attunement: z.literal(true).optional(), effects: featureEffectFields.effects,
+    bonus: z.number().int().min(1).max(3).optional(), attunement: z.literal(true).optional(), effects: sheetEffects,
   }).optional(),
   // Mistwarden (2026-12-25): the curse the item has, once it has shown itself.
   curse: rowCurseSchema.optional(),

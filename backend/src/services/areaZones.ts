@@ -112,7 +112,7 @@ import { blocksSight } from '../utils/raycasting';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
 import { allied, auraGrantEffect, auraHolderOf, auraReaches, effectChangesReach, effectGivesAura, effectTouchesAura, type AuraGrantEffect, type Side } from '../utils/rules/effects/aura';
-import { placedAreaOf, placedGrants, placers } from './placedAuras';
+import { ownRow, placedAreaOf, placedGrants, placers } from './placedAuras';
 import { sidesForSight, sidesOf } from './sides';
 import { hiddenSheetConditions, immuneConditions, sheetConditions, type HeldEffect } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -479,11 +479,12 @@ async function workOutZones(io: Server, campaignId: string, mapId: string): Prom
     // Those a feature placed at a point: what they give stands on the effect that counts their time, which ends where its area is gone.
     const placing = await placers(tx, campaignId);
     await endRows(tx, { id: { in: placing.filter((r) => !campaignAreas.has(placedAreaOf(r)!)).map((r) => r.id) } }, ended);
-    const placedHere = placedGrants(placing);
-    const holderOf = new Map(placing.map((r) => [placedAreaOf(r), r.targetCharacterId]));
+    // Only the effect of who placed the area speaks for it: another's that names it counts for nothing.
+    const casters = new Map(areas.map((a) => [a.id, a.casterCharacterId]));
+    const placedHere = placedGrants(placing.filter((r) => ownRow(r) && casters.get(placedAreaOf(r)!) === r.targetCharacterId));
     const asPlaced = (area: MapArea): AuraArea => {
-      const aura = area.casterCharacterId && holderOf.get(area.id) === area.casterCharacterId ? placedHere.get(area.id)?.aura : undefined;
-      return aura ? { ...area, effect: 'aura', grant: { modifiers: aura.modifiers, hooks: aura.hooks, holderHooks: [], ...(aura.harmful && { harmful: true }) }, ...(aura.reach && { reach: aura.reach }), placedBy: { side: aura.side, characterId: holderOf.get(area.id) ?? null } } : area;
+      const aura = placedHere.get(area.id)?.aura;
+      return aura ? { ...area, effect: 'aura', grant: { modifiers: aura.modifiers, hooks: aura.hooks, holderHooks: [], ...(aura.harmful && { harmful: true }) }, ...(aura.reach && { reach: aura.reach }), placedBy: { side: aura.side, characterId: area.casterCharacterId } } : area;
     };
     const zones: AuraArea[] = [...areas.map(asPlaced), ...featureAuraAreas(mapId, tokens, sheets, frame, applied)];
     const byId = new Map(tokens.map((t) => [t.id, t]));

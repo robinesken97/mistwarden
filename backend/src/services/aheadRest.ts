@@ -6,13 +6,18 @@ import { aheadDiceOf, withAheadDice } from '../utils/aheadDice';
 import { lockAndRead } from '../utils/featureSpend';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { tellGms } from './falls';
+import { justRested } from './restOffers';
 
-/** `byHand` (`automation.effectClock` manual): nothing changes, and the DM is told. */
+/**
+ * Of a character whose sheet just took that rest, before the DM passed its time, the dice are of after it, as the sheet's own rest
+ * ended the older ones: they stay (restOffers.ts justRested, which a server restart forgets).
+ * `byHand` (`automation.effectClock` manual): nothing changes, and the DM is told.
+ */
 export async function endAheadDice(campaignId: string, byHand: boolean): Promise<void> {
   const sheets = await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, name: true, data: true } });
   for (const { id, name, data } of sheets) {
     const held = aheadDiceOf(data);
-    if (held.length === 0) continue;
+    if (held.length === 0 || justRested(campaignId, id, 'long')) continue;
     if (byHand) {
       const features = [...new Set(held.map((d) => d.feature))].join(', ');
       await tellGms(campaignId, features.slice(0, 100), `${features}: ${name} still holds dice rolled ahead. They are over with the long rest of its sheet.`);

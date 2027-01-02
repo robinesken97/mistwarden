@@ -12,6 +12,8 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupCampaigns, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { GameSystem } from '../../game-systems';
 import { toJson } from '../../utils/prisma-json';
+import { endAheadDice } from '../../services/aheadRest';
+import { forgetTakenRests } from '../../services/restOffers';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 
 jest.setTimeout(60000);
@@ -59,6 +61,16 @@ it('ends them with the long rest a sheet takes, and not with a short one', async
   expect((await put(player, { aheadDice: [die] }, { rest: 'short' })).status).toBe(200);
   expect(await held()).toEqual([die]);
   expect((await put(player, { aheadDice: [die] }, { rest: 'long' })).status).toBe(200);
+  expect(await held()).toBeUndefined();
+});
+
+it('keeps those rolled after that rest as the DM passes the same one, and ends them with the next', async () => {
+  expect((await put(player, {}, { rest: 'long' })).status).toBe(200);
+  await prisma.character.update({ where: { id: heroId }, data: { data: toJson(sheet({ aheadDice: [die] })) } });
+  await endAheadDice(campaignId, false);
+  expect(await held()).toEqual([die]);
+  forgetTakenRests(campaignId);
+  await endAheadDice(campaignId, false);
   expect(await held()).toBeUndefined();
 });
 

@@ -74,6 +74,7 @@ import {
   type Modifier,
   type StatTarget,
   type Trigger,
+  reservedSource,
 } from '../utils/rules/effects/model';
 import { LASTING_DICE, LASTING_ENDS, LASTING_SPELLS } from '../utils/rules/effects/lasting';
 import { BONUS_ACTION_MOVES, BONUS_ATTACKS, BONUS_EVENTS, WEAPON_PROPERTIES } from '../utils/rules/effects/bonusAttacks';
@@ -740,7 +741,9 @@ const featureState = z.object({
 const effectFields = {
   name: shortText.min(1),
   // An area's effect is the server's to put on and take off (services/areaZones.ts): never sent.
-  source: z.object({ kind: z.enum(EFFECT_SOURCE_KINDS).refine((k) => k !== 'area', { message: 'An area puts its own effects on' }), name: shortText.min(1), id: z.string().max(100).optional() }),
+  source: z.object({ kind: z.enum(EFFECT_SOURCE_KINDS).refine((k) => k !== 'area', { message: 'An area puts its own effects on' }), name: shortText.min(1),
+    // Nor one that counts a placed area's or a made item's time.
+    id: z.string().max(100).refine((id) => !reservedSource(id), { message: 'Only the server names a placed area or a made item' }).optional() }),
   modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX),
   duration: duration.optional(),
   concentration: z.boolean().optional(),
@@ -798,6 +801,16 @@ export const featureNoteSchema = z.object({ text: z.string().trim().min(1).max(3
 export const aheadHasUses: [(entry: { uses?: unknown; effects?: Effect[] }) => boolean, { path: string[]; message: string }] = [
   ({ uses, effects }) => !!uses || !effects?.some((e) => e.modifiers.some((m) => m.kind === 'rollAhead')), { path: ['uses'], message: 'A feature that rolls dice ahead needs uses' },
 ];
+
+/** An effect of a sheet without a reserved source id, its end hook's too: a sheet that holds one, from before they were reserved or from a file, is kept without it, not refused. */
+const withoutReserved = (raw: unknown): unknown => {
+  const effect = raw as { source?: { id?: unknown }; onEnd?: unknown } | null;
+  if (!effect || typeof effect !== 'object') return raw;
+  const { id, ...source } = effect.source ?? {};
+  return { ...effect, ...(reservedSource(id) && { source }), ...(effect.onEnd !== undefined && { onEnd: withoutReserved(effect.onEnd) }) };
+};
+/** The effects of a feature or an item on a sheet; the library's own, and a mapping's, refuse such an id (featureEffectFields). */
+export const sheetEffects = z.array(asOneValue(z.preprocess(withoutReserved, effectSchema) as unknown as z.ZodType<Effect>)).max(EFFECTS_PER_SOURCE_MAX).optional();
 
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {

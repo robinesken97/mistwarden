@@ -9,6 +9,7 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures';
 import { cleanupUsers, createTestUser } from '../../__tests__/helpers/db';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
@@ -16,6 +17,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { effectSchema } from '../../validators/effects';
 import type { Effect, Modifier } from '../../utils/rules/effects/model';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import { closeForRest } from '../../services/restOffers';
 import { clearState, getState, setState } from '../initiativeState';
 
 jest.setTimeout(40000);
@@ -351,6 +353,15 @@ describe('an ally attacks or moves at once', () => {
     expect([offers.other.length, /stunned|incapacitated/i.test(JSON.stringify([told, said.player, said.other]))]).toEqual([0, false]);
   });
 
+  it('refuses an ally in a form that takes no actions, without naming the form, and takes nothing', async () => {
+    await signal();
+    await place(foe('orc', 2), foe('guest', 4, { disposition: 'friendly', statBlock: VAMPIRE_FORMS, creatureState: { form: { name: 'mist', size: { width: 1, height: 1 } } } }));
+    fight('hero', 'guest', 'orc');
+    const told = await order('guest');
+    expect(told).toMatchObject({ ok: false, error: expect.stringContaining('form') });
+    expect([told.error!.includes('mist'), await spentOf(), economy('hero')?.bonus ?? false]).toEqual([false, 0, false]);
+  });
+
   it('tells the DM where such a condition came while the card was open', async () => {
     await signal();
     fight('hero', 'ally', 'orc');
@@ -523,6 +534,19 @@ describe('dice rolled ahead of time', () => {
     await eventually(() => said.gm, (s) => s.some((t) => t.includes(name) && t.includes('rolled ahead')));
     expect(await held()).toHaveLength(1);
     await automation({});
+    await call(gm, 'time.pass', { rest: 'long' });
+    expect(await eventually(held, (d) => d.length === 0)).toEqual([]);
+  });
+
+  it('keeps those rolled after the sheet took the rest the DM passes now, and not once other time has passed', async () => {
+    const own = () => omen({}, uses(1), { aheadDice: [die('new', 5)] });
+    await own();
+    closeForRest(campaignId, heroId, 'long', null);
+    await call(gm, 'time.pass', { rest: 'long' });
+    await settled();
+    expect(await held()).toHaveLength(1);
+    closeForRest(campaignId, heroId, 'long', null);
+    await call(gm, 'time.pass', { minutes: 60 });
     await call(gm, 'time.pass', { rest: 'long' });
     expect(await eventually(held, (d) => d.length === 0)).toEqual([]);
   });
@@ -791,6 +815,22 @@ describe('an aura or an area placed at a point', () => {
     expect(await call(player, 'effect.end', { id })).toMatchObject({ ok: true });
     await settled();
     expect(await areas()).toHaveLength(1);
+  });
+
+  it('goes by its own holder\'s effect where another\'s names the area too', async () => {
+    await beacon();
+    await put(4);
+    expect(await eventually(inside, (who) => who.length > 0)).toEqual(['ally']);
+    const own = (await rows()).find((r) => (r.effect as unknown as Effect).placed)!;
+    const { placed: _placed, ...bare } = own.effect as unknown as Effect;
+    // One of another character's, and one of the holder's that says nothing of the area.
+    for (const id of [heroId, allyId]) await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: id, sourceCharacterId: id, effect: toJson({ ...bare, name: 'Test Forgery' }) } });
+    gm.emit('token.move.end', { mapId, tokenId: 'hero', x: 5, y: 1 });
+    expect(await eventually(inside, (who) => who.length > 1)).toEqual(['ally', 'hero']);
+    const [area] = await areas();
+    for (const r of await rows()) if ((r.effect as unknown as Effect).name === 'Test Forgery' && r.targetCharacterId === allyId) await call(gm, 'effect.end', { id: r.id });
+    await settled();
+    expect((await areas()).map((a) => a.id)).toEqual([area.id]);
   });
 
   it('keeps to the table\'s rule on who draws where nothing pays for it', async () => {

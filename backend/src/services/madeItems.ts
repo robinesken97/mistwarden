@@ -15,7 +15,7 @@ import { prisma } from '../config/database';
 import { lockAndRead } from '../utils/featureSpend';
 import { toJson } from '../utils/prisma-json';
 import { baseFeatureName } from '../utils/rules/effects';
-import type { MakesItem } from '../utils/rules/effects/model';
+import { MADE_SOURCE, type MakesItem } from '../utils/rules/effects/model';
 import { withItemEffects } from '../utils/rules/effects/resync';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import type { EndedRow } from './effectConditions';
@@ -25,12 +25,11 @@ import { campaignItem, campaignItems } from './itemLinks';
 import { ownRow } from './placedAuras';
 import { srdCurse } from './srdCurses';
 
-/** What the effect that counts an item's time names the item by: effects.ts NAMED, so a second one at once is no repeat. Written out, as that file is not loaded yet here. */
-const MADE = 'named:made:';
-export const madeSource = (id: string): string => `${MADE}${id}`;
+/** What the effect that counts an item's time names the item by: effects.ts NAMED, so a second one at once is no repeat. */
+export const madeSource = (id: string): string => `${MADE_SOURCE}${id}`;
 const idOf = ({ effect }: { effect: unknown }): string | null => {
   const id = (effect as { source?: { id?: unknown } } | null)?.source?.id;
-  return typeof id === 'string' && id.startsWith(MADE) ? id.slice(MADE.length) : null;
+  return typeof id === 'string' && id.startsWith(MADE_SOURCE) ? id.slice(MADE_SOURCE.length) : null;
 };
 /** Whether an effect's end takes an item along. */
 export const countsItem = (row: { effect: unknown }): boolean => idOf(row) !== null;

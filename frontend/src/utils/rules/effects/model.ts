@@ -1215,6 +1215,11 @@ export const MODIFIERS_PER_EFFECT_MAX = 20;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
+/** How the id of an effect's source begins where the effect counts the time of a placed area (services/placedAuras.ts) or a made item (services/madeItems.ts): the server alone writes one. */
+export const PLACED_SOURCE = 'named:placed:';
+export const MADE_SOURCE = 'named:made:';
+export const reservedSource = (id: unknown): boolean => typeof id === 'string' && (id.startsWith(PLACED_SOURCE) || id.startsWith(MADE_SOURCE));
+
 /**
  * Effects as stored on a sheet, or undefined for none: each a named object
  * with a known source kind and a list of modifiers of known kinds. The server
