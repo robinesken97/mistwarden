@@ -689,20 +689,24 @@ export async function revealStep(step: Pick<TourStep, 'targets' | 'openers' | 'f
   }
   // The one thing to press, opened first; gone from this sheet, the step points at the rest of it.
   if (step.spot && !cancelled()) {
-    const spot = await revealStep({ targets: [step.spot.anchor], openers: step.spot.openers }, dom, cancelled);
+    const spot = await openUp([step.spot.anchor], step.spot.openers, dom, cancelled);
     if (spot) {
       // A sheet that is still opening has not its height yet, so the first scroll counts on room that goes again.
       await dom.wait(() => cancelled() || dom.scrollIn(spot));
       return cancelled() ? null : spot;
     }
   }
+  return openUp(step.targets, step.openers, dom, cancelled);
+}
+
+/** Presses `openers` until one of `targets` is on screen, and answers it. */
+async function openUp(targets: readonly string[], openers: readonly string[] = [], dom: TourDom, cancelled: () => boolean): Promise<Element | null> {
   const target = () => {
-    for (const anchor of step.targets) dom.find(anchor).forEach((el) => dom.scrollIn(el));
-    return findShown(step.targets, dom);
+    for (const anchor of targets) dom.find(anchor).forEach((el) => dom.scrollIn(el));
+    return findShown(targets, dom);
   };
   // A row of More scrolled out of sight by an earlier step is scrolled back first.
   const pressable = (anchor: string) => dom.find(anchor).find((el) => { dom.scrollIn(el); return dom.shown(el) && !dom.open(el); });
-  let openers = step.openers ?? [];
   // After a reload the map's own code and the campaign arrive a moment later.
   await dom.wait(() => target() !== null || openers.some((anchor) => pressable(anchor)));
   while (!cancelled() && target() === null) {

@@ -165,6 +165,12 @@ describe('finding a step’s target', () => {
     document.body.innerHTML = '';
   });
 
+  it('presses a tool away once, also where the step opens a place on the sheet first', async () => {
+    const page = fakePage({ 'close-tools': { shown: true }, rest: { shown: true }, 'panel-sheet': { shown: true } });
+    await revealStep({ targets: ['rest', 'panel-sheet'], spot: { anchor: 'rest' } } as Parameters<typeof revealStep>[0], page.dom);
+    expect(page.pressed).toEqual(['close-tools']);
+  });
+
   it('folds nothing for a step about something else', async () => {
     const page = fakePage({ 'fold-panel': { shown: true }, 'panel-log': { shown: true } });
     await revealStep(step(['panel-log']), page.dom);
