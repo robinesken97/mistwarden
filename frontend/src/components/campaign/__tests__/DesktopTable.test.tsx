@@ -77,7 +77,7 @@ function SheetPart() {
 }
 
 type Layout = 'wide' | 'phone' | 'tablet';
-function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?: boolean; layout?: Layout; status?: string; gameSystem?: string } = {}) {
+function renderTable({ isOwner = false, layout, status, gameSystem, name }: { isOwner?: boolean; layout?: Layout; status?: string; gameSystem?: string; name?: string } = {}) {
   const props = {
     onOpenTool: vi.fn(),
     onOpenShortcuts: vi.fn(),
@@ -85,7 +85,7 @@ function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?
   };
   const table = (as = layout) => (
     <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, sheet: <SheetPart />, party: <div>Party part</div> }}>
-      <DesktopTable layout={as} campaign={{ ...campaign, ...(status && { status }), ...(gameSystem && { gameSystem }) } as Campaign} isOwner={isOwner} {...props} />
+      <DesktopTable layout={as} campaign={{ ...campaign, ...(status && { status }), ...(gameSystem && { gameSystem }), ...(name && { name }) } as Campaign} isOwner={isOwner} {...props} />
     </TableHosts>
   );
   const { rerender } = render(table());
@@ -779,6 +779,32 @@ describe('what lies over the map', () => {
     expect(shown()).toEqual(['Heavy precipitation', 'Strong wind']);
     state.viewedMap = undefined;
     vi.restoreAllMocks();
+  });
+
+  it('asks the buttons’ card whether it is squeezed, not a card fading out behind it', () => {
+    const shown = () => [...document.querySelectorAll<HTMLElement>('[data-scene-part]')].filter((p) => !p.hidden).length;
+    const measures: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(measure: () => void) { measures.push(measure); } observe() {} unobserve() {} disconnect() {} });
+    // The buttons' card gets its room only once one of the two parts is gone.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return 'tableCard' in this.dataset && shown() > 1 ? 200 : 300; });
+    state.viewedMap = { sceneConditions: [{ id: 'a', label: 'Heavy precipitation', effects: [] }, { id: 'b', label: 'Strong wind', effects: [] }] };
+    renderTable();
+    expect(shown()).toBe(1);
+    screen.getByRole('heading', { level: 1 }).closest('header')!.append(Object.assign(document.createElement('div'), { inert: true }));
+    act(() => measures.forEach((measure) => measure()));
+    expect(shown()).toBe(1);
+    state.viewedMap = undefined;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('breaks no word of the name on the wide bar, except one that would push the buttons off the page', () => {
+    const breaks = () => screen.getByRole('heading', { level: 1 }).firstElementChild!.className.includes('[overflow-wrap:anywhere]');
+    renderTable({ layout: 'wide', name: 'The Long Winter of Barrowmere' });
+    expect(breaks()).toBe(false);
+    cleanup();
+    renderTable({ layout: 'wide', name: `The ${'winter'.repeat(8)}` });
+    expect(breaks()).toBe(true);
   });
 
   it.each([['PREPARATION', /already/], ['INACTIVE', /once a session runs/]] as const)('says what holds for the players’ tokens while the status is %s', (status, words) => {

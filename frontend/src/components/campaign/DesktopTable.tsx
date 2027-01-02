@@ -106,7 +106,7 @@ import TimeOfDayMenu, { TimeOfDayText } from '@/components/campaign/TimeOfDayMen
  * The campaign's name in its card: one line where there is room, else two, and three smaller ones where the card's height does not
  * hold it. Only what three do not hold either is cut: WebKit does not trim a clamped text to its capitals, it would stand off the middle.
  * It adds only 28 px to the card's narrowest width, so it is the first thing a crowded top bar narrows. `wide`: its longest word, so none
- * breaks, and before the name takes a second line or the buttons' card narrows the scene's conditions give way, the longest first, down to their symbol.
+ * breaks (one of more than 20 letters may, it would push the buttons' card off the page), and before the name takes a second line or the buttons' card narrows the scene's conditions give way, the longest first, down to their symbol.
  * `beside`: what else decides the room, so a change of it measures again.
  */
 function CampaignName({ name, wide, beside }: { name: string; wide: boolean; beside: string }) {
@@ -121,7 +121,8 @@ function CampaignName({ name, wide, beside }: { name: string; wide: boolean; bes
       for (const part of parts) part.hidden = false;
       parts.sort((a, b) => b.offsetWidth - a.offsetWidth);
       const line = parseFloat(getComputedStyle(words).lineHeight);
-      const buttons = box.current!.closest('header')?.lastElementChild as HTMLElement | null;
+      // Not simply the last child: a card that fades out stands behind it for a moment (ui/slideAway).
+      const buttons = [...box.current!.closest('header')?.querySelectorAll<HTMLElement>(':scope > [data-table-card]') ?? []].pop();
       for (const part of parts) {
         const [wraps, width] = [words.offsetHeight > 1.25 * line, buttons?.offsetWidth];
         part.hidden = true;
@@ -142,9 +143,10 @@ function CampaignName({ name, wide, beside }: { name: string; wide: boolean; bes
     if (wide && bar) for (const el of [bar, ...bar.children]) sized.observe(el);
     return () => sized.disconnect();
   }, [name, wide, beside]);
+  const whole = wide && !/\S{21}/.test(name);
   return (
-    <h1 ref={box} className={cn('ml-1 grid', wide ? 'grid-cols-[minmax(min-content,1fr)]' : 'min-w-0 grid-cols-[minmax(1.75rem,1fr)]')} title={name}>
-      <span className={cn('font-body text-base leading-5 font-bold text-ink [text-box:trim-both_cap_alphabetic] data-small:text-sm data-small:leading-4 data-cut:line-clamp-3', !wide && '[overflow-wrap:anywhere]')}>{name}</span>
+    <h1 ref={box} className={cn('ml-1 grid', whole ? 'grid-cols-[minmax(min-content,1fr)]' : wide ? 'grid-cols-[minmax(9rem,1fr)]' : 'min-w-0 grid-cols-[minmax(1.75rem,1fr)]')} title={name}>
+      <span className={cn('font-body text-base leading-5 font-bold text-ink [text-box:trim-both_cap_alphabetic] data-small:text-sm data-small:leading-4 data-cut:line-clamp-3', !whole && '[overflow-wrap:anywhere]')}>{name}</span>
     </h1>
   );
 }
