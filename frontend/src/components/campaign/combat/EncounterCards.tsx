@@ -94,7 +94,7 @@ export function SpottedStrip({ event, fighting = NOBODY, nobody, wholeParty = fa
       onOpen={onLook}
       actions={[
         // A decision is open: the answer comes first, and the card asks for it.
-        { label: 'Look', onClick: onLook, soft: open.length === 0 },
+        { label: 'Look', title: 'Opens who joins combat and who is surprised.', onClick: onLook, soft: open.length === 0 },
         { label: press, onClick: () => onStart(encounterStart(event, NOBODY, (id) => surprise.surprised.includes(id), fighting)), soft: open.length > 0, loading: busy },
       ]}
     />

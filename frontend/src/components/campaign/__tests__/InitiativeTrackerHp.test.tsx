@@ -106,6 +106,20 @@ describe('what stands behind a name, and the lair', () => {
     expect(marks).toHaveTextContent('+2');
   });
 
+  it('has Surprised first among them, and alone', () => {
+    seat.role = 'GM';
+    const order = useGameStore.getState().combat;
+    useGameStore.getState().setTokens([{ ...goblin, conditions: ['poisoned', 'prone', 'stunned'] }], 'map-1');
+    useGameStore.getState().setCombatState({ ...order, combatants: [{ ...entry, surprised: true }] });
+    render(<InitiativeTracker />);
+    const marks = () => document.querySelector('[data-states]')!;
+    expect(marks().querySelectorAll('svg')).toHaveLength(3);
+    expect(marks().querySelector('svg')).toBe(screen.getByRole('img', { name: 'Surprised' }));
+    expect(marks()).toHaveTextContent('+1');
+    act(() => useGameStore.getState().setTokens([goblin], 'map-1'));
+    expect(marks().querySelectorAll('svg')).toHaveLength(1);
+  });
+
   it('shows a player none of a creature the map does not draw for them, and the DM looking as a player neither', () => {
     const held = { id: 'e', targetTokenId: 'g', pending: false, control: { controlledBy: null, remainingRounds: null, endsOnDamage: false }, effect: { name: 'Dominated', source: { kind: 'spell', name: 'Dominate Person' }, modifiers: [] } };
     useGameStore.getState().setTokens([{ ...goblin, conditions: ['poisoned'] }], 'map-1');

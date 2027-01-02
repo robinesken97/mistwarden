@@ -224,7 +224,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
     );
   }
   if (night && !(nightAt?.as === 'away' && nightAt.rested === night.restedMinutes)) {
-    const as = (next: 'away' | 'card' | null) => setNightAt(next && { rested: night.restedMinutes, as: next });
+    const as = (next: 'away' | 'card') => setNightAt({ rested: night.restedMinutes, as: next });
     const map = campaign?.maps?.find((m) => m.id === mapId);
     const fight = async () => {
       setPlacing(true);
@@ -234,12 +234,13 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
       } catch (error) { showToast(apiErrorMessage(error) ?? 'No answer from the server. Try again.', 'error'); }
       setPlacing(false);
     };
-    const props = { night, busy: busy || resting || placing, onResume: resume, ...(night.by?.creatures?.length && !night.fought && map && !isTravelMap(map) && { onFight: () => void fight() }) };
+    const onDismiss = () => { as('away'); focusTheMap(); showToast('The long rest waits in Pass time.', 'info'); };
+    const props = { night, onDismiss, busy: busy || resting || placing, onResume: resume, ...(night.by?.creatures?.length && !night.fought && map && !isTravelMap(map) && { onFight: () => void fight() }) };
     return (
       <Told said={brokenWords(night)}>
         {nightAt?.as === 'card'
-          ? <TableNotice><NightCard {...props} takesFocus onClose={() => as(null)} onWake={(characterId) => void ask(socket.wake({ characterId }))} onEnd={() => void ask(socket.wake({ end: true })).then((answer) => answer && showToast('The night is over, without a long rest.', 'info'))} /></TableNotice>
-          : <NightStrip {...props} onDismiss={() => { as('away'); focusTheMap(); showToast('The long rest waits in Pass time.', 'info'); }} onLook={() => as('card')} />}
+          ? <TableNotice><NightCard {...props} takesFocus onWake={(characterId) => void ask(socket.wake({ characterId }))} onEnd={() => void ask(socket.wake({ end: true })).then((answer) => answer && showToast('The night is over, without a long rest.', 'info'))} /></TableNotice>
+          : <NightStrip {...props} onLook={() => as('card')} />}
       </Told>
     );
   }

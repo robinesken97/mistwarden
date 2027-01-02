@@ -31,7 +31,7 @@ export default function NightWatch({ campaignId, minutes, canWatch, watch, onWat
       </SettingsRow>
       {watch.map((on, turn) => (
         <SettingsRow key={turn} label={`Watch ${turn + 1}`} hint={on.length === 0 ? 'Everybody sleeps.' : turn === 0 ? 'From the start.' : `After ${clock((minutes / watch.length) * turn)}.`} stacked>
-          <span role="group" aria-label={`Awake in watch ${turn + 1}`} className="flex flex-wrap gap-1.5">
+          <span role="group" aria-label={`Awake in watch ${turn + 1}`} className="flex flex-wrap gap-2">
             {canWatch.map((c) => <TogglePill key={c.characterId} on={on.includes(c.characterId)} onToggle={() => toggle(turn, c.characterId)}>{c.name}</TogglePill>)}
           </span>
         </SettingsRow>

@@ -162,6 +162,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The initiative order shows who is **Surprised** first of the symbols behind a name, and **Encounters** and **Creatures near** in the campaign's **Rules** are switches, on or off.
 - The card of a saving throw and its combat result show a player the DC of their own save only where **Players see AC and DC** is on.
 - **Use** at a legendary action counts it and starts the attack or save it stands for. Called off or refused, the action comes back.
 - A household signs in at once: up to ten more people of one internet address wait a moment for their turn, where the third was refused. Wrong passwords count as before, for the address and for the account.

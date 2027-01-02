@@ -38,6 +38,7 @@ import ScenesMenu from './ScenesMenu';
 import { MORE_DOTS } from './npcEditor/shared';
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
 import { DieIcon } from '@/components/ui/DieButton';
+import ActionIcon from '@/components/ui/ActionIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import { tokenStates, type TokenState } from '@/utils/tokenStates';
@@ -204,13 +205,15 @@ const STATE_INK: Record<TokenState['ring'], string> = { helps: 'text-ring-help',
 /** Green over half, amber from a quarter, red below, as the sketch's dot before the hit points. */
 const TIER_DOT = { full: 'bg-success-ink', good: 'bg-success-ink', low: 'bg-warning-ink', critical: 'bg-danger-ink' } as const;
 
-/** Behind the name: up to three state symbols, the rest as a count (Robin 23.12.). */
-function StateMarks({ states }: { states: TokenState[] }) {
-  if (states.length === 0) return null;
-  const rest = states.slice(3);
+/** Behind the name: up to three state symbols, Surprised the first of them, the rest as a count (Robin 23.12.). */
+function StateMarks({ states, surprised }: { states: TokenState[]; surprised: boolean }) {
+  if (states.length === 0 && !surprised) return null;
+  const room = surprised ? 2 : 3;
+  const rest = states.slice(room);
   return (
     <span className="inline-flex items-center gap-1" data-states="">
-      {states.slice(0, 3).map((state) => <StateIcon key={`${state.icon}:${state.name}`} name={state.icon} size={16} label={state.name} className={STATE_INK[state.ring]} />)}
+      {surprised && <ActionIcon name="surprised" size={16} label="Surprised" className={STATE_INK.harms} />}
+      {states.slice(0, room).map((state) => <StateIcon key={`${state.icon}:${state.name}`} name={state.icon} size={16} label={state.name} className={STATE_INK[state.ring]} />)}
       {rest.length > 0 && <Tooltip content={rest.map((s) => s.name).join(', ')} tap><span className={cn('text-sm font-normal text-ink-muted', TRIM)}>+{rest.length}</span></Tooltip>}
     </span>
   );
@@ -260,6 +263,7 @@ interface CombatantRowProps {
   /** The character this companion stands right behind in the order (told to the GM alone). */
   after?: string;
   states: TokenState[];
+  surprised: boolean;
   /** The GM's opened row: the hit points under it, with the row's whole menu behind "...". */
   open: boolean;
   /** Given where a press on the row opens its hit points (the GM, a token with them on this map). */
@@ -286,7 +290,7 @@ function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boo
 function CombatantRow({
   token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, onTyped, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onDragStart, onDragOver, onDrop, onDragEnd, onMove,
-  hasMenu, hasSheet, onOpenMenu, controller, after, states, open, onToggle, more, editRequested, onEditStarted,
+  hasMenu, hasSheet, onOpenMenu, controller, after, states, surprised, open, onToggle, more, editRequested, onEditStarted,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
@@ -468,7 +472,7 @@ function CombatantRow({
               })
               : <span className={NAME_TRIM}>{name}</span>}
           <DownMark entry={entry} className={TRIM} />
-          <StateMarks states={states} />
+          <StateMarks states={states} surprised={surprised} />
         </span>
       )}
       line={(shown || hidden || controller || after || entry.form) && (
@@ -1127,6 +1131,7 @@ export default function InitiativeTracker() {
         controller={controllerOf(entry)}
         after={entry.follows && combatState.combatants.find((c) => c.characterId === entry.follows)?.name}
         states={token && isDrawn(token.id) ? tokenStates(token, effects) : []}
+        surprised={!!entry.surprised && isDrawn(entry.tokenId)}
         open={opens && openRow === entry.tokenId}
         onToggle={opens ? () => setOpenRow((now) => (now === entry.tokenId ? null : entry.tokenId)) : undefined}
         more={items}
