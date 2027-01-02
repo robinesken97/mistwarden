@@ -21,6 +21,7 @@ import * as libraryTables from '../../services/libraryTables';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { afflictionById, afflictionEffect, startState } from '../../utils/afflictions';
 import { WalkWrites } from '../../services/travelUndo';
+import { litFromGear, withGearLight } from '../../utils/tokenSenses';
 import type { MapTravel } from '../../utils/travelMap';
 import type { FogState } from '../../types/walls';
 import type { Token } from '../shared';
@@ -329,6 +330,16 @@ describe('the scene', () => {
 
     const again = await scene({ sceneId: pond, characterIds: [aldra, brin], creatures });
     expect(again.body.map.tokens).toHaveLength(4);
+  });
+
+  it('keeps a torch lit from the inventory the character\'s own', async () => {
+    const lit = withGearLight({ ...token('aldra', { characterId: aldra, type: 'player', position: { x: 1, y: 1 } }), metadata: {} }, { brightRadius: 4, dimRadius: 8, color: '#ffcc88', enabled: true }, 'torch');
+    await prisma.map.create({ data: { campaignId, name: 'Gate', imageUrl: '', baseLayerUrl: '', width: 9, height: 9, gridSize: 50, annotations: [], tokens: toJson([lit]) } });
+    const res = await scene({ sceneId: pond });
+    const there = readTokens((await mapRow(pond)).tokens).find((t) => t.characterId === aldra)!;
+    expect(res.status).toBe(200);
+    expect(litFromGear(there)).toBe(true);
+    expect(there.metadata?.gearLight).toBe('torch');
   });
   it('made from a template is one scene, pressed twice at once', async () => {
     await walk(east(4));

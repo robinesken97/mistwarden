@@ -99,7 +99,9 @@ function characterBody(character: { id: string; name: string; tokenImageUrl: str
   const was = elsewhere && rescaleSenses(elsewhere.token, elsewhere.feetPerSquare, feetPerSquare);
   const kept = was && Object.fromEntries((['name', 'type', 'visible', 'nameHidden', 'obscured', 'revealedTo', 'imageUrl', 'displayMode', 'disposition', 'showHpBar', 'icon', 'light', 'visionEnabled', 'sightRadius', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'] as const)
     .flatMap((field) => (was[field] === undefined ? [] : [[field, was[field]]])));
-  return { name: character.name, imageUrl: character.tokenImageUrl, type: npc ? 'npc' : 'player', visible: !npc, ...kept, characterId: character.id, size: ONE };
+  // A torch from the inventory stays the character's own, which puts it out and is used up (utils/tokenSenses.ts litFromGear).
+  const { lantern, gearLight } = was?.metadata ?? {};
+  return { ...(lantern !== undefined && { metadata: { lantern, gearLight } }), name: character.name, imageUrl: character.tokenImageUrl, type: npc ? 'npc' : 'player', visible: !npc, ...kept, characterId: character.id, size: ONE };
 }
 
 /** The bodies of the creatures met, hidden from the players, each named and numbered. One the library does not know is a plain token of that name. */
