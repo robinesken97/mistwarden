@@ -214,7 +214,7 @@ function GroupHead({ group, campaignId, onEdit }: { group: FeatureGroup; campaig
           : group.kind === 'Other' ? 'Typed by hand' : undefined}>
         {title}
       </BlockHeader>
-      {chip && <Unfold open={open} data-under-head=""><div id={panel} className="mb-3 pt-3 text-sm leading-5 text-ink"><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} />
+      {chip && <Unfold open={open} data-under-head=""><div id={panel} className="mb-3 pt-3 text-sm leading-5 text-ink [&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!"><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} />
         {/* To where another one is chosen: the editor, on its step. */}
         {onEdit && step && <Button variant="soft" className="mt-4 w-full" onClick={() => onEdit(step)}>{`Change ${kindWord(group.kind, words).toLowerCase()}`}</Button>}</div></Unfold>}
     </>
