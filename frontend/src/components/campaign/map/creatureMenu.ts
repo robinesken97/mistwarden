@@ -75,7 +75,10 @@ export const sleeps = (token: Token, effects: readonly EffectView[], asleep: rea
   && (asleep.includes(token.characterId) || effects.some((e) => !e.pending && e.targetCharacterId === token.characterId && e.effect.name === 'Asleep' && e.effect.source.kind === 'condition'));
 
 /** The creature of the viewer's that can wake this sleeper: awake and within 5 feet, by the server's rule (`rest.wake`). */
-export function wakerOf(sleeper: Token, { tokens, effects, map, own }: { tokens: readonly Token[]; effects: readonly EffectView[]; map: CampaignMap; own: (token: Token) => boolean }): Token | undefined {
+export function wakerOf(sleeper: Token, { tokens, effects, map, own, combat }: { tokens: readonly Token[]; effects: readonly EffectView[]; map: CampaignMap; own: (token: Token) => boolean; combat: Pick<CombatState, 'combatants'> }): Token | undefined {
   const grid = { ...map, tokens: [], feetPerSquare: map.feetPerSquare || 5 } as unknown as ContextMap;
-  return tokens.find((t) => own(t) && !isObject(t) && t.characterId !== sleeper.characterId && !sleeps(t, effects) && tokenDistanceFt(t, sleeper, grid) <= 5);
+  const able = tokens.filter((t) => own(t) && !isObject(t) && t.characterId !== sleeper.characterId && !sleeps(t, effects) && tokenDistanceFt(t, sleeper, grid) <= 5);
+  const spent = (t: Token) => combat.combatants.some((c) => c.tokenId === t.id && c.economy?.action === true);
+  // With no action left in any of them the server says why.
+  return able.find((t) => !spent(t)) ?? able[0];
 }

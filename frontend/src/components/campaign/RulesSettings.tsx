@@ -552,7 +552,7 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
   for (const { title, rules } of AUTOMATION_GROUPS) {
     // The fight's own first row: what starts it.
     if (title === 'Combat' && is5e) {
-      add('encounters', 'automation', 'Encounters come into sight prepares the fight', <EncountersRow values={automation} onChange={saveAutomation} />, { sub: title, changed: automation.encounters === 'off' });
+      add('encounters', 'automation', 'Encounters come into sight prepares combat', <EncountersRow values={automation} onChange={saveAutomation} />, { sub: title, changed: automation.encounters === 'off' });
       add('encountersNear', 'automation', 'Creatures near before sight encounter sneak Stealth', <EncountersNearRow values={automation} onChange={saveAutomation} />, { sub: title, changed: automation.encountersNear === 'off' });
     }
     for (const { key, label, note } of rules) {

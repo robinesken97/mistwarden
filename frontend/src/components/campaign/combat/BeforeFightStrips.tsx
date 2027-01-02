@@ -1,9 +1,9 @@
 // Added for Mistwarden on 2027-01-02.
 // ============================================
 // What the DM is told before a fight, on the encounter's strip (TableStrip) and cards:
-// - NearStrip: hostile creatures are near and nobody sees anybody yet: Ask for Stealth.
-// - AttackStrip: somebody attacked and no fight runs: Start combat, with the surprise an ambush still brings.
-// - NightStrip and NightCard: an encounter broke the long rest: who is awake, who sleeps, Wake, Go on resting, End the night.
+// - NearStrip: hostile creatures are near and nobody sees anybody yet: Sneak, which asks every character for Stealth.
+// - AttackStrip: somebody attacked and no fight runs: Roll initiative, with the surprise an ambush still brings.
+// - NightStrip and NightCard: an encounter broke the long rest: who is awake, who sleeps, Wake, Go on resting, End the night. "Later" leaves it to Pass time.
 // They show what the events carried and call back: TableEncounters mounts them, and the sample table (/dev/themes-table?encounter=).
 // ============================================
 
@@ -22,7 +22,7 @@ import { RowGroup } from '@/components/ui/Row';
 import { useGameStore } from '@/stores/gameStore';
 import type { NightView } from '@/types/beforeFight';
 import type { EncounterAttackEvent, EncounterNearEvent, EncounterStartEvent } from '@/types/encounters';
-import { clock, nearWords, nightNotes } from '@/utils/beforeFight';
+import { brokenWords, clock, nearWords, NIGHT_GOES_ON, nightNotes } from '@/utils/beforeFight';
 import { cn } from '@/utils/cn';
 import { stripNotes, unbroken } from '@/utils/encounterCard';
 
@@ -45,15 +45,15 @@ export function NearStrip({ event, tooFast, busy, onDismiss, onAsk }: StripProps
       icon={Footprints}
       lead={() => <><What>{who}</What> {rest}</>}
       said={`${who} ${rest}`}
-      notes={tooFast ? [tooFast] : ['Is the party sneaking? Every character rolls, in secret.', 'Is the party sneaking?']}
+      notes={tooFast ? [tooFast] : ['Is the party sneaking? Every character rolls Stealth, in secret.', 'Is the party sneaking?']}
       dismiss={{ title: 'It comes back when others come near.', onClick: onDismiss }}
       busy={busy}
-      actions={[{ label: 'Ask for Stealth', onClick: onAsk, loading: busy, disabled: !!tooFast }]}
+      actions={[{ label: 'Sneak', onClick: onAsk, loading: busy, disabled: !!tooFast }]}
     />
   );
 }
 
-const START = 'Start combat';
+const START = 'Roll initiative';
 
 export function AttackStrip({ event, nobody, busy, onDismiss, onStart }: StripProps & { event: EncounterAttackEvent; /** Why nobody is surprised, where nobody is (nobodySurprised). */ nobody: string; onStart: (start: EncounterStartEvent) => void }) {
   const { mapId, attacker, target, surprise } = event;
@@ -61,14 +61,16 @@ export function AttackStrip({ event, nobody, busy, onDismiss, onStart }: StripPr
   const both = [attacker, target];
   const hidden = both.filter((c) => tokens[c.tokenId]?.visible === false);
   const namesOf = (ids: readonly string[]) => both.filter((c) => ids.includes(c.tokenId)).map((c) => c.name);
+  const notes = stripNotes({ open: namesOf(surprise.unknown), surprised: namesOf(surprise.surprised), nobody }, hidden.map((c) => ({ name: c.name, hidden: true, underFog: false, met: [] })), START);
+  // Whom the press shows to the players is never what a narrow strip drops: this strip has no card that says it.
+  const reveals = notes.filter((note) => note.includes(`${START} shows `));
   return (
     <OneAnswer
       title="Attack"
       icon={Swords}
       lead={() => <><Who>{unbroken(attacker.name)}</Who> attacks <What>{unbroken(target.name)}</What> before combat.</>}
       said={`${attacker.name} attacks ${target.name} before combat.`}
-      notes={stripNotes({ open: namesOf(surprise.unknown), surprised: namesOf(surprise.surprised), nobody }, hidden.map((c) => ({ name: c.name, hidden: true, underFog: false, met: [] })), START)}
-      spare={START}
+      notes={hidden.length > 0 ? reveals : notes}
       dismiss={{ title: 'The next attack is told again.', onClick: onDismiss }}
       busy={busy}
       actions={[{ label: START, loading: busy, onClick: () => onStart({ mapId, tokenIds: both.map((c) => c.tokenId), show: hidden.map((c) => c.tokenId), surprised: surprise.surprised }) }]}
@@ -77,17 +79,16 @@ export function AttackStrip({ event, nobody, busy, onDismiss, onStart }: StripPr
 }
 
 interface NightProps { night: NightView; busy?: boolean; onResume: () => void }
-const nightLead = ({ restedMinutes }: NightView) => `The night is broken after ${clock(restedMinutes)}.`;
 
 export function NightStrip({ night, busy, onDismiss, onLook, onResume }: NightProps & StripProps & { onLook: () => void }) {
   return (
     <TableStrip
       title="Long rest"
       icon={Moon}
-      lead={() => nightLead(night)}
-      said={nightLead(night)}
+      lead={() => brokenWords(night)}
+      said={brokenWords(night)}
       notes={nightNotes(night)}
-      dismiss={{ title: 'Pass time has it too.', onClick: onDismiss }}
+      dismiss={{ title: 'The rest waits in Pass time.', onClick: onDismiss, label: 'Later' }}
       busy={busy}
       onOpen={onLook}
       actions={[{ label: 'Look', onClick: onLook, soft: true }, { label: 'Go on resting', onClick: onResume, loading: busy }]}
@@ -110,15 +111,15 @@ export function NightCard({ night, busy = false, takesFocus, onResume, onEnd, on
     <PromptCard
       title="Long rest"
       icon={Moon}
-      lead={nightLead(night)}
-      note={`${clock(night.restMinutes - night.restedMinutes)} of rest to go. An hour of fighting or travel in all, and the rest begins anew.`}
+      lead={brokenWords(night)}
+      note={`${clock(night.restMinutes - night.restedMinutes)} of rest to go. ${NIGHT_GOES_ON}`}
       row={(
         <WholeRowsList>
-          {night.asleep.length > 0 && <RowGroup as="div" title="Asleep" count={night.asleep.length} note="Unconscious if a fight starts, until hurt or woken.">{rows(night.asleep, true)}</RowGroup>}
+          {night.asleep.length > 0 && <RowGroup as="div" title="Asleep" count={night.asleep.length} note="Unconscious if combat starts, until hurt or woken.">{rows(night.asleep, true)}</RowGroup>}
           {night.awake.length > 0 && <RowGroup as="div" title="Awake" count={night.awake.length}>{rows(night.awake)}</RowGroup>}
           <RowGroup as="div" title="Rest">
             <ul>
-              <StaticLibraryRow symbol={<RingSymbol><Sun /></RingSymbol>} name="End the night" parts={['Nobody gets this long rest']}
+              <StaticLibraryRow symbol={<RingSymbol><Sun /></RingSymbol>} name="End the night" parts={['Nobody gets this long rest.']}
                 slots={[inSlot(<Button variant="soft" className="w-full px-0!" aria-label="End the night" disabled={busy} onClick={onEnd}>End</Button>)]} />
             </ul>
           </RowGroup>

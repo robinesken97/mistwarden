@@ -14,8 +14,10 @@ import { useAsk } from './combat/TableCards';
 export default function PaceCard({ inRow }: { inRow: boolean }) {
   const pace = useBeforeFight((s) => s.pace);
   const banner = useTableChrome((s) => s.banner);
+  // Looking as a player: what only the DM is told steps aside.
+  const preview = useTableChrome((s) => s.playerPreview);
   const { busy, ask } = useAsk();
-  if (!pace) return null;
+  if (!pace || preview) return null;
   const words = paceWords(pace);
   const short = words.split(',')[0];
   const card = (

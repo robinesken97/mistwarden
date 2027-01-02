@@ -18,7 +18,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useBeforeFight } from '@/stores/beforeFightStore';
 import type { TimePassRequest } from '@/types/effects';
-import { clock, restWords } from '@/utils/beforeFight';
+import { brokenWords, clock, restWords } from '@/utils/beforeFight';
 import { PictureGroup } from '@/components/common/ChangeList';
 import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
@@ -76,10 +76,12 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
     { title: 'Long rest', line: takes('long'), icon: Moon, asks: `The party takes a long rest of ${durationWords(restMinutes(variant, 'long'))}. Concentration ends, and so does everything that lasts until a rest.${cards}`, said: 'A long rest passed.', request: { rest: 'long' } },
   ];
   const { night, canWatch } = useBeforeFight();
+  // Who can stand watch was told as the page joined: a character made or renamed since is not in it.
+  useEffect(() => { if (open && travels) socket.emitInitiativeRequestState(); }, [open, travels, socket]);
   const left = night && clock(night.restMinutes - night.restedMinutes);
   const broken: readonly Step[] = travels && left ? [
-    { title: 'Go on resting', line: `${left} to go`, icon: Moon, asks: `The long rest goes on, with ${left} to go. Another encounter can break it again.${cards}`, said: 'The long rest is over.', request: { rest: 'long', resume: true } },
-    { title: 'End the night', line: 'Nobody gets this long rest', icon: Sun, asks: 'The night ends here. Everyone wakes up, and nobody gets this long rest.', said: 'The night is over, without a long rest.', request: 'end the night' },
+    { title: 'Go on resting', line: `${left} to go`, icon: Moon, asks: `${brokenWords(night)} It goes on with ${left} to go, and another encounter can break it again.${cards}`, said: 'The long rest is over.', request: { rest: 'long', resume: true } },
+    { title: 'End the night', line: 'Nobody gets this long rest.', icon: Sun, asks: 'The night ends here. Everyone wakes up, and nobody gets this long rest.', said: 'The night is over, without a long rest.', request: 'end the night' },
   ] : [];
   /** Who is awake in which turn of the night; none, and everybody sleeps. */
   const [watch, setWatch] = useState<string[][]>([]);
@@ -132,7 +134,7 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
           {!asks && userRole === CampaignRole.GM && campaign?.calendar !== undefined && <CalendarDate />}
           {!asks && <PictureGroup name="Time" rows={rows(MINUTES)} />}
           {!asks && <PictureGroup name="Rest" rows={rows([...broken, ...rests])} />}
-          {asks?.step.title === 'Long rest' && asks.yes !== 'Rest anyway' && watched && <NightWatch minutes={restMinutes(variant, 'long')} canWatch={canWatch} watch={watch} onWatch={setWatch} />}
+          {asks?.step.title === 'Long rest' && asks.yes !== 'Rest anyway' && watched && <NightWatch campaignId={campaignId!} minutes={restMinutes(variant, 'long')} canWatch={canWatch} watch={watch} onWatch={setWatch} />}
           {!asks && travels && <PictureGroup name="Travel" rows={[row({ title: 'Travel day', line: 'Pace, rations, forced march', icon: Footprints }, () => { openTravel(); close(); })]} />}
           {!asks && travels && <PictureGroup name="Between adventures" rows={[row({ title: 'Days of downtime', line: 'Lifestyle, crafting, training, services', icon: CalendarDays }, () => { setDays((was) => (was.unsure ? was : newDowntime())); setBetween(true); close(); })]} />}
         </div>

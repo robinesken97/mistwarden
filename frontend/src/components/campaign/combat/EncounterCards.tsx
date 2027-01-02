@@ -66,12 +66,15 @@ function Meets({ creatures, characters, short }: { creatures: ReadonlyArray<{ na
   return <><What>{who}</What> {verb} <Who>{short ?? whom}</Who>.</>;
 }
 
-export interface SpottedProps { event: EncounterSpottedEvent; /** Why nobody is surprised, where nobody is (nobodySurprised). */ nobody: string; busy?: boolean; onStart: (start: EncounterStartEvent) => void; onDismiss: () => void }
+export interface SpottedProps { event: EncounterSpottedEvent; /** Who is in the fight that runs already, and is not offered. */ fighting?: ReadonlySet<string>; /** Why nobody is surprised, where nobody is (nobodySurprised). */ nobody: string; busy?: boolean; onStart: (start: EncounterStartEvent) => void; onDismiss: () => void }
+
+const NOBODY: ReadonlySet<string> = new Set();
 
 /** The strip of an encounter: while a fight runs (`duringFight`) its press adds the creatures to it. `wholeParty`: nobody of the party on the map is missing among those met. */
-export function SpottedStrip({ event, nobody, wholeParty = false, busy = false, onStart, onDismiss, onLook }: SpottedProps & { wholeParty?: boolean; onLook: () => void }) {
+export function SpottedStrip({ event, fighting = NOBODY, nobody, wholeParty = false, busy = false, onStart, onDismiss, onLook }: SpottedProps & { wholeParty?: boolean; onLook: () => void }) {
   const { surprise } = event;
-  const creatures = metCreatures(event.pairs);
+  const met = metCreatures(event.pairs);
+  const creatures = met.filter((c) => !fighting.has(c.tokenId));
   const characters = metCharacters(event.pairs);
   const namesOf = (ids: readonly string[]) => [...creatures, ...characters].filter((c) => ids.includes(c.tokenId)).map((c) => c.name);
   const open = namesOf(surprise.unknown);
@@ -81,10 +84,10 @@ export function SpottedStrip({ event, nobody, wholeParty = false, busy = false, 
     <TableStrip
       title="Encounter"
       icon={Swords}
-      lead={(short) => <Meets creatures={creatures} characters={characters} short={short ? (wholeParty ? 'the party' : many(characters.length, 'character')) : undefined} />}
+      lead={(short) => <Meets creatures={met} characters={characters} short={short ? (wholeParty ? 'the party' : many(characters.length, 'character')) : undefined} />}
       shorter={characters.length > 1}
-      said={meetWords(creatures, characters).join(' ')}
-      notes={stripNotes({ open, surprised, nobody, all: surprised.length === creatures.length && creatures.every((c) => surprise.surprised.includes(c.tokenId)) }, creatures, press)}
+      said={meetWords(met, characters).join(' ')}
+      notes={stripNotes({ open, surprised, nobody, all: creatures.length > 0 && surprised.length === creatures.length && creatures.every((c) => surprise.surprised.includes(c.tokenId)) }, creatures, press)}
       spare={press}
       dismiss={{ title: COMES_BACK, onClick: onDismiss }}
       busy={busy}
@@ -92,14 +95,14 @@ export function SpottedStrip({ event, nobody, wholeParty = false, busy = false, 
       actions={[
         // A decision is open: the answer comes first, and the card asks for it.
         { label: 'Look', onClick: onLook, soft: open.length === 0 },
-        { label: press, onClick: () => onStart(encounterStart(event, new Set(), (id) => surprise.surprised.includes(id))), soft: open.length > 0, loading: busy },
+        { label: press, onClick: () => onStart(encounterStart(event, NOBODY, (id) => surprise.surprised.includes(id), fighting)), soft: open.length > 0, loading: busy },
       ]}
     />
   );
 }
 
 /** `changes` are the caller's, so that they outlive the card (a look as a player, a reconnect). */
-export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, onDismiss, changes, onChange }: SpottedProps & { takesFocus?: boolean; changes: EncounterChanges; onChange: (changes: EncounterChanges) => void }) {
+export function SpottedCard({ event, fighting = NOBODY, nobody, takesFocus, busy = false, onStart, onDismiss, changes, onChange }: SpottedProps & { takesFocus?: boolean; changes: EncounterChanges; onChange: (changes: EncounterChanges) => void }) {
   const { leftOut, byHand } = changes;
   // The pressed answer is gone: the keyboard goes on at the switch that took its place.
   const answered = useRef(false);
@@ -108,12 +111,13 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
   const touch = useCoarsePointer(), noTooltip = isPhoneLayout(useTableLayout()) || touch;
   const { surprise } = event;
   const press = pressOf(event);
-  const creatures = metCreatures(event.pairs);
+  const met = metCreatures(event.pairs);
+  const creatures = met.filter((c) => !fighting.has(c.tokenId));
   const characters = metCharacters(event.pairs);
   const joining = creatures.filter((c) => !leftOut.has(c.tokenId));
   const isSurprised = (tokenId: string) => byHand[tokenId] ?? surprise.surprised.includes(tokenId);
   const toggle = (tokenId: string) => { const next = new Set(leftOut); if (!next.delete(tokenId)) next.add(tokenId); onChange({ leftOut: next, byHand }); };
-  const candidates = [...characters, ...joining];
+  const candidates = [...characters.filter((c) => !fighting.has(c.tokenId)), ...joining];
   // What the server cannot say stands on top until all of it is answered. Then "Surprised" takes that place and begins with it; those the DM adds come last, so no row moves under the pointer.
   const undecided = candidates.filter((c) => surprise.unknown.includes(c.tokenId));
   const open = undecided.filter((c) => byHand[c.tokenId] === undefined);
@@ -139,10 +143,10 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
     <PromptCard
       title="Encounter"
       icon={Swords}
-      lead={joining.length === creatures.length ? <Meets creatures={creatures} characters={characters} /> : <><What>{joining.length > 0 ? `${joining.length} of ${creatures.length} creatures` : 'No creature'}</What> {joining.length > 0 ? 'join' : 'joins'}.</>}
+      lead={joining.length === creatures.length ? <Meets creatures={met} characters={characters} /> : <><What>{joining.length > 0 ? `${joining.length} of ${creatures.length} creatures` : 'No creature'}</What> {joining.length > 0 ? 'join' : 'joins'}.</>}
       note={spottedNote({
         open: namesOf(open), fresh: creatures.filter((c) => c.isNew).length, nobody,
-        surprised: namesOf(judged), all: judged.length === creatures.length && creatures.every((c) => judged.includes(c)),
+        surprised: namesOf(judged), all: creatures.length > 0 && judged.length === creatures.length && creatures.every((c) => judged.includes(c)),
         added: namesOf(candidates.filter((c) => isSurprised(c.tokenId) && !judged.includes(c))),
         removed: namesOf(candidates.filter((c) => byHand[c.tokenId] === false && [...surprise.surprised, ...surprise.unknown].includes(c.tokenId))),
       })}
@@ -166,19 +170,19 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
               })}
             </RowGroup>
           ) : undecided.length > 0 && surprised}
-          <CheckList label="Creatures that join combat" groups>
+          {creatures.length > 0 && <CheckList label="Creatures that join combat" groups>
             <RowGroup as="div" title="Hostile" count={creatures.length} note={`Checked creatures join combat and roll initiative.${oneSided(event.pairs) ? ' It is enough that one side sees the other.' : ''}`}>
               {creatures.map((c) => (
                 <CheckRow key={c.tokenId} checked={!leftOut.has(c.tokenId)} onChange={() => toggle(c.tokenId)} disabled={busy}
                   lead={<CreatureSymbol tokenId={c.tokenId} name={c.name} />} title={c.name} pill={c.isNew && <StatusPill>New</StatusPill>} line={<Parts parts={aboutCreature(c)} />} />
               ))}
             </RowGroup>
-          </CheckList>
+          </CheckList>}
           {(asking || undecided.length === 0) && surprised}
         </WholeRowsList>
       )}
       grouped
-      primary={{ label: press, onClick: () => onStart(encounterStart(event, leftOut, isSurprised)), disabled: joining.length === 0, loading: busy, soft: asking }}
+      primary={{ label: press, onClick: () => onStart(encounterStart(event, leftOut, isSurprised, fighting)), disabled: joining.length === 0 && creatures.length > 0, loading: busy, soft: asking }}
       secondary={{ label: 'Dismiss', onClick: onDismiss, disabled: busy, title: COMES_BACK }}
       takesFocus={takesFocus}
       className={cn(WIDE_CARD, 'text-pretty')}

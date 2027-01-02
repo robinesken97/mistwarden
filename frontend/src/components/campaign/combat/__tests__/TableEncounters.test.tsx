@@ -202,23 +202,23 @@ describe('the DM, around a fight', () => {
     await tell('encounter.near', near);
     expect(screen.getAllByText(/are near, about 60 ft away\./).map((el) => el.textContent)).toEqual(['3 goblins are near, about 60 ft away.', '3 goblins are near, about 60 ft away.']);
     act(() => useBeforeFight.setState({ pace: { pace: 'fast', passivePerceptionModifier: -5, canUseStealth: false } }));
-    expect((screen.getByRole('button', { name: 'Ask for Stealth' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Sneak' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/^At a fast pace nobody can sneak\./)).toBeTruthy();
     act(() => useBeforeFight.setState({ pace: null }));
-    await press('Ask for Stealth');
+    await press('Sneak');
     expect(socket.askPartyStealth).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('button', { name: 'Ask for Stealth' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sneak' })).toBeNull();
   });
 
-  it('starts combat out of an attack with the surprise the event brings, and an encounter goes first', async () => {
+  it('rolls initiative out of an attack with the surprise the event brings, and an encounter goes first', async () => {
     socket.startEncounter.mockResolvedValue(started());
     at(true);
     await tell('encounter.attack', { mapId: 'm1', attacker: { tokenId: 'aria', name: 'Aria' }, target: { tokenId: 'spy', name: 'Spy' }, surprise: { surprised: ['spy'], unknown: [] }, surpriseWhy: [] });
-    expect(screen.getByText('Spy notices no opponent and would be surprised. Start combat rolls their initiative.')).toBeTruthy();
+    expect(screen.getByText('Spy notices no opponent and would be surprised. Roll initiative rolls their initiative.')).toBeTruthy();
     await tell('encounter.spotted', event);
-    expect(screen.queryByRole('button', { name: 'Start combat' })).toBeNull();
+    expect(screen.queryByText(/attacks Spy before combat/)).toBeNull();
     await tell('encounter.closed', { encounterId: 'e1', reason: 'map' });
-    await press('Start combat');
+    await press('Roll initiative');
     expect(socket.startEncounter).toHaveBeenCalledWith({ mapId: 'm1', tokenIds: ['aria', 'spy'], show: [], surprised: ['spy'] });
   });
 
@@ -229,19 +229,48 @@ describe('the DM, around a fight', () => {
     await tell('encounter.spotted', event);
     expect(screen.queryByRole('button', { name: 'Look' })).toBeNull();
     await tell('encounter.spotted', { ...event, duringFight: true });
-    await press('Add to the fight');
+    await press('Add to combat');
     expect(socket.joinEncounter).toHaveBeenCalledWith({ mapId: 'm1', tokenIds: ['spy'], show: ['spy'], surprised: [] });
-    expect(screen.getByText('Spy joins the fight. Spy is surprised.')).toBeTruthy();
+    expect(screen.getByText('Spy joins combat. Spy is surprised.')).toBeTruthy();
     expect(screen.getByText('Spy: In combat, but the players do not see it. Still under the fog.')).toBeTruthy();
   });
 
+  it('leaves out who already fights, from the card and from all three lists it sends, also one added as it is pressed', async () => {
+    socket.joinEncounter.mockResolvedValue(started({ added: ['rat'] }));
+    at(true);
+    order([{ ...ARIA, initiative: 9 }, entry('spy', 'Spy', { initiative: 12 })], true);
+    const rat = { ...event.pairs[0], creature: { tokenId: 'rat', name: 'Rat', hidden: true } };
+    await tell('encounter.spotted', { ...event, duringFight: true, pairs: [...event.pairs, rat], surprise: { surprised: ['spy', 'rat'], unknown: [] } });
+    await press('Look');
+    expect(screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-label') ?? box.closest('label')?.textContent ?? box.textContent).join()).not.toContain('Spy');
+    expect(screen.queryByRole('switch', { name: 'Spy surprised' })).toBeNull();
+    await press('Add to combat');
+    expect(socket.joinEncounter).toHaveBeenCalledWith({ mapId: 'm1', tokenIds: ['rat'], show: ['rat'], surprised: ['rat'] });
+  });
+
+  it('puts the attack away with the map it was on and with a token that is gone', async () => {
+    const hit = { mapId: 'm1', attacker: { tokenId: 'aria', name: 'Aria' }, target: { tokenId: 'spy', name: 'Spy' }, surprise: { surprised: [], unknown: [] }, surpriseWhy: [] };
+    const onMap = (mapId: string, ...ids: string[]) => act(() => useGameStore.getState().setTokens(ids.map((id) => ({ id, name: id, type: 'NPC', visible: id !== 'spy' }) as never), mapId));
+    const strip = () => screen.queryByText(/^Roll initiative shows Spy to the players\.$/);
+    at(true);
+    onMap('m1', 'aria', 'spy');
+    await tell('encounter.attack', hit);
+    expect(strip()).not.toBeNull();
+    onMap('m2', 'aria', 'spy');
+    expect(strip()).toBeNull();
+    onMap('m1', 'aria', 'spy');
+    await tell('encounter.attack', hit);
+    onMap('m1', 'aria');
+    expect(strip()).toBeNull();
+  });
+
   it('tells of a broken night until it is put away, wakes, goes on and ends', async () => {
-    const night = { restMinutes: 480, restedMinutes: 180, brokenMinutes: 0, awake: [{ characterId: 'b', name: 'Borin' }], asleep: [{ characterId: 'c-aria', name: 'Aria' }] };
+    const night = { restMinutes: 480, restedMinutes: 180, brokenMinutes: 0, by: { text: '3 wolves', creatures: [{ count: 3, name: 'Wolf' }] }, awake: [{ characterId: 'b', name: 'Borin' }], asleep: [{ characterId: 'c-aria', name: 'Aria' }] };
     socket.wake.mockResolvedValue({ ok: true, woken: ['Aria'] });
     socket.emitTimePass.mockResolvedValue({ ok: true, ended: [], night: { ...night, restedMinutes: 240 } });
     at(true);
     act(() => useBeforeFight.setState({ night }));
-    expect(screen.getByText('The night is broken after 3 hours.')).toBeTruthy();
+    expect(screen.getByText('The long rest is broken by 3 Wolves after 3 hours.')).toBeTruthy();
     expect(screen.getByText('Borin is awake, Aria is asleep. 5 hours of rest to go.')).toBeTruthy();
     await press('Look');
     await press('Wake Aria');
@@ -251,10 +280,11 @@ describe('the DM, around a fight', () => {
     await press('Go on resting');
     expect(socket.emitTimePass).toHaveBeenCalledWith({ rest: 'long', resume: true });
     await press('Close');
-    await press('Dismiss');
-    expect(screen.queryByText('The night is broken after 3 hours.')).toBeNull();
+    await press('Later');
+    expect(screen.getByText('The long rest waits in Pass time.')).toBeTruthy();
+    expect(screen.queryByText('The long rest is broken by 3 Wolves after 3 hours.')).toBeNull();
     act(() => useBeforeFight.setState({ night: { ...night, restedMinutes: 240 } }));
-    expect(screen.getByText('The night is broken after 4 hours.')).toBeTruthy();
+    expect(screen.getByText('The long rest is broken by 3 Wolves after 4 hours.')).toBeTruthy();
   });
 });
 

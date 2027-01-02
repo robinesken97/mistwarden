@@ -33,8 +33,8 @@ export interface TableStripProps {
   notes: readonly string[];
   /** Words a note gives up before it takes a second line beside the buttons: that line would often hold nothing else. */
   spare?: string;
-  /** `title`: what it does, as its tooltip. */
-  dismiss: { title: string; onClick: () => void };
+  /** `title`: what it does, as its tooltip. `label`: its word where it is not "Dismiss". */
+  dismiss: { title: string; onClick: () => void; label?: string };
   busy?: boolean;
   /** Opens the card that says the same, from the folded line. */
   onOpen: () => void;
@@ -83,11 +83,11 @@ export default function TableStrip({ title, icon, lead, shorter = false, said, n
           <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}>{lead(short)}</span>} line={notes[step]} />
         </div>
         <div className={cn('flex gap-2', phone && 'order-last grid basis-full auto-cols-fr grid-flow-col')}>
-          {!phone && <Button variant="soft" className={button} title={dismiss.title} disabled={busy} onClick={dismiss.onClick}>Dismiss</Button>}
+          {!phone && <Button variant="soft" className={button} title={dismiss.title} disabled={busy} onClick={dismiss.onClick}>{dismiss.label ?? 'Dismiss'}</Button>}
           {actions.map((a) => <Button key={a.label} variant={a.soft ? 'soft' : 'soft-accent'} className={button} title={a.title} disabled={busy || a.disabled} loading={a.loading} onClick={a.onClick}>{a.label}</Button>)}
         </div>
         {/* Its middle on the title's first line; the note runs its full width under it. */}
-        {phone && <IconButton icon={X} size="box" ghost label="Dismiss" title={dismiss.title} disabled={busy} onClick={dismiss.onClick} className="absolute! top-0 right-0.5" />}
+        {phone && <IconButton icon={X} size="box" ghost label={dismiss.label ?? 'Dismiss'} title={dismiss.title} disabled={busy} onClick={dismiss.onClick} className="absolute! top-0 right-0.5" />}
       </>}
     </section>
   );

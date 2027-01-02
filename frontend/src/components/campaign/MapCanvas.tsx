@@ -5335,9 +5335,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const out: BarAction[] = [];
     // The bar's own words where they differ from the menu's: a button says what it does, the menu's check what is on.
     const words: Record<string, string> = { edit: 'Edit Token', visibility: token.visible ? 'Hide from Players' : 'Reveal to Players' };
-    const icons: Array<[string, BarAction['icon'], boolean?]> = [
+    // Hide with Stealth stays in the menu: its mask beside the eye read as the same thing.
+    const icons: Array<[string, LucideIcon, boolean?]> = [
       ['roll', Dices], ['roll-creature', Dices], ['edit', Pencil],
-      ['hide', HideSymbol],
       ['visibility', token.visible ? EyeOff : Eye],
       // A player's turns; the GM's stay in the menu, to keep the bar short.
       ...(isGM ? [] : [['rotate-left', RotateCcw], ['rotate-right', RotateCw]] as Array<[string, LucideIcon]>),
@@ -5361,9 +5361,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const groupBarActions = (shown: readonly Token[]): BarAction[] => {
     const out: BarAction[] = [];
-    // Opened on any creature of the selection it is for all of them.
-    const sneak = shown.map((t) => tokenMenuCommand(t, 'hide')).find((i) => i !== undefined);
-    if (sneak) out.push({ id: 'hide', label: sneak.label, icon: HideSymbol, run: () => sneak.run() });
     const visibility = visibilityCommands(shown);
     if (visibility.length > 0) {
       const hide = shown.some((t) => t.visible);

@@ -72,10 +72,10 @@ describe('SpottedStrip', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(on.onDismiss).toHaveBeenCalled();
   });
-  it('adds them to a fight that runs', () => {
+  it('adds them to combat that runs', () => {
     render(<SpottedStrip event={{ encounterId: 'e', mapId: 'm', duringFight: true, pairs: [pair('Wolf', 'Aria')], surprise: { surprised: [], unknown: [] }, surpriseWhy: [] }} nobody="Nobody rolled Stealth, so nobody is surprised." onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Add to the fight' })).toBeTruthy();
-    expect(screen.getByText('Nobody rolled Stealth, so nobody is surprised. Add to the fight rolls their initiative.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add to combat' })).toBeTruthy();
+    expect(screen.getByText('Nobody rolled Stealth, so nobody is surprised. Add to combat rolls their initiative.')).toBeTruthy();
   });
 });
 

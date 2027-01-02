@@ -4,7 +4,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { AskedCheck, D20Ruling } from '@/types/tableCards';
 import { collectModifiers, type Effect, type RollSelector, type StatTarget } from '@/utils/rules/effects';
 import { checkTerms, rollDiceExpression, rollDiceTerms, sheetRollReasons, type SourcedModifier } from '@/utils/rules/effects/evaluate';
-import { ABILITY_LABELS, fifthEditionCustomSkillBreakdown, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, formatModifier, sheetAbilityModifier } from '@/utils/rules/fifthEdition';
+import { ABILITY_LABELS, fifthEditionCustomSkillBreakdown, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, formatModifier, rollModeFor, sheetAbilityModifier, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { toolSkill } from '@/utils/toolChecks';
 import type { Ability } from '@/utils/levelUp';
 
@@ -15,7 +15,7 @@ export function d20Floor(sheet: unknown, of: RollSelector, mods: readonly Source
 }
 
 /** The d20 with what the sheet and its effects add to the asked check or save, as the server rolls it; null where the sheet does not say (a form, no score). */
-export function askedRoll(sheet: FifthEditionCharacterData, { kind, ability, skill, tool }: AskedCheck, applied: Effect[]): { expression: string; floor?: number } | null {
+export function askedRoll(sheet: FifthEditionCharacterData, { kind, ability, skill, tool }: AskedCheck, applied: Effect[]): { expression: string; floor?: number; reasons: RollModeReason[] } | null {
   const name = ABILITY_LABELS[ability].toLowerCase() as Ability;
   const own = kind === 'save' ? sheet.savingThrows?.[name] : skill ? sheet.skills?.[skill as keyof typeof sheet.skills] : undefined;
   if ((sheet.hp as { form?: unknown } | undefined)?.form || (typeof sheet.stats?.[name]?.score !== 'number' && typeof (own as { bonus?: unknown } | undefined)?.bonus !== 'number')) return null;
@@ -25,8 +25,16 @@ export function askedRoll(sheet: FifthEditionCharacterData, { kind, ability, ski
       : tool ? fifthEditionCustomSkillBreakdown(sheet, toolSkill(sheet, tool, name), mods).total
       : sheetAbilityModifier(sheet, name) + checkTerms(sheet, ability, mods).reduce((sum, t) => sum + t.amount, 0);
   const targets: StatTarget[] = kind === 'save' ? [`save.${ability}`, 'save.all'] : [...(skill ? [`skill.${skill}` as StatTarget] : []), `check.${ability}`, 'check.all'];
+  const on: RollSelector = kind === 'save' ? { kind, ability } : { kind: 'check', ability, skill };
+  const { reasons } = rollModeFor({ kind: on.kind, ability: name, conditions: sheet.conditions, exhaustion: sheet.exhaustion, extra: sheetRollReasons(sheet, on, mods) });
   const floor = kind === 'save' ? undefined : d20Floor(sheet, { kind: 'check', ability, skill }, mods);
-  return { expression: `1d20${rollDiceExpression(rollDiceTerms(targets, mods, sheet))}${formatModifier(bonus)}`, ...(floor !== undefined && { floor }) };
+  return { expression: `1d20${rollDiceExpression(rollDiceTerms(targets, mods, sheet))}${formatModifier(bonus)}`, ...(floor !== undefined && { floor }), reasons };
+}
+
+/** Why the d20 is thrown twice, where the sheet says it: "Disadvantage: Chain Mail." The mode is the server's. */
+export function modeWords(mode: D20Ruling['mode'], reasons: readonly RollModeReason[] = []): string | undefined {
+  const why = [...new Set(reasons.filter((r) => r.effect === (mode === 'advantage' ? 'adv' : 'dis') && !r.conditional).map((r) => r.label))];
+  return mode && why.length > 0 ? `${mode === 'advantage' ? 'Advantage' : 'Disadvantage'}: ${why.join(', ')}.` : undefined;
 }
 
 /** What the player adds to the d20 they throw, in words: "Bonus +5 +1d4". */

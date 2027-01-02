@@ -21,8 +21,8 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, CombatantEntry } from '@/types';
 import type { HiddenCreature } from '@/types/initiativeTools';
 import type { EncounterAttackEvent, EncounterClosedEvent, EncounterNearEvent, EncounterSpottedEvent, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
-import { nearWords, tooFast } from '@/utils/beforeFight';
-import { areSurprised, initiativeAdds, failedWords, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
+import { brokenWords, nearWords, tooFast } from '@/utils/beforeFight';
+import { areSurprised, besidesFighters, initiativeAdds, failedWords, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
 import { focusTheMap } from '@/utils/focusTheMap';
 import { listed } from '@/utils/listed';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -57,7 +57,10 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   const party = useGameStore(useShallow((s) => Object.values(s.tokens).filter((t) => t.type === 'player').map((t) => t.id)));
   // Looking as a player: what only the DM is told steps aside.
   const preview = useTableChrome((s) => s.playerPreview);
-  const [spotted, setSpotted] = useState<EncounterSpottedEvent | null>(null);
+  const [told, setSpotted] = useState<EncounterSpottedEvent | null>(null);
+  const fighting = new Set(active ? combatants.map((c) => c.tokenId) : []);
+  /** As it still concerns the fight that runs: somebody of it may have been added by hand since. */
+  const spotted = told && besidesFighters(told, fighting);
   const [near, setNear] = useState<EncounterNearEvent | null>(null);
   const [attack, setAttack] = useState<EncounterAttackEvent | null>(null);
   const { night, pace } = useBeforeFight();
@@ -110,6 +113,11 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   // What was told of before the fight; those who meet the party in it are told anew (`duringFight`).
   useEffect(() => { if (active) { setSpotted((was) => (was?.duringFight ? was : null)); setNear(null); setAttack(null); } }, [active]);
   useEffect(() => { if (ready) setAttack(null); }, [ready]);
+  // The DM goes to another map, or one of the two is taken off it: nobody is left to start with. One told of a map not on this screen waits.
+  const mapId = useGameStore((s) => s.tokensMapId);
+  useEffect(() => { if (mapId) setAttack((was) => (was && was.mapId !== mapId ? null : was)); }, [mapId]);
+  const gone = useGameStore((s) => !!attack && s.tokensMapId === attack.mapId && [attack.attacker, attack.target].some((c) => !s.tokens[c.tokenId]));
+  useEffect(() => { if (gone) setAttack(null); }, [gone]);
 
   if (preview || (active && !spotted?.duringFight)) return <Told />;
 
@@ -124,12 +132,14 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   };
   /** Into the fight that runs: no card waits, the order has them. Who is surprised and what did not work is said. */
   const join = async (sent: EncounterStartEvent, met: ReadonlyArray<{ tokenId: string; name: string }>) => {
-    const fighting = new Set(combatants.map((c) => c.tokenId));
-    const answer = await ask(socket.joinEncounter({ ...sent, tokenIds: sent.tokenIds.filter((id) => !fighting.has(id)) }));
+    // As the order is at the press. In all three lists: the server refuses a mark on a token it is not given to add.
+    const inIt = new Set(useGameStore.getState().combat.combatants.map((c) => c.tokenId));
+    const left = (ids: string[] = []) => ids.filter((id) => !inIt.has(id));
+    const answer = await ask(socket.joinEncounter({ ...sent, tokenIds: left(sent.tokenIds), show: left(sent.show), surprised: left(sent.surprised) }));
     if (!answer) return;
     const nameOf = (id: string) => met.find((c) => c.tokenId === id)?.name ?? 'A creature';
     const joined = answer.added.map(nameOf);
-    if (joined.length > 0) showToast(`${listed(joined)} ${joined.length === 1 ? 'joins' : 'join'} the fight. ${areSurprised([], answer.surprised.map(nameOf))}`.trim(), 'success', 8000);
+    if (joined.length > 0) showToast(`${listed(joined)} ${joined.length === 1 ? 'joins' : 'join'} combat. ${areSurprised([], answer.surprised.map(nameOf))}`.trim(), 'success', 8000);
     for (const { tokenIds, step, error } of answer.failed) showToast(`${listed(tokenIds.map(nameOf))}: ${failedWords({ step, error }).parts.join(' ')}`, 'error');
     focusTheMap();
   };
@@ -179,7 +189,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
     const met = spotted.pairs.flatMap((p) => [p.creature, p.character]);
     const inSight = new Set(met.map((c) => c.tokenId));
     const card = {
-      event: spotted, busy, onDismiss: () => void dismiss(spotted.encounterId, 'they meet again or somebody new comes into sight'),
+      event: spotted, fighting, busy, onDismiss: () => void dismiss(spotted.encounterId, 'they meet again or somebody new comes into sight'),
       onStart: (sent: EncounterStartEvent) => void (active ? join(sent, met) : start(sent, met, spotted.surprise.surprised)),
       nobody: nobodySurprised(spotted, hidden, y2024),
     };
@@ -215,10 +225,10 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
     const as = (next: 'away' | 'card' | null) => setNightAt(next && { rested: night.restedMinutes, as: next });
     const props = { night, busy: busy || resting, onResume: resume };
     return (
-      <Told said="The night is broken.">
+      <Told said={brokenWords(night)}>
         {nightAt?.as === 'card'
           ? <TableNotice><NightCard {...props} takesFocus onClose={() => as(null)} onWake={(characterId) => void ask(socket.wake({ characterId }))} onEnd={() => void ask(socket.wake({ end: true })).then((answer) => answer && showToast('The night is over, without a long rest.', 'info'))} /></TableNotice>
-          : <NightStrip {...props} onDismiss={() => { as('away'); focusTheMap(); }} onLook={() => as('card')} />}
+          : <NightStrip {...props} onDismiss={() => { as('away'); focusTheMap(); showToast('The long rest waits in Pass time.', 'info'); }} onLook={() => as('card')} />}
       </Told>
     );
   }

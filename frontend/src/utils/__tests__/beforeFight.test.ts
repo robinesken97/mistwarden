@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-02.
 import { describe, expect, it } from 'vitest';
-import { clock, counted, nearWords, nightNotes, paceWords, restWords } from '../beforeFight';
+import { brokenWords, clock, counted, nearWords, nightNotes, paceWords, restWords } from '../beforeFight';
 
 const c = (name: string) => ({ characterId: name, name });
 
@@ -16,6 +16,13 @@ describe('the words before a fight', () => {
   it('says a time and a pace', () => {
     expect([180, 190, 45, 60].map(clock)).toEqual(['3 hours', '3 hours and 10 minutes', '45 minutes', '1 hour']);
     expect([paceWords({ pace: 'fast', passivePerceptionModifier: -5, canUseStealth: false }), paceWords({ pace: 'slow', passivePerceptionModifier: 0, canUseStealth: true })]).toEqual(['Fast pace, passive Perception -5', 'Slow pace, the party can sneak']);
+  });
+  it('says what broke the rest', () => {
+    const said = (by?: Parameters<typeof brokenWords>[0]['by'], restedMinutes = 120) => brokenWords({ by, restedMinutes });
+    expect(said({ text: 'Wolves', creatures: [{ count: 3, name: 'Wolf' }] })).toBe('The long rest is broken by 3 Wolves after 2 hours.');
+    expect(said({ text: 'x', creatures: [{ count: 1, name: 'Ogre' }, { count: 2, name: 'Goblin' }] }, 0)).toBe('The long rest is broken by an Ogre and 2 Goblins in its first minute.');
+    expect(said({ text: 'A tree falls.' })).toBe('The long rest is broken by an encounter after 2 hours.');
+    expect([said({ text: '2 wolves' }), said({ text: 'Howling, far away' }), said()]).toEqual(['The long rest is broken by 2 wolves after 2 hours.', 'The long rest is broken by an encounter after 2 hours.', 'The long rest is broken after 2 hours.']);
   });
   it('says who is awake, and what came of the rest', () => {
     const night = { restMinutes: 480, restedMinutes: 180, brokenMinutes: 0, awake: [], asleep: [c('Aria')] };

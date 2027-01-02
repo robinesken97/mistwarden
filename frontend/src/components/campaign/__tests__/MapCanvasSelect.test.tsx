@@ -436,13 +436,13 @@ describe('a selection of several tokens', () => {
     expect(h.updateToken.mock.calls.map((c) => [c[2], c[3]])).toEqual([['a', { visible: false }], ['b', { visible: false }]]);
   });
 
-  it('offers on its bar only both ways to hide and Remove, and Remove asks once for all of them', () => {
+  it('offers on its bar only Hide from Players and Remove, and Remove asks once for all of them', () => {
     render(<MapCanvas />);
     show(token('a', 0, 19), token('b', 1, 19));
     select('a', 'b');
 
     const bar = screen.getByRole('toolbar', { name: '2 tokens actions' });
-    expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Hide with Stealth', 'Hide from Players', 'Remove from Map']);
+    expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Hide from Players', 'Remove from Map']);
     fireEvent.click(within(bar).getByRole('button', { name: 'Remove from Map' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Remove 2 tokens from this scene?');
     expect(within(screen.getByRole('dialog')).getAllByRole('listitem')).toHaveLength(2);

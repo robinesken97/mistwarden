@@ -59,8 +59,8 @@ export function useCreatureActions({ campaign, mapId, map, isGM, own, socket, se
   };
 
   const waker = (token: Token) => {
-    const { effects, tokens } = useGameStore.getState();
-    return map && sleeps(token, effects) ? wakerOf(token, { tokens: Object.values(tokens), effects, map, own }) : undefined;
+    const { effects, tokens, combat } = useGameStore.getState();
+    return map && sleeps(token, effects) ? wakerOf(token, { tokens: Object.values(tokens), effects, map, own, combat }) : undefined;
   };
   const mayWake = (token: Token) => (isGM
     ? sleeps(token, useGameStore.getState().effects, night?.asleep.map((a) => a.characterId))

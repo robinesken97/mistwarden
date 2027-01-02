@@ -79,12 +79,13 @@ it('goes on without a rest once the calendar shows a new day', async () => {
 });
 
 it('puts a broken long rest first, before a new day and the night\'s own rest', async () => {
-  useBeforeFight.setState({ night: { restMinutes: 480, restedMinutes: 60, brokenMinutes: 0, awake: [], asleep: [] } });
+  useBeforeFight.setState({ night: { restMinutes: 480, restedMinutes: 60, brokenMinutes: 0, by: { text: 'A dead horse lies on the road.' }, awake: [], asleep: [] } });
   h.pass.mockResolvedValue({ ok: true, ended: 0, offered: 2 });
   for (const newDay of [false, true]) {
     const { unmount } = show({ trail: [], stop: { night: true, why: 'day' } }, { newDay });
     expect(buttons()).toEqual(['Go on resting', 'Travel on']);
     expect(screen.getByText('7 hours of rest to go')).toBeTruthy();
+    expect(screen.getByText('The long rest is broken by an encounter after 1 hour.')).toBeTruthy();
     unmount();
   }
   show({ trail: [], stop: { night: true } });

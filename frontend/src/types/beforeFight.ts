@@ -17,6 +17,8 @@ export interface NightView {
   brokenMinutes: number;
   awake: Named[];
   asleep: Named[];
+  /** What broke it: the row the table rolled, and the creatures it brings where it names any. Missing in a night kept by an older server. */
+  by?: { text: string; creatures?: Array<{ count: number; name: string }> };
 }
 /** `rest.night`: `night` null where no rest waits. `canWatch`: whom a `watch` may name now; `hidden`: the players are not sent its token. */
 export interface RestNightEvent { night: NightView | null; canWatch: Array<Named & { hidden?: true }> }

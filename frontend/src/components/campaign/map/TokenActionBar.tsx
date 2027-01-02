@@ -2,13 +2,14 @@
 // the token menu's most used commands one press away. What each does, and
 // whether it is offered, comes from the token menu (tokenMenuItems.ts).
 
-import { useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { TABLE_CARD } from '@/constants/layout';
 
 export interface BarAction {
   id: string;
   label: string;
-  icon: ComponentType<{ className?: string }>;
+  icon: LucideIcon;
   /** Given the button's centre on the page, where a picker it opens should stand. */
   run: (at: { x: number; y: number }) => void;
   danger?: boolean;

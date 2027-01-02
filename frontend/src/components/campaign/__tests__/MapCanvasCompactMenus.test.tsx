@@ -269,7 +269,7 @@ describe('the token menu on the compact layout', () => {
     expect(sheetNamed('Goblin')).toHaveAttribute('aria-modal', 'true');
     expect(openMenu()).toBeNull();
     expect(sheetLabels()).toEqual([
-      'Roll', 'Apply effect', '---', 'Add to Initiative', 'Hide with Stealth', '---', 'Rotate', 'Size', 'Height', 'Move to scene', '---', 'Players see', '---', 'Edit', 'More', '---', 'Remove from Map',
+      'Roll', 'Apply effect', '---', 'Add to Initiative', 'Hide', '---', 'Rotate', 'Size', 'Height', 'Move to scene', '---', 'Players see', '---', 'Edit', 'More', '---', 'Remove from Map',
     ]);
   });
 

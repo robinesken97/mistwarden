@@ -6,7 +6,7 @@ import { shownOnCard } from '@/stores/tableCardsStore';
 import { asSentence } from '@/utils/format';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 
-export const HIDE = 'Hide with Stealth';
+export const HIDE = 'Hide';
 export const STOP_HIDING = 'Stop hiding';
 
 type Say = (message: string, type: 'success' | 'error') => void;

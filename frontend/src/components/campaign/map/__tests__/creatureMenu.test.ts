@@ -85,8 +85,12 @@ describe('waking a sleeper', () => {
   });
 
   it('is for an awake creature of one\'s own within 5 feet', () => {
-    const near = (tokens: Token[], effects: EffectView[], own = (_: Token) => true) => wakerOf(aria, { tokens, effects, map, own })?.id;
+    const near = (tokens: Token[], effects: EffectView[], own = (_: Token) => true, combat: Parameters<typeof wakerOf>[1]['combat'] = { combatants: [] }) => wakerOf(aria, { tokens, effects, map, own, combat })?.id;
     expect(near([aria, far, borin], [asleep('aria')])).toBe('borin');
+    // In a fight one that still has its action goes first, and where none has, the server says so.
+    const fight = (...spent: string[]) => ({ combatants: ['borin', 'cleo'].map((tokenId) => ({ tokenId, economy: { action: spent.includes(tokenId) } })) }) as never;
+    const cleo = { ...borin, id: 'cleo' };
+    expect([[], ['borin'], ['borin', 'cleo']].map((spent) => near([aria, borin, cleo], [asleep('aria')], undefined, fight(...spent)))).toEqual(['borin', 'cleo', 'borin']);
     expect(near([aria, far], [asleep('aria')])).toBeUndefined();
     expect(near([aria, borin], [asleep('aria'), asleep('borin')])).toBeUndefined();
     expect(near([aria, borin], [asleep('aria')], () => false)).toBeUndefined();

@@ -23,7 +23,7 @@ import socket from '@/services/socket';
 import { useBeforeFight } from '@/stores/beforeFightStore';
 import { TokenDisposition, TokenType, type CampaignMap, type Token } from '@/types';
 import type { TravelSceneRequest } from '@/types/travel';
-import { clock as span } from '@/utils/beforeFight';
+import { brokenWords, clock as span } from '@/utils/beforeFight';
 import { advanceDate, clockOf, dateWords, gameDateOf } from '@/utils/calendar';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { fiveMinutes, hoursWords, isTravelMap, MARCH_HOURS, milesWords, stoppedHours } from '@/utils/travelRoute';
@@ -192,6 +192,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
     // An encounter broke the long rest: it goes on first, before any way on that would give it up.
     if (stop && night && !chooses) return stopped('The long rest is broken', (
       <>
+        <Hint>{brokenWords(night)}</Hint>
         <Row title={`${span(night.restMinutes - night.restedMinutes)} of rest to go`} line={now && `Now ${clockOf(now.minute)}`} />
         {wayOn}
       </>

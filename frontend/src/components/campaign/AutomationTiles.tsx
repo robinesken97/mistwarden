@@ -14,7 +14,7 @@ import type { AutomationKey, AutomationPreset, AutomationValues } from '@/consta
 
 export const AUTOMATION_MODES = [['auto', 'Auto'], ['suggest', 'Suggest'], ['manual', 'By hand']] as const;
 const TWO_STATE_MODES = AUTOMATION_MODES.filter(([mode]) => mode !== 'suggest');
-const ENCOUNTER_OPTIONS = [['suggest', 'Suggest'], ['off', 'By hand']] as const;
+const ENCOUNTER_OPTIONS = [['suggest', 'Suggest'], ['off', 'Off']] as const;
 export const DICE_OPTIONS = [['app', 'In app'], ['table', 'At the table']] as const;
 
 
@@ -64,7 +64,7 @@ export function AutomationRuleRow({ ruleKey, label, note, values, onChange }: {
 export function ReactionTimeoutRow({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
   return (
     <div className={BLOCK_ROW}>
-      <RowLabel label="Time to react" hint="How long a reaction card waits. With a limit it counts down and running out means Skip. The DM can resolve any open reaction. The presets leave it as set." />
+      <RowLabel label="Time to react" hint="How long a reaction card waits. With a limit it counts down and running out means Skip. The DM can resolve any open reaction. Choosing a preset does not change this." />
       <ChoiceSegments label="Time to react" hideLabel value={values.reactionTimeout} options={REACTION_TIMEOUT_OPTIONS} className={SEG}
         onChange={(reactionTimeout) => onChange({ ...values, reactionTimeout })} />
     </div>
@@ -75,7 +75,7 @@ export function ReactionTimeoutRow({ values, onChange }: { values: AutomationVal
 export function EncountersRow({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
   return (
     <div className={BLOCK_ROW}>
-      <RowLabel label="Encounters" hint="Tells you when hostile creatures and characters come into sight, and prepares the fight. The presets leave it as set." />
+      <RowLabel label="Encounters" hint={`${values.encounters === 'off' ? 'No message when hostile creatures and characters come into sight.' : 'Tells you when hostile creatures and characters come into sight, and prepares combat.'} Choosing a preset does not change this.`} />
       <ChoiceSegments label="Encounters" hideLabel value={values.encounters ?? 'suggest'} options={ENCOUNTER_OPTIONS} className={SEG}
         onChange={(encounters) => onChange({ ...values, encounters })} />
     </div>
@@ -87,7 +87,7 @@ export function EncountersNearRow({ values, onChange }: { values: AutomationValu
   const off = values.encounters === 'off';
   return (
     <div className={BLOCK_ROW}>
-      <RowLabel label="Creatures near" hint={off ? 'Needs Encounters on Suggest.' : 'Tells you before anyone is in sight, and asks whether the party sneaks.'} />
+      <RowLabel label="Creatures near" hint={off ? 'Needs Encounters on Suggest.' : values.encountersNear === 'off' ? 'No message when creatures are near.' : 'Tells you before anyone is in sight, and asks whether the party sneaks.'} />
       <ChoiceSegments label="Creatures near" hideLabel value={off ? 'off' : values.encountersNear ?? 'suggest'} options={ENCOUNTER_OPTIONS} disabled={off} className={SEG}
         onChange={(encountersNear) => onChange({ ...values, encountersNear })} />
     </div>

@@ -3,6 +3,7 @@
 
 import type { NightView, TravelPaceEvent } from '@/types/beforeFight';
 import type { EncounterNearEvent } from '@/types/encounters';
+import { aOrAn } from '@/utils/format';
 import { listed } from '@/utils/listed';
 import { durationWords } from '@/utils/rules/tableRules';
 
@@ -34,6 +35,18 @@ export const paceWords = ({ pace, passivePerceptionModifier: mod, canUseStealth 
   `${pace[0].toUpperCase()}${pace.slice(1)} pace, ${mod ? `passive Perception ${mod < 0 ? '-' : '+'}${Math.abs(mod)}` : canUseStealth ? 'the party can sneak' : 'too fast to sneak'}`;
 /** Why nobody of the party can sneak now; undefined where they can. */
 export const tooFast = (pace: Pace | null): string | undefined => (pace && !pace.canUseStealth ? `At a ${pace.pace} pace nobody can sneak. Clear the pace at the top of the map first.` : undefined);
+
+/** What broke the rest, as the end of a sentence: "by 3 Wolves", "by a Wolf and 2 Goblins", or the table's row where it is a number of something ("by 2 wolves"); any other row may be a whole sentence. */
+function brokenBy(by: NonNullable<NightView['by']>): string {
+  if (by.creatures?.length) return listed(by.creatures.map(({ count, name }) => (count === 1 ? `${aOrAn(name)} ${name}` : `${count} ${more(name)}`)));
+  const text = by.text.trim().replace(/\.$/, '');
+  return /^\d+ [\p{L}-]+$/u.test(text) ? text : 'an encounter';
+}
+/** "The long rest is broken by 3 Wolves after 2 hours." */
+export const brokenWords = ({ by, restedMinutes }: Pick<NightView, 'by' | 'restedMinutes'>): string =>
+  `The long rest is broken${by ? ` by ${brokenBy(by)}` : ''} ${restedMinutes > 0 ? `after ${clock(restedMinutes)}` : 'in its first minute'}.`;
+/** What becomes of it. */
+export const NIGHT_GOES_ON = 'Less than an hour of combat or travel: go on resting. An hour or more: the rest starts over.';
 
 const names = (those: NightView['awake']) => listed(those.map((c) => c.name));
 /** Who is awake and who sleeps, the fullest first. */

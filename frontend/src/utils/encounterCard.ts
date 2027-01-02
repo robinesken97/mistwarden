@@ -104,9 +104,9 @@ const shownTo = (joining: Joining) => joining.filter((c) => !c.underFog && (c.hi
 /** Their names; '' where nobody. */
 const reveals = (joining: Joining) => few(shownTo(joining).map((c) => c.name));
 /** The press that starts it all: before a fight, or while one runs. */
-export type EncounterPress = 'Roll initiative' | 'Add to the fight' | 'Start combat';
-export const pressOf = ({ duringFight }: Pick<EncounterSpottedEvent, 'duringFight'>): EncounterPress => (duringFight ? 'Add to the fight' : 'Roll initiative');
-const ASKS: Record<EncounterPress, string> = { 'Roll initiative': 'Roll initiative asks the players to roll.', 'Add to the fight': 'Add to the fight rolls their initiative.', 'Start combat': 'Start combat rolls their initiative.' };
+export type EncounterPress = 'Roll initiative' | 'Add to combat';
+export const pressOf = ({ duringFight }: Pick<EncounterSpottedEvent, 'duringFight'>): EncounterPress => (duringFight ? 'Add to combat' : 'Roll initiative');
+const ASKS: Record<EncounterPress, string> = { 'Roll initiative': 'Roll initiative asks the players to roll.', 'Add to combat': 'Add to combat rolls their initiative.' };
 const pressReveals = (press: EncounterPress, who: string) => who && `${press} shows ${who} to the players.`;
 /** What becomes of a surprise nobody decided. */
 export const UNDECIDED = 'Anyone still undecided is not surprised.';
@@ -176,14 +176,26 @@ export function surpriseReason({ surprise, surpriseWhy }: Pick<EncounterSpottedE
   return reason && WHY[reason];
 }
 
+/**
+ * What is left of an encounter for the DM to add to the fight that runs: no pair whose two both fight already, and no surprise of one that does.
+ * A fighter that met a newcomer stays in its pair. Null where nobody is left.
+ */
+export function besidesFighters(event: EncounterSpottedEvent, fighting: ReadonlySet<string>): EncounterSpottedEvent | null {
+  if (fighting.size === 0) return event;
+  const pairs = event.pairs.filter((p) => !fighting.has(p.creature.tokenId) || !fighting.has(p.character.tokenId));
+  const left = (ids: string[]) => ids.filter((id) => !fighting.has(id));
+  const { surprised, unknown, byHearingOnly } = event.surprise;
+  return pairs.length === 0 ? null : { ...event, pairs, surprise: { ...event.surprise, surprised: left(surprised), unknown: left(unknown), ...(byHearingOnly && { byHearingOnly: left(byHearingOnly) }) } };
+}
+
 /** What the DM changed on an encounter's card before the press: who stays out, and the surprise marks. */
 export interface EncounterChanges { leftOut: ReadonlySet<string>; byHand: Readonly<Record<string, boolean>> }
 export const NO_CHANGES: EncounterChanges = { leftOut: new Set(), byHand: {} };
 
-/** What one press sends: the creatures left in and every character, the hidden ones shown, the marks of those that join. */
-export function encounterStart(event: EncounterSpottedEvent, leftOut: ReadonlySet<string>, isSurprised: (tokenId: string) => boolean): EncounterStartEvent {
-  const creatures = metCreatures(event.pairs).filter((c) => !leftOut.has(c.tokenId));
-  const tokenIds = [...creatures, ...metCharacters(event.pairs)].map((c) => c.tokenId);
+/** What one press sends, without those in the fight that runs (`fighting`): the creatures left in and every character, the hidden ones shown, the marks of those that join. */
+export function encounterStart(event: EncounterSpottedEvent, leftOut: ReadonlySet<string>, isSurprised: (tokenId: string) => boolean, fighting: ReadonlySet<string> = new Set()): EncounterStartEvent {
+  const creatures = metCreatures(event.pairs).filter((c) => !leftOut.has(c.tokenId) && !fighting.has(c.tokenId));
+  const tokenIds = [...creatures, ...metCharacters(event.pairs).filter((c) => !fighting.has(c.tokenId))].map((c) => c.tokenId);
   return { mapId: event.mapId, tokenIds, show: creatures.filter((c) => c.hidden).map((c) => c.tokenId), surprised: tokenIds.filter(isSurprised) };
 }
 

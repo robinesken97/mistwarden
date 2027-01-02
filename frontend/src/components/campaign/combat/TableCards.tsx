@@ -44,7 +44,7 @@ import type socketClient from '@/services/socket';
 import { api } from '@/services/api';
 import { checkKey, shownOnCard, turningKey, useTableCards, type DueSave, type ToldEvent } from '@/stores/tableCardsStore';
 import RollSituationRows from '@/components/character-sheets/RollSituationRows';
-import { addedWords, askedRoll, ruledD20, totalHint } from '@/components/sheet/askedRoll';
+import { addedWords, askedRoll, modeWords, ruledD20, totalHint } from '@/components/sheet/askedRoll';
 import { openRest } from '@/stores/openSheetStore';
 import { useSheetView } from '@/components/sheet/useSheetView';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
@@ -54,7 +54,7 @@ import type { CampaignAutomation } from '@/types/librarySources';
 import type { TableRoll } from '@/types/rollTables';
 import { appliedWords, doesWords } from '@/utils/tableResults';
 import { restWords } from '@/utils/beforeFight';
-import { asSentence } from '@/utils/format';
+import { aOrAn, asSentence } from '@/utils/format';
 import type { CheckOutcome, CheckPrompt, CheckState, EventAsks, EventPromptCard, LairNotice, LegendaryNotice, RestOffer, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
@@ -75,7 +75,6 @@ export const CARD = cn(PLACE, 'max-w-[28rem]');
 export const WIDE_CARD = cn(PLACE, 'max-w-[36rem]');
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const abilityOf = (key: AbilityKey) => FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)].toLowerCase() as Ability;
-const aOrAn = (label: string) => (/^[AEIOU]/.test(label) ? 'an' : 'a');
 export const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Sends one thing at a time and says a refusal as a toast; resolves with the answer, or null where it was refused. */
@@ -196,6 +195,9 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
     ...[usedWords(check, (key) => FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.label ?? key) ?? []].flat(),
     ...(check.sight ? ['It needs sight.'] : []),
     ...(prompt.helped ? ['Helped: roll two d20, the higher counts.'] : []),
+    ...[modeWords(ruling?.mode, known?.reasons) ?? []].flat(),
+    // The server keeps every Stealth total from the others.
+    ...(check.skill === 'stealth' ? ['Only you and the DM see the total.'] : []),
   ];
   const roll = () => { if (!busy && total !== null && (!byHand || total !== undefined)) void send(total === undefined ? {} : { typed: { total } }); };
   return (

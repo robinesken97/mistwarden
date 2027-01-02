@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EncounterSpottedEvent, SpottedPair, SurpriseWhy } from '@/types/encounters';
-import { areSurprised, encounterStart, failedWords, inQuestion, metCharacters, metCreatures, nobodySurprised, oneSided, pressDoes, initiativeAdds, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative } from '../encounterCard';
+import { areSurprised, besidesFighters, encounterStart, failedWords, inQuestion, metCharacters, metCreatures, nobodySurprised, oneSided, pressDoes, initiativeAdds, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative } from '../encounterCard';
 
 const pair = (creature: string, character: string, distanceFt: number, over: Partial<SpottedPair> = {}, kept: Partial<SpottedPair['creature']> = {}): SpottedPair => ({
   creature: { tokenId: creature, name: creature, hidden: false, ...kept }, character: { tokenId: character, name: character }, creatureSees: true, characterSees: true, distanceFt, isNew: false, ...over,
@@ -105,6 +105,15 @@ describe('encounterCard', () => {
   it('sends the creatures left in, every character, the hidden ones to show and the marks of those that join', () => {
     const event = spotted([pair('wolf', 'aria', 5), pair('ogre', 'aria', 5, {}, { hidden: true }), pair('spy', 'aria', 5, {}, { hidden: true })], { surprised: ['aria', 'spy'] });
     expect(encounterStart(event, new Set(['spy']), (id) => event.surprise.surprised.includes(id))).toEqual({ mapId: 'm', tokenIds: ['wolf', 'ogre', 'aria'], show: ['ogre'], surprised: ['aria'] });
+  });
+
+  it('leaves those who fight out of what is sent, and is over once all of them do', () => {
+    const event = spotted([pair('wolf', 'aria', 5), pair('spy', 'aria', 5, {}, { hidden: true })], { surprised: ['aria', 'spy', 'wolf'] });
+    const on = new Set(['aria', 'wolf']);
+    const left = besidesFighters(event, on)!;
+    expect(left.pairs.map((p) => p.creature.tokenId)).toEqual(['spy']);
+    expect(encounterStart(left, new Set(), () => true, on)).toEqual({ mapId: 'm', tokenIds: ['spy'], show: ['spy'], surprised: ['spy'] });
+    expect(besidesFighters(event, new Set([...on, 'spy']))).toBeNull();
   });
 
   it('gives the reason of a suggestion and of what it cannot judge', () => {
