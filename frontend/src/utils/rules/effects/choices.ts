@@ -273,7 +273,7 @@ function sheetPicks(sheet: Record<string, unknown>, all: readonly Resolved[]): C
 }
 
 /** Whether the sheet knows a spell by name, as a cantrip or a spell row. */
-function knowsSpell(sheet: Record<string, unknown>, spell: string): boolean {
+export function knowsSpell(sheet: Record<string, unknown>, spell: string): boolean {
   const casting = rec(sheet.spellcasting);
   const names = [
     ...(Array.isArray(casting.cantrips) ? casting.cantrips : []),

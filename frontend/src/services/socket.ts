@@ -5,7 +5,7 @@ import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import { diceOfToken } from '@/utils/diceWord';
-import type { AskedThrow, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type { LastingChange, LastingEnd, LastingSpell } from '@/utils/rules/effects/lasting';
 import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
@@ -93,7 +93,8 @@ import type {
   TriggerFiredEvent, TriggerFireEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
   TrapNoticeAck, TrapNoticedEvent, TrapStateEvent, TrapStateAck, TrapDisarmEvent, TrapDisarmAck, TrapSenseAck,
 } from '@/types/areas';
-import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent } from '@/types/walls';
+import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent, WallSegment } from '@/types/walls';
+import { withDoorLock } from '@/utils/doorLocks';
 import type {
   CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, RestOffer, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
   IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
@@ -711,6 +712,11 @@ class SocketClient {
   /** Use a healer's kit, an antitoxin or a healing potion on the character or the creature of `targetTokenId`, light a torch, a candle or a lamp, or coat `weapon` with an injury poison: the server counts the use. */
   applyItem(data: { characterId: string; /** Left out only to put out what the gear lit (`light: 'out'`). */ itemIndex?: number; itemName?: string; targetTokenId?: string; weapon?: string; /** A poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; /** A hooded lantern, a torch, a candle or a lamp: how it is left (`hooded`: the lantern alone). */ light?: 'lit' | 'hooded' | 'out'; /** A healing potion's total, rolled with real dice. */ typed?: { total: number }; spend?: boolean; /** A weapon reloaded, or fire sprayed at `targetTokenId` (the house rule `firearms`). */ fire?: 'reload' | 'spray'; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
     return this.askFor<GearUsedAck>('item.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the inventory before you try again.');
+  }
+
+  /** The minutes each light of the character's gear still burns, none where the campaign counts no time; `item.burning` says them again as time passes. */
+  burningLeft(characterId: string): Promise<ItemAck<{ left: Partial<Record<BurningLight, number>> }>> {
+    return this.askFor('item.burning', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The character's owner asks the DM what an item is; the answer is the same whatever it is. */
@@ -1803,6 +1809,11 @@ class SocketClient {
     if (!answer.ok) return;
     const said = answer.opened ? (how === 'pick' ? 'The lock is open.' : 'The door gives way.') : `The door holds (${answer.total}).`;
     for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.warning ? `${said} ${answer.warning}` : said });
+  }
+
+  /** GM: the players find a secret door. Sent without an `opId`, so this page takes it from `wall:updated` as every other does. */
+  showDoor(mapId: string, door: WallSegment): void {
+    this.socket?.emit('wall:update', { mapId, segment: withDoorLock(door, { secret: false }) });
   }
 
   /** GM: who would notice a secret door in passing. */

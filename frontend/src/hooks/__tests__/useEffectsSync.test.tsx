@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { EffectHookEvent, EffectsStateEvent } from '@/types/effects';
+import { useTableCards } from '@/stores/tableCardsStore';
 import { useGameStore } from '@/stores/gameStore';
 
 const handlers = new Map<string, (data: never) => void>();
@@ -87,6 +88,15 @@ describe('useEffectsSync', () => {
     act(() => useGameStore.getState().setTokens([{ id: 'a', position: { x: 2, y: 2 } }, { id: 'b' }, { id: 'c' }] as never, 'm1'));
     act(() => { vi.advanceTimersByTime(1000); });
     expect(client.requests).toBe(2);
+  });
+
+  it('puts a light about to go out and the saves a creature owes on a card, not in a toast', () => {
+    renderHook(() => useEffectsSync());
+    showToast.mockClear();
+    act(() => handlers.get('effect.hook')!({ effect: 'Burn time', text: 'x', characterId: 'c1', burning: { characterId: 'c1', gear: 'torch', minutesLeft: 10 } } as never));
+    act(() => handlers.get('effect.hook')!({ effect: 'Save due', text: 'x', characterId: 'c1', saves: [] } as never));
+    expect(showToast).not.toHaveBeenCalled();
+    expect(Object.keys(useTableCards.getState().told)).toEqual(['Burn time:c1:torch', 'Save due:c1']);
   });
 
   it('shows what a hook says as a toast, and lets go of its listeners when it unmounts', () => {

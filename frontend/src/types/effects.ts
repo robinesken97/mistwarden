@@ -68,6 +68,9 @@ export interface EffectsStateEvent {
 }
 
 /** `effect.hook`: what a turn hook of an effect says, sent to the GM and the target's owner. */
+/** A light from a character's inventory, by the word the server counts its minutes under. */
+export type BurningLight = 'torch' | 'candle' | 'lamp' | 'lantern';
+
 export interface EffectHookEvent {
   /** Absent where a character's own feature speaks (services/featureTurn.ts). */
   effectId?: string;
@@ -78,7 +81,7 @@ export interface EffectHookEvent {
   /** The effect one press ends, for the DM and the player alike: a rage that may be over. `sheet:rage`: the one the sheet of `characterId` keeps by hand. */
   ends?: string;
   /** `effect` "Burn time", a light lit from the character's inventory: what burns, and the minutes it has left (0: burned out). For the DM and its holder. */
-  burning?: { characterId: string; gear: 'torch' | 'candle' | 'lamp' | 'lantern'; minutesLeft: number };
+  burning?: { characterId: string; gear: BurningLight; minutesLeft: number };
   /** `effect` "Save due", for the DM alone: the saves this creature's diseases and poisons ask for now. `effectId` is what `affliction.advance` takes; `hidden`: the players do not know of it. */
   saves?: Array<{ effectId: string; affliction: string; name: string; ability: AbilityKey; dc: number; count: number; hidden: boolean }>;
   /** To the DM: what an asked check or the Search action came to. */

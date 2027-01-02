@@ -181,10 +181,7 @@ export function encounterStart(event: EncounterSpottedEvent, leftOut: ReadonlySe
 }
 
 /** An initiative rolled with real dice, as the server takes it: a whole total from -20 to 99; null for anything else. */
-export function typedInitiative(text: string): number | null {
-  const total = /^-?\d{1,2}$/.test(text) ? Number(text) : NaN;
-  return total >= -20 ? total : null;
-}
+export { typedTotal as typedInitiative } from './typedTotal';
 
 /** What a creature adds to its d20, as the player's card says it. Without a number it has a fixed score and rolls nothing. */
 export const initiativeAdds = (bonus: number | undefined): string => (bonus === undefined ? 'Fixed score' : bonus === 0 ? 'No bonus' : `Bonus ${formatModifier(bonus)}`);
