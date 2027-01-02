@@ -433,13 +433,13 @@ describe("the DM's token menu", () => {
     expect(rows()).toEqual(gm([], true));
   });
 
-  it('on an object: no Roll, no push and no crossing to the spirit layer', () => {
+  it('on an object: no Roll, no hiding, no push and no crossing to the spirit layer', () => {
     render(<MapCanvas />);
     show(goblin({ type: TokenType.OBJECT }));
     rightClick(0, 19);
 
     // An object is never pushed (D2), has no afflictions and does not fly.
-    expect(rows()).toEqual(gm([]).filter((r) => r !== HEIGHT));
+    expect(rows()).toEqual(gm([]).filter((r) => r !== HEIGHT && r !== 'Hide with Stealth'));
     expect(submenuOf('More')).toEqual(['› Teleport', '› ---', '› Duplicate', '› Save to Library']);
   });
 
