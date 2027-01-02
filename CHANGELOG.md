@@ -158,7 +158,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
-- Dice are thrown over the map: they bounce off each other, roll out, turn their results to you and fly into the log one after the other. The log shows a roll at once and its figures as the dice turn. A natural 20 glows, a natural 1 lands dull and cracks. 6 and 9 are underlined on every die. With reduced motion the dice only lie there, and **Simple** shows the same throw without 3D graphics.
+- Dice are thrown over the map: they bounce off each other, roll out, turn their results to you and fly into the log one after the other. The log shows a roll at once and its figures as the dice turn. A natural 20 glows, a natural 1 lands dull and cracks. 6 and 9 are underlined on every die. With reduced motion the dice only lie there, and **Simple** shows the same throw without 3D graphics. Where the browser has no graphics card to draw with, the **Simple** dice are thrown, as the 3D ones would freeze the table for seconds.
 - On a wide screen the **Atmosphere** card stands beside the tabs, where an open tab's panel stands, and the tabs stay in use: a press on one opens it in place of the card.
 - On a hex map the edge of the fog follows the hexes instead of cutting them into squares.
 - **Edit** on a 5E sheet opens the creator's window: the species, classes, background and abilities the character has, each ability score with its base and its bonuses, and every field of the sheet under **All fields**. Only the DM corrects a bonus of a character in a campaign. **Level up** and **Remove level** are in its **Class** step, and the sheet's own page opens it in place. Closing a window with unsaved changes asks the same question everywhere, with **Keep editing** first.
