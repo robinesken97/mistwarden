@@ -88,6 +88,7 @@ import { controlsToken } from '@/utils/tokenOwnership';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
+import { LOOK_AGAIN } from '@/utils/encounterCard';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import { scrollToRow } from '@/utils/scrollToRow';
 import type { TypedRoll } from '@/types';
@@ -834,6 +835,11 @@ export default function InitiativeTracker() {
     return undefined;
   };
 
+  const handleLookAgain = async () => {
+    const answer = await socket?.resetEncounters();
+    if (answer) showToast(answer.ok ? 'Looked again. An encounter in sight shows at the top of the map while a session runs.' : answer.error, answer.ok ? 'info' : 'error');
+  };
+
   const handleStartConfirmed = () => {
     if (!socket) return;
     socket.emitInitiativeStart({ surprised: combatState.combatants.filter(isSurprised).map((c) => c.tokenId) });
@@ -1092,6 +1098,7 @@ export default function InitiativeTracker() {
       { kind: 'command', id: 'ask-check', icon: Dices, label: 'Ask for a check', run: () => setShowAskCheck(true) } as const,
       { kind: 'command', id: 'stealth', icon: EyeOff, label: 'Compare Stealth', run: () => setShowStealth(true) } as const,
     ] : []),
+    ...(is5e && !combatState.active && campaign?.automation?.encounters !== 'off' ? [{ kind: 'command', id: 'encounters', icon: Swords, label: LOOK_AGAIN, note: 'Brings a dismissed one back.', run: () => void handleLookAgain() } as const] : []),
     ...(givesXp ? [{ kind: 'command', id: 'award-xp', icon: Trophy, label: 'Award XP', run: () => setXpFor(xpCreatures()) } as const] : []),
     // With nobody in the order it is the foot's own button.
     ...(hasCombatants ? [{ kind: 'command', id: 'pass-time', icon: Clock, label: 'Pass time', run: () => setShowPassTime(true) } as const] : []),

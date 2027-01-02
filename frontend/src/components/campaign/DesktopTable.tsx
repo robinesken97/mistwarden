@@ -1029,8 +1029,7 @@ export default function DesktopTable({
   const connection = status !== 'connected' && <ConnectionStatus />;
 
   const topCards = (
-    // With a menu open it stands over the notices at the map's right (z-50, DeathSaveTurnNotice).
-    <header ref={titleBar} className={cn('pointer-events-none absolute top-2 z-[41] flex justify-between gap-2 has-[[aria-haspopup=true][aria-expanded=true]]:z-[51]', EDGE_LEFT, EDGE_RIGHT)}>
+    <header ref={titleBar} className={cn('pointer-events-none absolute top-2 z-[41] flex justify-between gap-2', EDGE_LEFT, EDGE_RIGHT)}>
       {/* On the wide layout the title card ends where the panel does, open or not.
           Short of room, the name gives way first, then the buttons' track. Under
           768 px a lost connection is its symbol and Retry, without the word. */}

@@ -347,12 +347,24 @@ describe('what a sheet knows of its own total', () => {
     expect(await told('bob', 'stealth.')).toEqual([]);
   });
 
-  it('ends with the order, also one whose fight never started', async () => {
-    await call('alice', 'stealth.roll', { tokenId: 'aldra' });
-    heard.gm = [];
-    sockets.gm.emit('initiative.end');
-    while (!heard.gm.some(([e]) => e === 'initiative.state')) await new Promise((resolve) => setTimeout(resolve, 10));
-    expect((await told('alice', 'stealth.')).at(-1)).toEqual(['stealth.ended', { tokenId: 'aldra' }]);
+  it('ends with a fight that ran; an order emptied before its start keeps it and says nothing', async () => {
+    await call('alice', 'stealth.roll', { tokenId: 'aldra', ...typed(16) });
+    const order = (active: boolean) => setState(campaignId, {
+      active, round: active ? 1 : 0, currentTokenId: active ? 'aldra' : null,
+      combatants: [{ tokenId: 'aldra', mapId, name: 'aldra', imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: null }],
+    });
+    const end = async () => {
+      heard.gm = []; heard.alice = [];
+      sockets.gm.emit('initiative.end');
+      while (!heard.gm.some(([e]) => e === 'initiative.state')) await new Promise((resolve) => setTimeout(resolve, 10));
+    };
+    order(false);
+    await end();
+    expect(await told('alice', 'stealth.')).toEqual([]);
+    expect(await kept()).toEqual({ aldra: 16 });
+    order(true);
+    await end();
+    expect(await told('alice', 'stealth.')).toEqual([['stealth.ended', { tokenId: 'aldra' }]]);
     expect(await kept()).toEqual({});
   });
 });

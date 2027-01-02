@@ -83,6 +83,7 @@ import {
 } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import type { InitiativeEnd } from '../validators/initiative';
 import type { TypedRoll } from '../validators/typedRoll';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
@@ -93,7 +94,7 @@ import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './fe
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { endAllStealth, forgetAmbushes } from './stealth';
-import { forgetAsksTold, playedTokens, tellAsks, tellMissing, type InitiativeAsk, type InitiativeMissing } from './initiativeAsks';
+import { forgetAsksTold, openAsks, playedTokens, tellAsks, tellMissing, type InitiativeAsk, type InitiativeMissing } from './initiativeAsks';
 import { budgetsOf } from './movement';
 import { sheetHpRule, sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
 import { fightMoment, storedFight } from './rollFight';
@@ -294,6 +295,11 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   // A death save still owed from a passed turn: the GM is told of every one, a player of their own characters' only.
   const owedSaves = deathSavesOwedNow(campaignId);
   const owners = owedSaves.length ? await prisma.character.findMany({ where: { id: { in: owedSaves }, campaignId }, select: { id: true, userId: true } }) : [];
+  // What those asked for add to their d20, worked out as a player's own roll is.
+  const onMap = onTable ? readTokens(onTable.tokens) : [];
+  const due = new Set(changed?.priming || playerIds.length === 0 ? [] : openAsks(campaignId, state).map((c) => c.tokenId));
+  const asked = onMap.filter((t) => due.has(t.id));
+  const resolved = onTable && asked.length > 0 ? await resolveInitiative({ campaignId, userId: '', role: 'PLAYER' }, onTable.id, asked, onMap) : null;
   if (overtaken()) return;
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
@@ -306,7 +312,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
     const own = r.role === 'SPECTATOR' ? [] : owners.filter((c) => playsSheet(r.userId, c)).map((c) => c.id);
     send(r, projectCombatState(state, byId(withForms(r, forRole)), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets?.told, own));
     // After the order, which lists the creatures it names; only those this member's order has.
-    if (!changed?.priming) tellAsks(campaignId, r, state, tokens.filter((t) => forRole.some((sent) => sent.id === t.id)), !!only);
+    if (!changed?.priming) tellAsks(campaignId, r, state, tokens.filter((t) => forRole.some((sent) => sent.id === t.id)), !!only, (tokenId) => resolved?.get(tokenId)?.bonus);
   }
   if (!only && !changed?.priming) owedToAll.delete(campaignId);
 }
@@ -526,7 +532,7 @@ export async function askInitiative(io: Server, campaignId: string, tokenIds?: r
   }
   return { ok: true, asked, unasked };
 }
-export const FIGHT_RUNS = 'The fight has started already';
+export const FIGHT_RUNS = 'Combat has started already';
 
 /** Remove a token from the combatant list; `removed` is false when it was not in it. */
 export async function removeCombatant(io: Server, actor: InitiativeActor, data: { tokenId: string }): Promise<InitiativeOutcome<{ removed: boolean }>> {
@@ -596,7 +602,7 @@ export type PlayerRollGate = (
 const isUnnamed = (token: MapToken): boolean => token.obscured === true || token.nameHidden === true;
 
 /** What a token rolls: null where nothing system-specific applies. `hiddenCounts`: a condition players are not sent changed it (one only the GM sees, or any of an obscured token), so the dice would tell of it. */
-interface ResolvedInitiative { resolution: ReturnType<typeof resolveCharacterInitiative>; hiddenCounts: boolean; /** The character's reroll rules for the d20 (Lucky), named as whoever reads the roll may. */ rerolls: ReturnType<typeof rerollsFor> }
+interface ResolvedInitiative { resolution: ReturnType<typeof resolveCharacterInitiative>; hiddenCounts: boolean; /** The character's reroll rules for the d20 (Lucky), named as whoever reads the roll may. */ rerolls: ReturnType<typeof rerollsFor>; /** What is added to the d20, as its player is told before the roll: without an aura whose holder not every player is sent. Undefined where nothing is rolled. */ bonus?: number }
 
 /**
  * What auras add to these tokens' initiative (a generic aura's `initiative`, effects/aura.ts), by token id. `hidden`: one comes
@@ -689,7 +695,9 @@ async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: 
       hiddenCounts = false;
     }
     const aura = auras.get(token.id);
-    if (aura && aura.bonus !== 0 && resolution?.kind === 'roll' && tableRulesOf(campaign?.rules).initiativeVariant !== 'side') {
+    const auraCounts = !!aura && resolution?.kind === 'roll' && tableRulesOf(campaign?.rules).initiativeVariant !== 'side';
+    const bonus = resolution?.kind === 'fixed' ? undefined : Number(/[+-]\d+$/.exec(resolution?.expression ?? '')?.[0] ?? 0) + (auraCounts ? aura.seen : 0);
+    if (auraCounts && aura.bonus !== 0 && resolution?.kind === 'roll') {
       resolution = { ...resolution, terms: aura.hidden && actor.role !== 'GM' ? undefined : [...(resolution.terms ?? []), { label: 'Aura', amount: aura.bonus, kind: 'effect' }], expression: `${resolution.expression}${formatModifier(aura.bonus)}`, label: `${resolution.label}${formatModifier(aura.bonus)}` };
       hiddenCounts ||= aura.hidden;
     }
@@ -698,7 +706,7 @@ async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: 
     }
     // A player reads what a roll is made of for their own character alone, as effects.ts termsReadBy.
     if (resolution?.kind === 'roll' && actor.role !== 'GM' && !playsSheet(actor.userId, character)) resolution = { ...resolution, terms: undefined };
-    resolved.set(token.id, { resolution, hiddenCounts, rerolls });
+    resolved.set(token.id, { resolution, hiddenCounts, rerolls, bonus });
   }
   return resolved;
 }
@@ -1155,8 +1163,9 @@ function newRoundOrder(order: readonly CombatantEntry[], rolls: ReadonlyMap<stri
  * (SRD 5.1, Surprise): exactly those are marked, every other mark is taken off. Left out, the marks the GM set on the
  * token card stand. Under the campaign's 2024 surprise rule every mark is taken off: that rule skips no turn.
  * Where the first turn comes below initiative count 20 the DMs are told which lairs act before it; the start is never held.
+ * With `beforeStart` a fight that runs by now, another DM's start, goes on as it is.
  */
-export async function startCombat(io: Server, actor: InitiativeActor, data: { surprised?: string[] } = {}): Promise<InitiativeOutcome> {
+export async function startCombat(io: Server, actor: InitiativeActor, data: { surprised?: string[]; beforeStart?: boolean } = {}): Promise<InitiativeOutcome> {
   if (getCombatState(actor.campaignId).combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
   const skips = surpriseSkipsTurn((await campaignSettings(actor.campaignId)).rules);
   const lairs = await lairTokens(actor.campaignId, getCombatState(actor.campaignId));
@@ -1165,6 +1174,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
 
   // Read again: the order may have changed while the rules were read.
   const state = getCombatState(actor.campaignId);
+  if (data.beforeStart && state.active) return refuse(409, FIGHT_RUNS);
   if (state.combatants.length === 0) return refuse(409, 'Add combatants before starting combat');
   // Under the 2024 rule every mark goes, so one set before the rule was switched cannot come back with it.
   if (data.surprised !== undefined || !skips) {
@@ -1444,13 +1454,15 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
   return passTurn(io, actor, { turnId: data.turnId, by: isGM ? 'dm' : 'player' });
 }
 
-/** End combat and clear the order. */
-export async function endCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
+/** End combat and clear the order. `beforeStart`: refused once the fight runs, which another DM may have started meanwhile. */
+export async function endCombat(io: Server, actor: InitiativeActor, data: InitiativeEnd = {}): Promise<InitiativeOutcome> {
   const { active, combatants } = getCombatState(actor.campaignId);
+  if (data.beforeStart && active) return refuse(409, FIGHT_RUNS);
   // What waits for an open card (a cast, its effect) would wait until somebody asked again: closed while the fight still stands.
   if (active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
   clearCombatState(actor.campaignId);
-  await bestEffort('stealth.end', () => endAllStealth(actor.campaignId));
+  // An order that never started is only called off: who sneaked up is still sneaking when they meet again.
+  if (active) await bestEffort('stealth.end', () => endAllStealth(actor.campaignId));
   await forgetEncounters(io, actor.campaignId, 'ended');
   await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).
