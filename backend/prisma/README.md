@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 56 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 57 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -84,6 +84,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 56 models grouped by dom
 - `Message` — chat history (player, GM, system, dice rolls, character actions, whispers). A `WHISPER` is for one member, named in `recipientId`; when that account is deleted the column becomes null and the whisper stays
 - `DiceRoll` — historical dice rolls with breakdowns; `userId` becomes null when the roller's account is deleted, and the roll stays. `combatEventId` names the combat event a roll belongs to (null for every other roll, and once the event is deleted)
 - `CombatEvent` — one attack or save resolved on the server (`services/combatEvents.ts`): `data` is the whole event (`utils/rules/effects/combatEvent.ts`), read back through `validators/combatEvent.ts` and only ever sent through `projectCombatEvent`; `groupId` joins the rays of one cast. Deleted with its campaign. Not in a campaign archive
+- `AppliedChange` — one thing applying a `CombatEvent` changed, for the DM's Undo (`services/appliedChanges.ts`, `services/takeBack.ts`): what it was and what it became, of which sheet, token, effect or area. Server only, goes with its event
 - `AtmospherePlaylist` — a GM's playlist of the campaign's audio tracks (`campaignId`), with whether it plays shuffled; `ownerUserId` is for a user's own playlists, which nothing makes yet. Deleted with its campaign or owner
 - `AtmospherePlaylistTrack` — one track of a playlist: the audio asset, its `position`, and its duration in seconds when the GM's browser read it. Deleted with its playlist or its asset. What plays now is not a row: it is the `atmosphereAudio` key of `Campaign.vibeSettings` (`services/nowPlaying.ts`)
 - `AtmosphereMood` — a GM's mood (`campaignId`): a name, the map's tint (`hue`, `#RRGGBB`), the `effect` (a kind of weather, `utils/weather.ts`) it sets on the table's scene or none, and a playlist or none (`SetNull` when the playlist is deleted), in `position` order. `ownerUserId` is for a user's own moods, which nothing makes yet. A campaign gets the six starter moods the first time its moods are listed, once (`Campaign.moodsSeeded`). The mood in force is not a row: it is `mood` in the now-playing state. Deleted with its campaign or owner

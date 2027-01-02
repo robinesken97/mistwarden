@@ -22,6 +22,7 @@ import { namedCostBack } from '../utils/rules/effects/dice';
 import { pointsLeft, pointWard, readEffects, type Effect } from '../utils/rules/effects/model';
 import { readFeaturePool } from '../utils/rules/fifthEdition';
 import { absorbIntoBuffer } from '../utils/rules/hitPoints';
+import type { WardLeft } from '../utils/takeBack';
 import { emitCharacterUpdated } from '../websocket/utils';
 // Cycles, used at call time only.
 import { clearEffectConditions, type EndedRow } from './effectConditions';
@@ -30,8 +31,19 @@ import { tellGms } from './falls';
 
 interface Took { id: string; effect: Effect; amount: number; left: number }
 /** What the wards on a creature take of a hit, not written yet. */
-export interface Warded { absorbed: number; took: Took[] }
-const NOTHING: Warded = { absorbed: 0, took: [] };
+export interface Warded { absorbed: number; took: Took[]; /** Every ward as it stood before. */ were: WardLeft[] }
+const NOTHING: Warded = { absorbed: 0, took: [], were: [] };
+
+/** When a row was made, in ms. One read as JSON in the database has its time without a zone, which is UTC. */
+export const rowTime = (at: Date | string): number => (typeof at === 'string' ? Date.parse(/Z$/.test(at) ? at : `${at}Z`) : at.getTime());
+
+/** What is left of the ward an effect's row is; null for a row that is none. */
+export function wardOf(row: { id: string; effect: unknown; createdAt?: Date | string }): WardLeft | null {
+  const effect = readEffects([row.effect])?.[0];
+  const ward = pointWard(effect);
+  const since = row.createdAt === undefined ? undefined : rowTime(row.createdAt);
+  return ward && typeof ward.points === 'number' ? { id: row.id, left: pointsLeft(effect!), max: ward.points, ...(ward.stays && { stays: true as const }), ...(since !== undefined && { since }) } : null;
+}
 
 /** What they would take of `damage`, the rows locked until the transaction is over. */
 export async function readWards(tx: Prisma.TransactionClient, campaignId: string, on: { characterId: string } | { tokenId: string }, damage: number): Promise<Warded> {
@@ -50,7 +62,7 @@ export async function readWards(tx: Prisma.TransactionClient, campaignId: string
     if (met.absorbed > 0) took.push({ id: row.id, effect, amount: met.absorbed, left: left - met.absorbed });
     through = met.through;
   }
-  return { absorbed: damage - through, took };
+  return { absorbed: damage - through, took, were: rows.flatMap((r) => wardOf(r) ?? []) };
 }
 
 /** Write what they took; the rows that ended go into `ended`. */

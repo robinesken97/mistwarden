@@ -22,6 +22,10 @@ function stateOf(event: CombatEvent, card: string | null): CombatEvent {
   const attack: CombatEvent = { ...plain, kind: 'attack', against: { kind: 'ac' }, roll: { rollId: null, total: 19, face: 14 }, targets: [] };
   switch (card) {
     case 'notset': return { ...event, stage: 'applied', targets: event.targets.map((t, i) => ({ ...t, ...(t.consequences && { consequences: t.consequences.map((c) => ({ ...c, status: i === 0 ? 'proposed' as const : 'applied' as const })) }) })) };
+    case 'applied': case 'undone': case 'kept': return { ...event, stage: 'applied', undoable: true, targets: event.targets.map((t, i) => ({
+      ...t, ...(t.damage && { damage: { ...t.damage, applied: true } }), ...(t.consequences && { consequences: t.consequences.map((c) => ({ ...c, status: 'applied' as const })) }),
+      ...((card !== 'applied' || i === 0) && { takenBack: true as const }), ...(card === 'kept' && i === 0 && { leftAsIs: [{ what: `${t.creature.name}: hit points`, now: '15', back: '23' }] }),
+    })) };
     case 'attack': return { ...attack, damage: { rollId: null, total: 9, parts: [{ amount: 9, type: 'slashing' }] }, targets: [only('goblin', { ac: 15, outcome: 'hit', damage: { amount: 9, applied: false, defenses: [] } })] };
     case 'miss': return { ...attack, roll: { rollId: null, total: 8, face: 3 }, targets: [only('goblin', { ac: 15, outcome: 'miss' })] };
     case 'effect': return { ...event, spell: { id: null, name: 'Levitate', slotLevel: 2 }, against: { kind: 'dc', dc: 15, ability: 'con' }, onSuccess: undefined, damage: undefined, targets: [only('fanatic', { roll: { rollId: null, total: 9, face: 7 }, outcome: 'fail', consequences: [{ kind: 'effect', name: 'Levitate', status: 'proposed' }] })] };
@@ -66,5 +70,5 @@ export default function StateCard({ step, spell, event, card, folded = false }: 
   const shown = asSent(stateOf(event, card));
   if (step === 4) return <SavesCard event={shown} folded={folded} onRoll={none} onResolve={none} onLater={none} />;
   if (card === 'waiting') return <WaitingHitCard event={shown} onResolve={none} onLater={none} />;
-  return <ResultCard event={shown} effectsMode={card === 'player' ? 'auto' : 'suggest'} onApply={none} onDone={none} onLater={none} />;
+  return <ResultCard event={shown} effectsMode={card === 'player' ? 'auto' : 'suggest'} onApply={none} onDone={none} onUndo={none} onLater={none} />;
 }

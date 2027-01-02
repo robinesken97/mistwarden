@@ -25,7 +25,7 @@ describe('where the tour’s card stands', () => {
 
   it('has no place where the target leaves none', () => {
     expect(freePlace({ x: 20, y: 30 }, size, room, [[box(8, 150, 374, 400)]])).toBeNull();
-    expect(leastPlace({ x: 20, y: 8 }, size, room, [box(8, 150, 374, 400)])).toEqual({ x: 20, y: 508 });
+    expect(leastPlace({ x: 20, y: 8 }, size, room, [box(8, 150, 374, 400)]).at).toEqual({ x: 20, y: 508 });
   });
 
   it('stays where it stands while that is free, and moves once something comes there', () => {

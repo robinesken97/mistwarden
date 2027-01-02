@@ -178,6 +178,7 @@ import { damageThrows, typedD20Words, typedDamage, typedExpression, typedRefusal
 import type { TypedRoll } from '../validators/typedRoll';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { NO_COVER } from '../utils/spirit-layer';
+import { landsOn, markUndoable, noteReaction, recordApplied, recordSpent } from './appliedChanges';
 import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentToItsPlayers, sentTokenHp, shownToItsPlayers, takeBackCastEffect, termsReadBy, type EffectMember, type Seen, type WithinApply } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
@@ -717,18 +718,21 @@ const readsSaveOf = (viewer: CombatViewer, tokenId: string) => viewer.seen?.toke
  * Send `event` to each socket of the campaign as its member may see it, nothing to one it projects to nothing, and keep
  * what each member who is no GM was sent, connected or not (keepTold): the past reads that copy (pastCombatEvents).
  * `restDecided`: it goes on from what was left to the DM (`open`), and who reads it as applied already hears nothing.
+ * `was`: the event before a change that some may not know of (services/takeBack.ts): who would read both alike is sent nothing, and keeps the copy they have.
  */
-export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent, toldAlready = false, restDecided = false): Promise<void> {
+export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent, toldAlready = false, restDecided = false, was?: CombatEvent): Promise<void> {
   const members = [...(await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })), PLAIN_PLAYER];
   const viewerOf = await viewersFor(campaignId, event, members);
   const gms = new Set(members.flatMap((m) => (m.role === 'GM' ? [m.userId] : [])));
-  const copies = new Map(members.map((m) => [m.userId, projectCombatEvent(event, viewerOf(m))]));
+  // Both by what they see now, so that nothing but the change itself counts.
+  const alike = (m: Member) => !!was && m.role !== 'GM' && JSON.stringify(projectCombatEvent(was, viewerOf(m))) === JSON.stringify(projectCombatEvent(event, viewerOf(m)));
+  const copies = new Map(members.filter((m) => !alike(m)).map((m) => [m.userId, projectCombatEvent(event, viewerOf(m))]));
   const ended = await outlinesEnded(event.id, [...copies].flatMap(([userId, copy]) => (copy || gms.has(userId) ? [] : [userId])))
     .catch((err) => { logger.warn('combat event: whose outline ended not read', { err, campaignId, eventId: event.id }); return new Map<string, CombatEventSent>(); });
   // A copy that could not be kept is no reason to tell the table nothing.
   await keepTold(event.id, [...copies, ...ended].filter(([userId]) => !gms.has(userId)))
     .catch((err) => logger.warn('combat event: what was told not kept', { err, campaignId, eventId: event.id }));
-  await noteOutcome(io, campaignId, event, copies);
+  if (!was) await noteOutcome(io, campaignId, event, copies);
   const again = new Set(restDecided ? members.flatMap((m) => (restTold(event, viewerOf(m)) ? [m.userId] : [])) : []);
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { userId = '', role } = s as unknown as AuthenticatedFields;
@@ -2443,10 +2447,16 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent, le
   const struck: Struck[] = [];
   const spell = event.spell ? await castFacts(campaignId, event.spell).catch(() => null) : null;
   try {
-    return await afterTheBlow({ spell, secret: event.secret }, () => landEvent(io, campaignId, event, leave, struck));
+    return await recordApplied(campaignId, event, async () => {
+      try {
+        return await afterTheBlow({ spell, secret: event.secret }, () => landEvent(io, campaignId, event, leave, struck));
+      } finally {
+        // After the event's own effects: damage back may end the concentration they hang on.
+        for (const s of struck) await bestEffort('combat.reflect', () => landsOn(s.back.holder.id, () => strikeBack(io, campaignId, s.back, s.blow, { secret: event.secret, quiet: s.quiet })));
+      }
+    });
   } finally {
-    // After the event's own effects: damage back may end the concentration they hang on.
-    for (const s of struck) await bestEffort('combat.reflect', () => strikeBack(io, campaignId, s.back, s.blow, { secret: event.secret, quiet: s.quiet }));
+    await bestEffort('combat.undoable', () => markUndoable(event));
   }
 }
 
@@ -2500,14 +2510,14 @@ async function landEvent(io: Server, campaignId: string, event: CombatEvent, lea
     if (await effectFailed()) return false;
     for (let i = 0; i < event.targets.length; i++) {
       if (failed.has(event.targets[i].creature.tokenId)) continue;
-      if ((await step(campaignId, event, 'healing', () => giveHealing(io, campaignId, event, i))) && !event.targets[i].heal?.applied) failed.add(event.targets[i].creature.tokenId);
+      if ((await step(campaignId, event, 'healing', () => landsOn(event.targets[i].creature.tokenId, () => giveHealing(io, campaignId, event, i)))) && !event.targets[i].heal?.applied) failed.add(event.targets[i].creature.tokenId);
     }
   } else {
     for (let i = 0; i < event.targets.length; i++) {
       const { damage, creature } = event.targets[i];
       if (failed.has(creature.tokenId)) continue;
       if (event.feature?.toZero && event.targets[i].consequences?.some((c) => isZero(c) && c.status === 'proposed') && !damage) {
-        if (await step(campaignId, event, 'damage', () => dropTarget(io, campaignId, event, i))) failed.add(creature.tokenId);
+        if (await step(campaignId, event, 'damage', () => landsOn(creature.tokenId, () => dropTarget(io, campaignId, event, i)))) failed.add(creature.tokenId);
         continue;
       }
       if (damage?.applied !== false) continue;
@@ -2515,11 +2525,11 @@ async function landEvent(io: Server, campaignId: string, event: CombatEvent, lea
       const holder = tokens.find((t) => t.id === creature.tokenId);
       const hit = event.against?.kind === 'ac' && event.targets[i].outcome === 'hit';
       const back = holder && attacker ? await reflectsOf(campaignId, { holder, attacker, mapId: creature.mapId, hit, melee: event.melee === true || event.attackKind === 'melee' }) : null;
-      const threw = await step(campaignId, event, 'damage', () => dealDamage(io, campaignId, event, i, tokens));
+      const threw = await step(campaignId, event, 'damage', () => landsOn(creature.tokenId, () => dealDamage(io, campaignId, event, i, tokens)));
       const target = event.targets[i];
       if (back && target.damage?.applied) struck.push({ back, blow: landedOn(target) });
       if (attacker && holder && hit && target.damage?.applied) struck.push(...await backForReduced(campaignId, event, target, { holder, attacker, tokens }));
-      if (target.damage?.applied) for (const taken of target.reactions ?? []) if (taken.instead) await takeInstead(io, campaignId, event, taken, tokens);
+      if (target.damage?.applied) for (const taken of target.reactions ?? []) if (taken.instead) await landsOn(creature.tokenId, () => takeInstead(io, campaignId, event, taken, tokens));
       if (!target.damage?.applied) {
         if (threw) failed.add(creature.tokenId);
       } else if (target.damage.amount > 0) {
@@ -4281,14 +4291,18 @@ async function payReaction(io: Server, campaignId: string, card: ReactionOffer, 
   if (!marked.ok) return marked;
   const payer = option.hook.onMiss ? undefined : option.payer;
   const { granted } = option;
+  // What a target pays against the event comes back with the event's Undo.
+  const against = card.eventId ? await readEvent(campaignId, card.eventId) : null;
+  const spend = <T>(pay: () => Promise<T>) => recordSpent(campaignId, against, token.id, pay);
   if (sheet && (granted || payer || (slotLevel !== undefined && slotsOnCastMode(automation) === 'auto'))) {
-    const taken = await prisma.$transaction((tx) => (granted ? takeGrantedDie(tx, sheet.id, granted.index, granted) : payer ? takeNamedCost(tx, sheet.id, { from: payer }) : takeSpellSlot(tx, sheet.id, slotLevel!)));
+    const taken = await spend(() => prisma.$transaction((tx) => (granted ? takeGrantedDie(tx, sheet.id, granted.index, granted) : payer ? takeNamedCost(tx, sheet.id, { from: payer }) : takeSpellSlot(tx, sheet.id, slotLevel!))));
     if (!taken.ok) {
       if (!late) changeEconomy(campaignId, token.id, (e) => ({ ...e, reaction: false }));
       return refuse(taken.error);
     }
     await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, userId: actor?.userId ?? taken.character.userId, tokensChanged: false });
   }
+  if (!late && against) await bestEffort('combat.reactionSpent', () => noteReaction(campaignId, against, token.id));
   if (!isFree(option)) void skipEventCardsOf(campaignId, token.id, { late, exceptId: card.id });
   await resendInitiativeState(io, campaignId);
   if (option.source !== 'spell') afterUse(io, campaignId, { token, mapId: card.mapId }, [option.feature ?? option.name]);
@@ -5011,9 +5025,13 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
   return prompts;
 }
 
+/** So many of the newest applied events keep their card with Undo (as frontend utils/undoCards.ts has it). */
+const UNDO_CARDS = 5;
+
 /**
  * The events still open for this member (a reload), oldest first, each as they may see it: those not applied yet (saves
- * waiting, reactions open, the GM's apply), those whose new form is still to be chosen (`awaitsForm`) and, in a fight, those of its current round.
+ * waiting, reactions open, the GM's apply), those whose new form is still to be chosen (`awaitsForm`), to a GM the newest
+ * that can be taken back and, in a fight, those of its current round.
  * One that waits before its roll and lost its cards goes on from here (resumeLost).
  * shortcut: a fight has no start time to bound by, so open events count from the last day and the round's applied ones
  * from the last hour, the newest 50 of each; bound them by the fight once initiativeState records when it started.
@@ -5028,7 +5046,7 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   const fight = getCombatState(campaignId);
   // "Clear history" holds across a reload: an applied event made and applied before it is not sent again (an open one
   // always is). By the later of the two times (the row's last write, its apply): one made before and applied after stays.
-  const cleared = fight.active ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt : null;
+  const cleared = fight.active || role === 'GM' ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt : null;
   const ofRound = fight.active
     ? prisma.combatEvent.findMany({
       where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, ...(cleared && { updatedAt: { gt: cleared } }), AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['round'], equals: fight.round } }] },
@@ -5039,7 +5057,12 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
     where: { campaignId, unansweredAt: null, createdAt: { gte: new Date(now - 3600_000) }, data: { path: ['awaitsForm'], array_contains: [] } },
     orderBy: { createdAt: 'desc' }, take: 50, select,
   });
-  const rows = new Map([...(await open), ...(await unchosen), ...(await ofRound)].map((r) => [r.id, r]));
+  // The DM's cards of what was applied, whose Undo lasts as long as they do (services/takeBack.ts).
+  const undoable = role !== 'GM' ? Promise.resolve([]) : prisma.combatEvent.findMany({
+    where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, ...(cleared && { updatedAt: { gt: cleared } }), AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['undoable'], equals: true } }] },
+    orderBy: { createdAt: 'desc' }, take: UNDO_CARDS, select,
+  });
+  const rows = new Map([...(await open), ...(await unchosen), ...(await undoable), ...(await ofRound)].map((r) => [r.id, r]));
   const events = [...rows.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     .flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [parsed.data] : []; });
   if (events.length === 0) return [];
