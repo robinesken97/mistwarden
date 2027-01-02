@@ -39,7 +39,11 @@ export const InitiativeEndTurnSchema = z.object({
 export type InitiativeEndTurn = z.infer<typeof InitiativeEndTurnSchema>;
 
 /** `initiative.lair.set`: the GM says that a creature of the order is in its lair, or is not (services/lairTurn.ts). */
-export const InitiativeLairSetSchema = z.object({ tokenId: id, inLair: z.boolean() }).strict();
+/** `mapId`: the scene is its lair too, in a fight or not (services/regionalEffects.ts); left out, only the fight is told. */
+export const InitiativeLairSetSchema = z.object({ tokenId: id, inLair: z.boolean(), mapId: id.optional() }).strict();
+/** The regional effects of the lairs on a map, and one roll of one of them, by their places in the answer. */
+export const LairRegionalGetSchema = z.object({ mapId: id }).strict();
+export const LairRegionalRollSchema = z.object({ mapId: id, tokenId: id, effect: z.number().int().min(0).max(199), roll: z.number().int().min(0).max(199) }).strict();
 
 /** `initiative.lair.use`: the lair action used on count 20, in the GM's words: an import keeps a lair's actions as one text without names. */
 export const InitiativeLairUseSchema = z.object({ tokenId: id, action: z.string().trim().min(1).max(200) }).strict();

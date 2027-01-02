@@ -31,3 +31,8 @@ export const GiveLootSchema = z.object({
     .refine((gives) => new Set(gives.map((g) => g.characterId)).size === gives.length, { error: 'Name each character once' }),
 }).strict();
 export type GiveLoot = z.infer<typeof GiveLootSchema>;
+
+/** A hoard to roll (services/hoards.ts): a challenge rating as a stat block writes it, "1/4" or 7. */
+export const RollHoardSchema = z.object({
+  challengeRating: z.union([z.number().min(0).max(30), z.enum(['1/8', '1/4', '1/2']).transform((cr) => 1 / Number(cr.slice(2))), z.string().regex(/^(?:[12]?\d|30)$/).transform(Number)], { error: 'challengeRating is 0 to 30, or 1/8, 1/4 or 1/2' }),
+}, { error: 'Name a challenge rating' }).strict();

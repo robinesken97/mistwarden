@@ -49,6 +49,7 @@ import {
   applyCreatureUpdate, creatureView, formOfToken, readCreatureState, rechargeDue, restState, startTurnState, storedCreatureState,
   type CreatureUpdate, type CreatureView, type TokenSquares,
 } from '../utils/creatureState';
+import { recklessTrait } from '../utils/rules/creatureTraits';
 import type { Effect, HookAction } from '../utils/rules/effects/model';
 import { ChangedOnly } from '../websocket/changedOnly';
 import { broadcastMapData, type Token } from '../websocket/shared';
@@ -198,7 +199,7 @@ export async function mapOfToken(campaignId: string, tokenId: string): Promise<{
  * Write a token's state under the map's lock, read fresh: `change` gets the
  * token as it is and answers the state to store, or null to change nothing.
  */
-async function writeState<T>(campaignId: string, mapId: string, tokenId: string, change: (token: Token, feetPerSquare: number) => { state: unknown; out: T; /** The token's new size. */ size?: TokenSquares } | { error: string } | null, /** The change may be of its form: made on the size it has without effects (services/effectSize.ts). */ form = false): Promise<{ token: Token; out: T; /** The map before the write and after it, for what a new size takes across the fog. */ was: FoggedTokens; now: FoggedTokens } | { error: string } | null> {
+export async function writeState<T>(campaignId: string, mapId: string, tokenId: string, change: (token: Token, feetPerSquare: number) => { state: unknown; out: T; /** The token's new size. */ size?: TokenSquares } | { error: string } | null, /** The change may be of its form: made on the size it has without effects (services/effectSize.ts). */ form = false): Promise<{ token: Token; out: T; /** The map before the write and after it, for what a new size takes across the fog. */ was: FoggedTokens; now: FoggedTokens } | { error: string } | null> {
   return withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, wallSegments: true, feetPerSquare: true, ...FOG_SELECT } });
     if (!map) return { error: 'Map not found' };
@@ -334,6 +335,9 @@ export async function onCreatureTurn(io: Server, campaignId: string, change: { n
     const found = await mapOfToken(campaignId, tokenId);
     if (!found || !isStatBlockCreature(found.token)) return;
     const { mapId, token } = found;
+    // Its choice as its turn starts: the DM sets the effect (effects/attacks.ts recklessEffect), and its melee attacks count it (combatEvents.ts traitAttack).
+    const reckless = recklessTrait(token.statBlock);
+    if (reckless && (token.hp?.current ?? 1) > 0) await tell(io, campaignId, traitRow(tokenId, reckless), traitEffect(reckless), `${reckless}: it can take advantage on its melee weapon attacks this turn. Attacks on it then have advantage until its next turn.`, null);
     const heals = turnStartHeals(token.statBlock);
     const due = rechargeDue(token.statBlock, token.creatureState);
     if (!heals.length && !due.length && !token.creatureState) return;
