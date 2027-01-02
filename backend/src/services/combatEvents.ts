@@ -5110,13 +5110,17 @@ function turnUntold(event: CombatEvent, rolls: ReadonlyMap<string, RollThen>, us
 
 /**
  * Whether a member whose last copy of the event is `copy` read the d20 of this target's save, or of the attack, as it stands now. One who lost sight of it before the d20
- * was rolled again keeps the copy with the first: another number, or a stage from before the event went on, as a second d20 may show the same.
+ * was rolled again keeps the copy with the first: another number, or, where a d20 from before shows what the last one does, a stage from before the event went on.
  */
-function readAgain(copy: CombatEventSent, event: CombatEvent, { roll: save }: CombatTarget): boolean {
+function readAgain(copy: CombatEventSent, event: CombatEvent, { roll: save, reactions }: CombatTarget, rolls: ReadonlyMap<string, RollThen>): boolean {
   const now = save ?? event.roll;
   const mine = save ? copy.targets.find((t) => !!save.rollId && t.roll?.rollId === save.rollId)?.roll : copy.roll;
   const over = (stage: CombatEvent['stage']) => stage === 'resolved' || stage === 'applied';
-  return !!now && !!mine && mine.total === now.total && mine.face === now.face && (over(copy.stage) || !over(event.stage));
+  if (!now || !mine || mine.total !== now.total || mine.face !== now.face) return false;
+  // The d20s that stood before the last one; a typed total has no face to go by.
+  const before = [now.rollId, ...(reactions ?? []).map((r) => r.rollId)].flatMap((id) => (id ? rolls.get(id) ?? [] : [])).slice(0, -1).map((r) => r.breakdown as Parameters<typeof keptD20>[0] & { total?: number });
+  const same = before.some((b) => { const face = keptD20(b); return face === null || now.face === null ? b?.total === now.total : face === now.face; });
+  return !same || over(copy.stage) || !over(event.stage);
 }
 
 /**
@@ -5153,7 +5157,7 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
       sent.set(id, unansweredAt ? closedUnanswered(copy) : copy);
       const named = new Set(rollsNamed(copy));
       for (const rollId of rollsNamed(event)) if (!named.has(rollId)) kept.add(rollId);
-      for (const t of event.targets) if (!readAgain(copy, event, t)) keepAgain(t);
+      for (const t of event.targets) if (!readAgain(copy, event, t, own)) keepAgain(t);
       continue;
     }
     if (copy === null) { for (const [rollId, roll] of own) (isOfCast(roll.breakdown) ? free : kept).add(rollId); continue; }

@@ -13208,6 +13208,7 @@ describe('a d20 rolled or typed again goes where the first one went', () => {
       await place({});
       ready();
       const warden = (await ask('gm', 'combat.request', attack('orc', 'warden', 40, { secret: false, roll: { expression: '1d20+30' } }))).eventId!;
+      dice.mockReturnValue(0.9);
       await answer('gm', warden, 'warden', false);
       made.warden = { event: warden, roll: secondRoll(warden) };
       // Everybody reads the first roll; before the second Carl and the spectator lose sight. The same number the second time, then another.
@@ -13271,6 +13272,16 @@ describe('a d20 rolled or typed again goes where the first one went', () => {
 
   it('a creature no player controls: the second roll is as open as the first', () => {
     for (const who of WHO) expect({ who, read: live[who].some((r) => r.id === made.warden.roll) }).toEqual({ who, read: true });
+  });
+
+  it('one who read the second roll finds it afterwards, also where they were sent nothing of the event since', async () => {
+    const { event, roll } = made.warden;
+    const copies = async () => (await prisma.combatEvent.findUniqueOrThrow({ where: { id: event }, select: { told: true } })).told as unknown as Record<string, CombatEventSent>;
+    const before = await copies();
+    // Another number than the first, in a copy from while the event still waited for somebody else.
+    await prisma.combatEvent.update({ where: { id: event }, data: { told: toJson({ ...before, [ids.carl]: { ...before[ids.carl], stage: 'awaitingReaction' } }) } });
+    expect((await history('carl')).some((r) => r.id === roll)).toBe(true);
+    await prisma.combatEvent.update({ where: { id: event }, data: { told: toJson(before) } });
   });
 
   it.each(MEMBERS)('%s reads the second roll afterwards only where the copy they were last sent has it', async (who) => {
@@ -13726,7 +13737,7 @@ describe('what features do at a moment, where a creature nobody is sent is what 
 describe('the dice of features and reactions, of a creature some members are not sent', () => {
   const [RENEWAL, ECHO, PARRY] = ['Test Renewal', 'Test Echo', 'Test Turning Blade'];
   const SCENES = ['open', 'unsent', 'shape'] as const;
-  type Roll = { id: string; purpose: string | null; label: string | null; characterName: string | null; userId: string | null };
+  type Roll = { id: string; purpose: string | null; label: string | null; characterName: string | null; userId: string | null; secret: boolean; toMembers?: true };
   const made = {} as Record<(typeof SCENES)[number], { rolls: string[]; full: string[]; shape: string[] }>;
   const live = {} as Record<Who, Roll[]>;
 
@@ -13788,6 +13799,16 @@ describe('the dice of features and reactions, of a creature some members are not
       expect(made.shape.shape).toContain(id);
     }
     for (const scene of ['open', 'unsent'] as const) expect(made[scene].rolls.map((id) => live.bob.find((r) => r.id === id)!.purpose)).toEqual([RENEWAL, ECHO, PARRY]);
+  });
+
+  it("says on the GM's copy alone that members are sent a roll kept from some", async () => {
+    for (const read of [live.gm, await history('gm')]) {
+      for (const scene of SCENES) {
+        const own = made[scene].rolls.map((id) => read.find((r) => r.id === id)!);
+        expect(own.map((r) => [r.secret, r.toMembers === true])).toEqual(own.map(() => (scene === 'open' ? [false, false] : [true, true])));
+      }
+    }
+    for (const who of MEMBERS) expect(JSON.stringify([live[who], await history(who)])).not.toContain('toMembers');
   });
 
   it.each(MEMBERS)('%s reads them only where they are sent him, and as a shape neither his name nor the feature', async (who) => {
