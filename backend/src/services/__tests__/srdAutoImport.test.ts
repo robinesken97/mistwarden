@@ -19,7 +19,7 @@ import { seedSrdClasses } from '../classSeed';
 import { seedSrdCharacterOptions } from '../characterOptionSeed';
 import { seedSrdItems } from '../itemSeed';
 import logger from '../../utils/logger';
-import { importSrdLibrary, startSrdAutoImport } from '../srdAutoImport';
+import { importSrdLibrary, startSrdAutoImport, stopSrdAutoImport } from '../srdAutoImport';
 
 const seeds = [seedSrdCreatures, seedSrdSpells, seedSrdClasses, seedSrdCharacterOptions, seedSrdItems] as jest.Mock[];
 
@@ -50,4 +50,25 @@ it('starts without waiting and throws nothing', async () => {
   finish();
   await new Promise((resolve) => setImmediate(resolve));
   expect(seedSrdSpells).toHaveBeenCalledTimes(1);
+});
+
+it('stops for a restore once the seed it is on is done, and says whether it was cut short', async () => {
+  let finish: () => void = () => {};
+  (seedSrdCreatures as jest.Mock).mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+  startSrdAutoImport();
+  let stopped: boolean | undefined;
+  const stopping = stopSrdAutoImport().then((cut) => { stopped = cut; });
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(stopped).toBeUndefined();
+  finish();
+  await stopping;
+  expect(stopped).toBe(true);
+  expect(seedSrdSpells).not.toHaveBeenCalled();
+  expect(await stopSrdAutoImport()).toBe(false);
+
+  // Started again, as after a restore that changed nothing, it runs whole.
+  (seedSrdCreatures as jest.Mock).mockResolvedValue({});
+  startSrdAutoImport();
+  await new Promise((resolve) => setImmediate(resolve));
+  for (const seed of seeds.slice(1)) expect(seed).toHaveBeenCalledTimes(1);
 });

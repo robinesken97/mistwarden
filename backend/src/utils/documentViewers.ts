@@ -43,13 +43,16 @@ export function viewersToStore(asked: { hidden?: boolean; shownTo?: string[] }):
 }
 
 /**
- * Take a user off the lists of these campaigns' documents, with the date it
- * was shown to them: they are no longer a player there, and must not find
- * themselves listed on coming back. Part of the serializable transaction that
- * changes their membership.
+ * Take a user off the lists of these campaigns' documents and gallery
+ * pictures, with the date each was shown to them: they are no longer a player
+ * there, and must not find themselves listed on coming back. Part of the
+ * serializable transaction that changes their membership.
  */
-export async function takeOffDocumentLists(tx: Prisma.TransactionClient, userId: string, campaignIds: string[]): Promise<void> {
+export async function takeOffShownLists(tx: Prisma.TransactionClient, userId: string, campaignIds: string[]): Promise<void> {
   await tx.$executeRaw`
     UPDATE "CampaignDocument" SET "shownTo" = array_remove("shownTo", ${userId}), "shownAt" = "shownAt" - ${userId}::text
+    WHERE "campaignId" = ANY(${campaignIds}::text[]) AND ${userId} = ANY("shownTo")`;
+  await tx.$executeRaw`
+    UPDATE "GalleryPicture" SET "shownTo" = array_remove("shownTo", ${userId}), "shownAt" = "shownAt" - ${userId}::text
     WHERE "campaignId" = ANY(${campaignIds}::text[]) AND ${userId} = ANY("shownTo")`;
 }

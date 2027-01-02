@@ -25,7 +25,7 @@
 import type { GameSystem, ItemTemplate, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
-import { heldOnReadableSheet, ownSheets } from './heldEntries';
+import { VOUCHES, heldOnReadableSheet, ownSheets } from './heldEntries';
 import { campaignLibrary, dmOnlyRule, SERVER, type DmOnlyRule, type DmOnlyTold, type LibraryReader } from './librarySources';
 import { isItemFamily } from '../utils/rules/effects/itemVariants';
 import { itemSpellsOf, scrollSpellOf } from '../utils/rules/itemUse';
@@ -104,9 +104,9 @@ export async function linkItemSpells<T>(campaignId: string | null, reader: ItemR
   });
 }
 
-/** The ids the reader's own characters in the campaign link to. */
+/** The ids the reader's own 5E characters in the campaign link to. */
 async function heldItemIds(campaignId: string, userId: string): Promise<Set<string>> {
-  const characters = await prisma.character.findMany({ where: { ...playedBy(userId), campaignId }, select: { data: true } });
+  const characters = await prisma.character.findMany({ where: { ...playedBy(userId), campaignId, ...VOUCHES }, select: { data: true } });
   return new Set(characters.flatMap((c) => sheetItemLinks(c.data)));
 }
 

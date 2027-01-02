@@ -102,6 +102,20 @@ describe('a stable creature', () => {
   });
 });
 
+describe('a character that leaves', () => {
+  it('takes what was counted for it along, and nobody else\'s', async () => {
+    const gone = await prisma.character.create({ data: { name: 'Gone', userId, campaignId, gameSystem: 'FIFTH_EDITION', data: toJson(sheet()) } });
+    const keys = [`stable:${gone.id}`, `potion:${gone.id}`, `stable:${aldra}`];
+    await prisma.timeClock.createMany({ data: keys.map((key) => ({ campaignId, key, minutes: 30 })) });
+    try {
+      expect((await agent.delete(`/api/characters/${gone.id}`)).status).toBe(200);
+      expect((await prisma.timeClock.findMany({ where: { campaignId, key: { in: keys } } })).map((c) => c.key)).toEqual([`stable:${aldra}`]);
+    } finally {
+      await prisma.timeClock.deleteMany({ where: { campaignId, key: { in: keys } } });
+    }
+  });
+});
+
 describe('a carried torch', () => {
   it('goes out after an hour, and a relit one burns anew', async () => {
     await lit(torch);
