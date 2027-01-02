@@ -2,10 +2,10 @@
 /** What the spell step asks for, warns of and suggests (utils/spellTask.ts, utils/spellSuggestions.ts), on the SRD's classes. */
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { openSpells, type LibrarySpell, type SpellClassRow } from '../rules/classSpells';
+import { openSpells, type SpellGain, type LibrarySpell, type SpellClassRow } from '../rules/classSpells';
 import type { MappingRow } from '../rules/effects/resync';
 import { SUGGESTED_SPELLS, suggestSpells } from '../spellSuggestions';
-import { leftWords, spellTask, type Taught } from '../spellTask';
+import { leftWords, levelTask, spellTask, type Taught } from '../spellTask';
 import srd from './fixtures/srdLibrary.json';
 
 const RULES = { classes: srd.classes as unknown as SpellClassRow[], subclasses: [] };
@@ -109,5 +109,30 @@ describe('the suggestion', () => {
     const cls = open('Cleric', 1, [...names(0, 2), ...names(1, 3)]);
     const { add } = suggestSpells(cls)!;
     expect(add.map((s) => s.name)).toEqual(['Sacred Flame', 'Bless']);
+  });
+});
+
+describe('what a level gained asks for', () => {
+  const gain = (over: Partial<SpellGain> = {}): SpellGain => ({ className: 'Cleric', level: 4, way: 'list', cantrips: { count: 1, why: 'Table.' }, learn: { count: 0, why: '' }, swap: { count: 0, why: '' }, prepare: { max: 7, more: 1 }, lines: [], ...over });
+
+  it('names what is new, counts the sheet’s own prepared spells and only the new cantrips', () => {
+    const task = levelTask(open('Cleric', 4, names(1, 6)), gain(), []);
+    expect(task.title).toBe('Choose 1 cantrip and prepare 1 more spell');
+    expect(task.counters).toEqual([{ word: 'Prepared', count: 6, limit: 7, over: false }]);
+    expect(task.cantrips).toEqual({ count: 0, limit: 1 });
+    expect(task.notes).toEqual([]);
+  });
+
+  it('warns of what goes past it, a feature’s own pick not counted', () => {
+    const wizard = gain({ className: 'Wizard', way: 'book', cantrips: { count: 0, why: 'None.' }, learn: { count: 2, why: 'Two.' }, prepare: undefined });
+    const picked = [1, 2, 3].map((i) => ({ name: `wizard 1 spell ${i}`, level: 1, onTop: i === 3 }));
+    const c = open('Wizard', 4, picked);
+    expect(levelTask(c, wizard, picked)).toMatchObject({ title: 'Write 2 spells into your book', notes: [], counters: [{ word: 'Book', count: 2, limit: 2 }] });
+    expect(levelTask(c, wizard, picked.map(({ onTop: _, ...s }) => s)).notes).toEqual([{ id: 'spells', text: '3 of 2 new spells. Two.', advice: 'Take one away, or keep it if your DM allows it.' }]);
+  });
+
+  it('at a level that brings no spell there is nothing to count', () => {
+    const task = levelTask(open('Bard', 11), gain({ className: 'Bard', level: 12, way: 'known', cantrips: { count: 0, why: '' }, prepare: undefined }), []);
+    expect([task.title, task.counters, task.notes]).toEqual(['Your spells at level 12', [], []]);
   });
 });

@@ -120,7 +120,7 @@ const writeIn = (name: string, level: number) => {
   chooseOption(screen.getByRole('combobox', { name: 'Level' }), String(level));
   click('Add');
 };
-const takeBack = (name: string) => click(`${name}, chosen, remove`);
+const takeBack = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name: `Choose ${name}` }));
 const finish = (level: number) => click(`Advance to level ${level}`);
 const finishing = (level: number) => screen.queryByRole('button', { name: `Advance to level ${level}` });
 // ──
@@ -170,7 +170,7 @@ describe('what the level-up saves', () => {
     await ready();
     await nextUntil('Spells');
     click('Choose the spell to give up');
-    click(/^Hex/);
+    fireEvent.click(within(screen.getByRole('group', { name: 'The spell to give up' })).getByRole('button', { name: /^Hex/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add Misty Step' }));
     expect(screen.queryByRole('button', { name: 'Add Magic Missile' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Keep Hex' }).closest('[data-row-item]')).toHaveTextContent('Hex → Misty Step');

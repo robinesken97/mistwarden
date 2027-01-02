@@ -2,7 +2,7 @@
 /** What a class's spell step asks for, in words: its title and sentence, how far it is, what is open, and what goes past the rules. Every choice past them stays allowed. */
 import { listed } from '@/utils/listed';
 import { nameKey } from '@/utils/onePerName';
-import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
+import { limitCount, type OpenClassSpells, type OpenSpell, type SpellGain } from '@/utils/rules/classSpells';
 
 /** Something that differs from the rules, with its reason and what to do about it. Never a stop. */
 export interface RuleNote { id: string; text: string; advice: string }
@@ -41,14 +41,27 @@ export const levelsUpTo = (highest: number) => (highest <= 1 ? '1st level' : hig
 export const listName = (c: Pick<OpenClassSpells, 'lists'>) => c.lists[c.lists.length - 1];
 
 const sentence = (s: string) => s[0].toUpperCase() + s.slice(1);
-const takeAway = (n: number) => (n === 1 ? 'Take one away, or keep it if your DM allows it.' : `Take ${n} away, or keep them if your DM allows it.`);
+export const takeAway = (n: number) => (n === 1 ? 'Take one away, or keep it if your DM allows it.' : `Take ${n} away, or keep them if your DM allows it.`);
 /** "a Cleric", "an Artificer". */
 export const aClass = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 const orWords = (words: readonly string[]) => words.map((w) => w.toLowerCase()).join(' or ');
 
 /** A cantrip a species or feat gives already: nobody chooses it again. */
 export const givenCantrip = (s: OpenSpell) => s.level === 0 && s.state === 'open' && s.sources.some((x) => x.kind === 'given');
+/** Given by a feature, a species or a feat: nobody chooses it or takes it back. */
+export const givenSpell = (s: OpenSpell) => s.state === 'always' || s.state === 'given' || givenCantrip(s);
+/** Who gives a spell, or whose list it is on. `teacher`: who teaches it, where a lesson does (the builder). */
+export function spellSourceName(s: OpenSpell, teacher?: string): string {
+  const from = teacher ?? (s.sources.find((x) => x.kind === 'always' || x.kind === 'given') ?? s.sources[0])?.text.split(':')[0];
+  if (from && (teacher !== undefined || givenSpell(s) || !s.sources.some((x) => x.kind === 'sheet'))) return from.replace(/ spell list$/, '');
+  return s.spell ? 'Added' : 'Your own';
+}
 const held = (s: OpenSpell) => s.state === 'prepared' || s.state === 'known' || s.state === 'book';
+/** Whose a spell is that the character had before: the list shows it, and nobody chooses it here. */
+export const ON_SHEET = 'Your sheet';
+/** The class's spells on the sheet beside those picked now, by name. */
+export const keptSpells = (c: OpenClassSpells, picked: ReadonlySet<string>) =>
+  [...c.cantripSpells, ...c.levels.flatMap((l) => l.spells)].filter((s) => held(s) && !picked.has(spellKey(s.name))).map((s) => spellKey(s.name));
 
 export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {
   const levelled = c.levels.flatMap((l) => l.spells);
@@ -111,5 +124,39 @@ export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {
       ...(c.way === 'book' ? [{ word: 'Book', count: book, limit: c.book, over: over(book, c.book) }] : []),
       { word: c.way === 'known' ? 'Known' : 'Prepared', count: ready, limit: max, over: over(ready, max) },
     ] : [],
+  };
+}
+
+/** The same for a level gained (`c` after it): what is new to choose, and what goes past it. `onTop`: picked for a feature beside the class's number, on a card of its own. */
+export function levelTask(c: OpenClassSpells, gain: SpellGain, picked: ReadonlyArray<{ name: string; level: number; onTop?: boolean }>): Pick<SpellTask, 'title' | 'text' | 'notes' | 'cantrips' | 'counters'> {
+  const mine = picked.filter((s) => !s.onTop);
+  const cantrips = limitCount(gain.cantrips, mine.filter((s) => s.level === 0).length);
+  const spells = c.way === 'list' ? c.counts.spells : limitCount(gain.learn, mine.filter((s) => s.level > 0).length);
+  const more = c.way === 'list' ? gain.prepare?.more ?? 0 : gain.learn.count ?? 0;
+  const words = [
+    gain.cantrips.count ? `choose ${counted(gain.cantrips.count, 'cantrip')}` : '',
+    more > 0 ? { list: `prepare ${more} more ${more === 1 ? 'spell' : 'spells'}`, known: `learn ${counted(more, 'spell')}`, book: `write ${counted(more, 'spell')} into your book` }[c.way] : '',
+  ].filter(Boolean).join(' and ');
+  const text = [
+    gain.opens ? `Spells of ${ordinalLevel(gain.opens)} are open now.` : '',
+    c.way === 'list' && gain.prepare ? `You can prepare ${gain.prepare.max} in all.` : '',
+    c.way === 'book' ? 'Prepare them on your sheet after a long rest.' : '',
+    'Press a spell to read it, press its circle to choose it or to take it back.',
+  ].filter(Boolean).join(' ');
+  const notes: RuleNote[] = [];
+  const tooMany = (id: string, { kind, count, limit, why }: typeof spells, said: string) => { if (kind === 'over') notes.push({ id, text: `${limit ? `${count} of ${limit} ${said}. ` : ''}${why}`, advice: takeAway(count - limit!) }); };
+  tooMany('cantrips', cantrips, 'new cantrips');
+  tooMany('spells', spells, c.way === 'list' ? 'prepared' : 'new spells');
+  const names = new Set(mine.map((s) => spellKey(s.name)));
+  const chosen = [...c.cantripSpells, ...c.levels.flatMap((l) => l.spells)].filter((s) => names.has(spellKey(s.name)));
+  for (const s of chosen) if (s.note) notes.push({ id: `list:${spellKey(s.name)}`, text: s.note.why, advice: takeAway(1) });
+  const strange = chosen.filter((s) => s.otherSchool && !s.note).length;
+  if (c.schools && strange > (gain.anySchool ?? 0)) {
+    notes.push({ id: 'schools', text: `${counted(strange, 'spell')} of another school. ${sentence(aClass(c.name))} learns ${orWords(c.schools)}${gain.anySchool ? `, and at this level ${gain.anySchool} of any school` : ' at this level'}.`, advice: takeAway(strange - (gain.anySchool ?? 0)) });
+  }
+  const count = ({ count: n, limit }: typeof spells) => ({ count: n, limit: limit ?? undefined });
+  return {
+    title: words ? sentence(words) : `Your spells at level ${gain.level}`, text, notes, cantrips: count(cantrips),
+    counters: c.highest && (c.way === 'list' || more > 0 || spells.count > 0) ? [{ word: { list: 'Prepared', known: 'Learned', book: 'Book' }[c.way], ...count(spells), over: spells.kind === 'over' }] : [],
   };
 }

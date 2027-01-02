@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
-/** One spell of the Spells tab: its SheetRow, with Cast or End, and in prepare mode a switch. */
+/** One spell of the Spells tab: its SheetRow, with Cast or End, and in prepare mode a ring that chooses. */
 
-import { cloneElement, useMemo } from 'react';
+import { cloneElement, memo, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, ShieldCheck } from 'lucide-react';
 import { useSpellAoE } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
@@ -19,7 +19,7 @@ import { RollEntry } from '@/components/ui';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
-import { OnOff } from '@/components/ui/SettingsBlocks';
+import { ChoiceRing } from '@/components/ui/ChoiceRing';
 import { PlaceAreaButton } from '@/components/sheet/AreaRow';
 import type { SpellAim } from '@/components/sheet/target/useSpellAim';
 import { useTargets } from '@/stores/targetStore';
@@ -99,11 +99,18 @@ export interface SpellLineProps {
   onRepick: (key: string) => void;
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
-  /** Prepare mode: the switch in place of Cast; `locked` is a spell always prepared. */
-  prepare?: { on: boolean; locked: boolean; full: boolean; set: (on: boolean) => void };
+  /** Prepare mode: the ring in place of Cast; `locked` is a spell always prepared. `source`: whose list it is on, or what gives it. */
+  prepare?: { on: boolean; locked: boolean; source?: string; set: (on: boolean) => void };
 }
 
-export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, onRepick, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
+/** Preparing, a press on one ring must not draw the class's whole list again: a row stays while its own choice, its opening and the sheet do. */
+const unchanged = (a: SpellLineProps, b: SpellLineProps) => !!a.prepare && !!b.prepare
+  && a.prepare.on === b.prepare.on && a.prepare.locked === b.prepare.locked && a.prepare.source === b.prepare.source
+  && a.rowKey === b.rowKey && a.open === b.open && a.sheet === b.sheet && a.live === b.live && a.mods === b.mods && a.row.linked === b.row.linked;
+
+export default memo(SpellLine, unchanged);
+
+function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, onRepick, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
   const { spell, linked, innate } = row;
   const held = sheet.concentration ?? null;
   // A long casting that is done is cast by its button, not ended.
@@ -173,9 +180,10 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   if (reach && !numbered && !(reach === 'Self' && parts.length) && more()) parts.push(<><Reach className={PART} aria-hidden="true" />{reach}</>);
   if (lasts && !touch && more()) parts.push(lasts);
   if (innate) parts.push(innate.cost ? `${innate.cost.amount} ${innate.cost.names[0]} (${innate.cost.left} left)` : innate.uses ? `${innate.uses.max - innate.uses.used} of ${innate.uses.max} left` : innate.ritualOnly ? 'Ritual' : 'At will');
-  // Preparing, the switch says it.
+  // Preparing, the ring says it.
   if (unprepared && !prepare) parts.push('Not prepared');
   // Added last: they change nothing about which of the facts above find room.
+  if (prepare?.source) parts.push(prepare.source);
   const own = castWith?.ability && (FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(castWith.ability)] as Ability);
   if (own) parts.splice(innate || (!prepare && spell.alwaysPrepared && spell.level > 0) ? 1 : 0, 0, <span title={cap(own)}><AbilityIcon ability={own} size={18} className={PART} />{abilityCode(own)}</span>);
   const cls = castWith?.cls;
@@ -228,10 +236,13 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
 
   // In the opened row, with what else is pressed there: beside Cast it squeezes the second line.
   const placed = !prepare && area ? <PlaceAreaButton area={area} /> : null;
-  const removable = !!live?.changeSpells && !innate && !row.slotsBy;
+  /** A row of the class's whole list that the sheet does not have. */
+  const listOnly = !!row.list && row.index < 0;
+  // On the class's list the ring takes a spell back; Remove would save at once beside an unsaved choice.
+  const removable = !!live?.changeSpells && !innate && !row.slotsBy && !(prepare && row.list);
   const repick = live?.changeSpells && innate?.pick ? () => onRepick(innate.key) : undefined;
 
-  const concentrate = live && spell.concentration && !running ? () => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined }) : undefined;
+  const concentrate = live && !prepare && spell.concentration && !running ? () => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined }) : undefined;
 
   // All of it in the actions slot: SheetRow's text slot is a paragraph, which Markdown's own cannot stand in.
   const body = (
@@ -264,7 +275,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
         </RollEntry>
       ))}
       {innate?.uses && !innate.cost && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
-      {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
+      {linked && !innate && !listOnly && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
       {/* One row, filling the width. */}
       {((end && !prepare) || concentrate || removable || repick || placed) && (
         <div className="mt-1 flex items-center gap-2">
@@ -284,12 +295,13 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   );
 
   const trailing = prepare ? (
-    prepare.locked ? <span className="grid w-12 place-items-center"><Lock role="img" aria-label="Always prepared" className="size-4 text-ink-muted" /></span> : (
-      // At the maximum the rest look off, as sketched; a press still adds one, for a DM who allows it.
-      <span className={cn('grid w-12 place-items-center', prepare.full && !prepare.on && 'opacity-50')}>
-        <OnOff label={`Prepare ${spell.name}`} checked={prepare.on} onChange={prepare.set} hit44 />
-      </span>
-    )
+    <span className="-mr-2.5 flex">
+      {prepare.locked ? (
+        <Tooltip content={`${prepare.source ? `${prepare.source} gives you ${spell.name}.` : 'Always prepared.'} It does not count.`}>
+          <span role="img" aria-label="Always prepared" className="-my-0.5 grid size-11 place-items-center text-brand-ink"><Lock className="size-4.5" aria-hidden="true" /></span>
+        </Tooltip>
+      ) : <ChoiceRing label={`Prepare ${spell.name}`} on={prepare.on} onChange={() => prepare.set(!prepare.on)} />}
+    </span>
   ) : button ? <span className="contents [&>button]:w-18! pointer-coarse:[&>button]:min-w-19.5 [&>button]:px-0! [&>button]:text-sm!">{end ?? button}</span> : undefined;
 
   return (

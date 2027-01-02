@@ -20,7 +20,7 @@ import { useSheetActions } from '../useSheetActions';
 
 type Sheet = FifthEditionCharacterData;
 /** `kept`: the species, background or subclass the DM keeps from players, which the sheet's own player is sent with the sheet alone. */
-const mocks = vi.hoisted(() => ({ showToast: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn(), held: vi.fn(), kept: '' }));
+const mocks = vi.hoisted(() => ({ showToast: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn(), held: vi.fn(), kept: '', spells: [] as unknown[] }));
 // The real toasts, every one shown noted.
 vi.mock('@/contexts/ToastContext', async (original) => {
   const real = await original<typeof import('@/contexts/ToastContext')>();
@@ -30,6 +30,7 @@ vi.mock('@/services/api', async () => {
   const { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } = await import('@/test/srdOrigins');
   const api = new Proxy({
     getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter,
+    listCampaignSpells: async () => mocks.spells,
     listCampaignClasses: async () => ({ classes: SRD_CLASSES, subclasses: SRD_SUBCLASSES.filter((s) => s.name !== mocks.kept) }),
     getCampaignClass: async (_c: unknown, id: string) => { const c = SRD_CLASSES.find((x) => (x as { id?: string }).id === id)!; return { ...c, subclasses: SRD_SUBCLASSES.filter((s) => s.className === c.name) }; },
     listCampaignCharacterOptions: async () => ({ species: SRD_SPECIES.filter((s) => s.name !== mocks.kept), backgrounds: SRD_BACKGROUNDS.filter((s) => s.name !== mocks.kept), feats: [] }),
@@ -62,6 +63,7 @@ let signOut: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.kept = '';
+  mocks.spells = [];
   mocks.held.mockReset();
   mocks.getCharacter.mockImplementation(async () => ({ character: stored }));
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: Sheet; updatedAt: string }) => {
@@ -600,6 +602,42 @@ it('says what is asked: the usual gear is chosen already, the spells are still t
   expect(dialog()).toHaveTextContent('Choose 4 cantrips');
   expect(dialog()).toHaveTextContent('Slots up to Level 3');
   expect(dialog()).not.toHaveTextContent('cantrips known');
+});
+
+/** Ten spells on both lists: two cantrips, the rest of 1st level. */
+const RUNES = Array.from({ length: 10 }, (_, i) => ({ id: `rune-${i}`, name: `Rune ${i}`, level: i < 2 ? 0 : 1, school: 'evocation', source: 'srd', castingTime: '1 action', range: '60 feet', classes: ['Wizard', 'Paladin'], updatedAt: '1' }));
+
+it("shows the new class's whole list: a wizard's circles choose, prepare and take back", async () => {
+  mocks.spells = RUNES;
+  open('class', made('Fighter', 5));
+  await pick(/^Wizard/);
+  await toLastPage();
+  fireEvent.click(button(/^Spells/));
+  const ring = (name: string) => within(dialog()).getByRole('checkbox', { name });
+  const press = async (...names: string[]) => { for (const name of names) await act(async () => { fireEvent.click(ring(name)); }); };
+  await press('Choose Rune 0', 'Rune 3: in the book', 'Rune 4: in the book', 'Rune 5: in the book');
+  await press('Rune 5: in the book');
+  expect(ring('Rune 5: in the book')).not.toBeChecked();
+  if (ring('Prepare Rune 3').getAttribute('aria-checked') === 'true') await press('Prepare Rune 3');
+  if (ring('Prepare Rune 4').getAttribute('aria-checked') !== 'true') await press('Prepare Rune 4');
+  await toLastPage();
+  await apply('Wizard');
+  expect(now().spellcasting!.spells!.map((s) => [s.name, s.level > 0 && !!s.prepared])).toEqual([['Rune 0', false], ['Rune 3', false], ['Rune 4', true]]);
+});
+
+it('asks a new paladin to prepare from the whole list, which the class alone never asked for', async () => {
+  mocks.spells = RUNES;
+  open('class', made('Fighter', 5));
+  await pick(/^Paladin/);
+  await toLastPage();
+  expect(within(dialog()).getByRole('status')).toHaveTextContent(/Still open: .*1 spell/);
+  fireEvent.click(button(/^Spells/));
+  await act(async () => { fireEvent.click(within(dialog()).getByRole('checkbox', { name: 'Prepare Rune 3' })); });
+  expect(within(dialog()).getByRole('checkbox', { name: 'Prepare Rune 3' })).toBeChecked();
+  await toLastPage();
+  expect(within(dialog()).queryByText(/Still open: .*spell/)).toBeNull();
+  await apply('Paladin');
+  expect(now().spellcasting!.spells).toEqual([expect.objectContaining({ name: 'Rune 3', prepared: true, class: 'Paladin' })]);
 });
 
 it('cannot be saved before the ability scores are chosen, other choices may wait and are named', async () => {

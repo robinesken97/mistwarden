@@ -151,7 +151,7 @@ export interface LevelUpChoices {
   /** The optional features taken now, by name (optionalFeatureOffers). */
   optionalFeatures?: string[];
   /** Spells learned or added, the levelled class's; `ability` for one a feat gives, which is no class's (pickedLesson). */
-  spells?: Array<{ name: string; level: number; ability?: AbilityKey; alwaysPrepared?: boolean; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
+  spells?: Array<{ name: string; level: number; ability?: AbilityKey; alwaysPrepared?: boolean; prepared?: boolean; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
   /** One known spell given up for another (replaceableSpells); `index` and `name` say which row. */
   replaceSpell?: { index: number; name: string; spell: NonNullable<LevelUpChoices['spells']>[number] };
   /** The class list chosen for a lesson that offers several, by the feature's name. */
@@ -484,7 +484,7 @@ export function addSpells(spellcasting: FifthEditionSpellcasting | undefined, sp
   const cantrips = spells.filter(nameOnly).map((s) => s.name.trim());
   if (cantrips.length > 0) out.cantrips = [...(out.cantrips ?? []), ...cantrips];
   const rows = spells.filter((s) => !nameOnly(s)).map((s) => ({
-    level: s.level, name: s.name, prepared: false, ritual: s.ritual ?? false, concentration: s.concentration ?? false,
+    level: s.level, name: s.name, prepared: s.prepared ?? false, ritual: s.ritual ?? false, concentration: s.concentration ?? false,
     ...(s.alwaysPrepared && s.level > 0 && { alwaysPrepared: true }),
     ...(s.ability ? { ability: s.ability } : { ...(className && { class: className }), ...(ability && { ability }) }),
     ...(s.description?.trim() ? { description: s.description.trim() } : {}),
@@ -607,6 +607,18 @@ export function pickedLesson(
   const open = covering.find((o) => picked.filter((s) => s.lesson === o.feature).length < o.pick!.count);
   const lesson = open ?? covering[0];
   return lesson && { feature: lesson.feature, room: !!open, ...(open?.ability && { ability: open.ability }), ...(open?.pick?.alwaysPrepared && { alwaysPrepared: true as const }) };
+}
+
+/** The picks that stand on top of the class's own number: those a lesson took, and one on the class's own list that a lesson with room covers (Bonus Cantrip). */
+export function picksOnTop<T extends { level: number; lesson?: string }>(offers: readonly LearnOffer[], picked: readonly T[], classesOf: (pick: T) => readonly string[] | undefined): Set<T> {
+  const free = offers.filter((o) => !o.pick?.withinKnown);
+  const taken: Array<{ lesson?: string }> = picked.filter((s) => s.lesson);
+  return new Set(picked.filter((s) => {
+    if (s.lesson) return free.some((o) => o.feature === s.lesson);
+    const lesson = pickedLesson(free, { level: s.level, classes: classesOf(s) }, undefined, taken);
+    if (lesson?.room) taken.push({ lesson: lesson.feature });
+    return !!lesson?.room;
+  }));
 }
 
 /**

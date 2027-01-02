@@ -10,6 +10,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { ChoicePart, GrantPicker, HEAD_UNDER_ROW } from '@/components/character/FeatureChoice';
 import StepFrame, { StepColumns, type FrameStep } from '@/components/character/StepFrame';
 import { FlexibleBonus, FreeBonus, ScoreTiles } from '@/components/character/builder/abilitySkillSteps';
+import ClassSpells from '@/components/character/builder/ClassSpells';
 import { LessonCard, SpellsStep, StartingLine } from '@/components/character/builder/gearSteps';
 import { ImprovementsCard } from '@/components/character/builder/improvements';
 import { Entry } from '@/components/character/builder/libraryEntries';
@@ -29,6 +30,8 @@ import { EditionContext } from '@/hooks/useOriginWords';
 import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { SpellSummary } from '@/types/spells';
+import { builderSpells } from '@/utils/builderSpells';
 import type { BuilderState } from '@/utils/characterBuilder';
 import { ABILITIES, speciesNumbers } from '@/utils/characterBuilder';
 import { cn } from '@/utils/cn';
@@ -164,7 +167,17 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
   const partly = (state: BuilderState | null) => (same && (what === 'class' ? state?.cls?.subclass : what === 'species' ? state?.species?.subspecies : undefined)) || nameOf(state) || `the old ${noun}`;
   const was = changed ? partly(stored) : nameOf(stored) || `the old ${noun}`, now = partly(shown);
 
-  const open = plan?.open ?? [];
+  /** The new class's whole list, as the creator shows it; what is open in it takes the plan's place, which knows no number to prepare. */
+  const spells = useMemo(() => {
+    const cls = plan?.state.cls;
+    if (!plan || what !== 'class' || !cls || !library.spells || (same && !plan.open.some((o) => o.kind === 'spells'))) return null;
+    return builderSpells(plan.preview, cls.name, plan.state, plan.lessons, library.spells as readonly SpellSummary[], { classes: library.classes, subclasses: library.subclasses, mappings: library.mappings, edition });
+  }, [plan, what, library, same, edition]);
+  const open = useMemo<OpenChoice[]>(() => {
+    if (!spells) return plan?.open ?? [];
+    const { left } = spells.task, levelled = left.spells + left.prepare;
+    return [...plan!.open.filter((o) => o.kind !== 'spells'), { kind: 'spells', field: 'spells', cantrips: { count: left.cantrips, chosen: 0 }, spells: { count: levelled, chosen: 0 }, left: left.cantrips + levelled }];
+  }, [plan, spells]);
   const asked = (kinds: readonly Ask[]) => open.filter((o) => kinds.includes(o.kind) && !(o.kind === 'gear' && keepGear));
   const classRow = library.classes.find((c) => shown?.cls && sameName(c.name, shown.cls.name));
   const newClass = what === 'class' && changed && !same && !!shown?.cls;
@@ -332,6 +345,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     if (step === 'spells') {
       const lessons = open.flatMap((o) => (o.kind === 'lesson' ? [o.lesson] : []));
       if (!open.some((o) => o.kind === 'spells')) return <StepColumns>{lessons.map((l) => <LessonCard key={l.key} lesson={l} state={shown} set={set} campaignId={campaignId} />)}</StepColumns>;
+      if (spells) return <ClassSpells state={shown} set={set} campaignId={campaignId} {...spells} lessons={lessons} />;
       const sub = classRow && pickedRow(library.subclasses?.filter((s) => sameName(s.className, classRow.name)) as typeof offered.subclasses, { name: shown.cls?.subclass, source: shown.cls?.subclassSource });
       return <SpellsStep state={shown} set={set} campaignId={campaignId} prog={classRow && withSubclassCasting(classRow, sub).progression} className={shown.cls?.name ?? ''} edition={edition} lessons={lessons} sheet={plan.preview} />;
     }

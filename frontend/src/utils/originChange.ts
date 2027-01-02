@@ -121,6 +121,8 @@ export interface PlannedChange {
   preview: Sheet;
   rows: ChangedRow[];
   open: OpenChoice[];
+  /** Everything the new origins teach, with or without a pick. */
+  lessons: readonly Lesson[];
   /** The creator's state the new sheet was made from: a screen shows it in the creator's steps and hands back what it changed. */
   state: BuilderState;
   /** Picks of a feature's choice that do not fit, in words (featureChoices.ts). */
@@ -1066,7 +1068,7 @@ export function planChange(sheet: Sheet, change: OriginChange, library: ChangeLi
   if (at < 0) throw new OriginChangeError(`This character has no levels in ${change.of}.`);
   const { next, scope, openImprovements } = nextBuilt(old, change, at, library);
   const state: BuilderState = { ...next.state, ...(change.what === 'class' && { spells: next.classes[at].spells, improvements: next.classes[at].improvements }) };
-  if (!scope.whole && sameName(scope.old.sub || '-', scope.now.sub || '-')) return { sheet, preview: sheet, rows: [], open: [], state, leftOut: [] };
+  if (!scope.whole && sameName(scope.old.sub || '-', scope.now.sub || '-')) return { sheet, preview: sheet, rows: [], open: [], lessons: [], state, leftOut: [] };
 
   // Gear is no level's: worked out once, on the sheet as it is.
   const gear = change.keepGear ? undefined : changedGear(sheet, old, next, scope, library);
@@ -1104,7 +1106,7 @@ export function planChange(sheet: Sheet, change: OriginChange, library: ChangeLi
     get sheet() { return (finished ??= recorded()); },
     preview: shown,
     rows: changedRows(sheet, shown, old, next, scope, top.was, top.now, unsure, gear?.rows ?? [], library),
-    open: openChoices(top.sheet, next, scope, top.was, top.now, openImprovements, library), state, leftOut: top.leftOut,
+    open: openChoices(top.sheet, next, scope, top.was, top.now, openImprovements, library), lessons: top.now.lessons, state, leftOut: top.leftOut,
   };
 }
 

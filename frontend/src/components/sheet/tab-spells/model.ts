@@ -8,6 +8,7 @@ import type { SpellSummary } from '@/types/spells';
 import { castsFreely, sheetModifiers, type InnateSpell, type SourcedModifier } from '@/utils/rules/effects';
 import { mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
 import { countsAsPrepared, fifthEditionPreparedMax, isPrepared, sheetClassLevels, slotChips, spellIsToPrepare, type AbilityKey, type Breakdown } from '@/utils/rules/fifthEdition';
+import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
 import { castingClasses, spellClass } from '@/utils/rules/spellAbility';
 import { concentratesOn, levelName, type SlotPool } from '@/utils/sheetMechanics';
 
@@ -21,7 +22,10 @@ export interface SpellsRow {
   innate?: InnateSpell;
   /** The feature whose spell this row casts with a slot, beside the free use of its innate row. */
   slotsBy?: string;
+  /** In prepare mode, its place on the list of a class that prepares from the whole of it; with index -1 the sheet has no row of it yet. */
+  list?: ListPlace;
 }
+export interface ListPlace { cls: OpenClassSpells<SpellSummary>; spell: OpenSpell<SpellSummary> }
 
 export interface SlotPoolCount { pool: SlotPool; total: number; left: number }
 export interface LevelGroup { level: number; title: string; rows: SpellsRow[]; pools: SlotPoolCount[] }
@@ -106,17 +110,50 @@ export const isUnprepared = (sheet: FifthEditionCharacterData, row: SpellsRow, p
 /** A spell's identity through a list that moves under an open choice. */
 export const spellKey = (spell: Spell) => `${spell.class ?? ''}/${spell.name}`;
 
+/** A feature keeps it prepared: nobody chooses it or takes it back. */
+export const isLocked = (row: SpellsRow) => !!row.spell.alwaysPrepared || row.list?.spell.state === 'always';
+
+/** Prepare mode's rows with the whole lists of `classes`, in each level what is always prepared first, then by name. */
+export function withLists(preparable: readonly SpellsRow[], classes: ReadonlyArray<OpenClassSpells<SpellSummary>>): readonly SpellsRow[] {
+  if (!classes.length) return preparable;
+  const places = new Map<number, ListPlace>();
+  const more: SpellsRow[] = [];
+  for (const cls of classes) {
+    for (const spell of cls.levels.flatMap((l) => l.spells)) {
+      // A spell only a feature or species casts by its own rule is none to prepare.
+      if (spell.state === 'given') continue;
+      for (const i of spell.rows) if (!places.has(i)) places.set(i, { cls, spell });
+      if (spell.rows.length) continue;
+      const { name, level, spell: lib = null } = spell;
+      more.push({
+        spell: { name, level, prepared: false, ritual: !!lib?.ritual, concentration: !!lib?.concentration, class: cls.name, ...(lib && { librarySpellId: lib.id }) },
+        linked: lib, index: -1, list: { cls, spell },
+      });
+    }
+  }
+  return [...preparable.map((row) => ({ ...row, list: places.get(row.index) })), ...more]
+    .sort((a, b) => Number(isLocked(b)) - Number(isLocked(a)) || a.spell.name.localeCompare(b.spell.name));
+}
+
 /** Prepare mode's open choice: what stands on (`draft` over the sheet) and what closing would save. A spell that is gone is left out. */
 export function prepareState(spells: readonly Spell[], preparable: readonly SpellsRow[], draft: ReadonlyMap<string, boolean>, max: number | undefined) {
   const next = spells.map((spell) => (draft.has(spellKey(spell)) ? { ...spell, prepared: draft.get(spellKey(spell))! } : spell));
-  const count = next.filter(countsAsPrepared).length;
+  const added = preparable.filter((row) => row.index < 0 && draft.get(spellKey(row.spell)));
+  const count = next.filter(countsAsPrepared).length + added.length;
+  const changed = (spell: Spell) => { const on = draft.get(spellKey(spell)); return on === undefined || on === !!spell.prepared ? undefined : on; };
+  const listed = new Set(preparable.flatMap((row) => (row.list ? [row.index] : [])));
   return {
     count,
     /** The closing button's words say Done: nothing left to choose, or the maximum reached (over it is the DM's call). */
-    complete: max === undefined || count >= max || preparable.every((row) => isPrepared(next[row.index]!)),
+    complete: max === undefined || count >= max || preparable.every((row) => isLocked(row) || (row.index < 0 ? added.includes(row) : isPrepared(next[row.index]!))),
     changes: spells.flatMap((spell, index) => {
-      const on = draft.get(spellKey(spell));
-      return on === undefined || on === !!spell.prepared ? [] : [{ index, name: spell.name, on }];
+      const on = listed.has(index) ? undefined : changed(spell);
+      return on === undefined ? [] : [{ index, name: spell.name, on }];
+    }),
+    /** What changes on the whole list of a class: saved as one (prepareListSpells), since a row preparing wrote goes again and the rows after it move up. */
+    listChanges: preparable.flatMap((row) => {
+      const on = isLocked(row) ? undefined : changed(row.spell);
+      return row.list && on !== undefined ? [{ cls: row.list.cls, target: row.list.spell, on }] : [];
     }),
   };
 }
@@ -163,11 +200,11 @@ export function classRoom(sheet: FifthEditionCharacterData, rows: readonly Spell
   const on = (row: SpellsRow) => draft.get(spellKey(row.spell)) ?? !!row.spell.prepared;
   const counts = new Map<string, number>();
   for (const row of rows) {
-    if (row.index < 0 || !countsAsPrepared({ ...row.spell, prepared: on(row) })) continue;
+    if ((row.index < 0 && !row.list) || !countsAsPrepared({ ...row.spell, prepared: on(row) })) continue;
     const name = rowClassOf(sheet, row, casting);
     if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const open = casting.filter((c) => c.prepared && (counts.get(c.name) ?? 0) < c.prepared.total
-    && preparable.some((row) => !row.spell.alwaysPrepared && !on(row) && rowClassOf(sheet, row, casting) === c.name));
+    && preparable.some((row) => !isLocked(row) && !on(row) && rowClassOf(sheet, row, casting) === c.name));
   return { counts, open };
 }

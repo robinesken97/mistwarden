@@ -12,6 +12,7 @@
 //   ?c=pal    Paladin 2 / Sorcerer 1, a Sorcerer level (a spell can be replaced); ?c=third takes Fighter as a third class
 //   ?c=plain  Fighter 1 to 2: a level without any choice
 //   ?cls=Warlock&lv=3  that class up to that level, with the choices its features bring (also Fighter, Ranger, Sorcerer)
+//   ?c=cleric Cleric 2 to 3: prepares from the whole list (?lv= as above)
 //   ?c=half   ?lv=4 with "A feat instead": a feat that raises one of two scores
 //   ?c=saving / ?c=fail  the last button pressed: the save hangs / fails
 // The page marks <html data-ready> once it stands on its step.
@@ -21,6 +22,7 @@
 import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import api from '@/services/api';
+import { CLERIC_SPELLS, cleric } from './clericSample';
 import { CHOICE_FEATURES, CHOICE_SUBCLASSES } from './choiceClasses';
 import LevelUpWizard from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import type { Ability } from '@/utils/levelUp';
@@ -71,6 +73,9 @@ const OTHER = pal ? {
 } : plain ? {
   class: 'Fighter', level: 1, stats: { ...STATS, strength: score(16) }, hp: { maximum: 11, current: 11, temporary: 0 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 1, remaining: 1 }],
   classes: [{ name: 'Fighter', level: 1 }], spellcasting: undefined,
+} : q.get('c') === 'cleric' ? {
+  class: 'Cleric', level: from, stats: { ...STATS, wisdom: score(16) }, hitDice: [{ class: 'Cleric', die: 'd8', maximum: from, remaining: from }], classes: [{ name: 'Cleric', level: from }],
+  spellcasting: { class: 'Cleric', ability: 'wisdom', spellSaveDC: 13, spellAttackBonus: 5, slots: { '1': { total: 4, used: 0 } }, cantrips: ['Guidance', 'Light', 'Sacred Flame'], spells: ['Bless', 'Cure Wounds', 'Guiding Bolt', 'Healing Word', 'Shield of Faith'].map((n) => ({ ...known(n, 1), prepared: true, class: 'Cleric' })) },
 } : sub ? {
   class: asked, level: from, hitDice: [{ class: asked, die: 'd8', maximum: from, remaining: from }],
   classes: [{ name: asked, level: from, ...(from >= sub.at ? { subclass: sub.name } : {}) }],
@@ -102,7 +107,7 @@ const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
         : name === 'Sorcerer'
           ? { hitDie, savingThrows: ['constitution', 'charisma'], casterKind: 'full', spellcastingAbility: 'charisma', subclassLevel: 1, levels: levels({ 1: ['Spellcasting'], 2: ['Font of Magic'] }).map((l, i) => ({ ...l, cantripsKnown: 4, spellsKnown: i + 2 })) }
       : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: levels({}) },
-}));
+}) as ClassListRow).map((row) => (row.name === 'Cleric' && q.get('c') === 'cleric' ? cleric(row) : row));
 const LORE = {
   id: 'sc-lore', name: 'College of Lore', className: 'Bard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
   progression: { features: [{ level: 3, name: 'Bonus Proficiencies' }, { level: 3, name: 'Cutting Words' }, { level: 6, name: 'Additional Magical Secrets' }] },
@@ -123,7 +128,10 @@ const ABOUT: Record<string, { description: string; featureTexts: Record<string, 
 
 const spell = (name: string, level: number, school: string, range: string) =>
   ({ id: name.toLowerCase().replace(/ /g, '-'), name, level, school, range, classes: ['Bard'], source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, ritual: false, concentration: false, element: 'none' }) as unknown as SpellSummary;
-const SPELLS = [spell('Burning Hands', 1, 'Evocation', 'Self'), spell('Shatter', 2, 'Evocation', '60 ft.'), spell('Invisibility', 2, 'Illusion', 'Touch'), spell('Suggestion', 2, 'Enchantment', '30 ft.'), spell('Healing Word', 1, 'Evocation', '60 ft.'), spell('Vicious Mockery', 0, 'Enchantment', '60 ft.')];
+const OWN = [spell('Burning Hands', 1, 'Evocation', 'Self'), spell('Shatter', 2, 'Evocation', '60 ft.'), spell('Invisibility', 2, 'Illusion', 'Touch'), spell('Suggestion', 2, 'Enchantment', '30 ft.'), spell('Healing Word', 1, 'Evocation', '60 ft.'), spell('Vicious Mockery', 0, 'Enchantment', '60 ft.')];
+/** The Bard's SRD spells among the Cleric sample's. */
+const BARDS = new Set(['Mending', 'Bane', 'Detect Magic', 'Blindness/Deafness', 'Calm Emotions', 'Enhance Ability', 'Locate Object', 'Zone of Truth', 'Faerie Fire']);
+const SPELLS = [...CLERIC_SPELLS.map((s) => (BARDS.has(s.name) && !s.classes?.includes('Bard') ? { ...s, classes: [...(s.classes ?? []), 'Bard'] } : s)), ...OWN.filter((s) => !CLERIC_SPELLS.some((c) => c.name === s.name))];
 
 // Dev only: the API answered from memory, so the page needs no server or sign-in.
 Object.assign(api, {
@@ -136,7 +144,8 @@ Object.assign(api, {
   listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: q.get('c') === 'half' ? [{ id: 'f-stance', name: 'Steady Stance', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: null, data: { abilityBonus: { value: 1, from: ['strength', 'dexterity'] } }, description: 'You stand your ground.', featureTexts: null }] : [] }),
   listFeatureMappings: async () => [],
   listCampaignSpells: async () => SPELLS,
-  getCampaignSpell: async (_c: string, id: string) => ({ ...SPELLS.find((s) => s.id === id)!, description: 'A sample spell.' }),
+  getHeldEntries: async () => ({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] }),
+  getCampaignSpell: async (_c: string, id: string) => ({ description: 'A sample spell.', ...SPELLS.find((s) => s.id === id)! }),
   getCharacter: async () => ({ character: CHARACTER }),
   updateCharacter: async () => {
     if (q.get('c') === 'saving') return new Promise(() => {});
@@ -215,17 +224,14 @@ async function drive(alive: () => boolean) {
       await wait();
       await press('Level 4: +2 to charisma');
     } else if (title === TITLES.spells && from === 2) {
-      await press('From the Spell Library');
-      await press('Spell Library');
-      await press('Add Shatter');
-      await press('Done');
+      await press(q.get('c') === 'cleric' ? 'Prepare Lesser Restoration' : 'Choose Shatter');
     }
     // ?replace=list: the known spell's row open with its candidates (spells step only); ?replace=done: one replaced.
     if (title === TITLES.spells && q.get('replace')) {
       await press('Replace a spell');
       if (q.get('replace') === 'done') {
         await press('Healing Word');
-        await press('Add Burning Hands');
+        await press('Add Bane');
       }
     }
     await wait();

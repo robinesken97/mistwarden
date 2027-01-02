@@ -39,6 +39,7 @@ import library from '@/utils/__tests__/fixtures/srdLibrary.json';
 import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
 import type { ClassDetail, SubclassListRow } from '@/types/classes';
 import type { Character } from '@/types';
+import { CLERIC_SPELLS } from './clericSample';
 import { sheet } from './sheet/aldric';
 
 const q = new URLSearchParams(window.location.search);
@@ -77,6 +78,7 @@ const WIZARD_3 = {
 const SRD = library as unknown as { classes: ClassDetail[]; subclasses: Array<SubclassListRow & Pick<ClassDetail, 'featureTexts'>>; species: SpeciesRow[]; backgrounds: BackgroundRow[] };
 const { listCampaignCharacterOptions } = api;
 const srd = <T extends { name: string }>(rows: readonly T[]) => rows.map((row) => ({ ...row, id: `srd-${row.name}`, source: 'srd' }));
+const LIST = CLERIC_SPELLS.map((s) => (q.get('cls') ? { ...s, classes: [q.get('cls')!] } : s));
 const CLASSES = srd(SRD.classes), SUBCLASSES = srd(SRD.subclasses);
 Object.assign(api, {
   getHeldEntries: async () => ({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] }),
@@ -86,6 +88,8 @@ Object.assign(api, {
     const all = await listCampaignCharacterOptions(null);
     return { ...all, species: srd(SRD.species), backgrounds: [...srd(SRD.backgrounds), ...all.backgrounds.filter((x) => x.name !== 'Acolyte')] };
   },
+  // The Cleric's whole list, and with &cls= the class whose list it is for.
+  listCampaignSpells: async () => LIST, getCampaignSpell: async (_campaign: string | null, id: string) => ({ description: 'A sample spell.', ...LIST.find((s) => s.id === id)! }),
   getCampaignSources: async () => ({ edition: '2014', sources: [] }),
   getCharacter: async () => ({ character: V === '3d' ? WIZARD_3 : CHARACTER }),
 });

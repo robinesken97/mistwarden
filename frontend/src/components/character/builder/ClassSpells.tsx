@@ -6,21 +6,20 @@ import { RowGroup } from '@/components/ui/Row';
 import ClassSpellList from '@/components/character/ClassSpellList';
 import { SuggestButton, Task, TaskCount } from '@/components/character/StepTask';
 import { pickerSubtitle, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
-import { lessonSpells, type BuilderState, type Lesson } from '@/utils/characterBuilder';
+import type { BuilderSpells } from '@/utils/builderSpells';
+import type { BuilderState, Lesson } from '@/utils/characterBuilder';
 import { suggestSpells } from '@/utils/spellSuggestions';
-import { aClass, spellKey, type SpellTask, type Taught } from '@/utils/spellTask';
-import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
+import { aClass, spellKey } from '@/utils/spellTask';
+import type { OpenSpell } from '@/utils/rules/classSpells';
 import type { SpellSummary } from '@/types/spells';
-import type { FifthEditionCharacterData } from '@/types/game-systems';
 import { LessonCard, OwnSpell } from './gearSteps';
 import { AddRow, Ruled } from './lists';
 
 type Picks = BuilderState['spells'];
 const fromLibrary = (s: SpellSummary) => ({ name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id });
 
-export default function ClassSpells({ state, set, campaignId, cls, others, task, taught, lessons, sheet }: {
-  state: BuilderState; set: (patch: Partial<BuilderState>) => void; campaignId: string | null;
-  cls: OpenClassSpells<SpellSummary>; others: readonly OpenSpell<SpellSummary>[]; task: SpellTask; taught: Taught; lessons: readonly Lesson[]; sheet: FifthEditionCharacterData;
+export default function ClassSpells({ state, set, campaignId, cls, others, task, taught, owners, lessons, sheet }: BuilderSpells & {
+  state: BuilderState; set: (patch: Partial<BuilderState>) => void; campaignId: string | null; lessons: readonly Lesson[];
 }) {
   /** The last change, which "Undo" takes back while nothing has come after it. */
   const [last, setLast] = useState<{ before: Picks; after: Picks; suggested?: boolean } | null>(null);
@@ -50,7 +49,7 @@ export default function ClassSpells({ state, set, campaignId, cls, others, task,
 
   return (
     <ClassSpellList cls={cls} others={others} campaignId={campaignId} sheet={sheet} chosen={task.cantrips} onToggle={toggle} onPrepare={book ? prepare : undefined}
-      taught={new Map(lessons.flatMap((l) => lessonSpells(l, state).map((s) => [spellKey(s.name), l.owner] as const)))}
+      taught={owners}
       task={(
         <Task title={task.title} warnings={task.notes.map((n) => `${n.text} ${n.advice}`)} undo={last?.suggested ? undefined : undo}
           end={<>

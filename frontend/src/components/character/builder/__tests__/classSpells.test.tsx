@@ -4,9 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
-import { buildCharacter, emptyBuilderState, lessonSpells, previewBuild, spellRulesOf, type BuilderState } from '@/utils/characterBuilder';
-import { openSpells } from '@/utils/rules/classSpells';
-import { spellTask } from '@/utils/spellTask';
+import { builderSpells } from '@/utils/builderSpells';
+import { buildCharacter, emptyBuilderState, previewBuild, spellRulesOf, type BuilderState } from '@/utils/characterBuilder';
 import type { LibraryClass } from '@/utils/levelUp';
 import type { SpellSummary } from '@/types/spells';
 import type { SpeciesRow } from '@/types/characterOptions';
@@ -31,12 +30,10 @@ function Step({ name, start, species }: { name: string; start?: Partial<BuilderS
   now = state;
   const ctx = { cls: classOf(name), species };
   const { sheet, lessons } = previewBuild(state, ctx);
-  const { classes, others } = openSpells(sheet!, [...LIBRARY, FOREIGN, THAUMATURGY], spellRulesOf(ctx));
-  const names = new Set(lessons.flatMap((l) => lessonSpells(l, state).map((s) => s.name.toLowerCase())));
-  const taught = { all: names, beside: names };
+  const spells = builderSpells(sheet!, name, state, lessons, [...LIBRARY, FOREIGN, THAUMATURGY], spellRulesOf(ctx))!;
   return (
     <QueryClientProvider client={new QueryClient()}>
-      <ClassSpells state={state} set={(patch) => setState((s) => ({ ...s, ...patch }))} campaignId={null} cls={classes[0]} others={others} task={spellTask(classes[0], taught)} taught={taught} lessons={lessons} sheet={sheet!} />
+      <ClassSpells state={state} set={(patch) => setState((s) => ({ ...s, ...patch }))} campaignId={null} {...spells} lessons={lessons} />
     </QueryClientProvider>
   );
 }

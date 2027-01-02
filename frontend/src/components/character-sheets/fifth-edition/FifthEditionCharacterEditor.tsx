@@ -74,6 +74,7 @@ import StorySection from './editor/StorySection';
 import KeepCopy from './editor/KeepCopy';
 import EditWindow, { AllFieldsLink, type EditHost } from './editor/EditWindow';
 import type { EditorForm } from './editor/shared';
+import type { ItemSummary } from '@/types/items';
 import { SheetCharacterContext } from '@/hooks/useHeldEntries';
 import { useSheetLibrary } from '@/hooks/useSheetLibrary';
 import { readFeatureEntriesForEditing } from '@/utils/featureEntries';
@@ -360,7 +361,8 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
   // The library picker open over the editor; the lists are the campaign's, so none without one.
   // `before`: the form as the picker opened over it, for its Cancel to give the list back.
-  const [picker, setPicker] = useState<{ what: 'items' | 'spells'; before: typeof formData } | null>(null);
+  // `items`: what was picked since, for a second press to take it back.
+  const [picker, setPicker] = useState<{ what: 'items' | 'spells'; before: typeof formData; items?: ItemSummary[] } | null>(null);
   const campaignId = character.campaignId ?? null;
   // Rows made by an add button and not edited since. Any edit replaces a row
   // with a copy, so a row still here has not been typed in, and one with no
@@ -1370,11 +1372,18 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
           subtitle={pickerSubtitle(formData.characterName || '', formData)}
           onClose={() => { setFormData((prev) => ({ ...prev, inventory: picker.before.inventory })); setPicker(null); }}
           onDone={() => setPicker(null)}
+          rowState={(item) => ({ chosen: !!picker.items?.some((i) => i.id === item.id) })}
+          toggles={{ onUnpick: (item) => {
+            const items = picker.items!.filter((i) => i.id !== item.id);
+            setPicker({ ...picker, items });
+            updateField('inventory', items.reduce(withLibraryItem, picker.before.inventory ?? []));
+          } }}
           onPick={(item) => {
             const inventory = formData.inventory ?? [];
             const next = withLibraryItem(inventory, item);
             if (!listChangeAllowed(next.length, inventory.length)) return { refused: listFullMessage(SHEET_LIST_MAX) };
             updateField('inventory', next);
+            setPicker({ ...picker, items: [...(picker.items ?? []), item] });
             return next.length > inventory.length ? `Added ${item.name}.` : `One more ${item.name}.`;
           }}
         />
@@ -1385,10 +1394,13 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
           subtitle={pickerSubtitle(formData.characterName || '', formData)}
           onClose={() => { setFormData((prev) => ({ ...prev, spellcasting: picker.before.spellcasting })); setPicker(null); }}
           onDone={() => setPicker(null)}
+          // What the sheet had before the picker opened rests: its own row takes it off.
+          rowState={(spell) => (picker.before.spellcasting?.spells?.some((s) => s.librarySpellId === spell.id) ? { disabled: true, action: 'On sheet' }
+            : { chosen: !!formData.spellcasting?.spells?.some((s) => s.librarySpellId === spell.id) })}
+          toggles={{ onUnpick: (spell) => updateField('spellcasting.spells', (formData.spellcasting?.spells ?? []).filter((s) => s.librarySpellId !== spell.id)) }}
           onPick={(spell) => {
             const spells = formData.spellcasting?.spells ?? [];
             const next = withLibrarySpell(spells, spell, formData);
-            if (next.length === spells.length) return { refused: `${spell.name} is on the sheet already.` };
             if (!listChangeAllowed(next.length, spells.length)) return { refused: listFullMessage(SHEET_LIST_MAX) };
             updateField('spellcasting.spells', next);
             return `Added ${spell.name}.`;
