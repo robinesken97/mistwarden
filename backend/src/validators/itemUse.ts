@@ -93,3 +93,6 @@ export type ItemUse = ItemUseRequest & { itemIndex: number };
 /** `item.drunk`: the character has drunk the potion `itemName`, which its sheet took off already. For the table rule `potionMixing` alone. */
 export const ItemDrunkSchema = z.object({ characterId: id, itemName: name }).strict();
 export type ItemDrunk = z.infer<typeof ItemDrunkSchema>;
+
+/** `item.burning`: how long the character's lights still burn. Changes nothing. */
+export const ItemBurningSchema = z.object({ characterId: id }).strict();

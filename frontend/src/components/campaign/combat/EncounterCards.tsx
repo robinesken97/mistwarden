@@ -336,7 +336,6 @@ export function InitiativePromptCard({ tokens, busy = false, onRoll, onClose }: 
       title={done ? 'Initiative' : 'Roll initiative'}
       icon={Zap}
       lead={done ? 'You have rolled. The DM starts combat.' : tokens.length === 1 ? 'Combat begins.' : <>Combat begins. Roll for <Who>{`your ${many(answers.length, 'creature')}`}</Who>.</>}
-      leadAir
       row={(
         <>
           {!done && (

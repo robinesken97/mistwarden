@@ -101,6 +101,10 @@ export function hookAction(socket: typeof socketClient, event: EffectHookEvent, 
     const token = tokens[event.tokenId];
     return feet !== null && token && fallingDamage(feet).expression ? act('Apply fall damage', () => dealFall(socket, token, tokensMapId, feet)) : undefined;
   }
+  if (event.ask) {
+    const { ask } = event;
+    return act('Ask for the check', async () => { const answer = await socket.requestCheck(ask); if (!answer.ok) throw new Error(answer.error); });
+  }
   // The server's own id for it (backend services/bindingConditions.ts noticeRow), so no effect of that name is meant.
   if (event.effect === 'Concentration' && event.effectId?.startsWith('incapacitated:') && concentrationMode(automation ?? undefined) !== 'manual') {
     return act('End concentration', () => stopConcentrating(socket, event));

@@ -8,35 +8,31 @@
 // else, and the page mounts none of it for a player.
 // ============================================
 
-import { cn } from '@/utils/cn';
 import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Search, ShieldCheck } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import type { MapArea, TrapCharacter, TrapNoticedEvent, TrapSenseAck } from '@/types/areas';
+import AskCheckDialog from '@/components/campaign/AskCheckDialog';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import CombatantPicture, { tokenPictureEntry } from '@/components/campaign/CombatantPicture';
 import PromptCard from '@/components/ui/PromptCard';
-import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
+import DcPart from '@/components/ui/DcPart';
 import { What, Who } from '@/components/ui/FeedLine';
 import { Row } from '@/components/ui/Row';
 import { trapChecks } from '@/utils/rules/traps';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { playersHave, trapName } from './areaWords';
 import { isBurningSide } from './spellWalls';
 import { PartsLine } from '@/components/ui/TermParts';
 import RuleText from '@/components/ui/RuleText';
 import { symbolPart } from '@/components/ui/nameSymbol';
 
-/** What a trap is called where its label is empty, as in the DM's list of areas. */
-export const trapName = (area: Pick<MapArea, 'label'> | undefined) => area?.label ?? 'Trap';
-/** Whether the players have this trap on their map (the server's areaSentTo). */
-export const playersHave = (area: Pick<MapArea, 'audience' | 'hiddenFromPlayers'>) => area.audience === 'ALL' && !area.hiddenFromPlayers;
-
-/** "[shield] DC 15", as the damage and save cards say a DC. */
-export const TrapDc = ({ dc }: { dc: number }) => <span className={cn('whitespace-nowrap', VALUE_WORD)}><ShieldCheck aria-hidden="true" className={`mr-1 inline-block size-4 ${ICON_ON_CAPS_16}`} />DC {dc}</span>;
+/** "[target] DC 15": a DC of a check, as the check cards say it. */
+export const TrapDc = ({ dc }: { dc: number }) => <DcPart dc={dc} className={VALUE_WORD} />;
 
 const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 
@@ -64,11 +60,13 @@ function CharacterRow({ character: c }: { character: TrapCharacter }) {
 }
 
 /** Who notices a trap, one row per character. */
-export function TrapNoticeCard({ name, detectDc, magical, characters, unasked = false, onClose }: {
+export function TrapNoticeCard({ name, detectDc, magical, characters, unasked = false, onAsk, onClose }: {
   name: string; detectDc?: number | null; magical?: boolean | null; characters: readonly TrapCharacter[];
-  /** Told as a creature came near, not asked for. */ unasked?: boolean; onClose: () => void;
+  /** Told as a creature came near, not asked for. */ unasked?: boolean;
+  /** Asks a creature's player to disarm it; absent where it has no DC for that. */ onAsk?: (tokenId: string) => void; onClose: () => void;
 }) {
   const [first] = characters;
+  const finder = characters.find((c) => c.notices) ?? characters.find((c) => c.notices === null);
   return (
     <PromptCard
       title="Trap"
@@ -78,9 +76,9 @@ export function TrapNoticeCard({ name, detectDc, magical, characters, unasked = 
         ? <><Who>{first.name}</Who> {first.notices ? 'notices' : 'may notice'} <What>{name}</What>.</>
         : <>Who notices <What>{name}</What> in passing.</>}
       note={detectDc === undefined ? undefined : detectDc === null ? 'It has no DC to notice it.' : <TrapDc dc={detectDc} />}
-      leadAir
       row={characters.length > 0 ? characters.map((c) => <CharacterRow key={c.tokenId} character={c} />) : undefined}
-      primary={{ label: 'Done', onClick: onClose }}
+      primary={{ label: 'Done', onClick: onClose, soft: onAsk && finder ? true : undefined }}
+      secondary={onAsk && finder && { label: 'Ask the player', onClick: () => onAsk(finder.tokenId) }}
     >
       {characters.length === 0
         ? <p className="hint text-sm text-ink-muted">No character is on this scene.</p>
@@ -93,6 +91,7 @@ export function TrapNoticeCard({ name, detectDc, magical, characters, unasked = 
 export function TableTrapNotices({ away = false }: { /** Kept, but not shown (the player preview). */ away?: boolean }) {
   const { socket } = useWebSocket();
   const [notices, setNotices] = useState<TrapNoticedEvent[]>([]);
+  const [disarm, setDisarm] = useState<{ areaId: string; tokenId: string } | null>(null);
   // The areas as this page was sent them: a notice carries the trap's id alone.
   const [areas, setAreas] = useState<ReadonlyMap<string, MapArea>>(new Map());
   const areasNow = useRef(areas);
@@ -135,10 +134,11 @@ export function TableTrapNotices({ away = false }: { /** Kept, but not shown (th
         const area = areas.get(n.areaId);
         return (
           <TableNotice key={n.areaId} data-trap-card>
-            <TrapNoticeCard name={trapName(area)} detectDc={area?.detectDc} magical={area?.magical} characters={n.characters} unasked onClose={() => setNotices((list) => list.filter((x) => x.areaId !== n.areaId))} />
+            <TrapNoticeCard name={trapName(area)} detectDc={area?.detectDc} magical={area?.magical} characters={n.characters} unasked onAsk={typeof area?.disableDc === 'number' ? (tokenId) => setDisarm({ areaId: n.areaId, tokenId }) : undefined} onClose={() => setNotices((list) => list.filter((x) => x.areaId !== n.areaId))} />
           </TableNotice>
         );
       })}
+      {disarm && <AskCheckDialog disarm={disarm} onClose={() => setDisarm(null)} />}
     </>
   );
 }
@@ -151,7 +151,6 @@ export function TrapSenseCard({ casterName, sensed, areas, onClose }: { casterNa
       icon={Search}
       lead={sensed.line}
       note={sensed.traps.length > 0 ? 'Read this line out. The traps below are for you alone.' : 'Read this line out.'}
-      leadAir
       row={sensed.traps.length > 0 ? sensed.traps.map((t) => (
         <Row as="li" key={t.areaId} title={trapName(areas.find((a) => a.id === t.areaId))} line={<Parts parts={[symbolPart(t.nature.replace(/ damage$/, ''), t.nature.charAt(0).toUpperCase() + t.nature.slice(1)), <RuleText key="d" text={`${t.distanceFt} ft`} />]} />} />
       )) : undefined}
