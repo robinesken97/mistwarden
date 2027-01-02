@@ -38,6 +38,8 @@ export interface ReactionOption {
   payer?: string;
   /** The feature's own name, for the log, where `name` says more: with `pick`, and of a feature with more than one reaction to choose from. */
   feature?: string;
+  /** Of a failed save rolled again whose total was typed: the new total is typed too (set for one save, never by the feature). */
+  typed?: true;
   /** Of one that is `marked`: the creature the state it waits for names (evaluate.ts SourcedModifier `markTargetId`). */
   foe?: string;
   /** A spell's: its own level. */

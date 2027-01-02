@@ -435,7 +435,8 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
     const picked = answer.option ?? (card.options!.length === 1 ? card.options![0].key : undefined);
     if (!card.options!.some((o) => o.key === picked)) return { ok: false, error: 'Pick one of those offered' };
     if (!token || (await isDown(campaignId, token))) return { ok: false, error: `${plan.name} cannot be used now` };
-    if (answer.typed !== undefined && !(plan.table && answer.typed <= plan.table.sides)) return { ok: false, error: plan.table ? `1d${plan.table.sides} shows 1 to ${plan.table.sides}` : `${plan.name} takes no typed dice` };
+    const shown = answer.typed?.total;
+    if (shown !== undefined && !(plan.table && shown >= 1 && shown <= plan.table.sides)) return { ok: false, error: plan.table ? `1d${plan.table.sides} shows 1 to ${plan.table.sides}` : `${plan.name} takes no typed dice` };
     if (plan.cost) {
       const taken = token.characterId ? await prisma.$transaction((tx) => takeNamedCost(tx, token.characterId!, plan.cost!)) : null;
       if (!taken?.ok) return { ok: false, error: taken?.error ?? `${plan.name} cannot be used now` };
@@ -446,7 +447,7 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
     const holder = { token, mapId: card.mapId };
     const other = onto && 'other' in onto ? onto.other : null;
     if (other && !(await tellsOf(campaignId, token, other.token))) await leftToDm(campaignId, holder, plan, other);
-    else await bestEffort('moments.use', () => act(io, campaignId, holder, plan.table && answer.typed !== undefined ? { ...plan, table: { ...plan.table, rolled: answer.typed } } : plan, onto && 'among' in onto ? { tokenId: picked! } : onto, about));
+    else await bestEffort('moments.use', () => act(io, campaignId, holder, plan.table && shown !== undefined ? { ...plan, table: { ...plan.table, rolled: shown } } : plan, onto && 'among' in onto ? { tokenId: picked! } : onto, about));
   }
   await endOffer(io, card.id, choice, by);
   return { ok: true };

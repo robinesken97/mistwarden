@@ -156,7 +156,8 @@ export const ReactionResolveSchema = z.object({
   choice: z.enum(['use', 'skip']),
   option: z.string().min(1).max(200).optional(),
   slotLevel: z.number().int().min(1).max(9).optional(),
-  typed: z.number().int().min(1).max(100).optional(),
+  /** The new total of a failed save thrown again with real dice, where the option says `typed`, or what the option's `dice` came to. */
+  typed: TypedRollSchema.optional(),
 }).strict();
 export type ReactionResolve = z.infer<typeof ReactionResolveSchema>;
 

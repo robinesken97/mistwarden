@@ -2,12 +2,17 @@
 // The check or save as the server rolls it, for the number window of real dice (TableCards, the contest card).
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { AskedCheck, D20Ruling } from '@/types/tableCards';
-import { collectModifiers, type Effect, type StatTarget } from '@/utils/rules/effects';
-import { checkTerms, rollDiceExpression, rollDiceTerms, sheetRollReasons } from '@/utils/rules/effects/evaluate';
+import { collectModifiers, type Effect, type RollSelector, type StatTarget } from '@/utils/rules/effects';
+import { checkTerms, rollDiceExpression, rollDiceTerms, sheetRollReasons, type SourcedModifier } from '@/utils/rules/effects/evaluate';
 import { ABILITY_LABELS, fifthEditionCustomSkillBreakdown, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, formatModifier, sheetAbilityModifier } from '@/utils/rules/fifthEdition';
-import { TOTAL_HINT } from '@/utils/typedTotal';
 import { toolSkill } from '@/utils/toolChecks';
 import type { Ability } from '@/utils/levelUp';
+
+/** What a d20 under it counts as (Reliable Talent), where a feature says so. */
+export function d20Floor(sheet: unknown, of: RollSelector, mods: readonly SourcedModifier[]): number | undefined {
+  const floors = sheetRollReasons(sheet, of, mods).filter((r) => r.effect === 'min' && !r.conditional).map((r) => r.amount!);
+  return floors.length ? Math.max(...floors) : undefined;
+}
 
 /** The d20 with what the sheet and its effects add to the asked check or save, as the server rolls it; null where the sheet does not say (a form, no score). */
 export function askedRoll(sheet: FifthEditionCharacterData, { kind, ability, skill, tool }: AskedCheck, applied: Effect[]): { expression: string; floor?: number } | null {
@@ -20,8 +25,8 @@ export function askedRoll(sheet: FifthEditionCharacterData, { kind, ability, ski
       : tool ? fifthEditionCustomSkillBreakdown(sheet, toolSkill(sheet, tool, name), mods).total
       : sheetAbilityModifier(sheet, name) + checkTerms(sheet, ability, mods).reduce((sum, t) => sum + t.amount, 0);
   const targets: StatTarget[] = kind === 'save' ? [`save.${ability}`, 'save.all'] : [...(skill ? [`skill.${skill}` as StatTarget] : []), `check.${ability}`, 'check.all'];
-  const floors = kind === 'save' ? [] : sheetRollReasons(sheet, { kind: 'check', ability, skill }, mods).filter((r) => r.effect === 'min' && !r.conditional).map((r) => r.amount!);
-  return { expression: `1d20${rollDiceExpression(rollDiceTerms(targets, mods, sheet))}${formatModifier(bonus)}`, ...(floors.length && { floor: Math.max(...floors) }) };
+  const floor = kind === 'save' ? undefined : d20Floor(sheet, { kind: 'check', ability, skill }, mods);
+  return { expression: `1d20${rollDiceExpression(rollDiceTerms(targets, mods, sheet))}${formatModifier(bonus)}`, ...(floor !== undefined && { floor }) };
 }
 
 /** What the player adds to the d20 they throw, in words: "Bonus +5 +1d4". */
@@ -32,10 +37,23 @@ export function addedWords(expression: string): string {
   return all.length ? `Bonus ${all.join(' ')}` : 'No bonus';
 }
 
-/** Under a field for the typed total: how the d20 is thrown where it is not once. `said`: another line has it already. */
-export function totalHint(mode: D20Ruling['mode'], { said, floor }: { said?: boolean; floor?: number } = {}): string {
-  const how = mode && !said ? `Real dice? Roll the d20 twice and type the total of the ${mode === 'advantage' ? 'higher' : 'lower'} with your bonus.` : TOTAL_HINT;
-  return floor === undefined ? how : `${how} A d20 under ${floor} counts as ${floor}.`;
+export interface TotalHint {
+  /** Another line says already how the d20 is thrown. */ said?: boolean;
+  /** What a d20 under it counts as. */ floor?: number;
+  /** The app's own dice are off here: nothing else can be done, so nothing is asked. */ byHand?: boolean;
+  /** The bonus cannot be read, so no row names it. */ noBonus?: boolean;
+  /** A held die put on this roll. */ die?: { die: number; featureName: string };
+}
+
+/** Under a field for the typed total: how the d20 is thrown where it is not once, and what goes with it. */
+export function totalHint(mode: D20Ruling['mode'], { said, floor, byHand, noBonus, die }: TotalHint = {}): string {
+  const bonus = noBonus ? '' : ' with your bonus';
+  return [
+    ...(byHand ? [] : ['Real dice?']),
+    mode && !said ? `Roll the d20 twice and type the total of the ${mode === 'advantage' ? 'higher' : 'lower'}${bonus}.` : `Type ${byHand ? 'your' : 'the'} ${noBonus ? 'whole ' : ''}total${bonus}.`,
+    ...(die ? [`Add the d${die.die} of ${die.featureName}.`] : []),
+    ...(floor === undefined ? [] : [`A d20 under ${floor} counts as ${floor}.`]),
+  ].join(' ');
 }
 
 /** A d20 expression as the server rules it: the d20 thrown twice and one kept, its flat number at the end. */

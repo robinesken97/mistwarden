@@ -356,7 +356,7 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     wrap(<ReactionCard offer={given} isGm={false} />);
     await userEvent.click(screen.getByRole('button', { name: 'Use' }));
     await type('5');
-    await waitFor(() => expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r9', 'use', { option: 'die:0:test verse', typed: 7 }));
+    await waitFor(() => expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r9', 'use', { option: 'die:0:test verse', typed: { total: 7 } }));
   });
 
   it('asks for the reaction\'s attack before it spends the reaction, and logs the typed total where no map shows the two', async () => {
@@ -408,6 +408,18 @@ describe('a reaction with a choice', () => {
     id: 'r3', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic',
     text: 'Cult Fanatic\'s attack hits you.', mode: 'auto', expiresAt: null, options: [{ key: 'dodge', name: 'Uncanny Dodge' }, { key: 'shield', name: 'Shield', slotLevels: [1, 3] }],
   };
+
+  it('asks for the new total where the failed save was typed, and sends it', async () => {
+    wrap(<ReactionCard offer={{ ...offer, text: "You failed the save against Orc's Fireball.", options: [{ key: 'again', name: 'Test Resolve', typed: true }] }} isGm={false} />);
+    const use = screen.getByRole('button', { name: 'Use' });
+    expect(use).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('New total of the save'), 'x');
+    expect(use).toBeDisabled();
+    await userEvent.clear(screen.getByLabelText('New total of the save'));
+    await userEvent.type(screen.getByLabelText('New total of the save'), '17');
+    await userEvent.click(use);
+    expect(socket.resolveReaction).toHaveBeenLastCalledWith('r3', 'use', { option: 'again', typed: { total: 17 } });
+  });
 
   it('comes up at the table and is answered where no event stands behind it: a turn that starts near the reactor', async () => {
     fight({ action: false, bonus: false, reaction: false, movementFt: 0 });

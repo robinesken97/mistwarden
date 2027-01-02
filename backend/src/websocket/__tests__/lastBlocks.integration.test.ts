@@ -363,8 +363,8 @@ describe('a small table a feature rolls on as a state begins', () => {
     await begin([{ upTo: 3, text: 'Warm rain', does: { tempHp: 6 } }, { upTo: 4, text: 'Nothing' }]);
     const asked = await card();
     expect(asked.options).toMatchObject([{ name: 'Test Surge', dice: '1d4' }]);
-    expect(await call(player, 'reaction.resolve', { id: asked.id, choice: 'use', typed: 5 })).toMatchObject({ ok: false });
-    expect(await call(player, 'reaction.resolve', { id: asked.id, choice: 'use', typed: 3 })).toMatchObject({ ok: true });
+    expect(await call(player, 'reaction.resolve', { id: asked.id, choice: 'use', typed: { total: 5 } })).toMatchObject({ ok: false });
+    expect(await call(player, 'reaction.resolve', { id: asked.id, choice: 'use', typed: { total: 3 } })).toMatchObject({ ok: true });
     expect((await eventually(read, (s) => s.hp.temporary === 6)).hp.temporary).toBe(6);
     expect(said.player).toContain('Test Surge: 3 (typed): Warm rain');
   });
@@ -403,9 +403,9 @@ describe('a given die', () => {
     await begin();
     await attack((await acOf()) + 5);
     const asked = await offered();
-    for (const typed of [2, 9]) expect(await take(asked.id, { typed })).toMatchObject({ ok: false, error: expect.stringContaining('3 to 8') });
+    for (const total of [2, 9]) expect(await take(asked.id, { typed: { total } })).toMatchObject({ ok: false, error: expect.stringContaining('3 to 8') });
     expect(await held()).toHaveLength(1);
-    expect(await take(asked.id, { typed: 4 })).toMatchObject({ ok: true });
+    expect(await take(asked.id, { typed: { total: 4 } })).toMatchObject({ ok: true });
     expect([await eventually(hpNow, (hp) => hp === 15), await held()]).toEqual([15, []]);
   });
 
