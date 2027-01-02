@@ -209,7 +209,7 @@ function OwnAttack({ attack, index, data, error, back, onChange, onRemove }: {
 
       <RollSymbol roll={attack.damageRoll} label="Damage roll." />
       <label className={BOX}>
-        <input type="text" value={attack.damageRoll || ''} onChange={(e) => onChange(at('damageRoll'), e.target.value)} placeholder="e.g., 1d8+3"
+        <input type="text" value={attack.damageRoll || ''} onChange={(e) => onChange(at('damageRoll'), e.target.value)} placeholder="e.g. 1d8+3"
           aria-label="Damage Roll" maxLength={SHEET_SHORT_TEXT_MAX} className={cn(INPUT, 'w-full font-bold')} />
       </label>
       <TypeSymbol value={attack.damageType} />
@@ -223,7 +223,7 @@ function OwnAttack({ attack, index, data, error, back, onChange, onRemove }: {
             {i > 0 && <span aria-hidden="true" className="col-span-full" />}
             <RollSymbol roll={entry.damageRoll} label="Another damage roll." />
             <label className={BOX}>
-              <input type="text" value={entry.damageRoll || ''} onChange={(e) => onChange(of('damageRoll'), e.target.value)} placeholder="e.g., 1d10+3"
+              <input type="text" value={entry.damageRoll || ''} onChange={(e) => onChange(of('damageRoll'), e.target.value)} placeholder="e.g. 1d10+3"
                 aria-label={`Damage roll ${i + 1}`} maxLength={FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX} className={cn(INPUT, 'w-full font-bold')} />
             </label>
             <TypeSymbol value={entry.damageType} />
@@ -237,7 +237,7 @@ function OwnAttack({ attack, index, data, error, back, onChange, onRemove }: {
             </div>
             <label className={cn(BOX, SPAN)}>
               <span className="text-ink-muted">When</span>
-              <input type="text" value={entry.label || ''} onChange={(e) => onChange(of('label'), e.target.value)} placeholder="e.g., two-handed"
+              <input type="text" value={entry.label || ''} onChange={(e) => onChange(of('label'), e.target.value)} placeholder="e.g. two-handed"
                 aria-label={`When damage roll ${i + 1} applies`} maxLength={FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX} className={cn(INPUT, 'flex-1')} />
             </label>
           </Fragment>

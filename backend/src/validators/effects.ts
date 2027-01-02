@@ -33,6 +33,7 @@ import {
   EFFECT_UNTIL,
   EFFECTS_PER_SOURCE_MAX,
   MODIFIERS_PER_EFFECT_MAX,
+  MOMENTS,
   PROFICIENCY_LEVELS,
   PROFICIENCY_WHATS,
   REACTION_ATTACKS,
@@ -55,6 +56,7 @@ import {
   ONCE_PER,
   SPEED_KINDS,
   SPEED_FACTORS,
+  SITUATION_DOES,
   AURA_EFFECTS,
   AURA_REACHES,
   AURA_SAVE_CONDITIONS,
@@ -64,12 +66,14 @@ import {
   type Formula,
   type Modifier,
   type StatTarget,
+  type Trigger,
 } from '../utils/rules/effects/model';
 import { LASTING_DICE, LASTING_ENDS, LASTING_SPELLS } from '../utils/rules/effects/lasting';
 import { BONUS_ACTION_MOVES, BONUS_ATTACKS, BONUS_EVENTS, WEAPON_PROPERTIES } from '../utils/rules/effects/bonusAttacks';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { CREATURE_TYPES, PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { LIST_SPELLS_MAX } from '../utils/featureEntries';
+import { MOMENT_FEET_MAX, poisonClash } from '../utils/rules/effects/moments';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 import { byHandFields } from './typedRoll';
 
@@ -177,6 +181,7 @@ const saveAttack = z.object({
   allies: z.literal(true).optional(), only: creatureTypes, notOn: creatureTypes, senses: z.enum(SAVE_ATTACK_SENSES).optional(), notCharmImmune: z.literal(true).optional(),
   immuneRounds: whole(1, 14400).optional(), action: z.enum(['action', 'bonus']), cost: fromReader(readFeatureCost, 'cost').optional(), atWill: z.literal(true).optional(),
   oncePerTarget: z.enum(ONCE_PER).optional(), marked: z.literal(true).optional(), toZero: z.literal(true).optional(), move: whole(5, 100).optional(),
+  hinders: creatureTypes, passed: z.object({ modifiers: z.array(z.lazy(() => modifierSchema)).min(1).max(8), rounds: whole(1, 14399) }).strict().optional(),
 }).strict()
   .refine((m) => !m.toZero || (m.damage !== undefined && !m.half), { message: 'A failure that takes a creature to 0 hit points leaves the damage to a success' })
   .refine((m) => !m.marked || m.area?.shape === 'one', { message: 'A mark is on one creature' })
@@ -331,11 +336,13 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('turn'),
     hook: z.discriminatedUnion('do', [
-      z.object({ at: z.literal('turnStart'), do: z.literal('heal'), amount: formulaSchema, atMostHalf: z.literal(true) }).strict(),
+      z.object({ at: z.literal('turnStart'), do: z.literal('heal'), amount: formulaSchema.optional(), dice: diceFormula.strict().optional(), atMostHalf: z.literal(true).optional() }).strict()
+        .refine((h) => h.amount !== undefined || h.dice !== undefined, { message: 'A healing is an amount, dice, or both' }),
       z.object({ at: z.literal('initiative'), do: z.literal('regain'), pool: z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]), amount: formulaSchema }).strict(),
       z.object({ at: z.literal('turnEnd'), do: z.literal('rage'), persistent: z.literal(true).optional() }).strict(),
       z.object({ at: z.literal('combatStart'), do: z.literal('prompt'), text: shortText.min(1) }).strict(),
     ]),
+    when: stateWhen,
   }),
   // A feature's kill hook (effects/kill.ts): temporary hit points when the holder reduces a creature to 0 hit points.
   z.object({
@@ -456,6 +463,12 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // A bonus action attack, shove or grapple opened by something done this turn, and Dash, Disengage or Hide as a bonus action: effects/bonusAttacks.ts.
   z.object({ kind: z.literal('bonusAttack'), hook: bonusAttackHook, when: sheetOrStateWhen }).strict(),
   z.object({ kind: z.literal('bonusAction'), does: z.array(z.enum(BONUS_ACTION_MOVES)).min(1).max(BONUS_ACTION_MOVES.length), when: stateWhen }).strict(),
+  z.object({ kind: z.literal('situation'), on: z.object({ kind: z.literal('check'), ability: abilityKey.optional(), skill: shortText.max(40).optional() }).strict(), does: z.enum(SITUATION_DOES), text: shortText.trim().min(1).max(100), when: stateWhen }).strict(),
+  z.object({
+    kind: z.literal('grantMore'), of: shortText.trim().min(1).max(100), plus: formulaSchema.optional(), tempHp: z.union([formulaSchema, diceFormula.strict()]).optional(),
+    gives: z.object({ modifiers: z.array(z.lazy(() => modifierSchema)).min(1).max(8), duration: z.lazy(() => duration) }).strict().optional(), when: stateWhen,
+  }).strict().refine((m) => m.plus !== undefined || m.tempHp !== undefined || m.gives !== undefined, { message: 'Say what comes with the die' }),
+  z.object({ kind: z.literal('actSurprised'), state: stateKey }).strict(),
   // A save that keeps its holder at 1 hit point instead of 0 (Relentless Rage): effects/relentless.ts.
   z.object({
     kind: z.literal('zeroHpSave'), ability: abilityKey, dc: whole(1, 30), dcStep: whole(1, 10).optional(), dcDamage: z.literal(true).optional(),
@@ -532,7 +545,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
-const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'reaction', 'ward', 'knack', 'bonusAction', 'opportunity', 'proficiency', 'reach'] satisfies Array<Modifier['kind']>;
+const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'defensePierce', 'weaponHitReduce', 'weaponDiceTwice', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'zeroHpStay', 'reflect', 'reaction', 'ward', 'knack', 'bonusAction', 'opportunity', 'proficiency', 'reach', 'turn', 'grantMore', 'situation'] satisfies Array<Modifier['kind']>;
 
 /** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
 export const modifierSchema = z.preprocess((raw, ctx) => {
@@ -558,9 +571,19 @@ const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['t
 /** The longest an effect lasts in rounds: thirty days (Quivering Palm: a day for each monk level). */
 export const EFFECT_ROUNDS_MAX = 30 * 14400;
 const duration = z.union([z.object({ rounds: whole(1, EFFECT_ROUNDS_MAX) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]);
+const isMoment = (on: string): boolean => (MOMENTS as readonly string[]).includes(on);
+/** What asks something of an attack, which a moment has none of. */
+const HIT_ONLY = ['critical', 'dealing', 'firstRound', 'melee', 'weapon', 'weaponAttack', 'opportunity', 'bonus', 'option', 'mark', 'maxSize', 'needsForm', 'reaction', 'also'] as const;
 const trigger = z.object({
-  on: z.enum(['hit', 'natural1', 'damaged', 'zeroHp', 'castSpell', 'enterArea', 'startTurnInArea']),
+  on: z.enum(['hit', 'natural1', 'damaged', 'enterArea', 'startTurnInArea', ...MOMENTS]),
   reaction: z.boolean().optional(),
+  spell: z.object({ least: whole(0, 9).optional(), most: whole(0, 9).optional(), schools: z.array(z.enum(SPELL_SCHOOLS)).min(1).max(SPELL_SCHOOLS.length).optional(), list: shortText.min(1).max(40).optional() }).strict().optional(),
+  foesWithin: whole(5, 120).optional(),
+  used: shortText.trim().min(1).max(100).optional(),
+  feet: whole(5, MOMENT_FEET_MAX).optional(),
+  foe: z.literal(true).optional(),
+  runUp: whole(5, 120).optional(),
+  second: whole(5, 60).optional(),
   action: z.union([hookAction, z.object({ damage: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict(), z.object({ healDealt: z.enum(['all', 'half']), type: damageType.optional() }).strict()]),
   when: stateWhen,
   save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
@@ -588,13 +611,23 @@ const trigger = z.object({
   failedBy5: z.enum(EFFECT_CONDITIONS).optional(),
   coats: z.object({ minutes: whole(1, 1440).optional(), pieces: whole(1, 20) }).strict().optional(),
   uses: whole(1, 20).optional(),
-}).refine((t) => !(t.critical || t.dealing || t.oncePerTurn || t.ownTurn || t.firstRound) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing, oncePerTurn, ownTurn and firstRound do not go with damage of the attack\'s own' })
+}).refine((t) => !(t.critical || t.dealing || t.oncePerTurn || t.ownTurn || t.firstRound) || isMoment(t.on) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing, oncePerTurn, ownTurn and firstRound do not go with damage of the attack\'s own' })
   .refine((t) => !('healDealt' in t.action) || t.on === 'hit', { path: ['action'], error: 'Only a hit deals damage to heal by' })
   .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
   .refine((t) => !t.also || ('damage' in t.action && !!t.save), { path: ['also'], error: 'also goes with damage behind a save' })
   .refine((t) => !t.failedBy5 || (!!t.save && (!!t.also || 'modifiers' in t.action)), { path: ['failedBy5'], error: 'failedBy5 goes with a condition behind a save' })
   .refine((t) => !(t.coats || t.uses) || (t.on === 'hit' && !t.cost && !t.reaction), { path: ['coats'], error: 'A poison on a weapon follows a hit' })
-  .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' });
+  .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' })
+  .refine((t) => !t.spell || t.on === 'castSpell' || t.on === 'zeroHp', { path: ['spell'], error: 'Only a cast or a creature brought to 0 hit points asks for a spell' })
+  .refine((t) => t.on === 'diesNear' || (!t.foe && (t.feet === undefined || t.on === 'passes')), { path: ['feet'], error: 'Only a creature that dies near or is passed is so far off' })
+  .refine((t) => !t.second || (t.on === 'hit' && ('damage' in t.action || 'modifiers' in t.action) && !t.mark && !t.maxSize && !t.needsForm && !t.escape), { path: ['second'], error: 'Only damage or an effect of a hit reaches a second creature' })
+  .superRefine((t, ctx) => { const message = poisonClash(t as Trigger); if (message) ctx.addIssue({ code: 'custom', path: [t.second ? 'second' : 'on'], message }); })
+  .refine((t) => !t.runUp || t.on === 'hit', { path: ['runUp'], error: 'A run-up comes before a hit' })
+  .refine((t) => t.on !== 'passes' || !t.foesWithin, { path: ['foesWithin'], error: 'It falls on the foe passed' })
+  .refine((t) => !isMoment(t.on) || HIT_ONLY.every((key) => t[key] === undefined), { path: ['on'], error: `At a moment there is no hit: ${HIT_ONLY.join(', ')} go with one` })
+  .refine((t) => (t.on === 'used') === (t.used !== undefined), { path: ['used'], error: 'What is used is named, and nothing else is' })
+  .refine((t) => !t.foesWithin || (isMoment(t.on) && !('heal' in t.action) && !('tempHp' in t.action)), { path: ['foesWithin'], error: 'Only what harms falls on the foes near, and only at a moment' })
+  .refine((t) => !isMoment(t.on) || !('push' in t.action) || (!!t.save && (!!t.foesWithin || t.on === 'passes')), { path: ['action'], error: 'At a moment a push is of a foe that fails a save' });
 
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */
 export const EFFECT_JSON_MAX = 8000;

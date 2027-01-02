@@ -1930,6 +1930,7 @@ export async function copyMapLocked(tx: Prisma.TransactionClient, campaignId: st
   if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
   // A plain copy is what its source is: a template's copy is a template.
   const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
+  const battleFeet = readTravel(source.travel)?.battleFeet;
   const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, readTokens(source.tokens)), kind === 'duplicate', source), source.feetPerSquare) : [];
   const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
   const lights = Array.isArray(source.lights) ? source.lights : [];
@@ -1982,6 +1983,8 @@ export async function copyMapLocked(tx: Prisma.TransactionClient, campaignId: st
       sceneConditions: toJson(fromZero(readSceneConditions(source.sceneConditions))),
       ...(source.weather !== null && { weather: toJson(source.weather) }),
       shelteredAreas: toJson(source.shelteredAreas),
+      // No journey, but the feet its tokens' sizes and lights are counted in, for when it has feet again.
+      ...(battleFeet && { travel: toJson({ trail: [], battleFeet }) }),
       isTemplate,
       // The source's folder, unless the request names one.
       folder: source.folder,

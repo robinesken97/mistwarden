@@ -8956,6 +8956,36 @@ describe('the Stealth of a hidden creature near the players', () => {
   });
 });
 
+/** The switches a prompt offers (model.ts `situation`) are the asked player's own, and one of an effect the DM hid is in nobody's. */
+describe('a check the DM asks for, with a switch of a feature and one of a hidden effect', () => {
+  const offered: Record<Who, string> = {} as Record<Who, string>;
+  const gives = (name: string) => ({ name, source: { kind: 'feature' as const, name }, modifiers: [{ kind: 'situation' as const, on: { kind: 'check' as const, ability: 'int' as const, skill: 'history' }, does: 'adv' as const, text: 'about old stonework' }] });
+
+  beforeAll(async () => {
+    const put = (name: string, hidden: boolean) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: wizardId, effect: toJson(gives(name)), hidden } });
+    const rows = [await put('Open Lore', false), await put('Kept Lore', true)];
+    try {
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      const reply = await ask('gm', 'check.request', { targets: [{ characterId: wizardId }, { characterId: bobPcId }], check: { kind: 'skill', skill: 'history' } }) as Reply & { request: { requestId: string } };
+      expect(reply).toMatchObject({ ok: true });
+      await barrier();
+      for (const who of WHO) offered[who] = JSON.stringify(heard[who].filter(([e]) => e === 'check.prompt'));
+      await ask('gm', 'check.close', { requestId: reply.request.requestId, withdraw: true });
+      await barrier();
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+    }
+  });
+
+  it('offers her player the open one alone', () => {
+    expect(offered.alice).toContain('Open Lore');
+    expect(offered.alice).not.toContain('Kept Lore');
+  });
+
+  it.each(MEMBERS.filter((who) => who !== 'alice'))('%s is offered neither', (who) => { expect(offered[who]).not.toMatch(/Lore|offers|d20Told/); });
+});
+
 /**
  * The party sneaks past a hidden creature that hides too (services/partyStealth.ts): the DM asks the players' characters, rolls for the
  * creature and for Brannoc, and stops the party. Alice reads her own total and nothing else; the others read no total at all, and
@@ -13478,6 +13508,63 @@ describe('a creature nobody is sent whose spells hinder saves, and what the serv
     expect(all).not.toMatch(/Dread Focus|"suspended"|"sized"/);
     const shown = heard[who].filter(([e]) => e === 'dice.rolled').map(([, p]) => (p as { expression?: string }).expression ?? '');
     expect(shown.filter((x) => x.includes('2d20'))).toEqual([]);
+  });
+});
+
+describe('what features do at a moment, where a creature nobody is sent is what sets it off or has the feature', () => {
+  const REAPING = 'Test Reaping';
+  const ARC = 'Test Arc';
+  const GLOATING = 'Test Gloating';
+  const CURSE = 'Test Hidden Curse';
+  const PREY = `prey-${runId}`;
+  let before: Array<{ id: string; data: unknown }>;
+  let eventId: string;
+  const hpNow = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { hp: { current: number } }).hp.current;
+  let hpBefore: number;
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    before = await prisma.character.findMany({ where: { id: { in: [wizardId, hiddenSheetId] } }, select: { id: true, data: true } });
+    const hiddenData = before.find((c) => c.id === hiddenSheetId)!.data as object;
+    const feature = (name: string, trigger: object) => ({ name, description: '', effects: [{ name, source: { kind: 'feature', name }, modifiers: [], trigger }] });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...hiddenData, featuresAndTraits: [feature(GLOATING, { on: 'castSpell', action: { tempHp: 7 } })] }) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(sheet('Aldra', { hp: { current: 9, maximum: 30, temporary: 0 }, featuresAndTraits: [feature(REAPING, { on: 'diesNear', feet: 120, action: { heal: 4 } }), feature(ARC, { on: 'hit', second: 60, action: { damage: 3, type: 'lightning' } })] })) } });
+    hpBefore = await hpNow();
+    const orc = tokens().find((t) => t.id === 'orc')!;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), { ...orc, id: PREY, name: `${HIDDEN_NAME} brood`, visible: false, hp: { current: 5, max: 5, temp: 0 } }]), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto' } } });
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: wizardId, hidden: true, effect: toJson({ name: CURSE, source: { kind: 'spell', name: CURSE }, modifiers: [], duration: { rounds: 50 }, trigger: { on: 'castSpell', action: { damage: 2, type: 'necrotic' } } }) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    // A hit on the orc that could reach the hidden one beside it, that one's death, a cast by the hidden creature and one by the cursed wizard.
+    eventId = (await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', weapon: { name: 'Mace' }, roll: { expression: '1d1+120', settled: true }, damage: { expression: '1', parts: [{ expression: '1', type: 'bludgeoning' }] } })).eventId!;
+    const gm = () => JSON.stringify(heard.gm);
+    await until(() => gm().includes(`${ARC}: it can also reach`), 'the second creature');
+    await ask('gm', 'token.damage', { mapId, tokenId: PREY, parts: [{ amount: 50 }] });
+    await until(() => gm().includes(`${REAPING}: `), 'the death near');
+    await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: [], spell: { name: 'Fireball', slotLevel: 3 } });
+    await until(() => gm().includes(`${GLOATING}: `), 'the hidden cast');
+    await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'Fireball', slotLevel: 3 } });
+    await until(() => gm().includes(`${CURSE}: `), 'the hidden curse');
+    await barrier();
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const { id, data } of before) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM of each, so their absence below is meaningful, and nothing was done that a player could read', async () => {
+    const all = JSON.stringify(heard.gm);
+    for (const told of [REAPING, GLOATING, CURSE, `${HIDDEN_NAME} brood`, '"second"']) expect(all).toContain(told);
+    expect(await hpNow()).toBe(hpBefore);
+    expect(last('gm', eventId)).toBeDefined();
+  });
+
+  it.each(MEMBERS)('%s reads of none of them, nor of the server\'s bookkeeping', (who) => {
+    const all = JSON.stringify(heard[who]);
+    expect(found(all, { 'token name': HIDDEN_FORMS['token name'], 'sheet name': HIDDEN_FORMS['sheet name'] })).toEqual([]);
+    expect(all).not.toContain(PREY);
+    expect(all).not.toMatch(/Test Reaping: |Test Gloating|Test Hidden Curse|"spread"|"second"|"ranFt"|"newCast"/);
   });
 });
 

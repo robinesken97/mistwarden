@@ -20,10 +20,14 @@ import {
   readFeaturePool,
   spendFromPool,
   dieRollsNone,
+  GRANTED_PLUS_MAX,
   type DieAction,
   type RerollRollKind,
   restoreToPool,
 } from '../fifthEdition';
+import type { SourcedModifier } from './evaluate';
+import { formulaValue } from './formula';
+import type { Modifier } from './model';
 import { baseFeatureName } from './srdFeatures';
 
 /** A feature's dice action as the roll menu offers it. */
@@ -205,6 +209,15 @@ export function dieChoiceText(choice: Pick<DieChoice, 'action' | 'sides' | 'flat
   if (action.do === 'straight') return NO_DISADVANTAGE;
   if (action.do === 'reroll') return `${rerollText(action)}, the new roll counts`;
   return `${action.do === 'add' ? 'Add' : 'Subtract'} ${dieAmount(choice)} ${action.do === 'add' ? 'to' : 'from'} the roll${(choice.picks ?? 1) > 1 ? `, up to ${choice.picks} times` : ''}`;
+}
+
+/** What the holder's features add to a die it grants by the feature `granting` (model.ts `grantMore`): a number with the die, and what comes at once for who gets it, each by its feature's name. `mods`: the holder's. */
+export function grantExtras(mods: readonly SourcedModifier[], granting: string, sheet: unknown): { plus: number; more: Array<Pick<Extract<Modifier, { kind: 'grantMore' }>, 'tempHp' | 'gives'> & { name: string }> } {
+  const all = mods.flatMap(({ source, modifier: m }) => (m.kind === 'grantMore' && baseFeatureName(m.of) === baseFeatureName(granting) ? [{ name: source.name, m }] : []));
+  return {
+    plus: Math.min(GRANTED_PLUS_MAX, all.reduce((sum, { m }) => sum + (m.plus === undefined ? 0 : Math.max(0, formulaValue(m.plus, sheet))), 0)),
+    more: all.flatMap(({ name, m }) => [...(m.tempHp !== undefined ? [{ name, tempHp: m.tempHp }] : []), ...(m.gives ? [{ name, gives: m.gives }] : [])]),
+  };
 }
 
 // --- Cantrips that give a die ----------------------------------------------

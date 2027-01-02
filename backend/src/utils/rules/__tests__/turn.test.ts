@@ -35,6 +35,26 @@ describe('Survivor', () => {
   });
 });
 
+describe('a healing with dice as the turn starts', () => {
+  const healer = (hook: Record<string, unknown>, current = 90, when?: string[]) => ({ ...con(16), hp: { current, maximum: 100, temporary: 0 }, featuresAndTraits: [{ name: 'Test Vigor', effects: [{ name: 'Test Vigor', source: { kind: 'feature', name: 'Test Vigor' }, modifiers: [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', ...hook }, ...(when && { when }) }] }] }] });
+  const dice = { count: { proficiency: true }, sides: 6 };
+  it('gives its dice and its number, above half too unless it asks', () => {
+    expect(turnStartHealing(healer({ dice, amount: { ability: 'con' } }))).toEqual([{ name: 'Test Vigor', amount: 3, dice: '2d6' }]);
+    expect(turnStartHealing(healer({ dice }))).toEqual([{ name: 'Test Vigor', amount: 0, dice: '2d6' }]);
+    expect(turnStartHealing(healer({ dice, atMostHalf: true }))).toEqual([]);
+    expect(turnStartHealing(healer({ dice }, 0))).toEqual([]);
+  });
+  it('waits for a state the table\'s effects put its holder in', () => {
+    const on = [{ name: 'Test Stance', source: { kind: 'feature' as const, name: 'Test Stance' }, modifiers: [], inState: { key: 'test-stance' } }];
+    expect(turnStartHealing(healer({ dice }, 90, ['state:test-stance']))).toEqual([]);
+    expect(turnStartHealing(healer({ dice }, 90, ['state:test-stance']), on)).toHaveLength(1);
+  });
+  it('is stored with dice, a number or both', () => {
+    const ok = (hook: Record<string, unknown>) => modifierSchema.safeParse({ kind: 'turn', hook: { at: 'turnStart', do: 'heal', ...hook }, when: ['state:test'] }).success;
+    expect([ok({ dice }), ok({ amount: 3 }), ok({ dice, amount: 3, atMostHalf: true }), ok({})]).toEqual([true, true, true, false]);
+  });
+});
+
 describe('regain at initiative', () => {
   const bard = (used: number, extra: Record<string, unknown> = {}) => ({
     classes: [{ name: 'Bard', level: 20 }],

@@ -41,7 +41,7 @@ describe('Escape in the in-page editor', () => {
     await userEvent.type(screen.getByPlaceholderText('Deity'), 'The Quiet Forge');
     await userEvent.keyboard('{Escape}');
 
-    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+    expect(screen.getByText('Close without saving?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -54,7 +54,7 @@ describe('Escape in the in-page editor', () => {
     await userEvent.keyboard('{Escape}');
     await userEvent.keyboard('{Escape}');
 
-    await waitFor(() => expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Close without saving?')).not.toBeInTheDocument());
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByPlaceholderText('Deity')).toHaveValue('The Quiet Forge');
   });
