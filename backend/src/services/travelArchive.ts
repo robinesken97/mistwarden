@@ -10,7 +10,7 @@ import { GameDateSchema } from '../validators/campaigns';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
 import { DAY_MAX } from '../utils/calendar';
 import { cellOnMap, type GridFrame } from '../utils/tokenCentre';
-import { nightsWith, readTravel, readTravelFrom, ROUTE_CELLS_MAX, routeProblem, sameCell, type MapTravel, type TravelFrom } from '../utils/travelMap';
+import { MARCH_ENDS, nightsWith, readTravel, readTravelFrom, ROUTE_CELLS_MAX, routeProblem, sameCell, type MapTravel, type TravelFrom } from '../utils/travelMap';
 import { MET_CREATURES_MAX } from '../validators/mapTravel';
 import { MAP_LIMITS } from '../validators/mapLimits';
 
@@ -45,6 +45,7 @@ const ImportTravelSchema = z.object({
     }).strip().optional().catch(undefined),
     placeTokenId: ref.optional().catch(undefined),
     night: z.boolean().optional().catch(undefined),
+    why: z.enum(MARCH_ENDS).optional().catch(undefined),
     at: GameDateSchema.optional().catch(undefined),
   }).strip().nullable().optional().catch(null),
   today: z.object({ hours: z.number().min(0).max(1000), miles: z.number().min(0).max(100000), began: GameDateSchema.optional().catch(undefined) }).strip().optional().catch(undefined),
@@ -65,7 +66,7 @@ export function importedTravel(raw: unknown, party: { x: number; y: number } | u
   const slept = nightsWith(nights, null, null, trail);
   const place = stop?.placeTokenId && tokenOf(stop.placeTokenId);
   const scene = sceneOf(lastSceneId);
-  const why = stop && { ...(stop.encounter && { encounter: stop.encounter }), ...(place && { placeTokenId: place }), ...(stop.night && { night: true }) };
+  const why = stop && { ...(stop.encounter && { encounter: stop.encounter }), ...(place && { placeTokenId: place }), ...(stop.night && { night: true, ...(stop.why && { why: stop.why }) }) };
   const kept = why && Object.keys(why).length > 0 ? { ...why, ...(stop?.at && { at: stop.at }) } : null;
   return {
     trail, ...(slept.length > 0 && { nights: slept }),

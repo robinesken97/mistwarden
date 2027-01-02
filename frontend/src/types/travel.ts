@@ -96,6 +96,8 @@ export interface TravelStop {
   placeTokenId?: string;
   /** The day's march ended here, short of the route's end. */
   night?: boolean;
+  /** Beside `night`: the hours the DM chose, the day's eight, or a forced march's own past them. */
+  why?: 'chosen' | 'day' | 'forced';
   /** The calendar as they stopped: a fight takes its time. */
   at?: GameDate;
 }

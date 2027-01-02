@@ -180,7 +180,7 @@ describe('a walk', () => {
     const route = winding(120);
     await walk(route);
     expect(await partyAt()).toEqual(route[96]);
-    expect(await travel()).toMatchObject({ stop: { night: true }, route: route.slice(96), today: { hours: 8, miles: 24 } });
+    expect(await travel()).toMatchObject({ stop: { night: true, why: 'day' }, route: route.slice(96), today: { hours: 8, miles: 24 } });
     expect(await calendar()).toEqual({ day: 100, minute: 960 });
   });
   it('lets no time pass where the DM does not ask for it', async () => {
@@ -236,6 +236,7 @@ describe('the day', () => {
     await walk(route);
     const on = await walk(route.slice(96), { hours: 2 });
     expect(on.body.characters[0].saves).toMatchObject([{ for: 'march', hour: 9, dc: 11 }, { for: 'march', hour: 10, dc: 12 }]);
+    expect(await travel()).toMatchObject({ stop: { night: true, why: 'forced' } });
     expect((await travel()).today!.hours).toBeCloseTo(10);
   });
   it('goes on with what is left of it', async () => {
@@ -254,7 +255,7 @@ describe('the day', () => {
     const res = await walk(route.slice(96));
     expect(res.body).toMatchObject({ miles: 0, characters: [] });
     expect(await partyAt()).toEqual(route[96]);
-    expect(await travel()).toMatchObject({ stop: { night: true }, route: route.slice(96) });
+    expect(await travel()).toMatchObject({ stop: { night: true, why: 'day' }, route: route.slice(96) });
   });
   it('marks the nights on the trail, for the players too, and takes one back with its walk', async () => {
     const route = winding(200);

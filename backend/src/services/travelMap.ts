@@ -28,7 +28,7 @@ import { restMinutes, tableRulesOf } from '../utils/rules/tableRules';
 import { cellAt, isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { statBlockIcon } from '../utils/tokenIcons';
 import {
-  encounterCells, hiddenPlaces, hoursAt, isTravelMap, milesPerCell, morningAfter, nightsWith, openedCells, reached, readTravel, ROUTE_CELLS_MAX, routeProblem,
+  encounterCells, hiddenPlaces, hoursAt, isTravelMap, marchEnd, milesPerCell, morningAfter, nightsWith, openedCells, reached, readTravel, ROUTE_CELLS_MAX, routeProblem,
   sameCell, todayOn, travelSentTo, walksOn, type MapTravel, type TravelEncounter, type TravelStop, type TravelToday,
 } from '../utils/travelMap';
 import { fiveMinutes, hoursOpen, type RoutePoint } from '../utils/travelSteps';
@@ -146,13 +146,14 @@ async function planWalk(campaignId: string, userId: string, asked: MapTravelRequ
   // A day too short for one cell would never end: whoever sets out walks that one.
   // The night they stopped for is the DM's card's: a party dragged on by hand has left it behind, and its card offers no forced march.
   const night = !asked.rest && today.hours > 0 && !!travelSentTo('GM', map.travel, readTokens(map.tokens))?.stop?.night;
-  const day = Math.max(reached(at, hoursOpen(asked.hours || 8, today.hours, night)), today.hours === 0 ? 1 : 0);
+  const open = hoursOpen(asked.hours || 8, today.hours, night);
+  const day = Math.max(reached(at, open), today.hours === 0 ? 1 : 0);
   const met = await encounterAhead(campaignId, userId, encounterCells(at, day, today.hours));
   const end = met?.at ?? day;
   const place = readTokens(map.tokens).find((t) => !t.party && t.type === 'object' && sameCell(t.position, route[end]));
   return {
     end, route, hours: at[end]!, miles: Math.round(end * milesPerCell(map) * 100) / 100, today, now, date, restedMinutes: morning?.minutes ?? rest,
-    stop: met ? { encounter: met.encounter } : end < route.length - 1 ? { night: true } : place ? { placeTokenId: place.id } : null,
+    stop: met ? { encounter: met.encounter } : end < route.length - 1 ? { night: true, why: marchEnd(today.hours + open, asked.by) } : place ? { placeTokenId: place.id } : null,
   };
 }
 
@@ -273,13 +274,13 @@ export async function walkRoute(campaignId: string, userId: string, mapId: strin
 }
 
 /** No hour of the march is left: nobody walks, and the DM is offered the night. */
-async function nightFalls(campaignId: string, userId: string, mapId: string, asked: MapTravelRequest, { route, today, now }: Plan): Promise<object> {
+async function nightFalls(campaignId: string, userId: string, mapId: string, asked: MapTravelRequest, { route, stop, today, now }: Plan): Promise<object> {
   await withMapsLocked([mapId], async (tx) => {
     const travel = readTravel((await tx.map.findUnique({ where: { id: mapId }, select: { travel: true } }))?.travel) ?? { trail: [] };
     // A party dragged here by hand now stands on its trail, or the stop would count for the place it left.
     const { x, y } = route[0]!;
     const trail = sameCell(travel.trail[travel.trail.length - 1], { x, y }) ? travel.trail : [...travel.trail, { x, y }].slice(-ROUTE_CELLS_MAX);
-    await tx.map.update({ where: { id: mapId }, data: { travel: toJson({ ...travel, trail, route, stop: { night: true, ...(now && { at: now }) }, today }) }, select: { id: true } });
+    await tx.map.update({ where: { id: mapId }, data: { travel: toJson({ ...travel, trail, route, stop: { ...stop, ...(now && { at: now }) }, today }) }, select: { id: true } });
     await dropUndo(campaignId, mapId, tx);
   });
   await tellGmsTravel(campaignId, mapId);

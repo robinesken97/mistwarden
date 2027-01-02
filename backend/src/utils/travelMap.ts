@@ -11,7 +11,7 @@ import { MAP_LIMITS } from '../validators/mapLimits';
 import { MINUTES_PER_DAY, advanceDate, type GameDate } from './calendar';
 import { cellCentre, cellOnMap, isHexGrid, squareOrigin, type GridFrame } from './tokenCentre';
 import { fogHexes } from './tokenFog';
-import { FEET_PER_MILE, openedAlong, routeSteps, sightCells, type RoutePoint } from './travelSteps';
+import { FEET_PER_MILE, MARCH_HOURS, openedAlong, routeSteps, sightCells, type RoutePoint } from './travelSteps';
 
 type Cell = { x: number; y: number };
 
@@ -22,8 +22,11 @@ export interface TravelEncounter {
   /** The table has been to the fight's scene and is back. */
   fought?: boolean;
 }
-/** `at`: the calendar as they stopped. */
-export interface TravelStop { encounter?: TravelEncounter; placeTokenId?: string; night?: boolean; at?: GameDate }
+/** What ended a day's march: the hours the DM chose, the day's eight, or a forced march's own past them. */
+export const MARCH_ENDS = ['chosen', 'day', 'forced'] as const;
+export type MarchEnd = (typeof MARCH_ENDS)[number];
+/** `at`: the calendar as they stopped. `why`: what ended the march, beside `night`. */
+export interface TravelStop { encounter?: TravelEncounter; placeTokenId?: string; night?: boolean; why?: MarchEnd; at?: GameDate }
 /** What is walked of the calendar day they are on. `fed`: the characters who have had its food and water, the server's own note. */
 export interface TravelToday { hours: number; miles: number; began?: GameDate; fed?: string[] }
 
@@ -118,6 +121,10 @@ export const reached = (at: readonly number[], hours: number): number => {
   while (end + 1 < at.length && at[end + 1]! <= hours + EPS) end++;
   return end;
 };
+
+/** What ends a march that may come to `hours` in the day. A ship's has no eight hours: it sails those named. */
+export const marchEnd = (hours: number, by?: string): MarchEnd =>
+  (by === 'ship' || hours < MARCH_HOURS - EPS ? 'chosen' : hours > MARCH_HOURS + EPS ? 'forced' : 'day');
 
 /**
  * The cells an encounter of each four hours begun may come at, one list for each, in order. Counted over the day, not the walk: going on after one does

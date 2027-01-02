@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2027-01-01.
-import { encounterCells, hiddenPlaces, hoursAt, morningAfter, nightsWith, openedCells, reached, routeProblem, todayOn, travelSentTo, walksOn, type MapTravel } from '../travelMap';
+import { encounterCells, hiddenPlaces, hoursAt, marchEnd, morningAfter, nightsWith, openedCells, reached, routeProblem, todayOn, travelSentTo, walksOn, type MapTravel } from '../travelMap';
 import { hoursOpen } from '../travelSteps';
 import { cellCentre } from '../tokenCentre';
 import { fogHexes } from '../tokenFog';
@@ -40,6 +40,16 @@ describe('travelSentTo', () => {
   });
   it('is null on a map without a journey', () => {
     for (const none of [null, undefined, [], 'x', {}]) expect(travelSentTo('GM', none, [])).toBeNull();
+  });
+});
+
+describe('marchEnd', () => {
+  it('tells the hours the DM chose, the day\'s eight and a forced march apart', () => {
+    // A third of an hour is never whole: the sum is a hair off eight.
+    expect([4, 2.333333 + (8 - 2.333333), 10].map((hours) => marchEnd(hours))).toEqual(['chosen', 'day', 'forced']);
+  });
+  it('knows no forced march on a ship', () => {
+    expect([8, 24].map((hours) => marchEnd(hours, 'ship'))).toEqual(['chosen', 'chosen']);
   });
 });
 

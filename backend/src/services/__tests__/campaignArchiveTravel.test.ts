@@ -87,6 +87,9 @@ describe('an archive from elsewhere', () => {
   it('loses what cannot be walked or read, and keeps the trail', () => {
     const journey = { trail: [{ x: 3, y: 2 }, { x: 900, y: 2 }], nights: [{ x: 3, y: 2, day: 'x' }, { x: 900, y: 2 }], route: [{ x: 3, y: 2 }, { x: 9, y: 2 }], stop: { at: { day: 3, minute: 540 }, placeTokenId: 'gone', encounter: { name: 7 } }, today: 'x', lastSceneId: 'map-9', setups: [{}], canTakeBack: true };
     expect(prepareMap(map({ travel: journey }), ctx())!.data.travel).toEqual({ trail: [{ x: 3, y: 2 }], nights: [{ x: 3, y: 2 }], stop: null, canTakeBack: false });
+    const night = (why: string) => prepareMap(map({ tokens: [token('a', { party: true })], travel: { trail: [{ x: 3, y: 2 }], stop: { night: true, why } } }), ctx())!.data.travel;
+    expect([night('forced'), night('tired')]).toMatchObject([{ stop: { night: true, why: 'forced' } }, { stop: { night: true } }]);
+    expect(JSON.stringify(night('tired'))).not.toContain('why');
     expect(prepareMap(map({ travel: { trail: 'x' } }), ctx())!.data.travel).toBeUndefined();
     expect(prepareMap(map({ travel: { trail: [{ x: 3, y: 2 }], route: [{ x: 3, y: 2 }, { x: 4, y: 2 }], stop: { night: true } } }), ctx(false))!.data.travel).toEqual({ trail: [{ x: 3, y: 2 }], stop: null, canTakeBack: false });
   });
