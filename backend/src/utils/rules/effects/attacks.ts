@@ -17,6 +17,7 @@
  * Style of that name (the modifier is added).
  */
 
+import { isMagicRow } from './antimagic';
 import { GEAR_VIALS, NET, thrownFlaskOf, type ThrownFlask } from '../gearRules';
 import {
   abilityTermOf,
@@ -965,7 +966,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     const libraryItemId = typeof row.libraryItemId === 'string' && row.libraryItemId ? row.libraryItemId : undefined;
     const origin: AttackOrigin = { inventoryIndex: index, ...(libraryItemId && { libraryItemId }) };
     const bothHands = row.hands === 2 && !!stats.versatile;
-    const magic = quiet ? 0 : weaponBonus(name, item ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
+    const magic = quiet && isMagicRow(row) ? 0 : weaponBonus(name, item ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
     const as = weaponAsOf(mods, sheet, index, { name, properties: stats.properties, magic: weaponHitTraits(name, stats.properties, magic).magical || row.requiresAttunement === true });
     if (as.finesse && !stats.properties.includes('finesse')) stats.properties.push('finesse');
     const finesse = stats.properties.includes('finesse');
@@ -1018,7 +1019,7 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     const name = named(row.name);
     const origin: AttackOrigin = { inventoryIndex: index, ...(typeof row.libraryItemId === 'string' && row.libraryItemId && { libraryItemId: row.libraryItemId }) };
     if (name && isNet(name) && row.equipped && !(row.requiresAttunement && !row.attuned) && !storedFor(stored, name, origin)) {
-      const magic = quiet ? 0 : weaponBonus(name, library?.[index] ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
+      const magic = quiet && isMagicRow(row) ? 0 : weaponBonus(name, library?.[index] ?? { bonus: typeof row.bonus === 'number' ? row.bonus : null });
       out.push(netAttack(name, origin, options.proficient?.(row, index) !== false, magic, mods, sheet, options.target));
     }
     const flask = name && holdsSome(row) ? thrownFlaskOf(name) : null;

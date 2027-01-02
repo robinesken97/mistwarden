@@ -57,3 +57,10 @@ it('tells magic from what is not', () => {
   expect([isMagicRow({ name: 'Rope' }), isMagicRow({ name: 'Net' }), isMagicRow({ name: 'Rope', rarity: 'common' }), isMagicRow({ name: 'Shield', bonus: 1 }), isMagicRow(null)]).toEqual([false, false, true, true, false]);
   expect(plainRow({ name: 'Longsword, +1', bonus: 1 })).toMatchObject({ name: 'Longsword', bonus: 0, effectsOff: true });
 });
+
+it('an artifact works there all the same', () => {
+  const data = sheet({ name: '+3 Longsword', rarity: 'artifact' }, { name: 'Ring', rarity: 'artifact', acBonus: 2 });
+  const mods = collectModifiers({ sheet: data, applied: [field] });
+  expect(deriveAttacks(data, mods)[0].attackBonus).toBe(deriveAttacks(data, collectModifiers({ sheet: data }))[0].attackBonus);
+  expect(acOf(data, [field])).toBe(12);
+});

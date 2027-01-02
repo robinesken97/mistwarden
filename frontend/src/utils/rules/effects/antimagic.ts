@@ -24,12 +24,12 @@ export const isMagicEffect = ({ source }: Pick<Effect, 'source'>): boolean =>
 export const inAntimagic = (applied: ReadonlyArray<Pick<Effect, 'modifiers' | 'off'>> | undefined): boolean =>
   !!applied?.some((e) => !e.off && e.modifiers.some((m) => m.kind === 'knack' && m.does === 'noMagic'));
 
-/** Whether an inventory row is a magic item: it has a rarity, a bonus, asks for attunement, or carries effects or another's magic. */
+/** Whether an inventory row is a magic item that the zone suppresses, as it does all but an artifact: it has a rarity, a bonus, asks for attunement, or carries effects or another's magic. */
 export function isMagicRow(raw: unknown): boolean {
   const row = of(raw);
   const number = (value: unknown) => typeof value === 'number' && value !== 0;
   const name = typeof row.name === 'string' ? row.name.trim() : '';
-  if (MUNDANE.has(name.toLowerCase())) return false;
+  if (MUNDANE.has(name.toLowerCase()) || row.rarity === 'artifact') return false;
   return (typeof row.rarity === 'string' && row.rarity !== '') || row.requiresAttunement === true || number(row.bonus) || number(row.libraryBonus) || number(of(row.armor).bonus)
     || !!row.imbued || (Array.isArray(row.effects) && row.effects.length > 0) || /(?:^|\s|\()\+\d/.test(name);
 }

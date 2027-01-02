@@ -1878,7 +1878,7 @@ The ring uses a gold band edged in black so it stays visible over any map image,
 
 In a 5E campaign, place the area of **Antimagic Field** from the spell, or any area with the label **Antimagic Field**, and let it follow its caster.
 
-- Spells on the creatures in it and their magic items pause. Conditions a spell gave go off and come back when the creature leaves, and the time of the spells runs on.
+- Spells on the creatures in it and their magic items pause, artifacts aside. Conditions a spell gave go off and come back when the creature leaves, and the time of the spells runs on.
 - Nobody casts a spell in it, into it or out of it. As elsewhere, you are warned where a player is refused.
 - A summoned creature vanishes while it stands in it, and comes back at the nearest free place.
 - Other spells' areas do nothing to a creature in it. Their light, darkness and difficult terrain stay on the map.
