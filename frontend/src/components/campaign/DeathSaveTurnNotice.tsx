@@ -30,6 +30,7 @@ import { FoldingNotice } from '@/components/ui/PromptCard';
 import StateIcon from '@/components/ui/StateIcon';
 import { Heart } from 'lucide-react';
 import { holdNotices, InTableNotice, typingIn, useHeld, type Held } from '@/components/ui/noticeFold';
+import { glide, noticeMotion } from '@/components/ui/slideAway';
 import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
@@ -71,10 +72,11 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
   });
   useLayoutEffect(() => {
     if (!slot) return;
-    slot.insertBefore(box, [...slot.children].find((c) => Number((c as HTMLElement).dataset.arrived) > Number(box.dataset.arrived)) ?? null);
+    glide(slot, () => slot.insertBefore(box, [...slot.children].find((c) => Number((c as HTMLElement).dataset.arrived) > Number(box.dataset.arrived)) ?? null));
+    const leave = noticeMotion(box);
     // A card that comes or goes moves the others (stackSettle); noticeFold says when one unfolds.
     stackMoved();
-    return () => { box.remove(); stackMoved(); };
+    return () => { leave?.(); glide(slot, () => box.remove()); stackMoved(); };
   }, [slot, box]);
   // Counted once a card is in the stack: a new card folds whatever stood in front of the cards, unless it is typed in.
   const shown = !!slot;
@@ -151,7 +153,7 @@ export function TableNoticeHost() {
   const top = cover.top ? `calc(${clear(cover.top)} + ${mapTop + toastRoom + (sheetHead?.height ?? 0) + (atTop ? 0 : videoRoom)}px${block && !isPhoneLayout(layout) ? ' + 4.25rem' : ''})` : undefined;
   const headSlot = useCallback((el: HTMLDivElement | null) => useTableChrome.setState({ noticeHeadSlot: el }), []);
   return (
-    <FloatingLayer>
+    <FloatingLayer motion={null}>
       <div
         data-notice-host=""
         className={cn(

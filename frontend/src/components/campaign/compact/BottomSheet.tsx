@@ -352,7 +352,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, edge, 
   const handleClass = cn('relative mx-auto flex h-11 w-16 shrink-0 touch-none items-start justify-center rounded-full', phone ? 'z-20 -mb-8 pt-1.5 group-has-data-side-edge/sheet:-mb-11' : '-mb-4 pt-[15px]');
 
   return (
-    <FloatingLayer>
+    <FloatingLayer motion={null}>
       <SheetBackdrop open={open && modal} top={top} bottom={bottom} onClose={onClose} />
       <div
         ref={rootRef}

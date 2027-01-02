@@ -88,7 +88,7 @@ const TASK_SIZES = { task: { width: 352, height: 100 }, slim: { width: 224, heig
 const RING = 7;
 
 /** What lies on the map: the table's cards (the rail, a creature's sheet, a notice), a folded rail, a picked token's card and a phone's sheet of a tool. */
-const ON_MAP = '[data-table-card], [data-rail-columns], [data-token-card], section[data-rail-card]';
+const ON_MAP = '[data-table-card], [data-rail-columns], [data-token-card]:not([inert]), section[data-rail-card]';
 /** What a press brings and the reader now needs: a notice, a creature's sheet, a tool's card, the bar of a choice, a menu, a dialog or the note of a save. */
 const BROUGHT = '[data-notice-host] [data-table-card], [data-stat-id], [data-rail-card]:not(body), [data-target-bar], [role="menu"], [role="listbox"], [role="dialog"]:not([data-tour-card]), [data-tour~="con-save"]';
 
