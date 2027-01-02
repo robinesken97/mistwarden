@@ -1,8 +1,9 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * What a stat block's traits do to its rolls (SRD 5.1, Monsters): a table from the trait's name to modifiers of the
- * effect engine (effects/model.ts), and what no modifier kind says: `undeadFortitude`, `turning` and `harms`. Names only,
- * never the text: a trait that is not in the table does nothing.
+ * effect engine (effects/model.ts), and what no modifier kind says: `undeadFortitude`, `turning` and `harms`. Then the traits
+ * read from their text, whatever a book calls them (TEXT_TRAITS): Blood Frenzy, Ambusher, Assassinate, Grappler, Sure-Footed,
+ * Reckless, Relentless and the swarm's. A trait neither knows does nothing.
  *
  * A trait's name is the DM's alone, as the stat block is (utils/tokenMask.ts): whoever makes a reason of it keeps the
  * name out of what a player is sent.
@@ -10,8 +11,7 @@
  * What hangs on sunlight waits on the tag `inSunlight`, which no roll sets: the DM says when it holds, and services/turnUndead.ts
  * puts it on the creature (weaknessOf).
  *
- * Not in the table, as nothing here can tell when they hold: Sure-Footed (being knocked prone), the part of Two Heads against
- * being knocked unconscious, Blood Frenzy, Grappler, Ambusher, Assassinate and Reckless; Relentless, whose number is only in its text.
+ * Left out, as nothing here can tell when it holds: the part of Two Heads against being knocked unconscious.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -47,6 +47,13 @@ export interface CreatureTrait {
   turning?: { kin?: { name: string; feet: number } };
   /** What a weakness does beside the modifiers that wait on `inSunlight`. */
   harms?: Partial<Record<Weakness, Harm>>;
+  /** On its turn it may take advantage on its melee weapon attacks, and attacks on it have advantage until its next turn. */
+  reckless?: true;
+  /** Damage of at most `upTo` that would take it to 0 hit points leaves it 1; `entry` is the trait's name with its note of when it comes back. */
+  relentless?: { upTo: number; entry: string };
+  /** It cannot regain hit points, or gain temporary ones. */
+  noHealing?: true;
+  noTempHp?: true;
 }
 
 /** Advantage on saves against any one of these: a modifier each, since all tags of one `when` must hold. */
@@ -93,23 +100,89 @@ export const CREATURE_TRAITS: readonly CreatureTrait[] = [
 const TRUE_VAMPIRE = 'misty escape';
 const VAMPIRE_STAKED: Harm = { modifiers: [{ kind: 'condition', condition: 'paralyzed' }] };
 
+// ── Read from the text ──
+
+/** Whom an attack has advantage against, in the SRD's words, as the tag that holds then. */
+const FOES: ReadonlyArray<readonly [RegExp, ContextTag]> = [
+  [/^(?:that )?(?:doesn't have|does not have|lacks|is missing) (?:all (?:of )?its|any of its) hit points\b/, 'vsHurt'],
+  [/^(?:(?:that )?(?:it|the [a-z' -]+?) has surprised|that is surprised|surprised by (?:it|the [a-z' -]+?))\b/, 'vsSurprised'],
+  [/^that (?:hasn't|has not) (?:yet )?taken a turn\b/, 'vsNotActed'],
+  [/^(?:(?:that is )?grappled by (?:it|the [a-z' -]+?)|(?:that )?it (?:is grappling|has grappled))(?=$|[.,;])/, 'vsGrappled'],
+];
+const ABILITY_WORDS: Record<string, AbilityKey> = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
+
+/** What a trait's text says it does, without its name; null for a text none of these sentences is in. */
+function readText(description: string, entry: string): Omit<CreatureTrait, 'name'> | null {
+  const text = description.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+  const modifiers: Modifier[] = [];
+  const attack = /\bhas advantage on (melee )?(?:weapon )?attack rolls (?:it makes )?against (?:any|a|an|each) (?:surprised (?:creature|target)|(?:creature|target) (.+))/.exec(text);
+  const foe = attack && (attack[2] === undefined ? 'vsSurprised' : FOES.find(([words]) => words.test(attack[2]))?.[1]);
+  if (attack && foe) modifiers.push({ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: [foe, ...(attack[1] ? ['byMelee' as const] : []), ...(/\bduring its first turn\b/.test(text) ? ['onFirstTurn' as const] : [])] });
+  if (/\bany hit (?:it|the [a-z' -]+?) (?:scores|makes|lands) against a (?:surprised creature|creature that is surprised) is a critical hit\b/.test(text)) modifiers.push({ kind: 'knack', does: 'critSurprised' });
+  const footing = /\bhas advantage on ((?:[a-z]+(?:, and |, | and ))*[a-z]+) saving throws (?:made )?against (?:any )?effects? that would knock it prone\b/.exec(text);
+  const abilities = footing ? footing[1].split(/, and |, | and /).flatMap((word) => ABILITY_WORDS[word] ?? []) : [];
+  modifiers.push(...abilities.map((ability): Modifier => ({ kind: 'roll', on: { kind: 'save', ability }, mode: 'adv', when: ['vsProne'] })));
+  const upTo = Number(/\btakes (\d+) (?:points of )?damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead\b/.exec(text)?.[1] ?? 0);
+  const reckless = /\bcan gain advantage on (?:all )?melee weapon attack rolls (?:it makes )?during that turn, but attack rolls against it have advantage until the start of its next turn\b/.test(text);
+  // Of the creature itself, at all times: not "the target can't regain", nor "while it is in sunlight".
+  const never = /(?:^|[.;] (?:and )?)(?:it|the (?!target|creature)[a-z' -]+?) (?:can't|cannot|can not) (regain hit points(?: (?:or|and) gain temporary hit points)?|gain temporary hit points)(?=$|[.;])/.exec(text)?.[1];
+  if (!modifiers.length && !upTo && !reckless && !never) return null;
+  return {
+    modifiers, ...(reckless && { reckless: true }), ...(upTo > 0 && { relentless: { upTo, entry } }),
+    ...(never?.startsWith('regain') && { noHealing: true }), ...(never?.includes('temporary') && { noTempHp: true }),
+  };
+}
+
 /** A trait's name as the table is asked: without its notes in brackets, as creatureActions.ts baseEntryName reads one, in lower case. */
 const keyOf = (name: string): string => name.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
 const BY_KEY: ReadonlyMap<string, CreatureTrait> = new Map(CREATURE_TRAITS.map((t) => [keyOf(t.name), t]));
 
-/** The keys of a stat block's traits, each as often as it is listed; none for anything that is no stat block. */
-function traitKeys(statBlock: unknown): string[] {
+/** A stat block's traits as listed; none for anything that is no stat block. */
+function listedTraits(statBlock: unknown): Array<{ name: string; description: string }> {
   const list = (statBlock as { traits?: unknown } | null | undefined)?.traits;
   if (!Array.isArray(list)) return [];
   return list.flatMap((t: unknown) => {
-    const name = (t as { name?: unknown } | null | undefined)?.name;
-    return typeof name === 'string' ? [keyOf(name)] : [];
+    const { name, description } = (t ?? {}) as { name?: unknown; description?: unknown };
+    return typeof name === 'string' ? [{ name, description: typeof description === 'string' ? description : '' }] : [];
   });
 }
+/** The keys of those traits, each as often as it is listed. */
+const traitKeys = (statBlock: unknown): string[] => listedTraits(statBlock).map((t) => keyOf(t.name));
 
-/** The traits of a stat block the table knows, each once. */
+/** The traits of a stat block that do something here, each once: by the table's name, else by what their text says. */
 export function creatureTraits(statBlock: unknown): CreatureTrait[] {
-  return [...new Set(traitKeys(statBlock).flatMap((key) => BY_KEY.get(key) ?? []))];
+  return [...new Set(listedTraits(statBlock).flatMap(({ name, description }): CreatureTrait[] => {
+    const known = BY_KEY.get(keyOf(name));
+    if (known) return [known];
+    const read = readText(description, name);
+    return read ? [{ name: name.replace(/\s*\([^)]*\)\s*/g, ' ').trim(), ...read }] : [];
+  }))];
+}
+
+/** Whether the creature can regain hit points, and gain temporary ones: a swarm can do neither. */
+export const canHeal = (statBlock: unknown): boolean => !creatureTraits(statBlock).some((t) => t.noHealing);
+export const canGainTempHp = (statBlock: unknown): boolean => !creatureTraits(statBlock).some((t) => t.noTempHp);
+
+/** Its trait that lets it attack recklessly, by name; undefined for none. */
+export const recklessTrait = (statBlock: unknown): string | undefined => creatureTraits(statBlock).find((t) => t.reckless)?.name;
+
+/** The trait that leaves it 1 hit point where `damage` takes it to 0 (Relentless); undefined where none does. Whether it is used up is its state's to say. */
+export const relentlessFor = (statBlock: unknown, damage: number): { name: string; entry: string } | undefined => {
+  const trait = damage > 0 ? creatureTraits(statBlock).find((t) => t.relentless && damage <= t.relentless.upTo) : undefined;
+  return trait && { name: trait.name, entry: trait.relentless!.entry };
+};
+
+const halved = (text: string): RegExpExecArray | null =>
+  /(\d+) \(([^)]+)\) ([a-z]+) damage, or (\d+) \(([^)]+)\) \3 damage if (?:it|the [a-z' -]+?) has half (?:of )?its hit points or fewer/i.exec(text.replace(/[‘’]/g, "'").replace(/[–−]/g, '-').replace(/\s+/g, ' '));
+const dice = (expression: string): string => expression.replace(/\s+/g, '').toLowerCase();
+/**
+ * The dice an attack rolls in place of `expression` at these hit points, from its text ("10 (4d4) piercing damage, or 5 (2d4) piercing
+ * damage if the swarm has half of its hit points or fewer"); null where nothing changes, or `expression` is not the text's full damage.
+ */
+export function halvedDice(description: string, expression: string, hp: { current: number; max: number } | null | undefined): string | null {
+  const found = halved(description);
+  if (!found || !hp || hp.max <= 0 || hp.current > hp.max / 2) return null;
+  return dice(expression) === dice(found[2]) ? dice(found[5]) : null;
 }
 
 /** Those traits as modifiers a roll reads (effects/evaluate.ts rollReasons), each named after its trait. */

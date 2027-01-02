@@ -555,6 +555,7 @@ export function saveTags(from: { spell?: boolean; /** The spell's name, or that 
     ...((from.spell || from.magic) && { vsMagic: true }), ...(from.spell && { vsSpell: true }), ...(from.trap && { vsTrap: true }),
     ...(PLANT_SPELLS.has((from.named ?? '').trim().toLowerCase()) && { vsPlants: true }),
     ...Object.fromEntries(DAMAGE_TYPES.flatMap((t) => (from.damage?.includes(t) ? [[`vsDamage:${t}`, true]] : []))),
+    ...(given.includes('prone') && { vsProne: true }),
     ...((from.damage?.includes('poison') || given.includes('poisoned')) && { vsPoison: true }),
     ...Object.fromEntries(Object.entries(AURA_SAVE_CONDITIONS).flatMap(([condition, tag]) => (given.includes(condition) ? [[tag, true]] : []))),
   };

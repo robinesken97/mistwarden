@@ -31,7 +31,7 @@ import { collectModifiers, hasKnack, liveSenses, replacedFeatures, rollReasons }
 import { namesFoe, statesOn, whileInState } from './effects/states';
 import { allied, auraHolderOf, opposed, sideKnown, type Side } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
-import { traitReasons } from './creatureTraits';
+import { traitModifiers, traitReasons } from './creatureTraits';
 import { sameWeaponKind, type AttackReach } from './effects/attacks';
 import { rollModeFor, sheetHasClass, type RollModeReason } from './fifthEdition';
 import { COVER_BONUS, coverFrom, coverLabel, oppositeAcross, type CoverLevel, type MapWall, type OptionalRules } from './optionalRules';
@@ -73,6 +73,8 @@ export interface ContextToken extends SenseFields {
   rotation?: number;
   /** Only its `current` and its `max` are read. */
   hp?: unknown;
+  /** Its hit points are shown to the players. */
+  showHpBar?: boolean;
   down?: boolean;
 }
 
@@ -125,15 +127,20 @@ export interface TargetContext {
   reasons: RollModeReason[];
   /**
    * What the table's effects on the target give an attack on it ("Target dodging", "Target reckless"), then what a mark
-   * on the attacker takes from it (markReasons), then what the attacker's traits do. A trait's reason says what holds (TRAIT_REASON), never its name: a public roll names its reasons.
+   * on the attacker takes from it (markReasons), then what the attacker's traits do. A trait's reason says what holds (TRAIT_REASONS), never its name: a public roll names its reasons.
    */
   against: RollModeReason[];
   /** The names of the attacker's traits counted in `against` ("Pack Tactics"), for whoever has its stat block: never for a roll's text. */
   traits: string[];
 }
 
-/** What a public roll says for an attacker's trait (Pack Tactics, the only one of an attack). */
-const TRAIT_REASON = 'Ally within 5 ft of the target';
+/** What a public roll says for an attacker's trait, by what it waits for. */
+const TRAIT_REASONS: Partial<Record<ContextTag, string>> = {
+  allyNearTarget: 'Ally within 5 ft of the target', vsHurt: 'Target hurt', vsSurprised: 'Target surprised', vsNotActed: 'Target has not acted yet', vsGrappled: 'Target grappled by the attacker',
+};
+/** What the named trait of an attacker waits for, of those. */
+export const traitWaitsFor = (statBlock: unknown, name: string): ContextTag | undefined => traitModifiers(statBlock)
+  .flatMap(({ effectName, modifier: m }) => (effectName === name && m.kind === 'roll' && m.on.kind === 'attack' ? m.when ?? [] : [])).find((t): t is ContextTag => t in TRAIT_REASONS);
 
 export const SIZES: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 /** Conditions under which a creature cannot act (SRD 5.1: each includes Incapacitated). */
@@ -291,6 +298,23 @@ export function isHurt(token: Pick<ContextToken, 'hp'>): boolean | undefined {
   return typeof current === 'number' && typeof max === 'number' && max > 0 ? current < max : undefined;
 }
 
+/** Whether the players know that the target misses hit points: it is one of theirs, or its hit points are shown. */
+const openlyHurt = (target: ContextToken, map: ContextMap): boolean =>
+  isHurt(target) === true && (target.showHpBar === true || target.type === 'player' || !!target.controlledBy || sideKnown(target, map.sides) === 'party');
+
+/**
+ * What the attacker's traits wait for in this attack (creatureTraits.ts), each as the players may know it: a public d20 tells of it.
+ * A creature the DM alone knows to be hurt counts as unhurt. `melee` undefined: not known, and a trait for melee attacks gives nothing.
+ */
+export function traitFacts(attacker: ContextToken, target: ContextToken, map: ContextMap, effects: readonly ContextEffect[], melee?: boolean): Partial<Record<ContextTag, boolean>> {
+  const { fight } = map;
+  return {
+    allyNearTarget: allyNearTarget(attacker, target, map), vsHurt: openlyHurt(target, map), vsGrappled: grapples(attacker, target, effects), vsNotActed: notActed(target, fight),
+    vsSurprised: !!fight?.active && fight.combatants.some((c) => c.tokenId === target.id && c.surprised === true),
+    onFirstTurn: !!fight?.active && fight.round === 1 && fight.currentTokenId === attacker.id, ...(melee !== undefined && { byMelee: melee }),
+  };
+}
+
 /** Whether none of the target's own side that can act stands within 5 feet of it, as far as the client is sent them. */
 const standsAlone = (target: ContextToken, map: ContextMap): boolean => !map.tokens.some((t) => t.id !== target.id && creatureOnMap(t) && !isDown(t)
   && allied(sideKnown(t, map.sides), sideKnown(target, map.sides)) && !visibleConditions(t).some((c) => INCAPACITATING.has(c)) && tokenDistanceFt(t, target, map) <= 5);
@@ -374,8 +398,9 @@ export function targetContext(
   const melee = attack && (attack.reach !== undefined || attack.range) ? !isRanged(attack, distanceFt) : undefined;
   if (melee) tags.push('byMelee');
   const holds = { ...(melee !== undefined && { byMelee: melee }), targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
-  const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });
-  const against = [...effectsAgainst(target, effects, holds, attacker, map), ...markReasons(attacker, target, effects, map), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
+  const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, traitFacts(attacker, target, map, effects, melee));
+  const reasonOf = (name: string): string => TRAIT_REASONS[traitWaitsFor(attacker.formStatBlock ?? attacker.statBlock, name) ?? 'allyNearTarget']!;
+  const against = [...effectsAgainst(target, effects, holds, attacker, map), ...markReasons(attacker, target, effects, map), ...byTrait.map((r) => ({ ...r, label: reasonOf(r.label) }))];
   const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt, against }) });
   const stat = statBlockType(target);
   return {

@@ -49,6 +49,7 @@ import {
   applyCreatureUpdate, creatureView, formOfToken, readCreatureState, rechargeDue, restState, startTurnState, storedCreatureState,
   type CreatureUpdate, type CreatureView, type TokenSquares,
 } from '../utils/creatureState';
+import { recklessTrait } from '../utils/rules/creatureTraits';
 import type { Effect, HookAction } from '../utils/rules/effects/model';
 import { ChangedOnly } from '../websocket/changedOnly';
 import { broadcastMapData, type Token } from '../websocket/shared';
@@ -334,6 +335,9 @@ export async function onCreatureTurn(io: Server, campaignId: string, change: { n
     const found = await mapOfToken(campaignId, tokenId);
     if (!found || !isStatBlockCreature(found.token)) return;
     const { mapId, token } = found;
+    // Its choice as its turn starts: the DM sets the effect (effects/attacks.ts recklessEffect), and its melee attacks count it (combatEvents.ts traitAttack).
+    const reckless = recklessTrait(token.statBlock);
+    if (reckless && (token.hp?.current ?? 1) > 0) await tell(io, campaignId, traitRow(tokenId, reckless), traitEffect(reckless), `${reckless}: it can take advantage on its melee weapon attacks this turn. Attacks on it then have advantage until its next turn.`, null);
     const heals = turnStartHeals(token.statBlock);
     const due = rechargeDue(token.statBlock, token.creatureState);
     if (!heals.length && !due.length && !token.creatureState) return;

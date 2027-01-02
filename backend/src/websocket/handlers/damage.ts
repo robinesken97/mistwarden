@@ -17,7 +17,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { heldEffectsOn, type HeldEffect } from '../../utils/sheetConditions';
 import { applyHitPointChange } from '../../utils/rules/hitPoints';
-import { formOfToken, storedCreatureState, withDamageTaken, withSaveOwed } from '../../utils/creatureState';
+import { formOfToken, readCreatureState, storedCreatureState, withDamageTaken, withSaveOwed, withSpent } from '../../utils/creatureState';
 import { formDefenses } from '../../utils/creatureForms';
 import { afterFogEdited } from '../../services/fogChange';
 import { FOG_SELECT } from '../../services/fogCover';
@@ -25,7 +25,8 @@ import { defendedNpcHit, type SourcedModifier } from '../../utils/rules/effects/
 import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rules/effects/res';
 import { itemHit } from '../../utils/rules/effects/attacks';
 import { objectHit, objectOf } from '../../utils/rules/worldRules';
-import { fortitudeDc } from '../../utils/rules/creatureTraits';
+import { rechargeEntries } from '../../utils/creatureActions';
+import { canHeal, fortitudeDc, relentlessFor } from '../../utils/rules/creatureTraits';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
 import { campaignEffectsMode, seenBy, sentTokenHp } from '../../services/effects';
@@ -39,7 +40,7 @@ import { creatureFormBroken } from '../../services/transform';
 import { rollRowSave, tell, type HookRow } from '../../services/effectClock';
 // The same cycle.
 import { throughForm } from '../../services/effectSize';
-import { creatureAtZero, creatureBroken, formEndedAtZero } from '../../services/creatureCombat';
+import { creatureAtZero, creatureBroken, formEndedAtZero, sendCreatureState } from '../../services/creatureCombat';
 import { creatureHurt } from '../../services/creatureConcentration';
 import { stirred } from '../../services/idleTurn';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
@@ -50,7 +51,7 @@ import { afterDeath } from '../../services/moments';
 import { tokenPublicName } from '../../utils/tokenDisplayName';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
-import { broadcastMapData, withinCeiling } from '../shared';
+import { broadcastMapData, withinCeiling, type Token } from '../shared';
 import { bestEffort, campaignSockets, stillInCampaign } from '../utils';
 import { sendInitiativeState } from './initiative';
 import { getState as getCombatState } from '../initiativeState';
@@ -132,6 +133,14 @@ async function tellFortitude(io: Server, campaignId: string, tokenId: string, dc
   await tell(io, campaignId, fortitudeRow(tokenId), { name: UNDEAD_FORTITUDE, source: { kind: 'feature', name: UNDEAD_FORTITUDE }, modifiers: [] }, `${UNDEAD_FORTITUDE}: ${text}`, null);
 }
 
+/** Its trait that would keep it at 1 hit point after this much damage (creatureTraits.ts relentlessFor), not used since the rest that brings it back; `key` is what its use is counted under, none where its name says no rest. */
+function relentlessOf(token: Token, damage: number): { name: string; key?: string } | null {
+  const trait = relentlessFor(token.statBlock, damage);
+  if (!trait) return null;
+  const key = rechargeEntries(token.statBlock).find((e) => e.list === 'traits' && e.name === trait.entry)?.key;
+  return key && readCreatureState(token.creatureState).spent?.includes(key) ? null : { name: trait.name, ...(key && { key }) };
+}
+
 /**
  * A typed hit on a token without a sheet, as `token.damage` deals it: its
  * stat block's defenses and the table's effects on it act unless the campaign
@@ -141,7 +150,8 @@ async function tellFortitude(io: Server, campaignId: string, tokenId: string, dc
  *
  * Undead Fortitude (utils/rules/creatureTraits.ts) on a creature the hit takes to 0 follows the same setting: `auto` rolls
  * its save before the hit is written, a success leaving 1 hit point; `suggest` rolls it after, `manual` only says it is
- * owed, and both leave the 1 hit point to the GM.
+ * owed, and both leave the 1 hit point to the GM. Relentless needs no save: `auto` leaves 1 hit point and marks it used,
+ * the others say so to the GM.
  *
  * An object with a substance (utils/rules/worldRules.ts objectOf) then meets it as an object: immune to poison and psychic
  * damage, and below its damage threshold to all of it.
@@ -199,15 +209,18 @@ export async function damageToken(
     const met = broken ? broken.through : past;
     const after = applyHitPointChange(hp, -met);
     // An object at 0 hit points is broken: no Undead Fortitude, and nobody's kill.
-    const dc = !object && droppedToZero(hp.current, after.current)
+    const falls = !object && droppedToZero(hp.current, after.current);
+    const relentless = falls && !hit.noDamage ? relentlessOf(token, amount) : null;
+    const stays = relentless !== null && mode === 'auto';
+    const dc = falls && !stays
       ? fortitudeDc(token.statBlock, hitBy.parts.map((p) => ({ amount: acts ? p.amount : p.from, type: p.type ?? null })), hit.critical === true || hit.noDamage === true) : null;
     // Rolled outside the lock, whose transaction must not wait for another connection; then all is read again.
     if (dc !== null && mode === 'auto' && !saved) return { owes: dc } as const;
-    const kept = dc !== null && !!saved && (saved.total !== null ? saved.total >= dc : saved.passed === true);
+    const kept = stays || (dc !== null && !!saved && (saved.total !== null ? saved.total >= dc : saved.passed === true));
     const next = kept ? { ...after, current: 1 } : after;
     // The types it took, for a trait that stops on them (Regeneration; services/creatureCombat.ts).
     const takenTypes = token.statBlock ? hitBy.parts.flatMap((p) => (p.type && (acts ? p.amount : p.from) > 0 ? [p.type] : [])) : [];
-    tokens[index] = { ...token, hp: next, ...(takenTypes.length && { creatureState: storedCreatureState(withDamageTaken(token.creatureState, takenTypes)) }) };
+    tokens[index] = { ...token, hp: next, ...((takenTypes.length || (stays && relentless.key)) && { creatureState: storedCreatureState(withDamageTaken(stays && relentless.key ? withSpent(token.creatureState, relentless.key) : token.creatureState, takenTypes)) }) };
     // The save its concentration owes for the damage (utils/concentrationSaves.ts), in the same write.
     const { token: hurt, owes: owesSave } = withSaveOwed({ ...token, hp: { ...hp, current: hp.current + past - met } }, tokens[index], hindered);
     tokens[index] = hurt;
@@ -219,8 +232,8 @@ export async function damageToken(
     const secret = hitBy.amount !== defended.amount || hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
     const killed = !object && droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
     if (wards) await writeWards(tx, wards, wardsEnded);
-    await within?.(tx, amount, kept ? UNDEAD_FORTITUDE : null, wards?.absorbed ?? 0);
-    return { wards, was, now, hp: next, amount, met, broken, dc, kept, token, owesSave, dropped: atZero && { token: atZero.tokens[index], formEnded: atZero.ended }, defense: { parts: hitBy.parts, lines: [...defenseLines(hitBy.parts), ...(asObject?.reason ? [asObject.reason] : [])], unread: hitBy.unread }, secret, killed };
+    await within?.(tx, amount, kept ? (stays ? relentless.name : UNDEAD_FORTITUDE) : null, wards?.absorbed ?? 0);
+    return { wards, was, now, hp: next, amount, met, broken, dc, kept, relentless, token, left: tokens[index], owesSave, dropped: atZero && { token: atZero.tokens[index], formEnded: atZero.ended }, defense: { parts: hitBy.parts, lines: [...defenseLines(hitBy.parts), ...(asObject?.reason ? [asObject.reason] : [])], unread: hitBy.unread }, secret, killed };
   });
   let saved: Awaited<ReturnType<typeof rollFortitude>> | null = null;
   let written = await write(null);
@@ -248,6 +261,12 @@ export async function damageToken(
   if (written.dc !== null) {
     if (mode === 'suggest') saved = await rollFortitude(io, campaignId, tokenId, written.dc);
     await tellFortitude(io, campaignId, tokenId, written.dc, saved, written.kept);
+  }
+  if (written.relentless) {
+    const { name, key } = written.relentless;
+    await tell(io, campaignId, { ...fortitudeRow(tokenId), id: `statblock:${tokenId}:${name}` }, { name, source: { kind: 'feature', name }, modifiers: [] },
+      `${name}: ${written.kept ? 'it stays at 1 hit point.' : 'this damage leaves it at 1 hit point: set it, and mark the trait used.'}`, null);
+    if (key && written.kept) await sendCreatureState(io, campaignId, mapId, written.left);
   }
   if (written.dropped) await creatureAtZero(io, campaignId, mapId, written.dropped.token, written.dropped.formEnded);
   if (written.hp.current <= 0) await settleIncapacitated(campaignId, { tokenId });
@@ -277,13 +296,16 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
   const mapId = maps.find((m) => readTokens(m.tokens).some((t) => t.id === tokenId))?.id;
   if (!mapId) return null;
+  let barred = false;
   const healed = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
     const tokens = readTokens(map?.tokens ?? null);
     const index = tokens.findIndex((t) => t.id === tokenId);
     const token = tokens[index];
     if (!map || index === -1 || token.characterId || !token.hp) return null;
-    const hp = applyHitPointChange(token.hp, Math.max(0, amount));
+    // A swarm regains none (creatureTraits.ts): the GMs are told, and may still set its hit points by hand.
+    barred = amount > 0 && !canHeal(token.statBlock);
+    const hp = applyHitPointChange(token.hp, barred ? 0 : Math.max(0, amount));
     tokens[index] = { ...token, hp };
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     const gained = Math.max(0, hp.current - token.hp.current);
@@ -291,6 +313,10 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     return { hp, gained };
   });
   if (!healed) return null;
+  if (barred) {
+    await tell(io, campaignId, { ...fortitudeRow(tokenId), id: `statblock:${tokenId}:healing` }, { name: 'No healing', source: { kind: 'feature', name: 'No healing' }, modifiers: [] }, "No healing: its stat block says it can't regain hit points.", null);
+    return { ...healed, mapId };
+  }
   // One that was down stands again: it takes the rows of the areas it is in.
   await bestEffort('zones after healing', async () => { await syncZones(io, campaignId, mapId); });
   const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });

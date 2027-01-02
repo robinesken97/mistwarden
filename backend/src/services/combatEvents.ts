@@ -128,7 +128,7 @@ import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf, castsFreely, withoutConcentration } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
-import { attackIgnores, spellIgnores, critDiceOf, critExpression, critRangeOf, isHeavy, longerReach, magicWeaponsTrait, srdWeaponByName } from '../utils/rules/effects/attacks';
+import { attackIgnores, spellIgnores, critDiceOf, critExpression, critRangeOf, isHeavy, longerReach, magicWeaponsTrait, RECKLESS, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
@@ -136,8 +136,8 @@ import { damageByType, MAX_PARTS, signedTerms, type DamageRollPart } from '../ut
 import { termLabel, type RollTerm } from '../utils/rules/effects/rollTerms';
 import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
-import { ABOUT_TARGET, allyNearTarget, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt } from '../utils/rules/targetContext';
-import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
+import { ABOUT_TARGET, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt, traitFacts, traitWaitsFor } from '../utils/rules/targetContext';
+import { halvedDice, recklessTrait, traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
 import { spellcastingOf } from '../utils/creatureSpells';
@@ -1720,7 +1720,8 @@ async function resolveAttack(
   if (cover) target.cover = cover;
   // A feature's lower critical range is for weapon attacks only (SRD 5.1), but for one against a named creature: a spell attack crits on a 20.
   const critMin = (asked.actor && await critMinAgainst(campaignId, event, asked.actor, token, mods, event.roll.face, audience.event)) ?? 20;
-  const surprised = hasKnack(mods, 'critSurprised') && (asked.member.role === 'GM' || asked.seen?.tokenIds.has(token.id) === true)
+  const ownCrit = !actorSheet && asked.actor && conditionsOnRollsMode(asked.table.map.campaign.automation) === 'auto' && hasKnack(traitModifiers(asked.actor.statBlock), 'critSurprised');
+  const surprised = (hasKnack(mods, 'critSurprised') || ownCrit) && (asked.member.role === 'GM' || asked.seen?.tokenIds.has(token.id) === true)
     && getCombatState(campaignId).combatants.some((c) => c.tokenId === token.id && c.surprised);
   const byState: CombatAutomatic[] = [...(request.autoCrit ? await autoCritOf(asked, token) : []), ...(surprised ? [{ result: 'critical' as const, reason: 'Surprised' }] : [])];
   const result = attackResult(event.roll, ac, critMin, byState.length > 0);
@@ -1739,7 +1740,9 @@ async function resolveAttack(
   const mayHit = target.outcome === 'miss' && !!actorSheet;
   if (request.damage && mode !== 'manual' && (target.outcome !== 'miss' || mayHit)) {
     // What the hit deals besides, where the request left it out (services/hitFollowUps.ts).
-    const damage = await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true, event.ranFt);
+    const fewer = actorSheet ? null : await halfSwarm(asked.actor, request);
+    if (fewer) target.byTraits = [...(target.byTraits ?? []), `Half its hit points or fewer: ${fewer.expression} damage`];
+    const damage = await withPlainDamage(campaignId, asked.actor, fewer ? { ...request, damage: fewer } : request, await campaignEffectsMode(campaignId), event.opportunity === true, event.ranFt);
     const traits: HitTraits = {
       ...spellTraits(!!request.spell), ...(!request.spell && { attack: true }),
       // A creature's own trait is read here: its player's page is not sent the stat block. A sheet's attacks, a form's too, say it themselves.
@@ -1770,6 +1773,16 @@ async function resolveAttack(
   if (atOnce) await settle(io, campaignId, event);
   else if (!(await openReactionWindow(io, campaignId, event, at)) && !(await openMissedWindow(io, asked, event, request, token, at))) await settleHit(io, campaignId, event);
   return true;
+}
+
+/** The attack's damage where the entry's text lowers it for an attacker with half its hit points or fewer, a swarm (creatureTraits.ts halvedDice); null for any other. */
+async function halfSwarm(actor: Token | null, { damage, weapon }: CombatAttackRequest): Promise<NonNullable<CombatAttackRequest['damage']> | null> {
+  if (!actor || !damage || !weapon?.name) return null;
+  const [first, ...rest] = damage.parts ?? [{ expression: damage.expression, type: null }];
+  const dice = halvedDice(await entryTextOf(weapon.name, actor, null), first.expression, actor.hp);
+  if (!dice) return null;
+  const parts = [{ ...first, expression: dice }, ...rest];
+  return { ...damage, expression: parts.map((p) => p.expression).join('+'), ...(damage.parts && { parts }) };
 }
 
 /**
@@ -1889,23 +1902,34 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
   const [, d20, rest] = /^\s*(1d20|2d20kl1)(?!\w)(.*)$/i.exec(request.roll.expression) ?? [];
   if (!actor || !d20 || request.roll.settled || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto' || (seen && !seen.tokenIds.has(token.id))) return null;
   const block = actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor.statBlock;
-  if (!traitModifiers(block).some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attack')) return null;
+  if (!traitModifiers(block).some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attack') && !recklessTrait(block)) return null;
   const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] };
   const readers = (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).filter((m) => audience(m.userId, m.role));
   const drawn = await seenBy(campaignId, readers);
-  const reasonsAmong = async (creatures: readonly Token[]) => {
+  const [own, held] = await Promise.all([heldOn(campaignId, actor), heldOn(campaignId, token)]);
+  const kind = request.spell ? null : await attackKindOf(campaignId, table, request, actor, token, actorSheet?.data);
+  const hp = (await hitPointsOf(campaignId, token))?.hp;
+  // `open`: what the players who read the roll may know of; else all that holds.
+  const reasonsAmong = async (creatures: readonly Token[], open: boolean) => {
     const tokens = await Promise.all(creatures.map(async (t) => {
       // The GM's own attack counts DM-only conditions too, as autoCritOf does.
       const told = seen ? t : { ...t, hiddenConditions: [] };
       const sheet = t.characterId && tokenDistanceFt(t, token, map) <= 5 ? await sheetOf(campaignId, t) : null;
       return sheet && !(await ableToReact(campaignId, t, sheet)) ? { ...told, down: true } : told;
     }));
-    return traitReasons(block, { kind: 'attack' }, { allyNearTarget: allyNearTarget(actor, token, { ...map, tokens, sides: await sidesOf(campaignId, tokens) }) });
+    const all = !open || readers.length === 0;
+    const effects = held.filter((h) => all || !h.hidden).map((h) => ({ effect: h.effect, targetTokenId: token.id, sourceTokenId: h.sourceTokenId ?? undefined, sourceCharacterId: h.sourceCharacterId ?? undefined }));
+    const facts = traitFacts(actor, { ...token, hp, ...(all && { showHpBar: true }) }, { ...map, tokens, sides: await sidesOf(campaignId, tokens), fight: getCombatState(campaignId) }, effects, kind === null ? undefined : kind === 'melee');
+    return traitReasons(block, { kind: 'attack' }, facts);
   };
-  const reasons = await reasonsAmong(table.tokens.filter((t) => t.id === token.id || readers.every((m) => drawn.get(m.userId)?.tokenIds.has(t.id))));
+  const reasons = await reasonsAmong(table.tokens.filter((t) => t.id === token.id || readers.every((m) => drawn.get(m.userId)?.tokenIds.has(t.id))), true);
+  // The DM's switch for its Reckless, for its melee attacks on its own turn (services/creatureCombat.ts setReckless).
+  const fight = getCombatState(campaignId);
+  const wild = !actorSheet && kind === 'melee' && (!fight.active || fight.currentTokenId === actor.id) && recklessTrait(block);
+  if (wild && own.some((h) => h.effect.name === RECKLESS && h.effect.source.name === wild)) reasons.push({ label: wild, effect: 'adv' });
   if (await allowsNoAdvantage(asked, token)) return null;
   if (reasons.length === 0) {
-    for (const { label } of await reasonsAmong(table.tokens)) await tellGms(campaignId, label, `${label}: ${tokenDisplayName(actor)} would have advantage on this attack, which is left out: the creature it has it from is hidden from players who read the roll.`, actor.id);
+    for (const { label } of await reasonsAmong(table.tokens, false)) await tellGms(campaignId, label, `${label}: ${tokenDisplayName(actor)} would have advantage on this attack, which is left out: ${traitWaitsFor(block, label) === 'allyNearTarget' ? 'the creature it has it from' : 'what gives it'} is hidden from players who read the roll.`, actor.id);
     return null;
   }
   // Advantage and disadvantage cancel (SRD 5.1).

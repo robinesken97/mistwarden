@@ -633,6 +633,8 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsSurprised: 'against a surprised creature',
   vsHurt: 'against a creature that misses hit points',
   vsAlone: 'against a creature with none of its side within 5 feet',
+  onFirstTurn: 'on your first turn of a fight',
+  vsProne: 'against being knocked prone',
   aloneWithTarget: 'when only the target is within 5 feet',
   notVsMarker: 'against another creature than the one this came from',
   markerWithin5ft: 'when that creature is within 5 feet',

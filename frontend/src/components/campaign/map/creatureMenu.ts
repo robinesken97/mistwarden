@@ -12,7 +12,8 @@
 
 import { TokenType, type CombatState, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
-import { WEAKNESSES, weaknessOf, type Weakness } from '@/utils/rules/creatureTraits';
+import { RECKLESS } from '@/utils/rules/effects/attacks';
+import { recklessTrait, WEAKNESSES, weaknessOf, type Weakness } from '@/utils/rules/creatureTraits';
 
 export const WEAKNESS_LABEL: Record<Weakness, string> = { sunlight: 'Sunlight', runningWater: 'Running water', stake: 'Stake to the heart' };
 
@@ -26,6 +27,8 @@ export interface CreatureMenuView {
   inLair?: boolean;
   /** In a running fight, with a Constitution to go by, and not out of breath already. */
   mayRunOutOfBreath?: boolean;
+  /** Its stat block lets it attack recklessly: the trait's name, and the effect that says it does now. */
+  reckless?: { trait: string; effectId?: string };
   /** What does something to it, by its stat block's traits. */
   weaknesses?: Weakness[];
   mayAfflict?: boolean;
@@ -52,9 +55,12 @@ export function creatureMenuView(token: Token, { combat, effects, selected, fift
   const block = token.characterId ? null : token.statBlock;
   const breathless = effects.some((e) => !e.pending && e.effect.suffocating === true
     && (token.characterId ? e.targetCharacterId === token.characterId : e.targetTokenId === token.id));
+  const reckless = block ? recklessTrait(block) : undefined;
+  const recklessNow = reckless && effects.find((e) => !e.pending && e.targetTokenId === token.id && e.effect.name === RECKLESS && e.effect.source.name === reckless);
   return {
     groupIds,
     inOrder,
+    ...(reckless && { reckless: { trait: reckless, ...(recklessNow && { effectId: recklessNow.id }) } }),
     inLair: inOrder && block?.lairActions?.length ? !!combat.lairs?.[token.id] : undefined,
     mayRunOutOfBreath: combat.active && inOrder && !breathless && (!!token.characterId || typeof block?.abilities?.con === 'number'),
     weaknesses: block ? WEAKNESSES.filter((w) => weaknessOf(block, w) !== null) : [],
