@@ -123,7 +123,7 @@ describe('re-rolling and typing in', () => {
 
   it('stores what was rolled by hand, with no line in the log', async () => {
     const { srv, logLine } = setup();
-    act(() => actions.sheetProps.foretold!.set([14, 3]));
+    act(() => actions.sheetProps.foretold!.set!([14, 3]));
     await waitFor(() => expect(srv.data().foretoldRolls).toEqual([14, 3]));
     expect(logLine).not.toHaveBeenCalled();
   });

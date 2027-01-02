@@ -25,6 +25,8 @@ export function tableDieRoll(characterId: string, use: DieUse, expression: strin
   // A granted die is rolled alone, as a dice action's die is: the roll was seen, and this is the die added to it.
   if (use.type === 'granted') return { ...base, expression: `1${grantedDieText(use.die)}`, ...grantedDieFields(characterId, use.die, true) };
   if (use.type === 'extraD20') return { ...base, extraD20: { characterId, featureIndex: use.index, featureName: use.name } };
+  // It counts as what it shows: the roll is made with it, and the server reads the number off the sheet.
+  if (use.type === 'ahead') return { ...base, ahead: { characterId, id: use.id } };
   // A die rolled alone: the server reads its size off the feature, so the one sent is only a placeholder it replaces.
   return { ...base, expression: dieRollsNone(use.do) ? expression : `1d${use.sides ?? 4}`, dieAction: { characterId, featureIndex: use.index, featureName: use.name, ...(use.picks && { picks: use.picks }) } };
 }
@@ -36,6 +38,7 @@ export function tableDieRoll(characterId: string, use: DieUse, expression: strin
 export async function offTableDieRoll(characterId: string, use: DieUse, expression: string, purpose: string): Promise<{ expression: string; purpose: string }> {
   const kind = dieRollKind(purpose);
   if (!kind) throw new Error('This is not a roll a feature can add to');
+  if (use.type === 'ahead') throw new Error('A die rolled ahead is used at the table');
   if (use.type === 'granted') {
     await api.spendGrantedDie(characterId, use.die.index, { die: use.die.die, from: use.die.from, featureName: use.die.featureName }, kind);
     return { expression: `1${grantedDieText(use.die)}`, purpose: `${purpose} (+${grantedDieText(use.die)} ${use.die.featureName} from ${use.die.from})` };
