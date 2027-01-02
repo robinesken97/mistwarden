@@ -156,9 +156,9 @@ async function stepNow(io: Server, member: CombatMember, data: SiegeStepRequest)
   const last = weapon.siegeLog?.at(-1);
   const goesOn = siege.solo && !!entry && last?.crewTokenId === crew!.id && last.turnId === state.turnId && !last.shot;
   const claim = entry && !goesOn ? slotClaim(role, table.map.campaign.gameSystem, settings, 'action', data.spend) : null;
-  const paid: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, crew!.id, logId, claim) : { ok: true, warnings: [], undo: null };
+  const taking: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, crew!.id, logId, claim) : { ok: true, warnings: [], undo: null };
   // A companion works it at its owner's command (services/companionTurn.ts).
-  const counted = paid.ok && claim ? await withCommand(campaignId, role, crew!, settings, data.spend, logId, paid) : paid;
+  const counted = taking.ok && claim ? await withCommand(campaignId, role, crew!, settings, data.spend, logId, taking) : taking;
   if (!counted.ok) return refuse(counted.error);
   warnings.push(...counted.warnings);
   const taken: SiegeLogEntry = {
