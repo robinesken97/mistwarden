@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-02.
 /** Draft of the Abilities step: ?form=a six rows with what each ability is for, ?form=b six low tiles; ?method=standard | pointBuy | manual. */
 import { useState, type ReactNode } from 'react';
-import { Dices, Minus, Plus, Sigma, WandSparkles } from 'lucide-react';
+import { Dices, Minus, PencilLine, Plus, Sigma, WandSparkles } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import NumberField from '@/components/ui/NumberField';
@@ -17,6 +17,7 @@ import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { ABILITY_ICONS } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { AddRow, PROSE, Ruled } from '@/components/character/builder/lists';
 import { SHORT } from '@/components/character/builder/originSteps';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { CHOICE_RING } from '@/utils/optionIcons';
 import { ABILITIES, POINT_BUY_BUDGET, POINT_BUY_COST, STANDARD_ARRAY, pointBuySpent, type AbilityMethod } from '@/utils/characterBuilder';
 import { abilityModifier } from '@/utils/rules/fifthEdition';
@@ -41,8 +42,9 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export default function AbilitiesDraft({ foot }: { foot: (words: ReactNode) => ReactNode }) {
   const tiles = q.get('form') === 'b';
   const [method, setMethod] = useState((q.get('method') ?? 'standard') as AbilityMethod);
-  const [base, setBase] = useState(CLERIC_STATE.base);
+  const [base, setBase] = useState(method === 'pointBuy' ? { ...CLERIC_STATE.base, strength: 10 } : CLERIC_STATE.base);
   const [free, setFree] = useState(CLERIC_STATE.speciesChoices);
+  const phone = useMediaQuery('(max-width: 639px)');
   const race = (a: Ability) => (a === 'charisma' ? 2 : 0) + free.filter((x) => x === a).length;
   const total = (a: Ability) => base[a] + race(a);
   const left = POINT_BUY_BUDGET - pointBuySpent(base);
@@ -75,21 +77,21 @@ export default function AbilitiesDraft({ foot }: { foot: (words: ReactNode) => R
       : method === 'manual' ? 'Type the numbers you have, without the race bonus. It is added for you.' : 'Give each ability one of your rolls.';
   const segments = <ChoiceSegments label="Method" hideLabel options={METHODS} value={method} onChange={(m) => setMethod(m)} />;
 
-  const SLOT = { control: method === 'standard' || method === 'roll' ? 'w-22' : 'w-27 max-sm:w-25', part: 'w-11 max-sm:hidden', sum: 'w-11 max-sm:hidden', mod: 'w-14' };
+  const SLOT = { control: method === 'standard' || method === 'roll' ? 'w-22' : 'w-27 max-sm:w-25', cost: 'w-8 max-sm:hidden', part: 'w-9 max-sm:hidden', sum: 'w-11 max-sm:hidden', mod: 'w-14' };
   const head = (word: string, slot: string) => <span className={cn(CAP, slot, 'text-center text-sm text-ink-muted')}>{word}</span>;
   const rows = (
     <div className="mt-6">
       <div className="mb-6 flex items-center justify-end gap-2 max-sm:gap-0">
-        {head('Base', SLOT.control)}{method === 'pointBuy' && head('Cost', SLOT.part)}{head('Race', SLOT.part)}{head('Total', SLOT.sum)}{head('Modifier', SLOT.mod)}
+        {head('Base', SLOT.control)}{method === 'pointBuy' && head('Cost', SLOT.cost)}{head('Race', SLOT.part)}{head('Total', SLOT.sum)}{head('Modifier', SLOT.mod)}
       </div>
       <BlockRows className="border-t border-hairline">
         {ABILITIES.map((a) => (
           <div key={a} data-row-item="">
             <Row lead={<SymbolDisc icon={ABILITY_ICONS[a]} ring={CHOICE_RING} className="size-10" />} title={capital(a)}
-              line={<><span className="sm:hidden">Total {total(a)}{race(a) ? `, ${signed(race(a))} race` : ''}</span><span className="max-sm:hidden">{a === MAIN ? <><span className="font-semibold text-brand-ink" title="Wisdom makes a cleric's spells stronger.">Main ability</span><span className="max-[90rem]:hidden"><span aria-hidden="true" className="mx-2 inline-block h-3 w-px translate-y-px bg-hairline" />{USE[a]}</span></> : USE[a]}</span></>}
+              line={<span className="library-row-parts">{phone && <span>Total {total(a)}{race(a) ? `, ${signed(race(a))} race` : ''}</span>}{a === MAIN && <span className="font-semibold text-brand-ink">Main ability</span>}<span>{USE[a]}</span></span>}
               trailing={<span className="-my-0.5 flex items-center gap-2 text-center text-base max-sm:gap-0">
                 {control(a)}
-                {method === 'pointBuy' && <span className={cn(CAP, SLOT.part, 'text-ink-muted')}>{POINT_BUY_COST[base[a]]}</span>}
+                {method === 'pointBuy' && <span className={cn(CAP, SLOT.cost, 'text-ink-muted')}>{POINT_BUY_COST[base[a]]}</span>}
                 <span className={cn(CAP, SLOT.part, 'text-ink-secondary')}>{race(a) ? signed(race(a)) : ''}</span>
                 <span className={cn(CAP, SLOT.sum, 'font-semibold')}>{total(a)}</span>
                 <span className={cn(CAP, SLOT.mod, 'text-2xl leading-6 font-bold')}>{signed(abilityModifier(total(a)))}</span>
@@ -125,8 +127,9 @@ export default function AbilitiesDraft({ foot }: { foot: (words: ReactNode) => R
   const help = (
     <RowGroup title="How it works" as="div">
       <Terms rows={[
+        ['Base', <PencilLine key="i" />, 'The number you give an ability here.'],
         ['Total', <Sigma key="i" />, 'Your base and the race bonus together.'],
-        ['Modifier', <Dices key="i" />, 'You add it to your d20 rolls. A total of 10 gives +0, every 2 more give +1.'],
+        ['Modifier', <Dices key="i" />, 'You add it to your d20 rolls. A total of 10 or 11 gives +0. Every 2 more give +1, and 8 or 9 gives\u00a0−1.'],
       ]} />
     </RowGroup>
   );
@@ -158,7 +161,7 @@ export default function AbilitiesDraft({ foot }: { foot: (words: ReactNode) => R
           <Halves left="minmax(0,1fr)" aside={<div>{feats}</div>}><div>{help}{bonus}</div></Halves>
         </>
       ) : (
-        <Halves left="minmax(0,1.15fr)" aside={<div>{help}{bonus}{feats}</div>}>{segments}{rows}</Halves>
+        <Halves left="minmax(0,1.35fr)" aside={<div>{help}{bonus}{feats}</div>}>{segments}{rows}</Halves>
       )}
       {method === 'pointBuy' && left > 0 && foot(`${left} points left`)}
     </>

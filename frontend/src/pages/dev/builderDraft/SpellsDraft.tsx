@@ -33,6 +33,8 @@ const SUGGESTED = ['Guidance', 'Sacred Flame', 'Thaumaturgy', 'Bless', 'Cure Wou
 const OVER = new URLSearchParams(window.location.search).has('over');
 /** ?read=Name: the spell that is open. */
 const READ = new URLSearchParams(window.location.search).get('read');
+/** Both filters are as wide as the longest word of either. */
+const WIDEST = ['Casting time', 'Transmutation'];
 const TIMES: Record<string, string> = { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction', long: 'Longer' };
 
 const given = (s: SpellSummary) => GIVEN.includes(s.name);
@@ -47,7 +49,7 @@ const partsOf = (s: SpellSummary) => [given(s) ? STANDING(s) : markOf(s.castingT
 
 /** The ring that chooses, or the lock of a spell nobody has to choose. */
 function Choose({ spell, on, onChange }: { spell: SpellSummary; on: boolean; onChange: () => void }) {
-  if (given(spell)) return <Tooltip content={`${DOMAIN} gives you ${spell.name}. It does not count.`}><span role="img" aria-label={STANDING(spell)} className="-my-0.5 -mr-2.5 flex size-11 items-center justify-end pr-2.5 text-brand-ink"><Lock className="size-4.5" aria-hidden="true" /></span></Tooltip>;
+  if (given(spell)) return <Tooltip content={`${DOMAIN} gives you ${spell.name}. It does not count.`}><span role="img" aria-label={STANDING(spell)} className="-my-0.5 -mr-2.5 grid size-11 place-items-center text-brand-ink"><Lock className="size-4.5" aria-hidden="true" /></span></Tooltip>;
   const word = spell.level === 0 ? 'Choose' : 'Prepare';
   return (
     <button type="button" role="checkbox" aria-checked={on} aria-label={`${word} ${spell.name}`} onClick={onChange}
@@ -91,7 +93,7 @@ export default function SpellsDraft({ foot }: { foot: (words: ReactNode, warning
     if (!rows.length) return null;
     const half = two ? Math.ceil(rows.length / 2) : rows.length;
     return (
-      <RowGroup key={level} title={GROUPS[level]} count={level === 0 ? `${cantrips} of ${KNOWN} chosen` : <span className="flex items-center gap-1.5">{SLOTS[level]} slots</span>}>
+      <RowGroup key={level} title={GROUPS[level]} count={level === 0 ? `${cantrips} of ${KNOWN} chosen` : `${SLOTS[level]} slots`}>
         <div className={cn(two && 'grid grid-cols-2 items-start gap-x-6')}>
           <BlockRows>{rows.slice(0, half).map(row)}</BlockRows>
           {half < rows.length && <BlockRows>{rows.slice(half).map(row)}</BlockRows>}
@@ -108,7 +110,7 @@ export default function SpellsDraft({ foot }: { foot: (words: ReactNode, warning
         {helpOpen && <Terms rows={[
           ['Cantrip', <Sparkles key="i" />, 'A small spell you cast as often as you like.'],
           ['Prepared', <BookOpenCheck key="i" />, 'Ready to cast today. Choose again after each long rest.'],
-          ['Always prepared', <Lock key="i" />, `Given by your ${DOMAIN}. Does not count.`],
+          ['Always prepared', <Lock key="i" />, `Given by your ${DOMAIN}. Does not count toward your ${PREPARES}.`],
           ['Spell level', <ChartNoAxesColumnIncreasing key="i" />, 'How strong a spell is. It is not your character’s level.'],
           ['Slot', <SlotGem key="i" left />, 'Casting a spell uses one of its level or higher. A long rest brings them all back.'],
           ['Concentration', <Target key="i" />, 'Only one such spell at a time. Damage can end it.'],
@@ -142,10 +144,10 @@ export default function SpellsDraft({ foot }: { foot: (words: ReactNode, warning
         <div className="flex gap-4 max-sm:flex-col">
           <SearchBox value={search} onChange={setSearch} placeholder="Search spells" aria-label="Search spells" />
           <LibraryFilterRow inline>
-            <FilterSelect aria-label="School" widest={['School', 'Transmutation']} short={school ? capital(school) : 'School'} value={school} onChange={(e) => setSchool(e.target.value)}>
+            <FilterSelect aria-label="School" widest={WIDEST} short={school ? capital(school) : 'School'} value={school} onChange={(e) => setSchool(e.target.value)}>
               <option value="">All schools</option>{[...new Set(OFFERED.map((s) => s.school))].sort().map((x) => <option key={x} value={x ?? ''}>{capital(x ?? '')}</option>)}
             </FilterSelect>
-            <FilterSelect aria-label="Casting time" widest={['Casting time', 'Bonus action']} short={TIMES[time] ?? 'Casting time'} value={time} onChange={(e) => setTime(e.target.value)}>
+            <FilterSelect aria-label="Casting time" widest={WIDEST} short={TIMES[time] ?? 'Casting time'} value={time} onChange={(e) => setTime(e.target.value)}>
               <option value="">Any casting time</option>{Object.entries(TIMES).map(([v, w]) => <option key={v} value={v}>{w}</option>)}
             </FilterSelect>
           </LibraryFilterRow>

@@ -21,18 +21,20 @@ const DRAFTS: Record<number, (props: { foot: (words: ReactNode, warning?: boolea
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 // The frame's own zoom from 1800 px on goes (brief 166): the root font grows from 1920 px by itself.
-const STYLE = '[role=dialog] { zoom: 1 !important } [data-warned] > span:not([data-warning]) { display: none } main[data-draft] > :not([data-draft-body]) { display: none }';
+const STYLE = '[role=dialog] { zoom: 1 !important } [data-marked] > span:not([data-mark]) { display: none } [role=dialog] ol button > :first-child > span:not([data-mark]):has(> span) { font-size: 0; background: var(--color-surface); border: 2px solid var(--color-accent) } [role=dialog] ol button > :first-child > span:not([data-mark]) > span { display: none } main[data-draft] > :not([data-draft-body]) { display: none }';
 
 /** What is still open, beside the footer's buttons: StepFrame has no place for it yet. */
 function Foot({ into, children }: { into: Element; children: ReactNode }) {
   return createPortal(<p className="order-first mr-1 flex items-center gap-4 text-sm leading-5 text-ink-muted after:h-7 after:w-px after:bg-hairline max-sm:hidden">{children}</p>, into);
 }
 
-/** The rail's mark of a step with a mistake in it: a warning in place of the check or the count. */
-function Warned() {
+/** The rail's mark of a step: a warning for what goes past the rules, an empty ring for what is open. No number: the footer says what. */
+function Mark({ warning }: { warning?: boolean }) {
   const at = document.querySelectorAll('[role=dialog] ol button > :first-child')[step];
-  useEffect(() => { at.setAttribute('data-warned', ''); return () => at.removeAttribute('data-warned'); }, [at]);
-  return createPortal(<span data-warning="" className="absolute -right-[17px] -bottom-1 grid size-4.5 place-items-center rounded-full bg-surface text-warning-ink"><TriangleAlert className="size-3.5" strokeWidth={2.5} aria-label="Differs from the rules" /></span>, at);
+  useEffect(() => { at.setAttribute('data-marked', ''); return () => at.removeAttribute('data-marked'); }, [at]);
+  return createPortal(warning
+    ? <span data-mark="" className="absolute -right-[17px] -bottom-1 grid size-4.5 place-items-center rounded-full bg-surface text-warning-ink"><TriangleAlert className="size-3.5" strokeWidth={2.5} aria-label="Differs from the rules" /></span>
+    : <span data-mark="" role="img" aria-label="Something is open" className="absolute -right-[15px] -bottom-0.5 size-3.5 rounded-full border-2 border-accent bg-surface shadow-[0_0_0_2px_var(--color-surface)]" />, at);
 }
 
 export default function BuilderDraft() {
@@ -50,7 +52,7 @@ export default function BuilderDraft() {
       <BuilderDev />
       {frame && Draft && createPortal(
         <QueryClientProvider client={client}>
-          <div data-draft-body="" className="flex min-h-0 flex-1 flex-col"><Draft foot={(words, warning) => <><Foot into={frame.foot}>{words}</Foot>{warning && <Warned />}</>} /></div>
+          <div data-draft-body="" className="flex min-h-0 flex-1 flex-col"><Draft foot={(words, warning) => <><Foot into={frame.foot}>{words}</Foot><Mark warning={warning} /></>} /></div>
         </QueryClientProvider>, frame.main)}
     </>
   );
