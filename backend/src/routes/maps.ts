@@ -1,4 +1,5 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
+import { isDeepStrictEqual } from 'util';
 import { dmOnlyRule, type LibraryReader } from '../services/librarySources';
 import { libraryReader } from '../services/libraryText';
 import { Router, Response, NextFunction } from 'express';
@@ -2924,6 +2925,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // In a form the senses that hold are the form's: an edit of them changes those (utils/tokenSenses.ts).
       const edited = current.formSight ? intoFormSight(current.formSight, changes) : changes;
       tokens[index] = { ...current, ...edited, ...(conditions && { conditions }), ...(metadata && { metadata }) };
+      // What the players were told of its stat block was of the old one (services/sharedFacts.ts).
+      if (changes.statBlock !== undefined && !isDeepStrictEqual(toJson(changes.statBlock), toJson(current.statBlock ?? null))) delete tokens[index].sharedFacts;
       // A substance is an object's alone: a token made a creature loses it (utils/rules/worldRules.ts).
       if (tokens[index].object && tokens[index].type !== 'object') {
         if (changes.object) return { status: 400, error: 'Validation Error', message: OBJECT_ON_A_CREATURE_MESSAGE };

@@ -37,6 +37,9 @@ export interface Harm {
   destroys?: true;
 }
 
+/** A sentence for the DM to judge on a roll `on` which all of `when` holds. */
+export interface TraitNote { on: RollSelector; when: ContextTag[]; text: string }
+
 export interface CreatureTrait {
   /** As the SRD writes it. */
   name: string;
@@ -50,7 +53,9 @@ export interface CreatureTrait {
   /** On its turn it may take advantage on its melee weapon attacks, and attacks on it have advantage until its next turn. */
   reckless?: true;
   /** Damage of at most `upTo` that would take it to 0 hit points leaves it 1; `entry` is the trait's name with its note of when it comes back. */
-  relentless?: { upTo: number; entry: string };
+  relentless?: { upTo: number; entry: string; /** Its text sets a condition nobody here can judge. */ unsure?: true };
+  /** Sentences that would change a roll but hang on a condition nobody here can judge ("While it is in water, ..."): the DM is told, nothing is counted. */
+  asks?: TraitNote[];
   /** It cannot regain hit points, or gain temporary ones. */
   noHealing?: true;
   noTempHp?: true;
@@ -102,34 +107,79 @@ const VAMPIRE_STAKED: Harm = { modifiers: [{ kind: 'condition', condition: 'para
 
 // ── Read from the text ──
 
-/** Whom an attack has advantage against, in the SRD's words, as the tag that holds then. */
-const FOES: ReadonlyArray<readonly [RegExp, ContextTag]> = [
-  [/^(?:that )?(?:doesn't have|does not have|lacks|is missing) (?:all (?:of )?its|any of its) hit points\b/, 'vsHurt'],
-  [/^(?:(?:that )?(?:it|the [a-z' -]+?) has surprised|that is surprised|surprised by (?:it|the [a-z' -]+?))\b/, 'vsSurprised'],
-  [/^that (?:hasn't|has not) (?:yet )?taken a turn\b/, 'vsNotActed'],
-  [/^(?:(?:that is )?grappled by (?:it|the [a-z' -]+?)|(?:that )?it (?:is grappling|has grappled))(?=$|[.,;])/, 'vsGrappled'],
+/** The creature as its own text names it ("it", "the giant rat"): never a word that goes on with the sentence, so a condition after the name is not taken for part of it. */
+const NAME = "(?:it|(?:the|a|an) (?:(?!(?:in|on|at|with|within|while|when|whenever|if|unless|until|and|or|that|who|by|near|under|during|for|from|has|have|is|are|can|can't|cannot)\\b)[a-z'-]+ ?){1,4}(?<! ))";
+const FIGHT = '(?:combat|a combat|the combat|this combat|each combat|any combat|a fight|the fight|a battle|the battle)';
+const FIRST = `(?:in|during|on) (?:the|its) first (?:round|turn)(?: of ${FIGHT})?`;
+/** What may stand before a trait's "has advantage" and after whom it is against, for it to hold at all times the tags say. Anything else is a condition nobody here can judge. */
+const LEAD = `^(?:${FIRST}, )?${NAME} (?:also )?`;
+const TAIL = `(?: yet| in ${FIGHT}|,? ${FIRST})*[.;]?$`;
+const CONDITION = /\b(?:while|when|whenever|if|unless|until|once|twice|as long as|so long as|provided|except|after|before)\b/;
+/** Whom an attack has advantage against, as the tag that holds then. */
+const FOES: ReadonlyArray<readonly [string, ContextTag]> = [
+  ["(?:(?:that |which )?(?:doesn't have|does not have|don't have|do not have|lacks|lack|is missing|are missing) (?:all (?:of )?(?:its|their)|(?:any|some) of (?:its|their)|any|some) hit points|(?:that |which )?(?:has|have) (?:fewer|less) than (?:all (?:of )?)?(?:its|their) (?:full |maximum |normal )?hit points)", 'vsHurt'],
+  [`(?:(?:that |which )?${NAME} (?:has |have )?surprised|(?:that |which )?(?:is|are|was|were) surprised(?: by ${NAME})?|surprised by ${NAME})`, 'vsSurprised'],
+  ["(?:that |which |who )?(?:hasn't|has not|haven't|have not) (?:yet )?(?:taken (?:a|its|their|its first|their first|any) turns?|acted)", 'vsNotActed'],
+  [`(?:(?:that |which )?(?:is |are )?(?:currently )?grappled by ${NAME}|(?:that |which )?${NAME} (?:is (?:currently )?grappling|has grappled|grapples))`, 'vsGrappled'],
 ];
 const ABILITY_WORDS: Record<string, AbilityKey> = { strength: 'str', dexterity: 'dex', constitution: 'con', intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
+const SURPRISED_CRIT = `(?:any|every|each) (?:hit|attack that hits)(?: (?:${NAME} )?(?:scores|makes|lands))?(?: (?:against|on))? (?:a|any) (?:surprised (?:creature|target)|(?:creature|target) that is surprised) is a critical hit`;
+/** Whoever a trait does something to: a sentence on healing that comes after one of these may be about them. */
+const VICTIM = /\b(?:creatures?|targets?|victims?|humanoids?|characters?|prey|foes?|enem(?:y|ies)|opponents?|afflicted|those|anyone|whoever)\b/;
+const NO_HEALING = new RegExp(`^(?:(.*?),? and )?(${NAME}) (?:can't|cannot|can not|can never|can neither) ((?:regain(?: any)? hit points|be healed|heal)(?:,? (?:or|and|nor)(?: (?:gain|receive))?(?: any)? temporary hit points)?|(?:gain|receive)(?: any)? temporary hit points(?:,? (?:or|and|nor) regain(?: any)? hit points)?)[.;]?$`);
+
+const plain = (text: string): string => text.replace(/[‘’]/g, "'").replace(/[–−]/g, '-').replace(/\s+/g, ' ').trim();
 
 /** What a trait's text says it does, without its name; null for a text none of these sentences is in. */
 function readText(description: string, entry: string): Omit<CreatureTrait, 'name'> | null {
-  const text = description.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+  const text = plain(description);
+  const low = text.toLowerCase();
   const modifiers: Modifier[] = [];
-  const attack = /\bhas advantage on (melee )?(?:weapon )?attack rolls (?:it makes )?against (?:any|a|an|each) (?:surprised (?:creature|target)|(?:creature|target) (.+))/.exec(text);
-  const foe = attack && (attack[2] === undefined ? 'vsSurprised' : FOES.find(([words]) => words.test(attack[2]))?.[1]);
-  if (attack && foe) modifiers.push({ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: [foe, ...(attack[1] ? ['byMelee' as const] : []), ...(/\bduring its first turn\b/.test(text) ? ['onFirstTurn' as const] : [])] });
-  if (/\bany hit (?:it|the [a-z' -]+?) (?:scores|makes|lands) against a (?:surprised creature|creature that is surprised) is a critical hit\b/.test(text)) modifiers.push({ kind: 'knack', does: 'critSurprised' });
-  const footing = /\bhas advantage on ((?:[a-z]+(?:, and |, | and ))*[a-z]+) saving throws (?:made )?against (?:any )?effects? that would knock it prone\b/.exec(text);
-  const abilities = footing ? footing[1].split(/, and |, | and /).flatMap((word) => ABILITY_WORDS[word] ?? []) : [];
-  modifiers.push(...abilities.map((ability): Modifier => ({ kind: 'roll', on: { kind: 'save', ability }, mode: 'adv', when: ['vsProne'] })));
-  const upTo = Number(/\btakes (\d+) (?:points of )?damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead\b/.exec(text)?.[1] ?? 0);
-  const reckless = /\bcan gain advantage on (?:all )?melee weapon attack rolls (?:it makes )?during that turn, but attack rolls against it have advantage until the start of its next turn\b/.test(text);
-  // Of the creature itself, at all times: not "the target can't regain", nor "while it is in sunlight".
-  const never = /(?:^|[.;] (?:and )?)(?:it|the (?!target|creature)[a-z' -]+?) (?:can't|cannot|can not) (regain hit points(?: (?:or|and) gain temporary hit points)?|gain temporary hit points)(?=$|[.;])/.exec(text)?.[1];
-  if (!modifiers.length && !upTo && !reckless && !never) return null;
+  const asks: TraitNote[] = [];
+  let [noHealing, noTempHp] = [false, false];
+  let before = '';
+  for (const said of text.split(/(?<=[.;]) /)) {
+    const line = said.toLowerCase();
+    const firstTurn = /\bfirst turn\b/.test(line) ? ['onFirstTurn' as const] : [];
+    const attack = /^(.*?)\bhas advantage on (?:all |its |any )?(melee )?(?:weapon )?attack(?:s| rolls) (?:(?:that )?(?:it makes|made) )?against (?:(?:any|an?|each|every|all|other) )*(surprised )?(?:creature|target|foe|enemy|opponent|enemie)s?(?: (.+)|[.;]?)$/.exec(line);
+    if (attack) {
+      const [, lead, melee, surprised, whom = ''] = attack;
+      const foe = surprised ? 'vsSurprised' as const : FOES.find(([words]) => new RegExp(`^${words}(?![a-z'-])`).test(whom))?.[1];
+      const when = foe && [foe, ...(melee ? ['byMelee' as const] : []), ...firstTurn];
+      const always = new RegExp(LEAD + '$').test(lead) && !CONDITION.test(lead)
+        && (surprised ? new RegExp(`^${TAIL}`).test(whom && ` ${whom}`) : FOES.some(([words, tag]) => tag === foe && new RegExp(`^${words}${TAIL}`).test(whom)));
+      if (when && always) modifiers.push({ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when });
+      else if (when) asks.push({ on: { kind: 'attack' }, when, text: said });
+    }
+    if (new RegExp(`^${SURPRISED_CRIT}[.;]?$`).test(line)) modifiers.push({ kind: 'knack', does: 'critSurprised' });
+    else if (new RegExp(`\\b${SURPRISED_CRIT}`).test(line)) asks.push({ on: { kind: 'attack' }, when: ['vsSurprised'], text: said });
+    const footing = new RegExp(`^(.*?)\\bhas advantage on ((?:[a-z]+(?:, and |, | and ))*[a-z]+) (?:saving throws|saves) (?:made )?against (?:any |being |all )?(?:effects? that would knock ${NAME} prone|(?:being )?knocked prone)(.*)$`).exec(line);
+    if (footing) {
+      const always = new RegExp(LEAD + '$').test(footing[1]) && !CONDITION.test(footing[1]) && /^[.;]?$/.test(footing[3]);
+      for (const ability of footing[2].split(/, and |, | and /).flatMap((word) => ABILITY_WORDS[word] ?? [])) {
+        if (always) modifiers.push({ kind: 'roll', on: { kind: 'save', ability }, mode: 'adv', when: ['vsProne'] });
+        else asks.push({ on: { kind: 'save', ability }, when: ['vsProne'], text: said });
+      }
+    }
+    // Of the creature itself, at all times: not a victim's ("the cursed target can't", or "it" once a creature is named), nor "while it is in sunlight".
+    const never = NO_HEALING.exec(line);
+    if (never && !CONDITION.test(never[1] ?? '') && !VICTIM.test(never[2])) {
+      const own = never[2] !== 'it' && (/^the swarm\b/.test(never[2]) || new RegExp(`^${never[2]}(?![a-z-])`).test(low));
+      if (own || !VICTIM.test(`${before} ${never[1] ?? ''}`.replace(/\banother creature's space\b/g, ''))) {
+        noHealing ||= /regain|heal/.test(never[3]);
+        noTempHp ||= never[3].includes('temporary');
+      }
+    }
+    before += ` ${line}`;
+  }
+  const kept = /(?:^|[.;] )([^.;]*?)\btakes (\d+) (?:or (?:less|fewer) )?(?:points of )?damage (?:or (?:less|fewer) )?that would (?:reduce|drop|bring|take) it to 0 hit points, it (?:is reduced to|drops to|is left with|stays at|has) 1 hit point instead\b([^.;]*)/.exec(low);
+  const upTo = kept && / or (?:less|fewer) /.test(kept[0]) ? Number(kept[2]) : 0;
+  const unsure = kept && (!new RegExp(`^(?:if|when|whenever) ${NAME} $`).test(kept[1]) || CONDITION.test(kept[3]));
+  const reckless = /\bcan gain advantage on (?:all )?melee weapon attack rolls (?:it makes )?during that turn, but attack rolls against it have advantage until the start of its next turn\b/.test(low);
+  if (!modifiers.length && !asks.length && !upTo && !reckless && !noHealing && !noTempHp) return null;
   return {
-    modifiers, ...(reckless && { reckless: true }), ...(upTo > 0 && { relentless: { upTo, entry } }),
-    ...(never?.startsWith('regain') && { noHealing: true }), ...(never?.includes('temporary') && { noTempHp: true }),
+    modifiers, ...(asks.length > 0 && { asks }), ...(reckless && { reckless: true }), ...(upTo > 0 && { relentless: { upTo, entry, ...(unsure && { unsure: true as const }) } }),
+    ...(noHealing && { noHealing: true }), ...(noTempHp && { noTempHp: true }),
   };
 }
 
@@ -167,27 +217,47 @@ export const canGainTempHp = (statBlock: unknown): boolean => !creatureTraits(st
 export const recklessTrait = (statBlock: unknown): string | undefined => creatureTraits(statBlock).find((t) => t.reckless)?.name;
 
 /** The trait that leaves it 1 hit point where `damage` takes it to 0 (Relentless); undefined where none does. Whether it is used up is its state's to say. */
-export const relentlessFor = (statBlock: unknown, damage: number): { name: string; entry: string } | undefined => {
+export const relentlessFor = (statBlock: unknown, damage: number): { name: string; entry: string; unsure?: true } | undefined => {
   const trait = damage > 0 ? creatureTraits(statBlock).find((t) => t.relentless && damage <= t.relentless.upTo) : undefined;
-  return trait && { name: trait.name, entry: trait.relentless!.entry };
+  return trait && { name: trait.name, entry: trait.relentless!.entry, ...(trait.relentless!.unsure && { unsure: true as const }) };
 };
 
-const halved = (text: string): RegExpExecArray | null =>
-  /(\d+) \(([^)]+)\) ([a-z]+) damage, or (\d+) \(([^)]+)\) \3 damage if (?:it|the [a-z' -]+?) has half (?:of )?its hit points or fewer/i.exec(text.replace(/[‘’]/g, "'").replace(/[–−]/g, '-').replace(/\s+/g, ' '));
+const PART = '\\d+(?: \\([^)]+\\))? [a-z]+ damage';
+const LOWERED = new RegExp(`(${PART}(?:,? plus ${PART})*)(,? or (?:only )?(${PART}(?:,? plus ${PART})*) (?:if|when|while|once) ${NAME} (?:(?:has|is at|is at or below|is reduced to|is down to) (?:only |no more than )?half (?:of )?its (?:maximum |total |normal )?hit points(?: (?:or|and) (?:fewer|less|lower|below))?|is bloodied)(?![a-z]))`, 'i');
 const dice = (expression: string): string => expression.replace(/\s+/g, '').toLowerCase();
+const partsOf = (list: string): Array<{ dice: string; type: string }> =>
+  [...list.matchAll(/(\d+)(?: \(([^)]+)\))? ([a-z]+) damage/gi)].map((m) => ({ dice: dice(m[2] ?? m[1]), type: m[3].toLowerCase() }));
 /**
- * The dice an attack rolls in place of `expression` at these hit points, from its text ("10 (4d4) piercing damage, or 5 (2d4) piercing
- * damage if the swarm has half of its hit points or fewer"); null where nothing changes, or `expression` is not the text's full damage.
+ * The dice an attack rolls in place of `expressions` at these hit points, part by part, from its text ("10 (4d4) piercing damage, or
+ * 5 (2d4) piercing damage if the swarm has half of its hit points or fewer"); null where nothing changes, or `expressions` do not
+ * begin with the text's full damage. Parts after it (a rider's) stay as they are.
  */
-export function halvedDice(description: string, expression: string, hp: { current: number; max: number } | null | undefined): string | null {
-  const found = halved(description);
+export function halvedDice(description: string, expressions: readonly string[], hp: { current: number; max: number } | null | undefined): string[] | null {
+  const found = LOWERED.exec(plain(description));
   if (!found || !hp || hp.max <= 0 || hp.current > hp.max / 2) return null;
-  return dice(expression) === dice(found[2]) ? dice(found[5]) : null;
+  const [full, fewer] = [partsOf(found[1]), partsOf(found[3])];
+  if (full.length !== fewer.length || full.some((p, i) => p.type !== fewer[i].type || dice(expressions[i] ?? '') !== p.dice)) return null;
+  return expressions.map((e, i) => fewer[i]?.dice ?? e);
 }
+/** An attack's text without that lower damage, for a reader of its full damage: the server lowers it (halvedDice). */
+export const withoutLowered = (description: string): string => {
+  const found = LOWERED.exec(plain(description));
+  return found ? plain(description).replace(found[2], '') : description;
+};
 
 /** Those traits as modifiers a roll reads (effects/evaluate.ts rollReasons), each named after its trait. */
 export const traitModifiers = (statBlock: unknown): SourcedModifier[] =>
   creatureTraits(statBlock).flatMap(({ name, modifiers }) => modifiers.map((modifier) => ({ source: { kind: 'feature' as const, name }, effectName: name, modifier })));
+
+/** The sentences the DM has to judge on this roll, each with its trait's name: those whose tags `ctx` all says hold. */
+export const traitNotes = (statBlock: unknown, sel: RollSelector, ctx: Partial<Record<ContextTag, boolean>>): Array<{ name: string; text: string }> =>
+  creatureTraits(statBlock).flatMap(({ name, asks = [] }) => asks
+    .filter(({ on, when }) => on.kind === sel.kind && (!('ability' in on) || ('ability' in sel && on.ability === sel.ability)) && when.every((tag) => ctx[tag] === true))
+    .map(({ text }) => ({ name, text })));
+
+/** What the DM is told of one. */
+export const traitNoteText = (name: string, creature: string, roll: 'attack' | 'save', text: string): string =>
+  `${name}: not counted on this ${roll} of ${creature}, as it hangs on a condition. Judge it by hand: "${text}"`;
 
 /**
  * The reasons the traits give a roll, each trait once: those whose tags `ctx` says hold, less any that `have` counts

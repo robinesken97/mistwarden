@@ -52,7 +52,7 @@ import { againstFoe, INCAPACITATED } from '../utils/rules/effects/states';
 import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionShieldBonus, fifthEditionSpellSaveDC, formatModifier, rollModeFor, rollModeInSituation, ruledTerms, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
-import { traitReasons } from '../utils/rules/creatureTraits';
+import { traitNotes, traitNoteText, traitReasons } from '../utils/rules/creatureTraits';
 import { COVER_BONUS, coverLabel } from '../utils/rules/optionalRules';
 import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { formDefenses, formSaveReasons } from '../utils/creatureForms';
@@ -528,6 +528,7 @@ interface SaveRoller {
   /** Of the bonus, what only the server can tell counts here: a shield on a save that is this creature's alone. */ plus?: D20Ruling['plus'];
   /** A character's: its reroll rules (Lucky) are its own, and the roll reads them by it. */ characterId?: string;
   /** The stat block traits among the mode's reasons (creatureTraits.ts), the token's own or its form's: names for the GMs alone. */ traits: string[];
+  /** What the GMs are told where a trait hangs on a condition of its text's own (creatureTraits.ts traitNotes). */ asks?: Array<{ name: string; text: string }>;
   /** Of the dice, those against the creature a state names (tags `vsMarked`), for a d20 rolled at the table. */ foeDice?: string;
   /** An NPC sheet's: the roll names it and its save bonus, so it is the GM's alone. */ secret?: true;
   /**
@@ -765,7 +766,9 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const byTrait = [...traitReasons(token.statBlock, sel, tags, given), ...formSaveReasons(formOfToken(token), ability)];
     const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions, extra: [...given, ...byTrait] });
     const diceTerms = effectDiceTerms([`save.${ability}`, 'save.all'], mods, undefined, tags.vsMarked);
+    const asks = traitNotes(token.statBlock, sel, tags).map(({ name, text }) => ({ name, text: traitNoteText(name, tokenDisplayName(token), 'save', text) }));
     return {
+      ...(asks.length > 0 && { asks }),
       traits: byTrait.map((r) => r.label), bonus: value.value, terms: [...value.terms, ...diceTerms], dice: rollDiceExpression(diceTerms), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
       statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null, standIn: tokenPlayers(token)[1] },
     };
@@ -928,6 +931,7 @@ export async function rollRowSave(
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
   if (roller.mode.autoFail) return { total: null, passed: false, named: roller.mode.reasons.filter((r) => !r.conditional && r.effect === 'fail').map((r) => r.label) };
   if (roller.mode.autoSuccess) return { total: null, passed: true, named };
+  for (const { name, text } of roller.asks ?? []) await tellGms(campaignId, name, text, roller.tokenId);
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true } });
   if (!campaign) return null;
   const { typed } = asked ?? {};

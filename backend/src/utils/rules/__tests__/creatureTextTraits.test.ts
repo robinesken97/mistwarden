@@ -3,7 +3,7 @@
  * utils/rules/creatureTraits.ts: the traits read from their text, in the SRD 5.1's words (CC BY 4.0, GAME_CONTENT_NOTICES.md)
  * and under any name, and what an attack's context counts of them (targetContext.ts).
  */
-import { canGainTempHp, canHeal, creatureTraits, halvedDice, recklessTrait, relentlessFor, traitModifiers, traitReasons } from '../creatureTraits';
+import { canGainTempHp, canHeal, creatureTraits, halvedDice, recklessTrait, relentlessFor, traitModifiers, traitNotes, traitReasons, withoutLowered } from '../creatureTraits';
 import type { ContextTag } from '../effects/model';
 import { targetContext, type ContextEffect, type ContextMap, type ContextToken } from '../targetContext';
 
@@ -70,17 +70,117 @@ describe('traits read from their text', () => {
   });
 });
 
+describe('the same in the words of many hands', () => {
+  const one = (description: string) => ({ traits: [{ name: 'Trait', description }] });
+  const counts = (description: string, ...tags: ContextTag[]) => attack(one(description), ...tags).length;
+  const noted = (description: string, ...tags: ContextTag[]) => traitNotes(one(description), { kind: 'attack' }, Object.fromEntries(tags.map((t) => [t, true]))).map((n) => n.text);
+
+  it.each<[string, ContextTag[]]>([
+    ['The lurker has advantage on attack rolls against any creature it surprised.', ['vsSurprised']],
+    ['The lurker has advantage on attack rolls against any creature the lurker has surprised.', ['vsSurprised']],
+    ['It has advantage on attack rolls against surprised creatures.', ['vsSurprised']],
+    ['In the first round of combat, the lurker has advantage on attack rolls against any target that it surprised.', ['vsSurprised']],
+    ['The marsh lurker has advantage on attack rolls against a creature that was surprised by the marsh lurker.', ['vsSurprised']],
+    ['The eel has advantage on melee attack rolls against creatures that do not have all of their hit points.', ['vsHurt', 'byMelee']],
+    ['The eel has advantage on attack rolls against any creature that is missing any of its hit points.', ['vsHurt']],
+    ['The killer has advantage on attack rolls against creatures that have not taken a turn in the combat yet.', ['vsNotActed']],
+    ['The chest has advantage on attack rolls against any creature it is grappling.', ['vsGrappled']],
+    ['The chest has Advantage on attack rolls against any creature Grappled by the chest.', ['vsGrappled']],
+  ])('counts: %s', (description, tags) => {
+    expect([counts(description, ...tags), noted(description, ...tags)]).toEqual([1, []]);
+  });
+
+  it.each<[string, ContextTag[]]>([
+    ["While in water, the eel has advantage on attack rolls against any creature that doesn't have all its hit points.", ['vsHurt']],
+    ['If the moon is full, it has advantage on attack rolls against any creature it has surprised.', ['vsSurprised']],
+    ['When the chest is angry, the chest has advantage on attack rolls against any creature grappled by it.', ['vsGrappled']],
+    ["Once per turn, the eel has advantage on a melee attack roll. Once per turn, the eel has advantage on melee attack rolls against any creature that doesn't have all its hit points.", ['vsHurt', 'byMelee']],
+    ['In dim light, the lurker has advantage on attack rolls against any creature it has surprised.', ['vsSurprised']],
+    ['The lurker in dim light has advantage on attack rolls against any surprised creature.', ['vsSurprised']],
+    ['The chest has advantage on attack rolls against any creature grappled by it while it is in its true form.', ['vsGrappled']],
+    ["The eel has advantage on attack rolls against any creature that doesn't have all its hit points and isn't undead.", ['vsHurt']],
+    ['Once per turn, any hit the killer scores against a surprised creature is a critical hit.', ['vsSurprised']],
+  ])('only tells the DM: %s', (description, tags) => {
+    expect(counts(description, ...tags)).toBe(0);
+    expect(traitModifiers(one(description))).toEqual([]);
+    expect(noted(description, ...tags)).toEqual([expect.stringMatching(/^(?:While|If|When|Once|In|The) /)]);
+    expect(noted(description)).toEqual([]);
+  });
+
+  it('a save against being knocked prone that hangs on a condition is only told too', () => {
+    const goat = one('While on rocky ground, the goat has advantage on Strength and Dexterity saving throws against effects that would knock it prone.');
+    const save = (ability: 'str' | 'con') => [traitReasons(goat, { kind: 'save', ability }, { vsProne: true }).length, traitNotes(goat, { kind: 'save', ability }, { vsProne: true }).length];
+    expect([save('str'), save('con')]).toEqual([[0, 1], [0, 0]]);
+  });
+
+  it.each([
+    "A creature hit by its claws is cursed for 1 minute. It can't regain hit points.",
+    "The cursed target can't regain hit points.",
+    "The bitten creature can't regain hit points.",
+    "The ghast marks a humanoid. It can't regain hit points.",
+    "Each target that fails the save withers, and it can't regain hit points.",
+    "While it stands in sunlight, it burns, and it can't regain hit points.",
+    'Any creature struck by it rots. It cannot regain hit points or gain temporary hit points.',
+    "The ghast rots its prey. The victim can't regain hit points.",
+  ])('the creature still heals: %s', (description) => {
+    expect([canHeal(one(description)), canGainTempHp(one(description))]).toEqual([true, true]);
+  });
+
+  it.each([
+    ["The swarm can occupy another creature's space and vice versa. It can't regain hit points or gain temporary hit points.", false, false],
+    ["The swarm can occupy another creature's space, and the swarm can't regain hit points or gain temporary hit points.", false, false],
+    ['The rat swarm cannot gain temporary hit points or regain hit points.', false, false],
+    ["The husk frightens every creature near it. The husk can't regain hit points.", false, true],
+    ["It can’t gain temporary hit points.", true, false],
+  ] as const)('the creature itself gains nothing: %s', (description, heals, temp) => {
+    expect([canHeal(one(description)), canGainTempHp(one(description))]).toEqual([heals, temp]);
+  });
+
+  it.each([
+    ['If the hog takes 7 damage or less that would drop it to 0 hit points, it drops to 1 hit point instead.', undefined],
+    ['If the hog takes 7 or less damage that would reduce it to 0 hit points, it is reduced to 1 hit point instead.', undefined],
+    ['While it is enraged, if the hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.', true],
+    ['If the hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead unless the damage is fire.', true],
+  ])('keeps it at 1 hit point: %s', (description, unsure) => {
+    expect(relentlessFor(one(description), 7)).toEqual({ name: 'Trait', entry: 'Trait', ...(unsure && { unsure }) });
+    expect(relentlessFor(one(description), 8)).toBeUndefined();
+  });
+});
+
+describe('the lower damage of a swarm in other words', () => {
+  const half = { current: 11, max: 22 };
+  it.each([
+    ['10 (4d4) piercing damage, or 5 (2d4) piercing damage if the swarm has half its hit points or less.', ['4d4'], ['2d4']],
+    ['10 (4d4) piercing damage, or 5 (2d4) piercing damage if it has half of its hit points or fewer.', ['4d4'], ['2d4']],
+    ['10 (4d4) piercing damage, or 5 (2d4) piercing damage if the swarm is bloodied.', ['4d4'], ['2d4']],
+    ['10 (4d4) piercing damage or 5 (2d4) piercing damage if the swarm of rats is Bloodied.', ['4d4'], ['2d4']],
+    ['10 (4d4) piercing damage, or 5 (2d4) piercing damage when the swarm is at half its hit points or lower.', ['4d4'], ['2d4']],
+    ['10 (4d4) piercing damage plus 7 (2d6) poison damage, or 5 (2d4) piercing damage plus 3 (1d6) poison damage if the swarm has half of its hit points or fewer.', ['4d4', '2d6'], ['2d4', '1d6']],
+    ['10 (4d4) piercing damage plus 7 (2d6) poison damage, or 5 (2d4) piercing damage plus 3 (1d6) poison damage if the swarm is bloodied.', ['4d4', '2d6', '1d4'], ['2d4', '1d6', '1d4']],
+    ['2 (1d4) piercing damage, or 1 piercing damage if the swarm has half of its hit points or fewer.', ['1d4'], ['1']],
+  ])('%s', (text, full, fewer) => {
+    const description = `Melee Weapon Attack: +4 to hit, reach 0 ft., one target. Hit: ${text}`;
+    expect(halvedDice(description, full, half)).toEqual(fewer);
+    expect(halvedDice(description, full, { current: 12, max: 22 })).toBeNull();
+    expect(withoutLowered(description)).not.toMatch(/ or |bloodied|half/i);
+  });
+  it('is not guessed where the two halves do not match', () => {
+    expect(halvedDice('10 (4d4) piercing damage plus 7 (2d6) poison damage, or 5 (2d4) piercing damage if the swarm is bloodied.', ['4d4', '2d6'], half)).toBeNull();
+    expect(halvedDice('10 (4d4) piercing damage, or 5 (2d4) piercing damage if the target is bloodied in the face.', ['4d6'], half)).toBeNull();
+  });
+});
+
 describe('a swarm with half its hit points or fewer', () => {
   const BITES = 'Melee Weapon Attack: +4 to hit, reach 0 ft., one target in the swarm\'s space. Hit: 10 (4d4) piercing damage, or 5 (2d4) piercing damage if the swarm has half of its hit points or fewer.';
   it('rolls the lower dice, at exactly half too', () => {
-    expect(halvedDice(BITES, '4d4', { current: 11, max: 22 })).toBe('2d4');
-    expect(halvedDice(BITES, '4D4', { current: 1, max: 22 })).toBe('2d4');
-    expect(halvedDice(BITES, '4d4', { current: 12, max: 22 })).toBeNull();
+    expect(halvedDice(BITES, ['4d4'], { current: 11, max: 22 })).toEqual(['2d4']);
+    expect(halvedDice(BITES, ['4D4'], { current: 1, max: 22 })).toEqual(['2d4']);
+    expect(halvedDice(BITES, ['4d4'], { current: 12, max: 22 })).toBeNull();
   });
   it('leaves other dice, other attacks and a token without hit points alone', () => {
-    expect(halvedDice(BITES, '2d4', { current: 1, max: 22 })).toBeNull();
-    expect(halvedDice('Hit: 6 (1d8 + 2) slashing damage, or 7 (1d10 + 2) slashing damage if used with two hands.', '1d8+2', { current: 1, max: 22 })).toBeNull();
-    expect(halvedDice(BITES, '4d4', null)).toBeNull();
+    expect(halvedDice(BITES, ['2d4'], { current: 1, max: 22 })).toBeNull();
+    expect(halvedDice('Hit: 6 (1d8 + 2) slashing damage, or 7 (1d10 + 2) slashing damage if used with two hands.', ['1d8+2'], { current: 1, max: 22 })).toBeNull();
+    expect(halvedDice(BITES, ['4d4'], null)).toBeNull();
   });
 });
 

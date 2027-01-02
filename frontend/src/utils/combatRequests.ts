@@ -38,6 +38,7 @@ import type { DamageType, Effect } from '@/utils/rules/effects/model';
 import { extractAttackBonus } from '@/utils/npcRolls';
 import { termLabel, type RollTerm } from '@/utils/rules/effects/rollTerms';
 import { signedTerms } from '@/utils/rules/effects/damageParts';
+import { withoutLowered } from '@/utils/rules/creatureTraits';
 import { namedTerm } from '@/utils/sheetRollTerms';
 import { spellEffectFor, spellKey, spellVariantsFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 import { CASTER_ONLY_SPELLS } from '@/utils/castEffect';
@@ -366,7 +367,8 @@ const abilityOf = (word: string): AbilityKey => ABILITY_KEYS.find((k) => ABILITY
  * (`weapon.name`) as a weapon attack names its row; the attack of a spell that runs on the creature names the `spell`.
  */
 export function creatureActionRequest(ctx: RequestContext, action: { name: string; description: string; spell?: string }, targetTokenIds: readonly string[], situation: AttackSituation = {}): Built<CombatAttackRequest | CombatSaveRequest> {
-  const text = action.description ?? '';
+  // The lower damage of a swarm with half its hit points is the server's to count.
+  const text = withoutLowered(action.description ?? '');
   const atk = extractAttackBonus(text);
   const saves = [...text.matchAll(SAVE_DC)];
   if (atk !== null) {

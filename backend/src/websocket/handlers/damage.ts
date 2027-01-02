@@ -17,7 +17,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { heldEffectsOn, type HeldEffect } from '../../utils/sheetConditions';
 import { applyHitPointChange } from '../../utils/rules/hitPoints';
-import { formOfToken, readCreatureState, storedCreatureState, withDamageTaken, withSaveOwed, withSpent } from '../../utils/creatureState';
+import { formOfToken, readCreatureState, storedCreatureState, withDailyUse, withDamageTaken, withSaveOwed, withSpent, type CreatureCombatState } from '../../utils/creatureState';
 import { formDefenses } from '../../utils/creatureForms';
 import { afterFogEdited } from '../../services/fogChange';
 import { FOG_SELECT } from '../../services/fogCover';
@@ -25,7 +25,7 @@ import { defendedNpcHit, type SourcedModifier } from '../../utils/rules/effects/
 import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rules/effects/res';
 import { itemHit } from '../../utils/rules/effects/attacks';
 import { objectHit, objectOf } from '../../utils/rules/worldRules';
-import { rechargeEntries } from '../../utils/creatureActions';
+import { dailyEntries, rechargeEntries } from '../../utils/creatureActions';
 import { canGainTempHp, canHeal, fortitudeDc, relentlessFor } from '../../utils/rules/creatureTraits';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
@@ -133,12 +133,20 @@ async function tellFortitude(io: Server, campaignId: string, tokenId: string, dc
   await tell(io, campaignId, fortitudeRow(tokenId), { name: UNDEAD_FORTITUDE, source: { kind: 'feature', name: UNDEAD_FORTITUDE }, modifiers: [] }, `${UNDEAD_FORTITUDE}: ${text}`, null);
 }
 
-/** Its trait that would keep it at 1 hit point after this much damage (creatureTraits.ts relentlessFor), not used since the rest that brings it back; `key` is what its use is counted under, none where its name says no rest. */
-function relentlessOf(token: Token, damage: number): { name: string; key?: string } | null {
+/**
+ * Its trait that would keep it at 1 hit point after this much damage (creatureTraits.ts relentlessFor), not used up: `spend` counts its
+ * use, and is missing where name and text give no limit that can be read, or a condition: then it is only said to the GM.
+ */
+function relentlessOf(token: Token, damage: number): { name: string; spend?: (stored: unknown) => CreatureCombatState } | null {
   const trait = relentlessFor(token.statBlock, damage);
   if (!trait) return null;
-  const key = rechargeEntries(token.statBlock).find((e) => e.list === 'traits' && e.name === trait.entry)?.key;
-  return key && readCreatureState(token.creatureState).spent?.includes(key) ? null : { name: trait.name, ...(key && { key }) };
+  const state = readCreatureState(token.creatureState);
+  const own = (e: { list: string; name: string }) => e.list === 'traits' && e.name === trait.entry;
+  const rest = rechargeEntries(token.statBlock).find(own);
+  const daily = dailyEntries(token.statBlock).find(own);
+  if ((rest && state.spent?.includes(rest.key)) || (daily && (state.dailyUsed?.[daily.key] ?? 0) >= daily.max)) return null;
+  const spend = rest ? (stored: unknown) => withSpent(stored, rest.key) : daily ? (stored: unknown) => withDailyUse(stored, daily.key) : undefined;
+  return { name: trait.name, ...(spend && !trait.unsure && { spend }) };
 }
 
 /**
@@ -211,7 +219,7 @@ export async function damageToken(
     // An object at 0 hit points is broken: no Undead Fortitude, and nobody's kill.
     const falls = !object && droppedToZero(hp.current, after.current);
     const relentless = falls && !hit.noDamage ? relentlessOf(token, amount) : null;
-    const stays = relentless !== null && mode === 'auto';
+    const stays = !!relentless?.spend && mode === 'auto';
     const dc = falls && !stays
       ? fortitudeDc(token.statBlock, hitBy.parts.map((p) => ({ amount: acts ? p.amount : p.from, type: p.type ?? null })), hit.critical === true || hit.noDamage === true) : null;
     // Rolled outside the lock, whose transaction must not wait for another connection; then all is read again.
@@ -220,7 +228,7 @@ export async function damageToken(
     const next = kept ? { ...after, current: 1 } : after;
     // The types it took, for a trait that stops on them (Regeneration; services/creatureCombat.ts).
     const takenTypes = token.statBlock ? hitBy.parts.flatMap((p) => (p.type && (acts ? p.amount : p.from) > 0 ? [p.type] : [])) : [];
-    tokens[index] = { ...token, hp: next, ...((takenTypes.length || (stays && relentless.key)) && { creatureState: storedCreatureState(withDamageTaken(stays && relentless.key ? withSpent(token.creatureState, relentless.key) : token.creatureState, takenTypes)) }) };
+    tokens[index] = { ...token, hp: next, ...((takenTypes.length || stays) && { creatureState: storedCreatureState(withDamageTaken(stays ? relentless.spend!(token.creatureState) : token.creatureState, takenTypes)) }) };
     // The save its concentration owes for the damage (utils/concentrationSaves.ts), in the same write.
     const { token: hurt, owes: owesSave } = withSaveOwed({ ...token, hp: { ...hp, current: hp.current + past - met } }, tokens[index], hindered);
     tokens[index] = hurt;
@@ -263,10 +271,10 @@ export async function damageToken(
     await tellFortitude(io, campaignId, tokenId, written.dc, saved, written.kept);
   }
   if (written.relentless) {
-    const { name, key } = written.relentless;
+    const { name, spend } = written.relentless;
     await tell(io, campaignId, { ...fortitudeRow(tokenId), id: `statblock:${tokenId}:${name}` }, { name, source: { kind: 'feature', name }, modifiers: [] },
-      `${name}: ${written.kept ? 'it stays at 1 hit point.' : 'this damage leaves it at 1 hit point: set it, and mark the trait used.'}`, null);
-    if (key && written.kept) await sendCreatureState(io, campaignId, mapId, written.left);
+      `${name}: ${!spend ? 'it may stay at 1 hit point. Its text gives a condition or no limit the app can read: set the hit point by hand if the trait still holds.' : written.kept ? 'it stays at 1 hit point.' : 'this damage leaves it at 1 hit point: set it, and mark the trait used.'}`, null);
+    if (spend && written.kept) await sendCreatureState(io, campaignId, mapId, written.left);
   }
   if (written.dropped) await creatureAtZero(io, campaignId, mapId, written.dropped.token, written.dropped.formEnded);
   if (written.hp.current <= 0) await settleIncapacitated(campaignId, { tokenId });

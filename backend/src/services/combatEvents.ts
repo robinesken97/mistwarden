@@ -138,7 +138,7 @@ import { termLabel, type RollTerm } from '../utils/rules/effects/rollTerms';
 import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
 import { ABOUT_TARGET, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt, traitFacts, traitWaitsFor } from '../utils/rules/targetContext';
-import { halvedDice, recklessTrait, traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
+import { creatureTraits, halvedDice, recklessTrait, traitModifiers, traitNotes, traitNoteText, traitReasons } from '../utils/rules/creatureTraits';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
 import { spellcastingOf } from '../utils/creatureSpells';
@@ -1795,10 +1795,10 @@ async function resolveAttack(
 /** The attack's damage where the entry's text lowers it for an attacker with half its hit points or fewer, a swarm (creatureTraits.ts halvedDice); null for any other. */
 async function halfSwarm(actor: Token | null, { damage, weapon }: CombatAttackRequest): Promise<NonNullable<CombatAttackRequest['damage']> | null> {
   if (!actor || !damage || !weapon?.name) return null;
-  const [first, ...rest] = damage.parts ?? [{ expression: damage.expression, type: null }];
-  const dice = halvedDice(await entryTextOf(weapon.name, actor, null), first.expression, actor.hp);
+  const full = damage.parts ?? [{ expression: damage.expression, type: null }];
+  const dice = halvedDice(await entryTextOf(weapon.name, actor, null), full.map((p) => p.expression), actor.hp);
   if (!dice) return null;
-  const parts = [{ ...first, expression: dice }, ...rest];
+  const parts = full.map((p, i) => ({ ...p, expression: dice[i] }));
   return { ...damage, expression: parts.map((p) => p.expression).join('+'), ...(damage.parts && { parts }) };
 }
 
@@ -1919,7 +1919,8 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
   const [, d20, rest] = /^\s*(1d20|2d20kl1)(?!\w)(.*)$/i.exec(request.roll.expression) ?? [];
   if (!actor || !d20 || request.roll.settled || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto' || (seen && !seen.tokenIds.has(token.id))) return null;
   const block = actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor.statBlock;
-  if (!traitModifiers(block).some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attack') && !recklessTrait(block)) return null;
+  const noted = creatureTraits(block).some((t) => t.asks?.some((a) => a.on.kind === 'attack'));
+  if (!noted && !traitModifiers(block).some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attack') && !recklessTrait(block)) return null;
   const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] };
   const readers = (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).filter((m) => audience(m.userId, m.role));
   const drawn = await seenBy(campaignId, readers);
@@ -1927,7 +1928,7 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
   const kind = request.spell ? null : await attackKindOf(campaignId, table, request, actor, token, actorSheet?.data);
   const hp = (await hitPointsOf(campaignId, token))?.hp;
   // `open`: what the players who read the roll may know of; else all that holds.
-  const reasonsAmong = async (creatures: readonly Token[], open: boolean) => {
+  const factsAmong = async (creatures: readonly Token[], open: boolean) => {
     const tokens = await Promise.all(creatures.map(async (t) => {
       // The GM's own attack counts DM-only conditions too, as autoCritOf does.
       const told = seen ? t : { ...t, hiddenConditions: [] };
@@ -1936,14 +1937,16 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
     }));
     const all = !open || readers.length === 0;
     const effects = held.filter((h) => all || !h.hidden).map((h) => ({ effect: h.effect, targetTokenId: token.id, sourceTokenId: h.sourceTokenId ?? undefined, sourceCharacterId: h.sourceCharacterId ?? undefined }));
-    const facts = traitFacts(actor, { ...token, hp, ...(all && { showHpBar: true }) }, { ...map, tokens, sides: await sidesOf(campaignId, tokens), fight: getCombatState(campaignId) }, effects, kind === null ? undefined : kind === 'melee');
-    return traitReasons(block, { kind: 'attack' }, facts);
+    return traitFacts(actor, { ...token, hp, ...(all && { showHpBar: true }) }, { ...map, tokens, sides: await sidesOf(campaignId, tokens), fight: getCombatState(campaignId) }, effects, kind === null ? undefined : kind === 'melee');
   };
+  const reasonsAmong = async (creatures: readonly Token[], open: boolean) => traitReasons(block, { kind: 'attack' }, await factsAmong(creatures, open));
   const reasons = await reasonsAmong(table.tokens.filter((t) => t.id === token.id || readers.every((m) => drawn.get(m.userId)?.tokenIds.has(t.id))), true);
   // The DM's switch for its Reckless, for its melee attacks on its own turn (effects/attacks.ts recklessEffect, put on from the token's menu).
   const fight = getCombatState(campaignId);
   const wild = !actorSheet && kind === 'melee' && (!fight.active || fight.currentTokenId === actor.id) && recklessTrait(block);
   if (wild && own.some((h) => h.effect.name === RECKLESS && h.effect.source.name === wild)) reasons.push({ label: wild, effect: 'adv' });
+  // What hangs on a condition of the text's own is the DM's to judge.
+  if (noted) for (const { name, text } of traitNotes(block, { kind: 'attack' }, await factsAmong(table.tokens, false))) await tellGms(campaignId, name, traitNoteText(name, tokenDisplayName(actor), 'attack', text), actor.id);
   if (await allowsNoAdvantage(asked, token)) return null;
   if (reasons.length === 0) {
     for (const { label } of await reasonsAmong(table.tokens, false)) await tellGms(campaignId, label, `${label}: ${tokenDisplayName(actor)} would have advantage on this attack, which is left out: ${traitWaitsFor(block, label) === 'allyNearTarget' ? 'the creature it has it from' : 'what gives it'} is hidden from players who read the roll.`, actor.id);

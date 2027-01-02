@@ -8,6 +8,7 @@
  * by itself (loot.ts refuses it).
  */
 
+import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
 import type { Coin } from '../validators/randomTables';
 import { campaignItems, listedItems } from './itemLinks';
@@ -35,14 +36,14 @@ export const BANDS: readonly Band[] = [
 
 /** Gems and art objects by what one is worth in gold pieces. */
 export const VALUABLES: Readonly<Record<number, { gem: readonly string[]; art: readonly string[] }>> = {
-  10: { gem: ['Banded agate', 'Milky quartz', 'River-worn jasper', 'Blue glass bead from a lost city'], art: ['Carved bone comb', 'Pewter drinking cup', 'Painted wooden mask'] },
-  25: { gem: ['Polished carnelian', 'Rose quartz', 'Moss agate', 'Hematite seal stone'], art: ['Small silver bell', 'Embroidered altar cloth', 'Copper brooch shaped like a beetle'] },
-  50: { gem: ['Smoky citrine', 'Moonstone', 'Onyx cabochon', 'Green chrysoprase'], art: ['Silver hand mirror', 'Set of ivory game pieces', 'Book of hours with painted margins'] },
-  100: { gem: ['Amber with a trapped wasp', 'Red garnet', 'Pale amethyst', 'String of river pearls'], art: ['Silver ewer with a heron for a handle', 'Woven wall hanging of a hunt', 'Gold ring set with jet'] },
-  250: { gem: ['Deep red spinel', 'Sea-green tourmaline', 'Golden topaz', 'Large white pearl'], art: ['Gilded music box', 'Ceremonial dagger with a pearl grip', 'Bronze crown of a forgotten king'] },
-  500: { gem: ['Peacock opal', 'Violet sapphire', 'Star garnet', 'Clear aquamarine'], art: ['Gold chalice with a ring of rubies', 'Jade statuette of a seated lion', 'Portrait in a gem-set frame'] },
-  1000: { gem: ['Cornflower-blue sapphire', 'Green emerald', 'Fire opal', 'Black pearl'], art: ['Gold circlet with four opals', 'Silver-strung harp inlaid with ebony', 'Jeweled reliquary'] },
-  2500: { gem: ['Flawless ruby', 'Blue-white diamond', 'Rose diamond', 'Twin-star sapphire'], art: ['Golden funeral mask', 'Crown of woven platinum', 'Clockwork songbird of gold'] },
+  10: { gem: ['Banded agate', 'Milky quartz', 'River-worn jasper', 'Blue glass bead from a lost city'], art: ['Otter whittled from driftwood', 'Dented tin whistle on a cord', 'Glazed clay lamp with a thumbprint in the foot'] },
+  25: { gem: ['Polished carnelian', 'Rose quartz', 'Moss agate', 'Hematite seal stone'], art: ['Horn cup rimmed with silver', 'Child\'s rattle of beaten copper', 'Felt hat pin with a tin crab'] },
+  50: { gem: ['Smoky citrine', 'Moonstone', 'Onyx cabochon', 'Green chrysoprase'], art: ['Travelling inkwell in a silver nutshell', 'Patchwork quilt sewn with brass thread', 'Glass fishing float etched with star signs'] },
+  100: { gem: ['Amber with a trapped wasp', 'Red garnet', 'Pale amethyst', 'String of river pearls'], art: ['Silver beehive that opens as a salt cellar', 'Ferryman\'s bell with an engraved rope of names', 'Walking stick topped by a silver snail'] },
+  250: { gem: ['Deep red spinel', 'Sea-green tourmaline', 'Golden topaz', 'Large white pearl'], art: ['Folding travel shrine of enamel and brass', 'Puzzle box of nine fragrant woods', 'Silver weathercock with garnet eyes'] },
+  500: { gem: ['Peacock opal', 'Violet sapphire', 'Star garnet', 'Clear aquamarine'], art: ['Gold sundial small enough for a palm', 'Chess king the height of a hand, carved from jet and amber', 'Glass pear holding a garden of silver wire'] },
+  1000: { gem: ['Cornflower-blue sapphire', 'Green emerald', 'Fire opal', 'Black pearl'], art: ['Platinum spider in a web of gold thread', 'Tide clock with moons of pearl', 'Cloak clasp shaped as two quarrelling golden geese'] },
+  2500: { gem: ['Flawless ruby', 'Blue-white diamond', 'Rose diamond', 'Twin-star sapphire'], art: ['Gold dragonfly whose wings are slices of ruby', 'River map in lapis and silver, as long as a table', 'Glass heron filled with drifting gold dust'] },
 };
 
 export interface HoardItem {
@@ -78,7 +79,11 @@ export async function rollHoard(campaignId: string, userId: string, challengeRat
     const kind = pick(['gem', 'art'] as const);
     add({ kind, name: pick(VALUABLES[value][kind]), value });
   }
-  const library = listedItems(await campaignItems(campaignId, { userId, isGm: true }, true)).filter((i) => !srdCurse(i.name));
+  const listed = listedItems(await campaignItems(campaignId, { userId, isGm: true }, true));
+  // A campaign's version of a cursed item is one under any name, as a gift sees it (itemGive.ts plannedGift).
+  const bases = await prisma.itemTemplate.findMany({ where: { id: { in: listed.flatMap((i) => i.baseItemId ?? []) } }, select: { id: true, name: true } });
+  const cursed = new Set(bases.filter((b) => srdCurse(b.name)).map((b) => b.id));
+  const library = listed.filter((i) => !srdCurse(i.name) && !(i.baseItemId && cursed.has(i.baseItemId)));
   const missing = new Map<string, number>();
   for (let i = rollDice(band.magic.count).total; i > 0; i--) {
     let chance = Math.floor(random() * 100);

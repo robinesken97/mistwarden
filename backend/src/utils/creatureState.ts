@@ -411,6 +411,12 @@ export const withSpent = (stored: unknown, key: string): CreatureCombatState => 
   return readCreatureState({ ...state, spent: [...(state.spent ?? []), key] });
 };
 
+/** The same for one of an entry's uses a day. */
+export const withDailyUse = (stored: unknown, key: string): CreatureCombatState => {
+  const state = readCreatureState(stored);
+  return readCreatureState({ ...state, dailyUsed: { ...state.dailyUsed, [key]: (state.dailyUsed?.[key] ?? 0) + 1 } });
+};
+
 /** A token's hit points and concentration as a 5E sheet has them, for the rules both share. */
 const likeSheet = (token: { hp?: { current: number; max: number; temp?: number } | null }, concentration: CreatureConcentration | undefined) =>
   ({ hp: token.hp ? { current: token.hp.current, maximum: token.hp.max, temporary: token.hp.temp ?? 0 } : undefined, concentration });

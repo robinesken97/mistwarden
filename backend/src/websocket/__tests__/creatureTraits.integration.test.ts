@@ -331,6 +331,17 @@ describe('traits read from their text', () => {
     expect((await strike()).d20).toBe('2d20kh1');
   });
 
+  it('a trait that hangs on a condition of its own counts nothing, and the DM alone is told while the rest of it holds', async () => {
+    const eel = { ...SHARK, description: SHARK.description.replace('The shark', 'While it is in water, the eel') };
+    await place({ ...attacker(eel), prey: { controlledBy: aliceId } });
+    expect((await strike()).d20).toBe('1d20');
+    expect(notices()).toEqual([]);
+    await place({ ...attacker(eel), prey: { hp: hp(400, 500), controlledBy: aliceId } });
+    expect((await strike()).d20).toBe('1d20');
+    await until(() => notices().some((t) => t === `Blood Frenzy: not counted on this attack of Wolf, as it hangs on a condition. Judge it by hand: "${eel.description}"`), 'the note');
+    expect(JSON.stringify(heard.alice)).not.toMatch(/Blood Frenzy|in water/);
+  });
+
   it('Reckless counts once the DM switched it on, for a melee attack on its own turn', async () => {
     await place(attacker(WILD));
     expect((await strike()).d20).toBe('1d20');
@@ -374,6 +385,15 @@ describe('a swarm', () => {
     expect(JSON.stringify(heard.alice)).not.toContain('Half its hit points');
   });
 
+  it('lowers each part of a damage of several, in other words too', async () => {
+    const some = swarm(11);
+    some.wolf.statBlock.actions = [{ name: 'Bites', description: 'Melee Weapon Attack: +4 to hit, reach 0 ft., one target. Hit: 10 (4d4) piercing damage plus 7 (2d6) poison damage, or 2 piercing damage plus 3 (1d6) poison damage if the swarm is bloodied.' }];
+    await place(some);
+    const { eventId } = await ask('combat.request', { kind: 'attack', mapId, actorTokenId: 'wolf', targetTokenId: 'prey', weapon: { name: 'Bites' }, roll: { expression: '1d1+50' }, damage: { expression: '4d4+2d6', parts: [{ expression: '4d4', type: 'piercing' }, { expression: '2d6', type: 'poison' }] } });
+    expect((await eventAt(eventId!, 'applied')).targets[0].byTraits).toEqual(['Half its hit points or fewer: 2+1d6 damage']);
+    expect((await rolls(eventId!, 'damage')).map((r) => r.expression.replace(/\s/g, '')).join()).toMatch(/^2.*1d6$/);
+  });
+
   it('regains no hit points, and the DM is told', async () => {
     await place(swarm(5));
     expect(await healToken(server.io, campaignId, 'wolf', 8)).toMatchObject({ gained: 0, hp: { current: 5 } });
@@ -397,6 +417,43 @@ describe('Relentless', () => {
     await restCreatures(server.io, campaignId, 'short');
     const token = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'zombie')!;
     expect(token.creatureState ?? {}).not.toHaveProperty('spent');
+    expect(JSON.stringify(heard.alice)).not.toContain('Relentless');
+  });
+
+  const KEEPS = 'If the boar takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.';
+  const hog = (name: string, more = '') => ({ zombie: { hp: hp(5, 11), statBlock: { ac: 11, traits: [{ name, description: `${KEEPS}${more}` }] } } });
+  const again = async () => [(await hurt(7)).hp!.current, (await hurt(1)).hp!.current];
+  const healed = async (rest: 'short' | 'long') => {
+    await restCreatures(server.io, campaignId, rest);
+    await healToken(server.io, campaignId, 'zombie', 5);
+    return (await hurt(7)).hp!.current;
+  };
+
+  it.each([
+    ['Relentless (1/Day)', '', 'long'], ['Relentless (1 per Day)', '', 'long'], ['Relentless (Once a Day)', '', 'long'],
+    ['Relentless (Recharges after a Short Rest or Long Rest)', '', 'short'], ['Relentless (Recharge after a Long Rest)', '', 'long'], ['Relentless (1/Short Rest)', '', 'short'],
+    ['Relentless', " Once it has used this trait, it can't use it again until it finishes a short or long rest.", 'short'],
+    ['Relentless', " The boar can't do so again until it finishes a long rest.", 'long'],
+    ['Stubborn', ' The boar can use this trait once per day.', 'long'],
+  ] as const)('%s%s: once, and again after a %s rest', async (name, more, rest) => {
+    await place(hog(name, more));
+    expect(await again()).toEqual([1, 0]);
+    if (rest === 'long') expect(await healed('short')).toBe(0);
+    expect(await healed(rest)).toBe(1);
+  });
+
+  it('twice a day is twice', async () => {
+    await place(hog('Relentless (2/Day)'));
+    expect([...await again()]).toEqual([1, 1]);
+    expect((await hurt(1)).hp!.current).toBe(0);
+  });
+
+  it.each([['no limit', 'Relentless', ''], ['a limit nobody can count', 'Relentless', ' It can do so once.'], ['a condition', 'Relentless (1/Day)', ' It must be angry.']])('with %s is only said to the DM', async (what, name, more) => {
+    const own = hog(name, more);
+    if (what === 'a condition') own.zombie.statBlock.traits[0].description = `While it is enraged, if${KEEPS.slice(2)}`;
+    await place(own);
+    expect((await hurt(7)).hp!.current).toBe(0);
+    await until(() => notices().some((t) => /^Relentless: it may stay at 1 hit point\. .*by hand/.test(t)), 'the notice');
     expect(JSON.stringify(heard.alice)).not.toContain('Relentless');
   });
 

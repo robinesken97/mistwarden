@@ -549,6 +549,13 @@ describe('creatureActionRequest reads the plain forms and refuses the rest', () 
     expect(refusal(atk('5 damage.'))).toMatch(/not in a form|alternatives/);
   });
 
+  it('a swarm\'s lower damage is the server\'s: the request carries the full one, with nothing said to be missing', () => {
+    for (const ends of ['the swarm has half of its hit points or fewer', 'the swarm is bloodied']) {
+      const built = run(atk(`10 (4d4) piercing damage plus 7 (2d6) poison damage, or 5 (2d4) piercing damage plus 3 (1d6) poison damage if ${ends}.`));
+      expect(built).toMatchObject({ ok: true, notCarried: [], request: { damage: { expression: '4d4+2d6', parts: [{ expression: '4d4', type: 'piercing' }, { expression: '2d6', type: 'poison' }] } } });
+    }
+  });
+
   it('versatile with a rider part after it: the plus part stays', () => {
     const built = run(atk('7 (1d8 + 3) bludgeoning damage, or 8 (1d10 + 3) bludgeoning damage if used with two hands, plus 3 (1d6) fire damage.'));
     expect(built).toMatchObject({
@@ -560,7 +567,7 @@ describe('creatureActionRequest reads the plain forms and refuses the rest', () 
   it('refuses what is not certain: "or" types, damage by place or condition, a second part that is not "plus"', () => {
     expect(refusal(atk('5 (1d6 + 2) lightning or thunder damage.'))).toMatch(/not in a form/);
     expect(refusal(atk('9 (2d6 + 2) piercing damage in melee or 5 (1d6 + 2) piercing damage at range.'))).toMatch(/alternatives/);
-    expect(refusal(atk('7 (2d6) piercing damage, or 3 (1d6) piercing damage if it has half of its hit points or fewer.'))).toMatch(/alternatives/);
+    expect(refusal(atk('7 (2d6) piercing damage, or 3 (1d6) piercing damage if the target is in water.'))).toMatch(/alternatives/);
     expect(refusal(atk('5 (1d6 + 2) piercing damage and 4 (1d8) fire damage.'))).toMatch(/alternatives/);
     expect(refusal(atk('5 (1d6 + 2) magical damage.'))).toMatch(/type/);
     expect(refusal(`${atk('5 (1d6) cold damage.')} Ranged Weapon Attack: +4 to hit, range 30 ft. Hit: 3 (1d4) cold damage.`)).toMatch(/several attacks/);

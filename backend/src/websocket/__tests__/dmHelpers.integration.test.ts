@@ -81,6 +81,7 @@ afterAll(async () => {
   await server?.close();
   clearState(campaignId);
   await prisma.itemTemplate.deleteMany({ where: { campaignId } });
+  await prisma.creatureTemplate.deleteMany({ where: { campaignId } });
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await prisma.map.deleteMany({ where: { campaignId } });
   await prisma.character.deleteMany({ where: { campaignId } });
@@ -178,6 +179,22 @@ describe('a hoard', () => {
     expect(sheet.inventory.length).toBeGreaterThan(5);
   });
 
+  it('leaves out the campaign\'s own version of a cursed item, whatever it is called', async () => {
+    const cursed = await prisma.itemTemplate.create({ data: { name: 'Demon Armor', kind: 'wondrous', rarity: 'very rare', source: `test ${runId}` } });
+    try {
+      await prisma.itemTemplate.deleteMany({ where: { campaignId } });
+      await prisma.itemTemplate.createMany({ data: ['common', 'uncommon', 'rare', 'legendary'].map((rarity) => ({ campaignId, createdById: gmId, name: `Plain ${rarity} ${runId}`, kind: 'wondrous', rarity, source: 'custom' })) });
+      const own = await prisma.itemTemplate.create({ data: { campaignId, createdById: gmId, baseItemId: cursed.id, name: `Gate plate ${runId}`, kind: 'wondrous', rarity: 'very rare', source: 'custom' } });
+      const found = new Set<string>();
+      for (let i = 0; i < 25; i++) for (const item of ((await roll(24).expect(200)).body as Hoard).items) if (item.itemId) found.add(item.itemId);
+      expect(found.size).toBeGreaterThan(1);
+      expect(found.has(own.id)).toBe(false);
+    } finally {
+      await prisma.itemTemplate.deleteMany({ where: { campaignId } });
+      await prisma.itemTemplate.delete({ where: { id: cursed.id } });
+    }
+  });
+
   it('is the DM\'s alone, and only for a challenge rating there is', async () => {
     await roll(5, 'player').expect(403);
     for (const wrong of ['1/3', 31, -1, 'x', undefined]) await roll(wrong).expect(400);
@@ -210,6 +227,24 @@ describe('one fact of a stat block', () => {
     expect(seen()).not.toHaveProperty('hp');
     await call('token.damage', { mapId, tokenId: 'wyrm', parts: [{ amount: 40 }] });
     await until(() => JSON.stringify(seen()?.facts).includes('Down'), 'the next word');
+  });
+
+  it('goes with the stat block it was of, by an edit as by a link to another creature, and stays through any other edit', async () => {
+    const put = (body: object) => agents.gm.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/wyrm`).send(body).expect(200);
+    const kept = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'wyrm')!.sharedFacts;
+    const own = tokens()[0].statBlock;
+    await share({ kind: 'ac' });
+    await put({ name: 'Old wyrm' });
+    await put({ statBlock: own });
+    expect(await kept()).toEqual([{ kind: 'ac' }]);
+    await put({ statBlock: { ...own, ac: 12 } });
+    expect(await kept()).toBeUndefined();
+    await until(() => seen() && !seen()!.facts, 'the fact gone');
+    await share({ kind: 'ac' });
+    const other = await prisma.creatureTemplate.create({ data: { campaignId, name: `Newt ${runId}`, creatureType: 'Tiny beast', challengeRating: '0', statBlock: toJson({ ac: 9, hpMax: 2 }) } });
+    await put({ creatureTemplateId: other.id });
+    expect(await kept()).toBeUndefined();
+    await until(() => seen() && !seen()!.facts, 'the fact gone again');
   });
 
   it('is only of what the creature has, and only the DM\'s to share', async () => {
