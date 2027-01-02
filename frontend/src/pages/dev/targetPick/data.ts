@@ -242,14 +242,14 @@ export function rollsOf(spell: SpellKey, event: CombatEvent): DiceRolledEvent[] 
 export interface TableFlags { playersSeeTargetNumbers?: boolean; playersSeeDefenses?: boolean }
 
 /**
- * The event as one viewer is sent it (services/combatEventView.ts, the part this fixture needs): the DC on the viewer's own save or own
+ * The event as one viewer is sent it (services/combatEventView.ts, the part this fixture needs): the DC on the viewer's own
  * cast, or for everyone with `playersSeeTargetNumbers`; amounts and defenses only once applied, then an amount with its defenses on every player character (Robin 18.12.: the players may see each other's), never on an NPC, or on every target with
  * `playersSeeDefenses`; a save roll only of a PC; no hidden consequences.
  */
 export function sentTo(event: CombatEvent, viewer: Viewer, flags: TableFlags = {}): CombatEventSent {
   if (viewer === 'gm') return event as unknown as CombatEventSent;
   const controls = (c: CombatCreature) => tokenById(c.tokenId).controlledBy === `u-${viewer}`;
-  const own = event.actor !== null && controls(event.actor) || event.targets.some((t) => controls(t.creature));
+  const own = event.actor !== null && controls(event.actor);
   const targets: CombatTargetSent[] = event.targets.map((t) => {
     // A player sees an NPC target's outcome only (never its die, bonus or total: the stat block); a PC's roll is visible. Hidden consequences (a condition) never reach a player.
     const { damage, roll, consequences: _hidden, ...restAll } = t;

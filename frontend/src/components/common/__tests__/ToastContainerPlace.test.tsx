@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import ToastContainer from '../ToastContainer';
+import { FrameTop } from '@/components/ui/PageFrame';
 import { ToastProvider, useToast } from '@/contexts/ToastContext';
 import { PHONE_QUERY } from '@/constants/layout';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
@@ -51,6 +52,18 @@ describe('a notice at the table', () => {
     oneLine(500);
     useTableChrome.setState({ mapTop: 105 });
     expect(show().style.top).toBe('173px');
+  });
+
+  it('stands under a page’s top cards on a phone while it waits, and back over the page without them', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === PHONE_QUERY, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    const toasts = (page: boolean) => <ToastProvider><Say />{page && <FrameTop />}<ToastContainer /></ToastProvider>;
+    const { container, rerender } = render(toasts(true));
+    const slot = container.querySelector('[data-toast-slot]');
+    expect(slot).toBeEmptyDOMElement();
+    act(() => screen.getByRole('button', { name: 'Say' }).click());
+    expect(slot).toContainElement(screen.getByRole('alert'));
+    rerender(toasts(false));
+    expect(screen.getByLabelText('Notifications')).toHaveClass('fixed');
   });
 
   it('leaves a phone’s map tools free while it waits for an answer', () => {

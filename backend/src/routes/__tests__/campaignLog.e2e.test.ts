@@ -357,7 +357,7 @@ describe('a past event says no more than it did', () => {
     expect((await eventOf('gm', secret.id))?.rolls).toHaveLength(2);
   });
 
-  it('gives a target\'s new owner neither the total of a save they did not roll nor the DC, secret or not', async () => {
+  it('gives a target\'s new owner no total of a save they did not roll, secret or not, and the DC to the DM alone', async () => {
     const theirs = [
       await addSave(0, { bob: {}, ghoul: {} }, { secret: ['ghoul'] }),
       // A stat block's save in a combat event is stored open, though live only the GMs and its controller read it.
@@ -376,18 +376,19 @@ describe('a past event says no more than it did', () => {
     }
     const mine = await eventOf('alice', own.id);
     expect(ghoulOf(mine)).toHaveProperty('roll');
-    expect(mine!.event.against).toMatchObject({ dc: 13 });
+    expect(mine!.event.against).not.toHaveProperty('dc');
+    expect((await eventOf('gm', own.id))!.event.against).toMatchObject({ dc: 13 });
     expect(await rollIdsOf('alice', own.id)).toContain(own.rolls[2]);
   });
 
-  it('gives everyone the save of a character every member reads, whoever rolled it, and the DC to its player', async () => {
+  it('gives everyone the save of a character every member reads, whoever rolled it, and the DC to the DM alone', async () => {
     const { id, rolls } = await addSave(0, { pc: {} });
     for (const who of PLAYERS) {
       expect((await eventOf(who, id))!.event.targets[0]).toHaveProperty('roll');
       expect(await rollIdsOf(who, id)).toEqual(rolls);
     }
-    expect((await eventOf('alice', id))!.event.against).toMatchObject({ dc: 13 });
-    expect((await eventOf('bob', id))!.event.against).not.toHaveProperty('dc');
+    for (const who of PLAYERS) expect((await eventOf(who, id))!.event.against).not.toHaveProperty('dc');
+    expect((await eventOf('gm', id))!.event.against).toMatchObject({ dc: 13 });
   });
 
   it('gives an attacker\'s new owner nothing on a creature still hidden from them, and who rolled it their masked target', async () => {
@@ -652,7 +653,7 @@ describe('what a member was sent then', () => {
     expect(await sentTo('gm', id)).toMatchObject({ targets: [{ creature: { name: 'Ghoul' } }] });
   });
 
-  it('leaves the total and the DC of a save with the player who was sent them, and gives a new one neither', async () => {
+  it('leaves the total and the picked ability of a save with the player who was sent them, gives a new one neither, and no player the DC', async () => {
     const ghoulOf = (sent?: CombatEventSent) => sent!.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'ghoul')!;
     await placeWith('ghoul', { controlledBy: ids.alice });
     const { id, rolls } = await addSave(0, { bob: {}, ghoul: {} });
@@ -664,9 +665,10 @@ describe('what a member was sent then', () => {
     await placeWith('ghoul', { controlledBy: ids.bob });
     // Bob rolled his own save in the first event; the ghoul's is not his for that.
     expect(ghoulOf(await sentTo('alice', id))).toMatchObject({ roll: { total: 15 } });
-    expect((await sentTo('alice', id))!.against).toMatchObject({ dc: 13 });
+    expect((await sentTo('alice', id))!.against).not.toHaveProperty('dc');
     expect(await rollIdsOf('alice', id)).toContain(rolls[2]);
-    expect(await sentTo('alice', noRoll.id)).toMatchObject({ against: { dc: 13 }, targets: [{ ability: 'wis' }] });
+    expect(await sentTo('alice', noRoll.id)).toMatchObject({ targets: [{ ability: 'wis' }] });
+    expect((await sentTo('alice', noRoll.id))!.against).not.toHaveProperty('dc');
     for (const who of ['bob', 'spec'] as const) {
       expect(ghoulOf(await sentTo(who, id))).toEqual({ creature: expect.objectContaining({ name: 'Ghoul' }), outcome: 'fail' });
       expect(await rollIdsOf(who, id)).not.toContain(rolls[2]);
@@ -678,14 +680,14 @@ describe('what a member was sent then', () => {
     expect(await sentTo('gm', noRoll.id)).toMatchObject({ against: { dc: 13 }, targets: [{ ability: 'wis' }] });
   });
 
-  it('gives the new player of a character neither the DC nor the ability picked for a save before', async () => {
+  it('tells neither the player of a character nor its new one the DC of a save before', async () => {
     const { id } = await addSave(0, { pc: {} });
     await change(id, (e) => { delete e.targets[0].roll; e.targets[0].ability = 'wis'; });
     await tell(id);
     await prisma.character.update({ where: { id: pcId }, data: { userId: ids.bob } });
     await placeWith('pc', { controlledBy: ids.bob });
-    expect((await sentTo('alice', id))!.against).toMatchObject({ dc: 13 });
-    for (const who of ['bob', 'spec'] as const) expect((await sentTo(who, id))!.against).not.toHaveProperty('dc');
+    expect((await sentTo('gm', id))!.against).toMatchObject({ dc: 13 });
+    for (const who of ['alice', 'bob', 'spec'] as const) expect((await sentTo(who, id))!.against).not.toHaveProperty('dc');
   });
 
   it('never tells what was kept: a target or a map shown to the table since', async () => {

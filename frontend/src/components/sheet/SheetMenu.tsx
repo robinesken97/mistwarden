@@ -12,6 +12,7 @@ import { placeByAnchor } from '@/components/ui/anchorPanel';
 import { moveFocus } from '@/components/ui/menu';
 import { SwitchTrack } from '@/components/ui/SettingsBlocks';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { cn } from '@/utils/cn';
 import { getModeLabels } from '@/utils/rollModes';
 import { INSPIRATION_MAX, inspirationCount } from '@/utils/inspiration';
@@ -50,7 +51,7 @@ const ROW = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-l
   + ' disabled:cursor-default disabled:hover:bg-transparent';
 
 /** The menu's groups; an empty one is left out. */
-function groups({ props, core, onWindow, onOpenLarge, switchTo = [], toggles = [] }: Props): Entry[][] {
+function groups({ props, core, onWindow, onOpenLarge, switchTo = [], toggles = [] }: Props, origin: string): Entry[][] {
   const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onAllowLevelUp, levelUpAllowed, onChoicesChanged, onAdjustInspiration, inspirationAsPoints, advancement, onRest, onEdit, printable, rollMode = 'normal', onRollModeChange } = props;
   const { data } = core;
   // In a form only Biography, Roll mode, Edit, Print and Open large: the rest is the own sheet's, which waits.
@@ -79,7 +80,8 @@ function groups({ props, core, onWindow, onOpenLarge, switchTo = [], toggles = [
     { label: 'Long rest', run: () => onRest('long') },
   ];
   const sheet: Entry[] = [
-    ...(onEdit ? [{ label: 'Edit', run: onEdit }] : []),
+    ...(onEdit ? [{ label: 'Edit', run: () => onEdit() }] : []),
+    ...(onEdit && own ? [{ label: `Change class, ${origin} or background`, run: () => onEdit('class') }] : []),
     ...(printable ? [{ label: 'Print', href: `/characters/${character.id}/print` }] : []),
     ...(onOpenLarge ? [{ label: 'Open large', run: onOpenLarge }] : []),
   ];
@@ -92,6 +94,7 @@ function groups({ props, core, onWindow, onOpenLarge, switchTo = [], toggles = [
 
 export default function SheetMenu(props: Props) {
   const [open, setOpen] = useState(false);
+  const words = useOriginWords();
   const button = useRef<HTMLButtonElement>(null);
   const close = () => setOpen(false);
   const panel = useFocusTrap(open, close);
@@ -107,7 +110,7 @@ export default function SheetMenu(props: Props) {
   }, [open, panel]);
 
   const row = (entry: Entry) => {
-    const words = entry.sub ? (
+    const text = entry.sub ? (
       <span className="flex min-w-0 flex-col gap-1.5">
         <span className={cn(CAP, 'text-ink-muted')}>{entry.label}</span>
         <span className={cn(CAP, 'text-sm text-ink-muted')}>{entry.sub}</span>
@@ -128,10 +131,10 @@ export default function SheetMenu(props: Props) {
       );
     }
     return entry.href
-      ? <a key={entry.label} role="menuitem" href={entry.href} target="_blank" rel="noopener" onClick={close} className={className}>{words}</a>
+      ? <a key={entry.label} role="menuitem" href={entry.href} target="_blank" rel="noopener" onClick={close} className={className}>{text}</a>
       : (
         <button key={entry.label} type="button" role="menuitem" disabled={entry.disabled} onClick={() => { close(); entry.run?.(); }} className={className}>
-          {words}
+          {text}
         </button>
       );
   };
@@ -146,7 +149,7 @@ export default function SheetMenu(props: Props) {
           {/* The sketch hangs it on the button's lower edge, 8 px in from the button's right side. */}
           <div ref={panel} role="menu" aria-label="Sheet menu" onKeyDown={moveFocus}
             className="fixed left-0 top-0 z-100 -ml-2 w-[12.5rem] data-[side=bottom]:-mt-2 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
-            {groups(props).map((group, i) => (
+            {groups(props, words.one).map((group, i) => (
               <div key={group[0].label}>
                 {i > 0 && <div role="separator" className="my-1 h-px bg-hairline" />}
                 {group.map(row)}

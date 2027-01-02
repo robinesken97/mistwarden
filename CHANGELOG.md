@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **Change class or subclass**, **Change race** and **Change background** on a finished 5E character: in **Edit** and in the sheet's own text of each, for the character's player and the DM. The creator's picker and its choices open, one page says what goes, what comes and what stays before anything is saved, and **Undo** in the message afterwards brings the old sheet back. If something else on the sheet was changed since, it names that and asks first. An inventory or coins changed since stay as they are. Starting gear is traded only if you want it.
 - The Item Library has the SRD's adventuring gear, equipment packs and tools, 140 entries with their prices and weights, from a torch to thieves' tools. On a server that has its library already, an administrator presses **Update SRD items** once in **Library › Items**. A pack's entry lists what is in it, and **Unpack** in its opened row on a 5E sheet puts each of those things in the inventory. Arrows, bolts, bullets and needles are sold by the bundle and go on the sheet by the piece. Where a book has gear of the same name, the list shows the entry that says more.
 - The rules part of class spell lists (5E, 2014 rules), the screens to follow: a cleric, druid or paladin, and a class of your own that prepares without a book, has every spell of its list without adding any, and only says which are prepared. Domain, oath and circle spells stand there as always prepared, and a spell the DM hides does not. For a level up the app knows what is new: how many more to prepare, a new level of spells, or how many to learn. More than the class allows, or a spell off its list, can be taken and is said with the reason. A cast of a listed spell that is not on the sheet goes through as before, and the player and the DM are told that it is not prepared.
 - A character's sheet (5E) on the table has the character's picture at its top, as a token's card does: the sheet's portrait, or the picture the map shows while it has none, is changed or is disguised. Tap it to see it whole; it goes as the sheet is scrolled. Nobody is shown more there than the map shows them. **Picture in the card** under **Character** in the sheet editor sets how your own picture is cut.
@@ -161,6 +162,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The card of a saving throw and its combat result show a player the DC of their own save only where **Players see AC and DC** is on.
+- **Use** at a legendary action counts it and starts the attack or save it stands for. Called off or refused, the action comes back.
+- A household signs in at once: up to ten more people of one internet address wait a moment for their turn, where the third was refused. Wrong passwords count as before, for the address and for the account.
 - **Add combatant** stays open until **Done** and marks who is in the order, so that a whole group is added at once.
 - Damage by hand, in the tracker and on a token's card, takes one press: type the number, press **Damage**. Where the creature resists, is immune or is vulnerable to something, or has a trait that goes by the type of damage, such as Regeneration, it still asks for the type and the weapon first, and **Damage by type or weapon** in **⋯** always does.
 - The short rest's window has the character's Hit Dice, each with **Use**, also with real dice.
@@ -211,6 +215,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- With **Roll real dice** on, or in a campaign on **Hybrid**, the app no longer rolls a player's saves without asking: the one in a creature's hit, in an area or beside a creature with an aura, at a turn's start or end, against a ward, at 0 hit points, in extreme weather, on a march, between adventures and against a sentient item. The player types the number, and what the save decides waits for it. The DM can have the app roll it, skip the save of a hit, or settle another by hand.
+- A creature that comes back from another plane no longer lands on an invisible player character whose token names neither its player nor its side. Where two creatures stand on one place after a return, the DM is told which.
 - On a phone the map takes the free room between the top bar and the target bar while a target is chosen, with whoever can be taken in sight. It stayed at the top of the screen, its far creatures under the bar.
 - The first step of the character builder is marked done once something is chosen on it, and the menus of tokens and doors on the map are menus for screen readers too.
 - The **Party** tab shows a character's new level, class and name at once. It kept the old ones until the page was loaded again.

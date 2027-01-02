@@ -353,11 +353,11 @@ function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: s
     <>
       <BlockHeader tone="sub" as="h4" className="[--sub-has:var(--row-air)] [overflow-wrap:anywhere]" count={group.level || undefined}
         end={chip
-          ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
+          ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.owner ?? group.name} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
           : group.kind === 'Other' && <span className={GROUP_NOTE}>Typed by hand</span>}>
         {symbol ? <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name} symbol={symbol === 'species' ? origin('species', group.name) : undefined}>{group.name}</OriginGlyph> : group.name}
       </BlockHeader>
-      {open && chip && <div id={panelId} className={cn('mt-3 mb-2.5 text-sm leading-5 text-ink', PROSE_INK)}><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
+      {open && chip && <div id={panelId} className={cn('mt-3 mb-2.5 text-sm leading-5 text-ink', PROSE_INK)}><PointerText campaignId={campaignId} library={group.library!} owner={group.owner ?? group.name} sentence={`See ${group.owner ?? group.name} in the ${group.library}.`} /></div>}
     </>
   );
 }

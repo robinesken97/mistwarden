@@ -49,13 +49,14 @@ function open(over: Record<string, unknown> = WIZARD, as: { campaignId?: string 
   const onClose = vi.fn();
   const onLevelUp = vi.fn();
   const onUndoLevelUp = vi.fn();
-  const modal = <CharacterSheetEditorModal character={{ ...fifthEditionCharacter(over), campaignId: as.campaignId ?? null }} isDm={as.isDm} onClose={onClose} edit={as.standIn ? {} : { step: as.step, onLevelUp, onUndoLevelUp, levelUpOff: as.levelUpOff }} />;
+  const onChange = vi.fn();
+  const modal = <CharacterSheetEditorModal character={{ ...fifthEditionCharacter(over), campaignId: as.campaignId ?? null }} isDm={as.isDm} onClose={onClose} edit={as.standIn ? {} : { step: as.step, onLevelUp, onUndoLevelUp, onChange, levelUpOff: as.levelUpOff }} />;
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AuthContext.Provider value={{ user: { id: 'friend' } } as ComponentProps<typeof AuthContext.Provider>['value']}>{modal}</AuthContext.Provider>
     </QueryClientProvider>,
   );
-  return { onClose, onLevelUp, onUndoLevelUp };
+  return { onClose, onLevelUp, onUndoLevelUp, onChange };
 }
 const window_ = () => screen.getByRole('dialog', { name: 'Edit character' });
 const press = (name: string | RegExp) => fireEvent.click(within(window_()).getByRole('button', { name }));
@@ -308,6 +309,48 @@ it('tells a player of a DM only background the character has', async () => {
 describe('the class and its level', () => {
   afterEach(() => useStandIns.setState({ held: {} }));
 
+  it('opens the window for another class, and for another background once the changes are saved', async () => {
+    const { onChange } = open();
+    step('Class');
+    fireEvent.click(await screen.findByRole('button', { name: 'Change class or subclass' }));
+    expect(onChange).toHaveBeenLastCalledWith('class', 'Wizard');
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    step('Background');
+    fireEvent.change(await background(), { target: { value: 'Sailor' } });
+    press('Change background');
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('background', undefined));
+    expect(sent().background).toBe('Sailor');
+  });
+
+  it('shows a stand-in the button off, with the reason', async () => {
+    useStandIns.setState({ held: { [fifthEditionCharacter().id]: { ownerId: 'owner', userId: 'friend', until: 'manual' } } });
+    open(WIZARD, { standIn: true });
+    step('Race');
+    expect(await screen.findByRole('button', { name: 'Change race' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Change race' })).toHaveAccessibleDescription('Only the character\'s own player or the DM can change the race.');
+    step('Class');
+    expect(await screen.findByRole('button', { name: 'Change class or subclass' })).toBeDisabled();
+  });
+
+  it('changes an only class under its row on a phone, without opening it', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 639px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      open(WIZARD, { step: 'class' });
+      expect(await screen.findAllByRole('button', { name: 'Change class or subclass' })).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: /^Wizard/ }));
+      expect(screen.getAllByRole('button', { name: 'Change class or subclass' })).toHaveLength(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('says where a class is changed while none is open', async () => {
+    open({ ...WIZARD, class: 'Wizard 4 / Rogue 1', level: 5, classes: [{ name: 'Wizard', level: 4, subclass: 'School of Evocation' }, { name: 'Rogue', level: 1 }] }, { step: 'class' });
+    const wizard = await screen.findByRole('button', { name: /^Wizard 4/ });
+    const hint = 'Open a class to change it or level it up.';
+    expect(screen.queryByText(hint)).toBeNull();
+    fireEvent.click(wizard);
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+  });
+
   it('are said to a stand-in to be someone else\'s to change', async () => {
     useStandIns.setState({ held: { [fifthEditionCharacter().id]: { ownerId: 'owner', userId: 'friend', until: 'manual' } } });
     open(WIZARD, { standIn: true });
@@ -335,6 +378,6 @@ describe('the class and its level', () => {
     fireEvent.click(within(screen.getByText(/can be written by hand in/)).getByRole('button', { name: 'All fields' }));
     fireEvent.change(screen.getByLabelText(/^Character Name/i), { target: { value: 'Elowen' } });
     step('Class');
-    expect(screen.getByText('Both save your changes first.')).toBeInTheDocument();
+    expect(screen.getByText('These buttons save your changes first.')).toBeInTheDocument();
   });
 });

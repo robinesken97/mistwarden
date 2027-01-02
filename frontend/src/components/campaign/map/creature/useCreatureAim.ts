@@ -37,6 +37,8 @@ export interface AimedEntry {
   spell?: string;
   /** After an ok answer, once: what goes with the entry as after today's roll (Recharge). */
   sent?: () => void;
+  /** The choice ended and nothing was sent (a legendary action counted for it comes back). */
+  dropped?: (lost: boolean) => void;
   /** An opportunity attack on a mover that has left the reach (reach.ts `passed`): its token id, and it counts for that one
    * alone. A refused strike at it is then the plain roll, and `refused` says the server's reason. */
   passed?: string;
@@ -84,7 +86,7 @@ export function useCreatureAim(tokenId: string | undefined): CreatureAim | null 
   if (!place) return null;
   const { mapId, attacker, chosen, secret, ctx, ask } = place;
 
-  return ({ key, name, description, symbol, spell, sent, passed, refused }) => {
+  return ({ key, name, description, symbol, spell, sent, dropped, passed, refused }) => {
     const reach = actionReach(description);
     // A running spell strikes from where its own thing is (useWeaponAim.ts): reach from there, none where the map has none, and no cover from the caster.
     const stands = spell ? place.standsAt(spell) : null;
@@ -108,7 +110,7 @@ export function useCreatureAim(tokenId: string | undefined): CreatureAim | null 
         chooseTargets({
           mapId, actorTokenId: attacker.id, secret, source: { key, name, symbol, sheet: attacker.id }, mode: 'normal',
           need: decision.pressed.need!, reachFt: stands && !stands.length ? null : reachFtOf(reach), self: decision.pressed.self, without: today,
-          ...(stands?.length && { reachFrom: stands }),
+          ...(stands?.length && { reachFrom: stands }), ...(dropped && { dropped }),
           // The reaction is spent: what is refused is rolled plainly (targetStore), what the server may have taken is not.
           send: !passed ? send : async (...args) => {
             const answer = await send(...args);

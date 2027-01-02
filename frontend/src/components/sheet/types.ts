@@ -38,7 +38,8 @@ export interface SheetProps {
    * a form refuses it (SRD 5.1, Wild Shape and Polymorph), whatever the Equipment slots rule says; Beast Spells casts anyway (druid 18).
    */
   castInForm?: boolean;
-  onEdit?: () => void;
+  /** Opens the editor, on this step where one is named (EditHost.step). */
+  onEdit?: (step?: string) => void;
   /** Called when the user clicks a rollable stat. Omit outside campaign context. */
   onRoll?: SheetRollHandler;
   /**

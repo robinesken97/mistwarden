@@ -22,11 +22,13 @@ const campaign = vi.hoisted(() => ({
 }));
 const rolled = vi.hoisted(() => vi.fn());
 const spellcasting = vi.hoisted(() => ({ list: [] as unknown[] }));
+/** The legendary actions left: each costs one. */
+const legendary = vi.hoisted(() => ({ left: 0, spend: vi.fn(async () => true), giveBack: vi.fn(async () => undefined) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
 vi.mock('../../creatureParts', () => ({
-  useCreatureParts: () => ({ entry: () => ({ buttons: [], steps: [], spent: false, otherForm: false }), forms: null, legendary: null, legendaryButtons: [], casting: spellcasting.list, rolled }),
+  useCreatureParts: () => ({ entry: (list: string, item: { name: string }) => ({ buttons: list === 'legendaryActions' ? [{ label: 'Use', name: `Use: ${item.name}`, disabled: legendary.left === 0, onClick: legendary.spend }] : [], ...(list === 'legendaryActions' && legendary.left > 0 && { legendary }), steps: [], spent: false, otherForm: false }), forms: null, legendary: null, legendaryButtons: [], casting: spellcasting.list, rolled }),
 }));
 
 const bite = 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage.';
@@ -96,6 +98,8 @@ beforeEach(() => {
   useTableChrome.setState({ targetFootSlot: null, creatureFoot: null, playerPreview: false });
   campaign.userRole = 'GM';
   spellcasting.list = [];
+  legendary.left = 3;
+  legendary.spend.mockImplementation(async () => true);
   campaign.isPreparing = false;
   campaign.campaign.automation = { attackDamage: 'auto' };
 });
@@ -305,5 +309,74 @@ describe('an opportunity attack from the turn prompt', () => {
     await answer();
     expect(socket.requestCombat).not.toHaveBeenCalled();
     expect(socket.rollDice).toHaveBeenCalled();
+  });
+});
+
+describe('a legendary action', () => {
+  const unicorn = (actions: Array<{ name: string; description: string }>) => card({ statBlock: { ...block, actions: [{ name: 'Hooves', description: bite }, ...block.actions], legendaryActions: actions } } as Partial<Token>);
+  const hooves = { name: 'Hooves (Costs 1 Action)', description: 'The unicorn makes one attack with its hooves.' };
+  const use = async (name: string) => { await act(async () => { press(name); }); };
+
+  it('counts with one press and starts the attack it names', async () => {
+    unicorn([hooves]);
+    await use('Use: Hooves (Costs 1 Action)');
+    expect(legendary.spend).toHaveBeenCalledTimes(1);
+    expect(useTargets.getState().choice).toMatchObject({ actorTokenId: 'drake', source: { name: 'Hooves' }, need: { kind: 'one' } });
+    await choose('orc');
+    expect(sent()).toMatchObject({ kind: 'attack', targetTokenId: 'orc', weapon: { name: 'Hooves' } });
+    act(cancelTargets);
+    expect(legendary.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('called off, or refused and left, the count comes back once', async () => {
+    unicorn([hooves]);
+    await use('Use: Hooves (Costs 1 Action)');
+    act(cancelTargets);
+    expect(legendary.giveBack).toHaveBeenCalledTimes(1);
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'Out of reach' } as never);
+    await use('Use: Hooves (Costs 1 Action)');
+    await choose('orc');
+    expect(legendary.giveBack).toHaveBeenCalledTimes(1);
+    act(cancelTargets);
+    expect(legendary.giveBack).toHaveBeenCalledTimes(2);
+  });
+
+  it('left where no answer came it stays counted; one lost in another turn, or of another creature, holds nothing back', async () => {
+    unicorn([hooves]);
+    const lost = { key: 'legendaryActions:Hooves (Costs 1 Action)', actorTokenId: 'drake', aimed: '', turn: '', at: Date.now() };
+    for (const [more, back] of [[{}, 0], [{ turn: '1:orc' }, 1], [{ actorTokenId: 'wyrm' }, 2], [{ at: Date.now() - 11 * 60 * 1000 }, 3]] as const) {
+      useTargets.setState({ lost: null });
+      await use('Use: Hooves (Costs 1 Action)');
+      act(() => useTargets.setState({ lost: { ...lost, ...more } }));
+      act(cancelTargets);
+      expect(legendary.giveBack).toHaveBeenCalledTimes(back);
+    }
+  });
+
+  it('pressed again while its target is chosen calls it off, and counts nothing more', async () => {
+    unicorn([hooves]);
+    await use('Use: Hooves (Costs 1 Action)');
+    await use('Use: Hooves (Costs 1 Action)');
+    expect(legendary.spend).toHaveBeenCalledTimes(1);
+    expect(legendary.giveBack).toHaveBeenCalledTimes(1);
+    expect(useTargets.getState().choice).toBeNull();
+  });
+
+  it('with its own attack or save is started the same way; not counted, nothing starts', async () => {
+    unicorn([{ name: 'Wing Attack', description: 'Each creature within 10 feet must succeed on a DC 15 Dexterity saving throw or take 9 (2d6 + 2) bludgeoning damage.' }]);
+    await use('Use: Wing Attack');
+    expect(useTargets.getState().choice).toMatchObject({ source: { name: 'Wing Attack' } });
+    act(cancelTargets);
+    legendary.spend.mockResolvedValueOnce(false);
+    await use('Use: Wing Attack');
+    expect(useTargets.getState().choice).toBeNull();
+  });
+
+  it('that names no attack, or one of two, is only counted', async () => {
+    unicorn([{ name: 'Detect', description: 'The dragon makes a Wisdom (Perception) check.' }, { name: 'Attack', description: 'The dragon makes one bite attack or uses its Hooves.' }]);
+    await use('Use: Detect');
+    await use('Use: Attack');
+    expect(legendary.spend).toHaveBeenCalledTimes(2);
+    expect(useTargets.getState().choice).toBeNull();
   });
 });

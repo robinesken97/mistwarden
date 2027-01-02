@@ -12,7 +12,7 @@
  * `canSpendHitDice`); the server checks it again.
  */
 
-import { abilityList } from '@/utils/sheetSaveRefusal';
+import { abilityList, bonusesStayed } from '@/utils/sheetSaveRefusal';
 import type { HitDieRoll } from '@/utils/hitDice';
 import { useLayoutEffect, useRef, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
 import { Heart } from 'lucide-react';
@@ -42,6 +42,10 @@ import { addPicks, withPicks, type FeaturePicks } from '@/utils/featureChoices';
 import { restSwaps, sheetChoices } from '@/utils/rules/effects/choices';
 import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
+import ChangeOriginWindow, { type ChangeDone } from './changeOrigin/ChangeOriginWindow';
+import OriginUndoDialog from './changeOrigin/OriginUndoDialog';
+import { undoChange, type UndoAsked, type UndoneChange } from './changeOrigin/undoChange';
+import type { OriginChange } from '@/utils/originChange';
 import { undoLastLevelUp } from '@/utils/levelUp';
 import UndoLevelUpDialog from '@/components/character/UndoLevelUpDialog';
 import { setFeatureUsed, takeRest, type RestKind, type RestTable } from '@/utils/featureUses';
@@ -132,6 +136,8 @@ export interface SheetActionsOptions {
   rollTotal?: (expression: string, purpose: string, damageParts?: DamageRollPart[], castEventId?: string) => Promise<number | null>;
   /** Real dice: the player's own total for a roll the sheet acts on; null where they cancel. */
   askTotal?: (expression: string, purpose: string, look: AskLook) => Promise<number | null>;
+  /** The same for the saves the table asks alone: a campaign that rolls at the table. */
+  askSaves?: (expression: string, purpose: string, look: AskLook) => Promise<number | null>;
   /** Real dice, for a roll the server takes as typed (useAskRoll `typedRoll`). */
   askTyped?: (expression: string, purpose: string, look: AskLook) => Promise<TypedRoll | null>;
   /**
@@ -171,6 +177,8 @@ export interface SheetActionProps {
   /** Why no level can be gained with this sheet, which need not be saved yet; undefined where one can. */
   levelUpOff: (sheet: FifthEditionCharacterData) => string | undefined;
   onUndoLevelUp?: () => void;
+  /** Opens the window that trades the species, the background or this class for another one. */
+  onChangeOrigin?: (what: OriginChange['what'], of?: string) => void;
   /** The DM's yes to the next level, where the campaign asks for it (Campaign.requireLevelUpApproval), and whether it is given. */
   onAllowLevelUp?: (allow: boolean) => void;
   levelUpAllowed?: boolean;
@@ -234,18 +242,25 @@ function fittingSlots(chosen: readonly number[], spent: ReadonlyArray<{ level: n
 export const increaseNotTaken = (abilities: readonly string[]): string =>
   `The new level is saved, but not its increase to ${abilityList(abilities)}. Ask your DM to add it.`;
 
-/** The toast, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
-export function useOptionalToast() {
-  try { return useToast().showToast; } catch { return undefined; }
+/** The toasts, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
+function useOptionalToasts(): Partial<ReturnType<typeof useToast>> {
+  try { return useToast(); } catch { return {}; }
 }
+export const useOptionalToast = () => useOptionalToasts().showToast;
+
+/** The undo toasts of each character's changes of class, race or background, the oldest first: they outlive the sheet that showed them. */
+const originToasts = new Map<string, string[]>();
+
+const inventoryStays = (isGm: boolean, /** The change traded the gear, and that is not taken back. */ traded = false) => `${isGm ? 'The' : 'Your'} inventory ${traded ? 'was changed since and stays as it is now. The gear from before does not come back.' : 'stays as it is now.'}`;
 
 const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, askTotal, askTyped, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, viewerId, onCharacterChanged, socket, rollContext, rollName, onRoll, shown }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, askTotal, askSaves = askTotal, askTyped, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, viewerId, onCharacterChanged, socket, rollContext, rollName, onRoll, shown }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [levelUp, setLevelUp] = useState<{ className?: string } | null>(null);
+  const [origin, setOrigin] = useState<{ what: OriginChange['what']; of?: string } | null>(null);
   const [undoOpen, setUndoOpen] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [undoProblem, setUndoProblem] = useState<string | null>(null);
@@ -290,7 +305,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === character.id) : undefined));
   const ownTurn = useGameStore((s) => s.combat.active && !!combatant && s.combat.currentTokenId === combatant.tokenId);
   const equipFight = socket && combatant && (campaign ?? character.campaign ?? character.campaignId) ? { socket, tokenId: combatant.tokenId } : null;
-  const showToast = useOptionalToast();
+  const { showToast, dismissToast, signIn } = useOptionalToasts();
+  const signedIn = signIn?.();
   // What a cast's effect on the caster reads (putInForce): the instance's own mappings, and the creature selected on the map for a mark.
   const mappings = useFeatureMappingsQuery(character.id).data;
   const attackTarget = useAttackTarget(character.id);
@@ -328,6 +344,39 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     return saveSheet(change).finally(() => { unsaved.current.taps--; });
   };
 
+  // The sheet from before the change comes back whole. Was something changed since, that is asked first, by name (`asked`, with the
+  // sheet it was asked about); not saved, the same button is there again, for that sheet is here alone.
+  const offerUndo = (said: string, type: 'success' | 'warning' | 'error', saved: Character, done: ChangeDone, asked?: UndoAsked) => {
+    // A toast holds that person's sheet: none once they have signed out.
+    if (signIn?.() !== signedIn) return;
+    const toastId = `origin:${character.id}:${saved.updatedAt}`;
+    const up = originToasts.get(character.id) ?? [];
+    if (!up.includes(toastId)) originToasts.set(character.id, [...up, toastId]);
+    const undo = async (agreed?: UndoAsked) => {
+      let undone: UndoneChange;
+      try {
+        undone = await undoChange((change, onKept) => saveSheet(change, undefined, onKept), done, agreed);
+      } catch (error) {
+        const status = apiErrorStatus(error), why = (status === 400 || status === 403) && apiErrorMessage(error);
+        const problem = why ? `${why}${isGm || /\bDM\b/.test(why) ? '' : ' Ask your DM.'}` : status === 409 ? saveProblem(error, '') : 'Try again.';
+        offerUndo(`${done.was} could not be brought back. ${problem}`, 'error', saved, done);
+        return;
+      }
+      if ('ask' in undone) { offerUndo(said, type, saved, done, undone.ask); return; }
+      if (signIn?.() !== signedIn) return;
+      const { gear, kept } = undone;
+      // The changes made after this one are gone with it, and so are their toasts.
+      const all = originToasts.get(character.id) ?? [], at = Math.max(0, all.indexOf(toastId));
+      all.slice(at).forEach((id) => dismissToast?.(id));
+      originToasts.set(character.id, all.slice(0, at));
+      showToast?.([`${done.was} is back.`, gear && inventoryStays(isGm), kept.length && bonusesStayed(kept)].filter(Boolean).join(' '), kept.length ? 'warning' : 'success');
+    };
+    showToast?.(said, type, 0, {
+      label: 'Undo', waits: true, toastId, onClick: () => undo(),
+      question: asked && <OriginUndoDialog parts={asked.parts} names={asked.names} stays={asked.gear && inventoryStays(isGm, asked.traded)} edition={campaign?.edition} onGoBack={() => undo(asked)} onKeep={() => offerUndo(said, type, saved, done)} />,
+    });
+  };
+
   // A change to the sheet as stored now, saved with the version it was read
   // at through the normal character update (the server checks owner or GM).
   // `change` runs again on every retry, so it must be a pure function of the
@@ -335,7 +384,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The change, then Armor Class and speed worked out again where they follow the sheet.
   const settled = (sheet: FifthEditionCharacterData, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>
     settleDerivedStats(change(sheet));
-  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, resting?: { rest: RestKind; restOffer?: string; healHitPoints?: true }) => {
+  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, resting?: { rest: RestKind; restOffer?: string; healHitPoints?: true }, /** The abilities whose score bonuses the server left as they were. */ onKept?: (abilities: string[]) => void) => {
     const run = saves.current.then(async () => {
       // Another client saved between the read and the write (the server answers 409): the change is applied
       // again to what is stored now, so two people tapping at once both count.
@@ -343,11 +392,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const { character: fresh } = await api.getCharacter(character.id);
         unsaved.current.stored = fresh;
         try {
-          const { character: saved } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...resting });
+          const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...resting });
+          if (scoreBonusesKept?.length) onKept?.(scoreBonusesKept);
           unsaved.current.stored = saved;
           keepOwner(saved);
           onCharacterChanged?.(saved);
-          return;
+          return saved;
         } catch (error) {
           if (apiErrorStatus(error) !== 409 || attempt >= SAVE_RETRIES) throw error;
         }
@@ -745,11 +795,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // page rolls it in its own log and saves the change itself.
   const concentrationSave = useConcentrationSave({
     // With real dice the save is the player's own roll: typed, saved with the sheet, never rolled by itself.
-    socket: askTotal ? null : socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter: !!ownsCharacter, shown, mode: askTotal ? 'suggest' : concentrationRule, rollMode, rollContext,
+    socket: askSaves ? null : socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter: !!ownsCharacter, shown, mode: askSaves ? 'suggest' : concentrationRule, rollMode, rollContext,
     local: {
-      roll: (rollTotal || askTotal) && (async (save) => {
+      roll: (rollTotal || askSaves) && (async (save) => {
         const inMode = concentrationSaveRoll(sheetNow, rollMode, character.gameSystem, { automation, rules });
-        const total = await needed(inMode.expression, inMode.purpose, { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> });
+        const look = { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> };
+        const total = await (askSaves ? askSaves(inMode.expression, inMode.purpose, look) : needed(inMode.expression, inMode.purpose, look));
         if (total === null) return null;
         const passed = total >= save.dc;
         // A held spell goes with its failed save in Suggest too (backend concentration.roll).
@@ -994,7 +1045,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       due: deathSaves.due && ownsCharacter,
       own: ownsCharacter,
       // With real dice the d20 is typed (rollByHand).
-      roll: askTotal ? undefined : deathSaves.roll,
+      roll: askSaves ? undefined : deathSaves.roll,
       rollByHand: deathSaves.rollByHand,
       pending: deathSaves.pending,
       dismiss: deathSaves.dismiss,
@@ -1039,6 +1090,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     levelUpDisabled: !!levelUpOff(sheetNow),
     levelUpHint: levelUpOff(sheetNow),
     levelUpOff,
+    onChangeOrigin: builds ? (what, of) => setOrigin({ what, of }) : undefined,
     onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     // A player's character alone waits for it.
     onAllowLevelUp: isGm && requireLevelUpApproval && character.campaignId && character.userId !== viewerId ? (allow) => {
@@ -1121,6 +1173,17 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             if (bonusesKept?.length) showToast?.(increaseNotTaken(bonusesKept), 'warning');
             keepOwner(saved);
             onCharacterChanged?.(saved);
+          }}
+        />
+      )}
+      {origin && (
+        <ChangeOriginWindow character={character} {...origin} isGm={isGm} onClose={() => setOrigin(null)}
+          onApplied={(saved, done, bonusesKept) => {
+            setOrigin(null);
+            keepOwner(saved);
+            onCharacterChanged?.(saved);
+            const said = `${done.told}${bonusesKept?.length ? ` ${bonusesStayed(bonusesKept)}` : ''}`, type = bonusesKept?.length ? 'warning' : 'success';
+            if (done.forGood) showToast?.(said, type); else offerUndo(said, type, saved, done);
           }}
         />
       )}
@@ -1241,7 +1304,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     </>
   );
 
-  return { sheetProps, rollMode, setRollMode, sheetProblem, dialogOpen: levelUp !== null || undoOpen || rest !== null || itemActions.open, dialogs };
+  return { sheetProps, rollMode, setRollMode, sheetProblem, dialogOpen: levelUp !== null || origin !== null || undoOpen || rest !== null || itemActions.open, dialogs };
 }
 
 /** What a rest will change on the sheet as shown, said before it is taken: the sheet before and after it, and takeRest's words. */

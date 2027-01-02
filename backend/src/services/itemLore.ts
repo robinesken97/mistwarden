@@ -31,15 +31,18 @@ import { LORE_FIELDS, MIND_ABILITIES, contestWinner, controlDc, loreOn, mindModi
 import { itemKey } from '../utils/rules/itemUse';
 import { MindContestSchema, MindControlSchema, SetLoreSchema, ShowLoreSchema, type SentMind } from '../validators/itemSecrets';
 import { issueMessages } from '../validators/issueMessages';
-import { getSocketInstance } from '../websocket/utils';
+import { getSocketInstance, bestEffort } from '../websocket/utils';
 import { gmRoller, rollForMember } from './dice';
-import { rollRowSave, saveTags, skillCheck } from './effectClock';
+import { rollRowSave, saveTags, skillCheck, d20Ruling } from './effectClock';
 import { applyEffect, campaignEffectsMode, endEffect, endRows, resendEffects } from './effects';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { tellGms } from './falls';
 import { changeInventory, characterRefusal, outcome, sheetInventory } from './itemGive';
-import { checkBonus } from './rollRequests';
+import { checkBonus, askRoll } from './rollRequests';
 import { sheetReadByAll } from './sheetHp';
+import { throwsRealDice } from './realDice';
+import { typedExpression, typedWords } from './typedRolls';
+import { firstDieIs } from '../utils/foretold';
 
 type Row = Record<string, unknown>;
 type Tx = Prisma.TransactionClient;
@@ -188,9 +191,27 @@ export async function contestMind(campaignId: string, characterId: string, input
     if (!gm) return outcome(409, 'Conflict', 'No DM can roll this');
     const io = getSocketInstance();
     const check = await skillCheck(campaignId, { id: '', characterId: character.id, conditions: [], hiddenConditions: [] }, '', 'cha', `1d20${formatModifier(bonus.owner)}`, hidden);
+    const shown = !hidden && (await sheetReadByAll(campaignId, character));
+    if (shown && (await throwsRealDice(campaignId, { targetCharacterId: character.id }))) {
+      // The owner's number is theirs to throw; with it the contest is settled as with typed totals.
+      const d20 = d20Ruling(check.ruled);
+      void bestEffort('lore.contest', async () => {
+        const made = await askRoll(io, campaignId, { characterId: character.id, tokenId: null, name: character.name, check: { kind: 'ability', ability: 'cha' }, label: `Charisma Check (${name})`, dc: null, showDc: false, ...(d20 && { d20 }) }, async (by, { typed: thrown, face }) => {
+          const rolled = await rollForMember(io, by.role === 'PLAYER' ? { campaignId, userId: by.userId, role: 'PLAYER' } : gm, {
+            expression: thrown ? typedExpression(thrown) : face !== undefined ? check.expression.replace(/^2d20k[hl]1/, '1d20') : check.expression,
+            characterName: character.name, purpose: `Charisma Check${thrown ? typedWords(thrown) : ''}`, kind: 'check', label: `Against the will of ${name}`,
+          }, undefined, face !== undefined ? firstDieIs(face) : undefined, undefined, undefined, check.floor);
+          return rolled.ok ? { total: rolled.roll.result, passed: null, rollId: rolled.roll.id } : null;
+        });
+        if (!made || made.total === null) return tellGms(campaignId, name, `${name} against ${character.name}: the check was not made. Settle it by hand.`);
+        const item = await rollForMember(io, gm, { expression: `1d20${formatModifier(bonus.item)}`, characterName: name, purpose: 'Charisma Check', kind: 'check', label: `The will of ${name}`, secret: true });
+        if (item.ok) await contestMind(campaignId, characterId, { ...parsed.data, typed: { item: item.roll.result, owner: made.total } });
+      });
+      return { status: 200, body: { rolled: false, asked: true, bonus } } as const;
+    }
     const owners = await rollForMember(io, gm, {
       expression: check.expression, characterName: character.name, purpose: 'Charisma Check', kind: 'check', label: hidden ? 'Charisma' : `Against the will of ${name}`,
-      ...((hidden || !(await sheetReadByAll(campaignId, character))) && { secret: true }),
+      ...(!shown && { secret: true }),
     }, undefined, undefined, undefined, undefined, check.floor);
     const items = await rollForMember(io, gm, { expression: `1d20${formatModifier(bonus.item)}`, characterName: name, purpose: 'Charisma Check', kind: 'check', label: `The will of ${name}`, secret: true });
     if (!owners.ok || !items.ok) return outcome(409, 'Conflict', 'The checks could not be rolled: send the totals in typed');
@@ -282,6 +303,17 @@ export async function controlOwner(campaignId: string, characterId: string, inpu
   }
   let passed = result?.passed;
   let total: number | null = null;
+  if (passed === undefined && !hidden && (await throwsRealDice(campaignId, { targetCharacterId: character.id }))) {
+    void bestEffort('lore.control', async () => {
+      const made = await rollRowSave(io, campaignId, { targetCharacterId: character.id, targetTokenId: null, hidden }, 'cha', name, dc, undefined, { tags: saveTags({ magic: true, effect: charm(secret, 1, '') }), mayAsk: true });
+      if (!made || made.passed === null) return tell(`${character.name}'s Charisma save, DC ${dc}, was not made: send its result.`);
+      const text = made.total === null ? '' : ` (${made.total} against DC ${dc})`;
+      // On suggest the DM sends the result, as of a save the app rolled.
+      if (mode === 'auto') await controlOwner(campaignId, characterId, { ...parsed.data, result: { passed: made.passed } });
+      else await tell(`${character.name} ${made.passed ? 'makes' : 'fails'} the save${text}.`);
+    });
+    return { status: 200, body: { dc, rolled: false, asked: true } } as const;
+  }
   if (passed === undefined) {
     const saved = await rollRowSave(io, campaignId, { targetCharacterId: character.id, targetTokenId: null, hidden }, 'cha', name, dc, undefined, { tags: saveTags({ magic: true, effect: charm(secret, 1, '') }) });
     if (!saved || saved.passed === null) return outcome(409, 'Conflict', 'The save could not be rolled: send its result');
