@@ -120,7 +120,6 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
     <PromptCard
       title="Saving throw"
       icon={ShieldCheck}
-      leadAir
       lead={<LeadWithDc dc={prompt.dc} ability={abilities ? null : prompt.ability}>{lead}</LeadWithDc>}
       note={event?.damage && <RuleText text={event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : event.onSuccess?.damage === 'full' ? 'A success takes the damage, a fail drops to 0 hit points.' : 'A fail takes the full damage, a success half.'} />}
       row={(
@@ -281,7 +280,7 @@ export function TargetList({ children }: { children: ReactNode }) {
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   });
-  return <li ref={ref} className={cn('-ml-2 -mt-1 min-h-0 max-h-[min(26rem,45dvh)] list-none overflow-y-auto overscroll-contain pl-2 max-sm:max-h-[38dvh]', SCROLL_TO_EDGE_CARD, scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
+  return <li ref={ref} className={cn('-ml-2 min-h-0 max-h-[min(26rem,45dvh)] list-none overflow-y-auto overscroll-contain pl-2 max-sm:max-h-[38dvh]', SCROLL_TO_EDGE_CARD, scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
 }
 
 /** The list's own outer air stays (a negative margin would scroll it by itself); 12 px under the last row, as under the hairline after it. */

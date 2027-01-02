@@ -264,7 +264,8 @@ export default function AskCheckDialog({ disarm, onClose }: { /** Opened for one
               )}
             </Field>
           )}
-          <div className="flex flex-col gap-3 empty:hidden [&>*+*]:border-t [&>*+*]:border-hairline [&>*+*]:pt-3">
+          {/* No 44 px floor on the rows (the switch brings its own hit area): 12 px of ink on both sides of each hairline. */}
+          <div className="flex flex-col gap-3 empty:hidden [&>*+*]:border-t [&>*+*]:border-hairline [&>*+*]:pt-3! [&>.row]:min-h-0! [&>div>.row]:min-h-0!">
             {disarming && <EditorSwitch label="Failure sets it off" hint="A missed check springs the trap." checked={setsOff} onChange={setSetsOff} />}
             {kind !== 'save' && asked.length > 0 && (
               <div>

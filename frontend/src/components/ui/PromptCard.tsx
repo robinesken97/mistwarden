@@ -59,14 +59,12 @@ export interface PromptCardProps {
   lead: ReactNode;
   /** A muted line under it ("16 to hit against AC 15"). */
   note?: ReactNode;
-  /** The one row the prompt is about: a StaticLibraryRow (an li; the card gives it its list). */
+  /** The one row the prompt is about: a StaticLibraryRow (an li; the card gives it its list). 24 px of ink from the note to its highest ink (§1). */
   row?: ReactNode;
   /** The result card: the first row 24 px of ink under the head's note, no hairline (framed cards, §1), and a hairline over the buttons with 12 px of air on both sides, as between two rows. */
   ruled?: boolean;
   /** A list in groups (WholeRowsList), ruled as well: 28 px of ink from the lead to the first head, 16 from the list's last line to the buttons (a shut group's head at its end is that line itself), whose two short verbs stand side by side on a phone too. */
   grouped?: boolean;
-  /** A row list without the hairline but with the result card's air above it: 24 px of ink from the note to the first row's highest ink (§1). */
-  leadAir?: boolean;
   /** The main action, on the right, in the accent (Use, Resolve). */
   primary: PromptAction;
   /** The other (Skip), on the left; left out, the main action is alone, the full width (a trigger's Done). */
@@ -136,7 +134,7 @@ export function FoldingNotice({ title, icon, lead, danger, children }: Pick<Prom
   );
 }
 
-export default function PromptCard({ title, icon, countdown, lead, note, row, ruled, grouped, leadAir, primary, secondary, children, takesFocus, className, 'aria-label': label }: PromptCardProps) {
+export default function PromptCard({ title, icon, countdown, lead, note, row, ruled, grouped, primary, secondary, children, takesFocus, className, 'aria-label': label }: PromptCardProps) {
   const card = useRef<HTMLElement>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (takesFocus) card.current?.focus({ preventScroll: true }); }, []);
@@ -158,7 +156,7 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
       <div ref={scroller} hidden={folded} className={cn('-mx-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-2', scrollFade(more, { axis: 'y' }), !row ? '-mb-1 pb-1' : grouped ? '[&:has(.group-head:last-child):not(:has(>ul>li+li:not([hidden])))]:-mb-4' : ruled ? '-mb-1' : '-mb-3')}>
         <div className="mt-2 shrink-0"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
         {/* Ruled: a hairline over the first row and one over the action row at the list's end (ui-design-rules §2), 12 px of air on both sides of it. */}
-        {row && <ul className={cn('shrink-0 has-[>[data-scroll]]:flex has-[>[data-scroll]]:overflow-y-clip has-[>[data-scroll]]:min-h-16 has-[>[data-scroll]]:shrink has-[>[data-scroll]]:flex-col', grouped ? 'border-b border-hairline [&:has(.group-head:last-child):not(:has(>li+li:not([hidden])))]:border-b-0' : ruled ? '-mt-1 border-b border-hairline' : leadAir ? '-mt-1' : '-mt-2.5')}>{row}</ul>}
+        {row && <ul className={cn('shrink-0 has-[>[data-scroll]]:flex has-[>[data-scroll]]:overflow-y-clip has-[>[data-scroll]]:min-h-16 has-[>[data-scroll]]:shrink has-[>[data-scroll]]:flex-col', grouped ? 'border-b border-hairline [&:has(.group-head:last-child):not(:has(>li+li:not([hidden])))]:border-b-0' : ruled ? '-mt-1 border-b border-hairline' : '-mt-1')}>{row}</ul>}
       </div>
       {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}
       {/* On a screen too short for the card (a phone on its side, its keyboard up) the buttons go to the foot, where the column rests, and the notes scroll above them. */}

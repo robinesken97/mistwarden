@@ -190,7 +190,6 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
     <PromptCard
       title={save ? 'Saving throw' : 'Check'}
       icon={save ? ShieldCheck : Dices}
-      leadAir
       lead={<LeadWithDc dc={prompt.dc ?? null} ability={check.ability} save={save}>You are asked for {aOrAn(prompt.label)} <What>{prompt.label}</What></LeadWithDc>}
       row={<>
         <StaticLibraryRow
@@ -620,7 +619,7 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
       title="Saves due"
       icon={ShieldCheck}
       lead={left === 0 ? 'Every save is rolled.' : <><What>{many(left, 'save')}</What> against diseases and poisons {left === 1 ? 'is' : 'are'} due.</>}
-      note={left === 0 ? undefined : "If you choose Not now, they stay in each creature's effects."}
+      note={left === 0 ? undefined : <>{atTable && open.some((r) => !r.due.byHand) && 'Rolled at the table? Press the result. '}If you choose Not now, they stay in each creature's effects.</>}
       row={(
         <TargetList>
           <ul>
@@ -633,7 +632,7 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
                   name={name}
                   parts={[due.name, ...(due.hidden ? [<HiddenMark key="hidden" words="Hidden from the players" />] : []), ...(due.count > 0 ? [<DcPart key="dc" dc={due.dc} ability={abilityOf(due.ability)} save symbols={18} />] : []), ...(due.count > 1 ? [`${due.count} saves due`] : []), ...(typeof due.total === 'number' ? [`Rolled ${due.total}`] : [])]}
                   // Under the facts in the text block itself: symbol and button stand on the middle of it all.
-                  extra={(due.text || byHand) && <span className="flex flex-col gap-3">{due.text && <Hint>{due.text}</Hint>}{byHand && <Hint>{due.byHand ? 'The app does not know this save bonus. Roll it at the table, then press the result.' : 'Rolled at the table? Press the result.'}</Hint>}</span>}
+                  extra={(due.text || (byHand && due.byHand)) && <span className="flex flex-col gap-3">{due.text && <Hint>{due.text}</Hint>}{byHand && due.byHand && <Hint>The app does not know this save bonus. Roll it at the table, then press the result.</Hint>}</span>}
                   slots={due.count > 0 && due.byHand ? [] : [inSlot(due.count > 0
                     ? <Button variant={left === 1 ? 'soft-accent' : 'soft'} className="w-full" aria-label={`Roll ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due))}>Roll</Button>
                     : due.count === 0 && due.passed !== undefined && <OutcomeWord outcome={due.passed ? 'success' : 'fail'} />)]}>

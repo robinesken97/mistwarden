@@ -77,7 +77,6 @@ export function TrapNoticeCard({ name, detectDc, magical, characters, unasked = 
         ? <><Who>{first.name}</Who> {first.notices ? 'notices' : 'may notice'} <What>{name}</What>.</>
         : <>Who notices <What>{name}</What> in passing.</>}
       note={detectDc === undefined ? undefined : detectDc === null ? 'It has no DC to notice it.' : <TrapDc dc={detectDc} />}
-      leadAir
       row={characters.length > 0 ? characters.map((c) => <CharacterRow key={c.tokenId} character={c} />) : undefined}
       primary={{ label: 'Done', onClick: onClose, soft: onAsk && finder ? true : undefined }}
       secondary={onAsk && finder && { label: 'Ask the player', onClick: () => onAsk(finder.tokenId) }}
@@ -153,7 +152,6 @@ export function TrapSenseCard({ casterName, sensed, areas, onClose }: { casterNa
       icon={Search}
       lead={sensed.line}
       note={sensed.traps.length > 0 ? 'Read this line out. The traps below are for you alone.' : 'Read this line out.'}
-      leadAir
       row={sensed.traps.length > 0 ? sensed.traps.map((t) => (
         <Row as="li" key={t.areaId} title={trapName(areas.find((a) => a.id === t.areaId))} line={<Parts parts={[symbolPart(t.nature.replace(/ damage$/, ''), t.nature.charAt(0).toUpperCase() + t.nature.slice(1)), <RuleText key="d" text={`${t.distanceFt} ft`} />]} />} />
       )) : undefined}
