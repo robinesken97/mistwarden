@@ -86,7 +86,7 @@ import {
 import { moveFlames, placeFlames } from './map/layers/fireGlow';
 import { createVisionCache, sightTokens, wholeMapSight } from './map/vision';
 import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, isTokenDowned, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
-import { mountCandidates, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
+import { mountActsAlone, mountCandidates, rideToTakeBack, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
 import { groupLanding, tokensInBox } from './map/tokenGroup';
 import { rectFromDrag, type SelectionRect } from './map/mapSelection';
 import { cachedTokenImage, glideCentre, TOKEN_RINGS_CLEARANCE } from './map/layers/drawTokens';
@@ -4960,6 +4960,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       ? mountCandidates(tokens, token, (t) => isGM || isOwnToken(t)).map((t) => ({ id: t.id, name: tokenDisplayName(t) }))
       : [],
     mayDismount: isGM || isOwnToken(token),
+    ridesInFight: playedGameSystem(campaign?.gameSystem) === 'FIFTH_EDITION',
+    mountAlone: mountActsAlone(tokens, token, (t) => isGM || isOwnToken(t)),
+    rodeNow: (isGM || isOwnToken(token)) && rideToTakeBack(token, useGameStore.getState().combat),
     mayTeleport: canMoveToken(token),
     mayPlaceCreatures: isGM && playedGameSystem(campaign?.gameSystem) === 'FIFTH_EDITION' && campaignHasTokenCharacter(campaign, token.characterId),
     // A player pushes from a creature they control, freely only under the house rule (the server's rule, services/forcedMove.ts);
@@ -5591,6 +5594,21 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       } catch (err) {
         showToast(apiErrorMessage(err) || 'Could not dismount the token.', 'error');
       }
+    },
+    setMountActs: async (token, mountActs) => {
+      if (!campaign?.id || !currentMap?.id) return;
+      try {
+        await api.updateToken(campaign.id, currentMap.id, token.id, { mountActs });
+        useGameStore.getState().patchToken(token.id, { mountActs }, currentMap.id);
+      } catch (err) {
+        showToast(apiErrorMessage(err) || 'Could not change how the mount acts.', 'error');
+      }
+    },
+    takeBackRide: (token) => void socket?.setEconomy({ tokenId: token.id, patch: { undo: { ride: true } } }),
+    unseat: async (token, how) => {
+      if (!currentMap?.id) return;
+      const done = await socket?.unseat({ mapId: currentMap.id, tokenId: token.id, ...(how === 'save' ? { save: true as const } : { prone: how === 'prone' }) });
+      if (done && !done.ok) showToast(done.error, 'error');
     },
     remove: (token) => setRemovingTokens((asked) => [...asked.filter((t) => t.id !== token.id), token]),
   };

@@ -7126,6 +7126,117 @@ describe('creatures out of breath, one of them hidden', () => {
   });
 });
 
+/**
+ * Falls (services/landing.ts) of a hidden token and of the orc the players see: why it falls, its height, the damage after
+ * defenses and what the DM may do about it are the GMs' alone, and no member may begin, land or take back one.
+ */
+describe('falls, one of them of a hidden creature', () => {
+  const FALL_FORMS: Forms = { line: /\bfell \d+ ft/, word: /by the DM's word/, undo: /"undo"/ };
+  const fallen = {} as Record<Who, Array<[string, unknown]>>;
+  const refused: Reply[] = [];
+  let automation: Prisma.InputJsonValue;
+  beforeAll(async () => {
+    automation = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true } })).automation as Prisma.InputJsonValue;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { ...(automation as object), effects: 'auto' } } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' || t.id === HIDDEN_TOKEN ? { ...t, characterId: null, elevation: 30, hp: { current: 90, max: 90, temp: 0 } } : t))) } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await barrier();
+    const { fallId } = await ask('gm', 'token.fall', { mapId, tokenId: HIDDEN_TOKEN, feet: 10 }) as Reply & { fallId: string };
+    for (const who of MEMBERS) for (const request of [{ mapId, tokenId: 'pc', feet: 30 }, { mapId, tokenId: HIDDEN_TOKEN }, { undo: fallId }]) refused.push(await ask(who, 'token.fall', request));
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const tokenId of ['orc', HIDDEN_TOKEN]) expect(await ask('gm', 'token.fall', { mapId, tokenId })).toMatchObject({ ok: true, prone: true });
+    await barrier();
+    for (const who of WHO) { sockets[who].emit('effects.request_state'); }
+    await barrier();
+    for (const who of WHO) fallen[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM both, each with its way back', () => {
+    const told = fallen.gm.filter(([e]) => e === 'effect.hook');
+    expect(told).toHaveLength(2);
+    expect(found(JSON.stringify(told), { line: FALL_FORMS.line, undo: FALL_FORMS.undo })).toEqual(['line', 'undo']);
+  });
+
+  it('refuses every member, whichever fall it names', () => {
+    expect(refused.map((r) => r.ok)).toEqual(MEMBERS.flatMap(() => [false, false, false]));
+  });
+
+  it.each(MEMBERS)('%s is told no fall, and of the hidden creature nothing at all', (who) => {
+    expect(fallen[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+    expect(found(JSON.stringify(fallen[who]), { ...FALL_FORMS, ...HIDDEN_FORMS })).toEqual([]);
+  });
+});
+
+/**
+ * A hidden mount under a rider the players see (services/riding.ts, services/unseating.ts): that it was pushed or knocked prone, the
+ * save and the reaction it asks for, and the place it takes in the order are the GMs' alone, its rider's player told of nothing.
+ */
+describe('a hidden mount under a player\'s character', () => {
+  const ridden = {} as Record<Who, Array<[string, unknown]>>;
+  const refused: Reply[] = [];
+  let automation: Prisma.InputJsonValue;
+  let before: ReturnType<typeof getState>;
+  let kept: string[] = [];
+  beforeAll(async () => {
+    kept = (await prisma.combatEvent.findMany({ where: { campaignId }, select: { id: true } })).map((e) => e.id);
+    before = getState(campaignId);
+    automation = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true } })).automation as Prisma.InputJsonValue;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { ...(automation as object), effects: 'auto' } } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, characterId: null, size: { width: 2, height: 2 }, hp: { current: 90, max: 90, temp: 0 } } : t.id === 'pc' ? { ...t, position: { x: 3, y: 2 } } : t))) } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const place = (tokenId: string) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: null, economy: undefined });
+    setState(campaignId, { ...before, active: true, round: 5, currentTokenId: 'pc', turnId: 'riding-turn', combatants: ['orc', 'pc', 'bob'].map(place) });
+    await barrier();
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    for (const who of WHO) heard[who] = [];
+    expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/pc`).send({ mountedOn: HIDDEN_TOKEN, mountActs: 'withRider' })).status).toBe(200);
+    for (const who of MEMBERS) refused.push(await ask(who, 'token.unseat', { mapId, tokenId: 'pc' }));
+    expect(await ask('gm', 'token.push', { mapId, tokenId: HIDDEN_TOKEN, from: { x: 0, y: 125 }, feet: 5, direction: 'away' })).toMatchObject({ ok: true });
+    await barrier();
+    // The save was rolled for it: back on, whatever it came to.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const settled = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    const under = settled.find((t) => t.id === HIDDEN_TOKEN)!;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(settled.map((t) => (t.id === 'pc' ? { ...t, conditions: [], mountedOn: HIDDEN_TOKEN, position: under.position } : t))) } });
+    expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${HIDDEN_TOKEN}`).send({ conditions: ['Prone'] })).status).toBe(200);
+    await until(() => of('gm', 'reaction.offer').length > 0, 'the rider\'s card');
+    const { id } = of('gm', 'reaction.offer')[0] as { id: string };
+    expect(await ask('alice', 'reaction.resolve', { id, choice: 'use' })).toMatchObject({ ok: false });
+    expect(await ask('gm', 'reaction.resolve', { id, choice: 'skip' })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) { sockets[who].emit('initiative.request_state'); sockets[who].emit('reactions.request_state'); }
+    await barrier();
+    for (const who of WHO) ridden[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.combatEvent.deleteMany({ where: { campaignId, id: { notIn: kept } } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('is named to the GM, in the order and beside its rider', () => {
+    expect(found(JSON.stringify(ridden.gm), { 'token name': HIDDEN_FORMS['token name'], 'token id': HIDDEN_FORMS['token id'] })).toEqual(['token name', 'token id']);
+    expect(refused.map((r) => r.ok)).toEqual(MEMBERS.map(() => false));
+  });
+
+  it.each(MEMBERS)('%s is never told of it', (who) => {
+    expect(found(JSON.stringify(ridden[who]), HIDDEN_FORMS)).toEqual([]);
+    expect(JSON.stringify(ridden[who])).not.toMatch(/mountedOn":"|mountActs/);
+    expect(ridden[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+    expect(JSON.stringify(ridden[who])).not.toMatch(/Stay mounted|knocked prone/);
+  });
+});
+
 /** A disease the DM shows the table: its name and what it does, never the state in `source.id` (the DC, the incubation, a d100). */
 describe('a disease the DM shows, on a creature the players are sent', () => {
   const STATE_FORMS: Forms = { state: /aff:/ };
@@ -8720,7 +8831,7 @@ describe('a move through and into the space of a hidden creature, and a flyer th
   it('tells the GM, so its absence below is meaningful', () => {
     const said = live.gm.filter(([e]) => e === 'effect.hook').map(([, p]) => (p as { text: string }).text);
     expect(said).toEqual([
-      expect.stringMatching(new RegExp(`crosses the space of ${HIDDEN_NAME}`)), expect.stringMatching(new RegExp(`ends in the space of ${HIDDEN_NAME}`)), expect.stringMatching(/^Orc falls 20 ft/),
+      expect.stringMatching(new RegExp(`crosses the space of ${HIDDEN_NAME}`)), expect.stringMatching(new RegExp(`ends in the space of ${HIDDEN_NAME}`)), expect.stringMatching(/^Orc fell 20 ft/),
     ]);
     expect(orders('gm', live.gm).at(-1)!.combatants.find((c) => c.tokenId === 'orc')!.economy).toMatchObject({ walkFt: 30, budgetFt: 65 });
   });

@@ -1272,6 +1272,8 @@ export interface Token {
    * to a player only with the mount itself (utils/tokenMask.ts).
    */
   mountedOn?: string | null;
+  /** How its mount acts in a fight (backend services/riding.ts): `withRider`, on the rider's turn with Dash, Disengage and Dodge alone, or `alone`, on a turn of its own. Counts only while it rides. */
+  mountActs?: 'withRider' | 'alone' | null;
   /** Mistwarden, 2026-12-25: the spell that summoned it (backend services/summons.ts). Whole for the DM, without the caster for its controller, absent for anyone else. */
   summon?: { spell: string; slotLevel: number | null; concentration: boolean; casterCharacterId?: string } | null;
   /** Mistwarden, 2027-01-01: whether the features of its summoner or owner count on it. Sent to the DM alone. */
@@ -1918,6 +1920,8 @@ export interface UpdateTokenRequest {
   revealedTo?: string[];
   /** Ride this token (null gets off): the GM any two, a player two they control. */
   mountedOn?: string | null;
+  /** How the mount this token rides acts in a fight (Token `mountActs`): the DM, or the rider's player. */
+  mountActs?: 'withRider' | 'alone';
   /** Mistwarden, 2026-12-13: the conditions the GM keeps DM only (GM only), and how high the token flies in feet. */
   hiddenConditions?: string[];
   elevation?: number;

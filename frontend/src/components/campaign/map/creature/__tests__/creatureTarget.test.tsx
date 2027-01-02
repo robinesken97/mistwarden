@@ -253,6 +253,17 @@ describe('an opportunity attack from the turn prompt', () => {
     expect(sent().secret).toBeFalsy();
   });
 
+  it('goes to the rider picked in place of the mount', async () => {
+    place();
+    useGameStore.getState().setTokens([...Object.values(useGameStore.getState().tokens), token('imp', 2)]);
+    render(<QueryClientProvider client={new QueryClient()}><ToastProvider><ReactionCard offer={{ ...offer, options: [{ key: 'attack', name: 'Attack Orc' }, { key: 'attack>imp', name: 'Attack Imp' }] }} isGm /><ToastContainer /></ToastProvider></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Reaction' }));
+    await act(async () => fireEvent.click(screen.getByRole('option', { name: 'Attack Imp' })));
+    await act(async () => press('Attack'));
+    expect(socket.resolveReaction).toHaveBeenCalledWith('o1', 'use', { option: 'attack>imp' });
+    expect(sent()).toMatchObject({ kind: 'attack', actorTokenId: 'drake', targetTokenId: 'imp' });
+  });
+
   it('keeps a hidden attacker\'s secret', async () => {
     await answer({ visible: false });
     expect(sent()).toMatchObject({ secret: true });
