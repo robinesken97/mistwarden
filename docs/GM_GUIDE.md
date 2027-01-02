@@ -1280,12 +1280,12 @@ An adventure book spoils its own treasures and villains when players can read th
 - A book's switch also covers what is imported into it later. Switch a single entry off and players may see it again, while the rest of the book stays hidden.
 - Players do not find a **DM only** entry anywhere: not in the library, not in the character builder, with or without a campaign.
 - In your own campaign you see it as before. Open its row: **DM only** stands under its source.
-- **Show** lets the players of this campaign see it, and **Hide** takes it back. It is in the **...** menu of an item, a spell or a creature, and a button in the open row of a class, race, background or feat. Other campaigns are not affected.
+- **Show to players** lets the players of this campaign see it, and **Hide from players** takes it back. Both are in the **...** menu of an item, a spell or a creature, and a button (**Show**, **Hide**) in the open row of a class, race, background or feat. Other campaigns are not affected.
 - What a character already has stays readable on its sheet, for everybody who may read the sheet. So you can give a player a **DM only** item without showing it in the library. A scroll or a staff you give casts its **DM only** spell too.
 - A name typed on a sheet does not open a **DM only** entry while an entry players may see has the same name. The sheet then shows the one players may see.
-- A name a player types opens nothing, and saving their sheet does not change that. To give them the entry, use **Show**, or remove the name from the sheet, save, and add it again yourself.
+- A name a player types opens nothing, and saving their sheet does not change that. To give them the entry, use **Show to players**, or remove the name from the sheet, save, and add it again yourself.
 - Where several books tell one name, players get a version that is not **DM only**, whatever book was picked before. You see that one too, and **Version** in the opened row, or in the character builder, has the **DM only** one beside it.
-- Your own version of an item that you made before the administrator hid it stays as you set it. Use **Hide** if the players should not see it.
+- Your own version of an item that you made before the administrator hid it stays as you set it. Use **Hide from players** if the players should not see it.
 
 This is for keeping surprises, not for secrets: whoever runs a campaign of their own on the server sees these entries there. An administrator can close that with **Who can create campaigns** in the **Settings** tab of the Admin Panel.
 
@@ -1297,7 +1297,7 @@ Each item's row shows what its kind needs, such as a weapon's damage or an armor
 
 - **Change**, on a server item: change its price, or anything else in the form, for this campaign alone. The server's item stays as it is. The item then shows **Changed here** when open, and **Reset** drops your changes again. Saving without a change keeps nothing.
 - **Edit** and **Delete**, on your own items, and **+** (an administrator then chooses **New item** in its menu) beside the search: one window with the name, item type, whether it is magical, its rarity and whether it needs attunement (and by whom), what its type asks for, such as a weapon's damage and properties, its value, its weight where the campaign tracks encumbrance, a description and whether it is hidden.
-- **Hide** and **Show:** a hidden item is shown only to you and to a player whose character holds it. Hiding a server item keeps a hidden version of it for this campaign.
+- **Hide from players** and **Show to players:** a hidden item is shown only to you and to a player whose character holds it. Hiding a server item keeps a hidden version of it for this campaign.
 - **Give:** pick a 5E character of the campaign and a quantity in the **Give item** window. The item is added to its inventory, or the row that already holds it gets more. With an **Unidentified name** the player sees only that name. The fold **Cursed** gives the item with a curse its player does not know of, with or without an unidentified name: what it does, whether it **Holds the attunement** or **Cannot be taken off**, and when it **Shows itself** (**When attuned**, **When worn or held** or **When the DM reveals it**). Without a text there is no curse. The SRD's cursed items bring their own, so the window has no fold for them and asks for an unidentified name (see [Unidentified and Cursed Items](#unidentified-and-cursed-items)).
 - **Give as**, in an open weapon, armor, shield or ammunition without a bonus of its own: **Base** gives the plain item, **+1**, **+2** or **+3** a magic one. An item that needs a base, such as Adamantine Armor, asks for it there.
 

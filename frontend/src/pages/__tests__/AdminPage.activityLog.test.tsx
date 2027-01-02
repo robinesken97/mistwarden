@@ -116,7 +116,7 @@ describe('Recent admin actions', () => {
     expect(line1).toHaveAttribute('aria-expanded', 'true');
     // A line written by an earlier version keeps the bio text it stored.
     expect(within(section).getByText('Bio: was "Likes dragons", now "Likes owlbears"')).toBeVisible();
-    expect(within(section).getByText('Global Assets: was no, now yes')).toBeVisible();
+    expect(within(section).getByText('Manage global assets: was no, now yes')).toBeVisible();
     expect(within(section).getByText('Avatar: was "/uploads/avatars/a.png", now none')).toBeVisible();
   });
 

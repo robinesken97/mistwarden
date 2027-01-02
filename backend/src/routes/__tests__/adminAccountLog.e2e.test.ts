@@ -75,7 +75,7 @@ describe('PUT /api/users/:id by an administrator', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0].userId).toBe(admin.id);
     expect(rows[0].message).toContain(target.email);
-    expect(rows[0].message).toMatch(/Global Assets/);
+    expect(rows[0].message).toContain('Manage global assets granted');
     expect(rows[0].context).toMatchObject({ changes: { globalAssetManager: { from: false, to: true } } });
     expect(rows[1].context).toMatchObject({ changes: { globalAssetManager: { from: true, to: false } } });
   });

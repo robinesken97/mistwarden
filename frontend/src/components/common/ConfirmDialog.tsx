@@ -5,7 +5,7 @@
 // modals). Public API unchanged from the original hand-rolled version.
 // ============================================
 
-import { useCallback, type ComponentProps } from 'react';
+import { useCallback, useId, type ComponentProps } from 'react';
 import { AlertTriangle, AlertCircle, HelpCircle, Trash2, type LucideIcon } from 'lucide-react';
 import { Button, Modal, type ButtonVariant } from '@/components/ui';
 import { ListBody } from '@/components/common/ChangeList';
@@ -112,6 +112,7 @@ export default function ConfirmDialog({
     if (!isLoading) onCancel();
   }, [isLoading, onCancel]);
 
+  const messageId = useId();
   const list = grouped || !!thing;
 
   const { icon: variantIcon, ink, button, confirmClass } = VARIANT_CONFIG[variant];
@@ -128,6 +129,7 @@ export default function ConfirmDialog({
       size="sm"
       layer="overlay"
       closeDisabled={isLoading}
+      describedBy={list ? undefined : messageId}
       fitContent={list}
       phoneSheet={list}
       // Laid out by the footer's rule (DIALOG_ACTIONS): Cancel, then the confirm at the right.
@@ -158,7 +160,7 @@ export default function ConfirmDialog({
       {list ? <ListBody lead={message} problem={problem}>{thing && <ul className="mt-3"><li data-row-item=""><SheetRow {...thing} /></li></ul>}{children}</ListBody> : (
       <div className="space-y-u12">
         {/* Trimmed at both ends, so the 16 px under the head's line and over the buttons are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
-        <p className={cn('text-sm [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]', variant === 'quiet' ? 'text-ink-muted' : 'text-ink-secondary')}>{message}</p>
+        <p id={messageId} className={cn('text-sm [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]', variant === 'quiet' ? 'text-ink-muted' : 'text-ink-secondary')}>{message}</p>
         {children}
         {problem && <p role="alert" className="hint text-sm text-danger-ink">{problem}</p>}
       </div>

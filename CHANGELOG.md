@@ -163,6 +163,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed
 
 - The initiative order shows who is **Surprised** first of the symbols behind a name, and **Encounters** and **Creatures near** in the campaign's **Rules** are switches, on or off.
+- Dice in rules text, in the library, notes, handouts, the sheet and the character builder, carry their die's symbol, and **Charmed** has a handshake heart in place of the heart of hit points, on the map too. In a table there a word or a die no longer breaks in the middle, a first column of dice or numbers is narrow and as wide in each table, and a table wider than the text scrolls on its own.
+- In **Administration › Users** the roles stand under each other, and the two switches in a user's menu say what they allow: **Manage global assets** and **Edit all templates**, here, in the activity log and in the guide.
 - The card of a saving throw and its combat result show a player the DC of their own save only where **Players see AC and DC** is on.
 - **Use** at a legendary action counts it and starts the attack or save it stands for. Called off or refused, the action comes back.
 - A household signs in at once: up to ten more people of one internet address wait a moment for their turn, where the third was refused. Wrong passwords count as before, for the address and for the account.
@@ -208,6 +210,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The way to a first character is shorter: accepting an invitation opens the campaign, or a new character for it, every **Create character** opens the window with the campaign chosen, also for a blank sheet, and the new character's sheet opens once it is made. Coming from the table, **Back to the table** leads back there.
 - In the character builder **Save as draft** is now **Create as it is**, and asks first: it made the character, and the steps did not come back. **Level up** is in the sheet's menu without a campaign too, with the reason it is off, and **Level** in the editor says what it does not change.
 - In the character builder the starting level, the subclass and the subspecies stand over the long text, where they are seen without scrolling.
+- In the character builder and at a level-up the details of a race, class or background use the free width and, on a large screen, two columns. What the choice gives comes first and the book's story last, under **From the book**, closed where it is long. Everything is a quarter smaller on screens from 1800 px, where it was enlarged twice.
+- The DM's library says who cannot see an entry: **Hidden from players** instead of **Hidden**, and its menu says **Show to players** and **Hide from players**.
+- In the roll window **Feature dice** are rows like the others, with the die's symbol, the name and a switch.
 - **Remember me** on the sign-in page is on to begin with.
 - Players and spectators no longer find a campaign's token pictures and sounds in the asset library and its pickers, except those they uploaded: the names told them what is to come. The map still shows the pictures, and the music still plays.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
@@ -216,6 +221,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A window with something typed in it no longer loses the text to the browser's **Back**, a reload, Escape or a press beside it: every dialog with text fields asks first, in the same words.
+- Even distances between symbols, words and lines in the spell filters, the token list, the invitation window, the party overview, the theme settings and the attack's switches, which wrap on a phone without touching the line below. The **Backstory** label stands on the middle at every width.
 - With **Roll real dice** on, or in a campaign on **Hybrid**, the app no longer rolls a player's saves without asking: the one in a creature's hit, in an area or beside a creature with an aura, at a turn's start or end, against a ward, at 0 hit points, in extreme weather, on a march, between adventures and against a sentient item. The player types the number, and what the save decides waits for it. The DM can have the app roll it, skip the save of a hit, or settle another by hand.
 - A creature that comes back from another plane no longer lands on an invisible player character whose token names neither its player nor its side. Where two creatures stand on one place after a return, the DM is told which.
 - On a phone the map takes the free room between the top bar and the target bar while a target is chosen, with whoever can be taken in sight. It stayed at the top of the screen, its far creatures under the bar.

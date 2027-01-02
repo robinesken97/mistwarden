@@ -21,6 +21,7 @@ import { ASSET_LIMITS, DRAWN_MAP_TAGS, DRAWN_MAP_TAG_REFUSAL } from '@/constants
 import { assetNameFrom } from '@/utils/assetName';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 import type { HandoutRow } from '@/utils/handouts';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 /** Who sees a handout, as its row in Handouts names it. */
 type HandoutSeen = HandoutRow['seen'];
@@ -110,6 +111,8 @@ export default function AssetUploadModal({
   const [assetType, setAssetType] = useState<AssetType>(defaultType ?? AssetType.MAP);
   const [assetScope, setAssetScope] = useState<AssetScope>(computeDefaultScope);
   const [name, setName] = useState('');
+  /** The name the file gave. */
+  const [fileName, setFileName] = useState('');
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
@@ -174,6 +177,7 @@ export default function AssetUploadModal({
     setAssetType(defaultType ?? AssetType.MAP);
     setAssetScope(computeDefaultScope());
     setName('');
+    setFileName('');
     setDescription('');
     setTags([]);
     setTagInput('');
@@ -226,7 +230,9 @@ export default function AssetUploadModal({
     setError(null);
 
     if (!name) {
-      setName(assetNameFrom(file.name.replace(/\.[^/.]+$/, '')));
+      const given = assetNameFrom(file.name.replace(/\.[^/.]+$/, ''));
+      setName(given);
+      setFileName(given);
     }
   };
 
@@ -344,6 +350,9 @@ export default function AssetUploadModal({
     }
   };
 
+  // The name is filled in from the file, so a picked file alone asks nothing, a name typed over it does.
+  const unsaved = useUnsaved(isOpen && ((name.trim() !== '' && name !== fileName) || description !== '' || tags.length > 0 || tagInput !== ''), handleClose, { busy: uploading });
+
   if (!isOpen) return null;
 
   // Scope descriptions shown below the selector
@@ -390,14 +399,14 @@ export default function AssetUploadModal({
   return (
     <Modal mid
       open={isOpen}
-      onClose={handleClose}
+      onClose={unsaved.close}
       title={isDocument ? 'Upload a document' : 'Upload asset'}
       icon={Upload}
       size="md"
       closeDisabled={uploading}
       footer={
         <>
-          <Button onClick={handleClose} disabled={uploading} variant="secondary">
+          <Button onClick={unsaved.close} disabled={uploading} variant="secondary">
             Cancel
           </Button>
           <Button onClick={handleUpload} disabled={!selectedFile || !name.trim() || uploading}>
@@ -406,6 +415,7 @@ export default function AssetUploadModal({
         </>
       }
     >
+      {unsaved.dialog}
       <div className="flex flex-col gap-6">
         {error && (
           <p ref={errorRef} role="alert" className="text-sm text-danger-ink">

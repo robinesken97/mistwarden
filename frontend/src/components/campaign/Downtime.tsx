@@ -31,6 +31,7 @@ import { FIFTH_EDITION_SKILLS, skillLabel } from '@/utils/rules/fifthEdition';
 import { apiErrorMessage } from '@/utils/errors';
 import { coinWords, LIFESTYLE_CP_PER_DAY, LIFESTYLES, SPELL_SCHOOLS, type Lifestyle, type SpellSchool } from '@/utils/rules/dayRules';
 import { randomId } from '@/utils/uuid';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 /** As the server's (backend validators/downtime.ts). */
 const DAYS_MAX = 365;
@@ -166,6 +167,9 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
     }
   });
 
+  // Closing keeps the draft (PassTime holds it), so only leaving the page asks.
+  const { dialog } = useUnsaved(!done && draft.name.trim() !== '', onClose);
+
   if (done) {
     const some = (status: DowntimeResult['status']) => done.characters.some((c) => c.status === status);
     return (
@@ -199,6 +203,7 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
           <Button type="button" variant="soft-accent" onClick={apply} loading={sending.pending()} disabled={!sendable}>Apply</Button>
         </>
       )}>
+      {dialog}
       <ListBody lead={<span role="status">{lead}</span>} problem={problem ?? refused}>
         {state.unsure && !sending.pending() && (
           <div className="mt-6">

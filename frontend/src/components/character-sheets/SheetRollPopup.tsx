@@ -40,6 +40,9 @@ import { attackSymbol } from './fifth-edition/components/AttacksList';
 import { dieRollKind } from '@/utils/featureBlocks';
 import { applyRollMode, getModeLabels, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
 import { DieIcon } from '@/components/ui/DieButton';
+import { Row } from '@/components/ui/Row';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { KIND_RING } from '@/utils/spellKinds';
 import RolledDie from '@/components/ui/RolledDie';
 import RollEntry from '@/components/ui/RollEntry';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -47,7 +50,6 @@ import AutomationHint from '@/components/ui/AutomationHint';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
-import { cn } from '@/utils/cn';
 import type { RollModeReason, RollSituation } from '@/utils/rules/fifthEdition';
 import { appliesOnTarget, attackSituation, coverOnAttack, effectsOn, targetContext, type AttackSurroundings, type AttackTarget } from '@/utils/rules/targetContext';
 import { attackerWeapon } from '@/utils/rules/attackAutomation';
@@ -368,7 +370,6 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
   const dieHead = (row: (typeof dieRows)[number]) => row.rolled?.group ?? 'Feature dice';
   const dieGroups = [...new Set(dieRows.map(dieHead))].map((head) => [head, dieRows.filter((row) => dieHead(row) === head)] as const);
   const pressSays = `Press a die to roll this ${dieRollKind(purpose) ?? 'roll'} with it.`;
-  const DieTag = onDie ? 'button' : 'div';
 
   return (
     <>
@@ -468,18 +469,18 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
         <Block key={head} data-roll-dice className={SECTION}>
           <BlockHeader tone="sub" as="div">{head}</BlockHeader>
           <Hint>{!onDie ? 'Roll it at the table. The X removes it.' : onDropDie && rows.some((r) => r.drop) ? `${pressSays} The X removes a die whose time is over.` : pressSays}</Hint>
-          <div className="row-list">
+          <div>
             {rows.map((row) => (
-              <div key={row.key} className="flex items-center gap-2">
-              <DieTag
-                {...(onDie && { type: 'button' as const, onClick: () => { onDie(row.key); onDone(); } })}
-                className={cn('flex min-w-0 flex-1 min-h-11 items-center gap-3 rounded-lg py-3 text-left text-base text-ink', onDie && 'transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-brand')}
-              >
-                {row.rolled ? <span aria-hidden="true" className="flex"><RolledDie faces={row.rolled.sides} value={row.rolled.value} size={24} /></span> : <DieIcon face={dieForExpression(row.label) ?? 20} />}
-                <span className="min-w-0 [text-box:trim-both_cap_alphabetic]">{row.label}</span>
-              </DieTag>
-              {row.drop && onDropDie && <IconButton icon={X} ghost size="hit" label={row.drop} className="mr-1.5" onClick={(e) => { if (e.detail < 2) onDropDie(row.key); }} />}
-              </div>
+              <Row
+                key={row.key}
+                className="relative"
+                fill={onDie && 'hover:before:bg-fill'}
+                lead={row.rolled ? <span aria-hidden="true" className="grid size-10 place-items-center"><RolledDie faces={row.rolled.sides} value={row.rolled.value} size={24} /></span>
+                  : <SymbolDisc ring={KIND_RING.plain} className="size-10"><DieIcon face={dieForExpression(row.label) ?? 20} className="text-inherit" /></SymbolDisc>}
+                // The press reaches over the whole row, under the X.
+                title={onDie ? <button type="button" onClick={() => { onDie(row.key); onDone(); }} className="text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-brand">{row.label}</button> : row.label}
+                trailing={row.drop && onDropDie && <IconButton icon={X} ghost size="hit" label={row.drop} className="z-[1]" onClick={(e) => { if (e.detail < 2) onDropDie(row.key); }} />}
+              />
             ))}
           </div>
         </Block>

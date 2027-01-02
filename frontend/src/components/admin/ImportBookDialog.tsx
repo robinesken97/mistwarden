@@ -32,6 +32,7 @@ import { OnOff, FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 import { BookUp, FileX, TriangleAlert } from 'lucide-react';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 type FileKind = Extract<LibraryKind, 'creatures' | 'spells' | 'items' | 'species' | 'backgrounds' | 'feats'>;
 const FILE_KINDS: readonly FileKind[] = ['creatures', 'spells', 'items', 'species', 'backgrounds', 'feats'];
@@ -117,6 +118,8 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
     onClose();
   };
 
+  const unsaved = useUnsaved(open && (name !== '' || tag !== ''), close, { busy: busy !== null });
+
   const body = async (file: File, dryRun: boolean): Promise<BookImportBody> => ({
     markdown: await file.text(), sourceTag, edition: edition as LibraryEdition, name: name.trim() || undefined, dryRun,
     ...(replace && { replaceExisting: true }),
@@ -194,7 +197,7 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
     <Modal mid
       icon={BookUp}
       open={open}
-      onClose={close}
+      onClose={unsaved.close}
       title="Import book"
       size="lg"
       closeDisabled={busy !== null}
@@ -202,13 +205,14 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
       fitContent
       footer={
         <>
-          <Button variant="secondary" onClick={close} disabled={busy !== null}>Cancel</Button>
+          <Button variant="secondary" onClick={unsaved.close} disabled={busy !== null}>Cancel</Button>
           {check && !nothing
             ? <Button onClick={() => void runImport()} loading={busy === 'import'} disabled={busy !== null}>Import</Button>
             : <Button onClick={() => void runCheck()} loading={busy === 'check'} disabled={!ready || busy !== null}>Check import</Button>}
         </>
       }
     >
+      {unsaved.dialog}
       <ListScroll>
         <ModalLead>Markdown files from the book. Creatures, spells, items and options are found in them.</ModalLead>
         {/* Fields 24 px apart, a field's last ink to the next label, labels 14/600 in full ink (rules §1, Robin 16.12.). */}

@@ -8,13 +8,13 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Button, Modal } from '@/components/ui';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { SCROLL_TO_EDGE } from '@/components/ui/Modal';
 import { cn } from '@/utils/cn';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, error, busy, onSubmit, onClose, children }: {
   icon: LucideIcon;
@@ -35,9 +35,8 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
 }) {
   const formId = useId();
   const [opened] = useState(() => JSON.stringify(values));
-  const [asking, setAsking] = useState(false);
   const { ref: bodyRef, more } = useScrollMore<HTMLFormElement>(undefined, 'y', 12);
-  const close = () => (JSON.stringify(values) === opened ? onClose() : setAsking(true));
+  const { close, dialog } = useUnsaved(JSON.stringify(values) !== opened, onClose, { busy });
 
   return (
     <>
@@ -66,11 +65,7 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
         {/* Outside the scroll area, so the fade never dims it. */}
         {error && <p role="alert" className="shrink-0 pt-3 text-sm leading-5 text-danger-ink">{error}</p>}
       </Modal>
-      <UnsavedDialog
-        isOpen={asking}
-        onConfirm={onClose}
-        onCancel={() => setAsking(false)}
-      />
+      {dialog}
     </>
   );
 }
@@ -97,7 +92,7 @@ export function EditorSwitch({ label, hint, checked, onChange, disabled }: {
 }) {
   const hintId = useId();
   return (
-    <SettingsRow bare label={label} hint={hint} hintId={hintId} className="gap-3! [&_.row-title]:text-sm">
+    <SettingsRow bare label={label} hint={hint} hintId={hintId} className="gap-3!">
       <OnOff label={label} checked={checked} onChange={onChange} disabled={disabled} describedBy={hintId} />
     </SettingsRow>
   );

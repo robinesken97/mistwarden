@@ -12,11 +12,11 @@ import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import { BlockStack } from '@/components/ui/Block';
 import { FIELD } from '@/components/ui/SettingsBlocks';
 import { Button, Modal, SCROLL_TO_EDGE, Field, Input, Textarea, Select } from '@/components/ui';
-import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 interface CreateCampaignModalProps {
   isOpen: boolean;
@@ -36,22 +36,15 @@ export default function CreateCampaignModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const [asking, setAsking] = useState(false);
-
   const discard = () => {
-    setAsking(false);
     setName('');
     setGameSystem(GameSystem.FIFTH_EDITION);
     setDescription('');
     setError('');
     onClose();
   };
-  const changed = name !== '' || description !== '' || gameSystem !== GameSystem.FIFTH_EDITION;
-  const handleClose = () => {
-    if (loading) return;
-    if (changed) setAsking(true);
-    else discard();
-  };
+  const changed = isOpen && (name !== '' || description !== '' || gameSystem !== GameSystem.FIFTH_EDITION);
+  const unsaved = useUnsaved(changed, discard, { busy: loading });
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -95,14 +88,14 @@ export default function CreateCampaignModal({
     <>
     <Modal mid
       open={isOpen}
-      onClose={handleClose}
+      onClose={unsaved.close}
       title="Create campaign"
       icon={MapIcon}
       closeDisabled={loading}
       fitContent
       footer={
         <>
-          <Button type="button" onClick={handleClose} disabled={loading} variant="soft">
+          <Button type="button" onClick={unsaved.close} disabled={loading} variant="soft">
             Cancel
           </Button>
           <Button type="submit" form="create-campaign-form" variant="soft-accent" disabled={!name.trim()} loading={loading}>
@@ -182,7 +175,7 @@ export default function CreateCampaignModal({
         </form>
       </div>
     </Modal>
-    <UnsavedDialog isOpen={asking} onConfirm={discard} onCancel={() => setAsking(false)} />
+    {unsaved.dialog}
     </>
   );
 }
