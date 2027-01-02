@@ -289,6 +289,8 @@ const followUp = z.object({
   lasting: lasting.optional(),
   gains: z.object({ amount, temp: z.literal(true).optional(), dealt: z.enum(['all', 'half']).optional(), type: damageType.optional() }).strict().optional(),
   gained: z.literal(true).optional(),
+  second: whole(5, 60).optional(),
+  spread: z.literal(true).optional(),
 }).strict();
 
 const target = z.object({
@@ -351,6 +353,7 @@ const announced = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   frenzy: z.literal(true).optional(),
+  newCast: z.literal(true).optional(),
   piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }), ammo: z.literal(true).optional(), weapon: whole(0, 10_000).optional(), countOnly: z.literal(true).optional() }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
@@ -391,13 +394,14 @@ export const CombatEventSchema = z.object({
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable(), from: name.optional(), ritual: z.literal(true).optional() }).strict().optional(),
   weapon: weapon.optional(),
   action: weapon.optional(),
-  feature: z.object({ name, effect: storedEffect, immunity: storedEffect, toZero: z.literal(true).optional(), move: whole(5, 100).optional() }).strict().optional(),
+  feature: z.object({ name, effect: storedEffect, immunity: storedEffect, passed: storedEffect, hinders: z.array(z.string().max(40)).max(14).optional(), toZero: z.literal(true).optional(), move: whole(5, 100).optional() }).strict().optional(),
   redirect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
   redirected: z.literal(true).optional(),
   flask: z.enum(THROWN_FLASKS).optional(),
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
   opportunity: z.literal(true).optional(),
+  ranFt: whole(0, 10_000).optional(),
   bonusAttack: z.enum(BONUS_ATTACKS).optional(),
   area: placedArea.extend({ mapId: id, damageType: damageType.optional() }).optional(),
   announced: announced.optional(),

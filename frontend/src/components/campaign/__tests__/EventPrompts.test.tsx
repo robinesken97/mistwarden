@@ -209,11 +209,11 @@ describe('the window', () => {
     await waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
     await userEvent.type(screen.getByLabelText('Note'), 'Flee');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    const question = await screen.findByRole('dialog', { name: 'Discard your changes?' });
+    const question = await screen.findByRole('dialog', { name: 'Close without saving?' });
     await userEvent.click(within(question).getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByLabelText('Note')).toHaveValue('Flee');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Discard your changes?' })).getByRole('button', { name: 'Discard changes' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Close without saving?' })).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.putEventPrompts).not.toHaveBeenCalled();
   });

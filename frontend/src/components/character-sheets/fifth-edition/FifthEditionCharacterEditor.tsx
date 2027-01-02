@@ -70,6 +70,8 @@ import SpellsSection from './editor/SpellsSection';
 import InventorySection from './editor/InventorySection';
 import FeaturesSection from './editor/FeaturesSection';
 import StorySection from './editor/StorySection';
+import KeepCopy from './editor/KeepCopy';
+import EditWindow, { AllFieldsLink, type EditHost } from './editor/EditWindow';
 import type { EditorForm } from './editor/shared';
 import { SheetCharacterContext } from '@/hooks/useHeldEntries';
 import { useSheetLibrary } from '@/hooks/useSheetLibrary';
@@ -105,6 +107,8 @@ interface FifthEditionCharacterEditorProps {
   isDm?: boolean;
   /** The open section, held by the sheet so that it is still open when the editor is opened again. */
   sectionState?: [TabId, (section: TabId) => void];
+  /** Shown as the app's own "Edit character" window (EditWindow.tsx), a dialog of its own; else the sections alone, in what holds them. */
+  edit?: EditHost;
 }
 
 export type TabId = (typeof SECTIONS)[number][0];
@@ -339,12 +343,14 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
   allowTokenPicture = true,
   isDm,
   sectionState,
+  edit,
 }) => {
   const standsIn = useStandsIn(character.id);
   const atTable = useOptionalCampaign()?.userRole === 'GM';
   const viewerIsDm = isDm ?? atTable;
   const ownSection = useState<TabId>('character');
   const [activeTab, setActiveTab] = sectionState ?? ownSection;
+  const [step, setStep] = useState(edit?.step ?? 'details');
   const portraitInputId = useId();
   const [isSaving, setIsSaving] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
@@ -992,8 +998,8 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
     return value.split(',').map(i => i.trim()).filter(i => i);
   };
 
-  // Handle form submission
-  const handleSubmit = async () => {
+  // Handle form submission; `then` runs once it is saved and the editor holds nothing unsaved.
+  const handleSubmit = async (then?: () => void) => {
     // A completed save means nothing is pending any more — unless the sheet was
     // edited again while the save was in flight, which the recheck preserves.
     const savedSnapshot = sheetSnapshot;
@@ -1028,13 +1034,20 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
       dirtyRef.current = stillDirty;
       onDirtyChange?.(stillDirty);
       // Typed while the save was in flight: the editor keeps it, unsaved.
-      if (!stillDirty) onDone?.();
+      if (stillDirty) return;
+      onDone?.();
+      then?.();
     };
     const refused = Object.keys(validateForm());
     if (refused.length > 0) {
       // The first refused box that is on a tab, so the player sees it.
       const onTab = refused.map(tabOfError).find((tab): tab is TabId => tab !== null);
-      if (onTab) setActiveTab(onTab);
+      if (onTab) {
+        setActiveTab(onTab);
+        // A step with the refused box itself says it under the box.
+        const own = { details: 'characterName', species: 'race' }[step];
+        if (edit && !refused.every((key) => key === own)) setStep('all');
+      }
       return;
     }
 
@@ -1230,18 +1243,24 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
   // Each message once: six ability scores out of range say the same thing.
   const refusals = [...new Set(Object.entries(errors).filter(([key, message]) => message && !NOT_IN_SUMMARY.has(key)).map(([, message]) => message))];
 
-  return (
-    <div
-      className="fields-mid flex min-h-0 flex-1 flex-col bg-surface"
-      style={sheetAccentVariables(themeChoice)}
-      onInputCapture={noteInteraction}
-      onChangeCapture={noteInteraction}
-      onPointerDownCapture={noteInteraction}
-      onClickCapture={noteInteraction}
-    >
+  const bonusesToo = !campaignId || viewerIsDm;
+  const characterSection = (brief = false) => (
+    <CharacterSection form={form} brief={brief} standsIn={standsIn} onLevel={changeLevel}
+    onLevelFocus={() => { levelBonusFollows.current = formData.proficiencyBonus === levelProficiencyBonus(formData.level); }}
+    onLevelBlur={() => { levelBonusFollows.current = null; }}
+    pictures={{
+      allowed: allowTokenPicture && !standsIn, portrait: portraitPreview || formData.portraitUrl || undefined, token: tokenImagePreview, portraitInputId,
+      onPortrait: handlePortraitChange, onToken: handleTokenImageChange, onRemovePortrait: removePortrait, onRemoveToken: removeTokenPicture, personal: !character.campaignId,
+    }}
+    colour={{
+      open: showColorPicker, setOpen: setShowColorPicker, selected: selectedColor, isCustom: isCustomColor, hex: customColorHex,
+      has: hasColour, pick: handlePresetColorSelect, custom: handleCustomColorChange, clear: clearColour,
+    }} />
+  );
+  const sections = (
       <ScrollBody className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-u16 pb-1 pt-u16">
       {/* Two rows of four: eight words do not fit one row on a phone. */}
-      <EditorSections label="Sheet sections" value={activeTab} sections={SECTIONS} onChange={setActiveTab}
+      <EditorSections label="Sheet sections" value={activeTab} sections={SECTIONS} onChange={setActiveTab} compact={!!edit}
         // A phone or a finger (16 px words): the columns are as wide as their longest word needs, or "Character" reaches its fill's edge.
         segmentsClassName="[&_[role=radio]]:px-1 [&_[role=radiogroup]]:grid-flow-row [&_[role=radiogroup]]:grid-cols-4 max-sm:[&_[role=radiogroup]]:grid-cols-[89fr_83fr_78fr_69fr] pointer-coarse:[&_[role=radiogroup]]:grid-cols-[89fr_83fr_78fr_69fr]">
         {refusals.length > 0 && (
@@ -1260,22 +1279,10 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
             {broughtWithinRange.join(', ')}. Saving keeps the new values.
           </p>
         )}
-            {activeTab === 'character' && (
-              <CharacterSection form={form} standsIn={standsIn} onLevel={changeLevel}
-                onLevelFocus={() => { levelBonusFollows.current = formData.proficiencyBonus === levelProficiencyBonus(formData.level); }}
-                onLevelBlur={() => { levelBonusFollows.current = null; }}
-                pictures={{
-                  allowed: allowTokenPicture && !standsIn, portrait: portraitPreview || formData.portraitUrl || undefined, token: tokenImagePreview, portraitInputId,
-                  onPortrait: handlePortraitChange, onToken: handleTokenImageChange, onRemovePortrait: removePortrait, onRemoveToken: removeTokenPicture, personal: !character.campaignId,
-                }}
-                colour={{
-                  open: showColorPicker, setOpen: setShowColorPicker, selected: selectedColor, isCustom: isCustomColor, hex: customColorHex,
-                  has: hasColour, pick: handlePresetColorSelect, custom: handleCustomColorChange, clear: clearColour,
-                }} />
-            )}
+            {activeTab === 'character' && characterSection()}
             {activeTab === 'stats' && (
               <StatsSection form={form} levelBonus={levelBonus} initiativeModifier={initiativeModifier} passivePerception={passivePerception}
-                passiveOtherBonusMin={passiveOtherBonusMin} exhaustion={exhaustion} bonusesToo={!campaignId || viewerIsDm} />
+                passiveOtherBonusMin={passiveOtherBonusMin} exhaustion={exhaustion} bonusesToo={bonusesToo} />
             )}
             {activeTab === 'skills' && <SkillsSection form={form} abilityOf={SKILL_ABILITIES} />}
             {activeTab === 'attacks' && (
@@ -1300,16 +1307,50 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
             {activeTab === 'features' && <FeaturesSection form={form} />}
             {activeTab === 'story' && <StorySection form={form} />}
       </EditorSections>
+      {edit && <KeepCopy character={character} />}
       </ScrollBody>
+  );
+  // Level up and "Remove level" work on the stored sheet: what was changed here is saved first.
+  const savedFirst = (then: () => void) => {
+    if (dirtyRef.current) void handleSubmit(then);
+    else { onDone?.(); then(); }
+  };
+  const corrected = broughtWithinRange.length > 0;
+  const byHand = () => { setActiveTab('character'); setStep('all'); };
+
+  return (
+    <div
+      className={edit ? 'contents' : 'fields-mid flex min-h-0 flex-1 flex-col bg-surface'}
+      style={sheetAccentVariables(themeChoice)}
+      onInputCapture={noteInteraction}
+      onChangeCapture={noteInteraction}
+      onPointerDownCapture={noteInteraction}
+      onClickCapture={noteInteraction}
+    >
+      {edit ? (
+        <EditWindow form={form} host={{ ...edit, standsIn }} bonusesToo={bonusesToo} step={step} onStep={setStep} details={characterSection(true)} allFields={sections} accent={sheetAccentVariables(themeChoice)} saving={isSaving}
+          // A refused picture is said under it where the pictures are.
+          problem={errors.submit || (step !== 'details' && !(step === 'all' && activeTab === 'character') && (errors.tokenImage || errors.portrait)) || undefined}
+          note={corrected && step !== 'all' ? <>Saving also corrects numbers a sheet cannot store. <AllFieldsLink onClick={byHand} /> lists them.</> : undefined}
+          // Nothing changed: nothing is sent.
+          onSave={() => { if (dirtyRef.current || corrected) void handleSubmit(); else onDone?.(); }} onClose={onCancel}
+          onByHand={byHand}
+          onLevelUp={edit.onLevelUp && ((className) => savedFirst(() => edit.onLevelUp!(className)))}
+          onUndoLevelUp={edit.onUndoLevelUp && (() => savedFirst(edit.onUndoLevelUp!))} />
+      ) : (
+        <>
+      {sections}
       {/* Sticky for the places that let the page or the whole card scroll (the character page, a template). */}
       <div className="sticky bottom-0 z-10 shrink-0 bg-surface px-u16 py-u16">
         {errors.submit && <p className="pb-3 text-center text-sm leading-5 text-danger-ink">{errors.submit}</p>}
         {/* Two equal buttons at every width, as in every editor. */}
         <div className="grid grid-cols-2 gap-u8">
           <Button type="button" variant="soft" onClick={onCancel}>Cancel</Button>
-          <Button type="button" variant="soft-accent" onClick={handleSubmit} disabled={isSaving}>{isSaving ? 'Saving' : 'Save'}</Button>
+          <Button type="button" variant="soft-accent" onClick={() => void handleSubmit()} disabled={isSaving}>{isSaving ? 'Saving' : 'Save'}</Button>
         </div>
       </div>
+        </>
+      )}
       {campaignId && <RefreshLibraryLists campaignId={campaignId} />}
       {/* Without a campaign the pickers read the instance's library (null). */}
       {picker?.what === 'items' && (

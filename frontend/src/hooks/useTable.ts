@@ -5,6 +5,8 @@ import { useLocation, useNavigate, type NavigateFunction } from 'react-router';
 export interface CharacterRoute {
   /** The campaign whose table the visitor came from: the page's way back leads there. */
   table?: string;
+  /** Opens the sheet's "Edit character" window at once. */
+  edit?: boolean;
   /** Opens the "New character" window at once. */
   create?: boolean;
   /** The guided builder is open, for this campaign (null: the instance library): a reload opens it again. */

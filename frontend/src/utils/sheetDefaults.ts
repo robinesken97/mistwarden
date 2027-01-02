@@ -6,7 +6,7 @@
  */
 
 import type { FifthEditionAttack, FifthEditionCharacterData, FifthEditionHitDice, FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
-import type { CharacterOptions, SpeciesRow } from '@/types/characterOptions';
+import type { BackgroundRow, CharacterOptions, SpeciesRow } from '@/types/characterOptions';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 import { speciesNumbers } from '@/utils/characterBuilder';
@@ -15,7 +15,7 @@ import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils
 import { hitDieSize } from '@/utils/hitDice';
 import { averageHitDie, spellSlotsFor, withSubclassCasting, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 import { appliedItem, appliedSpell } from '@/utils/libraryRows';
-import { nameKey, rowVersions, sameName as same } from '@/utils/onePerName';
+import { nameKey, rowVersions, sameName as same, type OnePerName } from '@/utils/onePerName';
 import { hpMaxPerLevelBonus, sheetModifiers } from '@/utils/rules/effects';
 import { manualAttackRow, type DerivedAttack } from '@/utils/rules/effects/attacks';
 import { resolveMapping, resyncFeatures, type MappingRow } from '@/utils/rules/effects/resync';
@@ -45,7 +45,7 @@ function countedClasses(sheet: Sheet) {
 }
 
 /** The size of a class's hit die: the library's, else the one of its pool on the sheet. */
-function hitDieOf(sheet: Sheet, className: string, library: SheetLibrary): number | undefined {
+export function hitDieOf(sheet: Sheet, className: string, library: SheetLibrary): number | undefined {
   const row = library.classes?.find((c) => same(c.name, className));
   if (row) return row.progression.hitDie;
   const pools = sheet.hitDice ?? [];
@@ -112,6 +112,29 @@ function speciesOn(sheet: Pick<Sheet, 'race' | 'featuresAndTraits'>, library: Sh
     const subs = rowsOn(told, [...new Set(told.map((r) => subOf(r)!.name))].flatMap((sub) => booksOf(sheet, 'species', sub))).map((r) => subOf(r)!);
     return bases.flatMap((row) => subs.map((sub) => speciesNumbers({ ...row, data: { ...row.data, subspecies: [sub] } }, sub.name)));
   });
+}
+
+/** Of a name's rows the one of the book the sheet's features name, else the first. */
+const ofBook = <T extends { source: string }>(rows: readonly T[], books: readonly string[]): T | undefined => rows.find((r) => books.includes(r.source)) ?? rows[0];
+
+/** The species a stored sheet names, as the creator holds its choice: the library's row and subspecies, or the name alone where it has none. */
+export function storedSpecies(sheet: Pick<Sheet, 'race' | 'featuresAndTraits'>, species: ReadonlyArray<OnePerName<SpeciesRow>>): { name: string; id?: string; source?: string; subspecies?: string } | null {
+  const race = sheet.race?.trim();
+  if (!race) return null;
+  const rows = species.flatMap((s) => rowVersions<SpeciesRow>(s));
+  const subOf = (row: SpeciesRow) => row.data.subspecies.find((s) => same(s.name, race) || same(`${s.name} ${row.name}`, race))?.name;
+  const named = rows.filter((r) => same(r.name, race));
+  const found = named.length ? named : rows.filter(subOf);
+  const row = found.length ? ofBook(found, [...booksOf(sheet, 'species', found[0].name), ...booksOf(sheet, 'species', subOf(found[0]) ?? '')]) : undefined;
+  return row ? { name: row.name, id: row.id, source: row.source, subspecies: named.length ? undefined : subOf(row) } : { name: race };
+}
+
+/** The same for its background. */
+export function storedBackground(sheet: Pick<Sheet, 'background' | 'featuresAndTraits'>, backgrounds: ReadonlyArray<OnePerName<BackgroundRow>>): { name: string; id?: string; source?: string } | null {
+  const name = sheet.background?.trim();
+  if (!name) return null;
+  const row = ofBook(backgrounds.flatMap((b) => rowVersions<BackgroundRow>(b)).filter((b) => same(b.name, name)), booksOf(sheet, 'background', name));
+  return row ? { name: row.name, id: row.id, source: row.source } : { name };
 }
 
 /** The walking speed and darkvision of the species (or subspecies) the sheet names; undefined where its book is not known and the books differ. */

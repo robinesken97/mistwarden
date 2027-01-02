@@ -158,11 +158,11 @@ describe.each([
   ['Fantasy d20', () => render(<FantasyD20CharacterEditor character={fantasyD20Character()} onSave={noop} onCancel={vi.fn()} />)],
   ['Horror d100', () => render(<HorrorD100CharacterEditor character={horrorD100Character()} onSave={noop} onCancel={vi.fn()} />)],
   ['Flexible', () => render(<FlexibleCharacterSheetEdit character={freeform} onSave={noop} onCancel={vi.fn()} />)],
-] as const)('the %s editor\'s portrait caption', (_system, show) => {
+] as const)('the %s editor\'s portrait caption', (system, show) => {
   // From sm up the caption was hung under the portrait out of the flow, on
   // one line, and ran into the field beside it. jsdom lays nothing out, so
   // the classes that decide its width are asserted; the browser shows it.
-  it('stays in the portrait\'s column at every width, as wide as the portrait, and wraps', () => {
+  it('stays in the portrait\'s column at every width, in the flow', () => {
     show();
     // The box holding the notes under the portrait (PortraitNotes).
     const box = screen.getByText('Saves as personal token.').parentElement;
@@ -170,8 +170,15 @@ describe.each([
     if (!column) throw new Error('no portrait column');
     expect(column.querySelector('input[type="file"]')).not.toBeNull();
     const circle = column.querySelector('label > :first-child');
-    expect(widths(column).length).toBeGreaterThan(0);
-    expect(widths(column)).toEqual(widths(circle));
+    // The 5E editor gives each picture half of the row: its caption has one line of that, still in the flow.
+    if (system !== '5E') {
+      expect(widths(column).length).toBeGreaterThan(0);
+      expect(widths(column)).toEqual(widths(circle));
+    } else {
+      expect(widths(column)).toEqual([]);
+      expect(classes(column)).toContain('min-w-0');
+      expect(classes(column.parentElement)).toContain('grid-cols-2');
+    }
     for (const list of [classes(box), classes(column)]) {
       for (const utility of ['absolute', 'fixed', 'whitespace-nowrap', 'w-max', 'w-fit']) {
         expect(atSomeWidth(list, utility), `${utility} in "${list.join(' ')}"`).toBe(false);
