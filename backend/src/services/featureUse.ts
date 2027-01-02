@@ -26,7 +26,7 @@ import { auraGrantEffect, opposed } from '../utils/rules/effects/aura';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { sheetModifiers } from '../utils/rules/effects/evaluate';
 import { formulaValue } from '../utils/rules/effects/formula';
-import { AHEAD_DICE_MAX, readEffects, type AllyActs, type Effect, type Modifier } from '../utils/rules/effects/model';
+import { AHEAD_DICE_MAX, readEffects, type AllyActs, type DiceFormula, type Effect, type Modifier } from '../utils/rules/effects/model';
 import { costPayerNames, fifthEditionSpellSaveDC, type FeatureCost } from '../utils/rules/fifthEdition';
 import { withSpellAbility } from '../utils/rules/spellAbility';
 import { cellAt } from '../utils/tokenCentre';
@@ -55,6 +55,7 @@ import { addArea } from './mapAreas';
 import { placedSource, placers } from './placedAuras';
 import { afterUse, carryUse, holderOfCharacter, tellsOf, type MomentHolder } from './moments';
 import { endOffer, giveFreeMove, isDown, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type EventCardClose } from './reactions';
+import { typedExpression, typedWords } from './typedRolls';
 import { defensesShown, defensesText, type ShownDefenses } from './shownDefenses';
 import { sidesOf } from './sides';
 import { formOf } from './transform';
@@ -200,12 +201,14 @@ async function trade(using: Using, { way, level, which }: FeatureUseOf<'trade'>)
 // ── A price that is chosen (model.ts ChosenCost) ──
 
 /** The DM may pay less than is asked: what the sheet lacks is told, as with any feature. What it does is carried out as a moment's (services/moments.ts). */
-async function spend(using: Using, { points, target, which }: FeatureUseOf<'spend'>): Promise<FeatureUsed> {
+async function spend(using: Using, { points, target, which, typed }: FeatureUseOf<'spend'>): Promise<FeatureUsed> {
   const { io, member, gm, character, sheet, entry, own, warnings } = using;
   const block = blocksOf(sheet, entry, 'chosenCost')[which ?? 0];
   if (!block) return refuse(`${entry.name} has no price to choose`);
   const [least, most] = [block.least ?? 1, Math.max(block.least ?? 1, formulaValue(block.most, sheet))];
   if (points < least || points > most) return refuse(`${entry.name} is used for ${least === most ? least : `${least} to ${most}`}`);
+  const does = typed ? withTyped(forPoints(block, points), typed.total, sheet) : forPoints(block, points);
+  if (typeof does === 'string') return refuse(`${entry.name} ${does}`);
   const payers = block.from ? [block.from].flat() : [entry.name];
   const left = namedLeft(collectSheetFeatures(sheet), payers, sheet) ?? 0;
   if (left < points && !gm) return refuse(`${payers[0]} has ${left} left, and this costs ${points}`);
@@ -229,9 +232,25 @@ async function spend(using: Using, { points, target, which }: FeatureUseOf<'spen
   };
   const holder = own ?? (await holderOfCharacter(member.campaignId, character.id))!;
   const name = entry.name.slice(0, 100);
-  const used = await carryUse(io, member.campaignId, holder, { source: { kind: 'feature', name }, trigger: { on: 'used', ...forPoints(block, points) } }, sheet,
+  const used = await carryUse(io, member.campaignId, holder, { source: { kind: 'feature', name }, trigger: { on: 'used', ...does } }, sheet,
     !onto ? undefined : harms ? { tokenId: onto.at.token.id } : { other: onto.at }, { pay, price: `${points} ${payers[0]}` });
+  // No dice are left to roll in it, so nothing else puts the total in the log. One a card asks about first stands on the card.
+  if (used.ok && typed && !used.asked) await rollForMember(io, member, {
+    expression: typedExpression(typed), kind: 'damage' in does.action ? 'damage' : 'heal', purpose: `${name}${typedWords(typed)}`, label: name, characterName: character.name,
+    ...(holder.mapId ? { tokenId: holder.token.id, mapId: holder.mapId } : { sheetId: character.id }), ...(holder.token.visible === false && { secret: true }),
+  });
   return used.ok ? done(using, used.asked && { asked: true }) : used;
+}
+
+/** What it does with `total`, which its dice showed on the table, in their place; or why that total is not taken. */
+function withTyped(does: ReturnType<typeof forPoints>, total: number, sheet: unknown): ReturnType<typeof forPoints> | string {
+  const action = does.action as Record<string, unknown>;
+  const key = (['heal', 'tempHp', 'damage'] as const).find((k) => typeof action[k] === 'object' && action[k] !== null && 'sides' in action[k]);
+  if (!key) return 'rolls no dice of its own';
+  const { count, sides } = action[key] as DiceFormula;
+  const dice = formulaValue(count, sheet);
+  if (total < dice || total > dice * sides) return `gives ${dice} to ${dice * sides}`;
+  return { ...does, action: { ...action, [key]: total } as typeof does.action };
 }
 
 // ── An ally acts at once (model.ts AllyActs) ──
@@ -262,7 +281,7 @@ async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Pr
   const entryOf = () => getState(campaignId).combatants.find((c) => c.tokenId === token.id);
   const asks = fight.active && !!mapId && !!entryOf() && (await campaignEffectsMode(campaignId)) !== 'manual';
   const unseen = !!own && !(await tellsOf(campaignId, own.token, token));
-  const barred = block.reaction ? await cannotReact(campaignId, token, using.settings.rules) : null;
+  const barred = await cannotReact(campaignId, token, using.settings.rules, !!block.reaction);
   if (barred && barred !== HIDDEN_BAR) return refuse(`${who}: ${barred}`);
   const made = await carryOut(using, block.action, (tx) => payUse(tx, using, block.cost), block.cost ? costPayerNames(block.cost) : []);
   if (!made.ok) return made;
@@ -273,7 +292,7 @@ async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Pr
     await tellGms(campaignId, name, `${name}: ${does}. Its player is not shown ${tokenDisplayName(own!.token)}, so nobody was asked: do it by hand.`, token.id);
     return done(using);
   }
-  if (barred) await tellGms(campaignId, name, `${name}: ${does}, but what is hidden from the players keeps it from reacting: nobody was asked.`, token.id);
+  if (barred) await tellGms(campaignId, name, `${name}: ${does}, but what is hidden from the players keeps it from ${block.reaction ? 'reacting' : 'acting'}: nobody was asked.`, token.id);
   if (barred || !asks) {
     if (!barred) await sayOf(io, campaignId, named.at, name, `${does} (by hand)`);
     // Answered as where a card went out, so that what is hidden is not read from the answer.
@@ -290,12 +309,13 @@ async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Pr
 const bar = ({ refusal }: { refusal?: string }, byEffect: string | undefined): string | null =>
   (refusal && refusal !== CANNOT_ACT ? refusal : byEffect ?? (refusal ? HIDDEN_BAR : null));
 
-/** Why this creature takes no reaction now, or null: HIDDEN_BAR for a condition or an effect only the DM sees. */
-async function cannotReact(campaignId: string, token: Token, rules: Parameters<typeof surpriseRefusal>[1]): Promise<string | null> {
+/** Why this creature does not act at once now, or null: HIDDEN_BAR for a condition or an effect only the DM sees. Without `reaction` nothing of its reaction is asked, only whether it can act at all. */
+async function cannotReact(campaignId: string, token: Token, rules: Parameters<typeof surpriseRefusal>[1], reaction: boolean): Promise<string | null> {
   const fighting = getState(campaignId).active ? getState(campaignId).combatants.find((c) => c.tokenId === token.id) : undefined;
-  if (fighting && economyOf(fighting).reaction) return 'the reaction is used this round';
+  if (reaction && fighting && economyOf(fighting).reaction) return 'the reaction is used this round';
   // Not by its name, which is the DM's to say (turnEconomy.ts incapacitatedRefusal).
   if (formOfToken(token)?.noActions) return 'it takes no actions in the form it is in';
+  if (!reaction) return bar(await incapacitatedRefusal(campaignId, 'PLAYER', token), undefined);
   return surpriseRefusal(fighting, rules, 'react') ?? bar(await incapacitatedRefusal(campaignId, 'PLAYER', token), (await reactionsBarred(campaignId, [token])).get(token.id));
 }
 
@@ -306,10 +326,10 @@ const closeOrder = (campaignId: string, name: string, block: AllyActs): EventCar
     if (!block.does.some((d) => d === picked)) return refuse('Pick one of those offered');
     const token = (await mapTokens(campaignId, card.mapId))?.tokens.find((t) => t.id === card.reactorTokenId);
     if (!token || (await isDown(campaignId, token))) return refuse('It cannot act now');
+    const barred = await cannotReact(campaignId, token, (await campaignSettings(campaignId)).rules, !!block.reaction);
+    if (barred === HIDDEN_BAR) await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} would act now, but what is hidden from the players keeps it from ${block.reaction ? 'reacting' : 'acting'}.`, token.id);
+    if (barred) return refuse(barred === HIDDEN_BAR && !block.reaction ? 'It cannot act now' : barred);
     if (block.reaction) {
-      const barred = await cannotReact(campaignId, token, (await campaignSettings(campaignId)).rules);
-      if (barred === HIDDEN_BAR) await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} would act now, but what is hidden from the players keeps it from reacting.`, token.id);
-      if (barred) return refuse(barred);
       const spent = changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
       if (!spent.ok) return spent;
       void skipEventCardsOf(campaignId, token.id, { late: false, exceptId: card.id });

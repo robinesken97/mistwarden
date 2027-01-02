@@ -226,6 +226,18 @@ describe('a price that is chosen, and what grows with it', () => {
     expect([(await read(allyId)).hp.current, (await read()).hp.current]).toEqual([30, 20]);
   });
 
+  it('takes what real dice showed, no total they cannot show, and logs it as typed', async () => {
+    await surge({ does: { damage: { count: 1, sides: 4 }, type: 'fire' }, to: 'one', feet: 30, each: { dice: 1 } });
+    for (const total of [2, 13]) expect(await pay(3, { target: { tokenId: 'orc' }, typed: { total } })).toMatchObject({ ok: false, error: expect.stringContaining('3 to 12') });
+    expect(await spentOf()).toBe(0);
+    expect(await pay(3, { target: { tokenId: 'orc' }, typed: { total: 11 } })).toMatchObject({ ok: true });
+    const orc = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'orc')?.hp?.current;
+    expect([await orc(), await spentOf()]).toEqual([19, 3]);
+    expect(await prisma.diceRoll.findFirst({ where: { campaignId }, orderBy: { rolledAt: 'desc' } })).toMatchObject({ expression: '11', purpose: `${name} (typed)` });
+    await surge({ does: { tempHp: 4 }, each: { amount: 2 } });
+    expect(await pay(1, { typed: { total: 4 } })).toMatchObject({ ok: false, error: expect.stringContaining('no dice') });
+  });
+
   it('refuses more than it allows or has, fewer than the least, and a creature too far off, and takes nothing', async () => {
     await surge({ least: 2, does: { tempHp: 4 }, each: { amount: 2 }, to: 'one', feet: 5 }, 4);
     await place(foe('orc', 2), foe('far', 20));
@@ -354,8 +366,24 @@ describe('an ally attacks or moves at once', () => {
     expect([offers.other.length, /stunned|incapacitated/i.test(JSON.stringify([told, said.player, said.other]))]).toEqual([0, false]);
   });
 
-  it('refuses an ally in a form that takes no actions, without naming the form, and takes nothing', async () => {
-    await signal();
+  it('asks no ally who cannot act, where the rule takes no reaction either, and lets one without a reaction act', async () => {
+    await signal({ reaction: undefined });
+    fight('hero', 'ally', 'orc');
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [], { conditions: ['Stunned'] })) } });
+    expect(await order()).toMatchObject({ ok: false });
+    expect([await spentOf(), offers.other.length]).toEqual([0, 0]);
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [])) } });
+    setState(campaignId, { ...getState(campaignId), combatants: getState(campaignId).combatants.map((c) => (c.tokenId === 'ally' ? { ...c, economy: { ...economy('ally'), reaction: true } } : c)) } as never);
+    expect(await order()).toMatchObject({ ok: true, asked: true });
+    // Stunned while the card is open: it does not act by it.
+    const { id } = await card();
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [], { conditions: ['Stunned'], hiddenConditions: ['stunned'] })) } });
+    expect(await answer(other, id)).toEqual({ ok: false, error: 'It cannot act now' });
+    await eventually(() => said.gm, (s) => s.some((t) => t.includes(name) && t.includes('hidden')));
+  });
+
+  it.each([[true], [undefined]])('refuses an ally in a form that takes no actions, without naming the form, and takes nothing (reaction: %s)', async (reaction) => {
+    await signal({ reaction });
     await place(foe('orc', 2), foe('guest', 4, { disposition: 'friendly', statBlock: VAMPIRE_FORMS, creatureState: { form: { name: 'mist', size: { width: 1, height: 1 } } } }));
     fight('hero', 'guest', 'orc');
     const told = await order('guest');
@@ -826,9 +854,10 @@ describe('an aura or an area placed at a point', () => {
     await put(4);
     expect(await eventually(inside, (who) => who.length > 0)).toEqual(['ally']);
     const own = (await rows()).find((r) => (r.effect as unknown as Effect).placed)!;
-    const { placed: _placed, ...bare } = own.effect as unknown as Effect;
-    // One of another character's, and one of the holder's that says nothing of the area.
-    for (const id of [heroId, allyId]) await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: id, sourceCharacterId: id, effect: toJson({ ...bare, name: 'Test Forgery' }) } });
+    const { placed, ...bare } = own.effect as unknown as Effect;
+    // One of another character's, with an aura of its own for the other side, and one of the holder's that says nothing of the area.
+    const forged = { ...placed, aura: { ...placed!.aura!, side: 'hostile' as const } };
+    for (const id of [heroId, allyId]) await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: id, sourceCharacterId: id, effect: toJson({ ...bare, name: 'Test Forgery', ...(id === allyId && { placed: forged }) }) } });
     gm.emit('token.move.end', { mapId, tokenId: 'hero', x: 5, y: 1 });
     expect(await eventually(inside, (who) => who.length > 1)).toEqual(['ally', 'hero']);
     const [area] = await areas();
