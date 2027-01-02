@@ -30,6 +30,7 @@ import { coinsInWords, priceForRow } from '@/utils/itemCost';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, Modal } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import SrdCredit from '@/components/common/SrdCredit';
 import { FilterSelect, ICON_PART, SourceFilter, marked, metaNodes, useLibrarySources } from './LibraryRow';
 import { ItemForm, draftInput, draftOf } from './ItemEditor';
 import { ItemEffects } from './ItemEffects';
@@ -175,6 +176,7 @@ function ItemLibraryContent() {
     await queryClient.invalidateQueries({ queryKey: ['item-seed-status'] });
     return `Imported the SRD items: ${r.created} new, ${r.updated} brought up to date.`;
   });
+  const mayListSrd = items.some((i) => i.source === 'srd') || (status.data?.srdCount ?? 0) > 0;
   // The "+" button's import: an administrator's, as the spells' is.
   const imports: MenuAction[] = status.data?.canSeed === true ? [
     { kind: 'command', id: 'srd', label: status.data.srdCount > 0 ? 'Update SRD items' : 'Import SRD items', icon: BookOpen, run: () => void seed(), busy: { active: busy, label: 'Importing.' } },
@@ -312,6 +314,7 @@ function ItemLibraryContent() {
           {near.drawn < Math.min(shown.length, SHOWN_MAX) && <div ref={near.end} />}
           {shown.length > SHOWN_MAX && <p className={NONE}>Showing the first {SHOWN_MAX}.</p>}
         </div>
+        {mayListSrd && <SrdCredit />}
       </LibraryScroll>
 
       {menu && menuItem && (

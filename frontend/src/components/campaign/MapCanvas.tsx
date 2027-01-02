@@ -362,6 +362,9 @@ interface MapCanvasProps {
 
 /** A held arrow moves a group at most once in this many milliseconds per token in it. */
 const GROUP_ARROW_MS_PER_TOKEN = 40;
+
+/** How long after an attack is pressed the bar for its target may still be coming up, in place of a sheet that closes. */
+const AIM_SETTLE_MS = 600;
 /** Whether the pointer is on one of the table's floating cards (`data-table-card`). */
 const onTableCard = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-table-card]');
 
@@ -5083,6 +5086,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // acts, and who stands near it, stay in sight over it and its stat block's head. A view moved away by hand before stays.
   const aimedFrom = useTargets((s) => (s.choice?.mapId === currentMap?.id ? s.choice?.actorTokenId : undefined));
   const aimFoot = openArea.y + openArea.height - (tableLayout === 'phone' ? Math.max(0, notices - mapCover.bottom) : 0);
+  // Only as the bar comes up: a notice that joins or grows later must not move the map under a finger about to press a target.
+  const aimed = useTargets((s) => (s.choice ? `${s.choice.source.key} ${s.choice.actorTokenId}` : null));
+  const aimedAt = useRef(0);
+  useEffect(() => { aimedAt.current = performance.now(); }, [aimed]);
   const followAim = useEffectEvent(() => {
     // Once it is sent, the attack's own card may cover the place.
     const actor = tableLayout === 'phone' && aimedFrom && !useTargets.getState().sending ? tokens.find((t) => t.id === aimedFrom) : undefined;
@@ -5093,7 +5100,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const free = aimFoot - openArea.y;
     if (at >= openArea.y && at <= canvasSize.height) keepInView(actor, { ...openArea, height: Math.max(free / 2, free - 2 * currentMap.gridSize * view.zoom) });
   });
-  useEffect(() => followAim(), [aimFoot]);
+  useEffect(() => { if (performance.now() - aimedAt.current <= AIM_SETTLE_MS) followAim(); }, [aimFoot]);
 
   /**
    * Select the next token along (`.`) or the one before (`,`): for the GM

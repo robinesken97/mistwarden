@@ -111,6 +111,8 @@ export interface ReactionOffer {
   /** The creature that set it off (the one leaving reach); null for a readied action. */
   triggerTokenId: string | null;
   triggerName: string | null;
+  /** What it asks about, where that is no reaction (a feature just used): the card's title. */
+  title?: string;
   /** One line for the card: "Cult Fanatic leaves your reach." or the readied trigger. */
   text: string;
   /** The automation mode it was offered in. */
@@ -123,10 +125,10 @@ export interface ReactionOffer {
 }
 
 /** One reaction an event card offers: its key, its name, and a spell's slot levels left (lowest first). */
-export interface ReactionChoice { key: string; name: string; slotLevels?: number[]; /** An opportunity attack's: the weapons it is made with, where not every one will do. */ weapons?: string[]; /** A failed save whose total was typed is rolled again: the answer carries the new total (`typed`). */ typed?: true }
+export interface ReactionChoice { key: string; name: string; slotLevels?: number[]; /** An opportunity attack's: the weapons it is made with, where not every one will do. */ weapons?: string[]; /** A failed save whose total was typed is rolled again: the answer carries the new total (`typed`). */ typed?: true; /** The dice it rolls, which its player may throw instead (`typed`). */ dice?: string }
 
 /** What a `use` names on an event card. */
-export interface ReactionAnswer { option?: string; slotLevel?: number; /** The new total of a failed save, where the card asks for it. */ typed?: TypedRoll }
+export interface ReactionAnswer { option?: string; slotLevel?: number; /** The new total of a failed save, where the card asks for it, or what the option's `dice` came to, thrown at the table, with the number that goes with them. */ typed?: TypedRoll }
 
 /** Closes an event card: the event's own work (services/combatEvents.ts), which ends the card itself (endOffer). */
 export type EventCardClose = (io: Server, offer: ReactionOffer, choice: 'use' | 'skip', by: ReactionResolved['by'], answer: ReactionAnswer, actor?: EconomyActor) => Promise<Outcome>;

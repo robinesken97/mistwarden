@@ -111,6 +111,7 @@ export const featureMappingSchema = z.object({
     noSpeed: z.array(z.object({ speed: z.enum(TRANSFORM_SPEEDS), below: z.number().int().min(1).max(21) }).strict()).min(1).max(TRANSFORM_SPEEDS.length).optional(),
     hoursDivisor: z.number().int().min(1).max(20).optional(),
     uses: z.number().int().min(1).max(4).optional(),
+    action: z.enum(['action', 'bonus']).optional(),
   }).strict().optional(),
   turnsAlso: z.array(z.string().refine((t) => CREATURE_TYPES.includes(t), { message: 'A creature type' })).min(1).max(CREATURE_TYPES.length).optional(),
   pulls: z.literal(true).optional(),

@@ -759,7 +759,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
           </ScenesMenu>
         )}
       >
-        <ChoiceSegments label="Show" hideLabel value={filter} options={FILTERS} onChange={chooseFilter} chosenClass={{ all: CHOSEN, note: CHOSEN, session: CHOSEN }} className={SEGMENTS} />
+        <ChoiceSegments label="Show" hideLabel fit value={filter} options={FILTERS} onChange={chooseFilter} chosenClass={{ all: CHOSEN, note: CHOSEN, session: CHOSEN }} className={SEGMENTS} />
       </ListSearch>
       <LibraryStatus message={downloading ? { ok: true, text: 'Fetching the notes for the download.' } : downloaded ? { ok: true, text: downloaded } : null} />
       {error && <p role="alert" className={cn('mx-4 mt-6 text-center text-sm leading-5 text-danger-ink text-balance', CAP)}>{error}</p>}
