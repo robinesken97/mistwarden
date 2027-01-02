@@ -119,6 +119,12 @@ export function sheetKeepingHiddenSaves<T>(incoming: T, stored: unknown, plays =
   return { ...filled, concentration: { ...now, pendingSaves: [...unseen, ...(Array.isArray(now.pendingSaves) ? now.pendingSaves : [])] } };
 }
 
+/** Whether two concentrations are of one cast, or both none. */
+export function sameConcentration(a: unknown, b: unknown): boolean {
+  const [x, y] = [a, b] as Array<HeldSpell | null | undefined>;
+  return !x || !y ? !x && !y : x.spell === y.spell && x.startedAt === y.startedAt;
+}
+
 /** `sheet` with its concentration ended, and the effects that hang on it gone (as the sheet's own End does). */
 export function withoutConcentration<T>(sheet: T): T {
   const s = sheet as unknown as { concentration?: unknown; activeEffects?: Array<{ until?: unknown }> };

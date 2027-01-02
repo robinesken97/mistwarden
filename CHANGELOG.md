@@ -214,6 +214,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A new blank 5E sheet works Armor Class and speed out from the scores and the armor filled in. It kept Armor Class 10 as if somebody had typed it, until **Back to Armor Class** was pressed.
 - 5E: Magic Missile is aimed on the map: a target for each dart, no attack roll and no save, one damage roll for all darts, and the slot goes only once it is cast. Shield stops it, each dart asks for a concentration save of its own, and real dice, the automation modes, creatures that cast it and **Undo** work with it.
 - 5E: a Wizard with Sculpt Spells is asked whom an evocation spell spares once its area is placed, from the creatures in it they see. The DM can correct it on the card until the result is applied.
+- The DM's **Undo** of a hit brings back the concentration its failed save had ended, with its effects, areas and summoned creatures and the rounds left, however the save was answered. It came back only where the hit took the caster to 0 hit points. **Apply again** ends it without a new roll.
 - An opportunity attack comes up also where the creature climbs or sinks on its way through the reach (5E). Only the two ends of such a move were looked at.
 - A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.
 - A menu that opens upwards near the lower edge of the screen no longer covers the row or button it belongs to, in the Party and on the character sheet.
