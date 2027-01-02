@@ -8,6 +8,7 @@
 //   ?theme=<id>      a preset theme, set with applyThemeColors (all of it)
 //   ?ground=dungeon|meadow
 //   ?tab=<rail word>  which tab is open on the left (default party); handouts has the sketch's own content
+//   ?quiet           no combat events in the log and no cards of them (dice-motion)
 //   ?scene=fight|night         the README's scenes (themes/readmeScenes.ts): their cast, map, areas and lights
 //   ?scene=travel&s=empty|route|stopped|arrived   a day's journey on a travel map (themes/travelScene.ts)
 //   ?player          the table as a player sees it
@@ -164,6 +165,8 @@ const handlers: Record<string, Array<(data: unknown) => void>> = {};
 const listen = (key: string, cb: (data: unknown) => void) => { (handlers[key] ??= []).push(cb); };
 const unlisten = (key: string, cb?: (data: unknown) => void) => { handlers[key] = cb ? (handlers[key] ?? []).filter((f) => f !== cb) : []; };
 const fire = (key: string, data: unknown) => (handlers[key] ?? []).forEach((f) => f(data));
+// /dev/dice-motion sends its rolls through the same bus.
+Object.assign(window, { tableFire: fire });
 
 const FOG_PX = TRAVEL ? CELL : 32, FOG_COLS = Math.ceil((COLUMNS * CELL) / FOG_PX), FOG_ROWS = Math.ceil((ROWS * CELL) / FOG_PX);
 /** The lower right corner and the edge are still hidden. */
@@ -204,7 +207,7 @@ stub.listDiceMacros = async () => ({ macros: [] });
 // The Log's history: the same rolls and events, newest first, and two messages.
 stub.getCampaignLog = async () => {
   const rolls = sampleRolls('gm');
-  const events = Object.values(sampleEvents('gm'));
+  const events = Q.has('quiet') ? [] : Object.values(sampleEvents('gm'));
   const said = (id: string, userId: string, name: string, type: string, minutes: number, content: string) =>
     ({ kind: 'message', message: { id, campaignId: CAMPAIGN_ID, userId, user: { id: userId, displayName: name }, type, content, metadata: null, createdAt: new Date(Date.now() - minutes * 60_000).toISOString() } });
   const items = [
@@ -367,7 +370,7 @@ const seed = () => {
     // In a scene the cast has one effect: Bless, which Corvin concentrates on.
     ...(SHEET && { effects: [...new Map(EFFECTS.filter((e) => !SCENE || e.id === 'Bless').map((e) => [e.id, SCENE ? { ...e, targetCharacterId: SHEET_OF, concentration: true, sourceCharacterId: SHEET_OF } : e])).values()] }),
   } as never);
-  useCombatEvents.setState({ events: TAB === 'log' ? sampleEvents('gm') : {}, offers: ENCOUNTER || Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
+  useCombatEvents.setState({ events: TAB === 'log' && !Q.has('quiet') ? sampleEvents('gm') : {}, offers: ENCOUNTER || Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
 };
 
 /** ?target=: what the sheet hands over when an action is pressed, answered as sent. */
