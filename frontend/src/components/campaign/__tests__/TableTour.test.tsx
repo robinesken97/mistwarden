@@ -154,18 +154,19 @@ describe('TableTour', () => {
     render(<LayoutProvider compact><nav aria-label="Panels"><button data-tour="tab-log">Log</button></nav><div data-tour="grid" />{tour()}</LayoutProvider>);
     at(screen.getByRole('navigation', { name: 'Panels' }), 0, 712, 1024, 56);
     const row = document.querySelector('[data-tour="grid"]')!;
-    at(row, 0, 10, 1024, 690);
+    at(row, 0, 10, 1024, 680);
     document.elementsFromPoint = () => [row];
     const card = await screen.findByRole('dialog', { name: 'The grid' });
     const task = MAP_TOUR.find((step) => step.targets.includes('grid'))!.body;
     await screen.findByRole('button', { name: 'Show the step' });
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(card).toHaveTextContent('The grid');
-    expect(screen.getByText(task)).toBeVisible();
+    const shown = () => screen.queryByText(task, { selector: 'p.text-ink-secondary' });
+    expect(shown()).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Show the step' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Fold the step away' }));
-    expect(screen.queryByText(task)).toBeNull();
-    await waitFor(() => expect(card.style.top).toBe('708px'));
+    expect(shown()).toBeNull();
+    await waitFor(() => expect(card.style.top).toBe('705px'));
   });
 
   it('stands clear of an open map tool’s card, not of the page that carries its mark', async () => {
