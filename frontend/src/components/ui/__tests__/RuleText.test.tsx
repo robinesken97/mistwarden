@@ -50,6 +50,15 @@ describe('RuleText', () => {
     expect(looks).toEqual(['font-medium text-ink-secondary', 'font-medium text-ink-secondary']);
   });
 
+  it('keeps a sign before dice ahead of their symbol, on one line', () => {
+    const container = draw('+1d4 to attacks');
+    const term = container.querySelector('[data-rule-term="dice"]')!;
+    expect(term.textContent).toBe('+1d4');
+    expect(term.firstChild!.textContent).toBe('+');
+    expect(term.querySelector('svg')).toHaveAttribute('data-die', '4');
+    expect(container.textContent).toBe('+1d4 to attacks');
+  });
+
   it('cuts a text once while it stands open', () => {
     const cut = vi.spyOn(cutter, 'cutRuleTerms');
     const { rerender } = render(<RuleText text="5 feet" />);

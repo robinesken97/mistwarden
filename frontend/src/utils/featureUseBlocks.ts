@@ -36,9 +36,9 @@ const WORDS = { action: 'an action', bonus: 'a bonus action' } as const;
 
 /**
  * What a use takes: said before it is pressed. `short`: too little is left for it. `limit`: it is the feature's own uses that are gone where another
- * feature pays, which the server refuses the DM too. `payer`: whose counter it is taken from, where one counts it. `unit`: what the counter counts.
+ * feature pays, which the server refuses the DM too. `charged`: it is short for another reason (the wrong shape), so the DM who goes on is charged all the same. `payer`: whose counter it is taken from, where one counts it. `unit`: what the counter counts.
  */
-export interface Price { text?: string; short: boolean; limit?: true; payer?: string; unit: Unit; /** Another feature that pays, by its place in the list, and how many it gives for the least of it, and the price in words. */ from?: { index: number; amount: number; takes: string } }
+export interface Price { text?: string; short: boolean; limit?: true; charged?: true; payer?: string; unit: Unit; /** Another feature that pays, by its place in the list, and how many it gives for the least of it, and the price in words. */ from?: { index: number; amount: number; takes: string } }
 export type Unit = 'point' | 'use';
 
 /** Whether a use can go on: the server lets the DM go on without a price that is short, and says so. */
@@ -74,6 +74,16 @@ function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], am
 /** What a block's `cost` takes, else one of the feature's own uses where it counts them. */
 export const priceOf = (sheet: Sheet, feature: FeatureEntry, { cost, action }: { cost?: FeatureCost; action?: 'action' | 'bonus' }): Price =>
   price(sheet, feature, cost ? costPayerNames(cost) : feature.uses ? [feature.name] : [], cost ? costAmount(cost, sheet) : 1, action);
+
+/** What a state takes in words: "1 use and a bonus action", "free" where it takes nothing. A change to another of its group takes its action alone, and what the sheet does not count is not taken (backend services/featureStates.ts). */
+export function stateCost(sheet: Sheet, feature: FeatureEntry, { cost, action, change }: { cost?: FeatureCost; action?: 'action' | 'bonus'; change?: { action?: 'action' | 'bonus' } }, changes: boolean): string {
+  const takes = changes ? change?.action : action;
+  const counted = !changes && !!cost && namedLeft(collectSheetFeatures(sheet), costPayerNames(cost), sheet) !== undefined;
+  const { unit, from } = priceOf(sheet, feature, { cost });
+  const amount = cost ? costAmount(cost, sheet) : 1;
+  const spent = counted ? from?.takes ?? `${amount} ${unit}${amount === 1 ? '' : 's'}` : !changes && feature.uses ? '1 use' : undefined;
+  return [spent, takes && WORDS[takes]].filter(Boolean).join(' and ') || 'free';
+}
 
 const named = (from: string | string[] | undefined, feature: FeatureEntry): string[] => (from ? [from].flat() : [feature.name]);
 
@@ -124,7 +134,7 @@ export const SLOTS = 'the spell slots';
 function chosenPrice(sheet: Sheet, feature: FeatureEntry, block: ChosenCost, points?: number): Price {
   const { from, slot, least = 1, action } = block;
   const most = Math.max(least, formulaValue(block.most, sheet));
-  const shaped = (cost: Price): Price => (!cost.limit && needsShape(sheet, block) ? { ...cost, text: `Used only in ${shapeWord(sheet)}.`, short: true } : cost);
+  const shaped = (cost: Price): Price => (!cost.limit && needsShape(sheet, block) ? { ...cost, text: `Used only in ${shapeWord(sheet)}.`, ...(!cost.short && { charged: true }), short: true } : cost);
   if (!slot) return shaped(price(sheet, feature, named(from, feature), points ?? least, action, points ?? most));
   const own = price(sheet, feature, [], 0, action, 0, points ? `a level ${points} slot` : 'a spell slot');
   const cost = { ...own, payer: own.payer ? `${SLOTS} and ${own.payer}` : SLOTS };

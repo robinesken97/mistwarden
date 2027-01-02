@@ -104,6 +104,8 @@ describe('an action sheet', () => {
     render(<ActionSheet open title="Goblin" subtitle="Yours · 7 / 7 HP" leading={<span data-testid="picture" />} items={[]} onClose={() => undefined} />);
     const sheet = screen.getByRole('dialog', { name: 'Goblin' });
     expect(sheet).toHaveAttribute('aria-modal', 'true');
+    // From the bottom it is at most 480 px wide, and its 8 px on both sides.
+    expect(sheet).toHaveClass('max-w-[31rem]');
     expect(within(sheet).getByText('Yours · 7 / 7 HP')).toBeInTheDocument();
     expect(within(sheet).getByTestId('picture')).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: 'Close menu' })).toBeInTheDocument();

@@ -20,7 +20,9 @@ import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { BlockStack, Hint } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
+import RuleText from '@/components/ui/RuleText';
 import { Select } from '@/components/ui/Select';
+import { modifierTitle } from '@/utils/itemEffects';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { OnOff } from '@/components/ui/SettingsBlocks';
@@ -36,8 +38,9 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { collectSheetFeatures, type FeatureEntry } from '@/utils/featureEntries';
 import { baseFeatureName } from '@/utils/rules/effects';
 import { dieChoices, namedCostAfter, namedLeft, type DieChoice } from '@/utils/rules/effects/dice';
-import { replacedFeatures, sheetStates, switchableStates } from '@/utils/rules/effects/evaluate';
+import { collectModifiers, replacedFeatures, sheetStates, switchableStates } from '@/utils/rules/effects/evaluate';
 import { effectLeft } from '@/utils/effectView';
+import { stateCost } from '@/utils/featureUseBlocks';
 import { cn } from '@/utils/cn';
 import type { CreatureRef, EffectView } from '@/types/effects';
 import { featureChanceOf } from '@/utils/rules/effects/chance';
@@ -146,8 +149,8 @@ function healUse(props: UseProps, heal: FeatureHeal): { node: ReactElement; part
   return { node: <HealUse {...props} heal={heal} off={off || noKit} />, part: noKit ? 'No healer\'s kit' : off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
 }
 
-/** The row's control and, with it, a line on why it is off; undefined where the server has no part in this feature here. `forms`: more states than stand beside a name, for the opened row; without a `node` all of them are there. */
-export function featureUse(props: UseProps): { node?: ReactElement; part?: string | string[]; forms?: ReactElement } | undefined {
+/** The row's control and, with it, a line on why it is off; undefined where the server has no part in this feature here. `forms`: more states than stand beside a name, for the opened row; without a `node` all of them are there. `says`: what the control does, for a row with other buttons too. */
+export function featureUse(props: UseProps): { node?: ReactElement; part?: string | string[]; forms?: ReactElement; says?: string[] } | undefined {
   const { table, sheet, feature } = props;
   const use = tableUseOf(sheet, feature, props.index);
   if (!use || ((use.kind === 'turn' || use.kind === 'teleport') && !table.own) || (use.kind === 'surge' && !table.counts) || (use.kind === 'state' && table.effectsByHand)) return undefined;
@@ -181,9 +184,19 @@ export function featureUse(props: UseProps): { node?: ReactElement; part?: strin
     const shown = on.length > 0 ? [...on, ...changes] : states;
     const offer = (state: StateOffer, inside?: boolean) => <StateUse key={state.key} {...props} state={state} choice={states.length > 1 && !on.includes(state)} spent={spent && !changes.includes(state)} free={changes.includes(state)} inside={inside} />;
     const many = shown.length > 2;
+    const offered = on.length > 0 ? changes : states;
+    // What each takes and gives, on a line of its own.
+    const says = (state: StateOffer) => `${[stateCost(sheet, feature, state, changes.includes(state)), doesText(sheet, state)].filter(Boolean).join(', ')}.`;
     return {
       node: !many ? <>{shown.map((state) => offer(state))}</> : on.length > 0 ? <>{on.map((state) => offer(state))}</> : undefined,
-      forms: many ? <EditorField label={on.length > 0 ? 'Change to' : 'Choose one'}><div className={cn('grid gap-2', (on.length > 0 ? changes : states).length > 4 ? 'grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]' : 'auto-cols-fr grid-flow-col')}>{(on.length > 0 ? changes : states).map((state) => offer(state, true))}</div></EditorField> : undefined,
+      forms: many ? (
+        <RowGroup as="div" headAs="h4" title={on.length > 0 ? 'Change to' : 'Choose one'}>
+          <div data-box="" className={cn('grid gap-2', offered.length > 4 ? 'grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]' : 'auto-cols-fr grid-flow-col')}>{offered.map((state) => offer(state, true))}</div>
+          <div className="mt-3 flex flex-col gap-4">{offered.map((state) => <Hint key={state.key}><span className="text-ink">{choiceOf(state) ?? state.name}</span>: <RuleText text={says(state)} /></Hint>)}</div>
+        </RowGroup>
+      ) : undefined,
+      says: on.length > 0 || many ? undefined
+        : states.map((state) => `${states.length === 1 ? 'Use' : choiceOf(state) ?? state.name}: ${says(state)}`),
       part: on.length > 0 ? onText(props, on[0], states.length > 1) : short ? 'Too few points left' : undefined,
     };
   }
@@ -354,6 +367,15 @@ function StateUse({ table, sheet, views, icon, place, state, choice, spent, free
   return inside ? <Button type="button" variant="soft" disabled={off} aria-label={choice ? label : undefined} onClick={press}>{choice ? word : word === 'Use' ? state.name : `${word} ${state.name}`}</Button>
     : <SheetRowButton disabled={off} aria-label={label} onClick={press}>{word}</SheetRowButton>;
 }
+/** What a state does while it is on, as far as the app has words for it: what it adds to the sheet's modifiers. */
+const doesText = (sheet: unknown, state: StateOffer): string => {
+  const without = new Set(collectModifiers({ sheet }).map(({ modifier }) => JSON.stringify(modifier)));
+  return collectModifiers({ sheet, applied: [state.effect] }).filter(({ modifier }) => !without.has(JSON.stringify(modifier))).map(({ modifier: m }) => {
+    if (m.kind !== 'attack') return modifierTitle(m);
+    const { name, die, damageType } = m.attack;
+    return [name !== choiceOf(state) && name, typeof die.count === 'number' && typeof die.sides === 'number' && `${die.count}d${die.sides} ${damageType} damage`].filter(Boolean).join(', ');
+  }).filter(Boolean).join(', ');
+};
 /** "Draconic Presence (Awe)" is Awe. */
 const choiceOf = ({ name }: { name: string }) => /\(([^)]*)\)\s*$/.exec(name)?.[1];
 /** "Draconic Presence (Awe)" is Draconic Presence. */

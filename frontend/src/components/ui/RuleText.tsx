@@ -82,8 +82,9 @@ export function RulePart({ text, term, figure }: RuleTextPart) {
   if (term.kind === 'die') return <span data-rule-term="dice" className="whitespace-nowrap"><TextDie expression={text} className={SYMBOL} /><span className="font-medium text-ink-secondary">{text}</span></span>;
   if (term.kind === 'dice') {
     // Where Markdown cuts a term in two ("1d6 **+ 3**"), the space at the cut is the text's.
-    const dice = text.trimEnd();
-    return <><span data-rule-term="dice" className="whitespace-nowrap"><TextDie expression={dice} className={SYMBOL} /><DiceTerm groups={[{ expression: dice }]} tap={false} fontSpace /></span>{text.slice(dice.length)}</>;
+    const sign = /^[+\u2212-]/.exec(text)?.[0];
+    const dice = text.slice(sign?.length ?? 0).trimEnd();
+    return <><span data-rule-term="dice" className="whitespace-nowrap">{sign}<TextDie expression={dice} className={cn(SYMBOL, sign && 'ml-0.5')} /><DiceTerm groups={[{ expression: dice }]} tap={false} fontSpace /></span>{text.slice((sign?.length ?? 0) + dice.length)}</>;
   }
   const first = /^\S+/.exec(text)?.[0] ?? text;
   return <><span data-rule-term={term.kind} data-damage={term.kind === 'damage' ? term.key : undefined} className="whitespace-nowrap">{symbolOf(term)}{first}</span>{text.slice(first.length)}</>;
