@@ -53,7 +53,30 @@ export function cutLastStretch(points: readonly RoutePoint[]): RoutePoint[] {
   return points.slice(0, end + 1);
 }
 
-/** Where the way runs as seen from a place on it, one long: its name stands on the other side, the party's marker on this one. Null where none comes near. */
+/** How far the party's marker stands from the middle of a place it has reached, in its own widths. */
+const PARTY_ASIDE = 0.7;
+
+/** Where the party's marker stands beside a place: on the trail that led there, or at the start of the route, whose line begins at `from` with the marker. */
+export interface PartyAside { at: { x: number; y: number }; on: 'trail' | 'route' | null; from: number }
+
+/** Null where the marker stands on no place: then it keeps to its own cell. */
+export function partyAside(tokens: ReadonlyArray<{ party?: boolean; position: { x: number; y: number }; size: { width: number } }>, trail: readonly { x: number; y: number }[], route: readonly { x: number; y: number }[], frame: GridFrame): PartyAside | null {
+  const party = tokens.find((t) => t.party);
+  const here = (c: { x: number; y: number } | undefined) => !!c && !!party && c.x === party.position.x && c.y === party.position.y;
+  if (!party || !tokens.some((t) => !t.party && here(t.position))) return null;
+  const place = cellCentre(party.position, frame), far = PARTY_ASIDE * party.size.width * frame.gridSize;
+  for (const [on, way] of [['trail', here(trail[trail.length - 1]) ? [...trail].reverse() : []], ['route', here(route[0]) ? route : []]] as const) {
+    const points = way.map((c) => cellCentre(c, frame));
+    const from = points.findIndex((p) => Math.hypot(p.x - place.x, p.y - place.y) >= far);
+    if (from < 1) continue;
+    const [a, b] = [points[from - 1]!, points[from]!].map((p) => Math.hypot(p.x - place.x, p.y - place.y)) as [number, number];
+    const part = (far - a) / (b - a);
+    return { at: { x: points[from - 1]!.x + (points[from]!.x - points[from - 1]!.x) * part, y: points[from - 1]!.y + (points[from]!.y - points[from - 1]!.y) * part }, on, from };
+  }
+  return { at: { x: place.x + far * Math.SQRT1_2, y: place.y - far * Math.SQRT1_2 }, on: null, from: 0 };
+}
+
+/** Where the way runs as seen from a place on it, one long: its name stands on the other side. Null where none comes near. */
 export function waySide(place: { x: number; y: number }, way: readonly { x: number; y: number }[], frame: GridFrame): { x: number; y: number } | null {
   const at = cellCentre(place, frame);
   let [x, y] = [0, 0];

@@ -136,6 +136,8 @@ const NAME_FILL = 'rgba(35, 33, 38, 0.88)';
 const NAME_RIM = 'rgba(255, 255, 255, 0.18)';
 /** A name plate at full size: 22 px tall, its text 12 px, 6 px in from each end. */
 export const NAME_PLATE_HEIGHT = 22;
+/** A box in map units. */
+export interface MapBox { x: number; y: number; w: number; h: number }
 const PAD_X = 6;
 const MAX_TEXT = 120;
 /** Room for the GM's hidden-name mark, left of the name. */
@@ -204,9 +206,9 @@ export interface NamePlateMarks {
 
 /**
  * A plate centred under `x`, its top at `y` (map units), at `zoom`, drawn
- * `scale` times its full size.
+ * `scale` times its full size. Returns its width in map units.
  */
-export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, name: string, marks: NamePlateMarks = {}, scale = 1): void {
+export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, name: string, marks: NamePlateMarks = {}, scale = 1): number {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale / zoom, scale / zoom);
@@ -289,6 +291,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.fillText(OUT_OF_REACH, saidX, cy + capHeight / 2);
   }
   ctx.restore();
+  return (w * scale) / zoom;
 }
 
 /**

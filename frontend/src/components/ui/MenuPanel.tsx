@@ -141,8 +141,8 @@ const APART = 'border-y-2 border-transparent bg-clip-padding';
 const UNDER_HEADS = 'pointer-coarse:border-y-6 pointer-coarse:border-transparent pointer-coarse:bg-clip-padding pointer-coarse:py-0 pointer-coarse:rounded-[8px_/_14px]';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
-/** A row right under the search field (no group head between, the source filter's All sources): as far from the field as its words are from the line below (Robin 15.12.). */
-const UNDER_SEARCH = AFTER_ROW;
+/** A row right under the search field (no group head between, the source filter's All sources): its highlight 8 px from the field. */
+const UNDER_SEARCH = 'mt-2';
 /** The break over a `head` or an `action` row: the hairline 16 px of ink under the words above and 16 px over its own (its own air counts), so 12 from a 20 px symbol beside them. */
 const ROW_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 

@@ -25,14 +25,11 @@ import { mapRgb } from '../themeRgb';
 import { waySide } from '@/utils/travelRoute';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { drawTargetBadge, drawTargetShade, TARGET_DIM_ALPHA, type TargetLook } from './drawTargets';
-import { AIM_RING_REACH, drawHpBar, drawNamePlate, NAME_PLATE_HEIGHT, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, type NamePlateMarks, type TokenNameMode } from '../namePlates';
+import { AIM_RING_REACH, drawHpBar, drawNamePlate, NAME_PLATE_HEIGHT, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, type MapBox, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
 export const DOWNED_TOKEN_ALPHA = 0.45;
-
-/** How far the party's marker stands from the middle of a place it has reached, in its own widths. */
-const PARTY_ASIDE = 0.7;
 
 /** The held token's picture is drawn this faded, on its square or carried. */
 const HELD_TOKEN_ALPHA = 0.6;
@@ -45,9 +42,12 @@ function heldOnOwnSquare(token: Token, drawnAt: { x: number; y: number } | null)
 export interface TokenDrawState {
   /**
    * A travel map, and the cells of the ways on it. It has a handful of places on many cells: their names stay readable however
-   * far the map is zoomed out, on the side away from the way, and the party's marker stands beside the place it has reached.
+   * far the map is zoomed out, on the side away from the way, and the party's marker stands beside the place it has reached (`partyAt`).
    */
   travelWay?: readonly { x: number; y: number }[];
+  partyAt?: { x: number; y: number };
+  /** Takes the boxes of the name plates, in map units: a tip drawn over the tokens keeps off them. */
+  plateBoxes?: MapBox[];
   tokens: readonly Token[];
   tokenImages: ReadonlyMap<string, HTMLImageElement>;
   animatingTokens: ReadonlyMap<string, TokenAnimation>;
@@ -613,10 +613,8 @@ export function drawTokens(
     const stands = animation ? glideCentre(animation, token.size, state.now, frame) : tokenCentre({ position: at, size: token.size }, frame);
 
     const side = state.travelWay ? waySide(token.position, state.travelWay, frame) : null;
-    // On the way out of the place, or over its corner before there is one.
-    const aside = state.travelWay && token.party && state.tokens.some((t) => !t.party && t.position.x === token.position.x && t.position.y === token.position.y);
-    const off = aside ? side ?? { x: Math.SQRT1_2, y: -Math.SQRT1_2 } : { x: 0, y: 0 };
-    const centre = { x: stands.x + off.x * PARTY_ASIDE * token.size.width * gridSize, y: stands.y + off.y * PARTY_ASIDE * token.size.height * gridSize };
+    const own = token.party && state.partyAt && tokenCentre(token, frame);
+    const centre = own ? { x: stands.x + state.partyAt!.x - own.x, y: stands.y + state.partyAt!.y - own.y } : stands;
 
     const tokenWidth = token.size.width * gridSize;
     const tokenHeight = token.size.height * gridSize;
@@ -901,7 +899,10 @@ export function drawTokens(
     drawHpBar(ctx, bar.x, bar.y, zoom, bar.discPx, bar.hp, bar.fill, state.hpNumbers, scale, bar.playersSee);
     ctx.restore();
   }
-  for (const plate of plates) drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.marks, scale);
+  for (const plate of plates) {
+    const w = drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.marks, scale);
+    state.plateBoxes?.push({ x: plate.x - w / 2, y: plate.y, w, h: (NAME_PLATE_HEIGHT * scale) / zoom });
+  }
   for (const row of badgeRows) {
     ctx.save();
     ctx.translate(row.x, row.y);

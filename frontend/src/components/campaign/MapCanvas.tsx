@@ -25,7 +25,7 @@ import { tokenTemporaryHp, type TemporaryHpTarget } from '@/utils/temporaryHp';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import { useGameStore, useTokenList, useCurrentTurnTokenId, useMapPeekTokenId, useCharacterHp, useSelectedTokenId, useSelectedTokenIds, useCharacterIcons } from '@/stores/gameStore';
 import { tokenIcon, useTokenSymbolSprites } from '@/components/campaign/map/tokenSymbols';
-import { hpNumbersShown, NAME_PLATE_HEIGHT, tokenNameMode, TOKEN_NAMES_EVENT } from '@/components/campaign/map/namePlates';
+import { hpNumbersShown, NAME_PLATE_HEIGHT, tokenNameMode, TOKEN_NAMES_EVENT, type MapBox } from '@/components/campaign/map/namePlates';
 import { useMapControls, wholeMapFit } from '@/hooks/useMapControls';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -185,7 +185,7 @@ import { useMapCentre } from './map/placeSpot';
 import { saveSceneLighting, type SceneLightingProps } from './map/SceneLighting';
 import { useLightEdits } from './map/useLightEdits';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
-import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Slider } from './map/cardParts';
+import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RAIL_CARD_REM, RailCard, Seg, Slider } from './map/cardParts';
 import { Hint } from '@/components/ui/Block';
 import { tokenCopyRequest, trueToken, ownLook, trueTokenSize, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
@@ -245,9 +245,9 @@ import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
 import { useTravelRoute } from './map/useTravelRoute';
-import TravelCard from './map/TravelCard';
+import TravelCard, { TRAVEL_CARD_REM } from './map/TravelCard';
 import { drawTravel, drawTravelTip } from './map/layers/drawTravel';
-import { hoursWords, isTravelMap, milesWords } from '@/utils/travelRoute';
+import { hoursWords, isTravelMap, milesWords, partyAside } from '@/utils/travelRoute';
 import TeleportCard from './map/TeleportCard';
 import { useSummon } from './map/useSummon';
 import { drawSummon } from './map/layers/drawSummon';
@@ -286,7 +286,7 @@ import { CLIMB_SETTLED_MS, clearClimb, clearOwnClimbs, FIRST_LEVEL, hasLevels, h
 import { useTokenImages } from './map/useTokenImages';
 import { useAssetFramings, framingFor } from '@/hooks/useAssetFraming';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
-import { openRect } from './map/mapCover';
+import { openBeside, openRect } from './map/mapCover';
 import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN, TABLE_CARD } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
 import { TITLE_FACE } from '@/components/ui/PanelHeader';
@@ -482,6 +482,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [hoverCoords, setHoverCoords] = useState<{ x: number; y: number } | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   const openArea = openRect(canvasSize, mapCover);
+  /** What is left of it beside the Travel card, which lies over the map (set below, where the rail's width is known). */
+  const fitAreaRef = useRef(openArea);
   // For the state words over the whole map: their ground fills it, they stand in what is uncovered.
   const coverPadding = `${mapCover.top}px ${mapCover.right}px ${mapCover.bottom}px ${mapCover.left}px`;
   // The screen's pixel ratio, as the browser reports it. It changes with the
@@ -1036,7 +1038,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     gridOffsetX: currentMap?.gridOffsetX,
     gridOffsetY: currentMap?.gridOffsetY,
     // Down to the whole-map fit, which for a large map is below a tenth.
-    minZoom: Math.min(0.1, wholeMapFit(openArea, currentMap)),
+    // A travel map is fitted beside its card, in half the room at the least.
+    minZoom: Math.min(0.1, wholeMapFit(openArea, currentMap) * (isTravelMap(currentMap) ? 0.5 : 1)),
     maxZoom: 3,
     onMove: markDirty,
   });
@@ -1800,6 +1803,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     };
   }, [spiritMapId, spiritUrl]);
 
+  /** On a tablet or a phone upright the map fills the screen (fitToScreen's fill), round a player's own token; beside the Travel card all of it shows. */
+  const fitMap = () => {
+    const area = fitAreaRef.current;
+    mapControls.fitToScreen(area.width, area.height, fillFit && area.width === openArea.width, fitFocus(), area);
+  };
+
   // ============================================
   // Auto-Fit: centre and fit a new map once its picture has loaded and the
   // canvas has a size
@@ -1813,9 +1822,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (lastFittedMapIdRef.current === currentMap.id) return;
 
     lastFittedMapIdRef.current = currentMap.id;
-    // On a tablet or a phone upright the map fills the screen (fitToScreen's
-    // fill), round a player's own token.
-    mapControls.fitToScreen(openArea.width, openArea.height, fillFit, fitFocus(), openArea);
+    fitMap();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mapControls is a new object each render; lastFittedMapIdRef keeps the fit to once per map
   }, [mapShown, currentMap?.id, canvasSize.width, canvasSize.height]);
 
@@ -2658,10 +2665,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const travelSight = travel.open || travel.drawing;
   /** The ways to and from the places, as this page draws them: names and the party's marker keep off them. */
   const travelWay = useMemo(() => [...(currentMap?.travel?.trail ?? []), ...(isGM && !previewing ? travel.cells : [])], [currentMap?.travel, isGM, previewing, travel.cells]);
+  const travelSeen = useMemo(() => (isGM && !previewing ? tokens : tokens.filter((t) => t.visible)), [isGM, previewing, tokens]);
+  const partyBeside = useMemo(() => (currentMap && onTravelMap ? partyAside(travelSeen, currentMap.travel?.trail ?? [], isGM && !previewing ? travel.cells : [], gridFrame(currentMap)) : null), [currentMap, onTravelMap, travelSeen, isGM, previewing, travel.cells]);
+  /** Where the names stand, for the tip at the end of a route being drawn. */
+  const plateBoxesRef = useRef<MapBox[]>([]);
+  const travelGoal = travel.cells[travel.cells.length - 1];
+  const goalPlace = travelGoal && tokens.find((t) => !t.party && t.position.x === travelGoal.x && t.position.y === travelGoal.y);
   const travelOverlay = useMemo(() => (currentMap?.travel ? {
-    trail: currentMap.travel.trail,
-    ...(isGM && !previewing && { route: travel.cells, days: travel.plan.days, tip: travel.drawing ? `${milesWords(travel.plan.miles)}, ${hoursWords(travel.plan.hours)}` : undefined }),
-  } : null), [currentMap?.travel, isGM, previewing, travel.cells, travel.plan, travel.drawing]);
+    trail: currentMap.travel.trail, aside: partyBeside,
+    ...(isGM && !previewing && { goal: ((goalPlace?.size.width ?? 0) * currentMap.gridSize) / 2, route: travel.cells, days: travel.plan.days, tip: travel.drawing ? `${milesWords(travel.plan.miles)}, ${hoursWords(travel.plan.hours)}` : undefined }),
+  } : null), [currentMap?.travel, currentMap?.gridSize, partyBeside, goalPlace?.size.width, isGM, previewing, travel.cells, travel.plan, travel.drawing]);
   // p08: the DM's paint for difficult squares, and the Teleport card (opened from a token's menu).
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
   const shelterTool = useShelterTool({
@@ -2896,8 +2909,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       carriedDotRef.current = held && heldPos
         ? { ...tokenCentre({ position: heldPos, size: held.size }, gridFrame(currentMap)), r: (Math.max(held.size?.width ?? 1, held.size?.height ?? 1) * currentMap.gridSize) / 2, mine: true }
         : null;
+      plateBoxesRef.current = [];
       drawTokens(ctx, {
         travelWay: onTravelMap ? travelWay : undefined,
+        partyAt: partyBeside?.at,
+        plateBoxes: plateBoxesRef.current,
         tokens: drawn,
         tokenImages,
         framingFor,
@@ -2934,7 +2950,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         effects: previewing ? previewEffects : tableEffects,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, paintView, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, onTravelMap, travelWay, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, paintView, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, onTravelMap, travelWay, partyBeside, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -3190,7 +3206,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           }, viewport);
         }
         if (teleportOverlay) drawTeleport(ctx, teleportOverlay, viewport);
-        if (travelOverlay) drawTravelTip(ctx, travelOverlay, viewport);
+        if (travelOverlay) drawTravelTip(ctx, travelOverlay, viewport, plateBoxesRef.current);
         if (summonOverlay) drawSummon(ctx, summonOverlay, viewport);
         // 11. Fog selection box — world space, so the snapped rectangle stays
         //     locked to the grid through pan and zoom.
@@ -4939,12 +4955,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const layers = layersRef.current?.getBoundingClientRect();
       const card = document.querySelector('section[aria-label="Travel"]')?.getBoundingClientRect();
       if (!layers || !card) return;
-      const [left, top] = [card.left - layers.left - openArea.x, card.top - layers.top - openArea.y];
+      const top = card.top - layers.top - openArea.y;
       // On a phone the card is a sheet below, and the rail stands over the map.
       const rail = Math.min(...Array.from(document.querySelectorAll('[data-rail-cell]'), (cell) => cell.getBoundingClientRect().left)) - layers.left - openArea.x;
-      const free = { ...openArea, ...(left > openArea.width / 3 ? { width: left } : { height: top, width: Math.min(openArea.width, rail) }) };
+      const free = compact ? { ...openArea, height: top, width: Math.min(openArea.width, rail) } : fitAreaRef.current;
+      const { zoom, pan } = mapControls.viewRef.current, [w, h] = [currentMap.width * currentMap.gridSize * zoom, currentMap.height * currentMap.gridSize * zoom];
+      // The whole map lies in the open already: its scale stays.
+      if (pan.x > free.x - 1 && pan.y > free.y - 1 && pan.x + w < free.x + free.width + 1 && pan.y + h < free.y + free.height + 1) return;
       // Room for the names of the places at both ends.
-      mapControls.bringIntoView(part, { x: free.x + 72, y: free.y + 48, width: free.width - 144, height: free.height - 96 });
+      const [side, over] = [Math.min(72, free.width * 0.15), Math.min(48, free.height * 0.15)];
+      mapControls.bringIntoView(part, { x: free.x + side, y: free.y + over, width: free.width - 2 * side, height: free.height - 2 * over });
     }, 250);
     return () => clearTimeout(settled);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when the card opens or the way changes, not when the DM then moves the map
@@ -5758,7 +5778,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   // What the rail's cells do.
   const mapControlActions: MapControlsActions = {
-    fit: () => mapControls.fitToScreen(openArea.width, openArea.height, fillFit, fitFocus(), openArea),
+    fit: fitMap,
     toggleRuler: () => { if (!showRuler) putRailCardsAway('measure'); handleToggleRuler(); },
     toggleAoE: () => { if (!showAoE) putRailCardsAway('aoe'); handleToggleAoE(); },
     toggleTools: () => (stackShown ? hideTools() : showTools()),
@@ -6099,6 +6119,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railPx = railWidth(railTwoCol && !railFold.folded ? 2 : 1, railCell) * rootScale;
   // The notices' column stands beside the rail (TableNoticeHost).
   const railTaken = railHow === 'none' ? 0 : railPx;
+  fitAreaRef.current = travel.open && !compact && currentMap ? openBeside(openArea, railTaken + 2 * BAND_GAP, { width: RAIL_CARD_REM * rootScale * 16, height: TRAVEL_CARD_REM * rootScale * 16 }, BAND_GAP, currentMap) : openArea;
   useLayoutEffect(() => { useTableChrome.setState({ rail: railTaken }); }, [railTaken]);
   useLayoutEffect(() => () => { useTableChrome.setState({ rail: 0 }); }, []);
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
