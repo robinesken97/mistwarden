@@ -76,8 +76,9 @@ export type CheckRequest = z.infer<typeof CheckRequestSchema>;
 /**
  * `check.answer`: one creature's roll, made by the server, with `face`, the d20 rolled at the table, or with `typed`, the
  * total rolled with real dice (validators/typedRoll.ts). `mode` is what the roller picked, for a roll in the app only;
- * `bonus` the DM's alone, for a creature whose bonus the server cannot read. `die`: one the character holds (its sheet's
- * `grantedDice`), added to the roll and used up; a `typed` total holds it already.
+ * `bonus` the DM's alone, for a creature whose bonus the server cannot read. `told`: the keys of the prompt's `offers` that
+ * are switched on, what the roller's features do in a situation the app cannot know; one that is not offered counts for
+ * nothing. `die`: one the character holds (its sheet's `grantedDice`), added to the roll and used up; a `typed` total holds it already.
  */
 export const CheckAnswerSchema = z.object({
   requestId: id,
@@ -87,7 +88,9 @@ export const CheckAnswerSchema = z.object({
   mode: z.enum(['advantage', 'disadvantage'], { error: 'mode must be advantage or disadvantage' }).optional(),
   bonus: z.number().int().min(MIN_BONUS_OVERRIDE).max(MAX_BONUS_OVERRIDE).optional(),
   die: z.object(heldDieFields).strict().optional(),
+  told: z.array(z.string().min(1).max(400)).min(1).max(20).optional(),
 }).strict()
+  .refine((a) => !a.told || !a.mode, { error: 'A situation brings its own advantage: give the mode or the situations, not both' })
   .refine((a) => (a.face === undefined && !a.typed) || !a.mode, { error: 'A d20 rolled at the table is the one that counts: advantage was rolled there' })
   .refine((a) => a.face === undefined || !a.typed, { error: 'Give the d20 or the total, not both' });
 export type CheckAnswer = z.infer<typeof CheckAnswerSchema>;

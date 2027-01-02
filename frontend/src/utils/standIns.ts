@@ -21,9 +21,11 @@ interface StandIns {
   held: Readonly<Record<string, StandIn>>;
   /** Counts what began, changed or ended for the viewer: the open cards are asked for again on each. */
   changes: number;
+  /** The same by character, for a page that shows one of them. */
+  changesOf: Readonly<Record<string, number>>;
 }
 
-export const useStandIns = create<StandIns>(() => ({ held: {}, changes: 0 }));
+export const useStandIns = create<StandIns>(() => ({ held: {}, changes: 0, changesOf: {} }));
 
 function hold(changes: Iterable<[characterId: string, standIn: StandIn | null]>): void {
   useStandIns.setState((s) => {
@@ -46,7 +48,9 @@ export function heardStandIn(data: StandInChanged | undefined, viewerId: string 
   if (action !== 'character.standIn' || !characterId || !ownerId) return;
   const before = standInOf(characterId);
   hold([[characterId, standIn ? { ...standIn, ownerId } : null]]);
-  if (viewerId && (before?.userId === viewerId || standIn?.userId === viewerId)) useStandIns.setState((s) => ({ changes: s.changes + 1 }));
+  if (viewerId && (before?.userId === viewerId || standIn?.userId === viewerId)) {
+    useStandIns.setState((s) => ({ changes: s.changes + 1, changesOf: { ...s.changesOf, [characterId]: (s.changesOf[characterId] ?? 0) + 1 } }));
+  }
 }
 
 /** The stand-in in force for a character. */

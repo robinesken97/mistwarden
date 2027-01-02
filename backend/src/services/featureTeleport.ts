@@ -27,6 +27,7 @@ import { applyEffect, campaignEffectsMode } from './effects';
 import { featureUser } from './featureHeal';
 import { NotPaid } from './featureSave';
 import { resendInitiativeState } from './initiative';
+import { afterUse } from './moments';
 import { campaignSettings, changeEconomy, modeOf, type EconomyActor } from './turnEconomy';
 import { formOf } from './transform';
 
@@ -117,6 +118,7 @@ export async function featureTeleport(io: Server, actor: EconomyActor, token: To
     if (written) await emitCharacterUpdated(campaignId, written, { characterId, userId, tokensChanged: false });
     // Points spent as part of the action may open a bonus attack (services/turnEvents.ts).
     if (written && cost && teleport.action === 'action') await noteSpent(io, campaignId, token, costPayerNames(cost));
+    afterUse(io, campaignId, { characterId }, [entry.name], { secret: token.visible === false });
     const { after } = teleport;
     if (!after || totalLevel(sheet) < (after.level ?? 1)) return;
     const label = entry.name.slice(0, 100);

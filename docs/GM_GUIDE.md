@@ -1254,6 +1254,7 @@ An adventure book spoils its own treasures and villains when players can read th
 - **Show** lets the players of this campaign see it, and **Hide** takes it back. It is in the **...** menu of an item, a spell or a creature, and a button in the open row of a class, race, background or feat. Other campaigns are not affected.
 - What a character already has stays readable on its sheet, for everybody who may read the sheet. So you can give a player a **DM only** item without showing it in the library. A scroll or a staff you give casts its **DM only** spell too.
 - A name typed on a sheet does not open a **DM only** entry while an entry players may see has the same name. The sheet then shows the one players may see.
+- A name a player types opens nothing, and saving their sheet does not change that. To give them the entry, use **Show**, or remove the name from the sheet, save, and add it again yourself.
 - Where several books tell one name, players get a version that is not **DM only**, whatever book was picked before. You see that one too, and **Version** in the opened row, or in the character builder, has the **DM only** one beside it.
 - Your own version of an item that you made before the administrator hid it stays as you set it. Use **Hide** if the players should not see it.
 

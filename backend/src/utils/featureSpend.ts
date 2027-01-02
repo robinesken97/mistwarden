@@ -19,7 +19,9 @@ import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, usesNotBegun, type FeatureEntry } from './featureEntries';
 import { addGrantedDie, costAmount, costPayerNames, dieActionFor, dieActionFlat, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, REROLL_ROLL_KINDS, sameGrantedDie, spendGrantedDie, type DieAction, type FeatureCost, type GrantedDie } from './rules/fifthEdition';
-import { dieCostAfter, namedCostAfter, namedCostBack, spellDie } from './rules/effects/dice';
+import { grantExtras, dieCostAfter, namedCostAfter, namedCostBack, spellDie } from './rules/effects/dice';
+import { collectModifiers } from './rules/effects/evaluate';
+import { heldEffectsOn } from './sheetConditions';
 import { innateSpells } from './rules/effects/innate';
 import type { AutomationMode } from './rules/hitPoints';
 import { playsSheet } from './standIns';
@@ -289,13 +291,16 @@ export async function grantDie(giverId: string, index: number, name: string, rec
     const recipient = rows.get(recipientId);
     if (!giver || !recipient) return notHere;
     const giverSheet = sheetOf(giver);
+    // A state the DM keeps hidden would show in the number.
+    const applied = giver.campaignId ? (await heldEffectsOn(tx, giver.campaignId, { characterId: giverId })).filter((h) => !h.hidden).map((h) => h.effect) : [];
     let die: GrantedDie | undefined;
     const giverData = withFeature(giverSheet, index, name, (entry) => {
       const sides = entry.grant && grantDieSides(entry.grant, giverSheet);
       if (!entry.grant) return `${entry.name} grants no die`;
       if (usesNotBegun(entry)) return `${entry.name} has no uses yet`;
       if (!sides) return `${entry.name} grants no die at this level`;
-      die = { die: sides, from, featureName: entry.name.slice(0, 100) };
+      const { plus } = grantExtras(collectModifiers({ sheet: giverSheet, applied }), entry.name, giverSheet);
+      die = { die: sides, from, featureName: entry.name.slice(0, 100), ...(plus > 0 && { plus }) };
       // A feature without a count of uses grants without spending one.
       return entry.uses ? oneUseSpent(entry) : entry;
     });

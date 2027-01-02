@@ -232,6 +232,9 @@ export type FollowUpLasting = { ends: LastingEnd } & (
  * readEffects), on the turns of `clock`.
  */
 export interface CombatFollowUp {
+  /** It reaches one more creature within this many feet of its target, and whether that one's turn has come (`spread`). */
+  second?: number;
+  spread?: true;
   name: string;
   from: 'action' | 'feature';
   result: (typeof FOLLOW_UP_RESULTS)[number];
@@ -405,6 +408,8 @@ export interface CombatAnnounced {
   frenzy?: true;
   /** The flask taken for the throw (services/itemUse.ts ThrownPiece), to be given back where it cannot be rolled. */
   piece?: { characterId: string; row: { name: string }; ammo?: true; weapon?: number; countOnly?: true };
+  /** A new cast, not one gone on with nor a readied one let go: what its caster's features do at a cast is still to come. */
+  newCast?: true;
   /** An area with nobody in it: nothing follows but the spell being countered, and nobody is told that there was nobody. */
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
@@ -483,7 +488,7 @@ export interface CombatEvent {
    * The feature of the actor's sheet that asks for these saves, by name; sent as the spell's name is. `effect` (what a failure
    * leaves) and `immunity` (what a success leaves, for the DM to know) are GMs only: whole Effects (model.ts), read back through readEffects.
    */
-  feature?: { name: string; effect?: unknown; immunity?: unknown; /** Server only: a failure takes the creature to 0 hit points. */ toZero?: true; /** Feet its actor may move one that fails, away or toward. */ move?: number };
+  feature?: { name: string; effect?: unknown; immunity?: unknown; /** Server only: what one that makes the save has all the same (a whole Effect), and the creature types that make it with disadvantage. */ passed?: unknown; hinders?: string[]; /** Server only: a failure takes the creature to 0 hit points. */ toZero?: true; /** Feet its actor may move one that fails, away or toward. */ move?: number };
   /** Server only: an attack that missed and may be repeated against another creature (services/combatEvents.ts openMissedWindow), as it was asked for and by whom. */
   redirect?: { request: unknown; by: { userId: string; role: 'GM' | 'PLAYER' } };
   /** Server only: this attack is such a repeat. */
@@ -494,6 +499,8 @@ export interface CombatEvent {
   melee?: true;
   /** Server only: a melee or a ranged attack, a weapon's or a spell's, for the reactions that ask; absent where nothing says. */
   attackKind?: 'melee' | 'ranged';
+  /** Server only: how many feet the attacker had moved in a straight line toward the target right before the attack, for what follows the hit of a run-up. */
+  ranFt?: number;
   /** Server only: the attack is an opportunity attack, for what follows the hit of one. */
   opportunity?: true;
   /** Server only: the bonus attack it was asked for as, for what follows a hit of that one (Flurry of Blows). */
@@ -559,7 +566,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'damageFor' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'damageFor' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'ranFt' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** What a creature's save is asked with: the GMs, and a player who is told who acts. */

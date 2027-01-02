@@ -23,8 +23,9 @@ const wordFollows = (svg: Element) => {
  */
 const AFTER_SLOT = 5.5;
 
-/** On a list of facts: where one value has a symbol before it, a value without one leaves the slot empty, so its words begin on the same line (the slot, less the 1 px a letter brings). */
-export const EMPTY_SLOTS = '[&:has(dd_[data-leads])_dd:not(:has([data-leads]))]:pl-[1.15625rem]';
+/** On a list of facts: where one value has a symbol before it, a value without one leaves the slot empty, so its words begin on the same line (the slot, less the 1 px a letter brings).
+ * A value that says there is none (`data-none`) leaves no slot for a symbol it never has. */
+export const EMPTY_SLOTS = '[&:has(dd_[data-leads])_dd:not(:has([data-leads],[data-none]))]:pl-[1.15625rem]';
 
 /** The text a symbol leads in its cell; none where words or another symbol stand before it, or outside a column. */
 function columnWord(marked: Element): Text | null {

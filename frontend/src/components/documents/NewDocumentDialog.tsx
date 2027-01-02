@@ -15,7 +15,7 @@
 import { useEffect, useId, useState } from 'react';
 import { FilePlus } from 'lucide-react';
 import { Modal, Button, Field, Input, Textarea } from '@/components/ui';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { useAuth } from '@/contexts/AuthContext';
@@ -166,13 +166,10 @@ export default function NewDocumentDialog({
         </p>
       </div>
     </Modal>
-    <ConfirmDialog
+    <UnsavedDialog
       isOpen={confirmingDiscard}
-      title="Discard this document?"
       message={`What you have written${name.trim() ? ` in "${name.trim()}"` : ''} has not been saved. If you close now, it is lost.`}
-      confirmLabel="Discard"
       cancelLabel="Keep writing"
-      variant="quiet"
       onConfirm={() => {
         setConfirmingDiscard(false);
         onClose();

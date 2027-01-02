@@ -6,7 +6,7 @@
 import { useId, useState } from 'react';
 import { FileText, MessagesSquare, Sparkles } from 'lucide-react';
 import api from '@/services/api';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import { Row } from '@/components/ui/Row';
@@ -67,13 +67,9 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
         </Modal>
       )}
       {asking && (
-        <ConfirmDialog
+        <UnsavedDialog
           isOpen
-          title="Discard the draft?"
           message="It has not been added to your notes. If you close now, it is lost."
-          confirmLabel="Discard draft"
-          cancelLabel="Keep editing"
-          variant="quiet"
           onConfirm={close}
           onCancel={() => setAsking(false)}
         />

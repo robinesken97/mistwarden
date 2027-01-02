@@ -13,7 +13,7 @@ import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import type { FeatureUses } from '@/utils/featureEntries';
 import type { GiveRefusal } from '@/components/character/useFeaturePools';
 import api from '@/services/api';
-import { isInspirationDie } from '@/utils/rules/fifthEdition';
+import { grantedDieText, isInspirationDie } from '@/utils/rules/fifthEdition';
 
 export default function GiveDie({ campaignId, selfId, name, die, uses, icon, onGive, onClose }: {
   campaignId: string;
@@ -70,7 +70,7 @@ export default function GiveDie({ campaignId, selfId, name, die, uses, icon, onG
                     <CombatantPicture entry={{ name: c.name, imageUrl: c.tokenImageUrl ?? '', type: 'player', disposition: null, characterId: c.id }} down={false} slot decorative />
                   </span>
                   <RowText title={c.name} line={held && (
-                    <>Holds a d{held.die} from {held.from}</>
+                    <>Holds a {grantedDieText(held)} from {held.from}</>
                   )} />
                 </button>
               </div>

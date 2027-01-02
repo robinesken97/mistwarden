@@ -116,6 +116,8 @@ export const CONTEXT_TAGS = [
   'vsAuraHolder', ...DAMAGE_TYPES.map((t) => `vsDamage:${t}` as const),
   // A creature that has not taken a turn in this fight yet: the first round, and its turn is still to come (targetContext.ts).
   'vsNotActed',
+  // The target is surprised; it misses hit points, where the roller is sent them; no creature on its own side that can be seen is within 5 feet of it (targetContext.ts).
+  'vsSurprised', 'vsHurt', 'vsAlone',
   // The target is within 5 feet and no creature but the target is within 5 feet of the attacker (targetContext.ts).
   'aloneWithTarget',
   // Of a mark on the attacker that hinders it against others: the target is not the creature the mark comes from, and that one can act within 5 feet of it (targetContext.ts markReasons, the only reader that knows).
@@ -248,7 +250,7 @@ export type Modifier =
   /** What a feature does around a rest (rest.ts). */
   | { kind: 'rest'; hook: RestHook }
   /** What a feature does as a turn begins or ends, a combat starts, or its holder rolls initiative (turn.ts). */
-  | { kind: 'turn'; hook: FeatureTurnHook }
+  | { kind: 'turn'; hook: FeatureTurnHook; when?: StateTag[] }
   /** What a feature does when its holder reduces a creature to 0 hit points (kill.ts; the server runs it, services/featureKill.ts). */
   | { kind: 'kill'; hook: KillHook }
   /** A reaction the holder may take in a combat event's reaction window (reactions.ts; the server offers it, services/combatEvents.ts). */
@@ -375,6 +377,18 @@ export type Modifier =
   | { kind: 'size'; steps: 1 | -1 }
   /** A character's creature type, in place of humanoid, wherever a rule asks for it (evaluate.ts sheetCreatureType); always on. The last one counts. */
   | { kind: 'creatureType'; type: string }
+  /**
+   * A switch on a check `on` names, for what the app cannot know ("about the origin of stonework": `text`), off by default: `adv`antage, the proficiency bonus
+   * `double`d where the check has it, or `expertise`, doubled whether or not it has it (evaluate.ts situationOffers; the roll menu's Situation).
+   */
+  | { kind: 'situation'; on: RollSelector & { kind: 'check' }; does: (typeof SITUATION_DOES)[number]; text: string; when?: StateTag[] }
+  /**
+   * More with a die its holder grants by the feature of the name `of` ("Bardic Inspiration"), for who gets it: `plus` is added with the die as it is rolled;
+   * `tempHp` and `gives` come as it is granted, as `automation.effects` says (dice.ts grantExtras, services/moments.ts afterGrant).
+   */
+  | { kind: 'grantMore'; of: string; plus?: Formula; tempHp?: Formula | DiceFormula; gives?: { modifiers: Modifier[]; duration: EffectDuration }; when?: StateTag[] }
+  /** Surprised, its holder can act on its first turn all the same once it switches on the state of this key, before anything else (Feral Instinct: rage; services/featureStates.ts). */
+  | { kind: 'actSurprised'; state: string }
   /** A small rule of its holder's own (KNACKS). */
   | { kind: 'knack'; does: (typeof KNACKS)[number]; when?: StateTag[] }
   /**
@@ -428,6 +442,8 @@ export type AttackIgnore = (typeof ATTACK_IGNORES)[number];
  */
 export const ATTACK_ONS = ['heavyMelee', 'ranged', 'strengthMelee', 'melee', 'any'] as const;
 export type AttackOn = (typeof ATTACK_ONS)[number];
+/** What a `situation` switch does to the check. */
+export const SITUATION_DOES = ['adv', 'double', 'expertise'] as const;
 export const SPEED_FACTORS = [0, 0.5, 2] as const;
 /** The area effects an `aura` modifier gives (validators/areaLimits.ts AREA_EFFECTS). */
 export const AURA_EFFECTS = ['protection', 'courage'] as const;
@@ -491,7 +507,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate'];
 
 /**
  * A spell modifier, by what it does:
@@ -644,6 +660,7 @@ export interface Apart { feet?: number; outOfSight?: true }
  * once per creature until it rests, whatever its save came to. `marked`: only on the creature that bears the feature's mark (Trigger
  * `mark`), wherever it is, and the use ends the mark. `toZero`: a failure takes it to 0 hit points, and the damage is a success's.
  * `move`: one that fails may be moved up to that many feet straight away from the user or toward it (services/pushGrants.ts).
+ * `hinders`: creatures of these types make the save with disadvantage. `passed`: what one that makes it has all the same, for `rounds` on the user's clock.
  */
 export interface FeatureSaveAttack {
   area?: SaveAttackArea;
@@ -667,6 +684,8 @@ export interface FeatureSaveAttack {
   marked?: true;
   toZero?: true;
   move?: number;
+  hinders?: string[];
+  passed?: { modifiers: Modifier[]; rounds: number };
 }
 
 /**
@@ -685,13 +704,13 @@ export type RestHook =
 
 /**
  * A feature's turn hook, by what it does:
- * - `heal`: hit points back at the start of the holder's turn, only while it has more than 0 and no more than half left (Survivor);
+ * - `heal`: hit points back at the start of the holder's turn, `dice` and `amount` added up, only while it has more than 0 and with `atMostHalf` no more than half left (Survivor);
  * - `regain`: points back at initiative, only where none are left, into the feature that holds them: a pool or a count of uses (Superior Inspiration, Perfect Self);
  * - `rage`: said at the end of the turn that a rage ends unless the holder attacked a hostile creature or took damage since its last turn; `persistent` says it never ends that way (Persistent Rage);
  * - `prompt`: a line said where the combat starts (Thief's Reflexes: a second turn).
  */
 export type FeatureTurnHook =
-  | { at: 'turnStart'; do: 'heal'; amount: Formula; atMostHalf: true }
+  | { at: 'turnStart'; do: 'heal'; amount?: Formula; dice?: DiceFormula; atMostHalf?: true }
   | { at: 'initiative'; do: 'regain'; pool: string | string[]; amount: Formula }
   | { at: 'turnEnd'; do: 'rage'; persistent?: true }
   | { at: 'combatStart'; do: 'prompt'; text: string };
@@ -857,10 +876,27 @@ export type HookAction =
 /** `last`: runs only in the effect's last round, as `end` does. `notOn`: not where the creature that has the effect is of one of these types. `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true; last?: true; notOn?: string[] }
 
+/** The moments a trigger without an attack of its own waits for (services/moments.ts). */
+export const MOMENTS = ['castSpell', 'zeroHp', 'used', 'diesNear', 'passes'] as const;
+/** The standard actions `used` may name in place of a feature (services/turnEconomy.ts). */
+export const USED_ACTIONS = ['dash', 'disengage', 'dodge', 'help', 'ready'] as const;
+export type TriggerMoment = (typeof MOMENTS)[number];
+/** Which spells a trigger means, each only where it is given: cast at a level from `least` to `most` (a cantrip is 0), of one of these `schools`, on the spell list of the class `list`. */
+export interface SpellMatch { least?: number; most?: number; schools?: string[]; list?: string }
+
 /**
  * What a feature or an item does when something happens. Evaluated: `on: 'hit'`, an attack of the holder hits, and
- * `on: 'natural1'`, the d20 of its weapon attack comes up 1 (evaluate.ts collectTriggers, services/hitFollowUps.ts); the others
- * are declared so stored data needs no migration later.
+ * `on: 'natural1'`, the d20 of its weapon attack comes up 1 (evaluate.ts collectTriggers, services/hitFollowUps.ts), and the
+ * moments (MOMENTS; moments.ts, services/moments.ts); the others are declared so stored data needs no migration later.
+ *
+ * At a moment all of it falls on the holder, or with `foesWithin` on each foe of its within that many feet, which makes the `save`. It happens, is
+ * asked or is said as `automation.effects` is, and one with a `cost` is always asked. `castSpell`: the holder has cast a spell that `spell` fits, and it was not countered.
+ * `zeroHp`: the holder reduced a creature to 0 hit points, with `spell` by a spell it fits. `used`: it used the feature of the name `used`, or took that action (USED_ACTIONS);
+ * taking a state back (`effect.end` with `undo`) takes back the effect that came with it.
+ * `diesNear`: another creature within `feet` of the holder (5 where absent) has died, with `foe` only one of another side.
+ * `passes`: on its turn of a fight the holder moved by a foe, within `feet` of it and on: what harms falls on that foe, which makes the `save`, once a turn for each; hit points are the holder's.
+ * `runUp`, of a hit: the attacker moved at least that many feet in a straight line toward the target right before the attack.
+ * `second`, of a hit: what it does to the creature hit falls also on one other foe within that many feet of that one, which makes a `save` of its own. Of several the attacker picks.
  *
  * On a natural 1 all of it falls on the holder: `damage`, `modifiers` and the `save` against them are its own (a weapon's drawback).
  *
@@ -889,8 +925,15 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * until a hit delivers it, or on that many `pieces` of ammunition (itemUse.ts coatEffect). `uses`: on a coat, the hits it has left.
  */
 export interface Trigger {
-  on: 'hit' | 'natural1' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
+  on: 'hit' | 'natural1' | 'damaged' | 'enterArea' | 'startTurnInArea' | TriggerMoment;
   reaction?: boolean;
+  spell?: SpellMatch;
+  foesWithin?: number;
+  used?: string;
+  feet?: number;
+  foe?: true;
+  runUp?: number;
+  second?: number;
   /**
    * `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). `healDealt`, of a hit alone: the holder
    * regains what the hit dealt a creature, or half of it, after its defenses, and nothing for an object; with `type` only what it dealt of that damage type.
@@ -1002,7 +1045,7 @@ export interface Effect {
    * Instances only, set by the server alone and never sent: a feature's state its holder switched on, and what it took of the
    * sheet: `amount` from the pool or the uses of the feature `name`, neither where it took none; `temp`: the temporary hit points its start gave, and those held before. What taking it back gives back (services/featureStates.ts).
    */
-  switched?: { name?: string; amount?: number; temp?: { got: number; had: number } };
+  switched?: { name?: string; amount?: number; temp?: { got: number; had: number }; /** It ended its holder's surprise (`actSurprised`). */ surprised?: true };
   /** Instances only, set by the server alone and never sent: the temporary hit points who gave it gains for this creature, once it is in force (services/effectTempHp.ts). */
   userTempHp?: number;
   /** Instances only, set by the server alone and sent to the DM only: the conditions it gives that a `conditionImmunity` with `suspends` holds back for now, out of `modifiers` meanwhile. */
