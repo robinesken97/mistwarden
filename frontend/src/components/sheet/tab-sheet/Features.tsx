@@ -39,6 +39,7 @@ import { conditionImmunities } from '@/utils/rules/effects/res';
 import { featureNotes } from '@/utils/rules/effects/evaluate';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import MoreMenu from '../MoreMenu';
+import { cn } from '@/utils/cn';
 import SheetRow, { ROW_SLOT, SheetRowButton } from '../SheetRow';
 import { useFeatureAim, type FeatureAim } from '../target/useFeatureAim';
 import type { TabProps } from '../types';
@@ -132,7 +133,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const unable = unableToAct(data);
   const noShape = shape?.held ? 'In a form' : shape && (unable ?? (!shape.unlimited && spentOut ? 'No uses left' : undefined));
   const aimed = onSetUses ? aim(feature, index, glyph) : null;
-  let control: { node?: ReactNode; part?: string | string[]; forms?: ReactNode } | undefined;
+  let control: { node?: ReactNode; part?: string | string[]; forms?: ReactNode; says?: string } | undefined;
   // Real dice (only then does the sheet give `onHealByHand`): a heal with dice of one's own is typed in, at a table or not.
   const ownHeal = onHealByHand ? featureHealOf(data, feature) : undefined;
   if (ownHeal?.dice && ownHeal.to === 'self') {
@@ -169,12 +170,16 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const forms = control?.forms;
   // A feature's one button keeps its place and its word while the row stands open (FeatureBlocks.tsx draws it there), unless another control has that place.
   const sole = hasBlocks && !control ? rowWord(data, feature) : undefined;
+  // Its choices are all in the opened row: the first block's button takes the row's end.
+  const emptyEnd = hasBlocks && !!forms && !control?.node && !!rowWord(data, feature);
   const opens = sole ?? (hasBlocks || forms ? 'Open' : 'Spend');
   if (!control?.node && ((amount && poolActions) || hasBlocks || forms)) {
     control = { ...control, part: control?.part ?? (hasBlocks && !forms && !open ? blocksWait(data, feature) : undefined), node: (hasBlocks || forms) && open
-      ? sole ? <span ref={setSlot} className={`relative z-1 flex h-11 ${ROW_SLOT}`} /> : <span aria-hidden="true" className={`block h-11 ${ROW_SLOT}`} />
+      ? <span ref={setSlot} className={`relative z-1 flex h-11 ${ROW_SLOT}`} />
       : <SheetRowButton disabled={hasBlocks && !forms && !canUseBlocks(data, feature, table!.isGm)} aria-label={`${opens} ${feature.name}`} onClick={() => { if (!open) { setByUse(true); leaveAim(); openRow.toggle(key); } }}>{opens}</SheetRowButton> };
   }
+  // The "..." of a feature's blocks hangs under the row's end control, whatever that is (FeatureBlocks.tsx).
+  else if (control?.node && hasBlocks) control = { ...control, node: <span ref={setSlot} className="relative z-1 flex gap-2">{control.node}</span> };
   const trailing = control?.node ?? (spend && <SheetRowButton disabled={count.left <= 0} aria-label={points ? `Spend 1 point of ${feature.name}` : `Use ${feature.name}`} onClick={spend}>{points ? 'Spend 1' : 'Use'}</SheetRowButton>);
 
   const recharge = points?.recharge ?? feature.uses?.recharge;
@@ -221,7 +226,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     </div>
   ) : undefined;
   const details = body || facts.length || hasBlocks || forms ? {
-    first: (hasBlocks || forms) && <div className="flex flex-col gap-6">{forms}{hasBlocks && <OpenedBlocks {...blocks!} {...(sole && { slot })} counter={counter} elsewhere={elsewhere} pooled={pooled} />}</div>, facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
+    first: (hasBlocks || forms) && <div className={cn('flex flex-col gap-6', hasBlocks ? '[&>.row-group>.group-head]:[--sub-above:1.5rem]' : '[&>.row-group>.group-head]:[--sub-above:0.75rem]')}>{hasBlocks && <OpenedBlocks {...blocks!} slot={slot} atEnd={!!sole || emptyEnd} lead={control?.says} counter={counter} elsewhere={elsewhere} pooled={pooled} />}{forms}</div>, facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
   // Open, its facts say when it comes back.
   const parts = [...rules(feature.name), count.text, !open && count.recharge, ...[control?.part].flat()].filter((part): part is string => !!part);
   return (

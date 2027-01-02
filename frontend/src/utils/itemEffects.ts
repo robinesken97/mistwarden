@@ -394,7 +394,7 @@ export function modifierTitle(m: Modifier): string | null {
       const number = 'heal' in m.does ? m.does.heal : 'tempHp' in m.does ? m.does.tempHp : 'damage' in m.does ? m.does.damage : undefined;
       const die = typeof number === 'object' && 'sides' in number ? `d${number.sides}` : undefined;
       const more = [m.each.dice && `${m.each.dice} more ${die ? `${die}${m.each.dice === 1 ? '' : 's'}` : m.each.dice === 1 ? 'die' : 'dice'}`, m.each.amount && `${m.each.amount} more`, m.each.rounds && `${m.each.rounds} more ${m.each.rounds === 1 ? 'round' : 'rounds'}`].filter(Boolean).join(' and ');
-      return does && `${does}, ${more} for each ${m.slot ? `${m.per ? `${m.per} slot levels` : 'slot level'} above ${levelName(m.least ?? 1).split(' ')[0]}` : m.per ? `${m.per} points more` : 'point more'}`;
+      return does && `${does}, ${more} for each ${m.slot ? `${m.per ? `${m.per} slot levels` : 'slot level'} above ${levelName(m.least ?? 1).split(' ')[0]}` : m.per ? `${m.per} more points` : 'more point'}`;
     }
     case 'absorb': return m.points === undefined ? 'Takes damage before you do' : `A ward that takes ${formulaText(m.points) ?? 'some'} damage first`;
     case 'rollAhead': return `Roll ${typeof m.count === 'number' ? m.count : 'some '}d${m.sides} ahead of time`;
@@ -413,7 +413,7 @@ export function modifierTitle(m: Modifier): string | null {
 
 type Reaction = Extract<Modifier, { kind: 'reaction' }>['reaction'];
 /** What a reaction to a hit or to damage does; null for one the app has no words for. */
-function reactionTitle(r: Reaction): string | null {
+export function reactionTitle(r: Reaction): string | null {
   const dice = 'dice' in r && r.dice && count(r.dice.count) ? `${r.dice.count}d${r.dice.sides}` : null;
   const fixed = 'amount' in r && whole(r.amount) ? r.amount : null;
   const much = [dice, fixed].filter(Boolean).join(' + ');

@@ -27,7 +27,7 @@ function own(id: string, title: string, name: string, className: string, level: 
     characterName: name, class: className, level, race: 'Human', classes: [{ name: className, level }], proficiencyBonus: 3, speed: 30, armorClass: 16,
     stats: { strength: stat(14), dexterity: stat(14), constitution: stat(14), intelligence: stat(10), wisdom: stat(16), charisma: stat(14) },
     savingThrows: {}, skills: {}, inventory: [], attacks: [], conditions: [], hp: { current: 38, maximum: 44, temporary: 0 },
-    featuresAndTraits: features.map((f) => ({ description: '', origin: { kind: 'class', owner: className, level: 1 }, ...f })), ...more,
+    featuresAndTraits: features.map((f) => ({ description: '', origin: { kind: 'class', owner: className, level: 3 }, ...f })), ...more,
   } as unknown as FifthEditionCharacterData;
   queryClient.setQueryData(['feature-origins', CAMPAIGN, originNames(data)], {});
   queryClient.setQueryData(['character-choices', id, ''], []);
@@ -80,7 +80,8 @@ const BLOCKS = [
   block('Glimpse Ahead', { kind: 'rollAhead', count: 2, sides: 6, does: 'add', on: ['check'] }, uses(2, 1, 'long')),
 ];
 /** A feature with one block beside its states: one stands at the row's end, three in the opened row. */
-const omen = (names: string[]) => names.map((name) => ({ name: name ? `Night Omen (${name})` : 'Star Cloak', source: { kind: 'feature', name: name ? 'Night Omen' : 'Star Cloak' }, modifiers: [], state: { key: `omen-${name || 'cloak'}`, duration: { rounds: 100 }, action: 'bonus', ...(name && { group: 'omen' }) } }));
+const OMENS = [{ kind: 'bonus', target: 'save.con', amount: 1 }, { kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 4 } }, { kind: 'sense', sense: 'darkvision', feet: 60 }];
+const omen = (names: string[]) => names.map((name, i) => ({ name: name ? `Night Omen (${name})` : 'Star Cloak', source: { kind: 'feature', name: name ? 'Night Omen' : 'Star Cloak' }, modifiers: [{ ...OMENS[i], when: [`state:omen-${name || 'cloak'}`] }], state: { key: `omen-${name || 'cloak'}`, duration: { rounds: 100 }, action: 'bonus', ...(name && { group: 'omen' }) } }));
 const mix = (name: string, states: object[]) => { const one = block(name, { kind: 'rollAhead', count: 1, sides: 6, does: 'add', on: ['check'] }, uses(3, 1, 'long')); return { ...one, effects: [...one.effects, ...states] }; };
 const WARD = [{ kind: 'absorb', points: 14, stays: true }];
 

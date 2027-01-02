@@ -575,11 +575,14 @@ describe('the states of features', () => {
   });
 
   it('a feature with more than two states has one button beside its name, and the states in its opened row', async () => {
-    const form = (name: string) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [{ kind: 'bonus', target: 'save.wis', amount: 1 }], state: { key: name.toLowerCase(), duration: { rounds: 100 }, action: 'bonus', group: 'form' } });
+    const form = (name: string) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [{ kind: 'bonus', target: 'save.wis', amount: 1, when: [`state:${name.toLowerCase()}`] }], state: { key: name.toLowerCase(), duration: { rounds: 100 }, action: 'bonus', group: 'form' } });
     const druid = of('Druid', 10, [{ name: 'Test Form', effects: ['Bow', 'Cup', 'Serpent'].map(form) }]);
     const { unmount } = show(druid);
     expect(screen.queryByRole('button', { name: 'Use Test Form (Cup)' })).toBeNull();
     await userEvent.click(button('Open Test Form'));
+    // Under the shared group head, each with what it does.
+    expect(screen.getByRole('heading', { name: 'Choose one' })).toBeInTheDocument();
+    expect(screen.getAllByText('Cup').at(-1)!.closest('p')).toHaveTextContent('Cup: +1 to WIS save.');
     await userEvent.click(button('Use Test Form (Cup)'));
     expect(socket.emitEffectApply).toHaveBeenCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Test Form (Cup)' }) }));
     unmount();

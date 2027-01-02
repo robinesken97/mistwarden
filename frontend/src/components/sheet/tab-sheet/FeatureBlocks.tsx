@@ -21,6 +21,7 @@ import { Hint } from '@/components/ui/Block';
 import Button, { type ButtonProps } from '@/components/ui/Button';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { Input } from '@/components/ui/Input';
+import RuleText from '@/components/ui/RuleText';
 import { nameSymbol } from '@/components/ui/nameSymbol';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
@@ -33,6 +34,7 @@ import { cancelTargets, chooseTargets, useTargets, type Sent, type TargetChoice 
 import type { FeatureUseAck, FeatureUseRequest } from '@/types/featureUse';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { areaPivot, type AreaSpec } from '@/utils/areaGeometry';
+import { cn } from '@/utils/cn';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { aheadCount, aheadOf, BLOCK_KINDS, blocksOf, blockWord, canPay, placedDice, priceOf, SLOTS, slotPrice, spendPrice, spendSteps, tradeLevels, type BlockKind, type Of, type Price, type TradeLevel } from '@/utils/featureUseBlocks';
 import { modifierTitle } from '@/utils/itemEffects';
@@ -42,7 +44,7 @@ import { SheetRowButton } from '../SheetRow';
 import { EARLIER_COUNTED, sending } from '../target/keptIds';
 import { sentence, useAsked, type FeatureTable } from './FeatureUse';
 
-interface BlockProps { table: FeatureTable; sheet: FifthEditionCharacterData; feature: FeatureEntry; index: number; icon: ReactElement; /** The player throws real dice. */ byHand: boolean; /** Stands after the block's buttons: what is pressed seldom. */ more?: ReactNode; /** Opened by the head's "Use": its button takes the focus that one had. */ focus?: boolean; /** The row's end, where a feature's one button stands open and closed; null until it is drawn. Absent: the buttons stand here. */ slot?: HTMLElement | null }
+interface BlockProps { table: FeatureTable; sheet: FifthEditionCharacterData; feature: FeatureEntry; index: number; icon: ReactElement; /** The player throws real dice. */ byHand: boolean; /** The "..." with what is pressed seldom: under the row's end control, beside the first block. */ more?: ReactNode; /** What the row's own control does, where a block's button stands beside it. */ lead?: string; /** Opened by the head's "Use": its button takes the focus that one had. */ focus?: boolean; /** The row's end; null until it is drawn. */ slot?: HTMLElement | null; /** A feature's one button stands there, open and closed; else the buttons stand here. */ atEnd?: boolean }
 interface Kind<K extends BlockKind> extends BlockProps { block: Of<K>; which?: number }
 
 type Without<T> = T extends unknown ? Omit<T, 'requestId' | 'characterId' | 'featureIndex' | 'featureName'> : never;
@@ -55,7 +57,7 @@ type Taken = Extract<FeatureUseAck, { ok: true }>;
 const useStudied = create<Record<string, { tokenId: string; shown: NonNullable<Taken['shown']> }>>(() => ({}));
 
 /** Who was charged: nobody where the DM went on with too little left. */
-const chargedTo = ({ short, payer }: Price): string | undefined => (short ? undefined : payer);
+const chargedTo = ({ short, paid, payer }: Price): string | undefined => (short && !paid ? undefined : payer);
 
 /** Sends a use, and says at its place why it was refused, or what it took: no price is given back by the app, so the toast says where. */
 function useBlock({ table, feature, index, icon, block, which }: BlockProps & { block: Of<BlockKind>; which?: number }) {
@@ -123,18 +125,23 @@ function useBlock({ table, feature, index, icon, block, which }: BlockProps & { 
 
 const Problem = ({ text }: { text: string }) => (text ? <p role="alert" className="text-sm text-danger-ink">{text}</p> : null);
 
-/** A block's button: at the row's end (`slot`) under the word it has there closed, else here. There a double click on the closed one opens the row and no more. */
-const BlockButton = ({ of: { slot }, block, children, onClick, ...rest }: Omit<ButtonProps, 'children'> & { of: BlockProps; block: Of<BlockKind>; /** What it says among others. */ children?: string }) => (slot === undefined
+/** A block's button: at the row's end (`atEnd`) under the word it has there closed, else here. There a double click on the closed one opens the row and no more. */
+const BlockButton = ({ of: { slot, atEnd }, block, children, onClick, ...rest }: Omit<ButtonProps, 'children'> & { of: BlockProps; block: Of<BlockKind>; /** What it says among others. */ children?: string }) => (!atEnd
   ? <Button variant="soft" onClick={onClick} {...rest}>{children ?? blockWord(block)}</Button>
   : slot && createPortal(<SheetRowButton onClick={(e) => { if (e.detail < 2) onClick?.(e); }} {...rest}>{blockWord(block)}</SheetRowButton>, slot));
 
-/** A block: its button or buttons, what it costs and does under them, a refusal last. With its button at the row's end, "..." hangs 8 px under that one, beside the lines. */
-const Shown = ({ buttons, of: { more, slot }, lines, problem }: { buttons: ReactNode; of: BlockProps; lines: (string | undefined | false)[]; problem: string }) => {
-  const said = <Hint>{lines.filter(Boolean).join(' ')}</Hint>;
+/** A text with the symbols of its dice and rule words. */
+const worded = (text: string | undefined) => text && <RuleText text={text} />;
+
+/** A block: its button or buttons, what it costs and does under them, a refusal last. The feature's "..." hangs 8 px under the row's end control, beside the first lines. */
+const Shown = ({ buttons, of: { more, lead, slot, atEnd }, lines, problem }: { buttons: ReactNode; of: BlockProps; lines: (string | undefined | false)[]; problem: string }) => {
+  const beside = more ? 'pr-14' : undefined;
   return (
     <div className="flex flex-col gap-3">
-      {slot === undefined ? <><div className="flex flex-wrap gap-2">{buttons}{more}</div>{said}</>
-        : <>{buttons}{more ? <div className="min-h-8 pr-14">{said}</div> : said}{more && slot && createPortal(<span className="absolute top-full right-0 mt-2 flex">{more}</span>, slot)}</>}
+      {lead && <Hint className={beside}>{worded(lead)}</Hint>}
+      {atEnd ? buttons : <div className={cn('flex flex-wrap gap-2', !lead && beside)}>{buttons}</div>}
+      <Hint className={atEnd ? beside : undefined}>{worded(lines.filter(Boolean).join(' '))}</Hint>
+      {more && slot && createPortal(<span className="absolute top-full right-0 mt-2 flex">{more}</span>, slot)}
       <Problem text={problem} />
     </div>
   );
@@ -196,7 +203,7 @@ function TradeBlock(props: Kind<'slotTrade'>) {
           const said = now.w === 'points' ? `A level ${at!.level} slot became ${worthOf(at!)}.` : `Level ${at!.level} slot ${block.slot!.spent ? 'regained' : 'made'}.`;
           if (await press({ do: 'trade', way: now.w, level: at!.level, ...(which && { which }) }, () => said, chargedTo(at!.price))) go(null);
         }}>
-        <EditorField label="Spell slot" hint={at && (now.w === 'points' ? `Gives ${worthOf(at)}. ${at.price.text?.replace('Costs ', 'Costs the slot and ') ?? 'Costs the slot.'}` : at.price.text)}>
+        <EditorField label="Spell slot" hint={at && worded(now.w === 'points' ? `Gives ${worthOf(at)}. ${at.price.text?.replace('Costs ', 'Costs the slot and ') ?? 'Costs the slot.'}` : at.price.text)}>
           <Select aria-label="Spell slot" className={SELECT_BOX} value={at ? String(at.level) : ''} disabled={busy} autoFocus onChange={(e) => setLevel(Number(e.target.value))}
             optionValue={(v) => { const l = now.levels.find((x) => String(x.level) === v); return l && <span className={CAP}>{l.no ?? worth(l)}</span>; }}>
             {now.levels.map((l) => <option key={l.level} value={l.level} disabled={!!l.no}>Level {l.level} slot</option>)}
@@ -217,7 +224,7 @@ function TradeBlock(props: Kind<'slotTrade'>) {
 const ThrownTotal = ({ dice, value, onChange, onEnter, byHand, disabled, autoFocus }: { dice: string; value: string; onChange: (to: string) => void; onEnter: () => void; byHand: boolean; disabled: boolean; autoFocus?: boolean }) => {
   const wrong = !!value && typedDice(value, dice) === null;
   return (
-    <EditorField label={`Total of ${dice}`} hint={wrong ? `${dice} shows ${diceSpan(dice).join(' to ')}.` : byHand ? `Roll ${dice} and type the total.` : `Real dice? Type what ${dice} showed.`}>
+    <EditorField label={worded(`Total of ${dice}`)} hint={worded(wrong ? `${dice} shows ${diceSpan(dice).join(' to ')}.` : byHand ? `Roll ${dice} and type the total.` : `Real dice? Type what ${dice} showed.`)}>
       <div className="mx-auto w-20"><TotalField label={`Total of ${dice}`} value={value} onChange={onChange} onEnter={onEnter} invalid={wrong} disabled={disabled} autoFocus={autoFocus} /></div>
     </EditorField>
   );
@@ -256,9 +263,9 @@ function SpendBlock(props: Kind<'chosenCost'>) {
   const names = block.slot ? 'Spell slot' : price.unit === 'use' ? 'Uses' : 'Points';
   return (
     <Question label={`${verb}: ${feature.name}`} verb={block.to === 'one' ? 'Choose target' : verb} busy={busy} off={off} problem={problem} onBack={() => go(null)} onSend={() => void submit()}>
-      <EditorField label={names} hint={at.price.text}>
+      <EditorField label={names} hint={worded(at.price.text)}>
         <Select aria-label={names} className={SELECT_BOX} value={String(at.points)} disabled={still} autoFocus onChange={(e) => { setPicked(Number(e.target.value)); setTotal(''); }}
-          optionValue={(v) => { const s = steps.find((x) => String(x.points) === v); return s && (s.dice ?? s.amount) !== undefined && <span className={CAP}>{s.dice ?? s.amount}</span>; }}>
+          optionValue={(v) => { const s = steps.find((x) => String(x.points) === v); return s && (s.dice ?? s.amount) !== undefined && <span className={CAP}>{s.dice ? worded(s.dice) : s.amount}</span>; }}>
           {steps.map((s) => <option key={s.points} value={s.points} disabled={!canPay(s.price, table.isGm)}>{block.slot ? `Level ${s.points} slot` : s.points}</option>)}
         </Select>
       </EditorField>
@@ -364,7 +371,7 @@ function AheadBlock(props: Kind<'rollAhead'>) {
     const submit = async () => { if (!off && !busy && await roll(shown)) go(null); };
     return (
       <Question label={`Roll ahead: ${feature.name}`} verb={blockWord(block)} busy={busy} off={off} problem={problem} onBack={() => go(null)} onSend={() => void submit()}>
-        <EditorField label={`What ${count}d${block.sides} showed`} hint={`Each from 1 to ${block.sides}. ${price.text ?? ''}`.trim()}>
+        <EditorField label={worded(`What ${count}d${block.sides} showed`)} hint={worded(`Each from 1 to ${block.sides}. ${price.text ?? ''}`.trim())}>
           <div className="flex flex-wrap justify-center gap-2">
             {shown.map((n, i) => (
               <Input key={i} aria-label={`Die ${i + 1}`} inputMode="numeric" autoComplete="off" maxLength={3} autoFocus={i === 0} disabled={busy} value={faces[i] ?? ''} invalid={!!faces[i] && !fits(n)}
@@ -389,15 +396,15 @@ function AheadBlock(props: Kind<'rollAhead'>) {
 
 const BLOCKS = { slotTrade: TradeBlock, chosenCost: SpendBlock, allyActs: OrderBlock, placesArea: PlaceBlock, showsDefenses: StudyBlock, makesItem: MakeBlock, rollAhead: AheadBlock };
 
-/** The blocks of a feature, each in its row's opened part, `more` after the last one's buttons; null for a feature without one. */
-export function featureBlocks({ more, focus, ...props }: BlockProps): ReactElement | null {
+/** The blocks of a feature, each in its row's opened part; null for a feature without one. */
+export function featureBlocks({ more, lead, focus, ...props }: BlockProps): ReactElement | null {
   const blocks = BLOCK_KINDS.flatMap((kind) => blocksOf(props.sheet, props.feature, kind).map((block, which) => ({ kind, block, which })));
   if (blocks.length === 0) return null;
   return (
     <div className="flex flex-col gap-6">
       {blocks.map(({ kind, block, which }, i) => {
         const Block = BLOCKS[kind] as (p: Kind<BlockKind>) => ReactElement;
-        return <Block key={`${kind}:${which}`} {...props} block={block} which={which} focus={focus && i === 0} more={i === blocks.length - 1 && more} />;
+        return <Block key={`${kind}:${which}`} {...props} block={block} which={which} focus={focus && i === 0} {...(i === 0 && { more, lead })} />;
       })}
     </div>
   );

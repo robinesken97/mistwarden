@@ -34,7 +34,7 @@ import { useEffectsOfToken } from '@/stores/gameStore';
 import type { TypedRoll } from '@/types';
 import { formatFormula } from '@/utils/rollFormula';
 import { useEffect, useState } from 'react';
-import { ArrowRightFromLine, Crosshair, Dices, Footprints, Hand, Hourglass, Sparkles, Sword, WandSparkles } from 'lucide-react';
+import { ArrowRightFromLine, Crosshair, Dices, Footprints, Hand, Hourglass, Shield, Sparkles, Sword, WandSparkles } from 'lucide-react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -60,6 +60,7 @@ import TitleTile from '@/components/ui/TitleTile';
 import StateIcon from '@/components/ui/StateIcon';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import { PartsLine } from '@/components/ui/TermParts';
+import RuleText from '@/components/ui/RuleText';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { Who, What } from '@/components/ui/FeedLine';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
@@ -83,6 +84,9 @@ import { spellSymbol } from '@/utils/libraryRowContent';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, CONTEST_NAMES, contestBonus, contestSkills } from '@/utils/turnActions';
 import { choiceSymbol } from '@/utils/optionIcons';
+import { collectSheetFeatures } from '@/utils/featureEntries';
+import { blocksOf } from '@/utils/featureUseBlocks';
+import { reactionTitle } from '@/utils/itemEffects';
 import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { cn } from '@/utils/cn';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
@@ -118,6 +122,8 @@ function useSecondsLeft(expiresAt: number | null): number | null {
   return expiresAt === null ? null : Math.max(0, Math.ceil((expiresAt - now) / 1000));
 }
 
+/** The reactions that keep harm off somebody. */
+const GUARDS = new Set<string>(['ac', 'halve', 'none', 'reduce', 'miss', 'instead', 'normal']);
 /** The attack among an opportunity attack's options (backend services/reactions.ts). */
 const ATTACK_OPTION = 'attack';
 const TIMEOUT_SECONDS: Record<string, number> = { '30s': 30, '60s': 60 };
@@ -162,7 +168,12 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const [named, does] = option?.dice ? option.name.split(': ') : [option?.name];
   // Its own symbol, else its class's; a die of Bardic Inspiration comes from another's sheet.
   const feature = option?.name.split(': ')[0] ?? '';
-  const drawn = own ?? glyphByName(sheet, feature) ?? (isInspirationDie({ featureName: feature }) ? <SymbolGlyph src={choiceSymbol('Bard').src} /> : null);
+  // What a feature's reaction does is said on the card, and one that guards has the shield: a class's sign may be a cross in a ring, as a bonus action's is.
+  const entry = collectSheetFeatures(sheet).find((f) => f.name === feature);
+  const hooks = entry ? blocksOf(sheet, entry, 'reaction').map((m) => m.reaction) : [];
+  const reacts = hooks.length === 1 ? reactionTitle(hooks[0]) : null;
+  const guards = hooks.length > 0 && hooks.every((hook) => GUARDS.has(hook.do));
+  const drawn = own ?? (guards ? <Shield aria-hidden="true" className="size-5" strokeWidth={1.75} /> : null) ?? glyphByName(sheet, feature) ?? (isInspirationDie({ featureName: feature }) ? <SymbolGlyph src={choiceSymbol('Bard').src} /> : null);
   // A mount carries its riders past the reach: the card names each, and the attack is made on the one picked.
   const struckId = option?.key.startsWith(`${ATTACK_OPTION}>`) ? option.key.slice(ATTACK_OPTION.length + 1) : offer.triggerTokenId;
   const melee = useReactionAttack(reactor, sheet, struckId ?? null, !!useSheetView(reactor?.characterId ?? '').realDice);
@@ -281,7 +292,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       slots={[]}
       symbol={<LogRing ring={{ kind: 'creature', token: reactor ?? null }} name={offer.reactorName} />}
       name={offer.reactorName}
-      parts={price ? [price] : []}
+      parts={price ? [<RuleText text={price} />] : []}
     />
   ) : hit || opportunity ? (
     <StaticLibraryRow
@@ -289,7 +300,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       symbol={<SymbolDisc ring={KIND_RING[spellKind({ name: option?.name })]} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : drawn ?? (offer.free ? nameSymbol(option?.name.replace(/ \(.*$/, '') ?? '', { size: 20 }) ?? <Sparkles aria-hidden="true" className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />)}</SymbolDisc>}
       name={named ?? (options.map((o) => o.name).join(' or ') || 'Reaction')}
       parts={[
-        ...(does ? [does] : []),
+        ...(does ?? reacts ? [<RuleText text={does ?? reacts!.replace(/^./, (c) => c.toUpperCase())} />] : []),
         ...(isGm ? [offer.reactorName] : []),
         ...(slot !== undefined ? [slotPart(levelLabel(slot))] : []),
       ]}
@@ -309,7 +320,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       // A reaction has its own symbol (Robin 19.12.), not the Ready action's bell; what costs none has another.
       icon={own ?? (offer.free ? Sparkles : <ElementIcon name="reaction" size={20} />)}
       countdown={left !== null && total > 0 ? { left } : undefined}
-      lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? question.charAt(0).toUpperCase() + question.slice(1) : offer.text}
+      lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : <RuleText text={hit ? question.charAt(0).toUpperCase() + question.slice(1) : offer.text} />}
       note={offer.free ? `${options.length > 1 && !/which [^?]+\?$/i.test(question) ? 'Pick one. ' : ''}It costs no reaction.` : attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
       row={(shown || options.length > 1 || weapons.length > 1) && (
         <>
