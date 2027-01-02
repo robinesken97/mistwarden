@@ -5,16 +5,23 @@
  * campaign (or the instance's library). A picture is not in it.
  */
 import { optionalStorage } from '@/utils/optionalStorage';
+import { hash } from '@/utils/playerColor';
+import { classPickerIds } from '@/utils/spells';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import { emptyBuilderState, speciesNumbers, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import { pickedRow, sameName } from '@/utils/onePerName';
 import type { ClassListRow, SubclassListRow } from '@/types/classes';
+import type { SpellSummary } from '@/types/spells';
 import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOptions';
 
 export interface BuilderDraft {
   state: BuilderState; step: number; rolls: number[]; skipped: string[];
+  /** Made with the draft and the same in every tab that shows it: with the choices it names one creation (creationId). */
+  id?: string;
   /** Whether the character is to belong to the campaign, or only takes its books. */
   join?: boolean;
+  /** The class is from another book than the chosen spells were picked for, and they are still to be compared with its list (settleSpells). */
+  spellsUnread?: boolean;
   /** Sent to the server, and no answer came back: the character may exist already. */
   creating?: boolean;
 }
@@ -28,7 +35,7 @@ export function readDraft(key: string): BuilderDraft | null {
   try {
     const kept = JSON.parse(optionalStorage.getItem(key) ?? 'null') as (Partial<BuilderDraft> & { v?: number }) | null;
     if (kept?.v !== VERSION || !kept.state) return null;
-    return { state: { ...emptyBuilderState(), ...kept.state }, step: kept.step ?? 0, rolls: kept.rolls ?? [], skipped: kept.skipped ?? [], join: kept.join, creating: kept.creating };
+    return { state: { ...emptyBuilderState(), ...kept.state }, step: kept.step ?? 0, rolls: kept.rolls ?? [], skipped: kept.skipped ?? [], id: kept.id, join: kept.join, creating: kept.creating, spellsUnread: kept.spellsUnread };
   } catch {
     return null;
   }
@@ -40,6 +47,9 @@ export function keepDraft(key: string, draft: BuilderDraft): boolean {
   optionalStorage.setItem(key, text);
   return optionalStorage.getItem(key) === text;
 }
+
+/** The id a character is created with: of one draft and the same choices there is one character, from whichever tab it is sent and however often. */
+export const creationId = (id: string, { state, join }: Pick<BuilderDraft, 'state' | 'join'>) => `${id}:${hash(JSON.stringify([state, join ?? null])).toString(36)}`;
 
 export const dropDraft = (key: string) => optionalStorage.removeItem(key);
 
@@ -58,6 +68,24 @@ export interface Moved { name: string; source: string }
 export function stillMoved(moved: Moved[], { species, background, cls, speciesFeats, extraFeats, improvements }: BuilderState): Moved[] {
   const held = [species?.name, background?.name, cls?.name, cls?.subclass, ...[...speciesFeats, ...extraFeats, ...Object.values(improvements).map((i) => i.feat)].map((f) => f?.name)];
   return moved.filter((m, i) => held.includes(m.name) && moved.findIndex((o) => o.name === m.name && o.source === m.source) === i);
+}
+
+/**
+ * The chosen spells once their class is another book's (settleDraft `moved`): those the library no longer has, or that its list
+ * does not hold, go and are named. `sheet` is the one the choices make, for what a subclass or a feature adds to the list. The
+ * player's own spells have no row and stay.
+ */
+export function settleSpells(chosen: BuilderState['spells'], library: readonly SpellSummary[], className: string, sheet: unknown): { spells: BuilderState['spells']; left: string[] } {
+  const offered = classPickerIds(library, className, sheet);
+  const left: string[] = [];
+  const spells = chosen.flatMap((spell) => {
+    if (!spell.librarySpellId) return [spell];
+    const row = library.find((r) => r.id === spell.librarySpellId) ?? library.find((r) => sameName(r.name, spell.name));
+    if (row && (!offered || offered.has(row.id))) return [{ ...spell, librarySpellId: row.id }];
+    left.push(spell.name);
+    return [];
+  });
+  return { spells, left };
 }
 
 /**

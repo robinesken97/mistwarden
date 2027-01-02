@@ -47,4 +47,4 @@ export interface DowntimeResult {
   notes?: string[];
 }
 export interface DowntimePreview { days: number; characters: DowntimeResult[] }
-export interface DowntimeApplied extends DowntimePreview { downtimeId: string; timePassed: boolean }
+export interface DowntimeApplied extends DowntimePreview { downtimeId: string; /** Null: days applied before the server kept it, so not known. */ timePassed: boolean | null }

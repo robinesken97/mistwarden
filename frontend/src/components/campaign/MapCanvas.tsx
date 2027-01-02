@@ -2094,6 +2094,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }, [currentMap?.id]);
   useEffect(() => releaseMoving, [currentMap?.id]);
 
+  // A new scale, grid size or picture size rewrites the walls and lights on the server: an older step would put back the old numbers, so undo starts afresh.
+  const scale = currentMap
+    ? [currentMap.gridSize, currentMap.feetPerSquare ?? 5, currentMap.pictureWidth ?? currentMap.width * currentMap.gridSize, currentMap.pictureHeight ?? currentMap.height * currentMap.gridSize].join(':')
+    : null;
+  const scaled = useRef({ mapId: currentMap?.id, scale });
+  useEffect(() => {
+    const was = scaled.current;
+    scaled.current = { mapId: currentMap?.id, scale };
+    if (was.mapId !== currentMap?.id || was.scale === scale) return;
+    resetWallHistory(wallSegmentsRef.current);
+    resetLights(lightSourcesRef.current);
+  }, [currentMap?.id, scale, resetWallHistory, resetLights]);
+
   // The stored walls and lights are asked for once the campaign is joined,
   // and again after each rejoin, so a change missed while disconnected
   // arrives. The answers carry no operation id and are applied like any

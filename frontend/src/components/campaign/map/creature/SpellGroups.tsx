@@ -182,7 +182,8 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     };
     if (!place || !linked || !onRoll) { await plain(); return; }
     // How many creatures a spell takes is said by its text alone (Bless); without it, one.
-    const text = await client.fetchQuery({ queryKey: ['campaign-spell', campaignId, linked.id], queryFn: () => api.getCampaignSpell(campaignId, linked.id), staleTime: 5 * 60_000 })
+    // One read before counts at once, and is read again beside it once it is old.
+    const text = await client.ensureQueryData({ queryKey: ['campaign-spell', campaignId, linked.id], queryFn: () => api.getCampaignSpell(campaignId, linked.id), staleTime: 5 * 60_000, revalidateIfStale: true })
       .then((row) => row.description ?? '', () => '');
     const healed = heal(slot);
     const input: SpellPressInput = {

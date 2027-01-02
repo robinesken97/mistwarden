@@ -1687,6 +1687,8 @@ export interface UpdateCampaignRequest {
 
 // Character
 export interface CreateCharacterRequest {
+  /** The same again creates no second character: it is answered with the first. */
+  requestId?: string;
   name: string;
   data?: CharacterData;
   tokenImageUrl?: string;
