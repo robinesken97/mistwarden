@@ -271,6 +271,18 @@ describe('Library › Items', () => {
     expect(await screen.findByText('Players can see Tin Whistle.')).toBeInTheDocument();
   });
 
+  it('reads the list again where another entry has the name: which one is listed changes with it', async () => {
+    const book = item({ id: 'b1', name: 'Torch', source: 'Gear Book' });
+    renderLibrary([book, { ...item({ id: 's1', name: 'Torch', source: 'srd' }), sameAs: 'b1' }]);
+    await open('Torch');
+    const own = { ...book, id: 'o3', campaignId: 'campaign-1', baseItemId: 'b1', hidden: true };
+    api.overrideCampaignItem.mockResolvedValue(own);
+    api.listCampaignItems.mockResolvedValue([own, item({ id: 's1', name: 'Torch', source: 'srd' })]);
+    expect(screen.getAllByRole('button', { name: /^Torch/ })).toHaveLength(1);
+    pick('Torch', 'Hide');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Torch/ })).toHaveLength(2));
+  });
+
   // The marks are worked out for the list alone: the answer to a change has the bare row, its own mark empty or not there.
   it.each([['no mark', {}], ['an empty mark', { dmOnly: null }]])('says of a DM only item at once whether the players see it, the answer having %s', async (_, bare) => {
     const secret = { ...item({ id: 'i7', name: 'Sealed Casket', hidden: true }), dmOnly: true as const, shownToPlayers: false };
