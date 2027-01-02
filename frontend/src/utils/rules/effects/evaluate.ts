@@ -423,8 +423,26 @@ export function defendedNpcHit(
 export const sheetCreatureType = (data: unknown): string | null =>
   collectModifiers({ sheet: data }).reduce<string | null>((type, { modifier: m }) => (m.kind === 'creatureType' ? m.type : type), null);
 
+/** The sheets that are never changed in place, each with its modifiers once they were asked for. */
+const kept = new WeakMap<object, SourcedModifier[] | null>();
+/**
+ * Says that `sheet` stays as it is for as long as it is held, a change making another object, as a sheet on the screen: its
+ * modifiers are then worked out once, not for every number that asks for them. Never for one that is being changed.
+ */
+export function keepSheetModifiers(sheet: object): void {
+  if (!kept.has(sheet)) kept.set(sheet, null);
+}
+
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */
-export const sheetModifiers = (data: unknown): SourcedModifier[] => collectModifiers({ sheet: data });
+export function sheetModifiers(data: unknown): SourcedModifier[] {
+  const holds = typeof data === 'object' && data !== null && kept.has(data);
+  const had = holds ? kept.get(data) : undefined;
+  // A list of its own for each caller.
+  if (had) return [...had];
+  const mods = collectModifiers({ sheet: data });
+  if (holds) kept.set(data, [...mods]);
+  return mods;
+}
 
 /**
  * The sheet tags that hold on this sheet: body armor and a shield worn or not, one

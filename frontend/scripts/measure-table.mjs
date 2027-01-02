@@ -230,8 +230,8 @@ async function player() {
 }
 
 // ── Two hours of events ──
-/** One roll, message and token moved are heard from the server; the page is then told of them as often as two hours bring them. */
-const HOURS = { 'dice.rolled': 600, 'chat.message': 300, 'token.updated': 1500 };
+/** A roll and a message are heard from the server; the page is then told of such ones, and of a token's moves, as often as two hours bring them. */
+const HOURS = { 'dice.rolled': 600, 'chat.message': 300, 'token.moved': 1500 };
 async function hours() {
   let toPage = null;
   const heard = new Map();
@@ -254,19 +254,20 @@ async function hours() {
   const act = async () => {
     await dm.api.post(`${C}/dice-rolls`, { data: { expression: '1d20+1', purpose: 'Speed: hours' } });
     await dm.api.post(`${C}/messages`, { data: { content: 'Speed: hours' } });
-    await dm.api.put(`${mapPath}/tokens/${token.id}`, { data: { position: { x: token.position.x + 1, y: token.position.y } } });
   };
   await act();
   note('hours', 'At the start', await count());
-  const known = Object.entries(HOURS).filter(([event]) => heard.has(event));
+  const known = Object.entries(HOURS).filter(([event]) => event === 'token.moved' || heard.has(event));
   if (known.length < 3) console.error(`hours: heard only ${[...heard.keys()].join(', ')}`);
   const all = known.flatMap(([event, n]) => Array.from({ length: n }, (_, i) => [i / n, event, i])).sort((a, b) => a[0] - b[0]);
+  const moved = [5, 6].map((x) => `42${JSON.stringify(['token.moved', { tokenId: token.id, mapId: now.id, x, y: 5, movedBy: dm.me.id }])}`);
   const from = Date.now();
   for (const [n, [, event, i]] of all.entries()) {
+    // Another roll or message each time, and a token that goes to and fro.
+    if (event === 'token.moved') { toPage(moved[i % 2]); if (n % 20 === 19) await page.waitForTimeout(40); continue; }
     const own = heard.get(event)
-      // Another roll or message each time, and a token that goes to and fro.
       .replace(/"(id|rollId|messageId)":"[0-9a-f-]{36}"/g, (_, key) => `"${key}":"${String(n).padStart(8, '0')}-0000-4000-8000-000000000000"`);
-    toPage(event === 'token.updated' ? heard.get(event).replace(/"position":\{"x":[\d.]+/, `"position":{"x":${5 + (i % 2)}`) : own);
+    toPage(own);
     if (n % 20 === 19) await page.waitForTimeout(40);
   }
   note('hours', 'After two hours of events', { ...(await count()), 'ms an event': (Date.now() - from - 6000) / all.length });

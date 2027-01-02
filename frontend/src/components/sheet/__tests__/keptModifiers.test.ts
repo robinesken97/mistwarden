@@ -1,0 +1,41 @@
+// Added for Mistwarden on 2027-01-02.
+/** A sheet on the screen has its modifiers worked out once, and an edited one its own. */
+
+import { describe, expect, it } from 'vitest';
+import { fifthEditionArmorClass, fifthEditionSkillBreakdown } from '@/utils/rules/fifthEdition';
+import { collectModifiers, keepSheetModifiers, sheetModifiers } from '@/utils/rules/effects/evaluate';
+
+const ring = (over: object = {}) => ({ name: 'Ring of Protection', kind: 'ring', quantity: 1, equipped: true, attuned: true, ...over });
+const sheet = (inventory: object[]) => ({ stats: { dexterity: { score: 14 } }, class: 'Rogue', level: 3, inventory });
+
+describe('keepSheetModifiers', () => {
+  it('gives what is worked out anew, and each caller a list of its own', () => {
+    const data = sheet([ring()]);
+    const fresh = collectModifiers({ sheet: data });
+    expect(fresh.length).toBeGreaterThan(0);
+    keepSheetModifiers(data);
+    const first = sheetModifiers(data);
+    expect(first).toEqual(fresh);
+    first.length = 0;
+    expect(sheetModifiers(data)).toEqual(fresh);
+    expect(sheetModifiers(data)[0]).toBe(sheetModifiers(data)[0]);
+  });
+
+  it('is right after an edit: the changed sheet is another one', () => {
+    const before = sheet([ring()]);
+    keepSheetModifiers(before);
+    const ac = fifthEditionArmorClass(before).computed!.total;
+    const after = { ...before, inventory: [ring({ equipped: false, attuned: false })] };
+    keepSheetModifiers(after);
+    expect(fifthEditionArmorClass(after).computed!.total).toBe(ac - 1);
+    expect(fifthEditionArmorClass(before).computed!.total).toBe(ac);
+    expect(fifthEditionSkillBreakdown(after, 'stealth')).toEqual(fifthEditionSkillBreakdown({ ...after }, 'stealth'));
+  });
+
+  it('works out every time for a sheet nobody said stays', () => {
+    const data = sheet([ring()]);
+    const first = sheetModifiers(data).length;
+    data.inventory = [];
+    expect(sheetModifiers(data).length).toBeLessThan(first);
+  });
+});
