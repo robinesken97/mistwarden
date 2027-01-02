@@ -21,7 +21,7 @@
 
 import { AsyncLocalStorage } from 'async_hooks';
 import { randomUUID } from 'crypto';
-import type { ActiveEffect } from '@prisma/client';
+import type { ActiveEffect, Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { takeNamedCost } from '../utils/featureSpend';
@@ -305,30 +305,44 @@ export function afterGrant(io: Server, campaignId: string, giverId: string, reci
 /** What an effect that came with the row, or the combat event, `id` carries as its source's id. */
 export const cameWith = (id: string): string => `with:${id}`;
 
-/**
- * The hits and casts taken back, and by the effect that came with one what it took the place of. In memory, as the open cards are:
- * after a restart an effect still goes with its hit, and only what stood before it does not come back.
- */
-const takenBack = new Set<string>();
+/** By the effect that came with a hit or cast, what it took the place of. In memory, as the open cards are: after a restart it does not come back. */
 const inPlaceOf = new Map<string, ActiveEffect[]>();
 const KEPT = 500;
-/** The hit or cast taken back that this effect came with, if any. */
-export const fromTakenBack = (effect: unknown): string | undefined => {
+
+type Db = Prisma.TransactionClient | typeof prisma;
+const useTakenBack = async (db: Db, campaignId: string, event: string): Promise<boolean> => (await db.combatEvent.count({ where: { id: event, campaignId, useTakenBack: true } })) > 0;
+/** The hit or cast this effect came with, where its use of the turn was taken back. */
+export async function fromTakenBack(db: Db, campaignId: string, effect: unknown): Promise<string | undefined> {
   const id = (effect as { source?: { id?: unknown } } | null)?.source?.id;
-  return typeof id === 'string' ? [...takenBack].find((event) => cameWith(event) === id) : undefined;
-};
+  const event = typeof id === 'string' && id.startsWith(cameWith('')) ? id.slice(cameWith('').length) : undefined;
+  return event !== undefined && (await useTakenBack(db, campaignId, event)) ? event : undefined;
+}
+
+/** What comes back where this row goes: what it took the place of, and for one whose own hit was taken back what that had replaced, fewer the rounds it stood. */
+async function stoodBefore(campaignId: string, rowId: string, gone = 0): Promise<ActiveEffect[]> {
+  const back: ActiveEffect[] = [];
+  for (const row of inPlaceOf.get(rowId) ?? []) {
+    if (await fromTakenBack(prisma, campaignId, row.effect)) {
+      const { duration } = row.effect as unknown as Effect;
+      const stood = duration && 'rounds' in duration && row.remainingRounds !== null ? duration.rounds - row.remainingRounds : 0;
+      back.push(...(await stoodBefore(campaignId, row.id, gone + stood)));
+    } else if (row.remainingRounds === null || row.remainingRounds > gone) back.push({ ...row, remainingRounds: row.remainingRounds === null ? null : row.remainingRounds - gone });
+  }
+  return back;
+}
 
 /**
- * A hit or a cast was taken back (turnEconomy.ts setEconomy): the effects its moments set go, and what each took the place of comes
- * back. A card still open from it has nothing left to use (`stands`). Hit points a moment changed stay, as the hit's own damage does.
+ * The use of the turn of a hit or a cast was taken back (turnEconomy.ts setEconomy, siege.ts undoSiege): the effects its moments set go, and what
+ * each took the place of comes back. A card still open from it has nothing left to use (`stands`). Hit points a moment changed stay, as the hit's own damage does.
  */
 export async function momentsTakenBack(io: Server, campaignId: string, event: string): Promise<void> {
-  takenBack.add(event);
-  for (const old of [...takenBack].slice(0, -KEPT)) takenBack.delete(old);
+  // Before the rows are read, so that one put on meanwhile finds it (`put`). Without `updatedAt`, which says when the event was applied.
+  await prisma.$executeRaw`UPDATE "CombatEvent" SET "useTakenBack" = true WHERE id = ${event} AND "campaignId" = ${campaignId}`;
   const set = await prisma.activeEffect.findMany({ where: { campaignId, effect: { path: ['source', 'id'], equals: cameWith(event) } }, select: { id: true } });
   if (set.length === 0) return;
   const rows = set.map((r) => r.id);
-  const replaced = rows.flatMap((id) => inPlaceOf.get(id) ?? []).filter((r) => !fromTakenBack(r.effect));
+  const replaced: ActiveEffect[] = [];
+  for (const id of rows) replaced.push(...(await stoodBefore(campaignId, id)));
   for (const id of rows) inPlaceOf.delete(id);
   await takeBackCastEffect(io, campaignId, null, { rows, replaced, temporary: 0 }, false);
 }
@@ -463,7 +477,7 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
 }
 
 /** Whether what set it off still stands: a state (`with`), or a hit or cast (`event`), taken back meanwhile takes with it what came of it, or was still to come. */
-const stands = async (campaignId: string, { with: row, event }: MomentAbout): Promise<boolean> => !(event && takenBack.has(event)) && (!row || (await prisma.activeEffect.count({ where: { id: row, campaignId } })) > 0);
+const stands = async (campaignId: string, { with: row, event }: MomentAbout): Promise<boolean> => !(event && (await useTakenBack(prisma, campaignId, event))) && (!row || (await prisma.activeEffect.count({ where: { id: row, campaignId } })) > 0);
 
 /** `ranOn`: where an event set it off, which does not take it along when it is taken back. */
 const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: MomentAbout, ranOn: ReturnType<typeof ranOnLater>): EventCardClose => (io, card, choice, by, answer) => oneAtATime(card.id, async () => {
@@ -557,7 +571,7 @@ async function put(io: Server, campaignId: string, { token }: MomentHolder, effe
     all = done.ok && all;
   }
   // Taken back while it was put on.
-  const over = fromTakenBack(effect);
+  const over = await fromTakenBack(prisma, campaignId, effect);
   if (over) await momentsTakenBack(io, campaignId, over);
   return all;
 }

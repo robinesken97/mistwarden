@@ -825,6 +825,7 @@ erDiagram
         json data
         json told
         bool secret
+        bool useTakenBack
         datetime createdAt
     }
 
@@ -1774,7 +1775,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - `trigger: { on: 'hit', runUp: 20, ... }`: the hit comes right after at least that many feet in a straight line toward the target. The app reads a line along a row, a column, a diagonal or a hex axis, with no change of height.
 - `trigger: { on: 'passes', feet: 5, save: { ability: 'dex', dc: 13 }, action: { damage: { count: 1, sides: 6 }, type: 'slashing' } }`: when the holder, on its turn of a fight, comes that near a foe and moves on. It falls on that foe, once a turn for each.
 - What a moment did at once as an event was applied goes with that event's **Undo** (`combat.undo`). What was answered by a card or rolled as a save of its own stays, and the undo's card names it in one line.
-- Where the use of the turn is taken back instead (`economy.set` with `undo`, a hit or a cast), the effects its moments set go, those answered by a card too, and the earlier one an effect took the place of comes back, which a server restart forgets. A card still open from it has nothing left to use. Hit points a moment gave or took stay, as the hit's own damage does.
+- Where the use of the turn is taken back instead (`economy.set` with `undo`, a hit or a cast), the effects its moments set go, those answered by a card too, and the earlier one an effect took the place of comes back, unless its own use was taken back too: then the one before that. A server restart forgets what would come back, not what was taken back (`CombatEvent.useTakenBack`). A card still open from it has nothing left to use, and a save still unanswered sets no effect. A siege weapon's shot taken back (`siege.undo`) does the same. **Undo**, and the event applied again, bring back no effect of a use taken back. Hit points a moment gave or took stay, as the hit's own damage does.
 - An effect that came with a state ends with that state, when the state is taken back. Everything stays after hit points put back by hand or a token moved back: the DM takes that back by hand.
 - `second: 5` on a hit's `trigger` with damage or an effect: it falls also on one other foe within that many feet of the creature hit, with a save of its own, also where the hit kills the first. Where several stand there, a card asks the attacker which. It does not go with a poison on a weapon or with `failedBy5`: the validator and the item editor say why.
 - `{ kind: 'grantMore', of: 'Bardic Inspiration', plus: 2, tempHp: 5, gives: { modifiers: [...], duration: { rounds: 1 } } }`: who gets that die from the holder has the number with it as it is rolled, and the temporary hit points and the effect as it is granted. Each of the three may stand alone.
