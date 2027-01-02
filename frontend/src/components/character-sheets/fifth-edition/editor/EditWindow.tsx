@@ -6,7 +6,7 @@
  * own (character/changeOrigin), which trades what it gives.
  */
 
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useId, useState, type ReactNode } from 'react';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import { PenLine, User } from 'lucide-react';
 import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
@@ -88,10 +88,16 @@ export const AllFieldsLink = ({ onClick }: { onClick: () => void }) => (
 /** A note under buttons: its lines are of even length, so no word stands alone on the last. */
 const NOTE = cn(PROSE, 'mt-3 text-balance');
 
-/** Opens the window that trades it. It stands off where someone else has to, which the text `why` says. */
-const ChangeButton = ({ word, of, why, onPress }: { word: string; of?: string; why: string; onPress?: () => void }) => (
-  <Button type="button" variant="soft" className="w-full" aria-label={of && `Change ${word} ${of}`} disabled={!onPress} aria-describedby={onPress ? undefined : why} onClick={onPress}>{`Change ${word}`}</Button>
-);
+/** Opens the window that trades it. For a stand-in it is off and says whose it is: the server refuses the change from them. */
+function ChangeButton({ word, of, onPress }: { word: string; of?: string; onPress?: () => void }) {
+  const why = useId();
+  return (
+    <div>
+      <Button type="button" variant="soft" className="w-full" aria-label={of && `Change ${word} ${of}`} disabled={!onPress} aria-describedby={onPress ? undefined : why} onClick={onPress}>{`Change ${word}`}</Button>
+      {!onPress && <p id={why} className={NOTE}>Only the character&apos;s own player or the DM can change the {word}{word === 'class' && ' and the level'}.</p>}
+    </div>
+  );
+}
 
 /** Species and background: what the library says about the one the sheet has, and its name on the sheet. */
 function OriginStep({ form, host, kind, onChange, onByHand }: { form: EditorForm; host: EditHost; kind: 'race' | 'background'; onChange?: () => void; onByHand: () => void }) {
@@ -103,8 +109,7 @@ function OriginStep({ form, host, kind, onChange, onByHand }: { form: EditorForm
   const word = kind === 'race' ? words.one : 'background';
   const field = (
     <Block className="not-first:mt-6 max-sm:mb-2">
-      {(onChange || host.standsIn) && <ChangeButton word={word} why={`change-${kind}`} onPress={onChange} />}
-      {host.standsIn && <p id={`change-${kind}`} className={NOTE}>Only the character&apos;s own player or the DM can change the {word}.</p>}
+      {(onChange || host.standsIn) && <ChangeButton word={word} onPress={onChange} />}
       {onChange && host.unsaved && <p className={NOTE}>This saves your changes first.</p>}
       <div className={cn((onChange || host.standsIn) && 'mt-6')}>
       <TextEntry label={`Name of the ${word}`} id={`edit-${kind}`} maxLength={SHEET_SHORT_TEXT_MAX} value={now} error={form.errors[kind]} onChange={(value) => form.update(kind, value)}
@@ -131,8 +136,8 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
   const split = proposeClassSplit(form.data, library?.classes ?? []);
   const classes = split.complete ? split.classes : form.data.class?.trim() ? [{ name: form.data.class.trim(), level: form.data.level, subclass: undefined }] : [];
   const [picked, setPicked] = useState<string | null>();
-  // Beside the list the first one is open; on a phone the list comes first.
-  const open = picked === undefined ? (phone ? null : classes[0]?.name) : picked;
+  // Beside the list the first one is open; on a phone the list comes first, and an only class is open.
+  const open = picked === undefined ? (phone && classes.length > 1 ? null : classes[0]?.name) : picked;
   const shown = classes.find((c) => c.name === open);
   const rowOf = (name: string): ClassListRow | undefined => pickedRow(library?.classes, { name });
   const row = shown && rowOf(shown.name);
@@ -155,7 +160,7 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
               // On the opened row's lighter ground a button is ink at 10 %, as in the sheet's opened rows.
               <div className={cn('grid gap-2', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
                 {onLevelUp && split.complete && classes.length > 1 && <Button type="button" variant="soft" disabled={off} aria-describedby={off ? 'edit-levels' : undefined} onClick={() => onLevelUp(c.name)}>{`Level up ${c.name}`}</Button>}
-                {(onChange || host.standsIn) && <ChangeButton word="class" of={classes.length > 1 ? c.name : undefined} why="edit-levels" onPress={onChange && (() => onChange(c.name))} />}
+                {(onChange || host.standsIn) && <ChangeButton word="class" of={classes.length > 1 ? c.name : undefined} onPress={onChange && (() => onChange(c.name))} />}
               </div>
             )}
           </>
@@ -191,7 +196,7 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
             {last ? `Remove level takes back ${last.className} ${last.classLevel}, the last level gained.` : 'There is no level-up on record to take back.'}
           </p>
         </>
-      ) : <p id="edit-levels" className={NOTE}>{host.standsIn ? 'Only the character\'s own player or the DM can change the class and the level.' : 'To gain a level or take one back, open the sheet and choose Level up in its menu.'}</p>}
+      ) : !host.standsIn && <p className={cn(NOTE, 'mt-6')}>To gain a level or take one back, open the sheet and choose Level up in its menu.</p>}
       {!host.standsIn && (
         <p className={NOTE}>
           Class and level can be written by hand in <AllFieldsLink onClick={onByHand} />.
