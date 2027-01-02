@@ -171,7 +171,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.
-- Update dependencies.
+- Update dependencies, among them the mail library with its fixes to how addresses are read.
 - The way to a first character is shorter: accepting an invitation opens the campaign, or a new character for it, every **Create character** opens the window with the campaign chosen, also for a blank sheet, and the new character's sheet opens once it is made. Coming from the table, **Back to the table** leads back there.
 - In the character builder **Save as draft** is now **Create as it is**, and asks first: it made the character, and the steps did not come back. **Level up** is in the sheet's menu without a campaign too, with the reason it is off, and **Level** in the editor says what it does not change.
 - In the character builder the starting level, the subclass and the subspecies stand over the long text, where they are seen without scrolling.
