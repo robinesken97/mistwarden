@@ -34,6 +34,8 @@ const TRIM = '[text-box:trim-both_cap_alphabetic]';
  * the longest name and 12 to the values, as tall as the line of text. The 12 px over and under a row count to its symbols' ink (13 of their 14 px).
  */
 const RULED = [
+  // In a column 16 px apart: 12 over the first line, as under it.
+  '[:not(.group-head)+&]:-mt-1',
   'gap-x-[1.5625rem] [&>[data-fact]]:border-t [&>[data-fact]]:py-[calc(.75rem+var(--ov))] [&>[data-fact]]:[--ov:.125rem] supports-[width:1cap]:[&>[data-fact]]:[--ov:calc((.8125rem-1cap)/2)]',
   "[&_dd]:relative [&_dd]:before:absolute [&_dd]:before:inset-y-0 [&_dd]:before:-left-[.8125rem] [&_dd]:before:w-px [&_dd]:before:bg-hairline [&_dd]:before:content-['']",
   'supports-[text-box:trim-both_cap_alphabetic]:[&_dd]:before:inset-y-[calc((1cap-1.25rem)/2)]',

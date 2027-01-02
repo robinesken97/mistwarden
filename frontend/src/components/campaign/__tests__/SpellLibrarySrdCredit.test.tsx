@@ -49,7 +49,7 @@ describe('the SRD credit in the Spell Library', () => {
 
     expect(await screen.findByText('Fireball')).toBeInTheDocument();
     expect(screen.getByText(CREDIT).textContent).toBe(SRD_ATTRIBUTION);
-    expect(screen.getByText(SRD_MODIFIED)).toHaveClass('text-xs', 'text-ink-muted');
+    expect(screen.getByText(SRD_MODIFIED).closest('.hint')).not.toBeNull();
   });
 
   it('is not shown while the server holds no SRD spell', async () => {

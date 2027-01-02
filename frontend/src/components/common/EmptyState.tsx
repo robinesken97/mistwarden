@@ -21,7 +21,7 @@ export default function EmptyState({ title, line, action, icon }: EmptyStateProp
 
   return (
     // Under a group head (`.row-group`) the head brings the air.
-    <div className="flex flex-col items-center gap-3 pb-4 pt-7 text-center in-[.row-group]:pt-0">
+    <div className="flex flex-col items-center gap-3 pb-4 pt-7 text-center in-[.row-group]:py-0">
       {icon ?? <img src={mascotUrl} alt="" className="size-24 object-contain" />}
       <h3 className="font-body text-base font-bold text-ink text-balance [text-box:trim-both_cap_alphabetic]">{title}</h3>
       {line && <p className="text-sm text-ink-muted text-balance wrap-anywhere">{line}</p>}

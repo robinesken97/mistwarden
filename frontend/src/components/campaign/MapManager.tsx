@@ -785,7 +785,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               <TokenRoster bare query={query} onEditToken={(token) => { if (viewedMap) setQuickEdit({ token, mapId: viewedMap.id }); }} />
             ) : (
               <div {...menuHandlers}>
-                {tab === 'templates' && <p className="pt-6 text-sm leading-5 text-ink-muted">Templates are never active and never reach players.</p>}
+                {tab === 'templates' && <p className="hint mt-6! text-sm text-ink-muted">Templates are never active and never reach players.</p>}
                 {sceneList()}
                 {shared.more() && <div ref={near.end} />}
               </div>
