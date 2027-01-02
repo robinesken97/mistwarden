@@ -892,6 +892,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `token.move` (drag frames) | 150 a second; the server also passes on at most one frame per 16 ms per socket | dropped silently |
 | `initiative.endTurn` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `dice.roll` | 50 a second and 200 a minute; a spectator's roll is counted, then refused before its fields are read. A player's `initiative.roll`, every `deathSave.roll` and every `concentration.roll` count against the same budget, before anything in them is checked | `error` once, starting "Rate limit exceeded"; a roll sent with an acknowledgement is refused through it, every time, which the web client's dice panel waits out |
+| `dice.hand` | 20 a second | `error` once; through the acknowledgement when there is one |
 | Wall and light edits (`wall:add`, `wall:remove`, `wall:update`, `walls:replace`, `light:add`, `light:remove`, `light:update`, `lights:replace`) | 40 a second between them; a player's edit is counted before it is refused as the GM's, so a player is told "Only GMs can …" at most 40 times a second | dropped silently; a `wall:add`, `walls:replace` or `light:add` sent with an acknowledgement is refused through it, every time |
 | `fog:operation` | 10 a second | dropped silently |
 | `exploration:reveal` | 65 a second, five times the 13 reports one sight of the largest map is sent in, so four tabs of one player seeing it at once are all taken; what they report is written at most once a second per map and user | dropped silently |
