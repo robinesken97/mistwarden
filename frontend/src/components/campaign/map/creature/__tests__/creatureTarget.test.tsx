@@ -333,6 +333,18 @@ describe('a legendary action', () => {
     expect(legendary.giveBack).toHaveBeenCalledTimes(2);
   });
 
+  it('left where no answer came it stays counted; one lost in another turn, or of another creature, holds nothing back', async () => {
+    unicorn([hooves]);
+    const lost = { key: 'legendaryActions:Hooves (Costs 1 Action)', actorTokenId: 'drake', aimed: '', turn: '', at: Date.now() };
+    for (const [more, back] of [[{}, 0], [{ turn: '1:orc' }, 1], [{ actorTokenId: 'wyrm' }, 2], [{ at: Date.now() - 11 * 60 * 1000 }, 3]] as const) {
+      useTargets.setState({ lost: null });
+      await use('Use: Hooves (Costs 1 Action)');
+      act(() => useTargets.setState({ lost: { ...lost, ...more } }));
+      act(cancelTargets);
+      expect(legendary.giveBack).toHaveBeenCalledTimes(back);
+    }
+  });
+
   it('pressed again while its target is chosen calls it off, and counts nothing more', async () => {
     unicorn([hooves]);
     await use('Use: Hooves (Costs 1 Action)');

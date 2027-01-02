@@ -158,6 +158,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The card of a saving throw and its combat result show a player the DC of their own save only where **Players see AC and DC** is on.
 - **Use** at a legendary action counts it and starts the attack or save it stands for. Called off or refused, the action comes back.
 - A household signs in at once: up to ten more people of one internet address wait a moment for their turn, where the third was refused. Wrong passwords count as before, for the address and for the account.
 - Dice are thrown over the map: they bounce off each other, roll out, turn their results to you and fly into the log one after the other. The log shows a roll at once and its figures as the dice turn. A natural 20 glows, a natural 1 lands dull and cracks. 6 and 9 are underlined on every die. With reduced motion the dice only lie there, and **Simple** shows the same throw without 3D graphics.
@@ -201,7 +202,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
-- With **Roll real dice** on, or in a campaign on **Hybrid**, the app no longer rolls a player's saves without asking: the one in a creature's hit, in an area or beside a creature with an aura, at a turn's start or end, against a ward, at 0 hit points, in extreme weather, on a march, between adventures and against a sentient item. The player types the number, and what the save decides waits for it. The DM can have the app roll it, or let it pass.
+- With **Roll real dice** on, or in a campaign on **Hybrid**, the app no longer rolls a player's saves without asking: the one in a creature's hit, in an area or beside a creature with an aura, at a turn's start or end, against a ward, at 0 hit points, in extreme weather, on a march, between adventures and against a sentient item. The player types the number, and what the save decides waits for it. The DM can have the app roll it, skip the save of a hit, or settle another by hand.
 - A creature that comes back from another plane no longer lands on an invisible player character whose token names neither its player nor its side. Where two creatures stand on one place after a return, the DM is told which.
 - An opportunity attack comes up also where the creature climbs or sinks on its way through the reach (5E). Only the two ends of such a move were looked at.
 - A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.

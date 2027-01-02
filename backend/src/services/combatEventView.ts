@@ -29,8 +29,8 @@
  * - An event with targets none of which reach the viewer (masked rows count) is not sent to them at all, the actor's
  *   controller included: an area that holds only creatures they are not sent must look like an empty one. An event with no
  *   targets (a `cast`) goes to the actor's controller and to who is sent the actor's token, nobody else.
- * - Armor Class and DC are withheld unless the campaign's `playersSeeTargetNumbers` is on; the DC is always shown on the
- *   viewer's own save and on their own cast.
+ * - Armor Class and DC are withheld unless the campaign's `playersSeeTargetNumbers` is on, the DC of the viewer's own
+ *   save too; it is always shown on their own cast.
  * - Defenses only where `playersSeeDefenses` is on, or on a sheet every member reads whole (a PC: `readByAll`, as
  *   handlers/characters.ts sendHpUpdated tells a PC's defenses to all), and never where a GM-only effect is among their sources.
  *   Evasion goes with them: without them a failed save shows no half, and a passed one that took nothing reads as halved.
@@ -318,14 +318,13 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
   // answer differently from an empty one. A masked row counts as reaching them.
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
-  const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
   const { action, breakdown, reactions, roll, feature, redirect, dmWindow, awaitsDamage, awaitsForm, area: shape, weapon, spell, options, damage, heal, kind, groupId, onSuccess } = event;
   const formsLeft = viewer.controlsActor ? (awaitsForm ?? []).filter((id) => sees(viewer, id)) : [];
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
   const maskStage = event.stage === 'awaitingReaction' && (dmWindow === true || event.against?.kind === 'dc' || event.targets.some((t) => (t.outcome === 'hit' || !!redirect) && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true));
-  const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
+  const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor)
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;
   const reacted = reactionsFor(viewer, reactions);

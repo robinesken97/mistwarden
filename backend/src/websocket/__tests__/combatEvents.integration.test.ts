@@ -1064,9 +1064,9 @@ describe('a save with an area', () => {
     expect(byId(gm, 'orc')).toMatchObject({ outcome: 'fail', added: true, damage: { amount: 10 } });
     expect(byId(gm, 'lurker')).toMatchObject({ outcome: 'fail', added: true });
 
-    // The prompt, with the DC: it is their own save.
+    // The prompt, without the DC: the campaign shows its players no target numbers.
     await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt'), 'Alice\'s prompt');
-    expect(heard.alice.find(([e]) => e === 'combat.save.prompt')?.[1]).toMatchObject({ eventId: id, tokenId: 'pc', dc: 39, ability: 'dex', spell: 'Fireball' });
+    expect(heard.alice.find(([e]) => e === 'combat.save.prompt')?.[1]).toMatchObject({ eventId: id, tokenId: 'pc', dc: null, ability: 'dex', spell: 'Fireball' });
     expect(heard.carl.some(([e]) => e === 'combat.save.prompt')).toBe(false);
     // A reload sends it again.
     const before = heard.alice.filter(([e]) => e === 'combat.save.prompt').length;

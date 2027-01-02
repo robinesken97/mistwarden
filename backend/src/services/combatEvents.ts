@@ -184,12 +184,12 @@ import { landsOn, markUndoable, noteReaction, recordApplied, recordSpent } from 
 import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentToItsPlayers, sentTokenHp, shownToItsPlayers, takeBackCastEffect, termsReadBy, type EffectMember, type Seen, type WithinApply } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
+import { playersSeeNumbers } from './mapAreas';
 import { say } from './featureTurn';
 import { memberSent, ownDiceReaders } from './forcedMove';
 import { againstSent, anyReads, askerTags, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, readersSent, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
-import { rollAsksOf } from './rollRequests';
 import { attackerModifiers, bluntingOf, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, reachSeconds, savesToAsk, saveReaders, tellBluntKept, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { transformable, transformLeftOut } from './castForms';
@@ -2381,6 +2381,7 @@ async function promptSave(io: Server, campaignId: string, event: CombatEvent, ta
 async function promptOf(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<(role: string | undefined) => CombatSavePrompt> {
   const at = event.askedSaves?.findIndex((s) => !s.answer) ?? -1;
   const ofHit = event.askedSaves?.[at];
+  const numbers = await playersSeeNumbers(prisma, campaignId);
   const against: { ability: AbilityKey; dc: number; abilities?: AbilityKey[] } | null = event.against?.kind === 'dc' ? event.against : ofHit ?? null;
   // Who asks, by a name the creature's player may know: a creature they are not sent is unknown, and what it casts with it.
   const known = !event.actor || (!!token.controlledBy && await sentToItsPlayers(campaignId, token, event.actor.tokenId));
@@ -2405,7 +2406,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   }
   return (role) => ({
     eventId: event.id, tokenId: target.creature.tokenId, mapId: target.creature.mapId, name: target.creature.name,
-    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by: byFor(role), spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || (known && event.actor?.name !== UNKNOWN_CREATURE)) && (event.action ?? (ofHit && event.weapon)) && { action: (event.action ?? event.weapon!).name }), ...(ofHit && { at }),
+    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: role === 'GM' || numbers ? against?.dc ?? null : null, by: byFor(role), spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || (known && event.actor?.name !== UNKNOWN_CREATURE)) && (event.action ?? (ofHit && event.weapon)) && { action: (event.action ?? event.weapon!).name }), ...(ofHit && { at }),
     // That the save has disadvantage is the player's to know: they may roll it at the table.
     ...(disadvantage && { disadvantage: role === 'GM' || known ? disadvantage : UNKNOWN_CREATURE }),
     ...(Object.keys(dice).length > 0 && { dice }),
@@ -2458,7 +2459,7 @@ async function answerFollowUpSave(io: Server, member: CombatMember, event: Comba
   const at = event.askedSaves?.findIndex((s) => !s.answer) ?? -1;
   const save = event.askedSaves?.[at];
   if (!save || (answer.at !== undefined && answer.at !== at)) return refuse('That save is answered already');
-  if (answer.choice === 'pass' && member.role !== 'GM') return refuse('Only the DM can let it pass');
+  if (answer.choice === 'pass' && member.role !== 'GM') return refuse('Only the DM can skip the save');
   if ('ability' in answer && answer.ability && answer.ability !== save.ability) return refuse('That save is not made with that ability');
   save.answer = {
     choice: answer.choice, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' },
@@ -4331,8 +4332,6 @@ export { TURN_CARDS_OPEN };
  * moment's window once at most, and one for each follow-up its attacker may pay for.
  */
 export async function skipCardsOpen(campaignId: string, open: () => ReactionOffer[]): Promise<void> {
-  const gm = await gmRoller(campaignId);
-  if (gm) for (const eventId of new Set(open().flatMap((c) => c.eventId ?? []))) await rollAsksOf(getSocketInstance(), campaignId, eventId, gm.userId);
   for (let cards = open(), left = REACTION_MOMENTS.length + FOLLOW_UPS_MAX; cards.length > 0 && left > 0; cards = open(), left--) {
     await Promise.all([...new Set(cards.map((c) => c.reactorTokenId))].map((reactor) => skipEventCardsOf(campaignId, reactor)));
   }
@@ -4655,7 +4654,7 @@ async function castingAbilityOf(campaignId: string, caster: Token, spell: Combat
   return sheetSpellAbility(await castingSheet(campaignId, sheet.data, spell && { name: spell.name, ...(spell.id && { id: spell.id }) })) ?? null;
 }
 
-/** The save of who attacks against its attack made on the nearest creature: null where it failed. One immune, or safe from it already in a way its player is not told, is as one that saved. */
+/** The save of who attacks against its attack made on the nearest creature: null where it failed. Rolled by the app with real dice too: the event is locked meanwhile. One immune, or safe from it already in a way its player is not told, is as one that saved. */
 async function savesFromDivert(io: Server, campaignId: string, event: CombatEvent, { hook, name, attacker, holder, dc, userId }: { hook: Extract<ReactionHook, { to: 'nearest' }>; name: string; attacker: Token; holder: Token; dc: number; userId: string }): Promise<{ rollId?: string } | null> {
   const who = { characterId: attacker.characterId ?? null, tokenId: attacker.id };
   const user = holder.characterId;
@@ -4663,7 +4662,7 @@ async function savesFromDivert(io: Server, campaignId: string, event: CombatEven
   const immune = hook.immuneTo && immuneConditions([hook.immuneTo], { sheet: (await sheetOf(campaignId, attacker))?.data, statBlock: attacker.statBlock, applied: await heldOn(campaignId, attacker) }).length > 0;
   const row = { targetCharacterId: who.characterId, targetTokenId: who.tokenId, hidden: event.secret };
   const against = saveTags(hook.immuneTo ? { effect: { modifiers: [{ kind: 'condition', condition: hook.immuneTo }] } } : {});
-  const saved = immune ? null : await rollRowSave(io, campaignId, row, hook.ability, 'Save', dc, undefined, { tags: against, askers: [holder.id], ...(await saveReaders(campaignId, event, attacker)), mayAsk: { eventId: event.id } });
+  const saved = immune ? null : await rollRowSave(io, campaignId, row, hook.ability, 'Save', dc, undefined, { tags: against, askers: [holder.id], ...(await saveReaders(campaignId, event, attacker)) });
   if (saved?.passed === false) return null;
   if (hook.oncePerTarget && user) {
     await prisma.$transaction((tx) => markUsedOn(tx, campaignId, { characterId: user, userId }, name, hook.oncePerTarget!, [who]));
@@ -4729,8 +4728,8 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
       add(event, { ...(roll && roll.result >= 10 + level ? { cancels: true } : { failed: true }), ...(roll && { rollId: roll.id }) });
     }
   } else if (hook.on === 'castSpell' && hook.do === 'save') {
-    // The caster saves, or the spell fails. The roll's label names neither the reaction nor who took it: all who read it are not sent both.
-    const saved = await rollRowSave(io, campaignId, casterRow, asked!, 'Save', dc, undefined, { askers: [token.id], ...(await saveReaders(campaignId, event, caster!)), mayAsk: { eventId: event.id } });
+    // The caster saves, or the spell fails. Rolled by the app with real dice too: the event is locked meanwhile. The roll's label names neither the reaction nor who took it: all who read it are not sent both.
+    const saved = await rollRowSave(io, campaignId, casterRow, asked!, 'Save', dc, undefined, { askers: [token.id], ...(await saveReaders(campaignId, event, caster!)) });
     const failed = saved?.passed === false;
     // shortcut: of a spell of several attacks the later ones at the same creature still count; read the group here if a table misses it.
     const spared = failed && hook.spares && event.targets.length > 1;
@@ -5154,7 +5153,6 @@ export const NOT_MISSED = 'That attack did not miss';
  */
 export async function resolveNow(io: Server, member: CombatMember, eventId: string): Promise<CombatOutcomeOf> {
   if (member.role !== 'GM') return refuse('Only the DM can resolve an event at once');
-  await rollAsksOf(io, member.campaignId, eventId, member.userId);
   return oneAtATime(eventId, async () => {
     const event = await readEvent(member.campaignId, eventId);
     if (!event) return refuse('That event is over');

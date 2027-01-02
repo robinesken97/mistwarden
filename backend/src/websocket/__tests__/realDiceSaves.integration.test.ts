@@ -138,8 +138,8 @@ describe('the save in a creature\'s hit', () => {
     const id = await bite();
     const waiting = await until(() => { const e = last(id); return e?.targets[0].pending && e; }, 'the save to wait');
     expect(waiting).toMatchObject({ stage: 'rolled', targets: [{ outcome: 'hit', pending: true }] });
-    expect(prompts('alice')).toEqual([expect.objectContaining({ eventId: id, tokenId: 'hero', ability: 'con', dc: 11, by: 'spider', action: 'Bite' })]);
-    expect(prompts('gm')).toHaveLength(1);
+    expect(prompts('alice')).toEqual([expect.objectContaining({ eventId: id, tokenId: 'hero', ability: 'con', dc: null, by: 'spider', action: 'Bite' })]);
+    expect(prompts('gm')).toEqual([expect.objectContaining({ dc: 11 })]);
     await quiet();
     expect(await saveRolls()).toEqual([]);
     expect((await heroNow()).hp.current).toBe(60);
@@ -150,6 +150,20 @@ describe('the save in a creature\'s hit', () => {
     expect(done.targets[0].followUps).toEqual([expect.objectContaining({ result: 'takes', save: expect.objectContaining({ roll: expect.objectContaining({ total: 4 }) }) })]);
     expect((await saveRolls())[0].purpose).toContain('typed');
     expect((await heroNow()).hp.current).toBeLessThan(59);
+  });
+
+  it('the player reads the DC where the campaign shows target numbers, in the prompt again after a reload too', async () => {
+    await realDice(true);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
+    try {
+      await bite();
+      await until(() => prompts('alice').length === 1, 'the prompt');
+      sockets.alice.emit('reactions.request_state');
+      await until(() => prompts('alice').length === 2, 'the prompt again');
+      expect(prompts('alice').map((p) => p.dc)).toEqual([11, 11]);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false } });
+    }
   });
 
   it('a total that beats the DC halves it', async () => {
@@ -180,7 +194,7 @@ describe('the save in a creature\'s hit', () => {
     expect(await saveRolls()).toHaveLength(2);
   });
 
-  it('the DM lets it pass: the hit lands and nothing follows; a player cannot', async () => {
+  it('the DM skips it: the hit lands and nothing follows; a player cannot', async () => {
     await realDice(true);
     const id = await bite();
     await until(() => last(id)?.targets[0].pending, 'the save to wait');
@@ -287,6 +301,25 @@ describe('every other save the app rolled', () => {
     expect((await heroNow()).hp.current).toBe(60);
     await answer(prompt, 3);
     await until(async () => (await heroNow()).hp.current === 50, 'the damage');
+  });
+
+  it('a zone deals nothing to a creature that died before its save was answered', async () => {
+    await automation({ dice: 'table' });
+    const spiked = (hp: number, tempHp = 0) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'guard' ? { ...t, position: { x: 2, y: 2 }, controlledBy: ids.alice, hp: { current: hp, max: 50, temp: tempHp } } : t))) } });
+    await spiked(50);
+    await prisma.mapArea.create({ data: { mapId, authorId: ids.gm, shape: 'sphere', anchorX: 125, anchorY: 375, sizeFt: 5, label: 'Vapors', effect: 'damage', damage: '10', damageType: 'poison', saveAbility: 'con', saveDc: 12 } });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'bobs', turnId: 'turn-1', combatants: [combatant('guard'), combatant('bobs', bobId)] });
+    await syncZones(getSocketInstance(), campaignId, mapId);
+    await onAreaTurn(getSocketInstance(), campaignId, { prev: 'bobs', next: 'guard', roundWrapped: false });
+    const prompt = await asked(/Constitution Save \(Vapors\)/);
+    // Dead by something else meanwhile; the temporary hit points would show any damage taken.
+    await spiked(0, 30);
+    heard.gm.length = 0;
+    await answer(prompt, 3);
+    await quiet();
+    const now = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<{ id: string; hp: object }>;
+    expect(now.find((t) => t.id === 'guard')!.hp).toMatchObject({ current: 0, temp: 30 });
+    expect(of('gm', 'area.damage')).toEqual([]);
   });
 
   it('extreme cold asks hour by hour, and the time passes meanwhile', async () => {

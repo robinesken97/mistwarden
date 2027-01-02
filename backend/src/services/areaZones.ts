@@ -912,8 +912,14 @@ async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId
   if (saved) await judged?.(saved.passed);
   if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret }, sight?.seen);
   const savedAs = ability && { save: { ability, dc, total: saved?.total ?? null, passed: saved?.passed ?? null } };
+  const diedMeanwhile = async () => {
+    const map = await prisma.map.findUnique({ where: { id: area.mapId }, select: { tokens: true } });
+    return isDead(campaignId, readTokens(map?.tokens).find((t) => t.id === token.id) ?? token);
+  };
   let prone = false;
   let open = false;
+  // The answer to its save may have taken minutes.
+  if (saved && await diedMeanwhile()) return;
   if (rolled) {
     // A success halves, unless the zone's spell row says a success takes nothing (its id, else its name).
     // Black Tentacles: "or take 3d6 ... and be restrained", nothing on a success.
@@ -960,10 +966,7 @@ async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId
     await tellGms(io, campaignId, { ...base, ...savedAs });
   }
   // What the damage just killed takes no condition: the token as it is now says so (a creature without a sheet keeps its hit points on it).
-  if (always || prone || gives) {
-    const map = await prisma.map.findUnique({ where: { id: area.mapId }, select: { tokens: true } });
-    if (await isDead(campaignId, readTokens(map?.tokens).find((t) => t.id === token.id) ?? token)) return;
-  }
+  if ((always || prone || gives) && await diedMeanwhile()) return;
   if (always) await giveSurely(io, campaignId, { ...area, condition: always }, row, token, name, mode !== 'auto');
   // The check to get free is not for standing up.
   if (prone) await giveSurely(io, campaignId, { ...area, condition: 'prone', escapeAbility: null, escapeDc: null }, row, token, name, mode !== 'auto' || open);

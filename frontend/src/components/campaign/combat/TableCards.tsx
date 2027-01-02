@@ -289,12 +289,12 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
         </TargetList>
       )}
       ruled
-      primary={open && request.byApp ? { label: 'Let it pass', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy, soft: true } : open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: done, /* What was found is the thing to press. */ soft: findingsOf(outcomes).length > 0 }}
+      primary={open && request.byApp ? { label: 'I settle it by hand', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy, soft: true } : open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: done, /* What was found is the thing to press. */ soft: findingsOf(outcomes).length > 0 }}
       secondary={open && !request.byApp ? { label: 'Withdraw', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy } : undefined}
       aria-label={`${request.label}, ${open ? 'asked' : 'result'}`}
       className={WIDE_CARD}
     >
-      {open ? <Hint>{request.byApp ? 'What it decides waits for the number. Roll has the app roll it. Let it pass leaves it to you.' : 'End closes it with what was rolled. Withdraw takes it back.'}</Hint> : null}
+      {open ? <Hint>{request.byApp ? 'What it decides waits for the number. Roll has the app roll it. I settle it by hand ends the request, and what it decides is yours.' : 'End closes it with what was rolled. Withdraw takes it back.'}</Hint> : null}
     </PromptCard>
   );
 }

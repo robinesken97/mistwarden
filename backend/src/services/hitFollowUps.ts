@@ -342,7 +342,7 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
 
   let passed = false;
   if (plan.save) {
-    if (answers?.some((a) => a.tokenId === token.id && a.name === plan.name && a.answer?.choice === 'pass')) return nothing('notFor', 'The DM let it pass: no saving throw was made');
+    if (answers?.some((a) => a.tokenId === token.id && a.name === plan.name && a.answer?.choice === 'pass')) return nothing('notFor', 'The DM skipped the save: only the hit lands');
     const saved = await rollSaveOf(io, campaignId, event, token, plan, answers);
     if (!saved || saved.passed === null) return nothing('byHand', 'Its saving throw could not be rolled: roll it by hand.');
     passed = saved.passed;

@@ -35,11 +35,14 @@ const RETRY_SECONDS = 2;
 /** Sign-ins of one address that may wait for its two places: with them a household of ten and more signs in at once. */
 export const SIGN_INS_WAITING = 10;
 
+/** Those of every address together: each one that waits holds a request open, and many addresses would hold many. Beyond them a sign-in is refused at once. */
+export const SIGN_INS_WAITING_IN_ALL = 100;
+
 const running = new Map<string, number>();
 /** The sign-ins waiting for a place of their address, in the order they came. An address is here only while one waits. */
 const waiting = new Map<string, Array<() => void>>();
 
-/** How many sign-ins wait, of every address; for the tests. */
+/** How many sign-ins wait, of every address. */
 export const signInsWaiting = (): number => [...waiting.values()].reduce((sum, line) => sum + line.length, 0);
 
 /** How many requests that hash are running for this request's address; for the tests. */
@@ -81,14 +84,14 @@ export const hashingPerAddress: RequestHandler = function hashingPerAddress(req,
 };
 
 /**
- * On the sign-in: the third of one address waits for a place, at most SIGN_INS_WAITING of them and no longer than the limiters
+ * On the sign-in: the third of one address waits for a place, at most SIGN_INS_WAITING of them (SIGN_INS_WAITING_IN_ALL of every address) and no longer than the limiters
  * behind it let a request wait (failureLimiter). It is hashed no sooner and takes no place in the server's line.
  */
 export const signInPerAddress: RequestHandler = function hashingPerAddress(req, res, next) {
   const key = addressKey(req);
   if ((running.get(key) ?? 0) < HASHING_PER_ADDRESS) return take(key, res, next);
   const line = waiting.get(key) ?? [];
-  if (line.length >= SIGN_INS_WAITING) return refuse(res);
+  if (line.length >= SIGN_INS_WAITING || signInsWaiting() >= SIGN_INS_WAITING_IN_ALL) return refuse(res);
   const leave = (): void => {
     clearTimeout(timer);
     res.off('close', leave);

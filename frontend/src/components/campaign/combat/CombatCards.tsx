@@ -198,7 +198,7 @@ export function SavesCard({ event, busy = false, folded = false, onLater, onRoll
       ) : (
         <TargetList>
           <EventTargets className={ROWS} event={withoutDamage(event)} actionOf={(row) => row.state === 'waiting' && row.creature.tokenId !== null && (ofHit && onPass ? (
-            <IconButton icon={SkipForward} label={`Let the save of ${row.creature.realName ?? row.creature.name} pass`} title="Let it pass: no save is made, and nothing but the hit follows" size="hit" disabled={busy} onClick={() => onPass(row.creature.tokenId!)} />
+            <IconButton icon={SkipForward} label="Skip the save" title="No save: only the hit lands, no half damage." size="hit" disabled={busy} onClick={() => onPass(row.creature.tokenId!)} />
           ) : (
             <IconButton icon={Dices} label={`Roll the save for ${row.creature.realName ?? row.creature.name}`} title={`Roll for ${row.creature.realName ?? row.creature.name}`} size="hit" disabled={busy} onClick={() => onRoll(row.creature.tokenId!)} />
           ))} />
@@ -210,7 +210,7 @@ export function SavesCard({ event, busy = false, folded = false, onLater, onRoll
       aria-label={`${eventTitle(event)}, saves`}
       className={cn(PLACE, 'max-w-[36rem]')}
     >
-      <AutomationHint ruleKey="dice">This rolls for everyone still waiting. The result opens by itself when every save is in.</AutomationHint>
+      <AutomationHint ruleKey="dice">{ofHit ? 'This has the app roll the save. The result opens by itself once every save of the hit is in.' : 'This rolls for everyone still waiting. The result opens by itself when every save is in.'}</AutomationHint>
     </PromptCard>
   );
 }

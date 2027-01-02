@@ -40,7 +40,7 @@ import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import type { CreatureParts, EntryList } from '../creatureParts';
-import { cancelTargets, useTargets } from '@/stores/targetStore';
+import { cancelTargets } from '@/stores/targetStore';
 import { damageGroups, damageRolls, namedEntry, reachParts, said, saveOf } from './model';
 import { BUTTON, entryIcon, entrySymbol, INLINE, REACH_INK, RULER_INK, saveMark, UNDO_ICON } from './entryParts';
 import type { RunningAttack } from './runningSpell';
@@ -146,7 +146,7 @@ export default function BlockTab({ source = '', statBlock, creature, onRoll, sta
     const aimKey = `${list}:${item.name}`;
     const count = counted?.legendary;
     // Called off or refused, the action counted for it comes back; not where no answer came, as the server may have taken it.
-    const dropped = count && { dropped: () => { if (useTargets.getState().lost?.key !== aimKey) void count.giveBack(); } };
+    const dropped = count && { dropped: (lost: boolean) => { if (!lost) void count.giveBack(); } };
     const own = onRoll && aim && list !== 'regionalEffects'
       ? aim({ key: aimKey, name: item.name, description: item.description, symbol: entrySymbol(item.name, !!rolls.attack), ...(item.spell && { spell: item.spell }), sent: used, ...dropped })
       : null;

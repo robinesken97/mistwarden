@@ -18,7 +18,7 @@
  * Checked for each player and the spectator:
  * - every event, and every field path of every payload, is on that role's allowlist (ALLOWED below): a new event or
  *   field fails here until it is listed, so it is looked at before it reaches a player;
- * - no NPC Armor Class or DC while `playersSeeTargetNumbers` is off (the DC only on their own save), both once it is on;
+ * - no NPC Armor Class or DC while `playersSeeTargetNumbers` is off, their own save's included, both once it is on;
  *   never an NPC's save bonus or hit points (its bar is off);
  * - never a hidden token's name, token id or sheet; never an NPC sheet's id or own name;
  * - no secret event, no secret roll, no `trigger.fired` / `trigger.resolved` (the GM's open trigger cards,
@@ -513,8 +513,8 @@ const isTriggerSave = ([event, payload]: [string, unknown]) =>
 
 /** `shownSave`: the save made while players were shown the target numbers. `fear`: Alice's own spell. */
 const made = { secretEvent: '', openNpcAttack: '', playerAttack: '', fireball: '', shieldAttack: '', gmSecretRoll: '', aliceSecretRoll: '', shownSave: '', fear: '' };
-/** The only events a member is told the DC of once the numbers are off again: the one told while they were on, their own save and their own spell. */
-const dcTo = (who: Member) => [made.shownSave, ...(who === 'alice' || who === 'bob' ? [made.fireball] : []), ...(who === 'alice' ? [made.fear] : [])].sort();
+/** The only events a member is told the DC of once the numbers are off again: the one told while they were on, and their own spell. */
+const dcTo = (who: Member) => [made.shownSave, ...(who === 'alice' ? [made.fear] : [])].sort();
 /** Each member's emits up to the end of the switch-off stretch, the reload included. */
 const firstStretch = {} as Record<Who, Array<[string, unknown]>>;
 
@@ -686,15 +686,14 @@ describe('a session with playersSeeTargetNumbers off', () => {
     expect(outsideAllowlist(firstStretch[who], ALLOWED(false)[who])).toEqual([]);
   });
 
-  it.each(MEMBERS)('%s receives no NPC Armor Class, save bonus, hit points or hidden creature; the DC only on their own save', (who) => {
+  it.each(MEMBERS)('%s receives no NPC Armor Class, DC, save bonus, hit points or hidden creature', (who) => {
     const all = sweepText(who);
     for (const forms of [AC_FORMS, SAVE_FORMS, HP_FORMS, HIDDEN_FORMS]) expect(found(all, forms)).toEqual([]);
     expect(all).not.toContain(hiddenSheetId);
     expect(all).not.toContain(NPC_NAME);
     expect(all).not.toContain(npcId);
     expect(all).not.toContain(PROSE);
-    if (who === 'carl' || who === 'spec') expect(found(all, DC_FORMS)).toEqual([]);
-    else expect(found(all, DC_FORMS)).not.toEqual([]);
+    expect(found(all, DC_FORMS)).toEqual([]);
   });
 
   it.each(MEMBERS)('%s receives no secret event, no secret roll but their own, and no GM-only trigger data', (who) => {
@@ -11168,7 +11167,7 @@ describe('what follows a creature\'s hit, one by a creature the players are not 
 
 /**
  * Bob rolls real dice, so the saves the app would roll for him are asked (services/realDice.ts): the one in the orc's hit waits with its
- * event, the one at his turn's end comes as a check's prompt. Both prompts are his and the GM's alone, and so is every DC; that his
+ * event, the one at his turn's end comes as a check's prompt. Both prompts are his and the GM's alone, every DC the GM's; that his
  * save is open goes where the save itself goes. What is hidden from him, a secret hit's save and a hidden effect's, asks him nothing.
  */
 describe('the saves a player with real dice is asked for, one of a secret hit and one of a hidden effect', () => {
@@ -11220,11 +11219,11 @@ describe('the saves a player with real dice is asked for, one of a secret hit an
   });
 
   it('asks Bob twice, once for the hit and once for the turn, and never of what is hidden', () => {
-    expect(prompts('bob', 'combat.save.prompt').map(([, p]) => p)).toEqual([expect.objectContaining({ eventId: made.jab, ability: 'con', dc: 26 })]);
+    expect(prompts('bob', 'combat.save.prompt').map(([, p]) => p)).toEqual([expect.objectContaining({ eventId: made.jab, ability: 'con', dc: null })]);
     expect(prompts('bob', 'check.prompt').map(([, p]) => (p as { label: string }).label)).toEqual([expect.stringContaining(DRAIN)]);
     expect(prompts('bob', 'check.prompt')[0][1]).not.toHaveProperty('dc');
     expect(JSON.stringify(asked.bob)).not.toContain(KEPT);
-    expect(JSON.stringify(asked.bob)).not.toMatch(/askedSaves|byApp/);
+    expect(JSON.stringify(asked.bob)).not.toMatch(/askedSaves|byApp|"dc":26\b|DC 26\b/);
   });
 
   it.each(MEMBERS.filter((who) => who !== 'bob'))('%s gets no prompt, no DC and nothing of what asks; that the save is open only with the save itself', (who) => {

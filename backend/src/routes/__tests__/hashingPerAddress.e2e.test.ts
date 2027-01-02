@@ -19,13 +19,14 @@
  * Requires PostgreSQL at DATABASE_URL.
  */
 
+import { EventEmitter } from 'events';
 import request from 'supertest';
 import argon2 from 'argon2';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { mountedRoutes, routeKey } from '../../__tests__/helpers/routeInventory';
 import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { prisma as appPrisma } from '../../config/database';
-import { HASHING_AT_ONCE_MESSAGE, HASHING_PER_ADDRESS, SIGN_INS_WAITING, signInsWaiting } from '../../middleware/hashingPerAddress';
+import { HASHING_AT_ONCE_MESSAGE, HASHING_PER_ADDRESS, SIGN_INS_WAITING, SIGN_INS_WAITING_IN_ALL, signInPerAddress, signInsWaiting } from '../../middleware/hashingPerAddress';
 
 jest.setTimeout(30000);
 
@@ -150,6 +151,30 @@ it('refuses a sign-in beyond those that may wait, and another address takes its 
   expect(signInsWaiting()).toBe(0);
 });
 
+it('refuses the sign-in that would wait beyond those of all addresses together, and lets one in that need not wait', () => {
+  // The limiter itself: this many requests at once take a slow machine longer than they may wait.
+  const ask = (address: string) => {
+    const res: EventEmitter & { statusCode: number } = Object.assign(new EventEmitter(), { statusCode: 0, setHeader: () => undefined, status: (code: number) => { res.statusCode = code; return { json: () => undefined }; } });
+    let admitted = false;
+    signInPerAddress({ ip: address, socket: {} } as never, res as never, () => { admitted = true; });
+    return { res, state: () => (admitted ? 'in' : res.statusCode || 'waits') };
+  };
+  const all = Array.from({ length: SIGN_INS_WAITING_IN_ALL / SIGN_INS_WAITING }, freshAddress)
+    .flatMap((a) => Array.from({ length: HASHING_PER_ADDRESS + SIGN_INS_WAITING }, () => ask(a)));
+  expect(signInsWaiting()).toBe(SIGN_INS_WAITING_IN_ALL);
+
+  const late = freshAddress();
+  const more = [ask(late), ask(late), ask(late)];
+  expect(more.map((r) => r.state())).toEqual(['in', 'in', 429]);
+  // A place in the line is free again once one leaves it.
+  all[0].res.emit('finish');
+  const next = ask(late);
+  expect(next.state()).toBe('waits');
+
+  for (const r of [...all, ...more, next]) r.res.emit('close');
+  expect(signInsWaiting()).toBe(0);
+});
+
 it('counts the refusal as nothing: the address keeps its five wrong passwords', async () => {
   const a = freshAddress();
   const running = Array.from({ length: HASHING_PER_ADDRESS + SIGN_INS_WAITING }, () => start(signIn(a)));
@@ -182,11 +207,14 @@ it('a sign-in that waits leaves the line as its client goes away', async () => {
   const a = freshAddress();
   const running = [start(signIn(a)), start(signIn(a))];
   await until(() => held.length === 2);
-  const gone = signIn(a);
+  // A server of its own: the one supertest starts for a request stays open where that is never answered.
+  const server = app.listen(0);
+  const gone = request(server).post('/api/auth/login').set('X-Forwarded-For', a).send({ email: user.email, password: TEST_PASSWORD });
   gone.then(() => undefined, () => undefined);
   await until(() => signInsWaiting() === 1);
   gone.abort();
   await until(() => signInsWaiting() === 0);
+  await new Promise((resolve) => server.close(resolve));
   for (const res of await finishAll(true, running)) expect(res.status).toBe(200);
 });
 

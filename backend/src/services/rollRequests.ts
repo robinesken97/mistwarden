@@ -103,7 +103,7 @@ interface HeldRequest {
   /** What the answers so far bring about, one after the other. */
   settling: Promise<void>;
   /** A roll the app asks for itself (askRoll): how it is made with the answer, and who waits for it. */
-  ask?: { d20?: D20Ruling; roll: (by: EconomyActor, given: RollGiven) => Promise<RollMade | null>; done: (made: RollMade | null) => void; /** The combat event that waits for it. */ eventId?: string };
+  ask?: { d20?: D20Ruling; roll: (by: EconomyActor, given: RollGiven) => Promise<RollMade | null>; done: (made: RollMade | null) => void };
   from?: AskedFor;
 }
 export type RollGiven = Pick<CheckAnswer, 'typed' | 'face'>;
@@ -429,24 +429,19 @@ export async function requestCheck(io: Server, actor: EconomyActor, data: CheckR
  * Ask a creature's player for a roll the app would make, and the DMs, who may roll it for them or end it: `roll` makes it with the
  * answer. What it came to; null where it was ended without one. Waits as long as they do.
  */
-export async function askRoll<T extends RollMade>(io: Server, campaignId: string, { characterId, tokenId, name, check, label, dc, showDc, d20, eventId }: { characterId: string | null; tokenId: string | null; name: string; check: SettledCheck; label: string; dc: number | null; showDc: boolean; d20?: D20Ruling; eventId?: string }, roll: (by: EconomyActor, given: RollGiven) => Promise<T | null>): Promise<T | null> {
+export async function askRoll<T extends RollMade>(io: Server, campaignId: string, { characterId, tokenId, name, check, label, dc, showDc, d20 }: { characterId: string | null; tokenId: string | null; name: string; check: SettledCheck; label: string; dc: number | null; showDc: boolean; d20?: D20Ruling }, roll: (by: EconomyActor, given: RollGiven) => Promise<T | null>): Promise<T | null> {
   let done: (made: T | null) => void = () => undefined;
   const made = new Promise<T | null>((resolve) => { done = resolve; });
   const held: HeldRequest = {
     id: randomUUID(), campaignId, check, label, purpose: null, dc, showDc: showDc && dc !== null, startedAt: Date.now(), prompted: new Map(), settling: Promise.resolve(),
     creatures: [{ creatureId: (characterId ?? tokenId)!, characterId, tokenId, name, result: null }],
-    ask: { ...(d20 && { d20 }), roll, done: done as (made: RollMade | null) => void, ...(eventId && { eventId }) },
+    ask: { ...(d20 && { d20 }), roll, done: done as (made: RollMade | null) => void },
   };
   requests.set(held.id, held);
   const players = await playersOf(campaignId, held.creatures);
   const rulings = await rulingsOf(held);
   await send(io, held, 'open', (userId) => ({ prompts: promptsFor(held, players, userId, rulings) }));
   return made;
-}
-
-/** A combat event the DM wants to go on: what it still asks for so is rolled by the app. */
-export async function rollAsksOf(io: Server, campaignId: string, eventId: string, userId: string): Promise<void> {
-  for (const r of campaignRequests(campaignId).filter((a) => a.ask?.eventId === eventId)) await answerCheck(io, { campaignId, userId, role: 'GM' }, { requestId: r.id, creatureId: r.creatures[0].creatureId });
 }
 
 /** The check with its ability: the skill's own where none is named, Dexterity for thieves' tools. */

@@ -552,7 +552,7 @@ describe('the DM\'s Undo of what was applied', () => {
 });
 
 describe('a save that a hit asks for, with real dice', () => {
-  const hit = (over: Partial<CombatEventSent> = {}) => event({ kind: 'attack', spell: undefined, weapon: { name: 'Bite' }, against: { kind: 'ac' }, onSuccess: undefined, targets: [{ creature: creature('orc', 'Grak'), outcome: 'hit', pending: true }], ...over });
+  const hit = (over: Partial<CombatEventSent> = {}) => event({ kind: 'attack', spell: undefined, weapon: { name: 'Bite' }, against: { kind: 'ac' }, onSuccess: undefined, targets: [{ creature: creature('orc', 'Grak'), outcome: 'hit', pending: true }], askedSaves: [{ tokenId: 'orc', name: 'Bite', ability: 'con', dc: 11, answer: { choice: 'roll', by: { userId: 'u', role: 'GM' } } }, { tokenId: 'orc', name: 'Bite', ability: 'str', dc: 13 }], ...over });
   const asks = { ...PROMPT, spell: null, action: 'Bite', ability: 'con' as const, dc: 11, at: 0 };
 
   it('comes back from a reaction window, asks for the save alone, and the next one of the same hit stands after its answer', async () => {
@@ -569,13 +569,15 @@ describe('a save that a hit asks for, with real dice', () => {
     expect(card()).toHaveTextContent(/DC\s*13/);
   });
 
-  it('the GM has the app roll it, or lets it pass', async () => {
+  it('the GM has the app roll it, or skips it: each press says which of the hit\'s saves it means', async () => {
     store().eventArrived(hit());
     gm();
     expect(screen.getByRole('region', { name: 'Attack, saves' })).toHaveTextContent('The hit asks Grak for a saving throw, with real dice. What follows waits for it.');
-    await userEvent.click(button('Let the save of Grak pass'));
-    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'pass' });
+    expect(button('Skip the save')).toHaveAttribute('title', 'No save: only the hit lands, no half damage.');
+    await userEvent.click(button('Skip the save'));
+    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'pass', at: 1 });
     await userEvent.click(button('Roll and go on'));
-    expect(socket.resolveCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
+    expect(socket.answerSave).toHaveBeenLastCalledWith({ eventId: 'e1', tokenId: 'orc', choice: 'roll', at: 1 });
+    expect(socket.resolveCombatEvent).not.toHaveBeenCalled();
   });
 });

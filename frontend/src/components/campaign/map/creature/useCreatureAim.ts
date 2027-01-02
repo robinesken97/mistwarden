@@ -38,7 +38,7 @@ export interface AimedEntry {
   /** After an ok answer, once: what goes with the entry as after today's roll (Recharge). */
   sent?: () => void;
   /** The choice ended and nothing was sent (a legendary action counted for it comes back). */
-  dropped?: () => void;
+  dropped?: (lost: boolean) => void;
   /** An opportunity attack on a mover that has left the reach (reach.ts `passed`): its token id, and it counts for that one
    * alone. A refused strike at it is then the plain roll, and `refused` says the server's reason. */
   passed?: string;
