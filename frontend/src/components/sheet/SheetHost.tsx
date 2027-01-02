@@ -25,6 +25,7 @@ import { useTableCards } from '@/stores/tableCardsStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, Character } from '@/types';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
+import type { Shown as SeenNow } from '@/utils/shown';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { playsSheet, standsInFor, useStandIns } from '@/utils/standIns';
 import { characterRollPublicName } from '@/utils/tokenDisplayName';
@@ -194,13 +195,15 @@ function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: strin
   );
 }
 
+/** The Sheet tab on the screen (DesktopTable says so). */
+const TAB_SHOWN: SeenNow = { now: () => useTableChrome.getState().sheetShown, on: (changed) => useTableChrome.subscribe((s, was) => { if (s.sheetShown !== was.sheetShown) changed(); }) };
+
 function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown; campaign: Campaign; hasPlace: boolean; own: Array<{ id: string; name: string }>; onSwitch: (id: string) => void }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const context = useRollContext(shown.ref);
-  const visible = useTableChrome((s) => s.sheetShown);
   const membership = campaign.memberships?.find((m) => m.userId === user?.id);
-  const host = useSheetHost({ character: shown.character, membership, campaign, visible, ...context });
+  const host = useSheetHost({ character: shown.character, membership, campaign, shown: TAB_SHOWN, ...context });
   const { character, actions, offersRollMode, rollHandler } = host;
   // The rail's Sheet entry wears its ring.
   const { id, name } = character;

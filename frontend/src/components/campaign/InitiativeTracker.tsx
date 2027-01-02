@@ -89,6 +89,7 @@ import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharac
 import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
+import { scrollToRow } from '@/utils/scrollToRow';
 import type { TypedRoll } from '@/types';
 import { playedGameSystem } from '@/constants/game-systems';
 import { useAreasOnScreen } from './map/areasOnScreen';
@@ -1024,9 +1025,9 @@ export default function InitiativeTracker() {
   });
   const activeId = combatState.active && !lairStop ? combatState.currentTokenId : null;
 
-  // A long order scrolls: the row whose turn it is stays in sight.
+  // A long order scrolls: the row whose turn it is stays in sight, and is there when another tab showed meanwhile.
   useEffect(() => {
-    listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
+    scrollToRow(listRef.current?.querySelector('[aria-current="true"]'));
   }, [combatState.currentTokenId, combatState.lairStop]);
 
   const note = !hasCombatants

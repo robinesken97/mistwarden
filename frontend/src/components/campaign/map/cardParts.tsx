@@ -25,7 +25,7 @@ import { BlockHeader, BlockRow } from '@/components/ui/Block';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 import InkIcon from '@/components/sheet-head/InkIcon';
-import HeadTabs from '@/components/sheet-head/HeadTabs';
+import PressedTabs from '@/components/sheet-head/PressedTabs';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import type { MenuItem } from '@/components/ui/menu';
 import { justShown, pressIsEarly } from '@/components/character-sheets/fifth-edition/components/justShown';
@@ -585,7 +585,7 @@ export function RailCard({ title, line, label = title, icon: Icon, onClose, clos
 /** A card's tabs (GM tools' Fog · Walls · Lights · Terrain): the sheet's tab bar (sheet-head/HeadTabs), a tab's count as its badge. */
 export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; icon: LucideIcon; count?: number; tour?: string }[]; value: T; onChange: (value: T) => void }) {
   return (
-    <HeadTabs
+    <PressedTabs
       id={useId()}
       label={label}
       tabs={tabs.map((t) => ({ id: t.value, label: t.label, icon: t.icon, badge: t.count, tour: t.tour }))}

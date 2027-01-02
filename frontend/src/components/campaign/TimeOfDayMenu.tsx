@@ -6,6 +6,7 @@
  * phone held upright it is a sheet on the dock.
  */
 
+import { hidesPanel } from '@/utils/pageMarks';
 import { createElement, useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown, Cloud, Sun } from 'lucide-react';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
@@ -125,7 +126,7 @@ function Card({ wide, toFoot, onClose, children }: { wide?: boolean; /** Nothing
   return (
     <>
       {/* A press beside the card only closes it, as beside a spell's window: nothing on the map moves by it. */}
-      <div aria-hidden="true" data-hides-panel={toFoot || undefined} className="pointer-events-auto fixed inset-0" onClick={onClose} />
+      <div ref={toFoot ? hidesPanel : undefined} aria-hidden="true" data-hides-panel={toFoot || undefined} className="pointer-events-auto fixed inset-0" onClick={onClose} />
       <BarCard
         ref={trap}
         role="dialog"
