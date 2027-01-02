@@ -60,10 +60,14 @@ export const fifthEditionBlankTemplate: CharacterTemplate = {
       survival: { proficient: false, expertise: false, bonus: 0 },
     },
     passivePerception: 10,
+    // Worked out from the start: nobody has typed a number here yet.
     armorClass: 10,
+    acMode: 'computed',
     initiative: 0,
     initiativeAdvantage: false,
     speed: 30,
+    baseSpeed: 30,
+    speedMode: 'computed',
     hp: {
       maximum: 10,
       current: 10,

@@ -19,7 +19,7 @@ import { addPlanned, changeInventoryIn, characterRefusal, cursedAsIs, outcome, p
 import { srdCurse } from './srdCurses';
 
 interface Answer { status: number; body: Record<string, unknown> }
-type Planned = { planned: Plan; quantity: number } | { free: { name: string; quantity: number; value?: number } };
+type Planned = { planned: Plan } | { free: { name: string; quantity: number; value?: number } };
 
 async function give(campaignId: string, userId: string, request: GiveLoot): Promise<Answer> {
   // One order for every request, so two at once wait for each other rather than deadlock.
@@ -46,7 +46,7 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
       planOf.set(key, plan);
       if ('status' in plan) return plan;
       if (srdCurse(plan.itemName)) return over(characterId, outcome(400, 'Validation Error', `${cursedAsIs(plan.calledName)}, as a gift of its own`));
-      planned.push({ planned: plan, quantity: item.quantity });
+      planned.push({ planned: plan });
     }
     plans.set(characterId, planned);
   }
@@ -68,7 +68,7 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
               added.get(characterId)!.push(inventory.at(-1));
               continue;
             }
-            const put = addPlanned(inventory, item.planned, item.quantity);
+            const put = addPlanned(inventory, item.planned);
             if ('status' in put) return put;
             if (put.body.added) added.get(characterId)!.push(inventory.at(-1));
           }

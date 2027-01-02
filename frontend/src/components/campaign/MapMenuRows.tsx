@@ -44,7 +44,7 @@ function Flyout({ label, children }: { label: string; children: ReactNode }) {
     if (over > 0) box.style.marginTop = `${-Math.min(over, at.top - 8)}px`;
   }, []);
   return (
-    <div ref={ref} role="group" aria-label={label} data-submenu="" className={cn(MAP_MENU_BOX, 'absolute -top-[5px] left-full z-10 ml-2 max-h-[calc(100dvh-1rem)] w-56 overflow-y-auto overscroll-contain')}>
+    <div ref={ref} role="menu" aria-label={label} data-submenu="" className={cn(MAP_MENU_BOX, 'absolute -top-[5px] left-full z-10 ml-2 max-h-[calc(100dvh-1rem)] w-56 overflow-y-auto overscroll-contain')}>
       {children}
     </div>
   );
@@ -77,10 +77,12 @@ export default function MapMenuRows({ items, onClose, openSubmenu = null, onTogg
     return (
       <button
         type="button"
+        role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+        aria-haspopup={opens ? 'menu' : undefined}
         className={cn(ROW, item.tone === 'danger' && 'text-danger-ink', open && 'bg-fill')}
         title={item.title}
         disabled={busy || item.disabled}
-        aria-pressed={item.checked}
+        aria-checked={item.checked}
         aria-expanded={opens ? open : undefined}
         onKeyDown={onKeyDown}
         onClick={(e) => {
@@ -138,7 +140,7 @@ export default function MapMenuRows({ items, onClose, openSubmenu = null, onTogg
               <div key={item.id} className="relative flex flex-none flex-col" onKeyDown={back}>
                 {row(item)}
                 {openSubmenu === item.id && (coarse
-                  ? <div role="group" aria-label={item.label} data-submenu="" className="ml-4 flex flex-col border-l border-hairline pl-1">{inside}</div>
+                  ? <div role="menu" aria-label={item.label} data-submenu="" className="ml-4 flex flex-col border-l border-hairline pl-1">{inside}</div>
                   : <Flyout label={item.label}><div className="contents" onKeyDown={walk}>{inside}</div></Flyout>)}
               </div>
             );

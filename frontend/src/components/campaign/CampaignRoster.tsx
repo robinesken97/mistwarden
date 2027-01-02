@@ -60,6 +60,7 @@ import { classFacts } from '@/components/character/characterFacts';
 import { facts } from '@/components/common/rowParts';
 import CombatantPicture from './CombatantPicture';
 import { SymbolDisc } from './TokenSymbol';
+import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
 import { useStandIns } from '@/utils/standIns';
 
@@ -161,6 +162,14 @@ export default function CampaignRoster({ standIn }: {
     fetchRoster();
   });
 
+  /** Whether a listed character's row has another name, class or level than its sheet now. */
+  const rowIsOld = useEffectEvent((sheet: Character) => {
+    const row = listed.flatMap((member) => member.characters).find((c) => c.id === sheet.id);
+    if (!row) return false;
+    const said = (of: readonly { name: string; level: number }[] = []) => of.map((c) => `${c.name} ${c.level}`).join();
+    return row.name !== sheet.name || (sheet.gameSystem === 'FIFTH_EDITION' && said(row.classes) !== said(sheetClassLevels(sheet.data)));
+  });
+
   useEffect(() => {
     refetchRoster();
   }, [campaign?.id]);
@@ -175,9 +184,15 @@ export default function CampaignRoster({ standIn }: {
     };
 
     socket.on('roster.updated', handleRosterUpdate);
+    // A sheet saved elsewhere: only what its row says counts, or every hit would read the whole list.
+    const handleCharacterUpdate = (change: { character?: Character }) => {
+      if (change?.character && rowIsOld(change.character)) refetchRoster();
+    };
+    socket.on('character.updated', handleCharacterUpdate);
 
     return () => {
       socket.off('roster.updated', handleRosterUpdate);
+      socket.off('character.updated', handleCharacterUpdate);
     };
   }, [socket, campaign?.id]);
 

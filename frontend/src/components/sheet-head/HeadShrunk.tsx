@@ -105,7 +105,7 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, 
             </span>
           ))}</div>}
         </div>
-        {end && <div className={cn('pointer-events-auto -mr-2 flex shrink-0 [&_button>svg]:size-5', narrow('@max-[20.625rem]:-ml-1'), SKETCH_LINE)}>{end}</div>}
+        {end && <div className={cn('pointer-events-auto relative -mr-2 flex shrink-0 [&_button>svg]:size-5', narrow('@max-[20.625rem]:-ml-1'), SKETCH_LINE)}>{end}</div>}
       </div>
     </div>
   );

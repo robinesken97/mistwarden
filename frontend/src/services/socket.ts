@@ -17,7 +17,7 @@ import type { ChaseAck, ChaseAddRequest, ChaseComplicationRequest, ChaseEditRequ
 import type { EncounterClosedEvent, EncounterDismissAck, EncounterDismissEvent, EncounterResetAck, EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
 import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { FeatureUseAck, FeatureUseRequest } from '@/types/featureUse';
-import type { CombatAreaMoment, CombatDamageAnswer, CombatDamageAsked, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CombatAreaMoment, CombatDamageAnswer, CombatDamageAsked, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt, CombatSpare } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
 import type { FormView, TransformRule } from '@/utils/rules/transform';
@@ -1601,6 +1601,11 @@ class SocketClient {
   /** GM: accept a resolved event; its damage goes on. */
   applyCombatEvent(eventId: string): Promise<DoneAck> {
     return this.askAndSayRefusal<DoneAck>('combat.apply', { eventId });
+  }
+
+  /** GM: correct whom Sculpt Spells spares from a cast that is not applied yet. */
+  spareCombatTarget(eventId: string, tokenId: string, on: boolean): Promise<DoneAck> {
+    return this.askAndSayRefusal<DoneAck>('combat.spare', { eventId, tokenId, on } satisfies CombatSpare);
   }
 
   /** GM: take back what an applied event did, to one target or to all, or put it on `again`. `changedToo`: also what somebody changed since. */

@@ -36,6 +36,7 @@ import { holdCharacter } from '../utils/memberCharacters';
 import { toJson } from '../utils/prisma-json';
 import { hiddenSheetConditions, sheetWithHiddenConditions } from '../utils/sheetConditions';
 import { armorOf, itemRowData } from '../utils/rules/fifthEdition';
+import { inPieces } from '../utils/rules/gearRules';
 import { itemStructureOf } from '../utils/rules/effects/itemFields';
 import {
   baseFits, dependentName, familyOfBase, familyRarity, isBaseDependent, itemFamilyOf, variantName, type ItemFamily,
@@ -78,13 +79,14 @@ const effectsOf = (...items: Array<Pick<ItemTemplate, 'effects'> | null>) => {
   return effects.length > 0 ? { effects, libraryEffects: true } : {};
 };
 
-/** The sheet's new inventory row, copied from the row applied, linked to the root. */
-export function inventoryRowFrom(item: LibraryItem, quantity: number) {
+/** The sheet's new inventory row, copied from the row applied, linked to the root; ammunition sold by the bundle by the piece (gearRules.ts inPieces). */
+export function inventoryRowFrom(sold: LibraryItem, quantity: number) {
+  const { item, pieces } = inPieces(sold);
   const notes = summary(item);
   const armor = armorOf(item);
   return {
     name: item.name,
-    quantity,
+    quantity: quantity * pieces,
     ...(item.weightLb !== null && { weight: item.weightLb }),
     // The sheet's value is in gold pieces, the library's cost in copper.
     ...(item.costCp !== null && { value: item.costCp / 100 }),
@@ -116,9 +118,10 @@ export function variantRowFrom(base: LibraryItem, bonus: 1 | 2 | 3, family: Libr
   const rarity = family ? familyRarity(family, bonus) : null;
   return {
     ...row,
-    name: variantName(base.name, bonus),
+    name: variantName(row.name, bonus),
     ...(row.armor ? { armor: { ...row.armor, bonus } } : { bonus }),
-    ...(family?.costCp != null && { value: family.costCp / 100 }),
+    // The price is for what the base is sold by: a bundle of ammunition, not each piece.
+    ...(family?.costCp != null && { value: family.costCp / 100 / inPieces(base).pieces }),
     ...(rarity && { rarity }),
     requiresAttunement: family?.requiresAttunement ?? false,
     ...effectsOf(base, family),
@@ -127,7 +130,9 @@ export function variantRowFrom(base: LibraryItem, bonus: 1 | 2 | 3, family: Libr
 }
 
 /** The row of a base-dependent entry on its base: the base's fields, the entry's name, rarity, attunement, price and link. */
-export function dependentRowFrom(entry: LibraryItem, base: LibraryItem, quantity: number) {
+export function dependentRowFrom(entry: LibraryItem, plain: LibraryItem, quantity: number) {
+  // One Arrow of Slaying is one arrow, not a bundle of them.
+  const base = inPieces(plain).item;
   const { value: _plainPrice, rarity: _plainRarity, ...row } = inventoryRowFrom(base, quantity) as ReturnType<typeof inventoryRowFrom> & { value?: number; rarity?: string };
   const rarity = rarityOf(entry.rarity);
   // The entry's material on the base's armor (SRD 5.1): Adamantine Armor turns critical hits into normal hits, Mithral Armor
@@ -266,7 +271,7 @@ export async function plannedGift(campaignId: string, { itemId, quantity, bonus,
 }
 
 /** Put a planned gift into an inventory: more of the row that holds it already, or a new row. */
-export function addPlanned(inventory: InventoryRow[], planned: Plan, quantity: number): Refusal | { body: { message: string; added: boolean; quantity: unknown } } {
+export function addPlanned(inventory: InventoryRow[], planned: Plan): Refusal | { body: { message: string; added: boolean; quantity: unknown } } {
   // The same item is the same root, bonus and base: "+2 Chain Mail" never adds to a plain Chain Mail row. And the same
   // name: a row called otherwise may be an item its player does not know yet (services/itemSecrets.ts), or one they
   // renamed, and either way a second row says nothing about the first.
@@ -275,9 +280,9 @@ export function addPlanned(inventory: InventoryRow[], planned: Plan, quantity: n
     && row.name === planned.row.name
     && (Number(row.libraryBonus) || 0) === planned.bonus
     && ((row.libraryBaseItemId as string | undefined) ?? null) === planned.baseRoot);
+  const total = (at >= 0 ? Number(inventory[at].quantity) || 0 : 0) + Number(planned.row.quantity);
+  if (total > MAX_GIVE_QUANTITY) return outcome(400, 'Validation Error', `A row holds at most ${MAX_GIVE_QUANTITY.toLocaleString('en-US')} of an item`);
   if (at >= 0) {
-    const total = (Number(inventory[at].quantity) || 0) + quantity;
-    if (total > MAX_GIVE_QUANTITY) return outcome(400, 'Validation Error', `A row holds at most ${MAX_GIVE_QUANTITY.toLocaleString('en-US')} of an item`);
     inventory[at] = { ...inventory[at], quantity: total };
   } else {
     inventory.push(planned.row);
@@ -288,12 +293,11 @@ export function addPlanned(inventory: InventoryRow[], planned: Plan, quantity: n
 export async function giveItem(campaignId: string, characterId: string, input: unknown) {
   const parsed = GiveItemSchema.safeParse(input);
   if (!parsed.success) return outcome(400, 'Validation Error', issueMessages(parsed.error));
-  const { quantity } = parsed.data;
   const refusal = await characterRefusal(campaignId, characterId);
   if (refusal) return refusal;
   const planned = await plannedGift(campaignId, parsed.data);
   if ('status' in planned) return planned;
   if (srdCurse(planned.itemName)) return outcome(400, 'Validation Error', cursedAsIs(planned.calledName));
 
-  return changeInventory(campaignId, characterId, (inventory) => addPlanned(inventory, planned, quantity));
+  return changeInventory(campaignId, characterId, (inventory) => addPlanned(inventory, planned));
 }

@@ -22,30 +22,36 @@ import { hitDiceViews } from './rest/model';
 const SYMBOL = 'size-5 text-ink-secondary ml-[calc(var(--ink-lead,0)*-1.25rem)] mr-[calc(var(--ink-tail,0)*-1.25rem_-_.125rem)]';
 const FACES: readonly number[] = [4, 6, 8, 10, 12, 20];
 
-const Rest: FC<TabProps> = ({ data, props }) => {
-  const { onRoll, onRest, onSpendHitDie } = props;
+/** The Hit Dice pools, each with its button: on the Sheet tab and in the short rest's window. */
+export const HitDice: FC<{ data: TabProps['data'] } & Pick<TabProps['props'], 'onSpendHitDie' | 'realDice'>> = ({ data, onSpendHitDie, realDice }) => {
   const spending = usePending();
+  const all = hitDiceViews(data);
+  return <>{all.map((pool) => (
+    <SheetRow key={pool.index}
+      symbol={pool.sides !== null && FACES.includes(pool.sides)
+        ? <DieIcon face={pool.sides as DieFace} size={20} className="text-ink-secondary" />
+        : <Dices aria-hidden="true" />}
+      // Several are told apart by their class.
+      title={all.length > 1 && pool.className ? capitalWords(pool.className) : 'Hit Dice'}
+      parts={[pool.max === null ? `${pool.left} left` : `${pool.left} of ${pool.max}`, realDice && pool.expression ? <DiceTerm groups={[{ expression: pool.expression.replace(/^d/i, '1d') }]} tap={false} /> : pool.die].filter(Boolean)}
+      // A spent pool keeps its button, pale, as a spent feature does; a die the app cannot read has none.
+      trailing={onSpendHitDie && pool.expression ? (
+        <SheetRowButton aria-label={`Spend one hit die${pool.className ? ` (${pool.className})` : ''}: roll ${pool.expression}`} disabled={!pool.spendable || spending.pending('hd')}
+          onClick={() => void spending.run('hd', () => onSpendHitDie(pool.index, { expression: pool.expression, purpose: pool.purpose }))} {...sheetRoll}>
+          Use
+        </SheetRowButton>
+      ) : undefined} />
+  ))}</>;
+};
+
+const Rest: FC<TabProps> = ({ data, props }) => {
+  const { onRest } = props;
   const pools = hitDiceViews(data);
   if (pools.length === 0 && !onRest) return null;
   return (
     <RowGroup as="div" data-rest="" data-tour="rest">
       <BlockHeader tone="sub" size={16}>Rest</BlockHeader>
-      {pools.map((pool) => (
-        <SheetRow key={pool.index}
-          symbol={pool.sides !== null && FACES.includes(pool.sides)
-            ? <DieIcon face={pool.sides as DieFace} size={20} className="text-ink-secondary" />
-            : <Dices aria-hidden="true" />}
-          // Several are told apart by their class.
-          title={pools.length > 1 && pool.className ? capitalWords(pool.className) : 'Hit Dice'}
-          parts={[pool.max === null ? `${pool.left} left` : `${pool.left} of ${pool.max}`, props.realDice && pool.expression ? <DiceTerm groups={[{ expression: pool.expression.replace(/^d/i, '1d') }]} tap={false} /> : pool.die].filter(Boolean)}
-          // A spent pool keeps its button, pale, as a spent feature does; a die the app cannot read has none.
-          trailing={onRoll && onSpendHitDie && pool.expression ? (
-            <SheetRowButton aria-label={`Spend one hit die${pool.className ? ` (${pool.className})` : ''}: roll ${pool.expression}`} disabled={!pool.spendable || spending.pending('hd')}
-              onClick={() => void spending.run('hd', () => onSpendHitDie(pool.index, { expression: pool.expression, purpose: pool.purpose }))} {...sheetRoll}>
-              Use
-            </SheetRowButton>
-          ) : undefined} />
-      ))}
+      <HitDice data={data} onSpendHitDie={props.onRoll && props.onSpendHitDie} realDice={props.realDice} />
       {onRest && (
         // Under the pools' 12 px the hairline and 12 more.
         <div className={cn('grid grid-cols-2 gap-2', pools.length > 0 && 'border-t border-hairline pt-3')}>

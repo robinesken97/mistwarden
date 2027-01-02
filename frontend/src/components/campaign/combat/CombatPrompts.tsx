@@ -34,6 +34,8 @@ export interface CombatSocket {
   answerSave: (answer: CombatSaveAnswer) => Promise<DoneAck>;
   resolveCombatEvent: (eventId: string) => Promise<DoneAck>;
   applyCombatEvent: (eventId: string) => Promise<DoneAck>;
+  /** Only the DM's cards ask for it. */
+  spareCombatTarget?: (eventId: string, tokenId: string, on: boolean) => Promise<DoneAck>;
   undoCombatEvent: (eventId: string, how?: Omit<Undo, 'label'>) => Promise<DoneAck>;
 }
 interface Props { socket: CombatSocket; automation: CampaignAutomation | null | undefined }
@@ -119,6 +121,7 @@ export function GmCombatCards({ socket, automation }: Props) {
       ))}
     </>
   );
+  const spare = (id: string) => (socket.spareCombatTarget ? (tokenId: string, on: boolean) => void act(socket.spareCombatTarget!(id, tokenId, on)) : undefined);
   if (cards.length === 0) return undoing || null;
   const event = cards.find((e) => !later.has(cardKey(e)));
   if (!event) {
@@ -134,10 +137,10 @@ export function GmCombatCards({ socket, automation }: Props) {
   return (
     <>{undoing}<TableNotice key={cardKey(event)} data-combat-card data-tour={cn(COMBAT_CARD, event.stage === 'resolved' && ATTACK_RESULT)}>
       {event.stage === 'resolved' || event.stage === 'applied'
-        ? <ResultCard event={event} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => void act(socket.applyCombatEvent(event.id))} onDone={() => close(event.id)} onUndo={undo(event.id)} onLater={putAway} />
+        ? <ResultCard event={event} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => void act(socket.applyCombatEvent(event.id))} onDone={() => close(event.id)} onUndo={undo(event.id)} onSpare={spare(event.id)} onLater={putAway} />
         : waiting.includes(event) ? <WaitingHitCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))} />
         : (
-          <SavesCard event={event} busy={busy} onLater={putAway} onResolve={() => (ofHit ? answer('roll')(event.askedSaves![at].tokenId) : void act(socket.resolveCombatEvent(event.id)))} onRoll={answer('roll')} onPass={answer('pass')} />
+          <SavesCard event={event} busy={busy} onLater={putAway} onSpare={spare(event.id)} onResolve={() => (ofHit ? answer('roll')(event.askedSaves![at].tokenId) : void act(socket.resolveCombatEvent(event.id)))} onRoll={answer('roll')} onPass={answer('pass')} />
         )}
     </TableNotice></>
   );

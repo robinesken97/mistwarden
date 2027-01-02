@@ -208,13 +208,19 @@ export function useCampaignSpellsQuery(campaignId: string | null, enabled = camp
   });
 }
 
+/** The items a campaign's reader is shown, the instance's without a campaign. */
+export const campaignItemsQuery = (campaignId: string | null) => ({
+  queryKey: queryKeys.campaignItems(campaignId),
+  queryFn: () => api.listCampaignItems(campaignId),
+  staleTime: 5 * 60_000,
+});
+
 /** Every item a campaign's reader is shown (a sheet's item picker and its library notices). */
 export function useCampaignItemsQuery(campaignId: string | null, enabled = campaignId !== null) {
   return useQuery({
     // A disabled list without a campaign keys to '', which nothing fills, so it never shows the instance's rows.
+    ...campaignItemsQuery(campaignId),
     queryKey: queryKeys.campaignItems(enabled ? campaignId : campaignId ?? ''),
-    queryFn: () => api.listCampaignItems(campaignId),
     enabled,
-    staleTime: 5 * 60_000,
   });
 }

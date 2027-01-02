@@ -24,7 +24,7 @@ function Menu({ onClose }: { onClose: () => void }) {
   return <MapMenuRows items={ITEMS} onClose={onClose} openSubmenu={open} onToggleSubmenu={(id) => setOpen((o) => (o === id ? null : id))} />;
 }
 
-const button = (name: string) => screen.getByRole('button', { name });
+const button = (name: string) => screen.getByRole('menuitem', { name });
 
 afterEach(() => { vi.unstubAllGlobals(); run.mockReset(); });
 
@@ -40,7 +40,7 @@ describe('MapMenuRows', () => {
     expect(button('Rotate Left')).toHaveFocus();
 
     fireEvent.keyDown(button('Rotate Left'), { key: 'ArrowLeft' });
-    expect(screen.queryByRole('button', { name: 'Rotate Left' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Rotate Left' })).toBeNull();
     expect(button('Rotate')).toHaveFocus();
   });
 
