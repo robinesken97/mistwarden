@@ -8,6 +8,7 @@ import { api } from '@/services/api';
 import mapService from '@/services/map.service';
 import type { CampaignMap, Token } from '@/types';
 import { apiErrorMessage } from '@/utils/errors';
+import { isTravelMap } from '@/utils/travelRoute';
 
 /**
  * The one way this page moves the table to a map: the Map Library's Set
@@ -57,7 +58,8 @@ export function useTableSwitch() {
   const requestSwitch = useCallback(async (map: CampaignMap) => {
     if (!campaignId || map.id === campaign?.currentMapId) return;
     setError(null);
-    if (!tableMapId) {
+    // A travel map holds the party as one marker and its places: nobody is carried from it to a battle map, nor back.
+    if (!tableMapId || isTravelMap(currentMap) || isTravelMap(map)) {
       await perform(map, []);
       return;
     }
@@ -79,7 +81,7 @@ export function useTableSwitch() {
       setTableTokens([]);
       setError(apiErrorMessage(err) || 'Could not read the tokens on the table’s scene, so the switch was stopped. Try again.');
     }
-  }, [campaignId, campaign?.currentMapId, tableMapId, perform]);
+  }, [campaignId, campaign?.currentMapId, tableMapId, currentMap, perform]);
 
   const confirm = useCallback(async (tokenIds: string[]) => {
     if (!pending) return;

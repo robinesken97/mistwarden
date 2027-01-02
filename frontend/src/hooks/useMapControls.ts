@@ -238,6 +238,20 @@ export function useMapControls(config: MapControlsConfig) {
     setView(current, { x: pan.x + dx, y: pan.y + dy });
   }, [setView]);
 
+  /** Brings a part of the map (map pixels) into `area` of the canvas, zoomed out where it is too large for it; where all of it is there already nothing moves. */
+  const bringIntoView = useCallback((part: { x: number; y: number; width: number; height: number }, area: { x: number; y: number; width: number; height: number }) => {
+    const { zoom: current, pan } = viewRef.current;
+    const next = clampZoom(Math.min(current, area.width / Math.max(1, part.width), area.height / Math.max(1, part.height)));
+    // Zoomed out about the area's middle, then moved only as far as it stands out.
+    const along = (at: number, size: number, panned: number, from: number, room: number) => {
+      const middle = from + room / 2, start = middle - ((middle - panned) / current) * next + at * next;
+      return Math.max(from, Math.min(from + room - size * next, start)) - at * next;
+    };
+    const moved = { x: along(part.x, part.width, pan.x, area.x, area.width), y: along(part.y, part.height, pan.y, area.y, area.height) };
+    if (next === current && Math.hypot(moved.x - pan.x, moved.y - pan.y) < 1) return;
+    setView(next, moved);
+  }, [clampZoom, setView]);
+
   /**
    * A wheel event: a trackpad's two-finger scroll (or a mouse wheel) pans
    * the map; a trackpad pinch, which browsers send as a wheel with Ctrl
@@ -393,6 +407,7 @@ export function useMapControls(config: MapControlsConfig) {
     zoomIn,
     zoomOut,
     fitToScreen,
+    bringIntoView,
 
     // Pan controls
     panBy,

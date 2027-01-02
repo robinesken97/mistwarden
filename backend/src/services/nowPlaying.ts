@@ -302,17 +302,23 @@ export async function sendByRole(io: Server, campaignId: string, send: (socket: 
  */
 export async function trackNameHidden(asset: Pick<Asset, 'id' | 'type' | 'uploadedById'>, userId: string, isAdmin: boolean): Promise<boolean> {
   if (asset.type !== 'AUDIO' || isAdmin || asset.uploadedById === userId) return false;
+  return (await playedForMember(asset.id, userId)).some((c) => c.nameHidden);
+}
+
+/** The campaigns where this user is a member and no GM that play this audio file or have it next, and whether its name is kept from them there. */
+async function playedForMember(assetId: string, userId: string): Promise<Array<{ id: string; nameHidden: boolean }>> {
   const campaigns = await prisma.campaign.findMany({
     where: {
       memberships: { some: { userId, role: { not: 'GM' } } },
-      OR: ['assetId', 'nextAssetId'].map((key) => ({ vibeSettings: { path: ['atmosphereAudio', key], equals: asset.id } })),
+      OR: ['assetId', 'nextAssetId'].map((key) => ({ vibeSettings: { path: ['atmosphereAudio', key], equals: assetId } })),
     },
-    select: { vibeSettings: true },
+    select: { id: true, vibeSettings: true },
   });
-  return campaigns.some((c) => {
+  return campaigns.map((c) => {
     const s = readNowPlaying(readJsonObject(c.vibeSettings)?.atmosphereAudio);
-    if (s.playersSeeTitles) return false;
-    return (s.assetId === asset.id && !s.byPlayer) || (s.nextAssetId === asset.id && !(s.queue[0]?.assetId === asset.id && s.queue[0].byPlayer));
+    const nameHidden = !s.playersSeeTitles
+      && ((s.assetId === assetId && !s.byPlayer) || (s.nextAssetId === assetId && !(s.queue[0]?.assetId === assetId && s.queue[0].byPlayer)));
+    return { id: c.id, nameHidden };
   });
 }
 
@@ -414,7 +420,13 @@ export async function mayPlayAsset(campaignId: string, asset: AssetFacts | null,
  * a GM keeps the use of them whatever another table plays.
  */
 export async function mayAddTrack(campaignId: string, asset: AssetFacts | null, userId: string, isGM: boolean): Promise<boolean> {
-  if (!asset || !(await mayPlayAsset(campaignId, asset, userId))) return false;
+  if (!asset) return false;
+  // The campaign's own sound is its GM's to read, and a player's while it is on or next (canReadAsset): the campaigns that play it say both.
+  if (asset.type === 'AUDIO' && asset.scope === 'CAMPAIGN' && asset.campaignId === campaignId && asset.uploadedById !== userId) {
+    const played = await playedForMember(asset.id, userId);
+    return (isGM || played.some((c) => c.id === campaignId)) && !played.some((c) => c.nameHidden);
+  }
+  if (!(await mayPlayAsset(campaignId, asset, userId))) return false;
   return (isGM && asset.scope === 'GLOBAL') || !(await trackNameHidden(asset, userId, false));
 }
 

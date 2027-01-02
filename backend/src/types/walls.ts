@@ -80,10 +80,12 @@ export interface LightSource {
   enabled: boolean;     // toggle without deleting (extinguished torch)
   /** The glow moves like a flame on screen; absent, its colour decides. Looks only: sight and dim or bright light never change. */
   flicker?: boolean;
+  /** Its whole reach in feet, kept where the map's scale cut its radii (utils/rules/gearRules.ts lightAtScale). */
+  reach?: import('../utils/rules/gearRules').LightReach;
 }
 
 /**
  * A light a token carries: a light source without a place of its own, since
  * it stands at the token's centre and moves with it. GM-only on write.
  */
-export type CarriedLight = Pick<LightSource, 'brightRadius' | 'dimRadius' | 'color' | 'enabled' | 'flicker'>;
+export type CarriedLight = Pick<LightSource, 'brightRadius' | 'dimRadius' | 'color' | 'enabled' | 'flicker' | 'reach'>;

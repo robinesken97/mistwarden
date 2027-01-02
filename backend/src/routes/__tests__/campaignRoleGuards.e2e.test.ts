@@ -115,6 +115,9 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/loot/give',
   'POST /api/campaigns/:campaignId/downtime/preview',
   'POST /api/campaigns/:campaignId/downtime/apply',
+  'POST /api/campaigns/:campaignId/maps/:mapId/travel',
+  'POST /api/campaigns/:campaignId/maps/:mapId/travel/undo',
+  'POST /api/campaigns/:campaignId/maps/:mapId/travel/scene',
   'POST /api/campaigns/:campaignId/travel/preview',
   'POST /api/campaigns/:campaignId/travel/apply',
   'POST /api/campaigns/:campaignId/travel/confirm',
@@ -477,7 +480,7 @@ const DECIDES_INSIDE: InsideRow[] = [
   { route: 'POST /api/characters/:id/assign', what: 'to another campaign', ids: aCharacter, body: () => ({ campaignId: held.elsewhereId }), answers: answers(404, 403, 403, 403, 404) },
   { route: 'POST /api/characters/:id/copy', ids: aCharacter, answers: answers(404, 403, 403, 403, 201) },
 
-  { route: 'GET /api/assets/:id', ids: aPicture, answers: ANY_READER },
+  { route: 'GET /api/assets/:id', ids: aPicture, answers: answers(404, 404, 404, 200, 200) },
   { route: 'GET /api/assets/:id', what: 'a personal picture', ids: aPersonalPicture, answers: OWN_ALONE },
   { route: 'GET /api/assets/:id/download', what: 'a personal picture', ids: aPersonalPicture, answers: OWN_ALONE },
   { route: 'GET /api/assets/tokens/:id', ids: aPicture, answers: ANY_READER },
@@ -684,6 +687,8 @@ describe('a route that decides inside who may', () => {
         data: {
           type, scope: campaign ? 'CAMPAIGN' : 'USER', campaignId: campaign, uploadedById: seat.holder.id,
           filename: name, originalName: name, mimeType, fileSize: bytes.length, filePath, name,
+          // As an upload stores it. Left unread, a test file running beside this one may read it: the list of an asset's uses reads anyone's.
+          ...(type === 'DOCUMENT' ? { picturesReadAt: new Date() } : {}),
         },
       });
     };

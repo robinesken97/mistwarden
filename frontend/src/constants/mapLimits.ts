@@ -17,7 +17,10 @@ export const MAP_LIMITS = {
   maxGridOffset: 500,
   /** Feet per grid square. */
   minFeetPerSquare: 1,
-  maxFeetPerSquare: 100,
+  /** 30 miles: a travel map's square or hex. */
+  maxFeetPerSquare: 158400,
+  /** The most on a battle map. A map over it is a travel map: no second setting that could say otherwise. */
+  maxBattleFeetPerSquare: 100,
   /** Tokens on one map. */
   maxTokens: 1000,
   /** Wall segments on one map, doors and windows included. */
