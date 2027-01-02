@@ -3309,28 +3309,6 @@ router.put('/:campaignId/resume', campaignGM, async (req: AuthenticatedRequest, 
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
- * GET /api/campaigns/:campaignId/export/check
- * What GET .../export with the same query would refuse, before it is asked
- * for: `{ refusal }`, its message with the size, or null. Makes no archive,
- * so it takes no archive slot and none of the exports an hour.
- */
-router.get('/:campaignId/export/check', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
-  const { campaignId } = req.params;
-  try {
-    await prepareCampaignExport(
-      campaignId,
-      { userId: req.session.userId!, isAdmin: req.session.platformRole === 'ADMIN' },
-      { includeAudio: req.query.includeAudio === 'true', includeTokens: req.query.includeTokens !== 'false', includeNotes: req.query.includeNotes !== 'false' }
-    );
-    return res.json({ refusal: null });
-  } catch (error: unknown) {
-    if (error instanceof ExportTooLargeError) return res.json({ refusal: error.message });
-    logger.error('Campaign export check failed', { campaignId, error: errorMessage(error) });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check the export.' });
-  }
-});
-
-/**
  * GET /api/campaigns/:campaignId/export
  * Export campaign as a .mistwarden ZIP archive.
  * Query params:

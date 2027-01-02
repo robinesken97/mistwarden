@@ -29,7 +29,6 @@ const updateCampaign = vi.hoisted(() => vi.fn());
 const invitationsApi = vi.hoisted(() => ({
   getInviteLink: vi.fn().mockResolvedValue({ link: null, waiting: 0, canCreateAccount: true }), listCampaignInvitations: vi.fn(), withdrawCampaignInvitation: vi.fn(), removeCampaignMember: vi.fn(), changeCampaignMemberRole: vi.fn(),
   resetPracticeCampaign: vi.fn(), getCampaignSources: vi.fn(), setCampaignSource: vi.fn(), changeCampaignMemberColor: vi.fn(),
-  checkCampaignExport: vi.fn().mockResolvedValue(null),
 }));
 vi.mock('@/services/api', () => ({ default: invitationsApi, api: invitationsApi }));
 const refreshCampaign = vi.hoisted(() => vi.fn());

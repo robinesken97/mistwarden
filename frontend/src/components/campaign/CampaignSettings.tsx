@@ -69,7 +69,7 @@ import PageFrame from '@/components/ui/PageFrame';
 import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
 import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
-import { apiErrorMessage } from '@/utils/errors';
+import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { formatRelativeTime, dayText } from '@/utils/format';
 import { inviteLinkCount } from '@/utils/inviteLinkText';
 import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
@@ -255,18 +255,6 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     const read = await api.getInviteLink(campaign.id).catch(() => null);
     if (read) setOpenLink(read.link && read.link.uses < read.link.maxUses ? { ...read.link, waiting: read.waiting } : null);
   }, [campaign?.id]);
-
-  useEffect(() => {
-    if (!isGmViewer || activeTab !== 'campaign' || !campaign?.id) return;
-    let current = true;
-    setExportRefusal(null);
-    void (async () => {
-      // Without an answer the export can still be started, and says itself what is wrong.
-      const refusal = await api.checkCampaignExport(campaign.id, { includeAudio: exportIncludeAudio, includeNotes: exportIncludeNotes }).catch(() => null);
-      if (current) setExportRefusal(refusal);
-    })();
-    return () => { current = false; };
-  }, [campaign?.id, isGmViewer, activeTab, exportIncludeAudio, exportIncludeNotes]);
 
   useEffect(() => {
     if (!isGmViewer || activeTab !== 'campaign') return;
@@ -505,6 +493,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
 
   const handleExport = async () => {
     setExporting(true);
+    setExportRefusal(null);
     try {
       const safeName = campaign.name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
       const outcome = await api.downloadCampaignExport(
@@ -514,7 +503,10 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       );
       if (outcome === 'saved') showToast('Campaign exported successfully', 'success');
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to export campaign.', 'error');
+      const message = apiErrorMessage(err) ?? 'Failed to export campaign.';
+      // The server adds the files up before it sends any of them.
+      if (apiErrorStatus(err) === 422) setExportRefusal(message);
+      else showToast(message, 'error');
     } finally {
       setExporting(false);
     }
@@ -865,14 +857,14 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                 note={<>A .mistwarden archive with scenes, tokens, your own creatures, spells, items, options and tables, their files and the campaign’s settings. It is no full backup. Left out are characters, everyone else’s notes, handouts, sessions, chat and dice log, running effects and clocks, the initiative order, secrets of items, saved rolls, favorite creatures, members and invitations, the choice of books, and files nothing in the archive uses. Download notes in the Notes panel. Notes add yours and your lore, for whoever gets the file to read. Audio adds the tracks your atmosphere plays.</>}
               >
                 <SettingsRow label="Include my notes" hint="Whoever gets the file can read them.">
-                  <OnOff label="Include my notes" checked={exportIncludeNotes} onChange={setExportIncludeNotes} />
+                  <OnOff label="Include my notes" checked={exportIncludeNotes} onChange={(on) => { setExportIncludeNotes(on); setExportRefusal(null); }} />
                 </SettingsRow>
                 <SettingsRow label="Include audio" hint="The atmosphere music, a larger file.">
-                  <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
+                  <OnOff label="Include audio" checked={exportIncludeAudio} onChange={(on) => { setExportIncludeAudio(on); setExportRefusal(null); }} />
                 </SettingsRow>
                 <div role="status" className="row-list-ruled">{exportRefusal && <Row title="Too large to export" line={exportRefusal} />}</div>
                 {/* Style B's soft button: a flex box, so its words centre on their capitals beside the icon. */}
-                <Button type="button" variant="soft" icon={Download} onClick={handleExport} loading={exporting} disabled={exportRefusal !== null} className="mt-3 h-11 w-full">
+                <Button type="button" variant="soft" icon={Download} onClick={handleExport} loading={exporting} className="mt-3 h-11 w-full">
                   {exporting ? 'Exporting' : 'Export campaign'}
                 </Button>
               </RowGroup>

@@ -15,7 +15,7 @@
  */
 
 import type { Writable } from 'stream';
-import type { AssetType } from '@prisma/client';
+import type { Asset, AssetType } from '@prisma/client';
 import path from 'path';
 import fs from 'fs';
 import { mapRef, travelForArchive, travelFromForArchive } from './travelArchive';
@@ -62,6 +62,9 @@ export interface PreparedExport {
 }
 
 /** The export would make an archive larger than this server takes. */
+/** A count as the app writes it (frontend utils/format.ts, formatCount). */
+const counted = (n: number): string => (n < 10_000 ? String(n) : n.toLocaleString('de-DE'));
+
 /** What a data file of the archive holds, in words. */
 function dataFileLabel(name: string): string {
   if (name.startsWith('maps/')) return 'map data';
@@ -123,33 +126,37 @@ interface ArchivedAsset {
 }
 
 /**
- * Resolve an asset ID to its file path on disk, if the exporting user may read
- * the asset. Returns null if not. An archive is a way of reading every file
- * in it, so what goes in follows the same read rule as the asset routes: a
- * campaign could otherwise name another user's private file and export it.
+ * The files of these assets, by id: those the exporting user may read, still
+ * on disk. An archive is a way of reading every file in it, so what goes in
+ * follows the same read rule as the asset routes: a campaign could otherwise
+ * name another user's private file and export it. Read in one go, since a
+ * campaign names thousands. `runsIt`: the viewer is this campaign's GM, who
+ * may read all its own assets (canReadAsset's rule, asked once).
  */
-async function resolveAssetFile(assetId: string, viewer: ExportViewer, campaignId: string): Promise<ArchivedAsset | null> {
-  const asset = await prisma.asset.findUnique({ where: { id: assetId } });
-  if (!asset) return null;
-  if (!(await canReadAsset(asset, viewer.userId, viewer.isAdmin))) return null;
-
-  // asset.filePath is stored as a relative path from the project root (e.g. "uploads/maps/...")
-  const fullPath = storedFilePath(asset.filePath);
-  if (!fs.existsSync(fullPath)) {
-    logger.warn('Asset file not found on disk', { assetId, filePath: asset.filePath, resolvedPath: fullPath });
-    return null;
+async function assetFiles(ids: string[], viewer: ExportViewer, campaignId: string, runsIt: boolean): Promise<Map<string, ArchivedAsset>> {
+  const readable: Asset[] = [];
+  for (const asset of await prisma.asset.findMany({ where: { id: { in: ids } } })) {
+    if ((runsIt && asset.scope === 'CAMPAIGN' && asset.campaignId === campaignId) || (await canReadAsset(asset, viewer.userId, viewer.isAdmin))) readable.push(asset);
   }
-
-  return {
-    filePath: fullPath,
-    mimeType: asset.mimeType,
-    originalName: asset.originalName,
-    type: asset.type,
-    fileSize: asset.fileSize,
-    details: (asset.scope === 'CAMPAIGN' && asset.campaignId === campaignId) || (asset.scope === 'USER' && asset.uploadedById === viewer.userId)
-      ? { name: asset.name, description: asset.description, tags: asset.tags, focusX: asset.focusX, focusY: asset.focusY, zoom: asset.zoom, cardFraming: cardFramingOf(asset.cardFraming) ?? undefined }
-      : null,
-  };
+  const files = await Promise.all(readable.map(async (asset): Promise<[string, ArchivedAsset] | null> => {
+    // asset.filePath is stored as a relative path from the project root (e.g. "uploads/maps/...")
+    const fullPath = storedFilePath(asset.filePath);
+    if (!(await fs.promises.access(fullPath).then(() => true, () => false))) {
+      logger.warn('Asset file not found on disk', { assetId: asset.id, filePath: asset.filePath, resolvedPath: fullPath });
+      return null;
+    }
+    return [asset.id, {
+      filePath: fullPath,
+      mimeType: asset.mimeType,
+      originalName: asset.originalName,
+      type: asset.type,
+      fileSize: asset.fileSize,
+      details: (asset.scope === 'CAMPAIGN' && asset.campaignId === campaignId) || (asset.scope === 'USER' && asset.uploadedById === viewer.userId)
+        ? { name: asset.name, description: asset.description, tags: asset.tags, focusX: asset.focusX, focusY: asset.focusY, zoom: asset.zoom, cardFraming: cardFramingOf(asset.cardFraming) ?? undefined }
+        : null,
+    }];
+  }));
+  return new Map(files.filter((f) => f !== null));
 }
 
 // ── Export service ───────────────────────────────────────────────────────────
@@ -169,7 +176,10 @@ export async function prepareCampaignExport(
     include: {
       // Oldest first, so an import makes them in the order they were made
       // and its Map Library lists them as this one does.
-      maps: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      maps: {
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        include: { drawings: { orderBy: [...DRAWING_ORDER] }, areas: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] } },
+      },
       creatureTemplates: { where: { source: 'custom' } },
       tokenTemplates: true,
       // The campaign's own; the SRD's and the instance's have no campaign.
@@ -198,7 +208,29 @@ export async function prepareCampaignExport(
   // layer is written (drawingShare).
   const gmId = await campaignGmId(prisma, campaignId);
 
-  // 2. Collect all asset IDs we need to include
+  // 2. The exporter's own notes (Mistwarden, 2027-01-01), with the pictures and sounds their text shows. Nobody else's: a
+  // note is its author's alone, and lore another member shared is theirs.
+  // shortcut: every text in memory at once; write them a file at a time if a campaign's notes ever come near their limit.
+  const author = { campaignId, userId: viewer.userId };
+  const notes = !includeNotes ? [] : await prisma.personalNote.findMany({
+    where: author,
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { title: true, content: true, kind: true, shared: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },
+  });
+
+  // Every scene's tokens. As themselves: effects are not exported, so neither is a form or a size they gave.
+  const stored = includeTokens ? campaign.maps.map((map) => readTokens(map.tokens)) : [];
+  const unsized = await withoutSizes(prisma, campaignId, stored.flat());
+  const tokensOf = stored.map((list, i) => list.reduce((own, t) => backFromCreature(own, t.id, campaign.maps[i]), unsized.splice(0, list.length)));
+  const trackIds = includeAudio ? [...atmosphereTrackIds(campaign.vibeSettings), ...campaign.playlists.flatMap((p) => p.tracks.map((t) => t.assetId))] : [];
+
+  // 2a. Collect all asset IDs we need to include
+  const files = await assetFiles([...new Set([
+    ...trackIds,
+    ...campaign.maps.flatMap((m) => [m.imageUrl, m.baseLayerUrl, m.spiritLayerUrl, m.nightImageUrl]),
+    ...[...tokensOf.flat(), ...campaign.creatureTemplates, ...campaign.tokenTemplates].map((t) => t.imageUrl),
+    ...notes.flatMap((n) => [...assetIdsNamedIn(n.content)]),
+  ].flatMap((url) => extractAssetId(url) ?? []))], viewer, campaignId, gmId === viewer.userId);
   const assetIds = new Set<string>();
   const assetMap: Map<string, ArchivedAsset> = new Map();
 
@@ -206,11 +238,11 @@ export async function prepareCampaignExport(
    * Register an asset for inclusion. Returns the UUID reference key. With
    * `onlyTypes`, an asset of any other type is left out.
    */
-  async function registerAsset(url: string | null | undefined, ...onlyTypes: AssetType[]): Promise<string | null> {
+  function registerAsset(url: string | null | undefined, ...onlyTypes: AssetType[]): string | null {
     const id = extractAssetId(url);
     if (!id) return null;
     if (!assetMap.has(id)) {
-      const resolved = await resolveAssetFile(id, viewer, campaignId);
+      const resolved = files.get(id);
       if (resolved && (onlyTypes.length === 0 || onlyTypes.includes(resolved.type))) {
         // Skip audio files unless explicitly included
         if (resolved.type === 'AUDIO' && !includeAudio) return null;
@@ -224,10 +256,7 @@ export async function prepareCampaignExport(
   // 2b. Sound is used only by the atmosphere: each period's track and the
   // ambient one. Their ids stay in the campaign settings as they are, and
   // the importer points them at its copies of the files.
-  if (includeAudio) {
-    for (const id of atmosphereTrackIds(campaign.vibeSettings)) await registerAsset(id, 'AUDIO');
-    for (const playlist of campaign.playlists) for (const t of playlist.tracks) await registerAsset(t.assetId, 'AUDIO');
-  }
+  for (const id of trackIds) registerAsset(id, 'AUDIO');
 
   // 3. Build map data and register map assets
   const mapDataArray: Array<Record<string, unknown>> = [];
@@ -235,18 +264,17 @@ export async function prepareCampaignExport(
 
   // A scene another map names goes by its file in the archive, as ids mean nothing where it is imported.
   const fileOf = new Map(campaign.maps.map((map, i) => [map.id, mapRef(i)]));
-  for (const map of campaign.maps) {
-    const imageRef = await registerAsset(map.imageUrl);
-    const baseLayerRef = await registerAsset(map.baseLayerUrl);
-    const spiritLayerRef = map.spiritLayerUrl ? await registerAsset(map.spiritLayerUrl) : null;
-    const nightPictureRef = map.nightImageUrl ? await registerAsset(map.nightImageUrl) : null;
+  for (const [i, map] of campaign.maps.entries()) {
+    const imageRef = registerAsset(map.imageUrl);
+    const baseLayerRef = registerAsset(map.baseLayerUrl);
+    const spiritLayerRef = map.spiritLayerUrl ? registerAsset(map.spiritLayerUrl) : null;
+    const nightPictureRef = map.nightImageUrl ? registerAsset(map.nightImageUrl) : null;
 
     // Register token image assets
-    // As themselves: effects are not exported, so neither is a form or a size they gave.
-    const tokens = includeTokens ? readTokens(map.tokens).reduce((list, t) => backFromCreature(list, t.id, map), await withoutSizes(prisma, campaignId, readTokens(map.tokens))) : [];
+    const tokens = tokensOf[i] ?? [];
     for (const token of tokens) {
       if (token.imageUrl) {
-        const tokenAssetRef = await registerAsset(token.imageUrl);
+        const tokenAssetRef = registerAsset(token.imageUrl);
         if (tokenAssetRef) token.imageUrl = tokenAssetRef;
       }
       // Strip server-specific fields
@@ -293,9 +321,9 @@ export async function prepareCampaignExport(
       annotations: [],
       // The map's drawings, in drawing order and without their authors, each
       // with the share of the markup layer it counts to.
-      drawings: (await prisma.mapDrawing.findMany({ where: { mapId: map.id }, orderBy: [...DRAWING_ORDER] })).map((row) => drawingForArchive(row, gmId)),
+      drawings: map.drawings.map((row) => drawingForArchive(row, gmId)),
       // Its spell areas, oldest first, without their authors, each with its share.
-      areas: (await prisma.mapArea.findMany({ where: { mapId: map.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })).map((row) => areaForArchive(row, gmId)),
+      areas: map.areas.map((row) => areaForArchive(row, gmId)),
       wallSegments: map.wallSegments || [],
       fogData: map.fogData || null,
       lightingEnabled: map.lightingEnabled,
@@ -315,7 +343,7 @@ export async function prepareCampaignExport(
   // 4. Build creatures data (custom only, SRD excluded)
   const creaturesData: Array<Record<string, unknown>> = [];
   for (const creature of campaign.creatureTemplates) {
-    const imageRef = creature.imageUrl ? await registerAsset(creature.imageUrl) : null;
+    const imageRef = creature.imageUrl ? registerAsset(creature.imageUrl) : null;
     creaturesData.push({
       name: creature.name,
       gameSystem: creature.gameSystem,
@@ -333,7 +361,7 @@ export async function prepareCampaignExport(
   // 5. Build token templates data
   const tokenTemplatesData: Array<Record<string, unknown>> = [];
   for (const template of campaign.tokenTemplates) {
-    const imageRef = template.imageUrl ? await registerAsset(template.imageUrl) : null;
+    const imageRef = template.imageUrl ? registerAsset(template.imageUrl) : null;
     tokenTemplatesData.push({
       name: template.name,
       imageAssetRef: imageRef,
@@ -441,22 +469,14 @@ export async function prepareCampaignExport(
     base: item.baseItem,
   }));
 
-  // 5d. The exporter's own notes (Mistwarden, 2027-01-01), with the pictures and sounds their text shows. Nobody else's: a
-  // note is its author's alone, and lore another member shared is theirs.
-  // shortcut: every text in memory at once; write them a file at a time if a campaign's notes ever come near their limit.
-  const author = { campaignId, userId: viewer.userId };
-  const notes = !includeNotes ? [] : await prisma.personalNote.findMany({
-    where: author,
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { title: true, content: true, kind: true, shared: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },
-  });
+  // 5d. The notes, a file at a time.
   const noteFolderOrder = notes.length === 0 ? undefined : (await prisma.campaignMembership.findUnique({
     where: { userId_campaignId: { userId: viewer.userId, campaignId } }, select: { noteFolderOrder: true },
   }))?.noteFolderOrder;
   const noteFiles: string[][] = [];
   let inFile = Infinity;
   for (const note of notes) {
-    for (const id of assetIdsNamedIn(note.content)) await registerAsset(id, 'MAP', 'TOKEN', 'AUDIO');
+    for (const id of assetIdsNamedIn(note.content)) registerAsset(id, 'MAP', 'TOKEN', 'AUDIO');
     const text = JSON.stringify(note);
     if (inFile + text.length > NOTES_FILE_CHARS) { noteFiles.push([]); inFile = 0; }
     noteFiles[noteFiles.length - 1].push(text);
@@ -615,20 +635,20 @@ export async function prepareCampaignExport(
   ] as const) {
     if (count > max) {
       throw new ExportTooLargeError(
-        `This campaign has ${count.toLocaleString('en-US')} ${many}, more than the ${max.toLocaleString('en-US')} a campaign archive can carry. Delete some it no longer uses, then export again.`
+        `This campaign has ${counted(count)} ${many}, more than the ${counted(max)} a campaign archive can carry. Delete some it no longer uses, then export again.`
       );
     }
   }
   const entryCount = dataFiles.length + 1 + assetMap.size;
   if (entryCount > IMPORT_LIMITS.MAX_FILE_COUNT) {
     throw new ExportTooLargeError(
-      `This campaign would make an archive of ${entryCount.toLocaleString('en-US')} files (one for each map and each picture or sound file), more than the ${IMPORT_LIMITS.MAX_FILE_COUNT.toLocaleString('en-US')} a campaign archive can hold. Remove maps or pictures the campaign no longer uses, then export again.`
+      `This campaign would make an archive of ${counted(entryCount)} files (one for each map and each picture or sound file), more than the ${counted(IMPORT_LIMITS.MAX_FILE_COUNT)} a campaign archive can hold. Remove maps or pictures the campaign no longer uses, then export again.`
     );
   }
   const oversized = [...dataFiles, assetManifestFile].find((f) => Buffer.byteLength(f.content) > IMPORT_LIMITS.MAX_JSON_SIZE_BYTES);
   if (oversized) {
     throw new ExportTooLargeError(
-      `The ${dataFileLabel(oversized.name)} in this campaign's archive would be ${megabytes(Buffer.byteLength(oversized.content))}, more than the ${megabytes(IMPORT_LIMITS.MAX_JSON_SIZE_BYTES)} one part of a campaign archive can hold. Remove some, then export again.`
+      `The ${dataFileLabel(oversized.name)} in this campaign’s archive would be ${megabytes(Buffer.byteLength(oversized.content))}, more than the ${megabytes(IMPORT_LIMITS.MAX_JSON_SIZE_BYTES)} one part of a campaign archive can hold. Remove some, then export again.`
     );
   }
   const dataBytes = [...dataFiles, assetManifestFile].reduce((sum, f) => sum + Buffer.byteLength(f.content), 0);
@@ -639,10 +659,10 @@ export async function prepareCampaignExport(
     const withoutAudio = archiveBytes - audioBytes;
     const advice =
       audioBytes > 0 && withoutAudio <= limit
-        ? `Without audio it is ${megabytes(withoutAudio)}: turn off Include audio and export again.`
+        ? 'Turn off Include audio to export.'
         : 'Remove maps or pictures the campaign no longer uses, then export again.';
     throw new ExportTooLargeError(
-      `This campaign's files add up to ${megabytes(archiveBytes)}, more than the ${megabytes(limit)} a campaign archive can hold on this server. ${advice}`
+      `This campaign’s files add up to ${megabytes(archiveBytes)}, more than the ${megabytes(limit)} a campaign archive can hold on this server. ${advice}`
     );
   }
 

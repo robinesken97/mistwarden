@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { Campaign } from '@/types';
 
-const { showToast, downloadCampaignExport, checkCampaignExport } = vi.hoisted(() => ({ showToast: vi.fn(), downloadCampaignExport: vi.fn(), checkCampaignExport: vi.fn() }));
+const { showToast, downloadCampaignExport } = vi.hoisted(() => ({ showToast: vi.fn(), downloadCampaignExport: vi.fn() }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     campaign: { id: 'c1', name: 'The Keep', description: '', memberships: [], userRole: 'GM', ownerId: 'dm' } as unknown as Campaign,
@@ -24,41 +24,33 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', p
 vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
 // The Players section asks whether the server has an AI (a react-query hook, which needs a provider).
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
-vi.mock('@/services/api', () => ({ default: { downloadCampaignExport, checkCampaignExport, getInviteLink: vi.fn().mockResolvedValue({ link: null, waiting: 0, canCreateAccount: true }), listCampaignInvitations: vi.fn().mockResolvedValue({ invitations: [] }) } }));
+vi.mock('@/services/api', () => ({ default: { downloadCampaignExport, getInviteLink: vi.fn().mockResolvedValue({ link: null, waiting: 0, canCreateAccount: true }), listCampaignInvitations: vi.fn().mockResolvedValue({ invitations: [] }) } }));
 
 import CampaignSettings from '../CampaignSettings';
 
 beforeEach(() => {
   showToast.mockReset();
   downloadCampaignExport.mockReset();
-  checkCampaignExport.mockReset().mockResolvedValue(null);
 });
 
 const exportButton = () => screen.getByRole('button', { name: /Export campaign/ });
 
 describe('Export Campaign', () => {
-  it('says before it starts that the archive is too large, until leaving out audio makes it fit', async () => {
-    const reason = "This campaign's files add up to 734 MB, more than the 500 MB a campaign archive can hold on this server. Without audio it is 300 MB: turn off Include audio and export again.";
-    checkCampaignExport.mockImplementation(async (_id: string, { includeAudio }: { includeAudio: boolean }) => (includeAudio ? reason : null));
-    render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
-    fireEvent.click(screen.getByRole('switch', { name: 'Include audio' }));
-    expect(await screen.findByText(reason)).toBeInTheDocument();
-    expect(exportButton()).toBeDisabled();
-    fireEvent.click(screen.getByRole('switch', { name: 'Include audio' }));
-    await waitFor(() => expect(exportButton()).toBeEnabled());
-    expect(screen.queryByText(reason)).not.toBeInTheDocument();
-  });
-
-  it("shows the server's reason when it refuses the export", async () => {
-    const reason = "This campaign's files add up to 734 MB, more than the 500 MB a campaign archive can hold on this server.";
+  it('says under the switches why the archive is too large, until something is left out', async () => {
+    const reason = 'This campaign\u2019s files add up to 734 MB, more than the 500 MB a campaign archive can hold on this server. Turn off Include audio to export.';
     downloadCampaignExport.mockRejectedValue(
       Object.assign(new Error('Request failed with status code 422'), { response: { status: 422, data: { message: reason } } })
     );
     render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Include audio' }));
+    expect(downloadCampaignExport).not.toHaveBeenCalled();
 
     fireEvent.click(exportButton());
 
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith(reason, 'error'));
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(showToast).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('switch', { name: 'Include audio' }));
+    expect(screen.queryByText(reason)).not.toBeInTheDocument();
   });
 
   it('asks for the archive under the campaign name, with the audio choice', async () => {

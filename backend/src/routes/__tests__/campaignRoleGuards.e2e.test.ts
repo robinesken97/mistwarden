@@ -71,7 +71,6 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/sessions/:sessionId/reopen',
   'PUT /api/campaigns/:campaignId/resume',
   'GET /api/campaigns/:campaignId/export',
-  'GET /api/campaigns/:campaignId/export/check',
   'POST /api/campaigns/:campaignId/documents',
   'DELETE /api/campaigns/:campaignId/documents/:assetId',
   'POST /api/campaigns/:campaignId/gallery',

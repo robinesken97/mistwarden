@@ -1120,14 +1120,6 @@ Export a campaign as a `.mistwarden` ZIP archive. Requires GM role. It carries t
 
 ---
 
-### `GET /api/campaigns/:campaignId/export/check`
-
-Whether that export would be refused for its size, before it is started. Requires GM role. Takes the same query params, makes no archive and does not count as an export. At most 120 a minute, with the DM's other actions.
-
-**Response:** `{ "refusal": null }`, or `{ "refusal": "<the message of the 422>" }` where the archive would be over the limit.
-
----
-
 ### `POST /api/campaigns/import/preview`
 
 Upload a `.mistwarden` (or older `.cozyvtt`) archive and return its manifest preview without creating anything. The app's import window reads the manifest in the browser and uses this route only for an archive it cannot read there. Requires authentication. Each user may preview 20 archives an hour, one archive operation at a time; past either answers `429`.
