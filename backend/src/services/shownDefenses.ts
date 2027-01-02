@@ -50,5 +50,5 @@ export function defensesText({ immunities, resistances, vulnerabilities, conditi
   return [
     immunities.length > 0 && `immune to ${immunities.join('; ')}`, resistances.length > 0 && `resistant to ${resistances.join('; ')}`, vulnerabilities.length > 0 && `vulnerable to ${vulnerabilities.join('; ')}`,
     conditions.length > 0 && `cannot be ${conditions.map((c) => c.toLowerCase()).join(', ')}`,
-  ].filter(Boolean).join('. ') || 'no immunity, resistance or vulnerability';
+  ].filter((part) => part !== false).map((part, i) => (i > 0 ? part.replace(/^./, (c) => c.toUpperCase()) : part)).join('. ') || 'no immunity, resistance or vulnerability';
 }

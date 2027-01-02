@@ -371,6 +371,15 @@ describe('a spell slot spent, and another shape', () => {
     expect([now.spellcasting.slots['2'], now.spellcasting.slots['1'], economy('hero')?.bonus]).toEqual([{ total: 2, expended: 1 }, { total: 4, expended: 1 }, true]);
   });
 
+  it('takes what the dice of that level showed on the table, and spends nothing on a total they cannot show', async () => {
+    await mend();
+    for (const total of [1, 17]) expect(await use({ do: 'spend', points: 2, typed: { total } }, name)).toMatchObject({ ok: false, error: expect.stringContaining('2 to 16') });
+    expect((await read()).spellcasting.slots['2'].expended).toBe(0);
+    expect(await use({ do: 'spend', points: 2, typed: { total: 11 } }, name)).toMatchObject({ ok: true });
+    const now = await eventually(read, (s) => s.hp.current > 20);
+    expect([now.hp.current, now.spellcasting.slots['2'].expended]).toEqual([31, 1]);
+  });
+
   it('takes nothing without such a slot, nor outside another shape where it asks for one', async () => {
     await mend();
     expect(await spend(3)).toMatchObject({ ok: false, error: 'No level 3 slot left' });
