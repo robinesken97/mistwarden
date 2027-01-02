@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dices, Gavel, HeartCrack, HeartPulse, Hourglass, Plus, ShieldCheck, Skull, StickyNote, Sword, Swords, Trash2, type LucideIcon } from 'lucide-react';
 import { ListScroll, RingSymbol } from '@/components/common/ChangeList';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import ConfirmDialog, { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
@@ -285,13 +285,8 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
         </ListScroll>
         {error && <p role="alert" className={cn(OVER_FOOTER, 'shrink-0 pt-3 text-sm text-danger-ink')}>{error}</p>}
       </Modal>
-      <ConfirmDialog
+      <UnsavedDialog
         isOpen={asking === 'discard'}
-        title="Discard your changes?"
-        message="This house rule has not been saved. If you close it now, your changes are lost."
-        confirmLabel="Discard changes"
-        cancelLabel="Keep editing"
-        variant="quiet"
         onConfirm={onClose}
         onCancel={() => setAsking(null)}
       />

@@ -14,7 +14,7 @@ import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import type { Ability } from '@/utils/levelUp';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import {
-  FIFTH_EDITION_ABILITY_NAMES, MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, fifthEditionCustomSkillBonus, formatModifier,
+  FIFTH_EDITION_ABILITY_NAMES, MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, fifthEditionCustomSkillBonus,
 } from '@/utils/rules/fifthEdition';
 import { FIFTH_EDITION_CUSTOM_SKILLS_MAX, FIFTH_EDITION_CUSTOM_SKILL_NAME_MAX } from '@/constants/sheetLimits';
 import BackTo from '@/components/ui/BackTo';
@@ -23,7 +23,7 @@ import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { SKILL_ICONS } from '../components/skillIcons';
 import { nameOption } from '@/components/ui/nameSymbol';
-import { AddRow, ListRow, NoRows, NumberEntry, TextEntry, type EditorForm } from './shared';
+import { addsBack, AddRow, ListRow, NoRows, NumberEntry, RowBack, signed, TextEntry, type EditorForm } from './shared';
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -47,17 +47,19 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
           const Icon = SKILL_ICONS[skill];
           const label = skillLabel(skill);
           const held = opened.skills?.[skill];
-          // Species and background give it for good; what the class let the player choose is known only as it was on opening.
-          const was = held?.expertise ? 'expertise' : held?.proficient || originGivesSkill(data, skill, library) ? 'proficient' : 'none';
-          const back = [
-            ...(level !== was ? [<BackTo key="prof" to={was === 'none' ? 'not proficient' : was} label={label}
-              onClick={() => { update(`skills.${skill}.proficient`, was !== 'none'); update(`skills.${skill}.expertise`, was === 'expertise'); }} />] : []),
-            ...(row?.otherBonus ? [<BackTo key="other" to={0} label={`other bonus to ${label}`} onClick={() => update(`skills.${skill}.otherBonus`, 0)} />] : []),
-          ];
+          const back = addsBack(
+            { level, other: row?.otherBonus ?? 0 },
+            { level: held?.expertise ? 'expertise' : held?.proficient ? 'proficient' : 'none', other: held?.otherBonus ?? 0 },
+            originGivesSkill(data, skill, library),
+            {
+              level: (to) => { update(`skills.${skill}.proficient`, to !== 'none'); update(`skills.${skill}.expertise`, to === 'expertise'); },
+              other: (bonus) => update(`skills.${skill}.otherBonus`, bonus),
+            },
+          );
           return (
             <Row key={skill} data-skill-row
-              line={back.length > 0 && <span className="flex flex-wrap gap-2 [&>button]:text-sm!">{back}</span>}
-              title={<span className="flex items-center gap-2">
+              // The pip and the symbol stand for the row, so that the name keeps its room on a phone.
+              lead={<span className="flex items-center gap-2">
                 <button type="button" id={`skill-prof-${skill}`} aria-label={`${label}: ${level === 'none' ? 'not proficient' : level}`}
                   // Not proficient, proficient, expertise, and round again.
                   onClick={() => {
@@ -68,21 +70,22 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
                   <ProficiencyPip level={level} ring />
                 </button>
                 {Icon && <Icon aria-hidden="true" className="size-4.5 shrink-0 text-ink-secondary" />}
-                <span className={cn(TRIM, 'min-w-0 wrap-break-word')}>{label}</span>
               </span>}
+              title={label}
+              line={abilityCode(capital(abilityOf[skill]))}
               trailing={<>
-                <span className={cn(TRIM, 'text-xs text-ink-muted')}>{abilityCode(capital(abilityOf[skill]))}</span>
+                <RowBack label={label} back={back} />
                 <NumberField min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0} value={row?.otherBonus ?? 0}
                   aria-label={`Other bonus to ${label}`} title="Other bonus"
                   onChange={(value) => update(`skills.${skill}.otherBonus`, value)} className={cn(NUMBER_BOX, 'w-14 px-1!')} />
-                <span className={cn(TRIM, 'w-10 shrink-0 text-center text-base', level === 'none' ? 'text-ink' : 'font-bold text-brand-ink')}>{formatModifier(row?.bonus ?? 0)}</span>
+                <span className={cn(TRIM, 'w-10 shrink-0 text-center text-base', level === 'none' ? 'text-ink' : 'font-bold text-brand-ink')}>{signed(row?.bonus ?? 0)}</span>
               </>} />
           );
         })}
       </RowGroup>
 
       <RowGroup title="Your own skills" note="Tool proficiencies, or anything your table made up. Pick the ability it uses and the bonus is worked out for you.">
-        {custom.length === 0 && <NoRows>None yet.</NoRows>}
+        {custom.length === 0 && <NoRows>No skills added yet.</NoRows>}
         {custom.map((own, index) => {
           const bonus = fifthEditionCustomSkillBonus(data, {
             name: own.name, ability: own.ability, proficient: !!own.proficient, expertise: !!own.expertise,
@@ -93,7 +96,7 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
             <ListRow key={index}
               symbol={<AbilityIcon ability={own.ability as Ability} size={20} />}
               title={own.name || 'New skill'}
-              parts={[abilityCode(capital(own.ability)), state, formatModifier(bonus)]}
+              parts={[abilityCode(capital(own.ability)), state, signed(bonus)]}
               open={open === index}
               onToggle={() => setOpen(open === index ? null : index)}
               removeLabel={`Remove ${own.name || 'skill'}`}

@@ -36,6 +36,10 @@ export const SRD_SPECIES_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsPoison'] }, { kind: 'resist', damage: ['poison'], level: 'resistance' }],
     }],
   },
+  // Stonecunning: an Intelligence (History) check related to the origin of stonework has double the proficiency bonus, proficient in History or not.
+  'species:dwarf:stonecunning': {
+    effects: [{ name: 'Stonecunning', source: { kind: 'feature', name: 'Stonecunning' }, modifiers: [{ kind: 'situation', on: { kind: 'check', ability: 'int', skill: 'history' }, does: 'expertise', text: 'about the origin of stonework' }] }],
+  },
   // Dwarven Toughness (Hill Dwarf): +1 hit point maximum per level, added as each level is taken.
   'species:hill dwarf:dwarven toughness': {
     effects: [{ name: 'Dwarven Toughness', source: { kind: 'feature', name: 'Dwarven Toughness' }, modifiers: [{ kind: 'bonus', target: 'hpMaxPerLevel', amount: 1 }] }],

@@ -8,7 +8,7 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Button, Modal } from '@/components/ui';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
@@ -66,13 +66,8 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
         {/* Outside the scroll area, so the fade never dims it. */}
         {error && <p role="alert" className="shrink-0 pt-3 text-sm leading-5 text-danger-ink">{error}</p>}
       </Modal>
-      <ConfirmDialog
+      <UnsavedDialog
         isOpen={asking}
-        title="Discard changes?"
-        message="What you typed is not saved."
-        confirmLabel="Discard"
-        cancelLabel="Keep editing"
-        variant="warning"
         onConfirm={onClose}
         onCancel={() => setAsking(false)}
       />

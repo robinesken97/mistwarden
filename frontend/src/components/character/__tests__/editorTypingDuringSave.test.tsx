@@ -23,6 +23,9 @@ vi.mock('@/services/api', () => ({
   api: { updateCharacter: (id: string, body: unknown) => updateCharacter(id, body) },
 }));
 
+/** The window's step with the name. */
+const toName = () => fireEvent.click(screen.getByRole('button', { name: /^Name/ }));
+
 beforeEach(() => {
   updateCharacter.mockReset();
 });
@@ -34,6 +37,7 @@ describe('typing while the editor saves', () => {
     const onClose = vi.fn();
     const onSaved = vi.fn();
     render(<CharacterSheetEditorModal character={fifthEditionCharacter()} onClose={onClose} onSaved={onSaved} />);
+    toName();
 
     fireEvent.change(screen.getByPlaceholderText('Character Name'), { target: { value: 'Aldra the Bold' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -59,6 +63,7 @@ describe('typing while the editor saves', () => {
     updateCharacter.mockResolvedValue({ character: fifthEditionCharacter() });
     const onClose = vi.fn();
     render(<CharacterSheetEditorModal character={fifthEditionCharacter()} onClose={onClose} />);
+    toName();
 
     fireEvent.change(screen.getByPlaceholderText('Character Name'), { target: { value: 'Aldra the Bold' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

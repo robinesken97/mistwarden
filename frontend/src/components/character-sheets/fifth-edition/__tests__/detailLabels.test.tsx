@@ -36,7 +36,7 @@ describe('the character details', () => {
   // The example is the SRD 5.1's own background.
   it('suggests a background the open rules have', () => {
     open();
-    expect(screen.getByLabelText('Background')).toHaveAttribute('placeholder', 'e.g., Acolyte');
+    expect(screen.getByLabelText('Background')).toHaveAttribute('placeholder', 'e.g. Acolyte');
   });
 });
 

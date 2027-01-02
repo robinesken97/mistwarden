@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-26.
 /** Blocks that wait on what a creature wears and holds: the sheet tags for them, and a bonus attack settled by them. */
 import { attackNotes, deriveAttacks } from '../effects/attacks';
-import { appliesOnTarget, targetContext, type ContextEffect, type ContextToken } from '../targetContext';
+import { isHurt, appliesOnTarget, targetContext, type ContextEffect, type ContextToken } from '../targetContext';
 import { bonusActionMoves, bonusHooks } from '../effects/bonusAttacks';
 import { collectModifiers, grantedProficiencyTerms, sheetRollReasons, sheetTags } from '../effects/evaluate';
 import type { Effect, Modifier } from '../effects/model';
@@ -142,6 +142,16 @@ describe('what the target and the fight say of an attack', () => {
     expect([has('orc'), has('wolf'), has('stranger')]).toEqual([true, false, false]);
     // No later round, no fight, and nothing said where the acting creature is hidden from the viewer.
     expect([has('orc', { round: 2 }), has('orc', { active: false }), has('orc', { currentTokenId: null }), tags(token('orc', 3)).includes('vsNotActed')]).toEqual([false, false, false, false]);
+  });
+
+  it('surprised, hurt and alone: each only as far as it is sent', () => {
+    const fight = { active: true, round: 1, currentTokenId: 'pc', combatants: [{ tokenId: 'pc' }, { tokenId: 'orc', surprised: true }, { tokenId: 'wolf' }] };
+    expect([tags(token('orc', 3), [], fight).includes('vsSurprised'), tags(token('wolf', 3), [], fight).includes('vsSurprised'), tags(token('orc', 3), [], { ...fight, active: false }).includes('vsSurprised')]).toEqual([true, false, false]);
+    const hurt = (hp?: object) => tags(token('orc', 3, { hp })).includes('vsHurt');
+    expect([hurt({ current: 4, max: 9 }), hurt({ current: 9, max: 9 }), hurt(), isHurt(token('orc', 3))]).toEqual([true, false, false, undefined]);
+    const alone = (...others: ContextToken[]) => tags(token('orc', 3), others).includes('vsAlone');
+    expect([alone(), alone(token('wolf', 5)), alone(token('wolf', 4, { conditions: ['stunned'] })), alone(token('pal', 4, { disposition: 'friendly' }))]).toEqual([true, true, true, true]);
+    expect(alone(token('wolf', 4))).toBe(false);
   });
 
   it('the creature a state names beside the target too, as far as it is sent: a double that flanks', () => {

@@ -31,7 +31,7 @@ export default function AbilityWord({ ability, className, inherit, size = 14 }: 
   return (
     <span data-ability-word={ability} title={ability[0].toUpperCase() + ability.slice(1)} className={cn(!inherit && 'text-sm', 'whitespace-nowrap text-ink-secondary', className)}>
       <AbilityIcon ability={ability} size={size} className={cn('mr-1 inline-block', size === 16 ? 'ink-gap [vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]' : ICON_ON_CAPS_14)} />
-      <span data-ability-text="" className={cn(VALUE_WORD, VALUE_CODE, 'uppercase')}>{abilityCode(ability)}</span>
+      <span data-ability-text="" className={cn(VALUE_WORD, VALUE_CODE, 'uppercase', size === 16 && 'text-ink!')}>{abilityCode(ability)}</span>
     </span>
   );
 }

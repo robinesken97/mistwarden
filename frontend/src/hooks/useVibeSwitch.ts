@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 
 /**
@@ -9,6 +9,9 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 export function useVibeSwitch(currentVibe: string | null | undefined) {
   const { socket } = useWebSocket();
   const [isSwitching, setIsSwitching] = useState(false);
+  const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Closed meanwhile, there is nothing left to allow again.
+  useEffect(() => () => clearTimeout(debounce.current), []);
 
   const change = (periodName: string) => {
     if (isSwitching || periodName === currentVibe || !socket) return;
@@ -19,7 +22,7 @@ export function useVibeSwitch(currentVibe: string | null | undefined) {
       socket.emitVibeUpdate({ period: periodName });
     } finally {
       // Allow another switch after a brief debounce
-      setTimeout(() => setIsSwitching(false), 500);
+      debounce.current = setTimeout(() => setIsSwitching(false), 500);
     }
   };
 

@@ -63,7 +63,7 @@ function groups({ props, core, onWindow, onOpenLarge, switchTo = [], toggles = [
     ]
     : [{ label: points > 0 ? 'Take Inspiration' : 'Give Inspiration', run: () => onAdjustInspiration(points > 0 ? -1 : 1) }];
   const changes: Entry[] = !own ? [] : [
-    ...(onLevelUp ? [{ label: 'Level up', disabled: levelUpDisabled, sub: levelUpDisabled && levelUpHint ? `${levelUpHint.replace(/\.$/, '')}.` : undefined, run: onLevelUp }] : []),
+    ...(onLevelUp ? [{ label: 'Level up', disabled: levelUpDisabled, sub: levelUpDisabled && levelUpHint ? `${levelUpHint.replace(/\.$/, '')}.` : undefined, run: () => onLevelUp() }] : []),
     ...(onAllowLevelUp && (data.level ?? 1) < 20 ? [levelUpAllowed
       ? { label: `Take back level ${(data.level ?? 1) + 1}`, sub: 'The player may level up now.', run: () => onAllowLevelUp(false) }
       : { label: `Allow level ${(data.level ?? 1) + 1}`, sub: 'The player waits for you to level up.', run: () => onAllowLevelUp(true) }] : []),

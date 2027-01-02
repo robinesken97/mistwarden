@@ -11,7 +11,7 @@
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { collectSheetFeatures, readFeatureUses, settleKi, REFILL_RESTS_DIE, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
-import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeaturePool, readGrantedDice, type ExhaustionRule, type GrantedDie, readLevelFormula } from '@/utils/rules/fifthEdition';
+import { exhaustionLevel, grantedDieText, isInspirationDie, poolAfterRest, poolMaximum, readFeaturePool, readGrantedDice, type ExhaustionRule, type GrantedDie, readLevelFormula } from '@/utils/rules/fifthEdition';
 import { effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { currentHpInPlay } from '@/utils/characterHp';
 import { baseFeatureName, classLevelUses, formulaReadsAbility, formulaValue, hpMaxBonus, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf, spellDie, usesUnlimited } from '@/utils/rules/effects';
@@ -362,7 +362,7 @@ export function takeRest(
   const held = readGrantedDice(sheet);
   const over = held.filter(brief);
   if (over.length) {
-    changes.push(`Dice over: ${over.map((d) => `d${d.die} (${d.featureName})`).join(', ')}`);
+    changes.push(`Dice over: ${over.map((d) => `${grantedDieText(d)} (${d.featureName})`).join(', ')}`);
     out.grantedDice = held.filter((d) => !brief(d));
     if (!out.grantedDice.length) delete out.grantedDice;
   }

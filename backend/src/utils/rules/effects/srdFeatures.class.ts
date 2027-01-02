@@ -59,10 +59,10 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 5,
     effects: [{ name: 'Fast Movement', source: { kind: 'feature', name: 'Fast Movement' }, modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: 10, when: ['noHeavyArmor'] }] }],
   },
-  // Feral Instinct, from 7th level: advantage on initiative rolls.
+  // Feral Instinct, from 7th level: advantage on initiative rolls; surprised, it can act on its first turn once it has entered its rage.
   'class:barbarian:feral instinct': {
     level: 7,
-    effects: [{ name: 'Feral Instinct', source: { kind: 'feature', name: 'Feral Instinct' }, modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'initiative' }, mode: 'adv' }] }],
+    effects: [{ name: 'Feral Instinct', source: { kind: 'feature', name: 'Feral Instinct' }, modifiers: [{ kind: 'roll', on: { kind: 'check', ability: 'dex', skill: 'initiative' }, mode: 'adv' }, { kind: 'actSurprised', state: 'rage' }] }],
   },
   // Indomitable Might, from 18th level: a Strength check's total counts as at least the Strength score.
   'class:barbarian:indomitable might': {

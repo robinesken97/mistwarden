@@ -24,7 +24,7 @@ import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { inspirationCount } from '@/utils/inspiration';
 import { hitDiceMaximum, hitDieExpression } from '@/utils/hitDice';
 import {
-  MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, exhaustionEffects, formatModifier,
+  MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, exhaustionEffects,
   fifthEditionArmorClass, fifthEditionSpeed,
 } from '@/utils/rules/fifthEdition';
 import { FIFTH_EDITION_DARKVISION_FEET_MAX, FIFTH_EDITION_HIT_DIE_MAX, SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
@@ -34,7 +34,7 @@ import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { PROFICIENCY_ICON, SKILL_ICONS } from '../components/skillIcons';
 import AbilityScores from './AbilityScores';
-import { AddRow, classIcon, ListRow, NoRows, NumberEntry, TextEntry, Worked, type EditorForm } from './shared';
+import { addsBack, AddRow, classIcon, ListRow, NoRows, NumberEntry, RowBack, signed, TextEntry, Worked, type EditorForm } from './shared';
 
 const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
 const FACES: readonly number[] = [4, 6, 8, 10, 12, 20];
@@ -83,8 +83,8 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         onChange={(value) => update('proficiencyBonus', value)}>
         {data.proficiencyBonus !== levelBonus && (
           <Block>
-            <Hint>{`Level ${data.level} gives ${formatModifier(levelBonus)}.`}</Hint>
-            <BackTo to={formatModifier(levelBonus)} label="Proficiency Bonus" onClick={() => update('proficiencyBonus', levelBonus)} />
+            <Hint>{`Level ${data.level} gives ${signed(levelBonus)}.`}</Hint>
+            <BackTo to={signed(levelBonus)} label="Proficiency Bonus" onClick={() => update('proficiencyBonus', levelBonus)} />
           </Block>
         )}
       </NumberEntry>
@@ -98,14 +98,15 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         {ABILITIES.map((ability) => {
           const save = data.savingThrows?.[ability as keyof FifthEditionSavingThrows];
           const on = !!save?.proficient;
-          const was = classGivesSave(data, ability, library) || !!opened.savingThrows?.[ability as keyof FifthEditionSavingThrows]?.proficient;
-          const back = [
-            ...(on !== was ? [<BackTo key="prof" to={was ? 'proficient' : 'not proficient'} label={`${capital(ability)} save`} onClick={() => update(`savingThrows.${ability}.proficient`, was)} />] : []),
-            ...(save?.otherBonus ? [<BackTo key="other" to={0} label={`other bonus to ${capital(ability)} saves`} onClick={() => update(`savingThrows.${ability}.otherBonus`, 0)} />] : []),
-          ];
+          const held = opened.savingThrows?.[ability as keyof FifthEditionSavingThrows];
+          const back = addsBack(
+            { level: on ? 'proficient' : 'none', other: save?.otherBonus ?? 0 },
+            { level: held?.proficient ? 'proficient' : 'none', other: held?.otherBonus ?? 0 },
+            classGivesSave(data, ability, library),
+            { level: (to) => update(`savingThrows.${ability}.proficient`, to !== 'none'), other: (bonus) => update(`savingThrows.${ability}.otherBonus`, bonus) },
+          );
           return (
             <Row key={ability}
-              line={back.length > 0 && <span className="flex flex-wrap gap-2 [&>button]:text-sm!">{back}</span>}
               title={<span className="flex items-center gap-2">
                 <button type="button" id={`save-${ability}`} aria-pressed={on} aria-label={`${capital(ability)} save proficiency`}
                   onClick={() => update(`savingThrows.${ability}.proficient`, !on)}
@@ -116,10 +117,11 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
                 <span className={cn(TRIM, 'min-w-0')}>{capital(ability)}</span>
               </span>}
               trailing={<>
+                <RowBack label={`${capital(ability)} save`} back={back} />
                 <NumberField min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0} value={save?.otherBonus ?? 0}
                   aria-label={`Other bonus to ${capital(ability)} saves`} title="Other bonus"
                   onChange={(value) => update(`savingThrows.${ability}.otherBonus`, value)} className={cn(NUMBER_BOX, 'w-14 px-1!')} />
-                <span className={cn(TRIM, 'w-10 shrink-0 text-center text-base', on ? 'font-bold text-brand-ink' : 'text-ink')}>{formatModifier(save?.bonus ?? 0)}</span>
+                <span className={cn(TRIM, 'w-10 shrink-0 text-center text-base', on ? 'font-bold text-brand-ink' : 'text-ink')}>{signed(save?.bonus ?? 0)}</span>
               </>} />
           );
         })}
@@ -133,8 +135,8 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         </NumberEntry>
         <NumberEntry label="Speed (ft)" id="fifth-edition-speed" icon={<Footprints />} min={0} fallback={30} value={speed}
           onChange={(value) => { update('speed', value); update('speedMode', 'manual'); }} />
-        <Worked label="Initiative" id="fifth-edition-initiative-label" icon={<Zap />} value={formatModifier(initiativeModifier)}
-          title={`Dexterity ${formatModifier(data.stats?.dexterity?.modifier ?? 0)}, other ${formatModifier(data.initiativeBonus ?? 0)}`} />
+        <Worked label="Initiative" id="fifth-edition-initiative-label" icon={<Zap />} value={signed(initiativeModifier)}
+          title={`Dexterity ${signed(data.stats?.dexterity?.modifier ?? 0)}, other ${signed(data.initiativeBonus ?? 0)}`} />
       </div>
       {(workedAc !== undefined || workedSpeed !== undefined) && (
         <Block>
