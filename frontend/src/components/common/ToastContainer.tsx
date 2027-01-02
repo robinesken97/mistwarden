@@ -4,6 +4,7 @@
 // ============================================
 
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
 import { useToastStack } from '@/contexts/ToastContext';
@@ -39,6 +40,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
       transition={{ duration: 0.2 }}
     >
       <ToastFace type={toast.type} message={toast.message} action={toast.action} onClose={() => { toast.action?.onClose?.(); onDismiss(toast.id); }} closeLabel="Dismiss notification" />
+      {toast.action?.question}
     </motion.div>
   );
 }
@@ -59,6 +61,7 @@ export default function ToastContainer() {
   const coverRight = useTableChrome((s) => s.mapCover.right);
   const rail = useTableChrome((s) => s.rail);
   const header = useTableChrome((s) => s.headerRoom);
+  const slot = useTableChrome((s) => s.toastSlot);
   const phone = useMediaQuery(PHONE_QUERY);
   // At the table a notice stands in the top cards' row when it fits there on one line, else it is the topmost item of the card
   // column (a phone: under the top cards, full width), whose other items start below it (tableChromeStore `toastRoom`).
@@ -110,12 +113,14 @@ export default function ToastContainer() {
       // Left of the rail, where the column stands (TableNoticeHost, StatBlockCards), and never over an open panel's side.
       : { top: under, right: coverRight + (rail ? rail + 16 : 8), width: `min(max(${CARD_COLUMN.rem}rem, ${line}px), calc(100vw - ${coverLeft + coverRight + (rail ? rail + 16 : 8) + 8}px))` };
 
-  return (
-    // 8 px inside both edges of a narrow screen.
+  // Away from the table a phone has no room beside the page's top cards: one that stays stands under them and covers nothing.
+  const inPage = !table && phone && waits ? slot : null;
+  const stack = (
+    // 8 px inside both edges of a narrow screen. Away from the table as wide as its words need, between the page's top cards (24.5 rem at the right).
     <div
       ref={ref}
       aria-label="Notifications"
-      className={cn('fixed z-9998 flex flex-col items-center gap-2 pointer-events-none', !table ? 'top-4 left-1/2 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-stretch' : inRow ? 'w-max max-w-[calc(100vw-1rem)] -translate-x-1/2' : 'items-stretch')}
+      className={cn('flex flex-col items-center gap-2 pointer-events-none', inPage ? 'relative z-10 mt-2' : 'fixed z-9998', inPage ? 'items-stretch' : !table ? 'top-2 left-1/2 w-[23.75rem] max-w-[calc(100vw-1rem)] sm:w-max sm:min-w-[23.75rem] sm:max-w-[clamp(23.75rem,calc(100vw-50rem),28rem)] -translate-x-1/2 items-stretch' : inRow ? 'w-max max-w-[calc(100vw-1rem)] -translate-x-1/2' : 'items-stretch')}
       style={table ? place : undefined}
     >
       <AnimatePresence mode="sync">
@@ -128,4 +133,5 @@ export default function ToastContainer() {
       </AnimatePresence>
     </div>
   );
+  return inPage ? createPortal(stack, inPage) : stack;
 }

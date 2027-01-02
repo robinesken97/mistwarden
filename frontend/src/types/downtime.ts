@@ -32,6 +32,8 @@ export interface DowntimeApplyRequest extends DowntimeRequest { downtimeId: stri
 export interface DowntimeResult {
   characterId: string;
   name?: string;
+  /** Its player rolls real dice and is asked for the save and the checks. */
+  asked?: true;
   status: 'ready' | 'applied' | 'short' | 'refused' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
   reason?: string;
   costs?: Array<{ what: string; cp: number; atLeast?: true }>;

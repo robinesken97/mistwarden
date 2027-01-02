@@ -95,12 +95,12 @@ function activityOf(draft: Draft): DowntimeActivity | string {
 
 /** One character's costs, or why there are none. */
 function resultRow(c: DowntimeResult): ListRow {
-  const saved = c.saved ? [`Saving throw ${c.saved.total === null ? '' : `${c.saved.total}, `}${c.saved.passed ? 'passed' : 'failed'}`] : c.status === 'applied' && c.save ? ['Roll its save by hand'] : [];
+  const saved = c.saved ? [`Saving throw ${c.saved.total === null ? '' : `${c.saved.total}, `}${c.saved.passed ? 'passed' : 'failed'}`] : c.status === 'applied' && c.save && !c.asked ? ['Roll its save by hand'] : [];
   const ventured = c.ventured ? [
     ...c.ventured.checks.map((check) => `${skillLabel(check.skill)} ${check.total === null ? 'is yours to roll' : `${check.total}, ${check.passed ? 'passed' : 'failed'}`}`),
     ...(c.ventured.gainCp > 0 ? [`Brings ${coinWords(c.ventured.gainCp)}`] : []),
     ...(c.ventured.complication ? [<span key="complication" className="text-warning-ink">{`Complication: ${c.ventured.complication.text ?? 'say what happens'}`}</span>] : []),
-  ] : c.status === 'applied' && c.venture ? ['Roll its checks by hand'] : [];
+  ] : c.asked ? ['Its player is asked for the rolls, and you are told'] : c.status === 'applied' && c.venture ? ['Roll its checks by hand'] : [];
   return {
     id: c.characterId,
     symbol: <TokenSymbolAvatar name={c.name} type="player" disposition="friendly" characterId={c.characterId} className="size-10" />,

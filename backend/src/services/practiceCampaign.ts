@@ -75,7 +75,7 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endConcentrationOf } from './concentration';
 import { inventoryRowFrom } from './itemGive';
 import { endOpportunity, skipCardsOf } from './reactions';
-import { answerDamage, requestCombat } from './combatEvents';
+import { answerDamage, readEvent, requestCombat, resolveNow } from './combatEvents';
 import { emitHitPoints } from './sheetHp';
 import { chaseAfterReset } from './chase';
 import { closeUnanswered } from './unansweredCards';
@@ -1455,7 +1455,11 @@ export async function setPracticeMoment(io: Server, campaignId: string, gmId: st
       damage: { expression: '2d4+2', parts: [{ expression: '2d4+2', type: 'piercing' }], weapon: true }, weaponAttack: { range: 5 }, weapon: { name: 'Bite' },
     });
     refused('The Bite', attack);
-    if (attack.ok) refused('Its damage', await answerDamage(io, gm, { eventId: attack.eventId, additions: [], typed: [PRACTICE_BITE] }));
+    if (attack.ok) {
+      refused('Its damage', await answerDamage(io, gm, { eventId: attack.eventId, additions: [], typed: [PRACTICE_BITE] }));
+      // The step is about Apply: somebody who plays the Scout with real dice is not asked for the Bite's save first.
+      if ((await readEvent(campaignId, attack.eventId))?.askedSaves) refused('Its save', await resolveNow(io, gm, attack.eventId));
+    }
   } else if (moment === 'save' || (moment === 'damage' && attackDamageMode(automation) === 'auto')) {
     await changeCharacterHitPoints(io, campaignId, scout.characterId!, -PRACTICE_BITE);
   } else if (moment === 'reaction') {
