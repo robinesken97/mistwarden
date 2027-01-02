@@ -61,15 +61,15 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 /** What the cards send (services/socket.ts). */
 export type TableCardSocket = Pick<typeof socketClient, 'requestCheck' | 'answerCheck' | 'closeCheck' | 'declineRest' | 'closeEventPrompt' | 'markLairAction' | 'resolveTurning'>;
 
-const CARD = cn(PLACE, 'max-w-[28rem]');
-const WIDE_CARD = cn(PLACE, 'max-w-[36rem]');
+export const CARD = cn(PLACE, 'max-w-[28rem]');
+export const WIDE_CARD = cn(PLACE, 'max-w-[36rem]');
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const abilityOf = (key: AbilityKey) => FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)].toLowerCase() as Ability;
 const aOrAn = (label: string) => (/^[AEIOU]/.test(label) ? 'an' : 'a');
-const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+export const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Sends one thing at a time and says a refusal as a toast; resolves with the answer, or null where it was refused. */
-function useAsk() {
+export function useAsk() {
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
   const ask = async <T extends { ok: true }>(work: Promise<T | { ok: false; error: string }>, onRefused?: (error: string) => void): Promise<T | null> => {
@@ -85,13 +85,13 @@ function useAsk() {
 }
 
 /** A creature's symbol: its token's, or its name's letter where the token is not on this screen. */
-function CreatureSymbol({ tokenId, name }: { tokenId: string | null; name: string }) {
+export function CreatureSymbol({ tokenId, name, className = 'size-10' }: { tokenId: string | null; name: string; className?: string }) {
   const token = useGameStore((s) => (tokenId ? s.tokens[tokenId] : undefined)) as Token | undefined;
-  return <TokenSymbolAvatar token={token} name={name} type={token?.type ?? TokenType.NPC} disposition={token?.disposition} className="size-10" />;
+  return <TokenSymbolAvatar token={token} name={name} type={token?.type ?? TokenType.NPC} disposition={token?.disposition} className={className} />;
 }
 
-const Word = ({ children, tone = 'text-ink-muted' }: { children: string; tone?: string }) => <span className={cn('text-base leading-5 font-bold whitespace-nowrap', tone, CAP)}>{children}</span>;
-const inSlot = (node: ReactNode) => ({ width: STATUS_SLOT, center: true, node });
+export const Word = ({ children, tone = 'text-ink-muted' }: { children: string; tone?: string }) => <span className={cn('text-base leading-5 font-bold whitespace-nowrap', tone, CAP)}>{children}</span>;
+export const inSlot = (node: ReactNode) => ({ width: STATUS_SLOT, center: true, node });
 
 // ---- the DM's rest ----
 

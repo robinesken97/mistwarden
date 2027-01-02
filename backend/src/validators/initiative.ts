@@ -8,11 +8,16 @@ import { z } from 'zod';
 
 const id = z.string().min(1).max(100);
 
-/** `initiative.start`: `surprised` names the combatants surprised at the fight's start; left out, the marks set before stand. */
+/** `initiative.start`: `surprised` names the combatants surprised at the fight's start; left out, the marks set before stand. With `beforeStart`, only an order whose fight has not begun is started. */
 export const InitiativeStartSchema = z.object({
   surprised: z.array(id).max(500).optional(),
+  beforeStart: z.boolean().optional(),
 }).strict();
 export type InitiativeStart = z.infer<typeof InitiativeStartSchema>;
+
+/** `initiative.end`: with `beforeStart`, only an order whose fight has not begun is called off. */
+export const InitiativeEndSchema = z.object({ beforeStart: z.boolean().optional() }).strict();
+export type InitiativeEnd = z.infer<typeof InitiativeEndSchema>;
 
 /** `initiative.next`, `initiative.previous` and `initiative.nextRound`: with `turnId`, only while that turn is the one now. */
 export const InitiativePassSchema = z.object({
@@ -46,4 +51,6 @@ export const MAX_GROUP_ROLL = 100;
 export const InitiativeRollGroupSchema = z.object({
   mapId: id,
   tokenIds: z.array(id).min(1, 'Choose at least one token').max(MAX_GROUP_ROLL, `A group roll takes ${MAX_GROUP_ROLL} tokens at most`),
+  /** Leaves alone who has a value by the time the dice are placed. */
+  unsetOnly: z.literal(true).optional(),
 }).strict();

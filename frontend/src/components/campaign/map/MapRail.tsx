@@ -17,6 +17,7 @@ import { ChevronUp, X, type LucideIcon } from 'lucide-react';
 import { TABLE_CARD } from '@/constants/layout';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { useDismiss } from '../TopBarMenu';
 import { useShowsFirst } from '@/hooks/useAfterPaint';
@@ -191,6 +192,12 @@ export function useRailSlide<K extends string>(open: K | null): { leaving: K | n
 export function RailSlide({ leaving, fresh, from, children }: { leaving: boolean; fresh: boolean; from: 'rail' | 'below'; children: ReactNode }) {
   const last = useRef(children);
   if (!leaving) last.current = children;
+  // For what goes by it elsewhere on the page (App, TableNoticeHost): a `:has()` would search the whole page at every change.
+  useLayoutEffect(() => {
+    if (leaving) return;
+    document.body.toggleAttribute('data-rail-card', true);
+    return () => { document.body.removeAttribute('data-rail-card'); };
+  }, [leaving]);
   return (
     <div
       data-rail-slide={leaving ? 'out' : 'in'}
@@ -208,7 +215,7 @@ export function RailSlide({ leaving, fresh, from, children }: { leaving: boolean
   );
 }
 
-/** The hint on a touch screen, left of the rail's top, on the first three visits. */
+/** The hint on a touch screen, left of the rail's top, on the first three visits. It waits while a table card is up, which may reach over its place. */
 export function useRailHint(coarse: boolean) {
   const [visits] = useState(() => Number(optionalStorage.getItem(RAIL_HINT_KEY)) || 0);
   const [closed, setClosed] = useState(false);
@@ -229,6 +236,8 @@ export function useRailHint(coarse: boolean) {
 }
 
 export function RailHint({ onDismiss }: { onDismiss: () => void }) {
+  const covered = useTableChrome((st) => st.waiting > 0 || st.stripRoom > 0);
+  if (covered) return null;
   return (
     <div className="absolute right-[calc(100%+8px)] top-0 z-30 flex h-11 items-center gap-2 whitespace-nowrap rounded-full border border-brand bg-surface/95 pl-4 text-sm font-medium text-brand-ink shadow-lg">
       Press and hold for names.
