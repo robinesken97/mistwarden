@@ -142,7 +142,6 @@ function Stat({ icon, label, said, name, nameNote, children }: { icon: React.Rea
 /** A state's symbol in its kind's colour, as the map's badges (tokenCard/stateTone): harmful red, beneficial green, neutral blue. */
 const KIND_INK: Readonly<Record<StateKind, string>> = { harmful: 'text-danger-ink', beneficial: 'text-success-ink', neutral: 'text-info-ink' };
 
-/** An 18 px state symbol before its word in a line of parts, centred on the word's capitals. */
 /** A section: a group head over its content. */
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return <RowGroup as="div" title={label} className="min-w-0 text-center">{children}</RowGroup>;
