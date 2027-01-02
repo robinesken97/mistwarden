@@ -22,6 +22,7 @@ import { useOpenSheet } from '@/stores/openSheetStore';
 import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
 import { cancelTargets, chooseTargets, clearTargetResult, useTargets, type TargetChoice } from '@/stores/targetStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import { useBeforeFight } from '@/stores/beforeFightStore';
 import { DOCK_PANEL_KEY, WIDE_PANEL_KEY } from '@/hooks/useWidePanel';
 
 const state = vi.hoisted(() => ({
@@ -570,6 +571,19 @@ describe('what lies over the map', () => {
     expect(useTableChrome.getState().mapTop).toBe(45);
     cleanup();
     expect(useTableChrome.getState().mapTop).toBe(0);
+  });
+
+  it('leaves a notice the room right of the travel pace, and all of it once that is cleared', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.getAttribute('aria-label') === 'Travel pace' ? new DOMRect(480, 8, 300, 52) : this.nextElementSibling ? new DOMRect(8, 8, 470, 52) : new DOMRect(1200, 8, 200, 52);
+    });
+    state.role = 'GM';
+    renderTable({ layout: 'wide' });
+    expect(useTableChrome.getState().headerRoom).toEqual({ top: 8, left: 478, right: 1200 });
+    act(() => useBeforeFight.setState({ pace: { pace: 'fast', passivePerceptionModifier: -5, canUseStealth: false } }));
+    expect(useTableChrome.getState().headerRoom).toEqual({ top: 8, left: 780, right: 1200 });
+    act(() => useBeforeFight.setState({ pace: null }));
+    expect(useTableChrome.getState().headerRoom?.left).toBe(478);
   });
 
   it('is the cards on the iPad: the top cards, and the sheet or the tab card from the foot', () => {
