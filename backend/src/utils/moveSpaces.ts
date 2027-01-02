@@ -42,7 +42,8 @@ const meets = (a: SpaceToken, b: SpaceToken): boolean => a.position.x < b.positi
   && a.position.y < b.position.y + (b.size?.height ?? 1) && b.position.y < a.position.y + (a.size?.height ?? 1);
 
 /** The squares a creature stands on, as difficult terrain is kept (cellKey). */
-function cellsOf(t: SpaceToken): string[] {
+function cellsOf(t: SpaceToken, hex?: boolean): string[] {
+  if (hex) return [cellKey(t.position)];
   const { width, height } = { width: t.size?.width ?? 1, height: t.size?.height ?? 1 };
   const cells: string[] = [];
   for (let x = Math.floor(t.position.x); x < t.position.x + width; x++) for (let y = Math.floor(t.position.y); y < t.position.y + height; y++) cells.push(cellKey({ x, y }));
@@ -57,7 +58,7 @@ function cellsOf(t: SpaceToken): string[] {
  */
 export function creatureSpaces<T extends SpaceToken>(
   mover: T, others: readonly T[],
-  how: { isFoe: (t: T) => boolean; sizeOf: (t: T) => CreatureSize | null; nimble: boolean; enters: boolean; feetPerSquare: number },
+  how: { isFoe: (t: T) => boolean; sizeOf: (t: T) => CreatureSize | null; nimble: boolean; enters: boolean; feetPerSquare: number; /** A hex map, where a token of any size stands on one hex. */ hex?: boolean },
 ): { slow: Set<string>; blocked: Set<string> } {
   const slow = new Set<string>();
   const blocked = new Set<string>();
@@ -66,8 +67,8 @@ export function creatureSpaces<T extends SpaceToken>(
     return own !== null && its !== null && (Math.abs(its - own) >= 2 || (how.nimble && its > own));
   };
   for (const t of others) {
-    const cells = cellsOf(t);
-    const open = how.enters || !how.isFoe(t) || sharesSpace(t.statBlock) || meets(mover, t) || ownTiny(mover, t, how.feetPerSquare) || passes(t);
+    const cells = cellsOf(t, how.hex);
+    const open = how.enters || !how.isFoe(t) || sharesSpace(t.statBlock) || (how.hex ? mover.position.x === t.position.x && mover.position.y === t.position.y : meets(mover, t)) || ownTiny(mover, t, how.feetPerSquare) || passes(t);
     for (const cell of cells) (open ? slow : blocked).add(cell);
   }
   return { slow, blocked };

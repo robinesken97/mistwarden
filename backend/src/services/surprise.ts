@@ -43,7 +43,7 @@ export async function promptSurprise(io: Server, campaignId: string): Promise<vo
     const token = (await mapTokens(campaignId, entry.mapId))?.tokens.find((t) => t.id === entry.tokenId);
     // What ends it, where a feature of its own does (services/featureStates.ts).
     const sheet = token && (await tokenSheet(campaignId, token));
-    const wakes = sheet ? collectModifiers({ sheet }).flatMap(({ source, modifier: m }) => (m.kind === 'actSurprised' ? [`${source.name}: with ${switchableStates(sheet).find((s) => s.key === m.state)?.name ?? m.state} first, it can act.`] : [])) : [];
+    const wakes = sheet ? collectModifiers({ sheet }).flatMap(({ source, modifier: m }) => (m.kind === 'actSurprised' ? [`${source.name}: use ${switchableStates(sheet).find((s) => s.key === m.state)?.name ?? m.state} first, then it can act.`] : [])) : [];
     await emitToTokenPeople(io, campaignId, [token], 'effect.hook', {
       effect: 'Surprised', text: [SURPRISED_TEXT, ...wakes].join(' '), tokenId: entry.tokenId, ...(entry.characterId && { characterId: entry.characterId }),
     });

@@ -48,8 +48,8 @@ export function withHeld<T extends { id: string }>(rows: T[] | undefined, all: T
   return rest.length + held.length === rows.length && held.every((h) => rows.some((r) => r.id === h.id)) ? rows : [...held, ...rest];
 }
 
-/** The species, backgrounds and feats with what the sheet has beside them. */
+/** The species, backgrounds and feats with what the sheet has beside them. An answer without one of the lists counts as having none of it. */
 export function withHeldOptions(options: CharacterOptions | undefined, held: HeldEntries | undefined): CharacterOptions | undefined {
-  if (!options || !held || !(held.species.length + held.backgrounds.length + held.feats.length)) return options;
+  if (!options || !held || !(held.species?.length || held.backgrounds?.length || held.feats?.length)) return options;
   return { ...options, species: withHeld(options.species, held.species), backgrounds: withHeld(options.backgrounds, held.backgrounds), feats: withHeld(options.feats, held.feats) };
 }

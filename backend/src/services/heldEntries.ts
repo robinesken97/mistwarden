@@ -123,6 +123,8 @@ const optionWords = (sheet: unknown): string[] => [
   ...featureNames(sheet).flatMap((name) => featureWord(name) ?? []),
   ...readChoicePicks(rec(sheet).choices).map(pickWord),
 ];
+/** The parts of a feature's name an option is read off: all of it, what follows a prefix, and each in its parenthesis. "Uncanny Dodge" has no part "Dodge". */
+const partsOf = (name: string): Set<string> => new Set([name, mappingName(name), name.slice(name.indexOf(':') + 1), ...name.split(/[(),:]/)].map(text));
 const featureWord = (name: unknown): string | null => (text(name) ? `features|${text(name)}` : null);
 const pickWord = (pick: { feature: string; option: string }): string => `choices|${pick.feature}|${pick.option}`;
 /** Whether a feature of this name, or this pick, was typed onto the sheet (services/featureMappings.ts choiceRowsFor). */
@@ -185,10 +187,10 @@ export async function withWrittenNames(campaignId: string | null, reader: Librar
   const names = featureNames(before);
   const noted = names.filter(rule.feature);
   const asked = new Set(readChoicePicks(changes.filter((c) => c.action === 'pick' || c.action === 'swap').map((c) => ({ feature: c.feature, option: c.option }))).map(pickWord));
-  // By whole words, as names are compared; one that stands in a name nobody typed too is held by that.
+  // By whole words, as names are compared; one that is a whole part of a name nobody typed too is held by that.
   const says = (name: string, option: string) => ` ${text(name)} `.includes(` ${text(option)} `);
   const readOff = readChoicePicks(sheet.choices).filter((p) => !had.has(pickWord(p)) && !asked.has(pickWord(p))
-    && noted.some((n) => says(n, p.option)) && !names.some((n) => !rule.feature(n) && says(n, p.option)));
+    && noted.some((n) => says(n, p.option)) && !names.some((n) => !rule.feature(n) && partsOf(n).has(text(p.option))));
   const typed = new Set([...[...typedOnSheet(before)].filter((w) => words.has(w) && !asked.has(w)), ...readOff.map(pickWord)]);
   const added = featureNames(sheet).filter((n) => !had.has(featureWord(n) ?? ''));
   const sees = added.length === 0 || (await dmOnlyRule(campaignId, reader, db)).sees;

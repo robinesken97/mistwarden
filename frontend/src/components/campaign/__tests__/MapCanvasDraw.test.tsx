@@ -11,7 +11,7 @@
  * view starts at 100% with no pan: screen pixel (x, y) is map pixel (x, y).
  */
 
-import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
 import type { Drawing, DrawingAddAck, DrawingAddEvent, DrawingPreview, DrawingPreviewEvent } from '@/types/drawings';
@@ -706,6 +706,11 @@ describe('each kind of drawing', () => {
 
   // A pen held down long enough would pass what one drawing may hold.
   it('stores a stroke as long as a drawing may be, and carries on with a new one from where it reached', () => {
+    // A low limit: thousands of moves through the whole map took longer on a busy machine than a test may. The tool reads it as it draws.
+    const limits = DRAWING_LIMITS as { maxPoints: number };
+    const { maxPoints } = limits;
+    limits.maxPoints = 60;
+    onTestFinished(() => { limits.maxPoints = maxPoints; });
     render(<MapCanvas />);
     draw('Pen');
 
@@ -1284,7 +1289,7 @@ describe('the eraser', () => {
     await settle();
 
     expect(useGameStore.getState().drawings.map((d) => d.id)).toEqual(['a']);
-    expect(screen.getByText('Failed to erase the drawing')).toBeInTheDocument();
+    expect(screen.getByText('Failed to erase the drawing.')).toBeInTheDocument();
   });
 });
 

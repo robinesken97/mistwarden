@@ -46,6 +46,25 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
+/** A door or wall piece at 0 hit points: a stump at each end and a cross over the gap, in amber, unlike an open door's green arc. */
+function drawBroken(ctx: CanvasRenderingContext2D, seg: WallSegment, zoom: number, isHovered: boolean): void {
+  const [dx, dy] = [seg.x2 - seg.x1, seg.y2 - seg.y1];
+  const mid = { x: (seg.x1 + seg.x2) / 2, y: (seg.y1 + seg.y2) / 2 };
+  const arm = 5 / zoom;
+  ctx.setLineDash([]);
+  ctx.strokeStyle = isHovered ? 'rgba(253, 186, 116, 1)' : 'rgba(251, 146, 60, 0.9)';
+  ctx.lineWidth = (isHovered ? 7 : 4) / zoom;
+  ctx.beginPath();
+  ctx.moveTo(seg.x1, seg.y1); ctx.lineTo(seg.x1 + dx / 5, seg.y1 + dy / 5);
+  ctx.moveTo(seg.x2 - dx / 5, seg.y2 - dy / 5); ctx.lineTo(seg.x2, seg.y2);
+  ctx.stroke();
+  ctx.lineWidth = 2 / zoom;
+  ctx.beginPath();
+  ctx.moveTo(mid.x - arm, mid.y - arm); ctx.lineTo(mid.x + arm, mid.y + arm);
+  ctx.moveTo(mid.x + arm, mid.y - arm); ctx.lineTo(mid.x - arm, mid.y + arm);
+  ctx.stroke();
+}
+
 export function drawWallSegment(
   ctx: CanvasRenderingContext2D,
   seg: WallSegment,
@@ -54,6 +73,10 @@ export function drawWallSegment(
   isHovered = false,
   isPending = false
 ): void {
+  if (seg.broken && !isPending) {
+    drawBroken(ctx, seg, zoom, isHovered);
+    return;
+  }
   // Thicker lines (4px base) — walls need to be clearly visible over map imagery
   ctx.lineWidth = (isHovered ? 7 : 4) / zoom;
   if (isPending) {

@@ -120,7 +120,7 @@ describe('closing with reduce motion turned on', () => {
       </MotionConfig>
     );
     fireEvent.click(screen.getByRole('button', { name: 'Show' }));
-    const card = (await screen.findByText('Saved')).closest('[role="alert"]')?.parentElement as HTMLElement;
+    const card = (await screen.findByText('Saved.')).closest('[role="alert"]')?.parentElement as HTMLElement;
     await waitFor(() => expect(card.style.opacity).toBe('1'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));

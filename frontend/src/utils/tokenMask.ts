@@ -27,6 +27,7 @@
 // ============================================
 
 import { sideKnown, type Side } from './rules/effects/aura';
+import type { SiegeSent } from './rules/siegeWeapons';
 import { statBlockIcon } from './tokenIcons';
 import { sightSquares, type FormSight } from './visibilityRule';
 
@@ -81,6 +82,8 @@ export interface MaskableToken {
   statActions?: StatAction[];
   /** Mistwarden, 2026-12-25: the spell that summoned the creature, as stored (services/summons.ts); the controller is sent a `SummonSent` of it. */
   summon?: unknown;
+  /** Mistwarden, 2027-01-02: the siege weapon an object is, as stored (rules/siegeWeapons.ts); who is sent its name is sent a `SiegeSent` of it. */
+  siege?: unknown;
 }
 
 /** What the controller of a summoned creature is sent of its summoning: never who cast it, nor the server's own bookkeeping. */
@@ -91,6 +94,13 @@ function summonSent(stored: unknown): SummonSent | null {
   const s = stored as Partial<SummonSent> | null | undefined;
   if (!s || typeof s !== 'object' || typeof s.spell !== 'string') return null;
   return { spell: s.spell, slotLevel: typeof s.slotLevel === 'number' ? s.slotLevel : null, concentration: s.concentration === true };
+}
+
+/** A stored `siege` as a player is sent it: its steps and how far they are, never its numbers. */
+function siegeSent(stored: unknown): SiegeSent | null {
+  const s = stored as Partial<SiegeSent> | null | undefined;
+  if (!s || typeof s !== 'object' || !s.kind || !Array.isArray(s.steps)) return null;
+  return { kind: s.kind, steps: s.steps.map((step) => ({ do: step.do, label: step.label })), done: typeof s.done === 'number' ? s.done : 0 };
 }
 
 /** One entry of a stat block's actions as the controller is sent it (`statActions`). */
@@ -297,6 +307,9 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   if (actions.length > 0) sent.statActions = actions;
   const summon = own ? summonSent(token.summon) : null;
   if (summon) sent.summon = summon;
+  // What kind of weapon it is would tell a hidden name.
+  const siege = own || token.nameHidden !== true ? siegeSent(token.siege) : null;
+  if (siege) sent.siege = siege;
   if (Array.isArray(token.hiddenConditions) && token.hiddenConditions.length > 0 && Array.isArray(sent.conditions)) {
     const hidden = new Set(token.hiddenConditions.map((c) => c.trim().toLowerCase()));
     sent.conditions = sent.conditions.filter((c) => !hidden.has(c.trim().toLowerCase()));

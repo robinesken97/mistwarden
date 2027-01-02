@@ -31,7 +31,8 @@ import { readEffects } from '../utils/rules/effects/model';
 import { deathSavesMode, effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import type { CombatEvent, CombatLeftAsIs, CombatTarget } from '../utils/rules/effects/combatEvent';
 import { replay, savesOwed, turnBack, withEarlier, type Difference, type HpLink, type Link, type Pools, type WardLeft } from '../utils/takeBack';
-import type { CombatUndo } from '../validators/combatEvent';
+import type { WallSegment } from '../types/walls';
+import { CombatEventSchema, type CombatUndo } from '../validators/combatEvent';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
@@ -43,10 +44,13 @@ import { oneAtATime, readEvent, sendCombatEvent, type CombatMember, type CombatO
 import { afterMaps, clearEffectConditions, setEffectConditions, type EndedRow } from './effectConditions';
 import { changesSize } from './effectSize';
 import { endRows, inForce, resendEffects, sameSpellRows, startAuras } from './effects';
+import { announceWalls, storedWalls } from './doorLocks';
 import { resendInitiativeState } from './initiative';
 import { resendAreas } from './mapAreas';
+import { fromTakenBack } from './moments';
 import { rowTime, wardOf } from './pointWards';
 import { emitHitPoints, hpMaxBonuses } from './sheetHp';
+import { dropStrikes, wallGivenBack, wallHitAgain } from './structures';
 import { changeEconomy } from './turnEconomy';
 import { viewsBefore } from './turnUndead';
 
@@ -56,7 +60,9 @@ type Differing = { differences: Difference[]; kept?: Difference[] };
 type Whole = { was: Plain | null; is: Plain | null; round?: number };
 
 const refuse = (error: string) => ({ ok: false as const, error });
-const NOTHING = 'Nothing of that can be taken back';
+export const OVER = 'That event is over';
+export const NOTHING = 'Nothing of that can be taken back';
+export const TAKEN_BACK = 'That is taken back already';
 /** What is told instead of worked out: thrown in the transaction, so nothing of the press is stored. */
 class Told extends Error {}
 /** A link of the chain as it is stored, without whose it is. */
@@ -72,21 +78,22 @@ function scopeOf(event: CombatEvent, tokenId: string | undefined): CombatTarget[
   return tokenId === undefined ? event.targets : event.targets.filter((t) => t.creature.tokenId === tokenId || (!!named?.characterId && t.creature.characterId === named.characterId));
 }
 
-export async function undoEvent(io: Server, member: CombatMember, { eventId, targetTokenId, ...how }: CombatUndo): Promise<CombatOutcomeOf> {
+/** `closed`: the server's own, for an event that was closed before all of it was applied (services/siege.ts): what of it had landed goes back. */
+export async function undoEvent(io: Server, member: CombatMember, { eventId, targetTokenId, ...how }: CombatUndo, closed = false): Promise<CombatOutcomeOf> {
   if (member.role !== 'GM') return refuse('Only the DM can take back an event');
   const { campaignId } = member;
   const [again, changedToo] = [how.again === true, how.changedToo === true];
   return oneAtATime(eventId, async () => {
-    const event = await readEvent(campaignId, eventId);
-    if (!event) return refuse('That event is over');
-    if (event.stage !== 'applied') return refuse('That event is not applied yet');
+    const event = closed ? await closedEvent(campaignId, eventId) : await readEvent(campaignId, eventId);
+    if (!event) return refuse(OVER);
+    if (event.stage !== 'applied' && !closed) return refuse('That event is not applied yet');
     const changes = await prisma.appliedChange.findMany({ where: { eventId, spent: false }, select: { targetId: true }, distinct: ['targetId'] });
     // A miss, a passed save: nothing of the event is on those, so nothing is taken back there. What only came of the whole is said at each.
     const on = (t: CombatTarget) => scopeOf(event, t.creature.tokenId).some((s) => changes.some((c) => c.targetId === s.creature.tokenId));
     const marked = event.targets.some(on) ? event.targets.filter(on) : event.targets;
     const scope = scopeOf(event, targetTokenId).filter((t) => marked.includes(t)).filter((t) => (again ? t.takenBack === true : changedToo ? t.leftAsIs !== undefined : !t.takenBack));
     if (changes.length === 0) return refuse(NOTHING);
-    if (scope.length === 0) return refuse(again ? 'That is applied as it is' : changedToo ? 'Nothing was left as it is' : 'That is taken back already');
+    if (scope.length === 0) return refuse(again ? 'That is applied as it is' : changedToo ? 'Nothing was left as it is' : TAKEN_BACK);
     await prisma.appliedChange.deleteMany({ where: { campaignId, eventId: { not: eventId }, createdAt: { lt: new Date(Date.now() - KEPT_MS) } } });
     const was = JSON.parse(JSON.stringify(event)) as CombatEvent;
     const told = await copiesBefore(io, campaignId, eventId, member.userId);
@@ -95,7 +102,10 @@ export async function undoEvent(io: Server, member: CombatMember, { eventId, tar
       if (typeof done === 'string') return refuse(done);
       if (!done) return refuse(NOTHING);
       await done.tell(io, member.userId);
-      await sendCombatEvent(io, campaignId, event, false, false, was);
+      // Nothing of it may land on a wall any more either (services/structures.ts).
+      if (!again && marked.every((t) => t.takenBack)) dropStrikes(campaignId, eventId);
+      // A closed one was told as closed: sent again, it would look open.
+      if (!closed) await sendCombatEvent(io, campaignId, event, false, false, was);
       return { ok: true as const };
     });
   });
@@ -118,11 +128,20 @@ async function copiesBefore(io: Server, campaignId: string, eventId: string, use
   return told;
 }
 
+/** An event as stored, closed or not. */
+async function closedEvent(campaignId: string, id: string): Promise<CombatEvent | null> {
+  const row = await prisma.combatEvent.findFirst({ where: { id, campaignId }, select: { data: true } });
+  const read = row && CombatEventSchema.safeParse(row.data);
+  return read?.success ? read.data : null;
+}
+
 /** One press of Undo, or of the same again. */
 class Turn {
   private readonly sheets = new Map<string, { row: Character; data: Plain; stood: number | null }>();
   private readonly tokens = new Map<string, Token[]>();
   private readonly touchedMaps = new Set<string>();
+  /** The walls of the maps whose walls it hit, as they stood and as they are. */
+  private readonly walls = new Map<string, { stood: WallSegment[]; now: WallSegment[] }>();
   private readonly areasOf = new Set<string>();
   private readonly ended: EndedRow[] = [];
   private readonly back: string[] = [];
@@ -186,6 +205,7 @@ class Turn {
     for (const c of changes.filter((c) => c.kind === 'effect' || c.kind === 'area')) await this.row(tx, c);
     await this.hitPoints(tx, numbers, stood);
     await this.stays(tx, changes.filter((c) => c.kind === 'ranOn'));
+    for (const c of changes.filter((c) => c.kind === 'wall')) await this.wall(tx, c);
     for (const c of changes.filter((c) => c.kind === 'reaction')) {
       this.reactions.push({ tokenId: c.rowId, turnsBegun: (c.change as unknown as { turnsBegun: number }).turnsBegun });
       await this.store(tx, c, c.change as unknown as Change);
@@ -225,6 +245,26 @@ class Turn {
     const target = this.targetOf(c);
     if (c.rowId === target.creature.tokenId || c.rowId === target.creature.characterId) return nameOf(target);
     return this.sheets.get(c.rowId)?.row.name ?? this.tokenNow(c.rowId)?.token.name ?? nameOf(target);
+  }
+
+  // ── Walls ──
+
+  /** What a door or wall piece lost to it, by its hit points as they are now: a later hit stands, and none of it goes above the maximum. */
+  private async wall(tx: Tx, c: AppliedChange): Promise<void> {
+    const change = c.change as unknown as { lost: number; before: WallSegment };
+    if (!this.walls.has(c.mapId!)) {
+      const map = await tx.map.findFirst({ where: { id: c.mapId!, campaignId: this.campaignId }, select: { wallSegments: true } });
+      const stood = storedWalls(map?.wallSegments);
+      this.walls.set(c.mapId!, { stood, now: [...stood] });
+    }
+    const { now } = this.walls.get(c.mapId!)!;
+    const at = now.findIndex((w) => w.id === c.rowId);
+    if (at === -1) this.say(c, 'A wall it hit is no longer there.');
+    else {
+      now[at] = this.again ? wallHitAgain(now[at], change) : wallGivenBack(now[at], change);
+      await tx.map.update({ where: { id: c.mapId! }, data: { wallSegments: toJson(now) } });
+    }
+    return this.store(tx, c, change);
   }
 
   // ── Values of a sheet or a token ──
@@ -460,7 +500,8 @@ class Turn {
       const fight = getState(this.campaignId);
       return this.store(tx, c, { ...(this.again ? { ...change, was: now } : { ...change, is: now }), ...(fight.active && { round: fight.round }) });
     }
-    if (!live && wanted && (await this.standsNow(tx, c))) {
+    // One that came with a hit or cast whose use of the turn was taken back is over with it (services/moments.ts momentsTakenBack).
+    if (!live && wanted && !(isEffect && fromTakenBack(wanted.effect)) && (await this.standsNow(tx, c))) {
       if (!this.again && typeof wanted.concentrationOf === 'string' && this.lost.has(wanted.concentrationOf)) {
         // Not turned: it comes with the concentration, where the DM takes that back too.
         return this.say(c, `${this.labelOf(c, wanted)} hung on a concentration that is not back.`);
@@ -602,7 +643,7 @@ class Turn {
     if (this.effects) {
       await resendEffects(campaignId, io);
       await bestEffort('undo.conditions', async () => {
-        if (this.ended.length > 0) await clearEffectConditions(this.ended, { endHooks: false, concentration: false });
+        if (this.ended.length > 0) await clearEffectConditions(this.ended, { endHooks: false, concentration: false, undone: true });
         await setEffectConditions(io, campaignId, this.back);
         await startAuras(io, campaignId, this.back);
       });
@@ -616,6 +657,7 @@ class Turn {
         await settleHitPoints(campaignId, id, stood);
       });
     }
+    for (const [mapId, { stood, now }] of this.walls) await bestEffort('undo.walls', () => announceWalls(io, campaignId, mapId, stood, now));
     await bestEffort('undo.maps', () => afterMaps(campaignId, [...this.touchedMaps]));
     for (const mapId of this.areasOf) await resendAreas(campaignId, mapId);
     for (const mapId of new Set([...this.touchedMaps, ...this.areasOf])) await bestEffort('undo.zones', async () => { await syncZones(io, campaignId, mapId); });

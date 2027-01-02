@@ -48,7 +48,7 @@ import { useRowsNear } from '@/hooks/useRowsNear';
 import { traitUnder } from '@/utils/characterBuilder';
 import type { ClassListRow } from '@/types/classes';
 import VersionSelect from '@/components/character/builder/VersionSelect';
-import { FilterSelect, SourceFilter, useLibrarySources } from './LibraryRow';
+import { hiddenPart, FilterSelect, SourceFilter, useLibrarySources } from './LibraryRow';
 import { optionIcon, SymbolGlyph } from './OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
 import { LibraryScroll } from './LibraryScroll';
@@ -342,7 +342,7 @@ function OptionsLibraryContent() {
                   title={e.name}
                   symbol={e.kind === 'condition' ? <StateIcon name={conditionState(e.name).icon} /> : <OptionSymbol kind={kind} name={e.name} picture={e.picture} />}
                   tone={e.kind === 'condition' ? conditionState(e.name).ring : undefined}
-                  parts={lineParts(e.line.value, ...e.line.facts)}
+                  parts={lineParts(e.line.value, ...e.line.facts, ...hiddenPart(versionShown(e).mark))}
                   open={openId === e.id}
                   onToggle={() => setOpenId(openId === e.id ? null : e.id)}
                   details={entryDetails(e)}
@@ -423,7 +423,7 @@ function SubraceList({ words, subraces, species, name, picture, sourceOf, shown 
             key={key}
             title={r.sub.name}
             symbol={<OptionSymbol kind="species" name={name} picture={picture} />}
-            parts={[ability, plain ? `As the ${words.one}` : subraceKeyTrait(r.sub)].filter(Boolean)}
+            parts={[ability, plain ? `As the ${words.one}` : subraceKeyTrait(r.sub), ...hiddenPart(r.row)].filter(Boolean)}
             open={open === key}
             onToggle={() => setOpen(open === key ? null : key)}
             details={{ actions: <div className={PROSE}><SubraceText r={r} /></div>, source: sourceOf(r.row), note: dmOnlyNote(r.row) }}

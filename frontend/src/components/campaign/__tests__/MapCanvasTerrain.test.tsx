@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { CampaignMap } from '@/types';
 import { mouse } from '@/test/pointer';
+import { cellAt } from '@/utils/tokenCentre';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -147,10 +148,14 @@ describe('Paint difficult terrain', () => {
     expect(screen.queryByRole('switch', { name: 'Paint difficult terrain' })).toBeNull();
   });
 
-  it('offers no Terrain tab on a hex map', () => {
-    h.set({ currentMap: map({ gridType: 'hexPointy' } as Partial<CampaignMap>) });
+  it('paints hexes on a hex map, and sends none that is off it', async () => {
+    h.set({ currentMap: map({ gridType: 'hexPointy', difficultCells: [{ x: 99, y: 99 }] } as Partial<CampaignMap>) });
     render(<MapCanvas />);
-    openGmTab('Fog');
-    expect(screen.queryByRole('tab', { name: /^Terrain/ })).toBeNull();
+    openGmTab('Terrain');
+    fireEvent.click(switchOf('Paint difficult terrain'));
+    mouse.down(surface(), { clientX: 75, clientY: 75 }, 0);
+    mouse.up(surface(), { clientX: 75, clientY: 75 }, 0);
+    const hex = cellAt({ x: 75, y: 75 }, { width: 20, height: 20, gridSize: 50, gridType: 'hexPointy', gridOffsetX: 0, gridOffsetY: 0 });
+    await waitFor(() => expect(mapService.updateMap).toHaveBeenCalledWith('campaign-1', 'map-a', { difficultCells: [hex], opId: expect.any(String) }));
   });
 });

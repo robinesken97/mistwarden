@@ -158,7 +158,7 @@ describe('a picture that unpacks to far more than its type allows', () => {
     // Nothing of the refused picture is left on disk.
     const leftovers = (dir: string): string[] =>
       fs.existsSync(dir)
-        ? (fs.readdirSync(dir, { recursive: true }) as string[]).filter((f) => fs.statSync(path.join(dir, f)).isFile())
+        ? fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
         : [];
     expect(leftovers(path.join(SCRATCH, 'uploads'))).toEqual([]);
   }, 120_000);

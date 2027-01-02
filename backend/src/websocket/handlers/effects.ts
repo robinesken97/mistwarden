@@ -21,6 +21,7 @@ import { passHours } from '../../services/travelDay';
 import { passNight, wakeSleeper } from '../../services/nightWatch';
 import { clearPaceOf } from '../../services/travelPace';
 import { checkEncounters } from '../../services/timePassing';
+import { defyGeas } from '../../services/spellResults';
 import { dispelEffect } from '../../services/effectDispel';
 import { giveBackControl } from '../../services/effectControl';
 import { grantEffectTempHp } from '../../services/effectTempHp';
@@ -133,6 +134,28 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     } catch (error) {
       logger.error('effect.mark failed', { err: error });
       refuse('Failed to move the mark');
+    }
+  });
+
+  /**
+   * EFFECT.DEFIED — the DM says that a creature acted against its geas (services/spellResults.ts): 5d10 psychic damage, once in 24 hours.
+   * Takes `{ id }`. Answered `{ ok: true, damage, applied }` or `{ ok: false, error }`; `applied` false: it is the DM's to apply by hand.
+   */
+  socket.on('effect.defied', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (socket.role !== 'GM') { refuse('Only the GM can say that a geas was defied'); return; }
+      if (!withinCeiling(socket, 'effect.defied', ack)) return;
+      const parsed = EffectIdSchema.safeParse(data);
+      if (!parsed.success) return refuse('id (string) is required');
+      const outcome = await defyGeas(io, member(), parsed.data.id);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true, damage: outcome.damage, applied: outcome.applied });
+    } catch (error) {
+      logger.error('effect.defied failed', { err: error });
+      refuse('Failed to deal the damage');
     }
   });
 
