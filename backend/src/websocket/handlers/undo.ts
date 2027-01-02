@@ -3,7 +3,7 @@
 // undo.take: a member takes back what they did themselves, or does it again (services/tableUndo.ts). Any member, each for their own steps only.
 //
 // Answered through its acknowledgement: `{ ok: true, said }` or `{ ok: false, error, gone? }`; `gone`: that step can never be taken back any more.
-// The server's own event: undo.step { id, label }, to the page that acted alone.
+// The server's own event: undo.step { id, label, sign }, to the page that acted alone.
 // ============================================
 
 import type { Server } from 'socket.io';
