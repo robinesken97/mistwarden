@@ -128,7 +128,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     try {
       const updated = await adminService.updateUser(u.id, { templateEditor: next });
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, ...updated } : x));
-      showToast(`Template editing ${next ? 'enabled' : 'disabled'} for ${u.displayName}`, 'success');
+      showToast(`Edit all templates ${next ? 'enabled' : 'disabled'} for ${u.displayName}`, 'success');
     } catch (err: unknown) {
       // Revert on error
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, templateEditor: !next } : x));
@@ -147,7 +147,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     try {
       const updated = await adminService.updateUser(u.id, { globalAssetManager: next });
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, ...updated } : x));
-      showToast(`Global Assets ${next ? 'enabled' : 'disabled'} for ${u.displayName}`, 'success');
+      showToast(`Manage global assets ${next ? 'enabled' : 'disabled'} for ${u.displayName}`, 'success');
     } catch (err: unknown) {
       // Revert on error
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, globalAssetManager: !next } : x));
@@ -359,8 +359,8 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     const add = (id: string, label: string, run: () => void, more: Partial<MenuItem> = {}) =>
       items.push({ kind: 'command', id, label, run, ...more } as MenuItem);
     if (u.platformRole !== PlatformRole.ADMIN) {
-      add('global', 'Global assets', () => void handleToggleGlobalAssets(u), { checked: u.globalAssetManager, disabled: isSelf || togglingGlobalAssets === u.id, title: 'Can upload and delete global assets.' });
-      add('templates', 'Templates', () => void handleToggleTemplateEditor(u), { checked: u.templateEditor, disabled: isSelf || togglingTemplateEditor === u.id, title: "Can edit and delete anyone's character template." });
+      add('global', 'Manage global assets', () => void handleToggleGlobalAssets(u), { checked: u.globalAssetManager, disabled: isSelf || togglingGlobalAssets === u.id, note: 'Upload files everyone can see, change and delete their own.' });
+      add('templates', 'Edit all templates', () => void handleToggleTemplateEditor(u), { checked: u.templateEditor, disabled: isSelf || togglingTemplateEditor === u.id, note: "Change and delete anyone's character templates." });
     }
     // A waiting account's row holds Approve where the role stands.
     if (u.isApproved === false) add('role', u.platformRole === PlatformRole.ADMIN ? 'Remove admin rights' : 'Make administrator', () => openRoleChange(u), { disabled: isSelf });
@@ -381,6 +381,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
   const userRow = (u: AdminListedUser) => {
     const isSelf = u.id === userId;
     const isPending = u.isApproved === false;
+    const isAdmin = u.platformRole === PlatformRole.ADMIN;
     return (
       <Row
         key={u.id}
@@ -401,8 +402,9 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
           isPending ? `Signed up ${daysAgo(u.createdAt)}` : `Joined ${shortDay(u.createdAt)}`,
           !isPending && (u.lastLoginAt ? `Last login ${daysAgo(u.lastLoginAt)}` : 'Never signed in'),
           !isPending && (u.mfaEnabled ? 'Two-factor on' : 'Two-factor off'),
-          u.templateEditor && 'Templates',
-          u.globalAssetManager && 'Global assets',
+          // An admin has both anyway, as the menu leaves them out too.
+          !isAdmin && u.templateEditor && 'Edit all templates',
+          !isAdmin && u.globalAssetManager && 'Manage global assets',
           resendInviteResult?.id === u.id && <span role="status">{resendInviteResult.message}</span>,
         )}
         trailing={
@@ -417,11 +419,13 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
                   disabled={isSelf || roleChangingId === u.id}
                   aria-label={`Change role of ${u.displayName} (currently ${u.platformRole})`}
                   title={isSelf ? 'Cannot change your own role.' : 'Change role (asks to confirm)'}
-                  className="touch-target inline-flex h-10 items-center gap-1 rounded-lg px-2 text-base text-ink-secondary enabled:hover:bg-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                  className="touch-target inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-base text-ink-secondary enabled:hover:bg-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                 >
-                  {roleChangingId === u.id && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-                  {u.platformRole === PlatformRole.ADMIN ? 'Admin' : 'User'}
-                  {!isSelf && <ChevronDown className="size-4 shrink-0" aria-hidden="true" />}
+                  {/* The word's slot and the mark's have one width each, so that the roles stand on one line, with the mark or without. */}
+                  <span className="w-13 text-center">{isAdmin ? 'Admin' : 'User'}</span>
+                  <span className="size-4 shrink-0">
+                    {roleChangingId === u.id ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : !isSelf && <ChevronDown className="size-4" aria-hidden="true" />}
+                  </span>
                 </button>
               )}
             </span>

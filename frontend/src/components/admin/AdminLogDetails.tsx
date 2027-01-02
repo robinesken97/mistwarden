@@ -6,8 +6,8 @@ import type { AdminSystemLog } from '@/types';
 
 /** The names the Admin Panel gives the fields a line's changes can list; any other is shown as stored. */
 const FIELD_LABELS: Record<string, string> = {
-  globalAssetManager: 'Global Assets',
-  templateEditor: 'Templates',
+  globalAssetManager: 'Manage global assets',
+  templateEditor: 'Edit all templates',
   email: 'Email',
   displayName: 'Display name',
   avatarUrl: 'Avatar',
