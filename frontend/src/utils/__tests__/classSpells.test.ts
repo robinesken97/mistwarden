@@ -246,10 +246,43 @@ describe('spells given on top of what the class has', () => {
     expect(counts(druid({}, 'Circle of the Land (Forest)')).cantrips).toMatchObject(three);
     expect(counts(druid({ featuresAndTraits: ['Bonus Cantrip'] }, 'Circle of the Land (Forest)')).cantrips).toMatchObject(three);
     for (const featuresAndTraits of [base.featuresAndTraits, ['Bonus Cantrip']]) expect(counts(druid({ classes: undefined, class: 'Druid', featuresAndTraits })).cantrips).toMatchObject(three);
-    expect(counts(druid({ featuresAndTraits: [{ ...entry('subclass', 'Circle of the Land', 'Moss Trick'), origin: { kind: 'subclass', owner: 'Circle of the Land', level: 2 } }] })).cantrips).toMatchObject({ ...three, why: 'A Druid of level 2 knows 2 cantrips, and Moss Trick gives 1 more.' });
+    const atTwo = (name: string) => ({ name, description: '', origin: { kind: 'subclass', owner: 'Circle of the Land', level: 2 } });
+    expect(counts(druid({ featuresAndTraits: [atTwo('Natural Recovery'), atTwo('Moss Trick')] })).cantrips).toMatchObject({ ...three, why: 'A Druid of level 2 knows 2 cantrips, and Moss Trick gives 1 more.' });
+    // Which one was named anew is not guessed: two of the level are missing, the missing one teaches nothing, or the level is not said.
+    const two = { kind: 'over', limit: 2 };
+    expect(counts(druid({ featuresAndTraits: [atTwo('Moss Trick')] })).cantrips).toMatchObject(two);
+    expect(counts(druid({ featuresAndTraits: [atTwo('Bonus Cantrip'), atTwo('Moss Rest')] })).cantrips).toMatchObject(three);
+    expect(counts(druid({ featuresAndTraits: [atTwo('Natural Recovery'), entry('subclass', 'Circle of the Land', 'Moss Trick')] })).cantrips).toMatchObject(two);
     expect(counts(druid({ featuresAndTraits: [...base.featuresAndTraits, ...base.featuresAndTraits] })).cantrips).toMatchObject(three);
     // Another feature of the land, by its own name, is not taken for it.
     expect(counts(druid({ featuresAndTraits: [{ name: 'Natural Recovery', description: '', origin: { kind: 'subclass', owner: 'Circle of the Land', level: 2 } }] })).cantrips).toMatchObject({ kind: 'over', limit: 2 });
+  });
+
+  it('count a subclass of one\'s own whose name has brackets, as its mapping is stored', () => {
+    const mappings = [
+      { kind: 'subclass', owner: 'circle of moss (ua)', name: 'moss cantrip', mapping: { learn: { pick: { count: 1, level: 0 } } } },
+      { kind: 'subclass', owner: 'circle of moss (ua)', name: 'moss spells', mapping: { alwaysSpells: [{ level: 2, spells: ['Magic Missile'] }] } },
+    ] as MappingRow[];
+    const rules = { ...RULES, mappings };
+    for (const origin of [{ kind: 'subclass', owner: 'Circle of Moss (UA)', level: 2 }, undefined]) {
+      const moss = sheet([{ name: 'Druid', level: 2, subclass: 'Circle of Moss (UA)' }], { featuresAndTraits: ['Moss Cantrip', 'Moss Spells'].map((name) => ({ name, description: '', ...(origin && { origin }) })), spellcasting: { spells: rows(some(3), 0, 'Druid') } });
+      expect(counts(moss, rules).cantrips).toMatchObject({ kind: 'open', count: 3, limit: 3 });
+      expect(find(moss, 'Magic Missile', 0, rules)).toMatchObject({ state: 'always' });
+    }
+  });
+
+  it('count each time a feature is taken: a feat with two choices, a feature gained at two levels', () => {
+    const mappings = [
+      { kind: 'feat', owner: 'test initiate', name: 'test initiate', mapping: { learn: { pick: { count: 1, level: 0 } } } },
+      { kind: 'class', owner: 'bard', name: 'test lore', mapping: { learn: { pick: { count: 1, level: 1 } } } },
+    ] as MappingRow[];
+    const rules = { ...RULES, mappings };
+    const bard = (featuresAndTraits: unknown[]) => counts(sheet([{ name: 'Bard', level: 4 }], { featuresAndTraits }), rules);
+    const feat = (choice: string) => entry('feat', 'Test Initiate', `Test Initiate (${choice})`);
+    const lore = (level: number) => ({ name: 'Test Lore', description: '', origin: { kind: 'class', owner: 'Bard', level } });
+    // SRD 5.1, Bard: 3 cantrips and 7 spells known at 4th level.
+    expect([bard([feat('Cleric'), feat('Wizard')]).cantrips.limit, bard([feat('Cleric'), feat('Cleric')]).cantrips.limit]).toEqual([5, 4]);
+    expect([bard([lore(2), lore(4)]).spells.limit, bard([lore(2), lore(2)]).spells.limit]).toEqual([9, 8]);
   });
 
   it('are left out by name where a feature gives them outright: a domain\'s Light', () => {

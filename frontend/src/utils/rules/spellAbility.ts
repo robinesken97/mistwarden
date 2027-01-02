@@ -19,7 +19,7 @@ import {
   type AbilityKey, type FifthEditionAbilityName,
 } from './fifthEdition';
 import { innateSpells } from './effects/innate';
-import { mappingName, resolveMapping, type MappingRow } from './effects/resync';
+import { mappingName, resolveMapping, type MappingRow, type ResolvedMapping } from './effects/resync';
 import { baseFeatureName, mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
 import { collectSheetFeatures, listClassesAt, listSpellsAt, type ListSpell } from '../featureEntries';
 
@@ -104,6 +104,17 @@ export const joinedLists = (data: unknown): JoinedSpell[] => joined(data, listCl
 /** Whether two names are one subclass: a sheet may say more in brackets ("Circle of the Land (Forest)"). */
 export const sameSubclass = (a: unknown, b: unknown): boolean => lower(a) !== '' && typeof a === 'string' && typeof b === 'string' && baseFeatureName(a) === baseFeatureName(b);
 
+/**
+ * resolveMapping for a subclass as the sheet writes it: a mapping is stored with the name's brackets ("Circle of Moss (UA)"), so the
+ * whole name goes first; only where nothing is mapped to it, the name without them ("Circle of the Land (Forest)").
+ */
+export function resolveOwned(origin: FeatureOrigin, name: string, rows: readonly MappingRow[]): ResolvedMapping | undefined {
+  const whole = resolveMapping(origin, name, rows);
+  if (origin.kind !== 'subclass' || (whole && !whole.key.startsWith('subclass:*:'))) return whole;
+  const plain = baseFeatureName(origin.owner);
+  return (plain && plain !== lower(origin.owner) ? resolveMapping({ ...origin, owner: plain }, name, rows) : undefined) ?? whole;
+}
+
 /** The classes of the sheet with this subclass. A sheet that keeps no list of classes says none: then its only class. */
 export function classesOfSubclass(data: unknown, subclass: string): string[] {
   const held = list(rec(data).classes).map(rec);
@@ -135,14 +146,14 @@ export function alwaysFromFeatures(data: unknown, rows: readonly MappingRow[] = 
   const sheetClasses = list(rec(data).classes).map(rec);
   const names = sheetClassLevels(data).map((c) => c.name);
   const owners: FeatureOrigin[] = [
-    ...sheetClasses.flatMap((c) => (lower(c.subclass) ? [{ kind: 'subclass' as const, owner: baseFeatureName(String(c.subclass)) }] : [])),
+    ...sheetClasses.flatMap((c) => (lower(c.subclass) ? [{ kind: 'subclass' as const, owner: String(c.subclass) }] : [])),
     ...names.map((owner) => ({ kind: 'class' as const, owner })),
   ];
   const features = collectSheetFeatures(data);
   // An instance maps a thousand features and more: only those of a name the sheet has are looked through for each.
   const wanted = new Set(features.map((f) => mappingName(f.name)));
   const mine = rows.filter((r) => wanted.has(lower(r.name)));
-  const resolved = (origin: FeatureOrigin, name: string) => resolveMapping(origin, name, mine);
+  const resolved = (origin: FeatureOrigin, name: string) => resolveOwned(origin, name, mine);
   return features.flatMap((f) => {
     const origin = f.origin ?? owners.find((o) => resolved(o, f.name)?.mapping.alwaysSpells);
     if (origin?.kind !== 'class' && origin?.kind !== 'subclass') return [];
