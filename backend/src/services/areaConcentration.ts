@@ -356,10 +356,21 @@ export async function endConcentrationOfEffects(rows: ReadonlyArray<Pick<ActiveE
 type EndAreas = (io: Server, campaignId: string, rows: MapArea[]) => Promise<void>;
 
 let unhook: (() => void) | null = null;
+let endThem: EndAreas | null = null;
+
+/** End the areas this character's stored sheet holds no longer. */
+export async function endAreasLetGo(campaignId: string, characterId: string): Promise<void> {
+  await bestEffort('areas.concentration', async () => {
+    const stored = await prisma.character.findUnique({ where: { id: characterId }, select: { gameSystem: true, data: true } });
+    const gone = stored ? await areasLetGo(campaignId, characterId, sheetAsRead(stored.gameSystem, stored.data)) : [];
+    if (gone.length > 0) await endThem?.(getSocketInstance(), campaignId, gone);
+  });
+}
 
 /** End the areas a character's concentration no longer holds whenever its sheet is sent, once per process. `end` is areaZones.ts endAreas. */
 export function registerAreaConcentrationHooks(end: EndAreas): void {
   if (unhook) return;
+  endThem = end;
   unhook = onCharacterUpdated((event) => {
     if (event.gameSystem !== 'FIFTH_EDITION') return;
     void bestEffort('areas.concentration', async () => {

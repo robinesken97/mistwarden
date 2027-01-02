@@ -421,6 +421,14 @@ export async function summonsAfterCharacter(campaignId: string, characterId: str
   });
 }
 
+/** This one cast of a character's is over, whatever its sheet concentrates on by now (the DM's Undo, services/takeBack.ts): what it summoned ends as with a broken concentration. Never throws. */
+export async function endSummonsOfCast(campaignId: string, characterId: string, castAt: string | null): Promise<void> {
+  await checked('summons.cast', campaignId, async () => {
+    await settle(campaignId, await mapsWith(campaignId, [{ summon: { casterCharacterId: characterId } }]), async () => (t) =>
+      (t.summon.casterCharacterId === characterId && t.summon.concentration && !t.summon.released && (t.summon.castAt ?? null) === castAt ? fateOfBroken(t) : null));
+  });
+}
+
 /** A token without a sheet took damage: a summoned one at 0 hit points disappears, where its spell says so. Never throws. */
 export async function summonAfterDamage(campaignId: string, tokenId: string): Promise<void> {
   await checked('summons.zeroHp', campaignId, async () => {

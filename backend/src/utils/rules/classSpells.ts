@@ -21,13 +21,13 @@
 import { collectSheetFeatures } from '../featureEntries';
 import { nameKey } from '../onePerName';
 import {
-  ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, classCastingOf, classPreparedMax, fifthEditionPreparedMax, hasSpellcastingFeature, highestSpellLevelFor, sheetAbilityScore, sheetClassLevels,
+  ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, MYSTIC_ARCANUM_LEVELS, classCastingOf, classPreparedMax, fifthEditionPreparedMax, hasSpellcastingFeature, highestSpellLevelFor, sheetAbilityScore, sheetClassLevels,
   type AbilityKey, type CasterKind, type ClassLevel,
 } from './fifthEdition';
 import { ritualCastable } from './effects/castingOptions';
 import { innateSpells, type InnateSpell } from './effects/innate';
-import { type MappingRow } from './effects/resync';
-import { mappingKeyParts } from './effects/srdFeatures';
+import { mappingName, resolveMapping, type MappingRow } from './effects/resync';
+import { mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
 import {
   alwaysFromFeatures, castingClasses, classSpellAbility, isSpellOfClass, joinedLists, joinedSpells, listedSpellsNamed, sheetSpellAbility, spellLists,
   type AbilitySpell, type AlwaysSpell,
@@ -40,8 +40,8 @@ const same = (a: unknown, b: unknown): boolean => lower(a) !== '' && lower(a) ==
 /** A spell's name as the library's lists compare it (utils/onePerName.ts): case and punctuation aside. */
 const keyOf = (name: string): string => nameKey({ name });
 const ordinal = (n: number): string => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
-/** "A cleric of level 3". */
-const aClass = (name: string, level: number): string => `${/^[aeiou]/i.test(name) ? 'An' : 'A'} ${name.toLowerCase()} of level ${level}`;
+/** "A Cleric of level 3". */
+const aClass = (name: string, level: number): string => `${/^[aeiou]/i.test(name) ? 'An' : 'A'} ${name} of level ${level}`;
 const counted = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
 
 // ---------------------------------------------------------------------------
@@ -176,6 +176,83 @@ export function classSpells(data: unknown, rules: SpellRules = {}): ClassSpells[
 }
 
 // ---------------------------------------------------------------------------
+// Spells given on top of a class's number
+// ---------------------------------------------------------------------------
+
+/** What a feature of the sheet teaches (a mapping's `learn`) beside what the class's table counts. */
+interface Taught {
+  feature: string;
+  /** The classes it is a feature of; null for a species' or a feat's. */
+  classes: string[] | null;
+  /** Given outright, by name. */
+  names: string[];
+  /** The player's to pick: so many, cantrips or levelled ones. */
+  pick?: { count: number; cantrips: boolean; list?: string };
+}
+
+function taughtOf(data: unknown, mappings: readonly MappingRow[]): Taught[] {
+  const features = collectSheetFeatures(data);
+  const wanted = new Set(features.map((f) => mappingName(f.name)));
+  const mine = mappings.filter((m) => wanted.has(lower(m.name)));
+  const held = list(rec(data).classes).map(rec);
+  const names = sheetClassLevels(data).map((c) => c.name);
+  const race = rec(data).race;
+  const owners: FeatureOrigin[] = [
+    ...held.flatMap((c) => (lower(c.subclass) ? [{ kind: 'subclass' as const, owner: String(c.subclass) }] : [])), ...names.map((owner) => ({ kind: 'class' as const, owner })),
+    ...(lower(race) ? [{ kind: 'species' as const, owner: String(race) }] : []),
+  ];
+  // An option of a choice keeps its spells on rows of its own, which count toward nothing (effects/choices.ts).
+  const options = new Set(spellRows(data).flatMap((row) => (row.fromChoice ? [lower(rec(row.fromChoice).option)] : [])));
+  return features.flatMap((f): Taught[] => {
+    const learnOf = (origin: FeatureOrigin) => resolveMapping(origin, f.name, mine)?.mapping.learn;
+    const origin = f.origin ?? [...owners, { kind: 'feat' as const, owner: f.name }].find(learnOf);
+    const learn = origin && learnOf(origin);
+    if (!learn || options.has(mappingName(f.name))) return [];
+    const classes = origin.kind === 'class' ? names.filter((n) => same(n, origin.owner))
+      : origin.kind === 'subclass' ? held.filter((c) => same(c.subclass, origin.owner)).map((c) => String(c.name).trim()) : null;
+    const pick = learn.pick && !learn.pick.withinKnown && !learn.pick.alwaysPrepared ? learn.pick : undefined;
+    return [{ feature: f.name, classes, names: learn.cantrips ?? [], ...(pick && { pick: { count: pick.count, cantrips: pick.level === 0, ...(pick.list && { list: pick.list }) } }) }];
+  });
+}
+
+interface OnTop { count: number; features: string[] }
+
+/**
+ * How many cantrips or levelled spells a class has beyond its table. A species' or a feat's pick goes to the class whose list it is
+ * from, else to the one the sheet names, else to the first; one that stands on the sheet as no class's (`apart`) raises nothing.
+ */
+function onTopOf(data: unknown, taught: readonly Taught[], ways: readonly ClassSpells[], way: ClassSpells, cantrips: boolean, apart: readonly SheetRow[]): OnTop {
+  // A class that prepares has no number of spells known for a pick to raise.
+  if (!cantrips && way.way !== 'known') return { count: 0, features: [] };
+  let standing = apart.filter((row) => (row.level === 0) === cantrips && !row.fromChoice).length;
+  const out: OnTop = { count: 0, features: [] };
+  for (const { feature, classes, pick } of taught) {
+    if (!pick || pick.cantrips !== cantrips) continue;
+    let { count } = pick;
+    if (classes) {
+      if (!classes.some((c) => same(c, way.name))) continue;
+    } else {
+      const own = Math.min(standing, count);
+      standing -= own;
+      count -= own;
+      const home = ways.find((w) => same(w.name, pick.list)) ?? ways.find((w) => same(w.name, rec(rec(data).spellcasting).class)) ?? ways[0];
+      if (home !== way) continue;
+    }
+    if (count > 0) { out.count += count; out.features.push(feature); }
+  }
+  return out;
+}
+
+/** A limit and its reason with what comes on top: "A Druid of level 2 knows 2 cantrips, and Bonus Cantrip gives 1 more." */
+const withOnTop = (limit: number | undefined, why: string, more: OnTop): [number | undefined, string] => (limit === undefined || more.count === 0 ? [limit, why]
+  : [limit + more.count, `${why.replace(/\.$/, '')}, and ${more.features.join(' and ')} ${more.features.length > 1 ? 'give' : 'gives'} ${more.count} more.`]);
+
+/** A warlock's spell above 5th level is its Mystic Arcanum, which its Spells Known does not count (SRD 5.1). */
+const isArcanum = (className: string, level: number): boolean => same(className, 'warlock') && level > 5;
+const arcanumReached = (way: Pick<ClassSpells, 'name' | 'level'>, level: number): boolean =>
+  isArcanum(way.name, level) && MYSTIC_ARCANUM_LEVELS.some((a) => a.spellLevel === level && a.warlockLevel <= way.level);
+
+// ---------------------------------------------------------------------------
 // What is said of a number, and of a spell off the list
 // ---------------------------------------------------------------------------
 
@@ -185,7 +262,7 @@ export interface SpellCount {
   count: number;
   /** Null where no table says. */
   limit: number | null;
-  /** The reason with its numbers: "A cleric of level 3 with Wisdom 16 prepares 6." Empty without a limit. */
+  /** The reason with its numbers: "A Cleric of level 3 with Wisdom 16 prepares 6." Empty without a limit. */
   why: string;
 }
 
@@ -201,8 +278,8 @@ const countOf = (count: number, limit: number | null | undefined, why: string): 
 export function spellNote(data: unknown, way: ClassSpells, spell: { name: string; level: number; classes?: readonly string[] | null }, mappings: readonly MappingRow[] = []): SpellNote | null {
   if (!spell.classes?.length || alwaysFromFeatures(data, mappings).some((s) => keyOf(s.name) === keyOf(spell.name) && s.classes.some((c) => same(c, way.name)))) return null;
   const on = spellLists(data, spell);
-  if (!way.lists.some((l) => on.some((o) => same(o, l)))) return { kind: 'not on the list', why: `${spell.name} is not on the ${way.lists[way.lists.length - 1].toLowerCase()} spell list.` };
-  if (spell.level <= way.highest) return null;
+  if (!way.lists.some((l) => on.some((o) => same(o, l)))) return { kind: 'not on the list', why: `${spell.name} is not on the ${way.lists[way.lists.length - 1]} spell list.` };
+  if (spell.level <= way.highest || arcanumReached(way, spell.level)) return null;
   return { kind: 'not on the list', why: `${spell.name} is of ${ordinal(spell.level)} level. ${aClass(way.name, way.level)} ${way.way === 'known' ? 'learns' : 'prepares'} ${way.highest ? `spells up to ${ordinal(way.highest)} level` : 'cantrips only'}.` };
 }
 
@@ -231,7 +308,7 @@ export const spellRank = (spell: { source: string; campaignId?: string | null })
 const collator = new Intl.Collator('en');
 const byLevelAndName = (a: { level: number; name: string }, b: { level: number; name: string }) => a.level - b.level || collator.compare(a.name, b.name);
 
-interface Indexed<S> { spell: S; key: string; classes: readonly string[] }
+interface Indexed<S> { spell: S; key: string; classes: readonly string[]; ids: string[] }
 interface Index<S> { spells: Indexed<S>[]; byKey: Map<string, Indexed<S>>; keyOfId: Map<string, string> }
 
 const indexes = new WeakMap<object, Index<LibrarySpell>>();
@@ -251,7 +328,7 @@ function indexOf<S extends LibrarySpell>(library: readonly S[]): Index<S> {
   }
   const spells = [...groups].map(([key, rows]): Indexed<S> => {
     const ranked = rows.length > 1 ? [...rows].sort((a, b) => spellRank(a) - spellRank(b)) : rows;
-    return { spell: ranked[0], key, classes: ranked.find((r) => r.classes?.length)?.classes ?? [] };
+    return { spell: ranked[0], key, classes: ranked.find((r) => r.classes?.length)?.classes ?? [], ids: rows.map((r) => r.id) };
     // In the order a class's spells are given, so that sorting those of one costs next to nothing.
   }).sort((a, b) => byLevelAndName(a.spell, b.spell));
   const index: Index<S> = { spells, byKey: new Map(spells.map((s) => [s.key, s])), keyOfId };
@@ -273,6 +350,14 @@ export interface SpellSource { kind: SpellSourceKind; text: string }
  */
 export type SpellState = 'always' | 'prepared' | 'known' | 'book' | 'open' | 'given';
 
+/** How the rows of a spell were found, for prepareSpell to find the same ones again on a sheet that may have changed since. */
+export interface FoundRows {
+  /** Every library row of the name, and the class lists the name is on. */
+  ids: readonly string[];
+  classes: readonly string[];
+  rows: Array<{ index: number; name: string; librarySpellId?: string; class?: string }>;
+}
+
 export interface OpenSpell<S extends LibrarySpell = LibrarySpell> {
   name: string;
   level: number;
@@ -281,6 +366,8 @@ export interface OpenSpell<S extends LibrarySpell = LibrarySpell> {
   /** The sheet's rows of it (`spellcasting.spells`), the one that says most first. */
   rows: number[];
   sources: SpellSource[];
+  /** For prepareSpell. */
+  found: FoundRows;
   state: SpellState;
   /** It can be cast now with a slot, or at will as a cantrip. */
   castable: boolean;
@@ -304,7 +391,10 @@ export interface OpenClassSpells<S extends LibrarySpell = LibrarySpell> extends 
   cantripSpells: OpenSpell<S>[];
   /** Levelled spells, by level then name; only levels that have one. */
   levels: SpellLevel<S>[];
-  /** Cantrips chosen, and levelled spells prepared or known, against `cantrips` and `max`. What is always prepared counts toward nothing. */
+  /**
+   * Cantrips chosen, and levelled spells prepared or known, against `cantrips` and `max` and what features let the class learn on top
+   * (`limit`). What is always prepared, a cantrip a feature gives outright and a warlock's Mystic Arcanum count toward nothing.
+   */
   counts: { cantrips: SpellCount; spells: SpellCount };
 }
 
@@ -321,12 +411,15 @@ const RECHARGE: Readonly<Record<string, string>> = { short: 'back after a short 
 /** An innate spell's own rule, in words. */
 function ruleOf(s: InnateSpell): string {
   const uses = !s.uses ? 'at will' : s.cost ? `for ${s.cost.amount} of ${s.cost.names[0]}` : [s.uses.max === 1 ? 'once' : `${s.uses.max} times`, RECHARGE[s.uses.recharge]].filter(Boolean).join(', ');
-  return [s.ritualOnly ? 'as a ritual only' : s.pactSlot ? `${uses}, with a warlock slot` : uses, ...(s.slotsToo ? ['or with a slot'] : [])].join(', ');
+  return [s.ritualOnly ? 'as a ritual only' : s.pactSlot ? `${uses}, with a Warlock slot` : uses, ...(s.slotsToo ? ['or with a slot'] : [])].join(', ');
 }
 
 /** The feature a choice's key names, as words: "subclass:circle of the land:circle spells" is "Circle Spells". */
 const choiceWords = (feature: string | undefined): string | undefined =>
   (feature ? mappingKeyParts(feature).name.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase()) : undefined);
+
+/** What a row is known again by. */
+const refOf = (row: SheetRow, index: number): FoundRows['rows'][number] => ({ index, name: row.name, ...(row.librarySpellId && { librarySpellId: row.librarySpellId }), ...(row.class && { class: row.class }) });
 
 const spellRows = (data: unknown): SheetRow[] => list(rec(rec(data).spellcasting).spells).map(rec) as unknown as SheetRow[];
 
@@ -344,7 +437,7 @@ class Gathered<S extends LibrarySpell> {
   readonly entries = new Map<string, OpenSpell<S>>();
   add(key: string, said: { name: string; level: number; spell?: S }, source: SpellSource): OpenSpell<S> {
     let entry = this.entries.get(key);
-    if (!entry) this.entries.set(key, entry = { ...said, rows: [], sources: [], state: 'open', castable: false, ritual: false, counts: false });
+    if (!entry) this.entries.set(key, entry = { ...said, rows: [], sources: [], found: { ids: [], classes: [], rows: [] }, state: 'open', castable: false, ritual: false, counts: false });
     if (!entry.sources.some((s) => s.text === source.text)) entry.sources.push(source);
     return entry;
   }
@@ -469,15 +562,23 @@ export function openSpells<S extends LibrarySpell>(data: unknown, library: reado
   }
 
   const limit = fifthEditionPreparedMax(data, rules.edition);
+  const taught = taughtOf(data, rules.mappings ?? []);
+  const apart = rows.filter((_, i) => !mine.has(i));
   const preparing = ways.filter((w) => w.way !== 'known').length;
   return {
     classes: gathered.map(({ way, g, listed }) => {
       // A maximum typed by hand is one for the whole sheet: a lone preparing class's own.
       const max = way.way !== 'known' && preparing === 1 && limit.mode === 'manual' && limit.max !== undefined ? limit.max : way.max;
       const spells = g.sorted();
+      const given = new Set(taught.filter((t) => !t.classes || t.classes.some((c) => same(c, way.name))).flatMap((t) => t.names.map(keyOf)));
+      const [cantrips, whyCantrips] = withOnTop(way.cantrips, way.why.cantrips, onTopOf(data, taught, ways, way, true, apart));
+      const [most, whySpells] = withOnTop(max, max === way.max ? way.why.spells : `The maximum typed on the sheet is ${max}.`, onTopOf(data, taught, ways, way, false, apart));
       for (const entry of spells) {
         // Kept prepared by a feature, though the sheet's own row of it was prepared before that.
-        if (entry.state === 'always') entry.counts = false;
+        if (entry.state === 'always' || isArcanum(way.name, entry.level) || (entry.level === 0 && given.has(keyOf(entry.name)))) entry.counts = false;
+        if (arcanumReached(way, entry.level) && entry.state === 'known') entry.rule ??= 'once without a slot, back after a long rest';
+        const known = index.byKey.get(keyOf(entry.name));
+        entry.found = { ids: known?.ids ?? [], classes: known?.classes ?? [], rows: entry.rows.map((i) => refOf(rows[i], i)) };
         entry.castable ||= ['always', 'prepared', 'known'].includes(entry.state);
         const ritual = entry.spell?.ritual || entry.rows.some((i) => rows[i].ritual);
         if (ritual && entry.state !== 'open' && entry.state !== 'given') {
@@ -495,8 +596,8 @@ export function openSpells<S extends LibrarySpell>(data: unknown, library: reado
         levels[levels.length - 1].spells.push(entry);
       }
       const counts = {
-        cantrips: countOf(spells.filter((s) => s.level === 0 && s.counts).length, way.cantrips, way.why.cantrips),
-        spells: countOf(spells.filter((s) => s.level > 0 && s.counts).length, max, max === way.max ? way.why.spells : `The maximum typed on the sheet is ${max}.`),
+        cantrips: countOf(spells.filter((s) => s.level === 0 && s.counts).length, cantrips, whyCantrips),
+        spells: countOf(spells.filter((s) => s.level > 0 && s.counts).length, most, whySpells),
       };
       return { ...way, ...(max !== undefined && { max }), listed, cantripSpells: spells.filter((s) => s.level === 0), levels, counts };
     }),
@@ -517,8 +618,24 @@ function levelAt(data: unknown, rules: SpellRules, way: ClassSpells, s: AlwaysSp
 /** What preparing wrote into a row, kept on it (`fromPreparing`): a row that still says the same was changed by nobody. */
 export interface PreparedRow { name: string; level: number; ritual: boolean; concentration: boolean; class: string; ability?: AbilityKey }
 
-/** The spell to prepare: an entry of openSpells has it all (`{ name, level, spell }`). */
-export interface SpellToPrepare { name: string; level: number; spell?: Omit<LibrarySpell, 'source' | 'campaignId'> }
+/** The spell to prepare: an entry of openSpells has it all. Without `found` its rows are looked for by the library's id and the name. */
+export interface SpellToPrepare { name: string; level: number; spell?: Omit<LibrarySpell, 'source' | 'campaignId'>; found?: FoundRows }
+
+/** The sheet's rows of a spell for a class: those openSpells found, where they stand now, and any written since that it would find. */
+function rowsToPrepare(data: unknown, spells: readonly SheetRow[], className: string, { name, spell, found }: SpellToPrepare): number[] {
+  const key = keyOf(spell?.name ?? name);
+  const ids = found?.ids ?? (spell ? [spell.id] : []);
+  const again = (found?.rows ?? []).flatMap((ref) => {
+    const is = (row: SheetRow | undefined) => !!row && row.name === ref.name && row.librarySpellId === ref.librarySpellId && row.class === ref.class;
+    const at = is(spells[ref.index]) ? ref.index : spells.findIndex(is);
+    return at >= 0 ? [at] : [];
+  });
+  const lists = found?.classes ?? spell?.classes ?? undefined;
+  // A row linked to a spell of another name is that one's, whatever it is called.
+  const since = spells.flatMap((row, i) => (row.level > 0 && (row.librarySpellId && ids.length ? ids.includes(row.librarySpellId) : keyOf(String(row.name ?? '')) === key)
+    && isSpellOfClass(data, row, className, lists) ? [i] : []));
+  return [...new Set([...again, ...since])].filter((i) => spells[i].level > 0);
+}
 
 /** The fields of a row preparing writes, which are no change by hand. */
 const WRITTEN = new Set(['name', 'level', 'ritual', 'concentration', 'class', 'ability', 'prepared', 'librarySpellId', 'libraryAppliedId', 'librarySyncedAt', 'fromPreparing']);
@@ -552,8 +669,7 @@ export function prepareSpell<T>(data: T, way: Pick<ClassSpells, 'name' | 'way' |
   if (way.way === 'known') throw new Error(`${way.name}: this class knows its spells and prepares none.`);
   const spells = spellRows(data);
   const key = keyOf(name);
-  const mine = spells.flatMap((row, i) => (row.level > 0 && ((!!target.spell && row.librarySpellId === target.spell.id) || keyOf(String(row.name ?? '')) === key)
-    && isSpellOfClass(data, row, way.name, target.spell?.classes ?? undefined) ? [i] : []));
+  const mine = rowsToPrepare(data, spells, way.name, target);
   const always = mine.some((i) => spells[i].alwaysPrepared)
     || alwaysFromFeatures(data, mappings).some((s) => keyOf(s.name) === key && s.classes.some((c) => same(c, way.name)));
   if (always) {
@@ -571,14 +687,15 @@ export function prepareSpell<T>(data: T, way: Pick<ClassSpells, 'name' | 'way' |
 }
 
 /**
- * Whether a cast of a spell the sheet has no row for needs it prepared: it is on the list of a class of the sheet that prepares (a
- * class beside it that knows its spells has a row for each). Not for one a feature gives or keeps always prepared, and not in the 2024 edition. `lists`: the
+ * Whether a spell cast without a row on the sheet is one that is not prepared, which is said and never refused: it is on the list of a class of the sheet that prepares from it
+ * (a class beside it that knows its spells has a row for each). As a `ritual` also on a wizard's, whose book is the rows; a wizard's
+ * other casts are left to the table, as the sheet does not say. Not for one a feature gives or keeps always prepared, and not in the 2024 edition. `lists`: the
  * library's class lists of the spell.
  */
-export function unpreparedOfList(data: unknown, spell: { id?: string | null; name: string; level: number; classes: readonly string[] }, rules: Pick<SpellRules, 'mappings' | 'edition'> = {}): boolean {
+export function unpreparedOfList(data: unknown, spell: { id?: string | null; name: string; level: number; classes: readonly string[] }, rules: Pick<SpellRules, 'mappings' | 'edition'> & { ritual?: boolean } = {}): boolean {
   if (spell.level < 1 || rules.edition === '2024' || listedSpellsNamed(data, spell).length > 0) return false;
   const lists = spellLists(data, spell);
-  if (!classSpells(data).some((c) => c.way !== 'known' && lists.some((l) => same(l, c.name)))) return false;
+  if (!classSpells(data).some((c) => (c.way === 'list' || (c.way === 'book' && rules.ritual)) && lists.some((l) => same(l, c.name)))) return false;
   return !alwaysFromFeatures(data, rules.mappings).some((s) => s.classes.length > 0 && keyOf(s.name) === keyOf(spell.name));
 }
 
@@ -623,11 +740,18 @@ export interface SpellGain {
   lines: string[];
 }
 
-/** The class's own cantrips or levelled spells on the sheet that its table counts. */
-function heldOf(data: unknown, name: string, cantrips: boolean): number {
-  const rows = spellRows(data).filter((r) => (r.level === 0) === cantrips && !r.alwaysPrepared && !r.fromChoice && isSpellOfClass(data, r, name));
-  const typed = cantrips ? list(rec(rec(data).spellcasting).cantrips).filter((n): n is string => typeof n === 'string' && !!n.trim() && isSpellOfClass(data, { name: n }, name)) : [];
-  return new Set([...rows.map((r) => keyOf(String(r.name ?? ''))), ...typed.map(keyOf)]).size;
+/** The class's own cantrips or levelled spells on the sheet that its table counts: without what features give on top. */
+function heldOf(data: unknown, name: string, cantrips: boolean, rules: SpellRules): number {
+  const taught = taughtOf(data, rules.mappings ?? []);
+  const given = new Set(taught.filter((t) => !t.classes || t.classes.some((c) => same(c, name))).flatMap((t) => t.names.map(keyOf)));
+  const counts = (spell: string) => !cantrips || !given.has(keyOf(spell));
+  const all = spellRows(data);
+  const rows = all.filter((r) => (r.level === 0) === cantrips && !r.alwaysPrepared && !r.fromChoice && !isArcanum(name, r.level) && counts(String(r.name ?? '')) && isSpellOfClass(data, r, name));
+  const typed = cantrips ? list(rec(rec(data).spellcasting).cantrips).filter((n): n is string => typeof n === 'string' && !!n.trim() && counts(n) && isSpellOfClass(data, { name: n }, name)) : [];
+  const ways = classSpells(data, rules);
+  const way = ways.find((w) => same(w.name, name));
+  const more = way ? onTopOf(data, taught, ways, way, cantrips, all.filter((r) => !ways.some((w) => isSpellOfClass(data, r, w.name)))).count : 0;
+  return Math.max(0, new Set([...rows.map((r) => keyOf(String(r.name ?? ''))), ...typed.map(keyOf)]).size - more);
 }
 
 /**
@@ -647,22 +771,22 @@ export function spellGain(before: unknown, after: unknown, className: string, ru
     const [one, more] = cantrips ? ['cantrip', 'cantrips'] : ['spell', 'spells'];
     // A class of the library without a number of cantrips has none; without its row nobody knows.
     if (total === undefined) return cantrips && rules.classes?.some((c) => same(c.name, now.name)) ? { count: 0, why: `${who} learns no cantrips.` } : { count: null, why: '' };
-    const on = held ? heldOf(before, className, cantrips) : 0;
+    const on = held ? heldOf(before, className, cantrips, rules) : 0;
     const gives = Math.max(0, total - (had ?? 0));
     const count = Math.max(gives, total - on);
     return { count, why: `${who} knows ${counted(total, one, more)}${count > gives ? `, and the sheet has ${on}` : had ? `, ${gives === 0 ? 'as before' : `${gives} more than before`}` : ''}: ${count === 0 ? 'none' : count} to learn now.` };
   };
   const learn: SpellLimit = now.way === 'known' ? limit(now.max, was?.max, false)
     : now.way === 'book' ? { count: was ? 2 : now.book!, why: was ? 'A level adds two spells to the spellbook.' : `A new spellbook holds ${now.book} spells.` }
-      : { count: 0, why: `${some} prepares from the whole ${now.name.toLowerCase()} spell list and learns no single spells.` };
-  const swaps = now.way === 'known' && !!was && SPELL_SWAPPERS.has(lower(now.name)) && heldOf(before, className, false) > 0;
+      : { count: 0, why: `${some} prepares from the whole ${now.name} spell list and learns no single spells.` };
+  const swaps = now.way === 'known' && !!was && SPELL_SWAPPERS.has(lower(now.name)) && heldOf(before, className, false, rules) > 0;
   const swap: SpellLimit = swaps ? { count: 1, why: 'One spell you know may be changed for another at each level.' }
     : { count: 0, why: now.way !== 'known' ? `${some} prepares its spells and changes them after a long rest.` : was ? `${some} changes no spell it knows here.` : 'There is no spell to change yet.' };
   const cantrips = limit(now.cantrips, was?.cantrips, true);
   const prepare = now.way !== 'known' && now.max !== undefined ? { max: now.max, more: now.max - (was?.max ?? 0) } : undefined;
   const opens = now.highest > (was?.highest ?? 0) ? now.highest : undefined;
   const lines = [
-    ...(opens ? [now.way === 'list' ? `All ${ordinal(opens)}-level spells of the ${now.name.toLowerCase()} spell list are open now.` : `Spells of ${ordinal(opens)} level are open now.`] : []),
+    ...(opens ? [now.way === 'list' ? `All ${ordinal(opens)}-level spells of the ${now.name} spell list are open now.` : `Spells of ${ordinal(opens)} level are open now.`] : []),
     ...(prepare && prepare.more > 0 ? [was ? `You can prepare ${prepare.more} more: ${counted(prepare.max, 'spell')} in all.` : `You can prepare ${counted(prepare.max, 'spell')}.`] : []),
     ...(learn.count ? [now.way === 'book' ? `Add ${counted(learn.count, 'spell')} to the spellbook.` : `Learn ${counted(learn.count, 'spell')}.`] : []),
     ...(cantrips.count ? [`Learn ${counted(cantrips.count, 'cantrip')}.`] : []),

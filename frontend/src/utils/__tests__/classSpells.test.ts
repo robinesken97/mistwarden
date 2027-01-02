@@ -221,6 +221,52 @@ describe('the spells open to a class', () => {
   });
 });
 
+describe('spells given on top of what the class has', () => {
+  const entry = (kind: string, owner: string, name: string) => ({ name, description: '', origin: { kind, owner } });
+  const rows = (names: string[], level: number, cls: string, over = {}) => names.map((name) => ({ name, level, prepared: false, ritual: false, concentration: false, class: cls, ...over }));
+  const some = (n: number, of = 'Spell') => Array.from({ length: n }, (_, i) => `${of} ${i}`);
+  const counts = (s: unknown, rules: SpellRules = RULES) => open(s, rules).classes[0].counts;
+
+  it('raise the number: the land\'s Bonus Cantrip for a druid', () => {
+    const druid = (n: number) => sheet([{ name: 'Druid', level: 2, subclass: 'Circle of the Land' }], { featuresAndTraits: [entry('subclass', 'Circle of the Land', 'Bonus Cantrip')], spellcasting: { spells: rows(some(n), 0, 'Druid') } });
+    expect(counts(druid(3)).cantrips).toEqual({ kind: 'open', count: 3, limit: 3, why: 'A Druid of level 2 knows 2 cantrips, and Bonus Cantrip gives 1 more.' });
+    expect(counts(druid(4)).cantrips.kind).toBe('over');
+  });
+
+  it('are left out by name where a feature gives them outright: a domain\'s Light', () => {
+    const mappings = [{ kind: 'subclass', owner: 'test domain', name: 'test light', mapping: { learn: { cantrips: ['Light'] } } }] as MappingRow[];
+    const cleric = sheet([{ name: 'Cleric', level: 2, subclass: 'Test Domain' }], { featuresAndTraits: [entry('subclass', 'Test Domain', 'Test Light')], spellcasting: { spells: rows(['Light', ...some(3)], 0, 'Cleric') } });
+    expect(counts(cleric, { ...RULES, mappings }).cantrips).toMatchObject({ kind: 'open', count: 3, limit: 3 });
+  });
+
+  it('raise it for a species\' cantrip written as a plain name, and not for one that stands apart', () => {
+    const elf = (over: object) => sheet([{ name: 'Wizard', level: 1 }], { race: 'High Elf', featuresAndTraits: [entry('species', 'High Elf', 'Cantrip')], spellcasting: over });
+    expect(counts(elf({ cantrips: ['Light', 'Fire Bolt', 'Mage Hand', 'Mending'] })).cantrips).toMatchObject({ kind: 'open', count: 4, limit: 4 });
+    const apart = { spells: [{ name: 'Mending', level: 0, prepared: false, ritual: false, concentration: false, ability: 'int' }], cantrips: ['Light', 'Fire Bolt', 'Mage Hand'] };
+    expect(counts(elf(apart)).cantrips).toMatchObject({ kind: 'open', count: 3, limit: 3 });
+  });
+
+  it('raise it for a Lore bard\'s two extra spells, and not for those its table counts already', () => {
+    const bard = (n: number, level = 6, name = 'Additional Magical Secrets') => sheet([{ name: 'Bard', level, subclass: 'College of Lore' }], { featuresAndTraits: [name === 'Magical Secrets' ? entry('class', 'Bard', name) : entry('subclass', 'College of Lore', name)], spellcasting: { spells: rows(some(n), 1, 'Bard') } });
+    expect(counts(bard(11)).spells).toEqual({ kind: 'open', count: 11, limit: 11, why: 'A Bard of level 6 knows 9 spells, and Additional Magical Secrets gives 2 more.' });
+    expect(counts(bard(15, 10, 'Magical Secrets')).spells).toMatchObject({ kind: 'over', limit: 14 });
+    // At a level-up the two are no reason to learn fewer.
+    expect(spellGain(bard(11), { ...bard(11), classes: [{ name: 'Bard', level: 7, subclass: 'College of Lore' }], level: 7 }, 'Bard', RULES)?.learn.count).toBe(1);
+  });
+
+  it('leave a warlock\'s Mystic Arcanum out, with no note, from the level it comes at', () => {
+    const library = [...LIBRARY, spell('Circle of Death', 6, ['Sorcerer', 'Warlock', 'Wizard'])];
+    const warlock = (level: number, n: number) => sheet([{ name: 'Warlock', level }], { spellcasting: { spells: [...rows(some(n), 1, 'Warlock'), ...rows(['Circle of Death'], 6, 'Warlock')] } });
+    const at11 = warlock(11, 11);
+    expect(open(at11, RULES, library).classes[0].counts.spells).toMatchObject({ kind: 'open', count: 11, limit: 11 });
+    expect(find(at11, 'Circle of Death', 0, RULES, library)).toMatchObject({ state: 'known', counts: false });
+    expect(find(at11, 'Circle of Death', 0, RULES, library)?.note).toBeUndefined();
+    expect(spellNote(at11, classSpells(at11, RULES)[0], library[library.length - 1])).toBeNull();
+    expect(spellNote(at11, classSpells(at11, RULES)[0], { name: 'Test Seven', level: 7, classes: ['Warlock'] })?.kind).toBe('not on the list');
+    expect(spellGain(at11, sheet([{ name: 'Warlock', level: 13 }]), 'Warlock', RULES)?.learn).toMatchObject({ count: 1, why: expect.not.stringContaining('the sheet has 12') });
+  });
+});
+
 describe('preparing', () => {
   const CLERIC = { name: 'Cleric', way: 'list' as const };
   const cleric = sheet([{ name: 'Cleric', level: 3 }]);
@@ -272,12 +318,33 @@ describe('preparing', () => {
     expect(find(prepareSpell(on, { name: 'Wizard', way: 'book' }, find(on, 'Detect Magic', 1)!, true), 'Detect Magic', 1)).toMatchObject({ state: 'prepared' });
   });
 
+  it('goes by the rows the list was shown with: one linked under a name of its own', () => {
+    const library = [...LIBRARY, spell('Bless', 1, ['Cleric'], { id: 'own', source: 'custom', campaignId: 'c' })];
+    const dawn = (prepared: boolean) => sheet([{ name: 'Cleric', level: 3 }], { spellcasting: { spells: [{ name: 'My Own', level: 1, prepared: false, ritual: false, concentration: false }, { name: 'Bless of Dawn', level: 1, prepared, ritual: false, concentration: true, class: 'Cleric', librarySpellId: 'srd:Bless' }] } });
+    const off = prepareSpell(dawn(true), CLERIC, find(dawn(true), 'Bless', 0, RULES, library)!, false);
+    expect(off.spellcasting?.spells).toMatchObject([{ name: 'My Own' }, { name: 'Bless of Dawn', prepared: false }]);
+    const on = prepareSpell(dawn(false), CLERIC, find(dawn(false), 'Bless', 0, RULES, library)!, true);
+    expect(on.spellcasting?.spells).toMatchObject([{ name: 'My Own', prepared: false }, { name: 'Bless of Dawn', prepared: true }]);
+    // The sheet changed meanwhile: the row is looked for again, and never another one taken in its place.
+    const moved = dawn(true);
+    moved.spellcasting!.spells = moved.spellcasting!.spells!.slice(1);
+    expect(prepareSpell(moved, CLERIC, find(dawn(true), 'Bless', 0, RULES, library)!, false).spellcasting?.spells).toMatchObject([{ name: 'Bless of Dawn', prepared: false }]);
+  });
+
+  it('goes by them for a row without a class, where a book\'s row without class lists stands first', () => {
+    const library = [...LIBRARY, spell('Bless', 1, [], { id: 'book', source: 'custom:test' })];
+    const both = (prepared: boolean) => sheet([{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }], { spellcasting: { class: 'Wizard', ability: 'Intelligence', spells: [{ name: 'Bless', level: 1, prepared, ritual: false, concentration: true }] } });
+    expect(find(both(true), 'Bless', 1, RULES, library)).toMatchObject({ state: 'prepared', rows: [0] });
+    expect(prepareSpell(both(true), CLERIC, find(both(true), 'Bless', 1, RULES, library)!, false).spellcasting?.spells).toMatchObject([{ prepared: false }]);
+    expect(prepareSpell(both(false), CLERIC, find(both(false), 'Bless', 1, RULES, library)!, true).spellcasting?.spells).toMatchObject([{ prepared: true }]);
+  });
+
   it('goes over the maximum, and says so', () => {
     const one = sheet([{ name: 'Cleric', level: 1 }], { stats: { wisdom: score(10) } });
     const names = ['Bless', 'Command'].map((name) => ({ target: find(one, name)!, on: true }));
     const [found] = open(prepareListSpells(one, CLERIC, names)).classes;
-    expect(found).toMatchObject({ max: 1, counts: { spells: { kind: 'over', count: 2, limit: 1, why: 'A cleric of level 1 with Wisdom 10 prepares 1.' } } });
-    expect(open(sheet([{ name: 'Cleric', level: 3 }])).classes[0].counts).toEqual({ cantrips: { kind: 'open', count: 0, limit: 3, why: 'A cleric of level 3 knows 3 cantrips.' }, spells: { kind: 'open', count: 0, limit: 6, why: 'A cleric of level 3 with Wisdom 16 prepares 6.' } });
+    expect(found).toMatchObject({ max: 1, counts: { spells: { kind: 'over', count: 2, limit: 1, why: 'A Cleric of level 1 with Wisdom 10 prepares 1.' } } });
+    expect(open(sheet([{ name: 'Cleric', level: 3 }])).classes[0].counts).toEqual({ cantrips: { kind: 'open', count: 0, limit: 3, why: 'A Cleric of level 3 knows 3 cantrips.' }, spells: { kind: 'open', count: 0, limit: 6, why: 'A Cleric of level 3 with Wisdom 16 prepares 6.' } });
     expect(open({ ...one, preparedMaxMode: 'manual', preparedMax: 7 }).classes[0]).toMatchObject({ max: 7, counts: { spells: { limit: 7, why: 'The maximum typed on the sheet is 7.' } } });
   });
 
@@ -298,12 +365,12 @@ describe('a spell that is not open to the class', () => {
   const note = (name: string, s: unknown = cleric) => spellNote(s, classSpells(s, RULES)[0], LIBRARY.find((x) => x.name === name)!);
 
   it('can be taken, and is said with its reason', () => {
-    expect(note('Fireball')).toEqual({ kind: 'not on the list', why: 'Fireball is not on the cleric spell list.' });
-    expect(note('Revivify')).toEqual({ kind: 'not on the list', why: 'Revivify is of 3rd level. A cleric of level 3 prepares spells up to 2nd level.' });
+    expect(note('Fireball')).toEqual({ kind: 'not on the list', why: 'Fireball is not on the Cleric spell list.' });
+    expect(note('Revivify')).toEqual({ kind: 'not on the list', why: 'Revivify is of 3rd level. A Cleric of level 3 prepares spells up to 2nd level.' });
     expect(note('Bless')).toBeNull();
     expect(spellNote(cleric, classSpells(cleric)[0], { name: 'My Own', level: 1, classes: [] })).toBeNull();
     const taken = prepareSpell(cleric, { name: 'Cleric', way: 'list' }, { name: 'Fireball', level: 3, spell: LIBRARY.find((x) => x.name === 'Fireball') }, true);
-    expect(find(taken, 'Fireball')).toMatchObject({ state: 'prepared', counts: true, note: { kind: 'not on the list', why: 'Fireball is not on the cleric spell list.' } });
+    expect(find(taken, 'Fireball')).toMatchObject({ state: 'prepared', counts: true, note: { kind: 'not on the list', why: 'Fireball is not on the Cleric spell list.' } });
     expect(find(taken, 'Bless')?.note).toBeUndefined();
   });
 
@@ -317,7 +384,7 @@ describe('the picks of a new character that start prepared', () => {
   const picks = ['Bless', 'Command', 'Cure Wounds', 'Detect Magic', 'Aid'].map((name) => ({ name, level: 1 }));
   const of = (s: unknown) => pickedPrepared(s, classSpells(s, RULES)[0], [{ name: 'Light', level: 0 }, ...picks]);
   it('are all of them for a class that prepares from its list, over the maximum too, with the reason', () => {
-    expect(of(sheet([{ name: 'Cleric', level: 1 }]))).toEqual({ prepared: picks.map((p) => p.name), count: { kind: 'over', count: 5, limit: 4, why: 'A cleric of level 1 with Wisdom 16 prepares 4.' } });
+    expect(of(sheet([{ name: 'Cleric', level: 1 }]))).toEqual({ prepared: picks.map((p) => p.name), count: { kind: 'over', count: 5, limit: 4, why: 'A Cleric of level 1 with Wisdom 16 prepares 4.' } });
     // What the domain keeps prepared is none of them.
     expect(of(sheet([{ name: 'Cleric', level: 1, subclass: 'Life Domain' }], LIFE))).toMatchObject({ prepared: ['Command', 'Detect Magic', 'Aid'], count: { kind: 'open', count: 3 } });
   });
@@ -348,9 +415,9 @@ describe('what a level brings', () => {
 
   it('is one more to prepare and a level of spells for a class that prepares from its list, and nothing to learn', () => {
     expect(gain('Cleric', 3)).toMatchObject({ way: 'list', learn: { count: 0 }, swap: { count: 0 }, prepare: { max: 6, more: 1 }, opens: 2 });
-    expect(gain('Cleric', 3).lines).toEqual(['All 2nd-level spells of the cleric spell list are open now.', 'You can prepare 1 more: 6 spells in all.', 'Learn 3 cantrips.']);
+    expect(gain('Cleric', 3).lines).toEqual(['All 2nd-level spells of the Cleric spell list are open now.', 'You can prepare 1 more: 6 spells in all.', 'Learn 3 cantrips.']);
     expect(gain('Cleric', 4).opens).toBeUndefined();
-    expect(limitCount(gain('Druid', 2).learn, 1)).toEqual({ kind: 'over', count: 1, limit: 0, why: 'A druid prepares from the whole druid spell list and learns no single spells.' });
+    expect(limitCount(gain('Druid', 2).learn, 1)).toEqual({ kind: 'over', count: 1, limit: 0, why: 'A Druid prepares from the whole Druid spell list and learns no single spells.' });
     expect(gain('Paladin', 2)).toMatchObject({ prepare: { max: 4, more: 4 }, opens: 1, cantrips: { count: 0 } });
     expect(spellGain(sheet([{ name: 'Fighter', level: 1 }]), sheet([{ name: 'Fighter', level: 2 }]), 'Fighter', RULES)).toBeNull();
   });
@@ -365,7 +432,7 @@ describe('what a level brings', () => {
     expect(bard).toMatchObject({ way: 'known', learn: { count: 1 }, swap: { count: 1 }, opens: 3 });
     expect(bard.prepare).toBeUndefined();
     expect(limitCount(bard.learn, 1).kind).toBe('open');
-    expect(limitCount(bard.learn, 2)).toEqual({ kind: 'over', count: 2, limit: 1, why: 'A bard of level 5 knows 8 spells, 1 more than before: 1 to learn now.' });
+    expect(limitCount(bard.learn, 2)).toEqual({ kind: 'over', count: 2, limit: 1, why: 'A Bard of level 5 knows 8 spells, 1 more than before: 1 to learn now.' });
     // Fewer on the sheet than the table says: what is missing may be caught up; more, and the level still gives its own.
     expect(gain('Bard', 5, known(5)).learn.count).toBe(3);
     expect(gain('Bard', 5, known(12)).learn.count).toBe(1);
