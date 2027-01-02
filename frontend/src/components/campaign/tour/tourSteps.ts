@@ -417,7 +417,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     body: 'The foot of Initiative says whose turn it is. On your own turn, End turn there passes it on.',
     task: 'See whose turn it is. If it is yours, press End turn.',
     targets: ['panel-initiative'],
-    parts: ['turn-foot'],
+    parts: ['turn-wolf', 'turn-scout', 'turn-foot'],
     openers: RAIL('initiative'),
   },
   END,
@@ -578,7 +578,7 @@ export const SIDE_TOUR: readonly TourStep[] = [
     moment: 'fight',
     keeps: 'view',
     targets: ['panel-initiative'],
-    parts: ['turn-foot'],
+    parts: ['turn-wolf', 'turn-scout', 'turn-foot'],
     openers: RAIL('initiative'),
   },
   {
