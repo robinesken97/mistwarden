@@ -482,6 +482,38 @@ describe('a given die', () => {
     expect([await eventually(hpNow, (hp) => hp === 15), await held()]).toEqual([15, []]);
   });
 
+  it('comes back with the hit it did not turn, once the DM takes that back', async () => {
+    await begin();
+    const { eventId } = await attack((await acOf()) + 5);
+    expect(await take((await offered()).id, { typed: { total: 4 } })).toMatchObject({ ok: true });
+    await eventually(hpNow, (hp) => hp === 15);
+    await settled();
+    expect(await call(gm, 'combat.undo', { eventId })).toEqual({ ok: true });
+    expect([await hpNow(), await held(), !!economy('ally')?.reaction]).toEqual([20, [{ die: 6, from: 'Vela', featureName: 'Test Verse', plus: 2, ac: true }], false]);
+    expect(await call(gm, 'combat.undo', { eventId, again: true })).toEqual({ ok: true });
+    expect([await hpNow(), await held(), economy('ally')?.reaction]).toEqual([15, [], true]);
+  });
+
+  it.each([[0, 1], [1, 0]])('of two equal dice each comes back with its own hit, number %i first', async (...order) => {
+    await begin();
+    await give();
+    const hits: string[] = [];
+    for (const left of [1, 0]) {
+      offers.other.length = 0;
+      fight('orc', 'ally', 'hero');
+      hits.push((await attack((await acOf()) + 5)).eventId as string);
+      const asked = await offered();
+      expect(await take(asked.id, { option: asked.options![0].key, typed: { total: 4 } })).toMatchObject({ ok: true });
+      await eventually(hpNow, (hp) => hp === 10 + 5 * left);
+      await settled();
+      expect(await held()).toHaveLength(left);
+    }
+    for (const [i, at] of order.entries()) {
+      expect(await call(gm, 'combat.undo', { eventId: hits[at] })).toEqual({ ok: true });
+      expect([await hpNow(), (await held()).length]).toEqual([15 + 5 * i, i + 1]);
+    }
+  });
+
   it('is kept where the card is let pass, and goes on a damage roll instead', async () => {
     await begin();
     await attack(await acOf());
