@@ -522,6 +522,25 @@ afterwards on an instance that is not throwaway. WebKit here is Playwright's bui
 it catches layout and engine differences, but final checks on iOS belong on a
 real device.
 
+### A whole evening in the browser (Playwright)
+
+`frontend/e2e/evening.play.ts` plays an evening through the screens: one DM and
+four players, one on a phone size and one with a sheet typed in by hand and
+real dice. It goes from the setup wizard over the travel map, fights on
+Digital, Hybrid and Table, rests and a level-up to a player who leaves and
+comes back. After its steps it reads the API and holds the pages against what
+is stored, and at the end no page may have had an error. CI does not run it: it
+takes some four minutes and needs an instance that was never set up, with
+internet access for the SRD library. From `frontend/`:
+
+```bash
+E2E_EVENING=1 E2E_BASE_URL=http://localhost:3000 E2E_SETUP_TOKEN=<the setup token> \
+  npx playwright test --project=evening --trace off
+```
+
+The server must know its own address (`APP_URL`), as the invitation link
+carries it.
+
 ### Panel geometry sweep (Playwright)
 
 `frontend/scripts/geometry-sweep.mjs` opens the table's side panels in

@@ -324,7 +324,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     name: 'Shield of Faith', source: { kind: 'spell', name: 'Shield of Faith' }, duration: { rounds: 100 }, concentration: true,
     modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }],
   },  // "Until the start of your next turn, you have a +5 bonus to AC, including against the triggering attack". One round on the caster's clock:
-  // it ends as the caster's next turn starts. The reaction is the caster's to take; "no damage from magic missile" is the player's to tell.
+  // it ends as the caster's next turn starts. The reaction is the caster's to take; "no damage from magic missile" is the server's (reactions.ts shieldStops).
   // As a reaction to a hit (reactions.ts), the +5 counts against the triggering attack too.
   shield: {
     name: 'Shield', source: { kind: 'spell', name: 'Shield' }, duration: { rounds: 1 },

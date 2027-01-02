@@ -196,6 +196,8 @@ export interface CombatTargetRow {
    * passed save) and nothing followed (06c). Never on a hit or a failed save, whose damage or effect may come by hand.
    */
   noEffect: boolean;
+  /** How many darts of a spell that hits by itself struck it, or would have but for a Shield (`outcome` `miss`). */
+  darts: number | null;
   passedBy: string | null;
   disadvantage: string | null;
   reactions: string[];
@@ -234,11 +236,16 @@ export interface RowOptions {
   viewerIsGm?: boolean;
 }
 
+/** What was rolled for this target: the event's damage, once for each dart that struck it. */
+const rolledFor = ({ damage }: CombatEventSent, { darts = 1 }: Pick<CombatTargetSent, 'darts'>): number | null => (damage ? damage.total * darts : null);
+/** "3 darts". */
+export const dartsText = (n: number): string => `${n} dart${n === 1 ? '' : 's'}`;
+
 export function targetRow(event: CombatEventSent, t: CombatTargetSent, index: number, opts: RowOptions = {}): CombatTargetRow {
   const creature = rowCreature(t.creature);
   // Closed unanswered: it waits for nothing any more, the head says so.
   const state = event.unanswered && isWaiting(t) ? 'none' : saveState(t);
-  const rolled = event.damage?.total ?? null;
+  const rolled = rolledFor(event, t);
   const damage: RowDamage | null = t.damage
     ? {
       amount: t.damage.amount ?? null,
@@ -266,6 +273,7 @@ export function targetRow(event: CombatEventSent, t: CombatTargetSent, index: nu
     heal: t.heal ? { amount: t.heal.amount ?? null, applied: t.heal.applied, ...(t.heal.withheld ? { withheld: t.heal.withheld } : opts.viewerIsGm && event.stage === 'applied' && !t.heal.applied && { failed: true as const }) } : null,
     consequences,
     noEffect: opts.viewerIsGm === true && !creature.masked && settled && wentItsWay && nothing,
+    darts: t.darts ?? null,
     passedBy: t.passedBy ?? null,
     disadvantage: t.disadvantage ?? null,
     reactions: (t.reactions ?? []).map((r) => r.name),
@@ -323,7 +331,7 @@ export function combatColumns(events: readonly CombatEventSent[], others: readon
       if (d?.amount === undefined) continue;
       amountDigits = Math.max(amountDigits, String(d.amount).length);
       maxMarks = Math.max(maxMarks, damageMarks(d).length);
-      const changed = d.half === true || (d.defenses?.length ?? 0) > 0 || (event.damage !== undefined && event.damage.total !== d.amount);
+      const changed = d.half === true || (d.defenses?.length ?? 0) > 0 || (event.damage !== undefined && rolledFor(event, t) !== d.amount);
       const here = changed ? 'changed' : 'amount';
       if (DAMAGE_RANK[here] > DAMAGE_RANK[damage]) damage = here;
     }

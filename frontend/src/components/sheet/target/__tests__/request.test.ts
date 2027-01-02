@@ -64,7 +64,6 @@ describe('event or plain roll, as the row is pressed', () => {
   it('no choosing starts for what no request can say: the player reads that it was rolled without a target', () => {
     const cases: Array<Pressed | NoPress> = [
       weaponPress(ctx, () => ({ attack: { ...club, riders: Array.from({ length: 9 }, (_, i) => ({ name: `R${i}`, effectId: `r${i}`, on: true, type: 'fire' as const, effectName: `R${i}`, damage: { expression: '+1d4', dice: 1, sides: 4, bonus: 0, label: `R${i}` } })) } }), none),
-      spellPress(ctx, spell('Magic Missile', { damage: '1d4+1 force', projectiles: 3 }), none),
       spellPress(ctx, spell('Bestow Curse', { saveAbility: 'wisdom' }), none),
       spellPress(ctx, spell('Ice Knife', { saveAbility: 'dexterity', attackType: 'ranged', damage: '1d10 piercing' }), none),
       spellPress(ctx, spell('Sleep', { hpPool: '5d8' }), none),
@@ -139,6 +138,16 @@ describe('what is chosen', () => {
     const bolt = spellPress(ctx, spell('Fire Bolt', { level: 0, attackType: 'ranged', damage: '1d10 fire' }, { slotLevel: null, casting: { metamagic: ['Twinned Spell'] } }), none);
     expect(need(bolt)).toEqual({ kind: 'several', max: 2, min: 2 });
     expect(requests(bolt, ['orc', 'wolf']).map((r) => r.kind === 'attack' && r.targetTokenId)).toEqual(['orc', 'wolf']);
+  });
+
+  it('darts that hit by themselves: one a target, one request; not behind total cover', () => {
+    const missile = spell('Magic Missile', { damage: '1d4+1 force', projectiles: 3, projectilesPerSlot: 1 });
+    const pressed = spellPress(ctx, missile, none) as Pressed;
+    expect(pressed).toMatchObject({ need: { kind: 'rays', count: 3, darts: true }, attack: false, self: false });
+    expect(pressed.build(['a', 'b', 'a'])).toMatchObject({ ok: true, requests: [{ kind: 'darts', targetTokenIds: ['a', 'b'], darts: [2, 1] }] });
+    expect(pressed.build(['a'])).toMatchObject({ ok: false });
+    const behind = spellPress(ctx, missile, () => ({ cover: 'total' })) as Pressed;
+    expect(behind.build(['a', 'a', 'a'])).toMatchObject({ ok: false });
   });
 
   it('the own token for what helps, never for an attack', () => {

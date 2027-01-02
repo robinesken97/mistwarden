@@ -33,6 +33,7 @@ import {
   type CombatEvent,
   type CombatRequest,
   type CombatSaveAnswer,
+  type CombatSpare,
 } from '../utils/rules/effects/combatEvent';
 import { AREA_LIMITS, AREA_SHAPES } from './areaLimits';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from './diceLimits';
@@ -41,6 +42,8 @@ import { BONUS_ATTACKS } from '../services/turnCosts';
 import { typedFaces, typedRollFields } from './typedRoll';
 import { FOLLOW_UP_NOTES_MAX, FOLLOW_UP_TEXT_MAX, FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 
+/** How many darts one creature is sent: far above any spell's. */
+const DARTS_MAX = 50;
 const id = z.string().min(1).max(100);
 const name = z.string().min(1).max(MAX_ROLL_CHARACTER_NAME_LENGTH);
 /** The dice parser's limit (utils/dice-parser.ts); the parser checks the rest. */
@@ -169,6 +172,8 @@ const CombatSaveRequestSchema = z.object({
   .refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined || r.feature !== undefined, { error: 'A save needs a target or an area' })
   .refine((r) => !r.abilities || (r.ability !== undefined && r.abilities.includes(r.ability)), { error: 'The ability must be one of the abilities' });
 
+/** What the dice of each part showed; what they can show is checked against the dice (services/typedRolls.ts typedDamage). */
+const typedTotals = z.array(whole(-DAMAGE_AMOUNT_MAX, DAMAGE_AMOUNT_MAX)).min(1).max(8);
 const plainRequest = { ...turnFields, mapId: id, actorTokenId: id, casting: casting.optional(), secret: z.boolean().optional() };
 const someTokenIds = tokenIds.refine((ids) => ids.length > 0, { error: 'Pick a target first' });
 const CombatHealRequestSchema = z.object({ kind: z.literal('heal'), ...plainRequest, targetTokenIds: someTokenIds, heal: z.object({ expression, terms: rollTerms.optional() }).strict(), spell: spell.optional() }).strict();
@@ -176,8 +181,13 @@ const CombatEffectRequestSchema = z.object({ kind: z.literal('effect'), ...plain
 const said = z.object({ from: name.optional(), options: z.array(z.enum([...METAMAGIC, OVERCHANNEL])).max(METAMAGIC.length + 1).optional() }).strict();
 const CombatCastRequestSchema = z.object({ kind: z.literal('cast'), ...plainRequest, targetTokenIds: tokenIds, spell, said: said.optional() }).strict();
 
-/** `combat.request`: an attack on one target, saves of several, or a cast with neither (healing, an effect, a cast only told). */
-export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema, CombatHealRequestSchema, CombatEffectRequestSchema, CombatCastRequestSchema]);
+const CombatDartsRequestSchema = z.object({
+  kind: z.literal('darts'), ...plainRequest, targetTokenIds: someTokenIds, darts: z.array(whole(1, DARTS_MAX)).min(1).max(EFFECT_TARGETS_MAX),
+  damage: z.object({ expression, parts: damageParts.optional(), terms: rollTerms.optional() }).strict(), spell, typed: typedTotals.optional(),
+}).strict().refine((r) => r.darts.length === r.targetTokenIds.length, { error: 'Say how many darts strike each creature' });
+
+/** `combat.request`: an attack on one target, saves of several, darts that hit by themselves, or a cast with none of these (healing, an effect, a cast only told). */
+export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema, CombatHealRequestSchema, CombatEffectRequestSchema, CombatCastRequestSchema, CombatDartsRequestSchema]);
 
 /** `combat.save`: a pending save answered (CombatSaveAnswer). */
 export const CombatSaveAnswerSchema = z.discriminatedUnion('choice', [
@@ -200,12 +210,14 @@ export const CombatDamageAnswerSchema = z.object({
     spend: whole(1, 9).optional(),
   }).strict()).max(7),
   ask: z.literal(true).optional(),
-  // What the dice can show is checked against the hit's own (services/typedRolls.ts typedDamage).
-  typed: z.array(whole(-DAMAGE_AMOUNT_MAX, DAMAGE_AMOUNT_MAX)).min(1).max(8).optional(),
+  typed: typedTotals.optional(),
 }).strict();
 
 /** `combat.resolve` (the GM resolves an event at once, rolling the saves still pending) and `combat.apply` (the GM accepts a resolved event). */
 export const CombatEventIdSchema = z.object({ eventId: id }).strict();
+
+/** `combat.spare`: the GM corrects whom Sculpt Spells spares (CombatSpare). */
+export const CombatSpareSchema = z.object({ eventId: id, tokenId: id, on: z.boolean() }).strict();
 
 /**
  * `combat.undo`: take back what an applied event did, or put it on `again`; to one target (`targetTokenId`) or to all. `changedToo`: also
@@ -316,6 +328,7 @@ const target = z.object({
     told: amount.optional(),
     warded: amount.optional(),
     applied: z.boolean(),
+    struck: z.object({ darts: whole(1, DARTS_MAX), amount, told: amount, warded: amount }).strict().optional(),
     half: z.literal(true).optional(),
     defenses: z.array(defense).max(4),
     parts: z.array(partDefense).max(DAMAGE_TYPES.length + 1).optional(),
@@ -326,6 +339,7 @@ const target = z.object({
   consequences: consequences.optional(),
   reactions: reactions.optional(),
   knockOut: z.literal(true).optional(),
+  darts: whole(1, DARTS_MAX).optional(),
   pending: z.literal(true).optional(),
   counter: name.optional(),
   added: z.literal(true).optional(),
@@ -353,6 +367,7 @@ const combatHit = z.object({
   overchannel: z.literal(true).optional(),
   critDice: whole(0, 100).optional(),
   typed: z.literal(true).optional(),
+  thrown: typedTotals.optional(),
   goesOn: z.literal(true).optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
@@ -426,6 +441,7 @@ export const CombatEventSchema = z.object({
   offered: z.array(z.object({ name, spent: z.boolean(), option: name.optional() }).strict()).max(FOLLOW_UPS_MAX).optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none', 'full']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),
+  spares: whole(1, 20).optional(),
   reactions: reactions.optional(),
   round: whole(0, 100_000).nullable(),
   turn: creature.nullable(),
@@ -454,6 +470,7 @@ export const requestInStep: Same<Rolled<z.infer<typeof CombatRequestSchema>>, Co
 export const turnFieldsInStep: z.infer<typeof CombatRequestSchema> extends TurnFields ? true : false = true;
 export const answerInStep: Same<z.infer<typeof CombatSaveAnswerSchema>, CombatSaveAnswer> = true;
 export const damageAnswerInStep: Same<z.infer<typeof CombatDamageAnswerSchema>, CombatDamageAnswer> = true;
+export const spareInStep: Same<z.infer<typeof CombatSpareSchema>, CombatSpare> = true;
 /** What a stored event reads back as is a CombatEvent. */
 export const eventInStep: z.output<typeof CombatEventSchema> extends CombatEvent ? true : false = true;
 /** Every field at every depth. The line above does not notice an optional one the strict schema lacks, and an event stored with it is unreadable. */

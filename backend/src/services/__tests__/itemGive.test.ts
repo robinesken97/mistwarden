@@ -7,11 +7,11 @@ const held = { name: 'Spell Scroll', quantity: 1, libraryItemId: 'scroll' };
 describe('addPlanned', () => {
   it('adds to the row that holds it, but not to a scroll with a spell picked', () => {
     const plain = [{ ...held }];
-    addPlanned(plain, planned, 1);
+    addPlanned(plain, planned);
     expect(plain).toEqual([{ ...held, quantity: 2 }]);
 
     const filled = [{ ...held, scroll: { spell: 'Fireball' } }];
-    addPlanned(filled, planned, 1);
+    addPlanned(filled, planned);
     expect(filled).toEqual([{ ...held, scroll: { spell: 'Fireball' } }, planned.row]);
   });
 });

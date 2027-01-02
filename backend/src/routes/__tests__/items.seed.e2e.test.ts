@@ -13,6 +13,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import fixture from '../../services/__tests__/fixtures/open5eSrdItems.json';
 import { MISSING_FAMILIES } from '../../services/itemSeed';
+import { MISSING_GEAR } from '../../services/srdGear';
 
 const app = createTestApp();
 const run = randomUUID().slice(0, 8);
@@ -31,21 +32,29 @@ const marked = <T extends { name: string }>(entries: T[]) => entries.map((e) => 
 const page = (results: unknown[], next: string | null = null) => new Response(JSON.stringify({ count: results.length, next, results }), { status: 200 });
 const down = () => new Response('{}', { status: 503, statusText: 'Service Unavailable' });
 
-/** Open5e's three lists, by the address asked for. */
+/** A short gear section, its rows marked like the lists' entries. */
+const SECTIONS = [{
+  slug: 'adventuring-gear', name: 'Adventuring Gear', document__slug: 'wotc-srd',
+  desc: `**_Torch ${run}._** It burns.\n\n### Adventuring Gear\n\n|**Item**|**Cost**|**Weight**|\n|---|---|---|\n|Torch ${run}|1 cp|1 lb.|\n`,
+}];
+
+/** Open5e's three lists and its sections, by the address asked for. */
 const open5e = (magicItems: () => Response = () => page(marked(fixture.magicitems))) =>
   jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input);
     if (url.includes('/v1/weapons/')) return page(marked(fixture.weapons));
     if (url.includes('/v1/armor/')) return page(marked(fixture.armor));
+    if (url.includes('/v1/sections/')) return page(SECTIONS);
     return magicItems();
   });
 
 const mine = { name: { endsWith: run } };
-/** The family entries the seed adds itself, which no mock can mark. */
-const families = { name: { in: MISSING_FAMILIES.map((f) => f.name) }, source: 'srd', campaignId: null };
+/** The entries the seed adds itself, which no mock can mark. */
+const GEAR_NAMES = MISSING_GEAR.map((row) => row.split('|')[1]);
+const families = { name: { in: [...MISSING_FAMILIES.map((f) => f.name), ...GEAR_NAMES] }, source: 'srd', campaignId: null };
 const srd = { OR: [{ ...mine, source: 'srd', campaignId: null }, families] };
-/** The fixture's entries without the one that is no armor, and the families. */
-const ITEMS = 8 + MISSING_FAMILIES.length;
+/** The fixture's entries without the one that is no armor, the gear section's row, and what the seed adds. */
+const ITEMS = 9 + MISSING_FAMILIES.length + GEAR_NAMES.length;
 
 let admin: { id: string; agent: request.Agent };
 let gm: { id: string; agent: request.Agent };
@@ -91,7 +100,7 @@ describe('POST /api/items/seed', () => {
     open5e();
     const first = await admin.agent.post('/api/items/seed');
     expect(first.status).toBe(200);
-    expect(first.body).toMatchObject({ fetched: 9, created: ITEMS, updated: 0, unchanged: 0, rejected: 0, skipped: 1 });
+    expect(first.body).toMatchObject({ fetched: 10 + GEAR_NAMES.length, created: ITEMS, updated: 0, unchanged: 0, rejected: 0, skipped: 1 });
     const rows = await prisma.itemTemplate.findMany({ where: srd, orderBy: { name: 'asc' } });
     expect(rows).toHaveLength(ITEMS);
     for (const row of rows) expect(row).toMatchObject({ gameSystem: 'FIFTH_EDITION', createdById: null, hidden: false, baseItemId: null });
