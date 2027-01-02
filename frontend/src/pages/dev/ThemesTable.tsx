@@ -371,16 +371,18 @@ const seed = () => {
 };
 
 /** ?target=: what the sheet hands over when an action is pressed, answered as sent. */
-const TARGET_NEEDS: Record<string, [name: string, need: TargetNeed, near: number | null]> = {
+const TARGET_NEEDS: Record<string, [name: string, need: TargetNeed, near: number | null, side?: 'ally' | 'foe']> = {
   one: ['Glaive', { kind: 'one' }, 10],
+  ally: ['Battle Call', { kind: 'one' }, 60, 'ally'],
+  foe: ['Test Gaze', { kind: 'one' }, 30, 'foe'],
   several: ['Bless', { kind: 'several', max: 3 }, 30],
   rays: ['Scorching Ray', { kind: 'rays', count: 3 }, 120],
   area: ['Fireball', { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } }, null],
 };
 const chooseSample = () => {
-  const [name, need, near] = TARGET_NEEDS[Q.get('target') ?? ''] ?? [];
+  const [name, need, near, side] = TARGET_NEEDS[Q.get('target') ?? ''] ?? [];
   if (!name || !need) return;
-  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={need.kind === 'one' ? itemSymbol('weapon', { name }).src : spellSymbol({ name }).src!} />, sheet: SHEET ? 'Aldric' : undefined }, need, mode: need.kind === 'one' ? 'normal' : undefined, reachFt: near ? { near } : null, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: noop });
+  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={need.kind === 'one' ? itemSymbol('weapon', { name }).src : spellSymbol({ name }).src!} />, sheet: SHEET ? 'Aldric' : undefined }, need, mode: need.kind === 'one' && !side ? 'normal' : undefined, side, reachFt: near ? { near } : null, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: side === 'ally' ? null : noop });
   for (const id of Q.get('marks')?.split(',') ?? []) pressTarget(id);
 };
 
