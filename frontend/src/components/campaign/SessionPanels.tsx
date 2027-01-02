@@ -76,7 +76,8 @@ export default function SessionPanels() {
   const isGM = useCampaign().userRole === 'GM';
 
   /** What a panel is: a tab panel named by its tab, in the column, the dock or the top bar. */
-  const panel = (tab: SessionTab) => ({ role: 'tabpanel', 'aria-labelledby': `session-tab-${tab}` });
+  // One put aside is hidden from a screen reader too, which else found it there with nothing in it.
+  const panel = (tab: SessionTab) => ({ role: 'tabpanel', 'aria-labelledby': `session-tab-${tab}`, 'aria-hidden': activeTab !== tab || undefined });
 
   // A panel that scrolls inside itself clips what is taller than it: the
   // four not shown stay in the page, only invisible, and one taller than the

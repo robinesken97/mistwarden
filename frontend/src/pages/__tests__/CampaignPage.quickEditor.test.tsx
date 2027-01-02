@@ -107,7 +107,12 @@ beforeEach(() => {
   view.mapId = 'map-1';
 });
 
-const open = (name: string) => fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
+const open = (name: string) => {
+  // The roster stands in the Party tab.
+  const party = screen.getByRole('tab', { name: /^Party/ });
+  if (party.getAttribute('aria-selected') !== 'true') fireEvent.click(party);
+  fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
+};
 const editorFor = (name: string) => screen.queryByRole('dialog', { name: `Quick edit ${name}` });
 
 describe('the token quick editor', () => {

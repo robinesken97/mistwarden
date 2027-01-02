@@ -59,6 +59,7 @@ export type TableLayout = 'wide' | 'tablet' | 'phone' | 'phone-landscape';
  * A table panel that is not shown but stays laid out (its lists keep their place, what measures them goes on). Of the two
  * classes `invisible` is what an older browser goes by; where content-visibility is known, `panel-away` (index.css) puts
  * the panel aside whole, and the browser need not work out the styles of everything in it each time it comes or goes.
+ * Give the panel `aria-hidden` with it. In one put aside `scrollIntoView` does nothing: utils/scrollToRow.ts.
  */
 export const PANEL_AWAY = 'invisible panel-away';
 

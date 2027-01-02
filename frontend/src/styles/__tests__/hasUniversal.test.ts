@@ -79,6 +79,12 @@ describe('no :has() rule styles just anything', () => {
     }
   });
 
+  it('nor does a component ask the page with body:has(...)', () => {
+    const asks = /(?<![\w-])(?:html|body|:root):has\(/;
+    expect(asks.test('[body:has([data-open])_&]:hidden')).toBe(true);
+    expect(Object.entries(SOURCES).filter(([path, text]) => path.endsWith('.tsx') && asks.test(text)).map(([path]) => path)).toEqual([]);
+  });
+
   it('nor does a utility class', () => {
     // Put together here, so that Tailwind does not read them out of this file.
     const behindHas = new RegExp(String.raw`[\w@/-]*\bhas-\[[^\s'"\x60]*\]:\*{1,2}:[^\s'"\x60]+`, 'g');

@@ -736,12 +736,13 @@ export default function DesktopTable({
   const panelBody = (
     <div className="relative min-h-0 flex-1" onScrollCapture={fadeUnderHead}>
       {/* The session panels are the page's, moved in here (tableHosts.tsx). */}
-      <div ref={sessionSlot.ref} className={cn('absolute inset-0', layout !== 'wide' && 'finger-controls', drawn.part !== 'session' && PANEL_AWAY)} />
+      <div ref={sessionSlot.ref} aria-hidden={drawn.part !== 'session' || undefined} className={cn('absolute inset-0', layout !== 'wide' && 'finger-controls', drawn.part !== 'session' && PANEL_AWAY)} />
       {/* The Party content is the page's, moved in here. */}
       <div
         ref={partySlot.ref}
         role="tabpanel"
         aria-labelledby="session-tab-party"
+        aria-hidden={drawn.part !== 'party' || undefined}
         data-tour="panel-party"
         // The first entry stands 24 px under the head's line (app-rahmen).
         className={cn('absolute inset-0 overflow-y-auto scroll-py-u8 p-4 pt-6', layout !== 'wide' && 'finger-controls', drawn.part !== 'party' && PANEL_AWAY)}
@@ -751,6 +752,7 @@ export default function DesktopTable({
         ref={sheetSlot.ref}
         role="tabpanel"
         {...(hasSheet ? { 'aria-labelledby': 'session-tab-sheet' } : { 'aria-label': 'Sheet' })}
+        aria-hidden={drawn.part !== 'sheet' || undefined}
         data-tour="panel-sheet"
         className={cn('absolute inset-0', drawn.part !== 'sheet' && PANEL_AWAY)}
       />
@@ -808,7 +810,7 @@ export default function DesktopTable({
     >
       {/* A Library panel over the tab's, which stays laid out under it. */}
       {sideLibrary && <div ref={librarySlot.ref} className={cn('absolute inset-y-0 left-0 z-10 flex flex-col overflow-y-auto bg-inherit', panelWidth, layout !== 'wide' && 'finger-controls')} />}
-      <div className={cn('flex h-full flex-col', panelWidth, sideLibrary && PANEL_AWAY)} inert={sideLibrary !== null || undefined}>
+      <div className={cn('flex h-full flex-col', panelWidth, sideLibrary && PANEL_AWAY)} aria-hidden={sideLibrary !== null || undefined} inert={sideLibrary !== null || undefined}>
         {inOwnBox(panelHeader)}
         {panelBody}
         {targetsInPanel && <TargetFoot className="shrink-0 border-t border-hairline" />}
