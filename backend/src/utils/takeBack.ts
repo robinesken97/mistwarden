@@ -12,7 +12,7 @@
  */
 
 import { isDeepStrictEqual } from 'util';
-import { concentrationSaveDc, type PendingConcentrationSave } from './concentrationSaves';
+import { concentrationSaveDc, sameConcentration, type PendingConcentrationSave } from './concentrationSaves';
 import { killsOutright } from './rules/effects/relentless';
 import { deathSavesAfterHitPoints } from './rules/hitPoints';
 
@@ -41,8 +41,15 @@ export interface HpLink {
   did: HpChange;
   /** The concentration save the damage was noted with (utils/concentrationSaves.ts), without its numbers, which follow from the loss. */
   owed?: Pick<PendingConcentrationSave, 'hidden' | 'disadvantage'>;
+  /** The concentration that save is for, by its cast: one cast since is not ended by it. */
+  cast?: { spell?: unknown; startedAt?: unknown };
   /** That save was rolled or answered before the damage was taken back: put on again, it is not asked for again. */
   answered?: true;
+  /**
+   * That save was taken off the creature to be answered: when, with its numbers (services/concentrationHits.ts). `offer`: it failed and stands offered;
+   * `held`: it was made, so a concentration gone since is not its doing.
+   */
+  taken?: { at: string; dc: number; damage: number; offer?: true; held?: true };
 }
 export type Link = HpLink & { id: number; undone: boolean };
 
@@ -190,7 +197,7 @@ export function replay(links: readonly Link[], turned: ReadonlySet<number>, live
 }
 
 /** The concentration save a change owes, as withConcentrationSave notes it: for what was lost in all, none where nothing is left. */
-function owes({ before, after, undone, owed, did }: Link): PendingConcentrationSave | null {
+export function owes({ before, after, undone, owed, did }: Link): PendingConcentrationSave | null {
   if ('effect' in did || undone || !before || !after || (after.form ?? after.current) <= 0) return null;
   const all = (p: Pools) => p.current + p.temp + (p.form ?? 0);
   const damage = all(before) - all(after);
@@ -206,7 +213,8 @@ export function savesOwed(saves: readonly PendingConcentrationSave[], were: read
   let at = list.length;
   for (let i = are.length - 1; i >= 0; i--) {
     const [was, is] = [owes(were[i]), owes(are[i])];
-    const found = was ? list.slice(0, at).map((s) => s.total === undefined && s.damage === was.damage && s.dc === was.dc).lastIndexOf(true) : -1;
+    // One taken off to be answered is no other hit's that looks the same.
+    const found = was && !were[i].taken ? list.slice(0, at).map((s) => s.total === undefined && s.damage === was.damage && s.dc === was.dc).lastIndexOf(true) : -1;
     if (was && found === -1) {
       if (!is) are[i].answered = true;
       continue;
@@ -215,7 +223,7 @@ export function savesOwed(saves: readonly PendingConcentrationSave[], were: read
     if (was && !is) list.splice(found, 1);
     else if (was && is) list[found] = { ...list[found], dc: is.dc, damage: is.damage };
     else if (is && are[i].answered) delete are[i].answered;
-    else if (is) list.splice(at, 0, is);
+    else if (is) { list.splice(at, 0, is); are[i].owed ??= {}; delete are[i].cast; }
   }
   return list;
 }
@@ -237,6 +245,12 @@ const equalIn = (list: readonly unknown[], item: unknown): number => list.filter
 
 /** What differs between two values; `skip`: places that are looked after elsewhere, as "hp.current". */
 export function differences(was: unknown, is: unknown, skip: ReadonlySet<string> = new Set(), path: Key[] = []): Difference[] {
+  // A creature's state is not there while it is empty: a concentration that came or went with the whole of it is a difference of its own all the same.
+  if (path.at(-1) === 'creatureState' && (was === undefined) !== (is === undefined)) {
+    const { concentration, ...rest } = (was ?? is) as Plain;
+    const side = (v: unknown, value: unknown) => (v === undefined ? undefined : value);
+    if (concentration) return [...(Object.keys(rest).length > 0 ? differences(side(was, rest), side(is, rest), skip, path) : []), ...differences(side(was, concentration), side(is, concentration), skip, [...path, 'concentration'])];
+  }
   if (isDeepStrictEqual(was, is) || skip.has(path.filter((k) => typeof k === 'string').join('.'))) return [];
   if (!oneValue(path.at(-1), was, is)) {
     if (isPlain(was) && isPlain(is)) {
@@ -316,6 +330,7 @@ function stateTurned(now: unknown, from: unknown, to: unknown): Plain | null {
 export function turnBack(root: Plain, list: readonly Difference[], again = false, whatever = false): Difference[] {
   const left: Difference[] = [];
   for (const d of again ? list : [...list].reverse()) {
+    if (d.path[0] === 'creatureState' && d.path.length > 1) root.creatureState ??= {};
     let at: unknown = root;
     for (const key of d.path.slice(0, -1)) at = typeof key === 'string' ? (isPlain(at) ? at[key] : undefined) : Array.isArray(at) ? at[inList(at, key)] : undefined;
     const last = d.path.at(-1);
@@ -336,7 +351,8 @@ export function turnBack(root: Plain, list: readonly Difference[], again = false
     }
     const [from, to] = again ? [d.was, d.is] : [d.is, d.was];
     const [n, f, t] = [now, from, to].map(count);
-    if (!isDeepStrictEqual(now, from) && !whatever) {
+    // The same cast is the same concentration, whatever saves it owes by now.
+    if (!isDeepStrictEqual(now, from) && !(last === 'concentration' && sameConcentration(now, from)) && !whatever) {
       const named = d.path[0] === 'creatureState' && typeof d.path[1] === 'string' && COUNTED_BY_NAME.has(d.path[1]);
       const state = named || d.path[0] !== 'creatureState' || d.path.length > 1 ? null : stateTurned(now, from, to);
       if (state) at[last] = Object.keys(state).length > 0 ? state : null;
@@ -350,5 +366,6 @@ export function turnBack(root: Plain, list: readonly Difference[], again = false
     } else if (to === undefined) delete at[last];
     else at[last] = to;
   }
+  if (isPlain(root.creatureState) && Object.keys(root.creatureState).length === 0 && list.some((d) => d.path[1] === 'concentration')) delete root.creatureState;
   return left;
 }

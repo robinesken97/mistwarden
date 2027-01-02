@@ -1723,8 +1723,8 @@ describe('arrows with a submenu of the token menu open', () => {
     select('tok-goblin');
     theMap().focus();
     press('Enter');
-    fireEvent.click(screen.getByRole('button', { name: /^Size/ }));
-    return screen.getByRole('group', { name: 'Size' });
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Size/ }));
+    return screen.getByRole('menu', { name: 'Size' });
   };
 
   it('move no token from a choice', () => {

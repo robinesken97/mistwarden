@@ -291,10 +291,24 @@ describe('a creature\'s spells in its block', () => {
 
   const without = async () => { await waitFor(() => expect(useTargets.getState().choice).toBeTruthy()); await act(async () => { useTargets.getState().choice!.without!(); }); };
 
-  it('rolls each dart of Magic Missile, and says so on its line', async () => {
+  it('shares the darts of Magic Missile out on the map, and spends the slot once it is taken', async () => {
+    show(list('magic missile'));
+    await press('Cast Magic Missile');
+    await waitFor(() => expect(useTargets.getState().choice).toMatchObject({ need: { kind: 'rays', count: 3, darts: true } }));
+    expect(useTargets.getState().choice!.mode).toBeUndefined();
+    await act(async () => { for (let i = 0; i < 3; i++) pressTarget('orc'); });
+    expect(stepSlot).not.toHaveBeenCalled();
+    await act(async () => { await sendTargets(); });
+    expect(socket.requestCombat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'darts', targetTokenIds: ['orc'], darts: [3], damage: expect.objectContaining({ expression: '1d4+1' }) }), expect.anything());
+    expect(stepSlot).toHaveBeenCalledExactlyOnceWith(1, 1);
+    expect(onRoll).not.toHaveBeenCalled();
+  });
+
+  it('rolls each dart of Magic Missile without a target, and says so on its line', async () => {
     show(list('magic missile'));
     expect(document.body.textContent).toContain('3 \u00d7');
     await press('Cast Magic Missile');
+    await without();
     await waitFor(() => expect(onRoll).toHaveBeenCalledTimes(3));
     expect(onRoll).toHaveBeenLastCalledWith('1d4+1', 'Magic Missile Damage 3 of 3');
   });

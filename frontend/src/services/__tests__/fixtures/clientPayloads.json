@@ -2,6 +2,16 @@
   "_comment": "Payloads the client's socket methods send (services/__tests__/socketCombatEvents.test.ts asserts they are sent byte for byte); backend/src/validators/__tests__/clientPayloads.test.ts runs each through the server's validator.",
   "combat.request": [
     {
+      "kind": "darts",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenIds": ["orc", "wolf"],
+      "darts": [2, 1],
+      "damage": { "expression": "1d4+1", "parts": [{ "expression": "1d4+1", "type": "force" }] },
+      "spell": { "id": "spell-1", "name": "Magic Missile", "slotLevel": 1 },
+      "typed": [3]
+    },
+    {
       "kind": "attack",
       "mapId": "map-1",
       "actorTokenId": "pc",
@@ -240,6 +250,13 @@
   "combat.apply": [
     {
       "eventId": "event-1"
+    }
+  ],
+  "combat.spare": [
+    {
+      "eventId": "event-1",
+      "tokenId": "orc",
+      "on": true
     }
   ],
   "combat.undo": [

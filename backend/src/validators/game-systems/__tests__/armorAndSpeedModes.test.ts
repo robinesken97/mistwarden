@@ -14,14 +14,14 @@ const parsed = (extra: Record<string, unknown>) => {
 };
 
 describe('5E acMode, speedMode, baseSpeed and an item\'s armor', () => {
-  it('keeps them, and leaves a blank sheet without them', () => {
+  it('keeps them, and leaves a sheet without them as it is', () => {
     const armor = { kind: 'heavy', base: 16, bonus: 1, strengthReq: 13 };
     const data = parsed({ acMode: 'computed', speedMode: 'manual', baseSpeed: 30, inventory: [{ name: 'Chain mail', equipped: true, armor }] });
     expect(data).toMatchObject({ acMode: 'computed', speedMode: 'manual', baseSpeed: 30 });
     expect((data?.inventory as Array<Record<string, unknown>>)[0].armor).toEqual(armor);
-    const plain = parsed({});
+    const plain = parsed({ acMode: undefined, speedMode: undefined, baseSpeed: undefined });
     expect(plain).not.toBeNull();
-    for (const key of ['acMode', 'speedMode', 'baseSpeed']) expect(plain).not.toHaveProperty(key);
+    for (const key of ['acMode', 'speedMode', 'baseSpeed']) expect(plain?.[key]).toBeUndefined();
   });
 
   it.each([

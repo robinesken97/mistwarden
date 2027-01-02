@@ -12,7 +12,7 @@
 
 import { withSymbol } from '@/components/ui/nameSymbol';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Dices, Redo2, ShieldCheck, Sparkles, Sword, Undo2, WandSparkles } from 'lucide-react';
+import { ChevronDown, Dices, Redo2, Shield, ShieldCheck, ShieldOff, Sparkles, Sword, Undo2, WandSparkles } from 'lucide-react';
 import { EventTargets, abilityOf } from '@/components/campaign/combat/EventLog';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { StateDisc } from '@/components/campaign/tokenCard/stateTone';
@@ -35,7 +35,8 @@ import { TokenType, type Token } from '@/types';
 import type { AutomationMode } from '@/types/librarySources';
 import { cn } from '@/utils/cn';
 import { listed } from '@/utils/listed';
-import { eventHead, eventWord, notSetOn, rowCreature } from '@/utils/combatEventRows';
+import { SCULPT_SPELLS } from '@/utils/rules/effects/castingOptions';
+import { eventHead, eventWord, notSetOn, rowCreature, type CombatTargetRow } from '@/utils/combatEventRows';
 import { allEvents, type CombatEventsState } from '@/stores/combatEventsStore';
 import { takenBackNote, undoAll, undoOf, type Undo } from '@/utils/undoCards';
 import { spellSymbol } from '@/utils/libraryRowContent';
@@ -174,14 +175,28 @@ function EventLead({ event }: { event: CombatEventSent }) {
 /** Nothing of the damage before the last save is in: the mock's waiting list names outcomes only. */
 const withoutDamage = (event: CombatEventSent): CombatEventSent => ({ ...event, targets: event.targets.map(({ damage: _damage, ...t }) => t) });
 
+/** Of a cast Sculpt Spells may spare creatures from, as long as nothing of it is applied: the button that puts one under it or takes it off. */
+function spareButton(event: CombatEventSent, row: CombatTargetRow, busy: boolean, onSpare: GmCardProps['onSpare']): ReactNode {
+  const { tokenId } = row.creature;
+  const actorId = event.actor && 'tokenId' in event.actor ? event.actor.tokenId : null;
+  if (!event.spares || !onSpare || tokenId === null || tokenId === actorId || event.stage === 'applied' || event.targets.some((t) => t.damage?.applied || t.consequences?.some((c) => c.status === 'applied'))) return null;
+  const on = row.passedBy === SCULPT_SPELLS;
+  if (!on && event.targets.filter((t) => t.passedBy === SCULPT_SPELLS).length >= event.spares) return null;
+  const name = row.creature.realName ?? row.creature.name;
+  const label = on ? `Stop sparing ${name}` : `Spare ${name}`;
+  return <IconButton icon={on ? ShieldOff : Shield} label={label} title={label} size="hit" disabled={busy} onClick={() => onSpare(tokenId, !on)} />;
+}
+
 interface GmCardProps {
   event: CombatEventSent;
   busy?: boolean;
+  /** Corrects whom Sculpt Spells spares. */
+  onSpare?: (tokenId: string, on: boolean) => void;
   /** Puts the card away as one button; nothing is decided. */
   onLater?: () => void;
 }
 
-export function SavesCard({ event, busy = false, folded = false, onLater, onRoll, onResolve }: GmCardProps & { onRoll: (tokenId: string) => void; onResolve: () => void; /** DRAFT (dev page, variant B of the covered-targets question): the list starts folded to the head while saves are missing. */ folded?: boolean }) {
+export function SavesCard({ event, busy = false, folded = false, onLater, onSpare, onRoll, onResolve }: GmCardProps & { onRoll: (tokenId: string) => void; onResolve: () => void; /** DRAFT (dev page, variant B of the covered-targets question): the list starts folded to the head while saves are missing. */ folded?: boolean }) {
   const [open, setOpen] = useState(!folded);
   const waiting = event.targets.filter((t) => t.pending).map((t) => gmName(t.creature));
   return (
@@ -194,9 +209,13 @@ export function SavesCard({ event, busy = false, folded = false, onLater, onRoll
         <li className="list-none"><Button variant="soft-ghost" className="w-full justify-between" onClick={() => setOpen(true)}>Show the saves<ChevronDown aria-hidden="true" className="size-5 shrink-0" /></Button></li>
       ) : (
         <TargetList>
-          <EventTargets className={ROWS} event={withoutDamage(event)} actionOf={(row) => row.state === 'waiting' && row.creature.tokenId !== null && (
-            <IconButton icon={Dices} label={`Roll the save for ${row.creature.realName ?? row.creature.name}`} title={`Roll for ${row.creature.realName ?? row.creature.name}`} size="hit" disabled={busy} onClick={() => onRoll(row.creature.tokenId!)} />
-          )} />
+          <EventTargets className={ROWS} event={withoutDamage(event)} actionOf={(row) => {
+            const roll = row.state === 'waiting' && row.creature.tokenId !== null && (
+              <IconButton icon={Dices} label={`Roll the save for ${row.creature.realName ?? row.creature.name}`} title={`Roll for ${row.creature.realName ?? row.creature.name}`} size="hit" disabled={busy} onClick={() => onRoll(row.creature.tokenId!)} />
+            );
+            const spare = spareButton(event, row, busy, onSpare);
+            return roll && spare ? <span className="flex flex-col gap-3">{roll}{spare}</span> : roll || spare;
+          }} />
         </TargetList>
       )}
       ruled
@@ -322,13 +341,13 @@ function damageRolled(event: CombatEventSent): ReactNode {
   return (
     <>
       {event.damage.parts.map((p, i) => <span key={p.type ?? i}>{i > 0 && ' and '}{p.amount} {p.type && <><DamageTypeIcon type={p.type} size={14} className={cn('inline-block', ICON_ON_CAPS_14)} /> {p.type} </>}</span>)}
-      damage rolled{event.against?.kind === 'dc' && !guess && (event.onSuccess?.damage === 'none' ? ', none on a passed save' : event.onSuccess?.damage === 'full' ? ' for a passed save, a failed one drops to 0 hit points' : ', half on a passed save')}.{' '}
+      damage rolled{event.targets.some((t) => t.darts) && ' for each dart'}{event.against?.kind === 'dc' && !guess && (event.onSuccess?.damage === 'none' ? ', none on a passed save' : event.onSuccess?.damage === 'full' ? ' for a passed save, a failed one drops to 0 hit points' : ', half on a passed save')}.{' '}
       {guess && 'Nothing says what a passed save takes, so half is a guess. '}
     </>
   );
 }
 
-export function ResultCard({ event, effectsMode, busy = false, onLater, onApply, onDone, onUndo }: GmCardProps & { /** The campaign's Effects rule: under `auto` only a player's event still waits. */ effectsMode: AutomationMode; onApply: () => void; /** An applied event's card closes. */ onDone: () => void; /** Takes back what was applied, to one target or to all, or the other way round. */ onUndo?: (undo: Undo) => void }) {
+export function ResultCard({ event, effectsMode, busy = false, onLater, onSpare, onApply, onDone, onUndo }: GmCardProps & { /** The campaign's Effects rule: under `auto` only a player's event still waits. */ effectsMode: AutomationMode; onApply: () => void; /** An applied event's card closes. */ onDone: () => void; /** Takes back what was applied, to one target or to all, or the other way round. */ onUndo?: (undo: Undo) => void }) {
   const title = eventTitle(event);
   const attack = event.against?.kind === 'ac';
   const applied = event.stage === 'applied';
@@ -368,7 +387,7 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
         const one = undoOf(event, row.key);
         const name = row.creature.realName ?? row.creature.name;
         return one && <IconButton icon={one.again ? Redo2 : Undo2} label={`${one.label} for ${name}`} title={`${one.label} for ${name}`} size="hit" disabled={busy} onClick={() => onUndo!(one)} />;
-      } : undefined} /><FollowUps event={event} /></TargetList>}
+      } : !applied && event.spares && onSpare ? (row) => spareButton(event, row, busy, onSpare) : undefined} /><FollowUps event={event} /></TargetList>}
       ruled
       primary={applied ? { label: 'Done', onClick: onDone } : { label: verb, onClick: onApply, disabled: busy }}
       secondary={undo ? { label: undo.label, onClick: () => onUndo!(undo), disabled: busy } : applied || !onLater ? undefined : { label: 'Later', onClick: onLater, disabled: busy }}

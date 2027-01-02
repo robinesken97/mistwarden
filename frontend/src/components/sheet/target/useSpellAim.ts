@@ -2,7 +2,7 @@
 /**
  * "First the action, then the target" for the spells of the sheet: what useSpellCast hands over once its own questions
  * (level, material, Metamagic, slot, concentration) are answered. Null where a cast stays as it was: no map, no token,
- * damage by hand, a spectator, the sheet's own page; with real dice all but a spell that attacks (tab-spells/index.tsx). The slot goes through the sheet's cast, once, on an ok answer.
+ * damage by hand, a spectator, the sheet's own page; with real dice all but a spell that attacks or whose darts hit by themselves (tab-spells/index.tsx). The slot goes through the sheet's cast, once, on an ok answer.
  */
 
 import { useMemo } from 'react';
@@ -10,10 +10,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import api from '@/services/api';
-import { WITHOUT_TARGET, cancelTargets, chooseTargets, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
+import { CAST_UNROLLED, WITHOUT_TARGET, cancelTargets, chooseTargets, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
 import { spellIgnores, spellRangeOf, type Metamagic } from '@/utils/rules/effects';
-import { charismaCount } from '@/utils/rules/effects/castingOptions';
+import { charismaCount, sculptCount, sculptProblem } from '@/utils/rules/effects/castingOptions';
 import type { CombatCasting } from '@/utils/rules/effects/combatEvent';
+import type { AreaSpec } from '@/utils/areaGeometry';
 import { requestSpellArea, type SpellAoE } from '@/utils/spells';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
@@ -58,6 +59,8 @@ export interface SpellAim {
 /** How many targets a choice takes, to see whether a slot level changes it. */
 export const needCount = (need: TargetNeed): number => (need.kind === 'several' ? need.max : need.kind === 'rays' ? need.count : 1);
 
+/** The line of a step that asks whom a cast spares. */
+const spareLine = (max: number) => `Choose up to ${max} ${max === 1 ? 'creature' : 'creatures'} to spare.`;
 const NOBODY = () => undefined;
 const NOT_HEIGHTENED = 'The creature with Disadvantage must be a target.';
 
@@ -72,7 +75,7 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
 
   return useMemo(() => {
     if (!place) return null;
-    const { ctx, decide, situationOf, ask, thrown } = place;
+    const { ctx, decide, situationOf, ask, thrown, caught } = place;
 
     const start: SpellAim['start'] = (from, cast) => {
       const source = { ...from, sheet };
@@ -82,22 +85,41 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
         const casting: CombatCasting = {
           ...(cast.metamagic.length > 0 && { metamagic: [...cast.metamagic] }), ...(cast.overchannel && { overchannel: true }), ...named,
         };
+        // Sculpt Spells: once the area lies, whom of those in it the spell spares; nobody is an answer too. Until then nothing is sent or spent.
+        const spares = (level: number | null, area: AreaSpec, { spell, linked }: SpellPressInput, sendWith: (sculpt: string[]) => NonNullable<TargetChoice['send']>): boolean => {
+          const inIt = sculptProblem(data, linked?.school ?? spell.school) ? [] : caught(area, spell.name);
+          if (inIt.length === 0) return false;
+          const max = sculptCount(Math.max(level ?? 0, spell.level));
+          chooseTargets({
+            ...base, words: { line: spareLine(max), done: 'Spare', none: 'Spare nobody' }, need: { kind: 'several', max, min: 0, of: inIt }, self: false, reachFt: null, without: null,
+            send: (sculpt, _area, how) => sendWith(sculpt)([], area, how),
+          }, true);
+          return true;
+        };
         const at = (level: number | null): Pick<TargetChoice, 'need' | 'send' | 'without' | 'levels'> & { self: boolean; attack: boolean; reachFt: TargetChoice['reachFt'] } | null => {
-          const input = { ...cast.press(level), mappings, ...(Object.keys(casting).length > 0 && { casting }) };
+          const inputWith = (options: CombatCasting) => ({ ...cast.press(level), mappings, ...(Object.keys(options).length > 0 && { casting: options }) });
+          const input = inputWith(casting);
           const range = spellReach(input.linked && spellRangeOf(input.linked, rolled), cast.metamagic.includes('Distant Spell'));
           const reach = range === 'self' ? null : range && { ...range, ignore: spellIgnores(rolled) };
-          const decision = decide(spellPress(ctx, input, (id, picked) => situationOf(id, reach, picked)));
+          const pressWith = (of: SpellPressInput) => decide(spellPress(ctx, of, (id, picked) => situationOf(id, reach, picked)));
+          const decision = pressWith(input);
           if (decision.way === 'plain') return null;
           const { pressed } = decision;
-          const send = sendPress({
-            pressed, ask, thrown, agreed: cast.agreed, turn: { ...(cast.castFrom && { castFrom: cast.castFrom }) },
+          const sendOf = (of: typeof pressed) => sendPress({
+            pressed: of, ask, thrown, agreed: cast.agreed, turn: { ...(cast.castFrom && { castFrom: cast.castFrom }) },
             cast: { spell: (targets) => cast.request(level, targets.some((id) => id !== ctx.actorTokenId)), run: cast.run, problem: cast.problem },
           });
+          const send = sendOf(pressed);
+          const sendWith = (sculpt: string[]) => {
+            const spared = sculpt.length > 0 ? pressWith(inputWith({ ...casting, sculpt })) : decision;
+            return spared.way === 'event' ? sendOf(spared.pressed) : send;
+          };
           return {
             need: pressed.need!, self: pressed.self, attack: pressed.attack, reachFt: reachFtOf(reach),
             without: () => cast.today(level),
             // Who is in an area only the server says.
-            send: async (targets, area, how) => (named.heightened && !area && !targets.includes(named.heightened) ? { ok: false, error: NOT_HEIGHTENED, unsent: true } : send(targets, area, how)),
+            send: async (targets, area, how) => (named.heightened && !area && !targets.includes(named.heightened) ? { ok: false, error: NOT_HEIGHTENED, unsent: true }
+              : area && spares(level, area, input, sendWith) ? { ok: true, eventIds: [] } : send(targets, area, how)),
             ...(level !== null && cast.levels.length > 1 && { levels: { at: level, of: cast.levels, to: (picked) => { const { need, send, without, levels } = at(picked)!; return { need, send, without, levels }; } } }),
           };
         };
@@ -114,7 +136,7 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
       });
       if (cast.metamagic.includes('Careful Spell')) {
         const max = charismaCount(data);
-        first({ line: `Choose up to ${max} ${max === 1 ? 'creature' : 'creatures'} to spare.`, done: 'Spare' }, { kind: 'several', max }, (careful) => ({ careful }));
+        first({ line: spareLine(max), done: 'Spare' }, { kind: 'several', max }, (careful) => ({ careful }));
       } else if (cast.metamagic.includes('Heightened Spell')) {
         first({ line: 'Choose who has Disadvantage on the save.', done: '' }, { kind: 'one' }, ([heightened]) => ({ heightened }));
       } else open({}, false);
@@ -142,4 +164,4 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
 }
 
 /** Said once a spell that rolls was cast as before though a map was there: no event can say it. Not over a cast the server refused, which stays open. */
-export const saidWithoutTarget = () => { if (!useTargets.getState().choice) useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } }); };
+export const saidWithoutTarget = (unrolled: boolean) => { if (!useTargets.getState().choice) useTargets.setState({ refusal: { text: unrolled ? CAST_UNROLLED : WITHOUT_TARGET, anyway: false } }); };

@@ -62,6 +62,7 @@ import { runHook, tell, type HookRow } from './effectClock';
 import { growsPastLock } from './doorLocks';
 import { throughForm } from './effectSize';
 import { endConcentrationOf, type NewConcentration } from './concentration';
+import { forHit, hitOfEnd } from './concentrationHits';
 import { begun, dismissSave, endedByCast, heldUp, rollSave, sameSpell } from './creatureConcentration';
 // A cycle (initiative.ts imports this file), used at call time only.
 import { resendInitiativeState } from './initiative';
@@ -296,7 +297,7 @@ export async function updateConcentration(io: Server, campaignId: string, mapId:
     // The spell it held for its casting is cast now: what was put down for it meanwhile stays.
     const held = again && now.holding ? { effects: [], areas: [] } : await endedByCast(await heldUp(campaignId, tokenId), again);
     await endConcentrationOf(campaignId, { tokenId }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, cast), held });
-  } else if (!(await endConcentrationOf(campaignId, { tokenId }, () => true)).ended) refused = { error: 'It concentrates on nothing' };
+  } else if (!(await forHit(campaignId, await hitOfEnd(campaignId, tokenId, readCreatureState((await mapOfToken(campaignId, tokenId))?.token.creatureState).concentration), () => endConcentrationOf(campaignId, { tokenId }, () => true))).ended) refused = { error: 'It concentrates on nothing' };
   return refused ?? readCreature(campaignId, mapId, tokenId);
 }
 

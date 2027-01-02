@@ -7,7 +7,8 @@ import { Button, DieIcon, Input } from '@/components/ui';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { cn } from '@/utils/cn';
 import { dieForExpression } from '@/utils/rollFormula';
-import type { CombatAttackRequest, CombatDamageAsked, CombatRequest } from '@/utils/rules/effects/combatEvent';
+import { signedTerms } from '@/utils/rules/effects/damageParts';
+import type { CombatAttackRequest, CombatDamageAsked, CombatDamageThrow, CombatDartsRequest, CombatRequest } from '@/utils/rules/effects/combatEvent';
 
 /** One box: what to type, what it may hold, and what the app adds, said beside it. */
 export interface DiceField { label: string; /** The dice, for the line that says what they show. */ dice: string; low: number; high: number; adds?: string; type?: string | null }
@@ -56,6 +57,25 @@ export function damageQuestion({ parts, critical }: CombatDamageAsked): { fields
     fields,
     line: `${critical ? 'Critical hit: the boxes already count twice the dice. ' : ''}${type}${adds ? ' The app adds the bonus.' : ''} Then ${adds ? 'it' : 'the app'} works out what the target takes.`,
   };
+}
+
+/** One dart's damage as real dice throw it: each part's dice, what they can show together, and the number the app adds (backend services/typedRolls.ts damageThrows). */
+export const dartThrows = ({ expression, parts }: CombatDartsRequest['damage']): CombatDamageThrow[] => (parts ?? [{ expression, type: null }]).map((part) => {
+  const thrown: CombatDamageThrow = { dice: '', low: 0, high: 0, flat: 0, type: part.type };
+  for (const { sign, term } of signedTerms(part.expression) ?? []) {
+    const [, count, sides] = /^(\d*)d(\d+)$/.exec(term) ?? [];
+    if (!sides) { thrown.flat += sign * (Number(term) || 0); continue; }
+    thrown.dice += `${thrown.dice && '+'}${term}`;
+    thrown.low += Number(count || 1);
+    thrown.high += Number(count || 1) * Number(sides);
+  }
+  return thrown;
+});
+
+/** The boxes of the one roll that counts for every dart. */
+export function dartsQuestion(damage: CombatDartsRequest['damage']): { fields: DiceField[]; line: string } {
+  const { fields, line } = damageQuestion({ parts: dartThrows(damage) });
+  return { fields, line: `One roll counts for every dart. ${line.replace('what the target takes', 'what each target takes')}` };
 }
 
 const TypedDice: FC<{ fields: readonly DiceField[]; line: string; done: string; busy?: boolean; onDone: (values: number[]) => void; back?: { word: string; run: () => void } }> = ({ fields, line, done, busy = false, onDone, back }) => {
