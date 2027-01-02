@@ -69,6 +69,8 @@ export interface StepFrameProps {
   cancel?: boolean;
   /** Something is chosen that closing loses: Cancel, the X and Escape ask first, in these words where they say what. */
   unsaved?: boolean | string;
+  /** Awaited before Cancel, the X and Escape do anything; false, and the window stays as it is. */
+  beforeLeave?: () => Promise<boolean>;
   onClose: () => void;
   /** Closing leads to the table one came from: the close button says so, and the first step's Back does it too. */
   toTable?: boolean;
@@ -139,10 +141,11 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, cancel = false, unsaved = false, onClose, toTable = false, problem, note, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, cancel = false, unsaved = false, beforeLeave, onClose, toTable = false, problem, note, children }: StepFrameProps) {
   // Escape waits for a running save, as the X does.
   const [asking, setAsking] = useState(false);
-  const leave = unsaved ? () => setAsking(true) : onClose;
+  const away = unsaved ? () => setAsking(true) : onClose;
+  const leave = beforeLeave ? () => void beforeLeave().then((ok) => { if (ok) away(); }) : away;
   const frame = useFocusTrap(true, busy ? undefined : leave);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);

@@ -38,7 +38,7 @@ import { speciesNamesOf } from '@/utils/featPrerequisite';
 import { averageHitDie, withSubclassCasting, type Ability } from '@/utils/levelUp';
 import { pickedRow, sameName } from '@/utils/onePerName';
 import { OriginChangeError, addedPick, bringsBack, hitDieLevels, leavesForGood, planChange, storedState, withHitDieRolls, type OpenChoice, type OriginChange } from '@/utils/originChange';
-import { asBefore } from '@/utils/originUndo';
+import { wasStored } from '@/utils/originUndo';
 import { originWords } from '@/utils/originWords';
 import type { DieFace } from '@/utils/rollFormula';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
@@ -118,9 +118,9 @@ export default function ChangeOriginWindow(props: ChangeOriginWindowProps) {
 }
 
 function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignId, edition, optional, rules }: ChangeOriginWindowProps & { campaignId: string | null; edition?: string; optional: unknown; rules: unknown }) {
-  /** What was last sent, and the choices it was made of: its answer may be lost though the server stored it. */
-  const [tried, setTried] = useState<{ before: Sheet; sent: Sheet; change: unknown; dice: unknown } | null>(null);
-  const sheet = useMemo(() => asBefore(character.data as Sheet, tried), [character.data, tried]);
+  /** What was sent and not answered: the server may have stored it. Settled before anything else happens, so there is never more than one; until then the page stands on the sheet from before it. */
+  const [tried, setTried] = useState<{ before: Sheet; sent: Sheet; done: Omit<ChangeDone, 'before' | 'after'> } | null>(null);
+  const sheet = tried?.before ?? (character.data as Sheet);
   const words = originWords(edition);
   const noun = { class: 'class', species: words.one, background: 'background' }[what];
   const [picks, setPicks] = useState<Partial<BuilderState>>({});
@@ -190,7 +190,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
   // A player in a campaign: the server keeps their scores and bonuses to what the rows they are sent give.
   const bound = !isGm && campaignId !== null;
   const first = [
-    rollsMissing && 'First enter the hit dice under Hit points.',
+    rollsMissing && 'First enter the Hit Dice under Hit points.',
     scoresLeft > 0 && `First make the ${scoresLeft === 1 ? 'choice' : `${scoresLeft} choices`} under Abilities.`,
   ].filter(Boolean).join(' ');
   const blocked = `${first}${scoresLeft > 0 && bound ? ' Only your DM can set ability scores later.' : ''}`;
@@ -199,35 +199,51 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     { ...library, species: offered.species, classes: library.classes.filter((c) => offered.classes.some((o) => sameName(o.name, c.name))) })));
   const go = (to: number) => { setAt(steps[Math.max(0, Math.min(steps.length - 1, to))].id); setProblem(null); };
 
-  const apply = async () => {
-    if (!plan || !changed || saving) return;
+  /** One press that reads or saves; what goes wrong is told, and the window stays. */
+  const guarded = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
+    if (saving) return undefined;
     setSaving(true);
     setProblem(null);
-    try {
-      // Worked out again on the character as stored now, and saved with the version it was read at.
-      const { character: fresh } = await api.getCharacter(character.id);
-      const before = asBefore(fresh.data as Sheet, tried);
-      const who = sheet.characterName || character.name;
-      const done = { was, forGood, told: what === 'class' && same ? `${who}'s subclass is now ${now}.` : `${who} is now ${withArticle(now)}.` };
-      // Stored the last time, its answer lost: the same choices are not saved again.
-      if (tried && before !== fresh.data && tried.change === change && tried.dice === dice) {
-        const parts = (fresh.data as Sheet).scoreParts;
-        onApplied(fresh, { ...done, before: tried.before, after: tried.sent }, ABILITIES.filter((a) => !sameValue(parts?.[a]?.bonuses ?? [], tried.sent.scoreParts?.[a]?.bonuses ?? [])));
-        return;
-      }
-      const { sheet: made } = planChange(before, change, library);
-      const sent = settleDerivedStats(levels.length ? withHitDieRolls(made, shown!.cls!.name, rolls) : made);
-      setTried({ before, sent, change, dice });
-      const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: sent, updatedAt: fresh.updatedAt });
-      onApplied(saved, { ...done, before, after: saved.data as Sheet }, scoreBonusesKept);
-    } catch (err) {
+    try { return await work(); } catch (err) {
       setProblem(err instanceof OriginChangeError ? err.message
         : apiErrorStatus(err) === 409 ? 'The character was changed while you saved. Your choices are kept: save again.'
           : apiErrorMessage(err) ?? `The new ${noun} could not be saved. Try again.`);
+      return undefined;
     } finally {
       setSaving(false);
     }
   };
+
+  /** The character as stored now, once a try without an answer is settled. Null where the server had stored it: the change is done, and the window closes. */
+  const settled = async (): Promise<Character | null> => {
+    const { character: fresh } = await api.getCharacter(character.id);
+    if (!tried) return fresh;
+    const { before, sent, done } = tried, is = fresh.data as Sheet;
+    if (!wasStored(is, tried)) { setTried(null); return fresh; }
+    const bonuses = (of: Sheet, a: Ability) => of.scoreParts?.[a]?.bonuses ?? [];
+    onApplied(fresh, { ...done, before, after: sent }, ABILITIES.filter((a) => !sameValue(bonuses(sent, a), bonuses(before, a)) && sameValue(bonuses(is, a), bonuses(before, a))));
+    return null;
+  };
+
+  const apply = () => guarded(async () => {
+    if (!changed) return;
+    // Worked out again on the character as stored now, and saved with the version it was read at.
+    const fresh = await settled();
+    if (!fresh) return;
+    const before = fresh.data as Sheet;
+    const { sheet: made } = planChange(before, change, library);
+    const sent = settleDerivedStats(levels.length ? withHitDieRolls(made, shown!.cls!.name, rolls) : made);
+    const who = sheet.characterName || character.name;
+    const done = { was, forGood, told: what === 'class' && same ? `${who}'s subclass is now ${now}.` : `${who} is now ${withArticle(now)}.` };
+    setTried({ before, sent, done });
+    const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: sent, updatedAt: fresh.updatedAt }).catch((err: unknown) => {
+      // Refused is not stored; without an answer, or from a server that broke, nobody knows.
+      const status = apiErrorStatus(err);
+      if (status && status < 500) setTried(null);
+      throw err;
+    });
+    onApplied(saved, { ...done, before, after: saved.data as Sheet }, scoreBonusesKept);
+  });
 
   const ring = () => (what === 'class' ? <ClassRing name={nameOf(shown, false)} plain /> : what === 'species' ? speciesDisc(pickedRow(library.species, shown?.species) ?? { name: nameOf(shown, false) }) : backgroundDisc());
   const body = () => {
@@ -309,7 +325,8 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     return (
       <StepColumns halves top={(
         <>
-          <p className={PROSE}>Nothing is saved yet. {first || <>Press <b className="font-semibold text-ink">Change to {now}</b> to write this to the sheet.{!forGood && ` ${WHERE_UNDO_IS}`}</>}</p>
+          <p className={PROSE}>Nothing is saved yet. {blocked || <>Press <b className="font-semibold text-ink">Change to {now}</b> to write this to the sheet.{!forGood && ` ${WHERE_UNDO_IS}`}</>}
+            {forGood && <span className="mt-1.5 block text-ink">{campaignId === null ? `${was} cannot be brought back.` : `Only your DM can bring ${was} back.`} This change has no Undo.</span>}</p>
           {(keepGear || plan.rows.some((r) => r.what === 'item')) && <StartingGear was={was} now={now} keep={keepGear} onKeep={setKeepGear} />}
         </>
       )} aside={<><NewValues {...page} /><WhatStays {...page} /></>}>
@@ -323,9 +340,9 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     <StepFrame title={`Change ${noun}`} icon={UserPen} steps={steps} index={index} marks={[]} open={waiting}
       facts={[sheet.characterName || character.name, changed ? `${was} to ${now}` : was].filter(Boolean)}
       onStep={go} backOnly={!changed} onNext={() => (last ? void apply() : go(index + 1))} nextDisabled={!changed || (last && !!blocked)}
-      finish={`Change to ${now}`} finishing="Changing" busy={saving} cancel unsaved={Object.keys(picks).length > 0 && (!plan || changed) && (!!tried || !nameOf(stored) || `${sheet.characterName || character.name} stays ${withArticle(nameOf(stored))}. Your choices here are lost.`)} onClose={onClose}
+      finish={`Change to ${now}`} finishing="Changing" busy={saving} cancel unsaved={Object.keys(picks).length > 0 && (!plan || changed) && (!nameOf(stored) || `${sheet.characterName || character.name} stays ${withArticle(nameOf(stored))}. Your choices here are lost.`)} onClose={onClose} beforeLeave={tried ? async () => !!(await guarded(settled)) : undefined}
       problem={problem ?? planned?.refused}
-      note={[none && `${was} is what the sheet has. Choose ${what !== 'class' ? 'another one' : stored?.cls?.subclass ? 'another class or subclass' : (offered.classes.find((c) => sameName(c.name, was))?.progression?.subclassLevel ?? 21) <= (stored?.cls?.level ?? 0) ? 'a subclass or another class' : 'another class'} to go on.`, !last && 'Nothing is saved yet.', forGood && `${campaignId === null ? `${was} cannot be brought back.` : `Only your DM can bring ${was} back.`} This change has no Undo.`, last && blocked, last && openWords(asked([...ASKED.slice(1).flatMap((a) => a.asks), 'subclass'])), leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
+      note={[none && `${was} is what the sheet has. Choose ${what !== 'class' ? 'another one' : stored?.cls?.subclass ? 'another class or subclass' : (offered.classes.find((c) => sameName(c.name, was))?.progression?.subclassLevel ?? 21) <= (stored?.cls?.level ?? 0) ? 'a subclass or another class' : 'another class'} to go on.`, !last && 'Nothing is saved yet.', last && openWords(asked([...ASKED.slice(1).flatMap((a) => a.asks), 'subclass'])), leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
       <fieldset disabled={saving} className="contents">{body()}</fieldset>
     </StepFrame>
   );
@@ -362,11 +379,11 @@ function HitDice({ die, levels, rule, rolled, by, was, now, onChange }: {
         </RowGroup>
       </>
     )}>
-      <RowGroup title="Hit dice of the new class" icon={Heart} as="div" note="Your Constitution is added either way. The character's first level is always the whole die.">
+      <RowGroup title="Hit Dice of the new class" icon={Heart} as="div" note="Your Constitution is added either way. The character's first level is always the whole die.">
         <HitDieTiles die={die} rule={rule} mode={rolled ? 'roll' : 'average'} title={`Roll ${levels.length}d${die}`} average={total(() => averageHitDie(die))}
           rolled={done ? <><DieIcon face={die as DieFace} size={30} />{total((n) => by[n])}</> : undefined} onRoll={roll} onAverage={() => onChange(false, {})} />
       </RowGroup>
-      {now !== undefined && was !== undefined && <ListGroup name="What you get" rows={[{ id: 'max', symbol: <Heart aria-hidden="true" />, title: 'Hit point maximum', trailing: <Change from={was} to={now} /> }]} />}
+      {now !== undefined && was !== undefined && <ListGroup name="What you get" rows={[{ id: 'max', symbol: <Heart aria-hidden="true" />, title: 'Hit point maximum', trailing: <Change words from={was} to={now} /> }]} />}
     </StepColumns>
   );
 }

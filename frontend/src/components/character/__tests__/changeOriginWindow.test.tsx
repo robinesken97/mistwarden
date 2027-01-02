@@ -133,6 +133,8 @@ it('names the cantrip that goes, and an open row does not say its features twice
   expect(within(dialog()).getByText('Cantrip (Fire Bolt)', { exact: false }).tagName).toBe('SPAN');
   fireEvent.click(within(dialog()).getAllByRole('button', { name: /^Features/ })[0]);
   expect(within(dialog()).getAllByText(/Fire Bolt/)).toHaveLength(1);
+  // Its card has no hairline of the list under it.
+  expect(within(dialog()).getAllByRole('button', { name: /^Features/ })[0].closest('li')).toHaveClass('[&+li>*]:border-t-0!');
   const said = within(dialog()).getAllByText('Cantrip (Fire Bolt)', { exact: false });
   expect(said).toHaveLength(1);
   expect(said[0].tagName).toBe('B');
@@ -364,52 +366,99 @@ it('opens and closes a sheet without records unchanged', async () => {
   expect(mocks.updateCharacter).not.toHaveBeenCalled();
 });
 
-describe('a change the server stored though its answer was lost', () => {
-  const lost = async () => {
+describe('a try whose answer was lost is settled before anything else', () => {
+  const FAILED = 'The new class could not be saved. Try again.';
+  /** `got`: the server stored it all the same. */
+  const lost = async (got = true) => {
     const before = made('Fighter', 5);
     open('class', before);
     await pick(/^Wizard/);
     await toLastPage();
-    mocks.updateCharacter.mockImplementationOnce(async (_id: string, sent: { data: unknown }) => { stored = { ...stored, updatedAt: 'got', data: sent.data as never }; throw new Error('Network Error'); });
+    mocks.updateCharacter.mockImplementationOnce(async (_id: string, sent: { data: unknown }) => { if (got) stored = { ...stored, updatedAt: 'got', data: sent.data as never }; throw new Error('Network Error'); });
     fireEvent.click(button('Change to Wizard'));
-    expect(await within(dialog()).findByText('The new class could not be saved. Try again.')).toBeInTheDocument();
+    expect(await within(dialog()).findByText(FAILED)).toBeInTheDocument();
     return before;
   };
-  it.each([['', false], [' and the socket brought it', true]])('is done with the second press%s: not saved twice, and its Undo brings the old class back', async (_when, brought) => {
+  const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  /** Told as done, saved once, and its Undo brings the old class back. */
+  const done = async (before: Sheet) => {
+    await closed();
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
+    expect(mocks.showToast.mock.calls.map((told) => told.slice(0, 2))).toEqual([['Mira is now a Wizard.', 'success']]);
+    await undo();
+    expect(question()).toBeNull();
+    expect(now()).toEqual(before);
+  };
+  const LEAVE: [string, () => void][] = [['Cancel', () => fireEvent.click(button('Cancel'))], ['the X', () => fireEvent.click(button('Close'))], ['Escape', () => fireEvent.keyDown(document, { key: 'Escape' })]];
+
+  it.each([['', false], [' and the socket brought it', true]])('stored, second press%s: done, and hit points lost meanwhile stay lost', async (_when, brought) => {
     const before = await lost();
-    // Hit points lost meanwhile stay lost.
     save((sheet) => ({ hp: { ...sheet.hp!, current: sheet.hp!.current - 2 } }));
     if (brought) act(() => socket(stored));
     await apply('Wizard');
-    expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
-    expect(mocks.showToast.mock.calls[0].slice(0, 2)).toEqual(['Mira is now a Wizard.', 'success']);
-    await undo();
-    expect(question()).toBeNull();
-    expect(now()).toEqual({ ...before, hp: { ...before.hp!, current: before.hp!.current - 2 } });
+    await done({ ...before, hp: { ...before.hp!, current: before.hp!.current - 2 } });
   });
-  it('another choice made since is saved, worked out on the sheet from before', async () => {
+  it.each(LEAVE)('stored, %s: done, nothing is asked', async (_what, leave) => {
     const before = await lost();
+    await act(async () => leave());
+    await done(before);
+  });
+  it('stored, other choices made since: the first is done, nothing is worked out on top of it, and what the DM added is there', async () => {
+    await lost();
+    save((sheet) => ({ featuresAndTraits: [...sheet.featuresAndTraits!, 'Blessing of the Well'] }));
     fireEvent.click(button(/^Class/));
     await pick(/^Cleric/);
     await toLastPage();
     await apply('Cleric');
-    expect(now().classes).toEqual([expect.objectContaining({ name: 'Cleric', level: 5 })]);
+    await closed();
+    expect(mocks.showToast.mock.calls[0].slice(0, 2)).toEqual(['Mira is now a Wizard.', 'success']);
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
+    expect(now().class).toBe('Wizard');
+    expect(features(now())).toContain('Blessing of the Well');
+  });
+  it.each([['the third press', () => fireEvent.click(button('Change to Wizard'))], ...LEAVE.slice(0, 1)])('stored, the second press and Cancel without a connection: the window stays, and %s is done', async (_what, then) => {
+    const before = await lost();
+    for (const press of [() => fireEvent.click(button('Change to Wizard')), LEAVE[0][1]]) {
+      mocks.getCharacter.mockRejectedValueOnce(new Error('Network Error'));
+      await act(async () => press());
+      expect(await within(dialog()).findByText(FAILED)).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).toBeNull();
+    }
+    await act(async () => then());
+    await done(before);
+  });
+  it('stored, and a level added meanwhile: done all the same, and the Undo asks about the level', async () => {
+    await lost();
+    save((sheet) => ({ level: 6, classes: [{ ...sheet.classes![0], level: 6 }] }));
+    await apply('Wizard');
+    await closed();
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
+    expect(now().level).toBe(6);
     await undo();
-    expect(now()).toEqual(before);
+    expect(question()).toHaveTextContent('Level');
+  });
+  it('not stored: a press goes on as a first one on the sheet as it is now, and Cancel asks as ever', async () => {
+    await lost(false);
+    save((sheet) => ({ featuresAndTraits: [...sheet.featuresAndTraits!, 'Blessing of the Well'] }));
+    await act(async () => LEAVE[0][1]());
+    expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toHaveTextContent('Mira stays a Fighter. Your choices here are lost.');
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await apply('Wizard');
+    expect(now().class).toBe('Wizard');
+    expect(features(now())).toContain('Blessing of the Well');
   });
 });
 
 const toastAction = () => mocks.showToast.mock.calls[0][3];
 const BACK = 'Only your DM can bring High Elf back. This change has no Undo.';
 const UNDOABLE = new RegExp(WHERE_UNDO_IS);
-const foot = () => within(dialog()).getByRole('status');
 
 it('a player who could not bring the old species back is told so before, and gets no Undo', async () => {
   mocks.kept = 'Elf';
   open('species', made('Fighter', 5));
   await pick(/^Half-Orc/);
   await toLastPage();
-  expect(foot()).toHaveTextContent(BACK);
+  expect(within(dialog()).getByText(BACK)).toHaveClass('text-ink');
   expect(within(dialog()).queryByText(UNDOABLE)).toBeNull();
   await apply('Half-Orc');
   expect(mocks.showToast.mock.calls[0][0]).toBe('Mira is now a Half-Orc.');
@@ -424,7 +473,7 @@ it.each<[string, OriginChange['what'], string, RegExp, string, (sheet: Sheet) =>
   open(what, sheet(made('Wizard', 5)));
   await pick(other);
   await toLastPage();
-  expect(foot()).toHaveTextContent(`Only your DM can bring ${was} back. This change has no Undo.`);
+  expect(within(dialog()).getByText(`Only your DM can bring ${was} back. This change has no Undo.`)).toBeInTheDocument();
   await apply(other.source.slice(1));
   expect(toastAction()).toBeUndefined();
 });
@@ -525,9 +574,9 @@ it('cannot be saved before the ability scores are chosen, other choices may wait
   await pick(/^Half-Elf/);
   await toLastPage();
   expect(button('Change to Half-Elf')).toBeDisabled();
-  expect(dialog()).toHaveTextContent('Nothing is saved yet. First make the 2 choices under Abilities.');
+  // Said once, where the page begins.
+  expect(within(dialog()).getByText(/First make the 2 choices/)).toHaveTextContent('Nothing is saved yet. First make the 2 choices under Abilities. Only your DM can set ability scores later.');
   expect(dialog()).not.toHaveTextContent('Press Change to Half-Elf');
-  expect(within(dialog()).getByRole('status')).toHaveTextContent('First make the 2 choices under Abilities. Only your DM can set ability scores later.');
   fireEvent.click(button(/^Abilities/));
   chooseOption(await within(dialog()).findByRole('combobox', { name: 'Free +1, number 1' }), '+1 STR');
   chooseOption(within(dialog()).getByRole('combobox', { name: 'Free +1, number 2' }), '+1 CON');
