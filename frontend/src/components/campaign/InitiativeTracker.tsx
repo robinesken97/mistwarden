@@ -68,12 +68,15 @@ import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
 import type { FlatMenuItem, MenuItem } from '@/components/ui/menu';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
+import PartySneak from '@/components/campaign/PartySneak';
 import PassTime from '@/components/campaign/PassTime';
 import AskCheckDialog from '@/components/campaign/AskCheckDialog';
 import AwardXp, { type XpCreature } from '@/components/campaign/AwardXp';
 import EncounterLine from '@/components/campaign/EncounterLine';
 import StealthWindow from '@/components/campaign/StealthWindow';
 import TurnLine from '@/components/campaign/TurnLine';
+import { HIDE, hideWithStealth, STOP_HIDING, stopHiding } from '@/components/campaign/sneaking';
+import { useBeforeFight } from '@/stores/beforeFightStore';
 import { openSheet } from '@/stores/openSheetStore';
 import { pressTarget, takesCreatures, useTargets } from '@/stores/targetStore';
 
@@ -558,6 +561,7 @@ export default function InitiativeTracker() {
   const tokens = useTokenListIgnoringMovement();
   const { socket } = useWebSocket();
   const { showToast } = useToast();
+  const hiding = useBeforeFight((s) => s.hiding);
   const tableRoll = useTableRoll(socket);
   // Combat state is mirrored into the game store by useInitiativeSync(), which
   // CampaignPage owns — the map's active-token ring reads the same snapshot,
@@ -700,6 +704,13 @@ export default function InitiativeTracker() {
         run: () => void socket?.setEconomy({ tokenId: entry.tokenId, patch: { surprised: !entry.surprised } })
           .then((answer) => { if (!answer.ok) showToast(answer.error, 'error'); }),
       });
+      if (is5e && token && token.type !== TokenType.OBJECT) {
+        const hides = hiding.hidden.some((h) => h.tokenId === token.id);
+        items.push({
+          kind: 'command', id: 'hide', label: hides ? STOP_HIDING : HIDE,
+          run: () => { if (socket) void (hides ? stopHiding : hideWithStealth)(socket, [token.id], showToast); },
+        });
+      }
       // The die stands where the value would be: typing one by hand is a row of the menu.
       if (entry.initiative === null) items.push({ kind: 'command', id: 'set-initiative', label: 'Set initiative', run: () => setTypeValueFor(entry.tokenId) });
       items.push(
@@ -1162,6 +1173,8 @@ export default function InitiativeTracker() {
               )}
             </div>
           </RowGroup>
+          {/* In a fight only who still hides. */}
+          {isGM && is5e && socket && (!combatState.active || hiding.hidden.length > 0) && <PartySneak socket={socket} byHand={campaign?.automation?.standardActions === 'manual'} />}
         </div>
       </div>
       {foot && <div data-initiative-foot="" data-tour="turn-foot" className="shrink-0 border-t border-hairline p-4">{foot}</div>}

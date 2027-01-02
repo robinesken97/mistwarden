@@ -1,9 +1,9 @@
 // Added for Mistwarden on 2026-12-25.
 /** Which of the DM's rare actions apply to a token: by the rule the server answers each by, so none is offered to be refused. */
 import { describe, it, expect } from 'vitest';
-import { TokenLayer, TokenType, type CombatantEntry, type NpcStatBlock, type Token } from '@/types';
+import { TokenLayer, TokenType, type CampaignMap, type CombatantEntry, type NpcStatBlock, type Token } from '@/types';
 import type { EffectView } from '@/types/effects';
-import { creatureMenuView, type CreatureMenuTable } from '../creatureMenu';
+import { creatureMenuView, sleeps, wakerOf, type CreatureMenuTable } from '../creatureMenu';
 
 const token = (id: string, extra: Partial<Token> = {}) => ({ id, name: id, type: TokenType.NPC, layer: TokenLayer.TOKEN, characterId: null, ...extra }) as unknown as Token;
 const block = (extra: Record<string, unknown>) => ({ abilities: { str: 10, dex: 10, con: 14, int: 10, wis: 10, cha: 10 }, ...extra }) as unknown as NpcStatBlock;
@@ -61,5 +61,34 @@ describe('creatureMenuView', () => {
   it('offers an object nothing, and a table of another system the group roll alone', () => {
     expect(creatureMenuView({ ...dragon, type: TokenType.OBJECT }, table({ selected: [dragon, ogre] }))).toEqual({ inOrder: true });
     expect(creatureMenuView(dragon, table({ fifthEdition: false, selected: [dragon, ogre] }))).toEqual({ groupIds: ['dragon', 'ogre'], inOrder: true });
+  });
+});
+
+describe('hiding with Stealth', () => {
+  it('takes those of the group that do not hide yet, and ends it for all once all do', () => {
+    const selected = [ogre, spawn];
+    expect(creatureMenuView(ogre, table()).hide).toEqual({ tokenIds: ['ogre'], hiding: false });
+    expect(creatureMenuView(ogre, table({ selected, hiding: new Set(['ogre']) })).hide).toEqual({ tokenIds: ['spawn'], hiding: false });
+    expect(creatureMenuView(ogre, table({ selected, hiding: new Set(['ogre', 'spawn']) })).hide).toEqual({ tokenIds: ['ogre', 'spawn'], hiding: true });
+    expect(creatureMenuView(ogre, table({ fifthEdition: false })).hide).toBeUndefined();
+  });
+});
+
+describe('waking a sleeper', () => {
+  const at = (id: string, x: number, extra: Partial<Token> = {}) => token(id, { characterId: `c-${id}`, position: { x, y: 0 }, size: { width: 1, height: 1 }, ...extra });
+  const asleep = (id: string) => ({ targetCharacterId: `c-${id}`, pending: false, effect: { name: 'Asleep', source: { kind: 'condition' } } }) as unknown as EffectView;
+  const map = { gridSize: 50, width: 1000, height: 1000, feetPerSquare: 5 } as unknown as CampaignMap;
+  const [aria, borin, far] = [at('aria', 0), at('borin', 1), at('far', 4)];
+
+  it('knows a sleeper by the effect, and by what the DM alone is told', () => {
+    expect([sleeps(aria, [asleep('aria')]), sleeps(aria, [asleep('borin')]), sleeps(aria, [], ['c-aria']), sleeps(ogre, [])]).toEqual([true, false, true, false]);
+  });
+
+  it('is for an awake creature of one\'s own within 5 feet', () => {
+    const near = (tokens: Token[], effects: EffectView[], own = (_: Token) => true) => wakerOf(aria, { tokens, effects, map, own })?.id;
+    expect(near([aria, far, borin], [asleep('aria')])).toBe('borin');
+    expect(near([aria, far], [asleep('aria')])).toBeUndefined();
+    expect(near([aria, borin], [asleep('aria'), asleep('borin')])).toBeUndefined();
+    expect(near([aria, borin], [asleep('aria')], () => false)).toBeUndefined();
   });
 });

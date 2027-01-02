@@ -89,7 +89,7 @@ export function spottedNote(s: Surprise & { fresh: number; added?: readonly stri
   const { open, fresh, surprised, nobody, added = [], removed = [] } = s;
   return [
     open.length > 0 && youDecide(open),
-    fresh > 0 && `${fresh} creature${fresh === 1 ? '' : 's'} just joined.`.replaceAll(' ', '\u00a0'),
+    fresh > 0 && `${fresh} creature${fresh === 1 ? '' : 's'} just joined.`.replace(/ /g, '\u00a0'),
     surprised.length > 0 && wouldBe(s),
     added.length + removed.length > 0 ? withChanges(added, removed, surprised.length) : surprised.length === 0 && open.length === 0 && nobody,
   ].filter(Boolean).join(' ');

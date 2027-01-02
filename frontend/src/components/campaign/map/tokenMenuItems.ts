@@ -12,13 +12,16 @@
 // (utils/tokenCharacter, MapCanvas's move rule) and handed in.
 // ============================================
 
-import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, Heart, HeartCrack, HeartPlus, Infinity as LastingIcon, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Sun, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Waves, Wind, Zap } from 'lucide-react';
+import { type ComponentType } from 'react';
+import { AlarmClock, Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, Heart, HeartCrack, HeartPlus, Infinity as LastingIcon, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Sun, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Waves, Wind, Zap } from 'lucide-react';
 import { CampaignRole, TokenLayer, TokenType, type Token } from '@/types';
 import { submenuRows, type MenuAction, type MenuItem, type SubmenuChoice } from '@/components/ui/menu';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { ROTATION_STEP } from '@/utils/tokenRotation';
 import type { Weakness } from '@/utils/rules/creatureTraits';
 import { WEAKNESS_LABEL, type CreatureMenuView } from './creatureMenu';
+import HideSymbol from './HideSymbol';
+import { HIDE, STOP_HIDING } from '../sneaking';
 import { TOKEN_SIZES, sizeLabel } from './tokenResize';
 
 /** What the menu's items do, each given the token the menu is open on. */
@@ -72,6 +75,12 @@ export interface TokenMenuActions {
   weakness?: (token: Token, weakness: Weakness) => void;
   /** Opens the GM's window for a disease, a poison or a madness (AfflictionDialog.tsx). */
   afflict?: (token: Token) => void;
+  /** The GM rolls Stealth for each of these, for the GM alone. */
+  hide?: (tokenIds: string[]) => void;
+  /** The GM says that these hide no more. */
+  stopHiding?: (tokenIds: string[]) => void;
+  /** Wakes a sleeper: the GM by hand, a player with a creature beside it. */
+  wake?: (token: Token) => void;
   /** The token's next moves take the creatures it grapples along, or leave them. */
   setTakeAlong?: (token: Token, on: boolean) => void;
   /** A player sets how high their token is, in feet. */
@@ -124,6 +133,8 @@ export interface TokenMenuView {
   mayPlaceCreatures?: boolean;
   /** What applies of the GM's rare actions on a creature (map/creatureMenu.ts); read for the GM alone. */
   creature?: CreatureMenuView;
+  /** The token sleeps in a broken night, and the viewer is the GM or has a creature beside it (creatureMenu.ts wakerOf). Off by default. */
+  mayWake?: boolean;
   /** The viewer is the token's player and may move it, so sets its height; the GM may on any creature. Off by default. */
   mayRaise?: boolean;
   /** The token grapples a creature and the viewer may move it: whether its moves take that one along (map/grapples.ts). Left out, it holds none. */
@@ -147,7 +158,7 @@ const WEAKNESS_ICON: Record<Weakness, LucideIcon> = { sunlight: Sun, runningWate
 function command(
   id: string,
   label: string,
-  icon: LucideIcon,
+  icon: ComponentType<{ className?: string }>,
   run: () => void,
   extra: Pick<MenuAction, 'tone' | 'title' | 'keepsOpen' | 'busy' | 'checked'> = {},
 ): MenuAction {
@@ -181,6 +192,8 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   /** The DM's rare entries, by group, for "More". */
   const rare: Record<'play' | 'fight' | 'place' | 'itself', SubmenuChoice[]> = { play: [], fight: [], place: [], itself: [] };
 
+  if (ctx.mayWake) play.push(command('wake', 'Wake', AlarmClock, () => act.wake?.(token)));
+
   // The character's sheet and rolls, by the same rules as the initiative
   // tracker's menu.
   if (token.characterId && ctx.mayViewSheet) play.push(command('view-sheet', 'View Character Sheet', ScrollText, () => act.viewSheet(token)));
@@ -211,7 +224,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
 
   // The rare actions on a creature, each only where it applies (map/creatureMenu.ts).
   if (isGM) {
-    const { groupIds, inOrder, inLair, mayRunOutOfBreath, weaknesses = [], mayAfflict } = ctx.creature ?? {};
+    const { groupIds, inOrder, inLair, mayRunOutOfBreath, weaknesses = [], mayAfflict, hide } = ctx.creature ?? {};
     play.push(...submenu('weakness', 'Weakness', HeartCrack,
       weaknesses.map((w) => ({ id: `weakness:${w}`, label: WEAKNESS_LABEL[w], icon: WEAKNESS_ICON[w], run: () => act.weakness?.(token, w) }))));
     if (mayAfflict) rare.play.push({ id: 'affliction', label: 'Affliction', icon: Skull, run: () => act.afflict?.(token) });
@@ -223,6 +236,11 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     }
     if (mapId && !inOrder) fight.push(command('add-to-initiative', 'Add to Initiative', Zap, () => act.addToInitiative(token, mapId)));
     if (groupIds) fight.push(command('roll-group', 'Roll initiative as group', Swords, () => act.rollGroup?.(groupIds)));
+    if (hide) {
+      fight.push(hide.hiding
+        ? command('hide', STOP_HIDING, HideSymbol, () => act.stopHiding?.(hide.tokenIds))
+        : command('hide', HIDE, HideSymbol, () => act.hide?.(hide.tokenIds)));
+    }
     if (inLair !== undefined) rare.fight.push({ id: 'lair', label: 'Mark as in Lair', icon: Castle, checked: inLair, run: () => act.setInLair?.(token, !inLair) });
   }
 

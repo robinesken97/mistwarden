@@ -26,7 +26,7 @@ function actions(): Record<Exclude<keyof TokenMenuActions, 'statBlock'>, Mock<(.
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
     setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), placeCreatures: spy(), push: spy(),
-    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), applyEffect: spy(), lastingChange: spy(), senseTraps: spy(), setTakeAlong: spy(),
+    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), applyEffect: spy(), lastingChange: spy(), senseTraps: spy(), setTakeAlong: spy(), hide: spy(), stopHiding: spy(), wake: spy(),
   };
 }
 
@@ -485,6 +485,23 @@ describe('the rare actions on a creature', () => {
     expect(ctx.actions.afflict).toHaveBeenCalledWith(goblin);
     press(items, 'weakness:runningWater');
     expect(ctx.actions.weakness).toHaveBeenCalledWith(goblin, 'runningWater');
+  });
+
+  it('hide the group with Stealth, and stop it', () => {
+    const ctx = context({ creature: { hide: { tokenIds: ['tok-1', 'tok-2'], hiding: false } } });
+    press(tokenMenuItems(token(), ctx), 'hide');
+    expect(ctx.actions.hide).toHaveBeenCalledWith(['tok-1', 'tok-2']);
+    const stop = tokenMenuItems(token(), { ...ctx, creature: { hide: { tokenIds: ['tok-1'], hiding: true } } });
+    expect(labels(stop)).toContain('Stop hiding');
+    press(stop, 'hide');
+    expect(ctx.actions.stopHiding).toHaveBeenCalledWith(['tok-1']);
+  });
+
+  it('wake a sleeper, for a player beside them too', () => {
+    const ctx = context({ role: CampaignRole.PLAYER, mayWake: true });
+    press(tokenMenuItems(token(), ctx), 'wake');
+    expect(ctx.actions.wake).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-1' }));
+    expect(labels(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).not.toContain('Wake');
   });
 
   it('take the mark of a lair off again', () => {

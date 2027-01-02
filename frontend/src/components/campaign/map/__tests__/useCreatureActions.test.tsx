@@ -2,8 +2,10 @@
 /** What the token menu's rare actions send, what they say of the answer, and the Affliction window they open. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, renderHook, screen } from '@testing-library/react';
-import { GameSystem, TokenLayer, TokenType, type Token } from '@/types';
+import { GameSystem, TokenLayer, TokenType, type CampaignMap, type Token } from '@/types';
+import { NOTHING_BEFORE, useBeforeFight } from '@/stores/beforeFightStore';
 import { useGameStore } from '@/stores/gameStore';
+import type { EffectView } from '@/types/effects';
 import { useCreatureActions, weaknessWords } from '../useCreatureActions';
 
 const updateToken = vi.hoisted(() => vi.fn());
@@ -14,16 +16,18 @@ const token = (id: string, name: string) => ({ id, name, type: TokenType.NPC, la
 const ogre = token('ogre', 'Ogre');
 const imp = token('imp', 'Imp');
 
-const socket = { rollInitiativeGroup: vi.fn(), setInLair: vi.fn(), markOutOfBreath: vi.fn(), setOffWeakness: vi.fn() };
+const socket = { rollInitiativeGroup: vi.fn(), setInLair: vi.fn(), markOutOfBreath: vi.fn(), setOffWeakness: vi.fn(), rollStealthGroup: vi.fn(), clearStealth: vi.fn(), wake: vi.fn() };
 const say = vi.fn();
+const map = { gridSize: 50, width: 1000, height: 1000, feetPerSquare: 5 } as unknown as CampaignMap;
 const hook = (isGM = true, selected: Token[] = [], gameSystem: GameSystem | null = null) =>
-  renderHook((props: { isGM: boolean }) => useCreatureActions({ campaign: { id: 'c', gameSystem, characters: [] }, mapId: 'm', isGM: props.isGM, socket, selected: () => selected, say }), { initialProps: { isGM } });
+  renderHook((props: { isGM: boolean }) => useCreatureActions({ campaign: { id: 'c', gameSystem, characters: [] }, mapId: 'm', map, isGM: props.isGM, own: (t) => t.id === 'borin', socket, selected: () => selected, say }), { initialProps: { isGM } });
 
 beforeEach(() => {
   vi.clearAllMocks();
   for (const ask of Object.values(socket)) ask.mockResolvedValue({ ok: true });
   updateToken.mockResolvedValue({});
   useGameStore.getState().clearGameState();
+  useBeforeFight.setState(NOTHING_BEFORE);
   useGameStore.getState().setTokens([ogre, imp]);
 });
 
@@ -75,6 +79,32 @@ describe('useCreatureActions', () => {
     expect(hook(false).result.current.view(ogre)).toBeUndefined();
     expect(hook().result.current.view(ogre)?.mayAfflict).toBe(true);
     expect(hook(true, [], GameSystem.HORROR_D100).result.current.view(ogre)?.mayAfflict).toBeUndefined();
+  });
+
+  it('rolls Stealth for creatures and says each total, and each refusal', async () => {
+    socket.rollStealthGroup.mockResolvedValue({ ok: true, rolls: [{ tokenId: 'ogre', total: 17, rollId: 'r' }], failed: [{ tokenId: 'imp', error: 'It is too bright here' }] });
+    const { actions } = hook().result.current;
+    await act(async () => { await actions.hide!(['ogre', 'imp']); await actions.stopHiding!(['ogre']); });
+    expect(socket.rollStealthGroup).toHaveBeenCalledWith(['ogre', 'imp']);
+    expect(say.mock.calls).toEqual([['Ogre: Stealth 17.', 'success'], ['Imp: It is too bright here.', 'error']]);
+    expect(socket.clearStealth).toHaveBeenCalledWith('ogre');
+  });
+
+  it('wakes a sleeper: by the DM\'s word, and by a player\'s creature beside them', async () => {
+    const [aria, borin] = [{ ...token('aria', 'Aria'), characterId: 'c-aria' }, { ...token('borin', 'Borin'), characterId: 'c-borin', position: { x: 1, y: 0 } }] as Token[];
+    useGameStore.getState().setTokens([aria, borin]);
+    useBeforeFight.setState({ night: { asleep: [{ characterId: 'c-aria', name: 'Aria' }], awake: [], restMinutes: 480, restedMinutes: 120 } as never });
+    const dm = hook().result.current;
+    expect([dm.mayWake(aria), dm.mayWake(borin)]).toEqual([true, false]);
+    await act(async () => { await dm.actions.wake!(aria); });
+    expect(socket.wake).toHaveBeenLastCalledWith({ characterId: 'c-aria' });
+    const player = hook(false).result.current;
+    expect(player.mayWake(aria)).toBe(false);
+    act(() => { useGameStore.setState({ effects: [{ targetCharacterId: 'c-aria', pending: false, effect: { name: 'Asleep', source: { kind: 'condition' } } } as unknown as EffectView] }); });
+    expect(player.mayWake(aria)).toBe(true);
+    await act(async () => { await player.actions.wake!(aria); });
+    expect(socket.wake).toHaveBeenLastCalledWith({ characterId: 'c-aria', tokenId: 'borin' });
+    expect(say).toHaveBeenLastCalledWith('Aria is awake.', 'success');
   });
 
   it('puts what a weakness did in words', () => {

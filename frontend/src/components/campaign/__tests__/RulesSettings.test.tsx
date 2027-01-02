@@ -283,6 +283,17 @@ describe('the automation', () => {
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_DEFAULTS, encounters: 'off' } }));
   });
 
+  it('asks about creatures near before a fight, and only while encounters are told at all', async () => {
+    const { unmount } = show([SRD]);
+    fireEvent.click(within(group('Creatures near')).getByRole('radio', { name: 'By hand' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_DEFAULTS, encountersNear: 'off' } }));
+    unmount();
+    show([SRD], { automation: { ...AUTOMATION_DEFAULTS, encounters: 'off' } });
+    expect(within(group('Creatures near')).getByRole('radio', { name: 'By hand' })).toBeChecked();
+    expect(within(group('Creatures near')).getByRole('radio', { name: 'Suggest' })).toBeDisabled();
+    expect(screen.getByText('Needs Encounters on Suggest.')).toBeInTheDocument();
+  });
+
   it('offers a player\'s results at once, waiting for the DM unless chosen', async () => {
     show([SRD], { automation: AUTOMATION_PRESETS.digital });
     expect(within(group('Player results')).getByRole('radio', { name: 'Wait for the DM' })).toBeChecked();

@@ -82,6 +82,18 @@ export function EncountersRow({ values, onChange }: { values: AutomationValues; 
   );
 }
 
+/** Whether the DM is told that hostile creatures are near before anybody sees them. Off with the row above. */
+export function EncountersNearRow({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
+  const off = values.encounters === 'off';
+  return (
+    <div className={BLOCK_ROW}>
+      <RowLabel label="Creatures near" hint={off ? 'Needs Encounters on Suggest.' : 'Tells you before anyone is in sight, and asks whether the party sneaks. The presets leave it as set.'} />
+      <ChoiceSegments label="Creatures near" hideLabel value={off ? 'off' : values.encountersNear ?? 'suggest'} options={ENCOUNTER_OPTIONS} disabled={off} className={SEG}
+        onChange={(encountersNear) => onChange({ ...values, encountersNear })} />
+    </div>
+  );
+}
+
 /** When a player's attack or spell takes effect: with the DM's Apply, or at once where the server decided it. No preset changes it. */
 export function PlayerResultsRow({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
   return (

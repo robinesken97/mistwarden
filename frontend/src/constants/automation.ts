@@ -12,7 +12,7 @@ import type { AutomationDice, AutomationMode, AutomationRule, CampaignAutomation
 export type AutomationKey = AutomationRule | 'dice';
 export type AutomationPreset = 'digital' | 'hybrid' | 'table' | 'custom';
 /** Every setting with a value: what the Rules tab and the presets work with. */
-export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice; reactionTimeout: ReactionTimeout; playerResults: PlayerResults; encounters?: EncounterMode };
+export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice; reactionTimeout: ReactionTimeout; playerResults: PlayerResults; encounters?: EncounterMode; encountersNear?: EncounterMode };
 /** What a preset sets: everything but the time to react and the player results, which no preset changes. */
 export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout' | 'playerResults' | 'encounters' | 'encountersNear'>;
 

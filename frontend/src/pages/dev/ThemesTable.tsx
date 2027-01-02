@@ -14,6 +14,7 @@
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
 //   ?encounter=one|three|six|hidden|new|waiting|failed|ready, with ?player ask|several|rolled|failed   the encounter cards (encounterSample.tsx), no fight yet; &strip: first the banner at the top of the map
+//   ?encounter=near|toofast|attack|night, ?pace=fast|normal|slow, ?hiding, ?canwatch[=broken]   what counts before a fight (encounterSample.tsx)
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
 //   ?art=figure|round|owl|shade|dragon|none   the ogre is a Bandit Captain with that picture (tokenArt/draw.mjs)
 //   ?block=1         the ogre has its stat block, none is open: a press on it opens it
@@ -75,7 +76,7 @@ import LibraryTabs from '@/components/campaign/LibraryTabs';
 import { wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { closeLibrary, useTableChrome } from '@/stores/tableChromeStore';
-import EncounterSample, { encounterTokens, keptFromPlayers } from './encounterSample';
+import EncounterSample, { encounterTokens, keptFromPlayers, sampleBefore } from './encounterSample';
 import { sampleEvents, sampleRolls } from './eventSample';
 import { Table, token, noop, CAMPAIGN_ID, PLAYER, SAMPLE_MOODS } from './panelHarness';
 import { EFFECTS, paladin, sheet as sampleSheet } from './sheet/aldric';
@@ -398,6 +399,7 @@ function Inner() {
   const scene = useMemo(() => sceneOf(tableScene), [tableScene]);
   useEffect(() => {
     seed();
+    sampleBefore(Q);
     if (TRAVEL) startOnScene();
     if (SKETCH && campaign) campaign.vibeSettings = sketchVibe(CASE) as typeof campaign.vibeSettings;
     const pressed = Q.get('press') ? pressThrough(Q.get('press')!.split(',')) : noop;

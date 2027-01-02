@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { allEvents, eventsAwaitingApply, eventsOfRound, openReactionCards, pendingSaves, useCombatEvents } from '@/stores/combatEventsStore';
+import { NOTHING_BEFORE, useBeforeFight } from '@/stores/beforeFightStore';
 import { useGameStore } from '@/stores/gameStore';
 import { useHidden } from '@/components/sheet/tab-sheet/hiding';
 import { useTableCards } from '@/stores/tableCardsStore';
@@ -244,6 +245,17 @@ describe('the table\'s other cards', () => {
     push('initiative.lair', { round: 3, held: false, lairs: [] });
     turn('t2', false);
     expect(cards().lair).toBeNull();
+  });
+
+  it('keeps what counts before a fight, and nothing of an earlier visit to the table', () => {
+    const { rerender } = renderHook(() => useCombatEventsSync('c1'));
+    push('rest.night', { night: null, canWatch: [{ characterId: 'a', name: 'Aria' }] });
+    push('travel.pace', { pace: { pace: 'fast', passivePerceptionModifier: -5, canUseStealth: false } });
+    push('stealth.hiding', { mapId: 'm1', hidden: [{ tokenId: 'g', total: 12 }] });
+    expect(useBeforeFight.getState()).toMatchObject({ canWatch: [{ characterId: 'a' }], pace: { pace: 'fast' }, hiding: { hidden: [{ total: 12 }] } });
+    joinedEpoch = 2;
+    rerender();
+    expect(useBeforeFight.getState()).toEqual(NOTHING_BEFORE);
   });
 
   it('puts a creature\'s concentration on its token, and takes it off again', () => {

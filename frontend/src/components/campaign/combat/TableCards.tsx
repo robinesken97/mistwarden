@@ -81,11 +81,11 @@ export const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'
 export function useAsk() {
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
-  const ask = async <T extends { ok: true }>(work: Promise<T | { ok: false; error: string }>, onRefused?: (error: string) => void): Promise<T | null> => {
+  const ask = async <A extends { ok: true } | { ok: false; error: string }>(work: Promise<A>, onRefused?: (error: string) => void): Promise<Extract<A, { ok: true }> | null> => {
     setBusy(true);
     const answer = await work;
     setBusy(false);
-    if (answer.ok) return answer as T;
+    if (answer.ok) return answer as Extract<A, { ok: true }>;
     showToast(answer.error, 'error');
     onRefused?.(answer.error);
     return null;

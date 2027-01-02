@@ -87,6 +87,7 @@ import { useCreatureBar } from '@/components/campaign/map/creature/CreatureBar';
 import TargetFoot, { useTargetFold } from '@/components/campaign/TargetFoot';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
+import PaceCard from '@/components/campaign/PaceCard';
 import SceneLine from '@/components/campaign/SceneLine';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import { NoSessionBanner, SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
@@ -600,7 +601,7 @@ export default function DesktopTable({
 
   // How much of the map lies under the frame: the top cards, the rail and an
   // open panel, or the sheet and the tab card. The map keeps its size.
-  const banner = useTableChrome((st) => st.banner);
+  const banner = useTableChrome((st) => st.banner + st.pace);
   useLayoutEffect(() => {
     const room = area.current;
     if (!room) return undefined;
@@ -1078,6 +1079,7 @@ export default function DesktopTable({
         </span>
       </div>
       {layout === 'phone-landscape' && tabs}
+      {isGM && layout === 'wide' && <PaceCard inRow />}
       <div data-table-card className={cn(TABLE_CARD, 'pointer-events-auto flex h-13 min-w-0 items-center gap-1 px-[0.1875rem]', layout === 'phone' && 'max-[375px]:px-0')}>
         {barButtons}
       </div>
@@ -1093,6 +1095,7 @@ export default function DesktopTable({
       {/* Relative, so it clips what is absolutely placed inside it. */}
       <div ref={area} className={cn('relative flex min-h-0 flex-1 overflow-hidden', docked && 'flex-col')}>
         {topCards}
+        {isGM && layout !== 'wide' && <PaceCard inRow={false} />}
         {/* Under the top cards, between the panel and the map's tools. */}
         {(paused || ended) && (
           <div ref={floatingBanner} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>

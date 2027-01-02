@@ -9,7 +9,7 @@ describe('the words before a fight', () => {
     expect([['Goblin 1'], ['Goblin 1', 'Goblin 2'], ['Wolf', 'Wolf 2'], ['Harpy 1', 'Harpy 2'], ['Ogre', 'Wolf']].map(counted)).toEqual(['Goblin 1', '2 goblins', '2 wolves', '2 harpies', '2 creatures']);
   });
   it('says how far the nearest of several groups is', () => {
-    const group = (name: string, nearestFt: number) => ({ creatures: [{ tokenId: name, name }], nearestFt, isNew: true });
+    const group = (name: string, nearestFt: number) => ({ creatures: [{ tokenId: name, name, hidden: false }], nearestFt, isNew: true });
     expect(nearWords({ groups: [group('Ogre', 60)] })).toEqual({ who: 'Ogre', rest: 'is near, about 60 ft away.' });
     expect(nearWords({ groups: [group('Ogre', 90), group('Wolf', 45)] })).toEqual({ who: '2 creatures', rest: 'are near, the nearest about 45 ft away.' });
   });

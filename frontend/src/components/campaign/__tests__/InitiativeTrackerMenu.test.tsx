@@ -17,6 +17,7 @@ import { contact } from '@/test/pointer';
 import InitiativeTracker from '../InitiativeTracker';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useOpenSheet } from '@/stores/openSheetStore';
+import { useBeforeFight } from '@/stores/beforeFightStore';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
@@ -25,6 +26,7 @@ import { useStatBlockCards } from '../map/statCardSlots';
 
 const seat = vi.hoisted(() => ({ role: 'PLAYER', gameSystem: 'FIFTH_EDITION' as string | null }));
 const setEconomy = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
+const stealth = vi.hoisted(() => ({ rollStealthGroup: vi.fn(async () => ({ ok: true, rolls: [], failed: [] })), clearStealth: vi.fn(async () => ({ ok: true })), askPartyStealth: vi.fn(), stopPartyStealth: vi.fn() }));
 
 // It reads the server (EncounterLine.test.tsx).
 vi.mock('../EncounterLine', () => ({ default: () => null }));
@@ -48,7 +50,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({
-    socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeRoll: vi.fn(), emitHitDiceSpend: vi.fn(), setEconomy },
+    socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeRoll: vi.fn(), emitHitDiceSpend: vi.fn(), setEconomy, ...stealth },
     isConnected: true,
   }),
 }));
@@ -226,7 +228,7 @@ describe('the menu from a finger held on the row', () => {
 // The menu as each viewer is shown it, item for item, with its icons and
 // looks (test/characterMenuRows.ts), so a change to how it is built shows.
 /** What the DM's menu ends with: the order's own actions (the one past the order's end is off), the removal last. */
-const order = (off?: string) => [...['Move up', 'Move down'].map((move) => (move === off ? `${move} (off)` : move)), 'Roll initiative', '---', 'Remove from initiative (danger)'];
+const order = (off?: string) => ['Hide with Stealth', ...['Move up', 'Move down'].map((move) => (move === off ? `${move} (off)` : move)), 'Roll initiative', '---', 'Remove from initiative (danger)'];
 
 describe("a combatant's menu, as each viewer is shown it", () => {
   it.each([
@@ -305,6 +307,35 @@ describe("a combatant's menu, as each viewer is shown it", () => {
     fireEvent.click(menuItem(label)!);
 
     expect(setEconomy).toHaveBeenCalledWith({ tokenId: 'g', patch: { surprised: next } });
+  });
+
+  it('rolls Stealth for the DM from the row, and ends the hiding there', () => {
+    seat.role = 'GM';
+    render(<InitiativeTracker />);
+    fireEvent.contextMenu(screen.getByText('Goblin'));
+    fireEvent.click(menuItem('Hide with Stealth')!);
+    expect(stealth.rollStealthGroup).toHaveBeenCalledWith(['g']);
+
+    act(() => useBeforeFight.setState({ hiding: { mapId: 'map-1', hidden: [{ tokenId: 'g', total: 14 }] } }));
+    fireEvent.contextMenu(screen.getAllByText('Goblin')[0]);
+    fireEvent.click(menuItem('Stop hiding')!);
+    expect(stealth.clearStealth).toHaveBeenCalledWith('g');
+    act(() => useBeforeFight.setState(useBeforeFight.getInitialState()));
+  });
+
+  it.each([
+    ['GM', false, 0, true],
+    ['GM', true, 0, false],
+    ['GM', true, 1, true],
+    ['PLAYER', false, 1, false],
+  ])('shows the %s who sneaks (a fight: %s, hiding: %i)', (role, active, hiding, shown) => {
+    seat.role = role;
+    useGameStore.getState().setCombatState({ active, round: active ? 1 : 0, currentTokenId: active ? 'pa' : null, combatants: [entry('pa', 'Alice', 'player', 'map-1', 'char-alice')] });
+    useBeforeFight.setState({ hiding: { mapId: 'map-1', hidden: hiding ? [{ tokenId: 'pa', total: 17 }] : [] } });
+    render(<InitiativeTracker />);
+
+    expect(!!screen.queryByText('Sneaking')).toBe(shown);
+    act(() => useBeforeFight.setState(useBeforeFight.getInitialState()));
   });
 
   it("offers a player no surprise", () => {

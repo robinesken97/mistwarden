@@ -1,12 +1,16 @@
 // Added for Mistwarden on 2027-01-01.
 // The states of the encounter cards over the sample table (/dev/themes-table?encounter=<state>, dev only): for the DM one, three, six, hidden, new,
-// failed, waiting, ready, each of the first five with &strip as the banner that opens into the card; with ?player ask, several, rolled, failed (what the players' screen shows then: nothing). Nothing is sent: a press only goes on to the next card.
+// failed, waiting, ready, and before a fight near, toofast, attack, join (a fight runs), night (with &strip its banner), each of the first five with &strip as the banner that opens into the card; with ?player ask, several, rolled, failed (what the players' screen shows then: nothing). Nothing is sent: a press only goes on to the next card.
 
 import { useState } from 'react';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip } from '@/components/campaign/combat/EncounterCards';
+import { AttackStrip, NearStrip, NightCard, NightStrip } from '@/components/campaign/combat/BeforeFightStrips';
+import { useBeforeFight, type BeforeFight } from '@/stores/beforeFightStore';
+import type { NightView } from '@/types/beforeFight';
 import type { EncounterSpottedEvent, EncounterStartAck, SpottedPair, SurpriseWhy } from '@/types/encounters';
 import { NO_CHANGES, nobodySurprised } from '@/utils/encounterCard';
+import { tooFast } from '@/utils/beforeFight';
 
 type Creature = [id: string, name: string, x: number, y: number];
 /** Where each creature of the sample stands, a free square between any two: ThemesTable puts them on the map. */
@@ -49,6 +53,7 @@ const SPOTTED: Record<string, EncounterSpottedEvent> = {
   three: spotted([pair('gob1', 'borin'), pair('gob3', 'aria', { creatureSees: false }), pair('archer', 'cael', UNSEEN, HIDDEN)], { surprised: ['gob3'] }),
   six: spotted(SIX, { surprised: ['gob3'], unknown: ['wolf'] }),
   hidden: spotted([pair('archer', 'borin', UNSEEN, HIDDEN), pair('archer', 'aria', UNSEEN, HIDDEN)], { surprised: ['aria'], byHearingOnly: ['borin'] }),
+  join: { ...spotted([pair('gob1', 'borin'), pair('archer', 'aria', UNSEEN, HIDDEN)], { surprised: ['gob1'] }), duringFight: true },
   new: spotted([pair('gob1', 'borin'), pair('gob2', 'borin'), pair('wolf', 'aria', { creatureSees: false, isNew: true })], { unknown: ['wolf'] }),
 };
 
@@ -56,6 +61,20 @@ const missing = (ids: string[]) => ids.map((tokenId) => ({ tokenId, mapId: 'keep
 const ROLLED = [{ tokenId: 'aria', name: 'Aria', userIds: ['p1'], value: 17 }];
 const CREATURES = [['gob1', 15], ['gob3', 15], ['archer', 9]].map(([id, value]) => ({ tokenId: id as string, name: NAMES[id], value: value as number }));
 const FAILED: Extract<EncounterStartAck, { ok: true }>['failed'] = [{ step: 'show', tokenIds: ['archer'], error: 'Still under the fog: reveal the fog there to show it' }];
+
+const NIGHT: NightView = { restMinutes: 480, restedMinutes: 180, brokenMinutes: 0, awake: [{ characterId: 'borin', name: 'Borin' }], asleep: [{ characterId: 'aria', name: 'Aria' }, { characterId: 'cael', name: 'Cael' }] };
+const PACES: Record<string, BeforeFight['pace']> = {
+  fast: { pace: 'fast', passivePerceptionModifier: -5, canUseStealth: false }, normal: { pace: 'normal', passivePerceptionModifier: 0, canUseStealth: false }, slow: { pace: 'slow', passivePerceptionModifier: 0, canUseStealth: true },
+};
+/** ?pace=fast|normal|slow, ?hiding: the party and two goblins hide, ?canwatch: who can stand watch (the long rest's window). */
+export function sampleBefore(q: URLSearchParams) {
+  useBeforeFight.setState({
+    pace: PACES[q.get('pace') ?? ''] ?? null,
+    ...(q.has('canwatch') && { canWatch: [...NIGHT.awake, ...NIGHT.asleep] }),
+    ...(q.get('canwatch') === 'broken' && { night: NIGHT }),
+    ...(q.has('hiding') && { hiding: { mapId: 'keep', hidden: [['aria', 17], ['borin', 9], ['cael', 21], ['gob1', 14], ['gob3', 12]].map(([tokenId, total]) => ({ tokenId: tokenId as string, total: total as number })) } }),
+  });
+}
 
 const OWN = [{ tokenId: 'aria', name: 'Aria', adds: 'Bonus +3' }, { tokenId: 'owl', name: 'Owl', adds: 'Bonus +1' }, { tokenId: 'bear', name: 'Brown Bear', adds: 'No bonus' }];
 
@@ -73,7 +92,15 @@ export default function EncounterSample({ state, player, strip }: { state: strin
   );
   const spot = SPOTTED[at] && { event: SPOTTED[at], nobody: nobodySurprised(SPOTTED[at]), onStart: () => setAt('waiting'), onDismiss: () => setAt('') };
   if (spot && !looked) return <SpottedStrip {...spot} onLook={() => setLooked(true)} />;
-  const card = spot ? <SpottedCard key={at} {...spot} changes={changes} onChange={setChanges} />
+  const over = () => setAt('');
+  if (at === 'near' || at === 'toofast') return <NearStrip event={{ encounterId: 'n', mapId: 'keep', groups: [{ creatures: ['gob1', 'gob2', 'gob3'].map((id) => ({ tokenId: id, name: NAMES[id], hidden: false })), nearestFt: 60, isNew: true }] }} tooFast={at === 'toofast' ? tooFast(PACES.fast) : undefined} onDismiss={over} onAsk={over} />;
+  if (at === 'attack') {
+    const event = { mapId: 'keep', attacker: { tokenId: 'aria', name: 'Aria' }, target: { tokenId: 'gob1', name: NAMES.gob1 }, surprise: { surprised: ['gob1'], unknown: [] }, surpriseWhy: [] };
+    return <AttackStrip event={event} nobody="" onDismiss={over} onStart={() => setAt('waiting')} />;
+  }
+  if (at === 'night' && !looked) return <NightStrip night={NIGHT} onDismiss={over} onLook={() => setLooked(true)} onResume={over} />;
+  const card = at === 'night' ? <NightCard night={NIGHT} onResume={over} onEnd={over} onWake={() => undefined} onClose={over} />
+    : spot ? <SpottedCard key={at} {...spot} changes={changes} onChange={setChanges} />
     : at === 'waiting' ? wait(['borin', 'cael'], ROLLED)
     : at === 'failed' ? wait(['borin', 'cael'], ROLLED, FAILED)
     : at === 'ready' ? wait([], [...ROLLED, { tokenId: 'borin', name: 'Borin', userIds: ['p2'], value: 11 }, { tokenId: 'cael', name: 'Cael', userIds: ['p3'], value: 8 }])
