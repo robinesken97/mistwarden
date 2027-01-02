@@ -129,7 +129,9 @@ Bugs confirmed in a released version and not fixed yet. Each entry starts with t
   to the `prisma-client` generator with it. **Defer** TypeScript 6.1 and 7
   until typescript-eslint supports them, and for 7 the backend's ts-jest too.
   **Defer** argon2 0.45 until its upstream bug in the order of its hashing
-  parameters is fixed. jsdom 31, a test tool, comes through Dependabot once
+  parameters is fixed. **Defer** three 0.188 until the 3D dice are set up to
+  look the same on it: its ambient light puts a pale film over them. jsdom 31,
+  a test tool, comes through Dependabot once
   its two weeks of waiting are up.
 
 - **Small database changes to make with the next migration.** Each of these is
