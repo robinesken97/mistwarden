@@ -912,7 +912,7 @@ In a 5E campaign Mistwarden reads these traits from the text of the stat block, 
 - Blood Frenzy, Ambusher, Assassinate and Grappler give advantage on an attack against a creature that is hurt, surprised, has not acted yet, or is held by the attacker. Assassinate makes a hit on a surprised creature critical.
 - Sure-Footed gives advantage on a save against being knocked prone.
 - Relentless leaves a boar at 1 hit point as often as its name or text allows, and comes back after that rest. Where no limit can be read, you are only told.
-- A sentence that holds only sometimes ("While it is in water, ...") is never counted by itself. You get a note with the sentence when the rest of it fits.
+- Only the plain trait counts by itself. Where its text says more ("While it is in water, ...", "This applies only at night."), nothing is counted, and you get a note with the text when the rest of it fits. The same goes for healing that a text may bar: it goes through, and you read the sentence.
 - A swarm deals its lower damage at half its hit points, and no healing reaches it. You can still set its hit points by hand.
 
 If the players could learn something hidden from such a roll, such as the wounds of a creature whose hit points they are not shown, it stays out of the roll and a line tells you so.

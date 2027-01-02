@@ -352,6 +352,8 @@ function sentenceAround(text: string, index: number): { start: number; end: numb
   return { start, end: stop ? index + stop.index + 1 : text.length };
 }
 
+/** An entry's name as a request carries it; empty for one too long. */
+const carriedName = (name: string | undefined): string => { const trimmed = (name ?? '').trim(); return trimmed.length <= NAME_MAX ? trimmed : ''; };
 const abilityOf = (word: string): AbilityKey => ABILITY_KEYS.find((k) => ABILITY_LABELS[k].toLowerCase() === word.toLowerCase())!;
 
 /**
@@ -367,9 +369,10 @@ const abilityOf = (word: string): AbilityKey => ABILITY_KEYS.find((k) => ABILITY
  * (`weapon.name`) as a weapon attack names its row; the attack of a spell that runs on the creature names the `spell`.
  */
 export function creatureActionRequest(ctx: RequestContext, action: { name: string; description: string; spell?: string }, targetTokenIds: readonly string[], situation: AttackSituation = {}): Built<CombatAttackRequest | CombatSaveRequest> {
-  // The lower damage of a swarm with half its hit points is the server's to count.
-  const text = withoutLowered(action.description ?? '');
-  const atk = extractAttackBonus(text);
+  const said = action.description ?? '';
+  const atk = extractAttackBonus(said);
+  // The lower damage of a swarm with half its hit points is the server's to count, by the name of the entry the attack carries. Any other stays in the text, and is refused.
+  const text = atk !== null && !action.spell && carriedName(action.name) ? withoutLowered(said) : said;
   const saves = [...text.matchAll(SAVE_DC)];
   if (atk !== null) {
     if (targetTokenIds.length !== 1) return refused('An attack is made on one target');
@@ -392,7 +395,7 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
     const rider = hitText.slice(sentence.length);
     const rest = withoutParts(text.replace(TWO_HANDS, ''), read);
     const riderSave = [...rider.matchAll(SAVE_DC)][0];
-    const name = (action.name ?? '').trim();
+    const name = carriedName(action.name);
     const notCarried = [
       ...(twoHands ? ['The alternative damage (two hands) is not carried'] : []),
       ...(riderSave ? [`A saving throw after the hit (${riderSave[0]}) is not carried`] : []),
@@ -409,7 +412,7 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
         // A creature whose stat block makes its weapon attacks magical; the server counts the trait on the hit.
         ...(ctx.magicWeapons && /\bweapon attack\b/i.test(text) && { traits: { magical: true } }),
         // The action's name for the log ("attacks with Scimitar"), as a weapon attack names its row; the server masks it where it masks the creature.
-        ...(action.spell ? { spell: { name: action.spell } } : name && name.length <= NAME_MAX && { weapon: { name } }),
+        ...(action.spell ? { spell: { name: action.spell } } : name && { weapon: { name } }),
         ...secretOf(ctx),
       },
     };

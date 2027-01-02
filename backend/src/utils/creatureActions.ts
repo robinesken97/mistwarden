@@ -114,7 +114,8 @@ function limitOf(list: EntryList, { name, description }: NameDescription): { rec
   if (recharge) return { recharge };
   const max = [...name.matchAll(/\(([^)]*)\)/g)].map((m) => perDayIn(m[1])).find((n) => n > 0);
   if (max) return { max };
-  if (list !== 'traits' || !relentlessFor({ traits: [{ name, description }] }, 1)) return {};
+  const keeps = list === 'traits' ? relentlessFor({ traits: [{ name, description }] }, 1) : undefined;
+  if (!keeps || keeps.unsure) return {};
   const sentence = description.split(/(?<=[.;])\s+/).find((s) => /\b(?:again|recharges?|once|only|regains?)\b/i.test(s) && restIn(s));
   if (sentence) return { recharge: restIn(sentence)! };
   const daily = perDayIn(description) || (/\bagain\b[^.;]*\b(?:dawn|next day)\b/i.test(description) ? 1 : 0);

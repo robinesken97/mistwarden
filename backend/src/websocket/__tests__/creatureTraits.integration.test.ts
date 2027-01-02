@@ -338,7 +338,7 @@ describe('traits read from their text', () => {
     expect(notices()).toEqual([]);
     await place({ ...attacker(eel), prey: { hp: hp(400, 500), controlledBy: aliceId } });
     expect((await strike()).d20).toBe('1d20');
-    await until(() => notices().some((t) => t === `Blood Frenzy: not counted on this attack of Wolf, as it hangs on a condition. Judge it by hand: "${eel.description}"`), 'the note');
+    await until(() => notices().some((t) => t === `Blood Frenzy: not counted on this attack of Wolf, as its text says more than the app can judge. Judge it by hand: "${eel.description}"`), 'the note');
     expect(JSON.stringify(heard.alice)).not.toMatch(/Blood Frenzy|in water/);
   });
 
@@ -403,6 +403,14 @@ describe('a swarm', () => {
     expect(await healToken(server.io, campaignId, 'wolf', 8, undefined, true)).toMatchObject({ gained: 0, hp: { current: 5, temp: 0 } });
     expect(await healToken(server.io, campaignId, 'zombie', 8)).toMatchObject({ gained: 8 });
   });
+});
+
+it('healing that only may be barred goes through, and the DM alone reads the sentence', async () => {
+  const description = "The ghast strikes a knight. It can't regain hit points.";
+  await place({ wolf: { hp: hp(5, 11), statBlock: { ac: 12, traits: [{ name: 'Grave Touch', description }] } } });
+  expect(await healToken(server.io, campaignId, 'wolf', 4)).toMatchObject({ gained: 4, hp: { current: 9 } });
+  await until(() => notices().some((t) => t === `Grave Touch: it was healed, though its text may bar that. Judge it by hand: "${description}"`), 'the note');
+  expect(JSON.stringify(heard.alice)).not.toContain('Grave Touch');
 });
 
 describe('Relentless', () => {

@@ -3,7 +3,7 @@
  * utils/rules/creatureTraits.ts: the traits read from their text, in the SRD 5.1's words (CC BY 4.0, GAME_CONTENT_NOTICES.md)
  * and under any name, and what an attack's context counts of them (targetContext.ts).
  */
-import { canGainTempHp, canHeal, creatureTraits, halvedDice, recklessTrait, relentlessFor, traitModifiers, traitNotes, traitReasons, withoutLowered } from '../creatureTraits';
+import { creatureTraits, halvedDice, healingBar, recklessTrait, relentlessFor, traitModifiers, traitNotes, traitReasons, withoutLowered } from '../creatureTraits';
 import type { ContextTag } from '../effects/model';
 import { targetContext, type ContextEffect, type ContextMap, type ContextToken } from '../targetContext';
 
@@ -18,6 +18,8 @@ const TEXTS = {
   Swarm: "The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny insect. The swarm can't regain hit points or gain temporary hit points.",
 } as const;
 const block = (name: keyof typeof TEXTS, as: string = name) => ({ traits: [{ name: as, description: TEXTS[name] }] });
+/** What stands against healing, hit points and temporary ones: 'no', a note for the DM, or nothing. */
+const barred = (statBlock: unknown, name = 'Husk') => [false, true].map((temp) => { const bar = healingBar(statBlock, name, temp); return bar && (bar.sure ? 'no' : 'note'); });
 const attack = (statBlock: unknown, ...tags: ContextTag[]) => traitReasons(statBlock, { kind: 'attack' }, Object.fromEntries(tags.map((t) => [t, true]))).map((r) => r.label);
 
 describe('traits read from their text', () => {
@@ -58,11 +60,11 @@ describe('traits read from their text', () => {
   });
 
   it('a swarm heals in no way, and no other creature is taken for one', () => {
-    expect([canHeal(block('Swarm')), canGainTempHp(block('Swarm'))]).toEqual([false, false]);
+    expect(barred(block('Swarm'), 'Swarm of Bats')).toEqual(['no', 'no']);
     for (const description of ["The target can't regain hit points.", "The target can't regain hit points until the next dawn.", "While it is in sunlight, the vampire can't regain hit points.", "A creature touched by it can't regain hit points for 1 minute."]) {
-      expect([description, canHeal({ traits: [{ name: 'Chill', description }] })]).toEqual([description, true]);
+      expect([description, ...barred({ traits: [{ name: 'Chill', description }] })]).toEqual([description, null, null]);
     }
-    expect(canHeal(null)).toBe(true);
+    expect(barred(null)).toEqual([null, null]);
   });
 
   it('reads nothing into a text that says something else', () => {
@@ -114,26 +116,63 @@ describe('the same in the words of many hands', () => {
   });
 
   it.each([
-    "A creature hit by its claws is cursed for 1 minute. It can't regain hit points.",
-    "The cursed target can't regain hit points.",
-    "The bitten creature can't regain hit points.",
-    "The ghast marks a humanoid. It can't regain hit points.",
-    "Each target that fails the save withers, and it can't regain hit points.",
-    "While it stands in sunlight, it burns, and it can't regain hit points.",
-    'Any creature struck by it rots. It cannot regain hit points or gain temporary hit points.',
-    "The ghast rots its prey. The victim can't regain hit points.",
-  ])('the creature still heals: %s', (description) => {
-    expect([canHeal(one(description)), canGainTempHp(one(description))]).toEqual([true, true]);
+    "The cursed target can't regain hit points.", "The bitten creature can't regain hit points.", "The ghast rots its prey. The victim can't regain hit points.", "The host can't regain hit points.",
+  ])('a victim alone is meant: %s', (description) => {
+    expect(barred(one(description), 'Ghast')).toEqual([null, null]);
   });
 
   it.each([
-    ["The swarm can occupy another creature's space and vice versa. It can't regain hit points or gain temporary hit points.", false, false],
-    ["The swarm can occupy another creature's space, and the swarm can't regain hit points or gain temporary hit points.", false, false],
-    ['The rat swarm cannot gain temporary hit points or regain hit points.', false, false],
-    ["The husk frightens every creature near it. The husk can't regain hit points.", false, true],
-    ["It can’t gain temporary hit points.", true, false],
+    "A creature hit by its claws is cursed for 1 minute. It can't regain hit points.",
+    "The ghast marks a humanoid. It can't regain hit points.",
+    "The ghast strikes a knight. It can't regain hit points.",
+    "The ghast strikes a knight. The ghast can't regain hit points.",
+    "The ghast curses knights. It can't regain hit points.",
+    "The knight can't regain hit points.",
+    "A knight can't regain hit points.",
+    "Each knight that fails the save withers, and it can't regain hit points.",
+    "The ghast frightens every dog near it. The ghast can't regain hit points.",
+    "It can't regain hit points. This applies only in water.",
+    "The ghast can't regain hit points. The moon ends this.",
+  ])('the creature heals, and the DM reads it: %s', (description) => {
+    expect(barred(one(description), 'Ghast')).toEqual(['note', null]);
+  });
+
+  it.each([
+    ["The swarm can occupy another creature's space and vice versa. It can't regain hit points or gain temporary hit points.", 'no', 'no'],
+    ["The swarm can occupy another creature's space, and the swarm can't regain hit points or gain temporary hit points.", 'no', 'no'],
+    ["The swarm can't regain hit points. The swarm can move through any opening large enough for a Tiny rat.", 'no', null],
+    ["The swarm of rats can't regain hit points.", 'no', null],
+    ['The husk cannot gain temporary hit points or regain hit points.', 'no', 'no'],
+    ["The grave husk can't regain hit points.", 'no', null],
+    ["It can’t gain temporary hit points.", null, 'no'],
   ] as const)('the creature itself gains nothing: %s', (description, heals, temp) => {
-    expect([canHeal(one(description)), canGainTempHp(one(description))]).toEqual([heals, temp]);
+    expect(barred(one(description), 'Old Grave Husk 2')).toEqual([heals, temp]);
+  });
+
+  it.each([
+    'This applies only in water.', "This trait doesn't function against undead.", 'The ghast must be angry.', 'It can do so once.', "Once it has used this trait, it can't use it again until it finishes a long rest.",
+  ])('a further sentence makes a note of the whole: %s', (further) => {
+    const traits: Array<[string, ContextTag[]]> = [
+      [TEXTS['Blood Frenzy'], ['vsHurt', 'byMelee']], [TEXTS.Ambusher, ['vsSurprised']], [TEXTS.Assassinate, ['vsNotActed', 'onFirstTurn']], [TEXTS.Grappler, ['vsGrappled']],
+    ];
+    for (const [text, tags] of traits) {
+      for (const description of [`${text} ${further}`, `${further} ${text}`]) {
+        expect([traitModifiers(one(description)), noted(description, ...tags)]).toEqual([[], [description]]);
+      }
+    }
+    const mule = one(`${TEXTS['Sure-Footed']} ${further}`);
+    expect([traitModifiers(mule).length, traitNotes(mule, { kind: 'save', ability: 'dex' }, { vsProne: true }).length]).toEqual([0, 1]);
+  });
+
+  it('so does a note in its name, whom it does not name, and a first round that says more than the rest', () => {
+    const named = (name: string) => ({ traits: [{ name, description: TEXTS.Grappler }] });
+    expect([attack(named('Grappler (Ooze Form Only)'), 'vsGrappled'), attack(named('Grappler (1/Day)'), 'vsGrappled'), attack(named('Grappler'), 'vsGrappled')]).toEqual([[], [], ['Grappler']]);
+    expect(traitNotes(named('Grappler (Ooze Form Only)'), { kind: 'attack' }, { vsGrappled: true })[0].text).toBe(`ooze form only: ${TEXTS.Grappler}`);
+    for (const [description, tag] of [
+      ['The target has advantage on attack rolls against any creature grappled by it.', 'vsGrappled'], ['An ally has advantage on attack rolls against any creature it has surprised.', 'vsSurprised'],
+      ['The chest has advantage on attack rolls against any creature grappled by the knight.', 'vsGrappled'],
+      ["In the first round of combat, the eel has advantage on attack rolls against any creature that doesn't have all its hit points.", 'vsHurt'],
+    ] as Array<[string, ContextTag]>) expect([counts(description, tag), noted(description, tag)]).toEqual([0, [description]]);
   });
 
   it.each([
@@ -141,9 +180,18 @@ describe('the same in the words of many hands', () => {
     ['If the hog takes 7 or less damage that would reduce it to 0 hit points, it is reduced to 1 hit point instead.', undefined],
     ['While it is enraged, if the hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.', true],
     ['If the hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead unless the damage is fire.', true],
+    ['If the hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead. This applies only in water.', true],
+    ["If the hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead. This trait doesn't function against fire.", true],
+    ['If the hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead. The hog can use this trait once per day.', undefined],
+    ["If the hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead. The hog can use this trait once per day while it is enraged.", true],
+    ['If a hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.', true],
   ])('keeps it at 1 hit point: %s', (description, unsure) => {
     expect(relentlessFor(one(description), 7)).toEqual({ name: 'Trait', entry: 'Trait', ...(unsure && { unsure }) });
     expect(relentlessFor(one(description), 8)).toBeUndefined();
+  });
+
+  it.each([['Trait (1/Day)', undefined], ['Trait (Recharges after a Short Rest or Long Rest)', undefined], ['Trait (Recharge 5–6)', undefined], ['Trait (Hog Form Only)', true], ['Trait (1/Day in Water)', true]])('a name that limits it: %s', (name, unsure) => {
+    expect(relentlessFor({ traits: [{ name, description: TEXTS['Relentless (Recharges after a Short or Long Rest)'] }] }, 7)?.unsure).toBe(unsure);
   });
 });
 
@@ -166,7 +214,17 @@ describe('the lower damage of a swarm in other words', () => {
   });
   it('is not guessed where the two halves do not match', () => {
     expect(halvedDice('10 (4d4) piercing damage plus 7 (2d6) poison damage, or 5 (2d4) piercing damage if the swarm is bloodied.', ['4d4', '2d6'], half)).toBeNull();
-    expect(halvedDice('10 (4d4) piercing damage, or 5 (2d4) piercing damage if the target is bloodied in the face.', ['4d6'], half)).toBeNull();
+  });
+  it.each(['the target is bloodied', 'the creature has half of its hit points or fewer', 'the victim is bloodied', 'the knight is bloodied', 'an ally is bloodied', 'the swarm is bloodied and in water', "the swarm's prey is bloodied", 'it is bloodied while flying'])('is the full one, and stays in the text, if %s', (when) => {
+    const description = `Hit: 10 (4d4) piercing damage, or 5 (2d4) piercing damage if ${when}.`;
+    expect(halvedDice(description, ['4d4'], half)).toBeNull();
+    expect(withoutLowered(description)).toBe(description);
+  });
+  it('stays in the text where the halves do not match', () => {
+    for (const other of ['5 (2d4) piercing damage', '5 (2d4) piercing damage plus 3 (1d6) fire damage']) {
+      const description = `Hit: 10 (4d4) piercing damage plus 7 (2d6) poison damage, or ${other} if the swarm is bloodied.`;
+      expect(withoutLowered(description)).toBe(description);
+    }
   });
 });
 

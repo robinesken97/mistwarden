@@ -257,6 +257,30 @@ describe('what hangs on it', () => {
     expect((await token('orc')).hp).toMatchObject({ current: 0 });
   });
 
+  const twice = { statBlock: { ...block, traits: [{ name: 'Relentless (2/Day)', description: 'If the boar takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] }, hp: { current: 5, max: 15, temp: 0 } };
+  const usesOf = async () => ((await token('orc')).creatureState as { dailyUsed?: Record<string, number> } | null | undefined)?.dailyUsed?.Relentless ?? 0;
+  it.each([['first', 0, {}], ['second', 1, {}], ['first, with other uses spent before', 0, { dailyUsed: { Howl: 1 } }]])('of two hits that Relentless (2/Day) survived, the %s gives one use back, and the other the other', async (_, at, spent) => {
+    await changed({ orc: { ...twice, creatureState: spent } });
+    const hits = [await hit('orc', 7), await hit('orc', 7)];
+    expect([await usesOf(), (await token('orc')).hp!.current]).toEqual([2, 1]);
+    expect(await undo(hits[at])).toEqual({ ok: true });
+    expect(await usesOf()).toBe(1);
+    expect(await undo(hits[at], { again: true })).toEqual({ ok: true });
+    expect(await usesOf()).toBe(2);
+    expect(await undo(hits[at])).toEqual({ ok: true });
+    expect(await undo(hits[1 - at])).toEqual({ ok: true });
+    expect([await usesOf(), (await token('orc')).hp!.current]).toEqual([0, 5]);
+    expect(((await token('orc')).creatureState as { dailyUsed?: unknown } | null)?.dailyUsed).toEqual((spent as { dailyUsed?: unknown }).dailyUsed);
+  });
+
+  it('a use that comes back after a rest comes back too where something else was spent since', async () => {
+    await changed({ orc: { ...twice, statBlock: { ...block, traits: [{ ...twice.statBlock.traits[0], name: 'Relentless (Recharges after a Long Rest)' }], actions: [{ name: 'Breath (Recharge 5-6)', description: 'It breathes.' }] } } });
+    const id = await hit('orc', 7);
+    expect(await ask('gm', 'token.creature.update', { mapId, tokenId: 'orc', recharge: { key: 'Breath', ready: false } })).toMatchObject({ ok: true });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect((await token('orc')).creatureState).toMatchObject({ spent: ['Breath'] });
+  });
+
   it('the hit before one that Relentless survived: nobody is left above or below what the second one leaves', async () => {
     await changed({ orc: { statBlock: { ...block, traits: [{ name: 'Relentless (1/Day)', description: 'If the boar takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] } } });
     const first = await hit('orc', 5);

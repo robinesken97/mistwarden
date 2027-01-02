@@ -27,7 +27,7 @@ import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rule
 import { itemHit } from '../../utils/rules/effects/attacks';
 import { objectHit, objectOf } from '../../utils/rules/worldRules';
 import { dailyEntries, rechargeEntries } from '../../utils/creatureActions';
-import { canGainTempHp, canHeal, fortitudeDc, relentlessFor } from '../../utils/rules/creatureTraits';
+import { fortitudeDc, healingBar, relentlessFor } from '../../utils/rules/creatureTraits';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
 import { campaignEffectsMode, seenBy, sentTokenHp } from '../../services/effects';
@@ -307,6 +307,7 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
   const mapId = maps.find((m) => readTokens(m.tokens).some((t) => t.id === tokenId))?.id;
   if (!mapId) return null;
   let barred = false;
+  let bar: ReturnType<typeof healingBar> = null;
   const healed = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
     const tokens = readTokens(map?.tokens ?? null);
@@ -314,7 +315,8 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     const token = tokens[index];
     if (!map || index === -1 || token.characterId || !token.hp) return null;
     // A swarm gains neither kind (creatureTraits.ts): the GMs are told, and may still set its hit points by hand.
-    barred = amount > 0 && !(temp ? canGainTempHp : canHeal)(token.statBlock);
+    bar = amount > 0 ? healingBar(token.statBlock, token.name ?? '', temp) : null;
+    barred = bar?.sure === true;
     const held = token.hp.temp ?? 0;
     const hp = barred ? token.hp : temp ? { ...token.hp, temp: Math.max(held, amount) } : applyHitPointChange(token.hp, Math.max(0, amount));
     tokens[index] = { ...token, hp };
@@ -328,6 +330,11 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
   if (barred) {
     await tell(io, campaignId, { ...fortitudeRow(tokenId), id: `statblock:${tokenId}:healing` }, { name: 'No healing', source: { kind: 'feature', name: 'No healing' }, modifiers: [] }, `No healing: its stat block says it can't ${temp ? 'gain temporary' : 'regain'} hit points.`, null);
     return { ...healed, mapId };
+  }
+  const doubt = bar as ReturnType<typeof healingBar>;
+  if (doubt) {
+    await tell(io, campaignId, { ...fortitudeRow(tokenId), id: `statblock:${tokenId}:healing` }, { name: doubt.name, source: { kind: 'feature', name: doubt.name }, modifiers: [] },
+      `${doubt.name}: it was healed, though its text may bar that. Judge it by hand: "${doubt.text}"`, null);
   }
   // One that was down stands again: it takes the rows of the areas it is in.
   await bestEffort('zones after healing', async () => { await syncZones(io, campaignId, mapId); });
