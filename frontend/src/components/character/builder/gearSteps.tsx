@@ -352,7 +352,7 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
   return (
     <StepColumns aside={aside}>
       <div className="flex flex-col items-center gap-6 lg:flex-row lg:items-end lg:gap-4">
-        <div className="flex shrink-0 flex-col items-center gap-2">
+        <div className="flex shrink-0 flex-col items-center gap-3">
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg text-sm font-semibold text-ink-secondary hover:text-ink focus-within:outline-2 focus-within:outline-brand">
             <span className="grid size-24 place-items-center overflow-hidden rounded-full bg-fill text-ink-muted">
               {picture ? <img src={picture} alt="" className="size-full object-cover" /> : <ImageIcon className="size-8" aria-hidden="true" />}
