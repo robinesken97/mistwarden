@@ -862,7 +862,7 @@ async function takeConcentrationSave(campaignId: string, characterId: string, { 
     const taken = saveTaken(held, back, keep, knows);
     if (!taken) return null;
     const next = { ...sheet, concentration: taken.held };
-    const its = back ? hit : await saveTakenOff(tx, campaignId, characterId, held.pendingSaves ?? [], taken.save);
+    const its = back ? hit : await saveTakenOff(tx, campaignId, characterId, held, taken.save);
     if (back) await saveBack(tx, hit, back);
     // A failed one offered comes and goes with its hit.
     const write = () => tx.character.update({ where: { id: characterId }, data: { data: toJson(next) } }).then(() => undefined);

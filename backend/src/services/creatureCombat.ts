@@ -297,7 +297,7 @@ export async function updateConcentration(io: Server, campaignId: string, mapId:
     // The spell it held for its casting is cast now: what was put down for it meanwhile stays.
     const held = again && now.holding ? { effects: [], areas: [] } : await endedByCast(await heldUp(campaignId, tokenId), again);
     await endConcentrationOf(campaignId, { tokenId }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, cast), held });
-  } else if (!(await forHit(campaignId, await hitOfEnd(campaignId, tokenId, found.creature.concentration), () => endConcentrationOf(campaignId, { tokenId }, () => true))).ended) refused = { error: 'It concentrates on nothing' };
+  } else if (!(await forHit(campaignId, await hitOfEnd(campaignId, tokenId, readCreatureState((await mapOfToken(campaignId, tokenId))?.token.creatureState).concentration), () => endConcentrationOf(campaignId, { tokenId }, () => true))).ended) refused = { error: 'It concentrates on nothing' };
   return refused ?? readCreature(campaignId, mapId, tokenId);
 }
 

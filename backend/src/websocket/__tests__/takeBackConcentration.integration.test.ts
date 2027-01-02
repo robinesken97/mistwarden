@@ -384,6 +384,102 @@ describe('what is not the hit\'s', () => {
     expect(await held()).toBeNull();
   });
 
+  it('another spell cast while the save was open, and let go by hand: that one does not come back', async () => {
+    const id = await hit('pc');
+    await save('alice', (s) => ({ ...s, concentration: { spell: 'Web', startedAt: '2027-01-01T11:00:00.000Z' } }));
+    await save('alice', ended);
+    await undo(id);
+    expect(await held()).toBeNull();
+  });
+
+  /** The first hit's save failed by the DM's secret roll, which its player is not sent; the second's is still owed. */
+  const unseenAndOwed = async () => {
+    await mode('suggest');
+    const first = await hit('pc', 50);
+    await roll('gm', { secret: true });
+    const second = await hit('pc', 60);
+    expect((await held())!.pendingSaves).toEqual([expect.objectContaining({ damage: 50, total: null }), expect.objectContaining({ damage: 60 })]);
+    return { first, second };
+  };
+
+  it('beside a save failed in secret, one its player makes with real dice: the end is the secret one\'s', async () => {
+    const { first, second } = await unseenAndOwed();
+    await save('alice', (s) => ({ ...s, concentration: { ...s.concentration, pendingSaves: [] } }));
+    expect((await held())!.pendingSaves).toEqual([expect.objectContaining({ total: null })]);
+    await save('gm', ended);
+    await undo(second);
+    expect(await held()).toBeNull();
+    await undo(first);
+    expect((await held())?.spell).toBe('Bless');
+  });
+
+  it('beside a save failed in secret, one its player fails with real dice: the end is that one\'s', async () => {
+    const { first, second } = await unseenAndOwed();
+    await save('alice', ended);
+    await undo(first);
+    expect(await held()).toBeNull();
+    await undo(second);
+    expect([(await held())?.spell, (await held())?.pendingSaves]).toEqual(['Bless', []]);
+  });
+
+  it('two equal hits whose failed saves are both offered: the end is the later one\'s, and the offer of the other goes with its hit', async () => {
+    await mode('suggest');
+    const [first, second] = [await hit('pc'), await hit('pc')];
+    await roll('gm', { secret: true });
+    await roll('gm', { secret: true });
+    await save('gm', ended);
+    await undo(first);
+    expect([await held(), target(first).ranOn]).toEqual([null, undefined]);
+    await undo(second);
+    expect([(await held())?.spell, (await held())?.pendingSaves]).toEqual(['Bless', []]);
+  });
+
+  it('a hit taken back whose hit points were left as they are: an end by hand after it is not its doing', async () => {
+    const id = await hit('pc');
+    sockets.gm.emit('character.hp.update', { characterId: wizardId, delta: 10 });
+    await quiet();
+    await undo(id);
+    expect(target(id).leftAsIs).toEqual([expect.objectContaining({ what: 'Aldra: hit points' })]);
+    await save('alice', ended);
+    await undo(id, { changedToo: true });
+    expect(await held()).toBeNull();
+  });
+
+  it.each([['a failed save', 50], ['0 hit points', 300]])('after %s, Undo that too while the caster holds another spell ends that one with all it held', async (_name, amount) => {
+    await blessed(wizardId);
+    const id = await hit('pc', amount);
+    if (amount === 50) await roll();
+    await until(async () => (await held()) === null);
+    await sheet(wizardId, { ...(await sheetNow()), concentration: { spell: 'Hold Person', startedAt: '2027-01-01T11:00:00.000Z' } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceCharacterId: wizardId, concentrationOf: wizardId, remainingRounds: 10, effect: toJson(srdSpellEffect('hold person')), setConditions: ['paralyzed'] } });
+    await prisma.mapArea.create({ data: { mapId, authorId: ids.gm, shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 20, exact: true, label: 'Hold Person', concentrationOf: wizardId } });
+    await put(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => (t.id === 'orc' ? { ...t, conditions: ['Paralyzed'] } : t)));
+    await undo(id);
+    expect((await held())?.spell).toBe('Hold Person');
+    await undo(id, { changedToo: true });
+    expect([(await held())?.spell, await rows(), (await token('orc'))!.conditions, await prisma.mapArea.count({ where: { mapId } })]).toEqual(['Bless', BOTH(10), [], 0]);
+    expect(target(id).ranOn).toEqual(['Aldra no longer concentrates on Hold Person: what that held is over.']);
+  });
+
+  it('a feature\'s use spent to keep the concentration is given back, and spent again without a roll', async () => {
+    const name = `Held Mind ${runId}`;
+    await prisma.featureMapping.create({ data: { kind: 'class', owner: '*', name: name.toLowerCase(), source: 'custom', mapping: { uses: { max: 1, recharge: 'long' }, keepsConcentration: {} } } });
+    try {
+      await sheet(wizardId, caster({ featuresAndTraits: [{ name, source: 'class', description: '', uses: { max: 1, used: 0, recharge: 'long' } }] }));
+      const used = async () => ((await sheetNow()) as unknown as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+      const id = await hit('pc');
+      await roll();
+      expect([(await held())?.spell, await used()]).toEqual(['Bless', 1]);
+      await undo(id);
+      expect(await used()).toBe(0);
+      const before = await rolls();
+      await undo(id, { again: true });
+      expect([(await held())?.spell, await used(), await rolls()]).toEqual(['Bless', 1, before]);
+    } finally {
+      await prisma.featureMapping.deleteMany({ where: { name: name.toLowerCase() } });
+    }
+  });
+
   it('a spell only held for its casting: what was prepared is over, and the DM is told', async () => {
     await sheet(wizardId, caster({ concentration: bless({ holding: 'readied' }) }));
     const id = await hit('pc');

@@ -45,7 +45,7 @@ import { areasOfRecast, concentrationChange, effectsOfConcentration } from '../s
 import { endAreas, zonesAfterCharacter } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { sheetOffEffects } from '../services/effectFollow';
-import { sheetKeepingHiddenSaves, withoutConcentration } from '../utils/concentrationSaves';
+import { openSave, sheetKeepingHiddenSaves, withoutConcentration } from '../utils/concentrationSaves';
 import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, hpMaxBonuses, sheetReadByAll, sheetReadRule, withConcentrationSaveAsShown, withCurrentHp, withinMaximum } from '../services/sheetHp';
 import { resendSheetNames } from '../services/sheetNames';
 import { broadcastMapData } from '../websocket/shared';
@@ -1186,7 +1186,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     // A concentration save answered with this save (real dice), or the end of a failed one: kept with the hit it is for, for the DM's Undo.
     const mayAnswer = settlesHitPoints && character.campaignId !== null && rest === undefined && !hitPointsFell(character.data, sheetData) && isRaging(sheetData) === isRaging(character.data);
-    const answers = mayAnswer ? await hitOfSavedEnd(character.campaignId!, id, character.data, sheetData) : null;
+    const answers = mayAnswer ? await hitOfSavedEnd(character.campaignId!, id, character.data, sheetData, isGm ? () => true : openSave) : null;
     const withHit = <T>(work: () => Promise<T>): Promise<T> => forHit(character.campaignId!, answers, work, true);
 
     const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } } } as const;

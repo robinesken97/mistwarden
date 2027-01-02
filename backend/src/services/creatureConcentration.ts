@@ -146,7 +146,7 @@ async function takeSave(campaignId: string, mapId: string, tokenId: string, { ba
     if (!taken) return null;
     const token = { ...tokens[index], creatureState: storedCreatureState({ ...readCreatureState(tokens[index].creatureState), concentration: taken.held }) };
     tokens[index] = token;
-    const its = back ? hit : await saveTakenOff(tx, campaignId, tokenId, held!.pendingSaves ?? [], taken.save);
+    const its = back ? hit : await saveTakenOff(tx, campaignId, tokenId, held, taken.save);
     if (back) await saveBack(tx, hit, back);
     // A failed one offered comes and goes with its hit.
     const write = () => tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } }).then(() => undefined);

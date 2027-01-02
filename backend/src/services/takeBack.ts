@@ -313,13 +313,15 @@ class Turn {
     if (over && this.again && holder().concentration && sameConcentration(holder().concentration, over.was)) over.was = holder().concentration as Plain;
     // Where it concentrates on something by now, that is left alone below, as any other value.
     const free = over && !this.again && !holder().concentration;
-    if (free && (await this.staysEnded(tx, c, over.was))) return this.store(tx, c, change);
+    if (over && (free || this.changedToo) && !this.again && (await this.staysEnded(tx, c, over.was))) return this.store(tx, c, change);
     // Nobody at 0 hit points concentrates: for the DM to take back too, once it stands again.
     const down = free && (await this.staysDown(tx, c)) ? all.filter((d) => d === over || d.path[0] === 'activeEffects') : [];
     if (down.length > 0) {
       this.lost.add(c.rowId);
       this.leave(c, { what: `${this.nameOfRow(c)}: concentration`, now: 'none at 0 hit points', back: String(over!.was.spell) });
     }
+    // The DM takes that back too: what it concentrates on by now ends with all it holds, as for any new concentration.
+    if (over && this.changedToo && holder().concentration && !sameConcentration(holder().concentration, over.was)) await this.endHeld(tx, c, holder().concentration as Plain);
     const own = all.filter((d) => !down.includes(d));
     const earlier = this.again || !own.some((d) => 'gone' in d && d.gone.length > 0) ? []
       : (await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, kind: c.kind, rowId: c.rowId, undone: true, id: { lt: c.id } }, select: { change: true } }))
@@ -335,9 +337,31 @@ class Turn {
       this.tokens.get(found.mapId)![found.at] = root as unknown as Token;
       this.touchedMaps.add(found.mapId);
     }
+    // A save offered went with a concentration that a hit that stands ended: put right there.
+    if (!holder().concentration) for (const d of left.filter((d) => d.path.at(-1) === 'pendingSaves')) if (await this.intoEndOfHeld(tx, c, d)) left.splice(left.indexOf(d), 1);
     const kept = this.again ? [] : [...down, ...left.filter((d) => this.judge(c, d, root))];
     await this.store(tx, c, { differences: change.differences, ...(kept.length > 0 && { kept }) });
   }
+
+  /** What this creature's concentration holds ends; its summoned creatures as the sheet is sent (services/summons.ts). */
+  private async endHeld(tx: Tx, c: AppliedChange, { spell }: Plain): Promise<void> {
+    if ((await endRows(tx, { campaignId: this.campaignId, concentrationOf: c.rowId }, this.ended)) > 0) this.effects = true;
+    const areas = await tx.mapArea.findMany({ where: { concentrationOf: c.rowId, map: { campaignId: this.campaignId } }, select: { id: true, mapId: true } });
+    await tx.mapArea.deleteMany({ where: { id: { in: areas.map((a) => a.id) } } });
+    for (const { mapId } of areas) this.areasOf.add(mapId);
+    this.say(c, `${this.nameOfRow(c)} no longer concentrates on ${String(spell)}: what that held is over.`);
+  }
+
+  /** The end of this creature's concentration by a later change that stands, rewritten by `work`; false where there is none. */
+  private async endOfHeld(tx: Tx, c: AppliedChange, work: (was: Plain & { pendingSaves?: PendingConcentrationSave[] }) => void): Promise<boolean> {
+    const end = (await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, rowId: c.rowId, kind: { in: ['sheet', 'token'] }, undone: false, id: { gt: c.id } }, orderBy: { id: 'desc' } })).find((e) => endedConcentration(e.change));
+    if (!end) return false;
+    const change = JSON.parse(JSON.stringify(end.change)) as Differing;
+    work(endedConcentration(change)!.was);
+    await tx.appliedChange.update({ where: { id: end.id }, data: { change: toJson(change) } });
+    return true;
+  }
+  private intoEndOfHeld = (tx: Tx, c: AppliedChange, d: Difference) => this.endOfHeld(tx, c, (was) => { turnBack(was, [{ ...d, path: ['pendingSaves'] }], this.again); });
 
   /** Whether this concentration stays over although the change that ended it is taken back: another that stands ended it too, or what it held ready is gone. */
   private async staysEnded(tx: Tx, c: AppliedChange, was: Plain): Promise<boolean> {
@@ -500,21 +524,17 @@ class Turn {
 
   /** The concentration saves its hits owe, by what of them reaches it now. `holder`: the sheet, or the token's state (changed in place). */
   private async savesOwed(tx: Tx, c: AppliedChange, holder: Plain | undefined, were: readonly Link[], are: readonly Link[]): Promise<void> {
+    /** A save asked for again, or only now, is for what is held now. */
+    const castOf = ({ spell, startedAt }: Plain) => { for (const l of are) if (l.owed && !l.undone && !l.cast) l.cast = { spell, startedAt }; };
     const held = holder?.concentration as (Plain & { pendingSaves?: PendingConcentrationSave[] }) | null | undefined;
     if (!held || typeof held.spell !== 'string') {
       // Ended since by a hit that stands: what was owed then is put right, for when that is taken back.
-      const end = (await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, rowId: c.rowId, kind: { in: ['sheet', 'token'] }, undone: false, id: { gt: c.id } }, orderBy: { id: 'desc' } })).find((e) => endedConcentration(e.change));
-      if (end) {
-        const change = JSON.parse(JSON.stringify(end.change)) as Differing;
-        const was = endedConcentration(change)!.was as Plain & { pendingSaves?: PendingConcentrationSave[] };
-        was.pendingSaves = savesOwed(was.pendingSaves ?? [], were, are);
-        await tx.appliedChange.update({ where: { id: end.id }, data: { change: toJson(change) } });
-        return;
-      }
+      if (await this.endOfHeld(tx, c, (was) => { was.pendingSaves = savesOwed(was.pendingSaves ?? [], were, are); castOf(was); })) return;
       if (!this.again && !this.stillEnded.has(c.rowId) && !this.given.has(c.rowId) && are.some((l, i) => l.undone && !were[i].undone && l.owed && !l.taken?.held)) this.say(c, `${this.nameOfRow(c)} lost its concentration since: set it again by hand.`);
       return;
     }
     const saves = savesOwed(held.pendingSaves ?? [], were, are);
+    castOf(held);
     if (saves.length > 0 || held.pendingSaves) holder!.concentration = { ...held, pendingSaves: saves };
   }
 

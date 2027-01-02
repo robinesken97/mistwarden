@@ -41,6 +41,8 @@ export interface HpLink {
   did: HpChange;
   /** The concentration save the damage was noted with (utils/concentrationSaves.ts), without its numbers, which follow from the loss. */
   owed?: Pick<PendingConcentrationSave, 'hidden' | 'disadvantage'>;
+  /** The concentration that save is for, by its cast: one cast since is not ended by it. */
+  cast?: { spell?: unknown; startedAt?: unknown };
   /** That save was rolled or answered before the damage was taken back: put on again, it is not asked for again. */
   answered?: true;
   /**
@@ -221,7 +223,7 @@ export function savesOwed(saves: readonly PendingConcentrationSave[], were: read
     if (was && !is) list.splice(found, 1);
     else if (was && is) list[found] = { ...list[found], dc: is.dc, damage: is.damage };
     else if (is && are[i].answered) delete are[i].answered;
-    else if (is) list.splice(at, 0, is);
+    else if (is) { list.splice(at, 0, is); are[i].owed ??= {}; delete are[i].cast; }
   }
   return list;
 }

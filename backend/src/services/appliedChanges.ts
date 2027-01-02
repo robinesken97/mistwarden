@@ -252,11 +252,14 @@ const isPoolOfWard = (sheet: unknown, { path }: Difference): boolean => path[0] 
 /** A concentration save that came with damage: the chain's (utils/takeBack.ts savesOwed). Those that went at 0 hit points are a difference as any. */
 const isSaveOwed = (d: Difference): boolean => d.path.at(-1) === 'pendingSaves' && d.path.at(-2) === 'concentration' && 'came' in d && d.gone.length === 0;
 /** What the save noted last says besides its numbers, where this change noted one. */
-function owedOf(before: unknown, after: unknown): Pick<HpLink, 'owed'> {
-  const savesOn = (holder: unknown) => { const h = holder as { concentration?: { pendingSaves?: unknown }; creatureState?: { concentration?: { pendingSaves?: unknown } } } | null | undefined; const list = (h?.concentration ?? h?.creatureState?.concentration)?.pendingSaves; return Array.isArray(list) ? list as PendingConcentrationSave[] : []; };
+function owedOf(before: unknown, after: unknown): Pick<HpLink, 'owed' | 'cast'> {
+  type Kept = { spell?: unknown; startedAt?: unknown; pendingSaves?: unknown };
+  const heldBy = (holder: unknown) => { const h = holder as { concentration?: Kept; creatureState?: { concentration?: Kept } } | null | undefined; return h?.concentration ?? h?.creatureState?.concentration; };
+  const savesOn = (holder: unknown) => { const list = heldBy(holder)?.pendingSaves; return Array.isArray(list) ? list as PendingConcentrationSave[] : []; };
   const [was, is] = [savesOn(before), savesOn(after)];
   const last = is.at(-1);
-  return is.length > was.length && last ? { owed: { ...(last.hidden && { hidden: true as const }), ...(last.disadvantage && { disadvantage: true as const }) } } : {};
+  const { spell, startedAt } = heldBy(after) ?? {};
+  return is.length > was.length && last ? { cast: { spell, startedAt }, owed: { ...(last.hidden && { hidden: true as const }), ...(last.disadvantage && { disadvantage: true as const }) } } : {};
 }
 
 /** The counters of a sheet's death saves. */
