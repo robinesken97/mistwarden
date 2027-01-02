@@ -38,7 +38,7 @@ interface TableCardsState {
   /** By `turningKey`. */
   turnings: Record<string, UndeadTurnCard>;
   turned: Array<UndeadTurned & { key: number }>;
-  /** What `effect.hook` tells that is a card and no toast: what a search found, a light about to go out, the saves a creature owes. By `toldKey`, so a later word of the same takes its place. */
+  /** What `effect.hook` tells that is a card and no toast: what a search found, a light about to go out, the saves a creature owes, a fall that waits for the DM. By `toldKey`, so a later word of the same takes its place. */
   told: Record<string, ToldEvent>;
   /** Rolls a card has sent and shows itself: the DM's window for a secret roll would only cover it (SecretRollWindow). */
   ownRolls: number;

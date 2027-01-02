@@ -12,7 +12,7 @@
 // (utils/tokenCharacter, MapCanvas's move rule) and handed in.
 // ============================================
 
-import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, Heart, HeartCrack, HeartPlus, Infinity as LastingIcon, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Sun, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Waves, Wind, Zap } from 'lucide-react';
+import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, Heart, HeartCrack, HeartPlus, Infinity as LastingIcon, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Sun, Swords, Tag, Trash2, type LucideIcon, Undo2, VenetianMask, WandSparkles, Waves, Wind, Zap } from 'lucide-react';
 import { CampaignRole, TokenLayer, TokenType, type Token } from '@/types';
 import { submenuRows, type MenuAction, type MenuItem, type SubmenuChoice } from '@/components/ui/menu';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
@@ -54,6 +54,12 @@ export interface TokenMenuActions {
   mountOn: (token: Token, mountId: string) => void;
   /** Takes the token off its mount. */
   dismount: (token: Token) => void;
+  /** How the mount this rider rides acts in a fight (services/riding.ts of the backend). */
+  setMountActs?: (token: Token, acts: 'withRider' | 'alone') => void;
+  /** Takes back the getting on or off of this turn. */
+  takeBackRide?: (token: Token) => void;
+  /** The DM brings a rider down, or asks it for the save to stay on. */
+  unseat?: (token: Token, how: 'save' | 'prone' | 'feet') => void;
   /** Asks first, through the same dialog as the Token Roster. */
   remove: (token: Token) => void;
   /** Opens the Teleport card for the token (p08). */
@@ -118,6 +124,12 @@ export interface TokenMenuView {
   mounts?: ReadonlyArray<{ id: string; name: string }>;
   /** The token rides a mount this viewer may take it off: the GM, or a player who moves it. */
   mayDismount?: boolean;
+  /** Mounted combat (5E): how the mount acts and what brings the rider down are offered. */
+  ridesInFight?: boolean;
+  /** Its mount acts alone; undefined where this viewer does not say how it acts (map/mounts.ts mountActsAlone). */
+  mountAlone?: boolean;
+  /** The token got on or off a mount this turn and stands where that left it: it may take that back. */
+  rodeNow?: boolean;
   /** The viewer may move the token, so may teleport it by a spell (p08); off by default. */
   mayTeleport?: boolean;
   /** The viewer may push or pull the token: the GM, or a player with a creature of theirs to push it from (D2); off by default. */
@@ -283,9 +295,16 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   // Riding, for anyone who may move the token: off its mount, or on one.
   if (token.mountedOn && ctx.mayDismount) {
     place.push(command('dismount', 'Dismount', Footprints, () => act.dismount(token)));
+    if (ctx.ridesInFight) {
+      const alone = ctx.mountAlone;
+      if (alone !== undefined) place.push(command('mount-acts', 'Mount acts alone', Footprints, () => act.setMountActs?.(token, alone ? 'withRider' : 'alone'), { checked: alone, title: 'On its own turn. Otherwise it moves on the rider\'s turn, with Dash, Disengage and Dodge' }));
+      if (isGM) rare.place.push(...([['save', 'Save to stay mounted'], ['prone', 'Falls off its mount'], ['feet', 'Lands beside its mount']] as const).map(([how, label]) => ({ id: `unseat:${how}`, label, icon: Footprints, run: () => act.unseat?.(token, how) })));
+    }
   } else {
     place.push(...submenu('mount-on', 'Mount on', Footprints, (ctx.mounts ?? []).map((m) => ({ id: `mount:${m.id}`, label: m.name, run: () => act.mountOn(token, m.id) }))));
   }
+
+  if (ctx.rodeNow) place.push(command('take-back-ride', token.mountedOn ? 'Take back mounting' : 'Take back dismounting', Undo2, () => act.takeBackRide?.(token)));
 
   if (isGM) {
     const otherMaps = ctx.maps.filter((m) => m.id !== mapId && !m.isTemplate);

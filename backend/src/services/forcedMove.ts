@@ -54,17 +54,19 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked, clampTokenPosition } from '../utils/mapTokens';
 import { cellOnMap, isHexGrid, tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { straightPath } from '../utils/movementCost';
-import { uncouple } from '../utils/mounts';
+import { moveCoupled, uncouple } from '../utils/mounts';
 import { areaWalls } from '../utils/areaGeometry';
 import { canActOnTokenPlane } from '../utils/spirit-layer';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import type { WallSegment } from '../types/walls';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
-import { afterTokenMoved } from './tokenMoved';
+import { afterTokenMoved, changedPositions } from './tokenMoved';
+// A cycle (it reaches this file through riding.ts), used at call time only.
+import { askToStay } from './unseating';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { frameOf } from './areaZones';
 import { broadcastMapData, type Token } from '../websocket/shared';
-import { sendSystemMessage } from '../websocket/utils';
+import { bestEffort, sendSystemMessage } from '../websocket/utils';
 import { mayName, nameKept, seenBy, type Seen } from './effects';
 import { sheetReadByAll } from './sheetHp';
 import type { NamedTo } from './dice';
@@ -306,6 +308,8 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   const sentBefore = await everyPlayerSees(actor.campaignId, token.id);
   // Marked before the move, so two pushes of one grant cannot both go; given back if it is refused.
   if (grant && !markPushMade(grant)) return refuse('That push is already made.');
+  const fifth = (map.campaign.gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION';
+  let carried: ReturnType<typeof changedPositions> = [];
   const written = await withMapsLocked([map.id], async (tx) => {
     const fresh = await tx.map.findUniqueOrThrow({ where: { id: map.id }, select: { tokens: true } });
     const all = readTokens(fresh.tokens);
@@ -316,7 +320,10 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     const walked = walkPush(self, origin, data.feet, data.direction, frame, walls, othersOf(all, self));
     if ('error' in walked) return { refused: walked.error };
     if (walked.path.length === 0) return { walked, from: self.position, row: null };  // a granted push stays open (below)
-    const next = uncouple(all, self.id).map((t) => (t.id === self.id ? { ...t, position: walked.to } : t));
+    // A mount moved against its will carries its riders, who may fall off (services/unseating.ts); a rider is moved off its mount.
+    const seated = fifth && !self.mountedOn && all.some((t) => t.mountedOn === self.id);
+    const next = seated ? moveCoupled(all, self.id, walked.to, frame).tokens : uncouple(all, self.id).map((t) => (t.id === self.id ? { ...t, position: walked.to } : t));
+    carried = seated ? changedPositions(all, next).filter(({ token: t }) => t.id !== self.id) : [];
     const row = await tx.map.update({ where: { id: map.id }, data: { tokens: toJson(next) } });
     return { walked, from: self.position, row };
   }).catch((error: unknown) => {
@@ -334,6 +341,8 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   if (row) {
     await broadcastMapData(io, actor.campaignId, row);
     await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: token.id, from: written.from, to: walked.to, path: walked.path, byUserId: actor.userId, kind: 'push' });
+    for (const { token: rider, from } of carried) await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: rider.id, from, to: rider.position, byUserId: actor.userId, kind: 'push' });
+    if (carried.length > 0) await bestEffort('unseating.push', () => askToStay(io, actor.campaignId, map.id, token, carried.map((c) => c.token), 'pushed'));
   }
   // The DM's line names them as they are, whatever the fog keeps from the players.
   const asStored = readTokens(map.tokens);

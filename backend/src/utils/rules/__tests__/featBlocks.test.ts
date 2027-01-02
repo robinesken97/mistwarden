@@ -162,6 +162,13 @@ describe('what the target and the fight say of an attack', () => {
     expect(targetContext(pc, token('double', 1), { feetPerSquare: 5, tokens: [pc, token('double', 1)] }, [state]).tags).not.toContain('withMarked');
   });
 
+  it('a rider against an unmounted creature smaller than its mount', () => {
+    const horse = token('horse', 0, { size: { width: 2, height: 2 } });
+    const rider = { ...pc, mountedOn: 'horse' } as ContextToken;
+    const from = (target: ContextToken, attacker = rider, others = [horse]) => targetContext(attacker, target, { feetPerSquare: 5, tokens: [attacker, target, ...others] }).tags.includes('vsSmallerThanMount');
+    expect([from(token('orc', 3)), from(token('ogre', 3, { size: { width: 2, height: 2 } })), from(token('orc', 3, { mountedOn: 'pony' })), from(token('orc', 3), pc), from(token('orc', 3), rider, [])]).toEqual([true, false, false, false, false]);
+  });
+
   it('knows a melee attack from a shot, and neither where its ranges are not known', () => {
     const melee = (x: number, attack?: { reach?: number; range?: { normal: number; long?: number } }) => targetContext(pc, token('orc', x), { feetPerSquare: 5, tokens: [pc, token('orc', x)] }, [], attack as never).tags.includes('byMelee');
     expect([melee(1, { reach: 5 }), melee(3, { range: { normal: 80 } }), melee(1, { reach: 5, range: { normal: 20 } }), melee(3, { reach: 5, range: { normal: 20 } }), melee(1)]).toEqual([true, false, true, false, false]);
