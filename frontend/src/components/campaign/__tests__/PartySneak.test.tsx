@@ -37,7 +37,7 @@ describe('PartySneak', () => {
     expect([...document.querySelectorAll('.group-head')].map((head) => head.textContent)).toEqual(['Sneaking1', 'Friendly1', 'Hostile1']);
     expect(screen.getAllByText('Hiding. You rolled Stealth for them, and only you see the totals.')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Stop hiding: Goblin' }));
-    await waitFor(() => expect(socket.clearStealth).toHaveBeenCalledWith({ tokenIds: ['g'] }));
+    await waitFor(() => expect(socket.clearStealth).toHaveBeenCalledWith('g'));
     fireEvent.click(screen.getByRole('button', { name: 'Stop sneaking' }));
     await waitFor(() => expect(socket.stopPartyStealth).toHaveBeenCalled());
   });

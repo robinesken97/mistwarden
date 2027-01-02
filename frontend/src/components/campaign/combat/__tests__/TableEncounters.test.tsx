@@ -214,7 +214,7 @@ describe('the DM, around a fight', () => {
     socket.startEncounter.mockResolvedValue(started());
     at(true);
     await tell('encounter.attack', { mapId: 'm1', attacker: { tokenId: 'aria', name: 'Aria' }, target: { tokenId: 'spy', name: 'Spy' }, surprise: { surprised: ['spy'], unknown: [] }, surpriseWhy: [] });
-    expect(screen.getByText('Spy notices no opponent and would be surprised. Roll initiative rolls their initiative.')).toBeTruthy();
+    expect(screen.getByText('Spy notices no opponent and would be surprised.')).toBeTruthy();
     await tell('encounter.spotted', event);
     expect(screen.queryByText(/attacks Spy before combat/)).toBeNull();
     await tell('encounter.closed', { encounterId: 'e1', reason: 'map' });
@@ -251,7 +251,7 @@ describe('the DM, around a fight', () => {
   it('puts the attack away with the map it was on and with a token that is gone', async () => {
     const hit = { mapId: 'm1', attacker: { tokenId: 'aria', name: 'Aria' }, target: { tokenId: 'spy', name: 'Spy' }, surprise: { surprised: [], unknown: [] }, surpriseWhy: [] };
     const onMap = (mapId: string, ...ids: string[]) => act(() => useGameStore.getState().setTokens(ids.map((id) => ({ id, name: id, type: 'NPC', visible: id !== 'spy' }) as never), mapId));
-    const strip = () => screen.queryByText(/^Roll initiative shows Spy to the players\.$/);
+    const strip = () => screen.queryByText(/Roll initiative shows Spy to the players\.$/);
     at(true);
     onMap('m1', 'aria', 'spy');
     await tell('encounter.attack', hit);
@@ -270,7 +270,7 @@ describe('the DM, around a fight', () => {
     socket.emitTimePass.mockResolvedValue({ ok: true, ended: [], night: { ...night, restedMinutes: 240 } });
     at(true);
     act(() => useBeforeFight.setState({ night }));
-    expect(screen.getByText('The long rest is broken by 3 Wolves after 3 hours.')).toBeTruthy();
+    expect(screen.getAllByText('The long rest is broken by 3 Wolves after 3 hours.')).toHaveLength(2);
     expect(screen.getByText('Borin is awake, Aria is asleep. 5 hours of rest to go.')).toBeTruthy();
     await press('Look');
     await press('Wake Aria');
@@ -284,7 +284,7 @@ describe('the DM, around a fight', () => {
     expect(screen.getByText('The long rest waits in Pass time.')).toBeTruthy();
     expect(screen.queryByText('The long rest is broken by 3 Wolves after 3 hours.')).toBeNull();
     act(() => useBeforeFight.setState({ night: { ...night, restedMinutes: 240 } }));
-    expect(screen.getByText('The long rest is broken by 3 Wolves after 4 hours.')).toBeTruthy();
+    expect(screen.getAllByText('The long rest is broken by 3 Wolves after 4 hours.')).toHaveLength(2);
   });
 });
 

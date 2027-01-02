@@ -25,8 +25,8 @@ export function askedRoll(sheet: FifthEditionCharacterData, { kind, ability, ski
       : tool ? fifthEditionCustomSkillBreakdown(sheet, toolSkill(sheet, tool, name), mods).total
       : sheetAbilityModifier(sheet, name) + checkTerms(sheet, ability, mods).reduce((sum, t) => sum + t.amount, 0);
   const targets: StatTarget[] = kind === 'save' ? [`save.${ability}`, 'save.all'] : [...(skill ? [`skill.${skill}` as StatTarget] : []), `check.${ability}`, 'check.all'];
-  const on: RollSelector = kind === 'save' ? { kind, ability } : { kind: 'check', ability, skill };
-  const { reasons } = rollModeFor({ kind: on.kind, ability: name, conditions: sheet.conditions, exhaustion: sheet.exhaustion, extra: sheetRollReasons(sheet, on, mods) });
+  const on = kind === 'save' ? { kind, ability } : { kind: 'check' as const, ability, skill };
+  const { reasons } = rollModeFor({ kind: on.kind, ability: name, conditions: sheet.conditions, exhaustion: sheet.exhaustionLevel, extra: sheetRollReasons(sheet, on, mods) });
   const floor = kind === 'save' ? undefined : d20Floor(sheet, { kind: 'check', ability, skill }, mods);
   return { expression: `1d20${rollDiceExpression(rollDiceTerms(targets, mods, sheet))}${formatModifier(bonus)}`, ...(floor !== undefined && { floor }), reasons };
 }

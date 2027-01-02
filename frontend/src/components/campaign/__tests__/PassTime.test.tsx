@@ -103,12 +103,12 @@ describe('PassTime', () => {
       useBeforeFight.setState({ canWatch });
       open();
       await press(/^Long rest/);
-      expect(screen.getByText('Everybody sleeps.')).toBeInTheDocument();
+      expect(screen.getByText('Nobody is on watch. Everybody sleeps.')).toBeInTheDocument();
       await press(/^Long rest/);
       expect(emitTimePass).toHaveBeenLastCalledWith({ rest: 'long', watch: [] });
       await press(/^Long rest/);
       await userEvent.click(screen.getByRole('combobox', { name: 'Watches' }));
-      await userEvent.click(screen.getByRole('option', { name: '2' }));
+      await userEvent.click(screen.getByRole('option', { name: '2 watches' }));
       expect(screen.getByText('Each lasts 4 hours.')).toBeInTheDocument();
       await userEvent.click(within(screen.getByRole('group', { name: 'Awake in watch 2' })).getByRole('button', { name: 'Borin' }));
       expect(screen.getByText('After 4 hours.')).toBeInTheDocument();
