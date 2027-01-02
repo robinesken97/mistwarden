@@ -21,7 +21,7 @@ export const TOOLS: Record<DrawToolKind, { label: string; short: string; icon: L
   pen: { label: 'Pen', short: 'Pen', icon: Pencil },
   line: { label: 'Line', short: 'Line', icon: Minus },
   arrow: { label: 'Arrow', short: 'Arrow', icon: ArrowUpRight },
-  rect: { label: 'Rectangle', short: 'Rectangle', icon: Square },
+  rect: { label: 'Box', short: 'Box', icon: Square },
   ellipse: { label: 'Ellipse', short: 'Ellipse', icon: Circle },
   polygon: { label: 'Polygon', short: 'Polygon', icon: Pentagon },
   text: { label: 'Text label', short: 'Text', icon: Type },

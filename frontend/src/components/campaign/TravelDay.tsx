@@ -33,7 +33,7 @@ import { Change, ListBody, ListGroup, type ListRow } from '@/components/common/C
 import { CampaignRole } from '@/types';
 import type { Ration, TravelAfter, TravelApplied, TravelApplyRequest, TravelBy, TravelForecast, TravelPace, TravelPreview, TravelRequest, TravelResult, TravelSave } from '@/types/travel';
 import type { WaterVehicle } from '@/utils/rules/dayRules';
-import { Select } from '@/components/ui/Select';
+import { GHOST_IN_ROW, Select } from '@/components/ui/Input';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
 import { optionalSessionStorage } from '@/utils/optionalStorage';
@@ -286,7 +286,7 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
         {draft.by === 'ship' ? (
           <div className="mt-3">
             <SettingsRow label="Vessel">
-              <Select aria-label="Vessel" value={draft.vessel} onChange={(e) => set({ vessel: e.target.value as WaterVehicle })}>
+              <Select className={GHOST_IN_ROW} aria-label="Vessel" value={draft.vessel} onChange={(e) => set({ vessel: e.target.value as WaterVehicle })}>
                 {VESSELS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
               </Select>
             </SettingsRow>

@@ -85,14 +85,14 @@ export function MenuRow({ icon: Icon, label, onSelect, more, pressed, keepOpen, 
       aria-expanded={expanded}
       title={title}
       className={cn(
-        'flex w-full items-center gap-3 min-h-8 pointer-coarse:min-h-11 px-4 text-left text-sm',
+        'flex w-full items-center gap-3 min-h-8 pointer-coarse:min-h-11 px-4 py-2 text-left text-sm',
         'hover:bg-brand/10 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
         tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink',
         pressed && 'font-semibold',
       )}
     >
       {Icon && <Icon className={cn('w-4 h-4 shrink-0', tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink-muted')} aria-hidden="true" />}
-      <span className="-my-1 flex-1 truncate py-1 [text-box:trim-both_cap_alphabetic]">{label}</span>
+      <span className="min-w-0 flex-1 break-words [text-box:trim-both_cap_alphabetic]">{label}</span>
       {more && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
     </button>
   );
@@ -282,7 +282,7 @@ export default function TopBarMenu({
               'fixed z-80 overflow-y-auto border-float-edge bg-surface',
               sheet
                 ? `inset-x-0 top-auto! ${SHEET_MAX_HEIGHT_CLASS} overscroll-contain rounded-t-2xl border-t pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13`
-                : 'max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] py-1 rounded-xl border shadow-[0_10px_25px_var(--color-canvas)]',
+                : 'max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-var(--notice-h,0px)-4rem)] py-1 rounded-xl border shadow-[0_10px_25px_var(--color-canvas)]',
               listClassName ?? (sheet ? undefined : 'w-60'),
             )}
             style={sheet ? undefined : { top: place.top + 6, [align]: place.side }}

@@ -86,7 +86,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
   const dcs = [['Notice', detectDc], ['Disarm', disableDc], ['Dispel', dispelDc]] as const;
   const parts = dcs.filter(([, dc]) => dc !== null);
   return (
-    <RowGroup as="div" title="Trap">
+    <RowGroup as="div" title="Trap" className="[--sub-above:1rem]">
       <div className="flex flex-col gap-3">
         {parts.length > 0 && (
           <p className="parts-line text-sm">
@@ -95,18 +95,18 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
             </span>
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {shown ? <StatusPill size="md" tone="ok">Found</StatusPill> : <HiddenMark />}
           <StatusPill size="md" tone={disabled ? 'muted' : 'danger'}>{disabled ? 'Disabled' : 'Armed'}</StatusPill>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2">
           <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ hidden: shown })}>{shown ? 'Hide' : 'Show'}</Button>
           <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ disabled: !disabled })}>{disabled ? 'Arm' : 'Disable'}</Button>
           <Button type="button" variant="soft" disabled={busy} className={ways.length > 0 && !disabled ? undefined : 'col-span-2'} onClick={() => void run(() => socket?.noticeTrap(area.id), setAsked)}>Who notices</Button>
           {ways.length > 0 && !disabled && <Button type="button" variant="soft" aria-expanded={open} aria-controls={formId} onClick={() => { setOpen((v) => !v); setDone(null); }}>Disarm</Button>}
         </div>
         <Unfold open={open && !disabled && ways.length > 0}>
-          <form id={formId} className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); disarm(); }}>
+          <form id={formId} className="flex flex-col gap-3 [--select-col:9.5rem]" onSubmit={(e) => { e.preventDefault(); disarm(); }}>
             <BlockRows>
               <BlockRow label="Who">
                 <Select aria-label="Who disarms it" value={creature?.id ?? ''} onChange={(e) => setChosen(e.target.value)} className={GHOST_IN_ROW}>

@@ -63,10 +63,10 @@ describe('the order', () => {
     const first = screen.getByRole('region', { name: 'Before the first session' });
     expect([...first.querySelectorAll('[data-rule]')].map((r) => r.getAttribute('data-rule'))).toEqual(
       ['preset', 'playerResults', 'books', 'advancement', 'abilityMethods', 'playersSeeTargetNumbers', 'playersSeeDefenses', 'playersReadImportedTexts']);
-    expect(screen.queryByRole('radiogroup', { name: 'Initiative' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Initiative' })).toBeNull();
     expect(head('Combat')).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(head('Combat'));
-    expect(screen.getByRole('radiogroup', { name: 'Initiative' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Initiative' })).toBeInTheDocument();
   });
 
   it('puts what depends on a rule right under it', () => {
@@ -169,10 +169,20 @@ describe('the content policy', () => {
   });
 });
 
+describe('the initiative', () => {
+  it('is a menu, so its long words need no room side by side', async () => {
+    show([SRD]);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Initiative' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Weapon speed' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { rules: expect.objectContaining({ initiativeVariant: 'speedFactor' }) }));
+  });
+});
+
 describe('another game system', () => {
   it('shows no books, edition or 5E rules, and no empty group, but keeps the rest', async () => {
     show([SRD], { gameSystem: null });
-    for (const name of ['Edition', 'Book editions', 'Initiative', 'Rest length']) expect(screen.queryByRole('radiogroup', { name })).toBeNull();
+    for (const name of ['Edition', 'Book editions', 'Rest length']) expect(screen.queryByRole('radiogroup', { name })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Initiative' })).toBeNull();
     for (const text of ['Books in this campaign', 'SRD 5.1', 'Rests and checks', 'Characters']) expect(screen.queryByText(text)).toBeNull();
     for (const name of ['Players may draw', 'Track encumbrance', 'Players see AC and DC', 'Players may push or pull creatures', 'Spirit layer', 'Point buy']) expect(screen.getByRole('switch', { name })).toBeInTheDocument();
     expect(screen.getByRole('radiogroup', { name: 'How you play' })).toBeInTheDocument();

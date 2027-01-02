@@ -745,7 +745,7 @@ describe('each kind of drawing', () => {
 
   it('stores a rectangle filled with its colour with Fill on Filled, its corners on the grid with Snap on Grid', () => {
     render(<MapCanvas />);
-    draw('Rectangle');
+    draw('Box');
     const panel = screen.getByRole('region', { name: 'Drawing tools' });
     choose('Fill', 'Filled', panel);
     turn('Snap to grid', true, panel);
@@ -1143,7 +1143,7 @@ describe('the laser pointer', () => {
 
   it('keeps the player colour whatever colour was picked for the pen', () => {
     render(<MapCanvas />);
-    draw('Rectangle');
+    draw('Box');
     choose('Color', 'Blue', screen.getByRole('region', { name: 'Drawing tools' }));
     fireEvent.click(screen.getByRole('button', { name: 'Laser pointer' }));
 

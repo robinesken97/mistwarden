@@ -37,6 +37,8 @@ import { TABLE_RULE_DEFAULTS, durationWords, restMinutes, tableRulesOf, type Are
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { GameSystem, type AbilityMethod, type UpdateCampaignRequest } from '@/types';
+import { Select } from '@/components/ui/Input';
+import { GHOST_IN_ROW } from './map/cardParts';
 import type { CampaignLibrarySource, CampaignLibrarySources, ContentPolicy, LibraryEdition } from '@/types/librarySources';
 
 const ABILITY_METHODS: ReadonlyArray<readonly [AbilityMethod, string, string]> = [
@@ -359,10 +361,16 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
     onOff(rule, section, label, hint, optionalRules[rule], (v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off),
       { changed: optionalRules[rule] !== OPTIONAL_RULE_DEFAULTS[rule] });
   };
-  /** A rule with a few choices. `fit`: the segments are as wide as their words. */
-  const choice = <T extends string>(id: string, section: SectionId, label: string, hint: string | undefined, value: T, options: ReadonlyArray<readonly [T, string]>, onChange: (v: T) => void, more: Partial<RuleEntry> & { disabled?: boolean; fit?: boolean } = {}) => {
-    const { disabled, fit, ...rest } = more;
-    add(id, section, [label, hint, ...options.map(([, words]) => words)].join(' '), (
+  /** A rule with a few choices. `fit`: the segments are as wide as their words. `menu`: a select, for words too long to stand side by side on a phone. */
+  const choice = <T extends string>(id: string, section: SectionId, label: string, hint: string | undefined, value: T, options: ReadonlyArray<readonly [T, string]>, onChange: (v: T) => void, more: Partial<RuleEntry> & { disabled?: boolean; fit?: boolean; menu?: boolean } = {}) => {
+    const { disabled, fit, menu, ...rest } = more;
+    add(id, section, [label, hint, ...options.map(([, words]) => words)].join(' '), menu ? (
+      <SettingsRow label={label} hint={hint}>
+        <Select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as T)} className={GHOST_IN_ROW}>
+          {options.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
+        </Select>
+      </SettingsRow>
+    ) : (
       <SettingsSegRow label={label} hint={hint}>
         <ChoiceSegments label={label} hideLabel fit={fit} disabled={disabled} value={value} onChange={onChange} options={options} className={SEG} />
       </SettingsSegRow>
@@ -473,7 +481,7 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
   // ---- combat: the single rules first, so that none reads as part of a group ----
   if (is5e) {
     choice<InitiativeVariant>('initiativeVariant', 'combat', 'Initiative', INITIATIVE_HINTS[table.initiativeVariant], table.initiativeVariant, INITIATIVE_OPTIONS,
-      (v) => saveTable({ initiativeVariant: v }, 'Initiative works that way now.'), { changed: table.initiativeVariant !== TABLE_RULE_DEFAULTS.initiativeVariant });
+      (v) => saveTable({ initiativeVariant: v }, 'Initiative works that way now.'), { menu: true, changed: table.initiativeVariant !== TABLE_RULE_DEFAULTS.initiativeVariant });
     tableSwitch('moralePrompts', 'combat', 'Morale check prompts', 'A card for you alone as a creature of yours drops to half its hit points or fewer. Nothing is rolled.',
       'You are prompted for morale checks now.', 'No morale check prompts now.');
     tableSwitch('unseenKillFeatures', 'combat', 'Kill features on unseen creatures', "Features such as Dark One's Blessing work even when the player cannot see the creature.",
