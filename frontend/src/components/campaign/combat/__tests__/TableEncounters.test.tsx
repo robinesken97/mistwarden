@@ -205,7 +205,7 @@ describe('a player', () => {
     order([{ ...ARIA, initiative: 17 }, { ...owl, initiative: 12 }]);
     await tell('initiative.ask', { tokens: [] });
     expect(screen.getByText('17')).toBeTruthy();
-    expect(screen.getByText('You have rolled. The DM starts the fight.')).toBeTruthy();
+    expect(screen.getByText('You have rolled. The DM starts combat.')).toBeTruthy();
     order([{ ...ARIA, initiative: 17 }, { ...owl, initiative: 12 }], true);
     expect(screen.queryByText('17')).toBeNull();
   });

@@ -1802,7 +1802,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `fog:request_state` | Any member | Any campaign member requests current fog state on (re)join. |
 | `initiative.add` | GM only | GM adds a token to the combatant list. |
 | `initiative.ask.all` | GM only | the GM asks the players of every combatant without a value to roll initiative, before the fight starts; answered with `asked` and `unasked`. |
-| `initiative.end` | GM only | GM ends combat and clears all state; with `beforeStart: true` only an order whose fight has not begun (refused once it runs). |
+| `initiative.end` | GM only | GM ends combat and clears all state; with `beforeStart`, only an order whose fight has not begun. |
 | `initiative.endTurn` | GM and players | the acting combatant's GM or controlling player ends its turn; a stale or repeated `turnId` ends nothing. |
 | `initiative.lair.set` | GM only | GM says that a creature in the order is in its lair, or is not; only GMs are sent the change. |
 | `initiative.lair.use` | GM only | GM marks the lair action used on count 20; the same as the round before is answered with a `warning`. |

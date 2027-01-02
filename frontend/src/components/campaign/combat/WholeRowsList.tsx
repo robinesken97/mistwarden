@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 /** A table card's list in groups of rows: as tall as the card has room for. It starts with a whole row and ends with one, wherever it is scrolled to. */
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -38,26 +38,35 @@ const edgesOf = (el: HTMLElement, edge: 'top' | 'bottom') => {
   return [...el.querySelectorAll(ROWS)].map((r) => (r.matches('.group-head') ? r.parentElement! : r).getBoundingClientRect()[edge] - top);
 };
 const endsOf = (el: HTMLElement) => edgesOf(el, 'bottom');
-const clip = (el: HTMLElement) => {
+/** `settled`: what comes under the list closes up to its last whole row. While it scrolls that stands still, so nothing jumps row by row. */
+const clip = (el: HTMLElement, settled: boolean) => {
   // Without a height of its own the one row that is left over shows its upper part under the fade.
-  if (!el.style.maxHeight) { el.style.clipPath = ''; return; }
+  if (!el.style.maxHeight) { el.style.clipPath = el.style.marginBottom = ''; return; }
   const cut = wholeRowsClip(endsOf(el), el.scrollTop, el.clientHeight);
-  // One more for the whole row's hairline: blank stands under it, and the line of the button.
-  el.style.clipPath = cut > 1 ? `inset(0 0 ${cut + 1}px 0)` : '';
+  if (settled) el.style.marginBottom = cut > 1 ? `${-cut}px` : '';
+  const off = Math.max(cut, -parseFloat(el.style.marginBottom || '0'));
+  // One more for the whole row's hairline: the line of the button stands there.
+  el.style.clipPath = off > 1 ? `inset(0 0 ${off + 1}px 0)` : '';
 };
+/** No step of a scroll for so long: it has come to rest (Safari knows `scrollend` only from 26.2). */
+const SETTLED_MS = 140;
 
 /** For PromptCard `row` with `grouped`. With two rows or more that do not fit, a line under them says so and goes on by a page, or back to the top from the end; a single one shows its upper part instead. */
 export default function WholeRowsList({ children }: { children: ReactNode }) {
   const own = useRef<HTMLLIElement | null>(null);
   const go = useRef<HTMLButtonElement>(null);
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(rest.current), []);
   const [scrolls, setScrolls] = useState(false);
+  const [moving, setMoving] = useState(false);
   const { ref, more } = useScrollMore<HTMLLIElement>(own, 'y', 4);
   useLayoutEffect(() => {
     const fit = () => {
       const el = own.current;
-      if (!el) return;
+      // Measured at rest: coming to rest renders once more.
+      if (!el || moving) return;
       if (el.scrollTop === 0) {
-        el.style.maxHeight = el.style.paddingBottom = '';
+        el.style.maxHeight = el.style.paddingBottom = el.style.marginBottom = '';
         // Measured without the line, so the answer never depends on the one before.
         const below = go.current?.parentElement;
         const line = go.current?.offsetHeight ?? 45;
@@ -70,7 +79,7 @@ export default function WholeRowsList({ children }: { children: ReactNode }) {
         if (lined) el.style.maxHeight = `${wholeRowsHeight(endsOf(el), room)}px`;
       }
       el.style.paddingBottom = `${wholeRowsPad(edgesOf(el, 'top'), endsOf(el), el.clientHeight)}px`;
-      clip(el);
+      clip(el, true);
     };
     fit();
     // The room is the notice column's: it changes with the window, the top cards and an open panel.
@@ -85,7 +94,7 @@ export default function WholeRowsList({ children }: { children: ReactNode }) {
   const Chevron = end ? ChevronUp : ChevronDown;
   return (
     <>
-      <li ref={ref} data-scroll="rows" onScroll={(e) => clip(e.currentTarget)}
+      <li ref={ref} data-scroll="rows" onScroll={({ currentTarget: el }) => { clip(el, false); setMoving(true); clearTimeout(rest.current); rest.current = setTimeout(() => setMoving(false), SETTLED_MS); }}
         className={cn('-ml-2 min-h-0 max-h-[70dvh] snap-y snap-mandatory list-none overflow-y-auto overscroll-contain pl-2 [&_.group-head]:scroll-mt-4 [&_.group-head]:snap-start [&_.library-row]:snap-start [&_.row]:snap-start',
           // The card's own 16 px counts toward the first head's 28.
           '[&_.row-group:first-child>.group-head:first-child]:[--sub-above:1rem]', SCROLL_TO_EDGE_CARD, !scrolls && scrollFade(more, { axis: 'y' }))}>

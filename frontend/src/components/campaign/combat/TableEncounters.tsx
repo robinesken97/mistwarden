@@ -19,7 +19,7 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, CombatantEntry } from '@/types';
 import type { HiddenCreature } from '@/types/initiativeTools';
 import type { EncounterClosedEvent, EncounterSpottedEvent, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
-import { initiativeBonus, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
+import { initiativeAdds, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
 import { focusTheMap } from '@/utils/focusTheMap';
 import { listed } from '@/utils/listed';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
@@ -63,7 +63,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   const [pressed, setPressed] = useState(false);
   const [missing, setMissing] = useState<InitiativeMissingEvent['tokens']>([]);
   /** The start as it was pressed: what did not work of it, and the names of those who never came into the order. */
-  const [started, setStarted] = useState<{ sent: EncounterStartEvent; names: Record<string, string>; failed: InitiativeWaitCardProps['failed'] } | null>(null);
+  const [started, setStarted] = useState<{ sent: EncounterStartEvent; names: Record<string, string>; /** Whom the server held surprised. */ judged?: string[]; failed: InitiativeWaitCardProps['failed'] } | null>(null);
 
   useEffect(() => {
     const onSpotted = (event: EncounterSpottedEvent) => {
@@ -101,7 +101,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
     if (!answer) return;
     // Nobody came into the order: the encounter stays open, and there is nothing to wait for.
     if (useGameStore.getState().combat.combatants.length === 0) return showToast(answer.failed[0]?.error ?? 'Nobody came into the initiative order.', 'error');
-    setStarted({ sent, names, failed: answer.failed });
+    setStarted({ sent, names, judged: spotted?.surprise.surprised, failed: answer.failed });
   };
   const dismiss = async () => {
     if (!spotted || !await ask(socket.dismissEncounter({ encounterId: spotted.encounterId }))) return;
@@ -128,6 +128,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
           rolled={withValue.filter(({ c }) => isParty(c)).map(({ c, value }) => ({ tokenId: c.tokenId, name: tokenDisplayName(c), userIds: [ownerOf(c)].filter((id) => id !== undefined), value }))}
           creatures={withValue.filter(({ c }) => !isParty(c)).map(({ c, value }) => ({ tokenId: c.tokenId, name: tokenDisplayName(c), value }))}
           surprised={combatants.filter((c) => c.surprised).map((c) => c.tokenId)}
+          judged={started.judged}
           failed={started.failed}
           nameOf={(id) => { const c = byId.get(id); return c ? tokenDisplayName(c) : started.names[id] ?? 'A creature'; }}
           playerOf={(id) => campaign?.memberships?.find((m) => m.userId === id)?.user?.displayName ?? 'a player'}
@@ -187,13 +188,13 @@ function PlayerInitiative({ campaign }: { campaign: TableCampaign | null | undef
   const sheets = useQueries({ queries: mine.map((c) => sheetQuery(c.characterId)) });
   if (mine.length === 0) return <Told />;
 
-  const bonusOf = (c: CombatantEntry, sheet: unknown) => initiativeBonus(resolveCharacterInitiative(campaign?.gameSystem, sheet,
-    campaign ? { automation: campaign.automation, rules: campaign.rules, tokenConditions: tokens[c.tokenId]?.conditions, trackEncumbrance: campaign.trackEncumbrance } : undefined));
+  const addsOf = (c: CombatantEntry, sheet: unknown) => initiativeAdds(resolveCharacterInitiative(campaign?.gameSystem, sheet,
+    campaign ? { automation: campaign.automation, rules: campaign.rules, tokenConditions: tokens[c.tokenId]?.conditions, trackEncumbrance: campaign.trackEncumbrance } : undefined), !!sheet);
   const left = mine.filter((c) => c.initiative === null);
   return (
     <Told said={left.length > 0 ? `Roll initiative for ${listed(left.map(tokenDisplayName))}.` : 'Initiative: you have rolled.'}><TableNotice>
       <InitiativePromptCard
-        tokens={mine.map((c, i) => ({ tokenId: c.tokenId, name: tokenDisplayName(c), bonus: bonusOf(c, sheets[i]?.data), value: c.initiative ?? undefined }))}
+        tokens={mine.map((c, i) => ({ tokenId: c.tokenId, name: tokenDisplayName(c), adds: addsOf(c, sheets[i]?.data), value: c.initiative ?? undefined }))}
         busy={left.some((c) => sent.includes(c.tokenId))}
         onRoll={(answers) => {
           setSent(answers.map((a) => a.tokenId));

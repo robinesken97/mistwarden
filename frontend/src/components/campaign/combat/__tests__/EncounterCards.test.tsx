@@ -1,13 +1,13 @@
 // Added for Mistwarden on 2027-01-01.
 import { useState, type ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { SpottedPair } from '@/types/encounters';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { NO_CHANGES } from '@/utils/encounterCard';
 import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip } from '../EncounterCards';
-import { wholeRowsClip, wholeRowsHeight, wholeRowsLine, wholeRowsPad } from '../WholeRowsList';
+import WholeRowsList, { wholeRowsClip, wholeRowsHeight, wholeRowsLine, wholeRowsPad } from '../WholeRowsList';
 
 const pair = (creature: string, character: string, hidden = false): SpottedPair => ({
   creature: { tokenId: creature, name: creature, hidden }, character: { tokenId: character, name: character }, creatureSees: true, characterSees: true, distanceFt: 30, isNew: false,
@@ -28,6 +28,10 @@ describe('SpottedCard', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Ogre surprised' }));
     // What the server cannot say: nothing chosen yet, then a no, which the switch in its place turns into a yes.
     expect(screen.getByText('You decide')).toBeTruthy();
+    expect(screen.getByText('Anyone still undecided is not surprised.')).toBeTruthy();
+    // The server's reason stays with whom it judged; the DM's own mark is told apart, and the group counts both.
+    expect(screen.getByText('Aria: you decide on surprise. Wolf notices no opponent and would be surprised. With your changes, Ogre would be surprised.')).toBeTruthy();
+    expect(screen.getByText('Surprised', { selector: '.group-head *' }).closest('.group-head')!.textContent).toBe('Surprised2');
     expect(screen.getAllByRole('radio').map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     fireEvent.click(screen.getByRole('radio', { name: 'Not surprised' }));
     expect(screen.getByText('Not surprised.')).toBeTruthy();
@@ -45,13 +49,34 @@ describe('SpottedStrip', () => {
   it('says what the press shows, starts with all as the server holds them, or opens the card', () => {
     const on = { onStart: vi.fn(), onDismiss: vi.fn(), onLook: vi.fn() };
     render(<SpottedStrip {...on} event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] }, surpriseWhy: [] }} nobody="" />);
-    expect(screen.getByText('Aria: you decide on surprise. Anyone still undecided is not surprised. Rolling initiative reveals Ogre to the players.')).toBeTruthy();
+    expect(screen.getByText('Aria: you decide on surprise. Anyone still undecided is not surprised. Roll initiative shows Ogre to the players.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Roll initiative' }));
     expect(on.onStart).toHaveBeenCalledWith({ mapId: 'm', tokenIds: ['Wolf', 'Ogre', 'Aria'], show: ['Ogre'], surprised: ['Wolf'] });
     fireEvent.click(screen.getByRole('button', { name: 'Look' }));
     expect(on.onLook).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(on.onDismiss).toHaveBeenCalled();
+  });
+});
+
+describe('SpottedStrip with little room', () => {
+  const px = (at: Record<string, (text: string) => number>) => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return 20 * (Object.entries(at).find(([cls]) => this.classList.contains(cls))?.[1](this.textContent ?? '') ?? 0); });
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ lineHeight: '20px' } as CSSStyleDeclaration);
+  };
+  afterEach(() => vi.restoreAllMocks());
+  it('counts the characters where their names wrap, and keeps the surprise rather than whom the press shows', () => {
+    const words = (width: number) => {
+      const lines = (text: string) => Math.ceil(text.length / width);
+      px({ 'row-title': lines, 'row-line': lines });
+      const { container, unmount } = render(<SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Borin', true), pair('Spy', 'Aria', true)], surprise: { surprised: ['Wolf', 'Ogre', 'Spy'], unknown: [] }, surpriseWhy: [] }} nobody="" onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} />);
+      const said = ['.row-title', '.row-line'].map((at) => container.querySelector(at)?.textContent);
+      unmount();
+      return said;
+    };
+    const why = 'All 3 notice no opponent and would be surprised.';
+    expect(words(60)).toEqual(['3 creatures meet Aria and Borin.', `${why} Roll initiative shows Ogre and Spy to the players.`]);
+    expect(words(31)).toEqual(['3 creatures meet 2 characters.', why]);
   });
 });
 
@@ -74,18 +99,18 @@ describe('SpottedStrip on a phone', () => {
   };
   it('says on surprise and why, and whom the press shows where it shows somebody', () => {
     expect([say({ surprised: ['Wolf'], unknown: [] }), say({ surprised: [], unknown: [] }, false)]).toEqual([
-      'Wolf notices no opponent and would be surprised. Rolling initiative reveals Ogre to the players.', 'Nobody rolled Stealth, so nobody is surprised.',
+      'Wolf notices no opponent and would be surprised. Roll initiative shows Ogre to the players.', 'Nobody rolled Stealth, so nobody is surprised.',
     ]);
   });
 });
 
 describe('InitiativeWaitCard', () => {
-  it('rolls for a player, tries a failed part again and calls the fight off', () => {
+  it('rolls for a player, tries a failed part again and calls it off', () => {
     const on = { onRoll: vi.fn(), onRetry: vi.fn(), onCallOff: vi.fn(), onStart: vi.fn() };
-    render(<InitiativeWaitCard {...on} nameOf={(id) => id} playerOf={(id) => id} missing={[{ tokenId: 'Borin', mapId: 'm', name: 'Borin', userIds: [] }]} rolled={[]} creatures={[{ tokenId: 'Wolf', name: 'Wolf', value: 15 }]} surprised={['Wolf']}
+    render(<InitiativeWaitCard {...on} nameOf={(id) => id} playerOf={(id) => id} missing={[{ tokenId: 'Borin', mapId: 'm', name: 'Borin', userIds: [] }]} rolled={[]} creatures={[{ tokenId: 'Wolf', name: 'Wolf', value: 15 }]} surprised={['Wolf', 'Bat']} judged={['Wolf']}
       failed={[{ step: 'show', tokenIds: ['Ogre'], error: 'Still under the fog: reveal the fog there to show it' }, { step: 'add', tokenIds: ['Rat'], error: 'No longer on the map' }]} />);
-    expect(screen.getByText('In the fight, but the players do not see it.')).toBeTruthy();
-    expect(screen.getByText('Wolf is surprised. Anyone who has not rolled when combat starts acts last.')).toBeTruthy();
+    expect(screen.getByText('In combat, but the players do not see it.')).toBeTruthy();
+    expect(screen.getByText('Wolf noticed no opponent and is surprised. Bat is surprised. Anyone who has not rolled when combat starts acts last.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Rolled/, expanded: false }));
     expect(screen.getByText('15')).toBeTruthy();
     expect(screen.getByText('Surprised')).toBeTruthy();
@@ -101,12 +126,12 @@ describe('InitiativeWaitCard', () => {
 });
 
 describe('InitiativePromptCard', () => {
-  const tokens = [{ tokenId: 'a', name: 'Aria', bonus: '+0' }, { tokenId: 'o', name: 'Owl' }];
+  const tokens = [{ tokenId: 'a', name: 'Aria', adds: 'Bonus +0' }, { tokenId: 'o', name: 'Owl', adds: 'No bonus, roll a d20.' }];
   it('sends the typed total and lets the server roll the rest; nothing while a total is wrong', () => {
     const onRoll = vi.fn();
     render(<InitiativePromptCard tokens={tokens} onRoll={onRoll} onClose={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Roll for 2' })).toBeTruthy();
-    expect([screen.getByText('Bonus +0'), screen.getByText('Bonus not known')]).toHaveLength(2);
+    expect([screen.getByText('Bonus +0'), screen.getByText('No bonus, roll a d20.')]).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('Total of Aria'), { target: { value: '1x' } });
     expect((screen.getByRole('button', { name: 'Roll for 1' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Total of Aria'), { target: { value: '17' } });
@@ -126,6 +151,29 @@ describe('InitiativePromptCard', () => {
 });
 
 describe('WholeRowsList', () => {
+  it('closes up under its last whole row once the scroll rests, and stands still until then', () => {
+    vi.useFakeTimers();
+    // Four rows of 65 px in a list that has room for 150, 45 of it the line "More below".
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.dataset.scroll ? parseFloat(this.style.maxHeight) || 150 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return (this.dataset.at ? { top: Number(this.dataset.at), bottom: Number(this.dataset.at) + Number(this.dataset.tall) } : { top: 0, bottom: 0 }) as DOMRect; });
+    const row = (at: number, tall: number) => <div key={at} className="row" data-at={at} data-tall={tall} />;
+    const { container } = render(<ul><WholeRowsList>{[row(0, 50), row(50, 50), row(100, 80), row(180, 120)]}</WholeRowsList></ul>);
+    const list = container.querySelector<HTMLElement>('[data-scroll]')!;
+    expect([list.style.maxHeight, list.style.marginBottom]).toEqual(['100px', '']);
+    const to = (top: number) => { list.scrollTop = top; for (const r of list.querySelectorAll<HTMLElement>('.row')) r.dataset.at = String(Number(r.dataset.from ??= r.dataset.at) - top); fireEvent.scroll(list); };
+    to(100);
+    expect([list.style.marginBottom, list.style.clipPath]).toEqual(['', 'inset(0px 0px 21px)']);
+    act(() => vi.advanceTimersByTime(200));
+    expect([list.style.marginBottom, list.style.clipPath]).toEqual(['-20px', 'inset(0px 0px 21px)']);
+    // Scrolled back, what was closed up stays cut until the list rests again.
+    to(0);
+    expect([list.style.marginBottom, list.style.clipPath]).toEqual(['-20px', 'inset(0px 0px 21px)']);
+    act(() => vi.advanceTimersByTime(200));
+    expect([list.style.marginBottom, list.style.clipPath]).toEqual(['', '']);
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
   it('ends the list under the last row that fits whole, at least under the first', () => {
     expect([200, 130, 129, 40].map((room) => wholeRowsHeight([65, 130, 195], room))).toEqual([195, 130, 65, 65]);
   });

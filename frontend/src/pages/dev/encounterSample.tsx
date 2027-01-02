@@ -57,7 +57,7 @@ const ROLLED = [{ tokenId: 'aria', name: 'Aria', userIds: ['p1'], value: 17 }];
 const CREATURES = [['gob1', 15], ['gob3', 15], ['archer', 9]].map(([id, value]) => ({ tokenId: id as string, name: NAMES[id], value: value as number }));
 const FAILED: Extract<EncounterStartAck, { ok: true }>['failed'] = [{ step: 'show', tokenIds: ['archer'], error: 'Still under the fog: reveal the fog there to show it' }];
 
-const OWN = [{ tokenId: 'aria', name: 'Aria', bonus: '+3' }, { tokenId: 'owl', name: 'Owl', bonus: '+1' }, { tokenId: 'bear', name: 'Brown Bear', bonus: '+0' }];
+const OWN = [{ tokenId: 'aria', name: 'Aria', adds: 'Bonus +3' }, { tokenId: 'owl', name: 'Owl', adds: 'Bonus +1' }, { tokenId: 'bear', name: 'Brown Bear', adds: 'The app adds any bonus.' }];
 
 /** The tokens the chosen state has on the map: only the creatures it tells of; the later cards follow `three`, whose archer the press has shown by then. */
 export const encounterTokens = (state: string): Creature[] => ENCOUNTER_CREATURES.filter(([id]) => (SPOTTED[state] ?? SPOTTED.three).pairs.some((p) => p.creature.tokenId === id));
@@ -69,7 +69,7 @@ export default function EncounterSample({ state, player, strip }: { state: strin
   const [looked, setLooked] = useState(!strip);
   const [changes, setChanges] = useState(NO_CHANGES);
   const wait = (ids: string[], rolled: typeof ROLLED, failed: typeof FAILED = []) => (
-    <InitiativeWaitCard missing={missing(ids)} rolled={rolled} creatures={CREATURES} failed={failed} surprised={['gob3']} nameOf={(id) => NAMES[id]} playerOf={(id) => PLAYERS[id]} onRoll={() => setAt('ready')} onRetry={() => setAt('waiting')} onCallOff={() => setAt('')} onStart={() => setAt('')} />
+    <InitiativeWaitCard missing={missing(ids)} rolled={rolled} creatures={CREATURES} failed={failed} surprised={['gob3']} judged={['gob3']} nameOf={(id) => NAMES[id]} playerOf={(id) => PLAYERS[id]} onRoll={() => setAt('ready')} onRetry={() => setAt('waiting')} onCallOff={() => setAt('')} onStart={() => setAt('')} />
   );
   const spot = SPOTTED[at] && { event: SPOTTED[at], nobody: nobodySurprised(SPOTTED[at]), onStart: () => setAt('waiting'), onDismiss: () => setAt('') };
   if (spot && !looked) return <SpottedStrip {...spot} onLook={() => setLooked(true)} />;

@@ -75,17 +75,23 @@ export function nobodySurprised(event: Pick<EncounterSpottedEvent, 'pairs'> & Pa
 /** `all`: those surprised are every creature that met the party, and no character; `nobody`: nobodySurprised. */
 interface Surprise { open: readonly string[]; surprised: readonly string[]; all?: boolean; nobody: string }
 const whoOf = ({ surprised, all }: Surprise) => (all && surprised.length > 2 ? `All ${surprised.length}` : few(surprised));
-const wouldBe = (s: Surprise) => `${whoOf(s)} ${s.surprised.length === 1 ? 'notices' : 'notice'} no opponent and would be surprised.`;
+const wouldBe = (s: Surprise, who = whoOf(s)) => `${who} ${s.surprised.length === 1 ? 'notices' : 'notice'} no opponent and would be surprised.`;
 const youDecide = (open: readonly string[]) => `${few(open)}: you decide on surprise.`;
 
-/** Under the card's lead: what waits for the DM first, then who is new and who would be surprised, and why. `byHand`: the DM changed a mark, so the reason is not the server's any more. */
-export function spottedNote(s: Surprise & { fresh: number; byHand?: boolean }): string {
-  const { open, fresh, surprised, nobody, byHand } = s;
+/** What the DM's own marks come to: `added` and `removed` against what the server judged, which keeps `kept`. */
+function withChanges(added: readonly string[], removed: readonly string[], kept: number) {
+  if (added.length > 0) return `With your changes, ${few(added)} would be surprised${removed.length > 0 ? ` and ${few(removed)} would not` : ''}.`;
+  return removed.length > 0 && `With your changes, ${kept > 0 ? `${few(removed)} would not` : 'nobody would'} be surprised.`;
+}
+
+/** Under the card's lead: what waits for the DM first, then who is new and who would be surprised, and why. `surprised`: those the server judged and the DM left so; `added`, `removed`: the DM's own marks. */
+export function spottedNote(s: Surprise & { fresh: number; added?: readonly string[]; removed?: readonly string[] }): string {
+  const { open, fresh, surprised, nobody, added = [], removed = [] } = s;
   return [
     open.length > 0 && youDecide(open),
     fresh > 0 && `${fresh}\u00a0creature${fresh === 1 ? '' : 's'} just joined.`,
-    byHand ? (surprised.length > 0 || open.length === 0) && `With your changes, ${surprised.length > 0 ? whoOf(s).replace(/^All/, 'all') : 'nobody'} would be surprised.`
-      : surprised.length > 0 ? wouldBe(s) : open.length === 0 && nobody,
+    surprised.length > 0 && wouldBe(s),
+    added.length + removed.length > 0 ? withChanges(added, removed, surprised.length) : surprised.length === 0 && open.length === 0 && nobody,
   ].filter(Boolean).join(' ');
 }
 
@@ -94,52 +100,54 @@ type Joining = ReadonlyArray<Pick<MetCreature, 'name' | 'hidden' | 'underFog' | 
 const shownTo = (joining: Joining) => joining.filter((c) => !c.underFog && (c.hidden || !c.met.some((p) => p.characterSees)));
 /** Their names; '' where nobody. */
 const reveals = (joining: Joining) => few(shownTo(joining).map((c) => c.name));
-const pressReveals = (joining: Joining) => reveals(joining) && `Rolling initiative reveals ${reveals(joining)} to the players.`;
+const pressReveals = (joining: Joining, who = reveals(joining)) => who && `Roll initiative shows ${who} to the players.`;
 /** What becomes of a surprise nobody decided. */
-const UNDECIDED = 'Anyone still undecided is not surprised.';
+export const UNDECIDED = 'Anyone still undecided is not surprised.';
 
-/** What one press does: whom it shows to the players, who stays under the painted fog all the same, and what becomes of a surprise nobody decided (`open`). */
-export function pressDoes(joining: Joining, open = false): string {
-  const fogged = joining.filter((c) => c.underFog).map((c) => c.name);
+/** What one press does, in two lines of a phone: whom it shows to the players, and who stays under the painted fog all the same. Their rows name them where they are only counted here. */
+export function pressDoes(joining: Joining): string {
+  const fogged = joining.filter((c) => c.underFog).map((c) => c.name), shown = shownTo(joining).length;
+  const counted = shown > 0 && fogged.length > 0 && shown + fogged.length > 2;
   return [
-    pressReveals(joining) || 'Roll initiative asks the players to roll.',
-    fogged.length > 0 && `${few(fogged)} ${fogged.length === 1 ? 'stays' : 'stay'} under the fog.`,
-    open && UNDECIDED,
+    pressReveals(joining, counted ? `${shown} creature${shown === 1 ? '' : 's'}` : undefined) || 'Roll initiative asks the players to roll.',
+    fogged.length > 0 && `${counted ? fogged.length : few(fogged)} ${fogged.length === 1 ? 'stays' : 'stay'} under the fog.`,
   ].filter(Boolean).join(' ');
 }
 
 /** The strip's words, the fullest first: it takes the first that has the room. What a shorter one leaves out stands on the card. */
 export function stripNotes(s: Surprise, joining: Joining): string[] {
   const { open, surprised, nobody } = s;
-  const shown = reveals(joining) && `Rolling reveals ${reveals(joining)}.`;
-  const many = shownTo(joining).length, count = many > 1 ? `Rolling reveals ${many} creatures.` : shown;
+  const shown = reveals(joining) && `Roll initiative shows ${reveals(joining)}.`;
+  const many = shownTo(joining).length, count = many > 1 ? `Roll initiative shows ${many} creatures.` : shown;
   const [full, short] = open.length > 0 ? [`${youDecide(open)} ${UNDECIDED}`, open.length > 1 ? 'You decide who is surprised.' : youDecide(open)]
-    : surprised.length > 0 ? [wouldBe(s), `${s.all || surprised.length < 3 ? whoOf(s) : surprised.length} ${surprised.length === 1 ? 'is' : 'are'} unaware, so surprised.`]
+    : surprised.length > 0 ? [wouldBe(s), s.all || surprised.length < 3 ? wouldBe(s) : wouldBe(s, `${surprised.length} of them`)]
     : [nobody, nobody.replace(/, so nobody is surprised\.$/, '.')];
-  // With room for one: a decision asks for the card first, whom the press shows cannot be taken back.
-  const last = open.length === 0 && shown ? shown : short;
-  return [...new Set([[full, pressReveals(joining)], [full, shown], [short, shown], [short, count], [last], ...(last === shown ? [[count]] : [])].map((parts) => parts.filter(Boolean).join(' ')))];
+  // With room for one it is the surprise: whom the press shows stands on the card.
+  return [...new Set([[full, pressReveals(joining)], [full, shown], [full, count], [short, shown], [short, count], [full], [short]].map((parts) => parts.filter(Boolean).join(' ')))].filter(Boolean);
 }
 
 /** Who met whom, in its three parts. */
 export const meetWords = (creatures: ReadonlyArray<{ name: string }>, characters: ReadonlyArray<{ name: string }>): [who: string, verb: string, whom: string] =>
   (creatures.length === 1 ? [creatures[0].name, 'meets', listed(characters.map((c) => c.name))] : [`${creatures.length} creatures`, 'meet', listed(characters.map((c) => c.name))]);
 
-/** Those surprised once the fight is made ready. */
-export const areSurprised = (names: readonly string[]) => names.length > 0 && `${few(names)} ${names.length === 1 ? 'is' : 'are'} surprised.`;
+/** Those surprised once the order is rolled. The reason is the server's, so it is not said of the `others` the DM marked. */
+export const areSurprised = (names: readonly string[], others: readonly string[] = []) => [
+  names.length > 0 && `${few(names)} noticed no opponent and ${names.length === 1 ? 'is' : 'are'} surprised.`,
+  others.length > 0 && `${few(others)} ${others.length === 1 ? 'is' : 'are'} surprised.`,
+].filter(Boolean).join(' ');
 
 type Failed = Extract<EncounterStartAck, { ok: true }>['failed'][number];
-/** A part of the start that did not work: whether the creature fights, what to do, and whether trying again can help. */
+/** A part of the start that did not work: whether the creature is in combat, what to do, and whether trying again can help. */
 export function failedWords({ step, error }: Pick<Failed, 'step' | 'error'>): { parts: string[]; again: boolean } {
   const why = `${error.replace(/\.$/, '')}.`;
   const gone = /no longer on the map/i.test(error);
   switch (step) {
     // The server names the fog as the cause; anything else the DM can still do by hand.
-    case 'show': return { parts: ['In the fight, but the players do not see it.', /fog/i.test(error) ? why : 'Try again, or show it yourself on the map.'], again: !gone };
-    case 'add': return { parts: ['Not in the fight.', why], again: !gone };
-    case 'surprise': return { parts: ['In the fight, but not marked as surprised.', why], again: false };
-    case 'ask': return { parts: ['In the fight, but its player was not asked.', why], again: !gone };
-    case 'roll': return { parts: ['In the fight, but without a roll.', why], again: !gone };
+    case 'show': return { parts: ['In combat, but the players do not see it.', /fog/i.test(error) ? why : 'Try again, or show it yourself on the map.'], again: !gone };
+    case 'add': return { parts: ['Not in combat.', why], again: !gone };
+    case 'surprise': return { parts: ['In combat, but not marked as surprised.', why], again: false };
+    case 'ask': return { parts: ['In combat, but its player was not asked.', why], again: !gone };
+    case 'roll': return { parts: ['In combat, but without a roll.', why], again: !gone };
   }
 }
 
@@ -174,8 +182,9 @@ export function typedInitiative(text: string): number | null {
   return total >= -20 ? total : null;
 }
 
-/** What a creature adds to its d20, as the player's card says it; undefined where that is not known or nothing is rolled. */
-export const initiativeBonus = (known: InitiativeResolution | null): string | undefined => (known?.kind === 'roll' ? /[+-]\d+$/.exec(known.expression)?.[0] ?? '+0' : undefined);
+/** What a creature adds to its d20, as the player's card says it. Without a sheet (`read`) the server may still know a bonus that no player is sent, from a stat block. */
+export const initiativeAdds = (known: InitiativeResolution | null, read: boolean): string =>
+  known?.kind === 'roll' ? `Bonus ${/[+-]\d+$/.exec(known.expression)?.[0] ?? '+0'}` : read && !known ? 'No bonus, roll a d20.' : 'The app adds any bonus.';
 
 /** The button under the totals: what is typed is used, the server rolls the rest. */
 export function rollLabel(typed: readonly number[], left: number, alone: boolean): string {

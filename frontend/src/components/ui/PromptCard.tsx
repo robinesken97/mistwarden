@@ -44,6 +44,8 @@ export interface PromptAction {
   loading?: boolean;
   /** The main action without the accent: nothing is asked of the reader yet (Roll the rest and go on, while the saves come in). */
   soft?: boolean;
+  /** Its tooltip. */
+  title?: string;
 }
 
 export interface PromptCardProps {
@@ -161,8 +163,8 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
       {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}
       {/* On a screen too short for the card (a phone on its side, its keyboard up) the buttons go to the foot, where the column rests, and the notes scroll above them. */}
       <div hidden={folded} className={cn('grid shrink-0 gap-2 [@media(max-height:360px)]:order-1', secondary && (primary.label.length > 14 && !grouped ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
-        {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
-        <Button variant={primary.soft ? 'soft' : 'soft-accent'} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
+        {secondary && <Button variant="soft" title={secondary.title} onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
+        <Button variant={primary.soft ? 'soft' : 'soft-accent'} title={primary.title} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
       </div>
       {/* The notes under the buttons: 12 px of ink from them, not the card's 16, and from each other. */}
       {children && <div hidden={folded} className="-mt-1 flex shrink-0 flex-col gap-3">{children}</div>}

@@ -35,14 +35,15 @@ import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeMissingEvent } from '@/types/encounters';
 import { cn } from '@/utils/cn';
-import { areSurprised, encounterStart, failedWords, inQuestion, meetWords, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative, type EncounterChanges, type MetCreature } from '@/utils/encounterCard';
+import { areSurprised, encounterStart, failedWords, inQuestion, meetWords, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative, UNDECIDED, type EncounterChanges, type MetCreature } from '@/utils/encounterCard';
 import { listed } from '@/utils/listed';
 
 /** A row's second line as whole parts, short hairlines between them. All of it quiet (data-plain): a symbol stands for a creature here, not for a value. */
 const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts" data-plain="">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 const IN_LINE = cn('mr-1.5 inline-block size-4.5', ICON_ON_CAPS_18);
 
-const SURPRISED = <span key="surprised" className="whitespace-nowrap"><ActionIcon name="surprised" size={18} className={IN_LINE} />Surprised</span>;
+// Quiet beside "Hidden" and the other words of a second line (data-plain), no value.
+const SURPRISED = <span key="surprised" data-plain="" className="whitespace-nowrap"><ActionIcon name="surprised" size={18} className={IN_LINE} />Surprised</span>;
 
 /** "Borin 20 ft | See each other | Seen by Aria 25 ft | Does not see them | Stays under the fog". */
 function aboutCreature(c: MetCreature): ReactNode[] {
@@ -58,10 +59,10 @@ function aboutCreature(c: MetCreature): ReactNode[] {
 
 const COMES_BACK = 'It comes back when they meet again or somebody new comes into sight.';
 
-/** Who met whom, for the card's lead and the strip's. `short`: three characters and more are counted, so a phone keeps its line for what the press does. */
+/** Who met whom, for the card's lead and the strip's. `short`: the characters are counted, so the strip keeps its lines for the surprise and what the press does. */
 function Meets({ creatures, characters, short = false }: { creatures: ReadonlyArray<{ name: string }>; characters: ReadonlyArray<{ name: string }>; short?: boolean }) {
   const [who, verb, whom] = meetWords(creatures, characters);
-  return <><What>{who}</What> {verb} <Who>{short && characters.length > 2 ? many(characters.length, 'character') : whom}</Who>.</>;
+  return <><What>{who}</What> {verb} <Who>{short && characters.length > 1 ? many(characters.length, 'character') : whom}</Who>.</>;
 }
 
 export interface SpottedProps { event: EncounterSpottedEvent; /** Why nobody is surprised, where nobody is (nobodySurprised). */ nobody: string; busy?: boolean; onStart: (start: EncounterStartEvent) => void; onDismiss: () => void }
@@ -83,16 +84,18 @@ export function SpottedStrip({ event, nobody, busy = false, onStart, onDismiss, 
   const open = namesOf(surprise.unknown);
   const surprised = namesOf(surprise.surprised);
   const notes = stripNotes({ open, surprised, nobody, all: surprised.length === creatures.length && creatures.every((c) => surprise.surprised.includes(c.tokenId)) }, creatures);
-  // Two grey lines at most, on a phone three with the lead's: words that do not fit give way to shorter ones. Measured anew for other words or another width.
+  // Three lines at most, the lead's with them: names that wrap are counted, then words that do not fit give way to shorter ones. Measured anew for other words or another width.
   const [room, setRoom] = useState(0);
   const key = [room, cover.left, cover.right, rail, phone, notes[0]].join('|');
-  const [tight, setTight] = useState({ key, step: 0 });
-  const step = tight.key === key ? tight.step : 0;
+  const [tight, setTight] = useState({ key, step: 0, short: false });
+  const { step, short } = tight.key === key ? tight : { step: 0, short: false };
   useLayoutEffect(() => {
     // jsdom measures nothing: NaN, so the fullest words stay.
     const lines = (at: string) => { const el = self.current?.querySelector<HTMLElement>(at); return el ? Math.ceil(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight)) : 0; };
-    if (step < notes.length - 1 && lines('.row-line') + (phone ? lines('.row-title') : 1) > 3) setTight({ key, step: step + 1 });
-  }, [key, step, phone, folded, notes.length]);
+    const lead = lines('.row-title');
+    if (lead > 1 && !short) setTight({ key, step, short: true });
+    else if (step < notes.length - 1 && lines('.row-line') + lead > 3) setTight({ key, step: step + 1, short });
+  }, [key, step, short, folded, notes.length]);
   useLayoutEffect(() => {
     const el = self.current;
     if (!el) return;
@@ -109,7 +112,7 @@ export function SpottedStrip({ event, nobody, busy = false, onStart, onDismiss, 
       className={cn(TABLE_CARD, 'absolute z-[31] mx-auto p-4 text-pretty', !folded && 'flex w-fit flex-wrap items-center gap-4')}>
       {folded ? <PromptHead icon={Swords} title="Encounter" lead={<Meets creatures={creatures} characters={characters} />} name="Encounter" folded onOpen={onLook} /> : <>
         <div className="min-w-0 flex-1">
-          <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}><Meets creatures={creatures} characters={characters} short={phone} /></span>} line={notes[step]} />
+          <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}><Meets creatures={creatures} characters={characters} short={short} /></span>} line={notes[step]} />
         </div>
         <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-cols-2')}>
           {!phone && <Button variant="soft" className={button} title={COMES_BACK} disabled={busy} onClick={onDismiss}>Dismiss</Button>}
@@ -144,9 +147,11 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
   const told = candidates.filter((c) => !undecided.includes(c) && inQuestion(surprise, c.tokenId));
   const named = [...told, ...candidates.filter((c) => !inQuestion(surprise, c.tokenId) && (everyone || byHand[c.tokenId] !== undefined))];
   const mark = (tokenId: string) => (on: boolean) => onChange({ leftOut, byHand: { ...byHand, [tokenId]: on } });
-  const surprisedNow = candidates.filter((c) => isSurprised(c.tokenId));
+  // As the server judged them, and what the DM made of it: an open question answered is the DM's too.
+  const namesOf = (those: typeof candidates) => those.map((c) => c.name);
+  const judged = candidates.filter((c) => surprise.surprised.includes(c.tokenId) && isSurprised(c.tokenId));
   const surprised = (
-    <RowGroup as="div" title="Surprised">
+    <RowGroup as="div" title="Surprised" count={named.filter((c) => isSurprised(c.tokenId)).length || undefined}>
       {named.map((c) => (
         <Row key={c.tokenId} lead={<CreatureSymbol tokenId={c.tokenId} name={c.name} />} title={c.name} line={surpriseReason(event, c.tokenId)}
           trailing={<OnOff label={`${c.name} surprised`} checked={isSurprised(c.tokenId)} disabled={busy} onChange={mark(c.tokenId)} />} />
@@ -162,14 +167,15 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
       icon={Swords}
       lead={<Meets creatures={creatures} characters={characters} />}
       note={spottedNote({
-        open: open.map((c) => c.name),
-        fresh: creatures.filter((c) => c.isNew).length, surprised: surprisedNow.map((c) => c.name), all: surprisedNow.length === creatures.length && creatures.every((c) => surprisedNow.includes(c)),
-        nobody, byHand: Object.keys(byHand).length > 0,
+        open: namesOf(open), fresh: creatures.filter((c) => c.isNew).length, nobody,
+        surprised: namesOf(judged), all: judged.length === creatures.length && creatures.every((c) => judged.includes(c)),
+        added: namesOf(candidates.filter((c) => isSurprised(c.tokenId) && !judged.includes(c))),
+        removed: namesOf(candidates.filter((c) => byHand[c.tokenId] === false && [...surprise.surprised, ...surprise.unknown].includes(c.tokenId))),
       })}
       row={(
         <WholeRowsList>
           {undecided.length > 0 && (
-            <RowGroup as="div" title={open.length > 0 ? 'You decide' : 'You decided'} count={open.length || undefined}>
+            <RowGroup as="div" title={open.length > 0 ? 'You decide' : 'You decided'} count={open.length || undefined} note={open.length > 0 && UNDECIDED}>
               {undecided.map((c) => {
                 const answer = byHand[c.tokenId], asked = answer === undefined;
                 return (
@@ -186,8 +192,8 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
               })}
             </RowGroup>
           )}
-          <CheckList label="Creatures that fight" groups>
-            <RowGroup as="div" title="Hostile" count={creatures.length} note={`Checked creatures join the fight and roll initiative.${oneSided(event.pairs) ? ' It is enough that one side sees the other.' : ''}`}>
+          <CheckList label="Creatures that join combat" groups>
+            <RowGroup as="div" title="Hostile" count={creatures.length} note={`Checked creatures join combat and roll initiative.${oneSided(event.pairs) ? ' It is enough that one side sees the other.' : ''}`}>
               {creatures.map((c) => (
                 <CheckRow key={c.tokenId} checked={!leftOut.has(c.tokenId)} onChange={() => toggle(c.tokenId)} disabled={busy}
                   lead={<CreatureSymbol tokenId={c.tokenId} name={c.name} />} title={c.name} pill={c.isNew && <StatusPill>New</StatusPill>} line={<Parts parts={aboutCreature(c)} />} />
@@ -199,12 +205,11 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
       )}
       grouped
       primary={{ label: 'Roll initiative', onClick: () => onStart(encounterStart(event, leftOut, isSurprised)), disabled: joining.length === 0, loading: busy, soft: open.length > 0 }}
-      secondary={{ label: 'Dismiss', onClick: onDismiss, disabled: busy }}
+      secondary={{ label: 'Dismiss', onClick: onDismiss, disabled: busy, title: COMES_BACK }}
       takesFocus={takesFocus}
       className={cn(WIDE_CARD, 'text-pretty')}
     >
-      {joining.length > 0 && <Hint>{pressDoes(joining, open.length > 0)}</Hint>}
-      <Hint>Dismiss closes this until they meet again or somebody new comes into sight.</Hint>
+      {joining.length > 0 && <Hint>{pressDoes(joining)}</Hint>}
     </PromptCard>
   );
 }
@@ -222,6 +227,8 @@ export interface InitiativeWaitCardProps {
   failed: Failed;
   /** The tokens the start marked (`EncounterStartAck.surprised`). */
   surprised: readonly string[];
+  /** Of them, those the server judged so, who get its reason; a mark of the DM's has none. */
+  judged?: readonly string[];
   nameOf: (tokenId: string) => string;
   playerOf: (userId: string) => string;
   busy?: boolean;
@@ -236,7 +243,7 @@ export interface InitiativeWaitCardProps {
 
 const total = (value: number) => inSlot(<Word tone="text-ink">{String(value)}</Word>);
 
-export function InitiativeWaitCard({ missing, rolled, creatures, failed, surprised, nameOf, playerOf, busy = false, takesFocus, onRoll, onRetry, onCallOff, onStart }: InitiativeWaitCardProps) {
+export function InitiativeWaitCard({ missing, rolled, creatures, failed, surprised, judged = [], nameOf, playerOf, busy = false, takesFocus, onRoll, onRetry, onCallOff, onStart }: InitiativeWaitCardProps) {
   const waiting = missing.length > 0;
   const mark = (tokenId: string) => (surprised.includes(tokenId) ? [SURPRISED] : []);
   const totals = [...rolled, ...creatures.map((c) => ({ ...c, userIds: [] }))].sort((a, b) => b.value - a.value);
@@ -250,7 +257,7 @@ export function InitiativeWaitCard({ missing, rolled, creatures, failed, surpris
       title="Initiative"
       icon={Zap}
       lead={waiting ? <><Who>{listed(missing.map((m) => m.name))}</Who> {missing.length === 1 ? 'has' : 'have'} not rolled yet.</> : 'Everyone has rolled.'}
-      note={[areSurprised(surprised.map(nameOf)), waiting && 'Anyone who has not rolled when combat starts acts last.'].filter(Boolean).join(' ')}
+      note={[areSurprised(surprised.filter((id) => judged.includes(id)).map(nameOf), surprised.filter((id) => !judged.includes(id)).map(nameOf)), waiting && 'Anyone who has not rolled when combat starts acts last.'].filter(Boolean).join(' ')}
       row={(
         <WholeRowsList>
           {failed.length > 0 && (
@@ -302,7 +309,7 @@ export function InitiativeWaitCard({ missing, rolled, creatures, failed, surpris
 
 export interface InitiativePromptCardProps {
   /** `value`: rolled, the total in the order. */
-  tokens: ReadonlyArray<{ tokenId: string; name: string; /** What the sheet adds to the d20, "+3"; left out where it is not known. */ bonus?: string; value?: number }>;
+  tokens: ReadonlyArray<{ tokenId: string; name: string; /** What is added to the d20 (initiativeAdds). */ adds: string; value?: number }>;
   busy?: boolean;
   /** One answer a creature that has not rolled; without `typed` the server rolls. The server takes a typed total in every dice mode. */
   onRoll: (answers: Array<{ tokenId: string; typed?: { total: number } }>) => void;
@@ -322,7 +329,7 @@ export function InitiativePromptCard({ tokens, busy = false, onRoll, onClose }: 
     <PromptCard
       title={done ? 'Initiative' : 'Roll initiative'}
       icon={Zap}
-      lead={done ? 'You have rolled. The DM starts the fight.' : tokens.length === 1 ? 'A fight begins.' : <>A fight begins. Roll for <Who>{`your ${many(answers.length, 'creature')}`}</Who>.</>}
+      lead={done ? 'You have rolled. The DM starts combat.' : tokens.length === 1 ? 'Combat begins.' : <>Combat begins. Roll for <Who>{`your ${many(answers.length, 'creature')}`}</Who>.</>}
       leadAir
       row={(
         <>
@@ -333,7 +340,7 @@ export function InitiativePromptCard({ tokens, busy = false, onRoll, onClose }: 
             </li>
           )}
           {tokens.map((t) => (
-            <StaticLibraryRow key={t.tokenId} symbol={<CreatureSymbol tokenId={t.tokenId} name={t.name} />} name={t.name} parts={[t.bonus ? `Bonus ${t.bonus}` : 'Bonus not known']}
+            <StaticLibraryRow key={t.tokenId} symbol={<CreatureSymbol tokenId={t.tokenId} name={t.name} />} name={t.name} parts={[t.adds]}
               slots={[{ width: 80, center: true, node: t.value !== undefined ? <Word tone="text-ink">{String(t.value)}</Word> : (
                 <Input aria-label={`Total of ${t.name}`} inputMode="text" autoComplete="off" placeholder="Total" maxLength={3} value={entered[t.tokenId] ?? ''} aria-invalid={answers.find((a) => a.tokenId === t.tokenId)?.total === null || undefined}
                   onChange={(e) => { const text = e.target.value.trim(); setEntered((was) => ({ ...was, [t.tokenId]: text })); }} onKeyDown={(e) => { if (e.key === 'Enter') roll(); }} className="min-h-11 text-center" />
