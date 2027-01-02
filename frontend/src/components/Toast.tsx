@@ -34,7 +34,7 @@ export function ToastFace({ type, message, action, onClose, closeLabel }: { type
   };
   return (
     // One line, or two, is as tall as the top cards' row (52 px with its border).
-    <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-[3px] pr-[3px] pl-4 text-ink')}>
+    <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-[0.1875rem] pr-[0.1875rem] pl-4 text-ink')}>
       <Icon data-tone={type} className={cn('size-5 shrink-0', tone)} aria-hidden="true" />
       {action ? (
         // Beside the words where they keep 8 rem, else under them (a phone).
