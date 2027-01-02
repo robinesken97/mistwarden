@@ -1175,7 +1175,7 @@ export default function InitiativeTracker() {
   const primary = isGM
     ? (combatState.active
       ? <Button variant="soft-accent" className="min-w-0" onClick={handleNext}>Next turn</Button>
-      : hasCombatants && <Button variant="soft-accent" icon={Play} className="min-w-0" onClick={handleStart}>Start combat</Button>) || <Button variant="soft" data-tour="pass-time" className="min-w-0" onClick={() => setShowPassTime(true)}>Pass time</Button>
+      : hasCombatants && <Button variant={combatState.combatants.some((c) => c.initiative === null) ? 'soft' : 'soft-accent'} icon={Play} className="min-w-0" onClick={handleStart}>Start combat</Button>) || <Button variant="soft" data-tour="pass-time" className="min-w-0" onClick={() => setShowPassTime(true)}>Pass time</Button>
     : ownTurn && <Button variant="soft-accent" icon={SkipForward} className="w-full" disabled={endingTurnId === combatState.turnId} onClick={handleEndTurn}>End turn</Button>;
   const foot = isGM
     ? (

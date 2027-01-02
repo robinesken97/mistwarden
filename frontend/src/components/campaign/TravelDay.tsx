@@ -318,7 +318,7 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
           {draft.check !== 'none' && <Hint>{CHECK_LINE[draft.check]}</Hint>}
         </div>
         {draft.check !== 'none' && (
-          <div className="mt-1">
+          <div className="mt-2">
             <SettingsRow label="Difficulty" hint={facts(symbolPart('WIS', <b className="font-bold tracking-[.05em]">WIS</b>, 'ability'), symbolPart('Survival', 'Survival', 'skill'))}><UnitNumber label="Check DC" symbol={<ElementIcon name="dc" size={18} />} value={draft.dc} onChange={(dc) => set({ dc })} before="DC" min={1} max={DC_MAX} /></SettingsRow>
             <SettingsRow label="Who rolls" stacked>
               <span className="flex flex-wrap gap-2">

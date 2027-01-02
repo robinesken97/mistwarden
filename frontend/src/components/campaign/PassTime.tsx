@@ -71,11 +71,12 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
   const variant = tableRulesOf(rules).restVariant;
   const takes = (kind: 'short' | 'long') => `Takes ${durationWords(restMinutes(variant, kind))}`;
   const cards = travels ? ' Each player gets a card to rest their own character.' : '';
+  const { night, canWatch } = useBeforeFight();
+  const watched = travels && canWatch.length > 0;
   const rests: readonly Step[] = [
     { title: 'Short rest', line: takes('short'), icon: Timer, asks: `The party takes a short rest of ${durationWords(restMinutes(variant, 'short'))}. What lasts until a short rest ends.${cards}`, said: 'A short rest passed.', request: { rest: 'short' } },
-    { title: 'Long rest', line: takes('long'), icon: Moon, asks: `The party takes a long rest of ${durationWords(restMinutes(variant, 'long'))}. Concentration ends, and so does everything that lasts until a rest.${cards}`, said: 'A long rest passed.', request: { rest: 'long' } },
+    { title: 'Long rest', line: watched ? `${takes('long')}, asks who is on watch` : takes('long'), icon: Moon, asks: `The party takes a long rest of ${durationWords(restMinutes(variant, 'long'))}. Concentration ends, and so does everything that lasts until a rest.${cards}`, said: 'A long rest passed.', request: { rest: 'long' } },
   ];
-  const { night, canWatch } = useBeforeFight();
   // Who can stand watch was told as the page joined: a character made or renamed since is not in it.
   useEffect(() => { if (open && travels) socket.emitInitiativeRequestState(); }, [open, travels, socket]);
   const left = night && clock(night.restMinutes - night.restedMinutes);
@@ -85,7 +86,6 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
   ] : [];
   /** Who is awake in which turn of the night; none, and everybody sleeps. */
   const [watch, setWatch] = useState<string[][]>([]);
-  const watched = travels && canWatch.length > 0;
   const { showToast } = useToast();
   /** What is asked before the time passes, and the step that says yes: by this window first, then where the server has a doubt. */
   const [asks, setAsks] = useState<{ why: string; step: Step; yes: string } | null>(null);

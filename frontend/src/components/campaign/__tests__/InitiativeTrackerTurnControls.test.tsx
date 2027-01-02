@@ -246,6 +246,15 @@ describe('starting combat', () => {
     expect(emits.emitInitiativeStart).toHaveBeenCalledWith({ surprised: ['h', 'g'] });
   });
 
+  it('has a quiet Start combat until everyone has a value', () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [entry('h', 'Hero', 18), { ...entry('g', 'Goblin', 0), initiative: null }] });
+    render(<InitiativeTracker />);
+    expect(screen.getByRole('button', { name: /Start combat/ })).not.toHaveClass('bg-accent');
+    act(ready);
+    expect(screen.getByRole('button', { name: /Start combat/ })).toHaveClass('bg-accent');
+  });
+
   it("gives each row the combat list's picture in its leading slot, the lead text the shared lead class", () => {
     seat.role = 'GM';
     useGameStore.getState().setCombatState({
