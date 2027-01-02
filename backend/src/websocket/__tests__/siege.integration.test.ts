@@ -7,6 +7,7 @@
  * Requires PostgreSQL at DATABASE_URL.
  */
 import { randomUUID } from 'crypto';
+import { isDeepStrictEqual } from 'util';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import request from 'supertest';
 import { prisma } from '../../config/database';
@@ -437,7 +438,7 @@ describe('a shot and the Undo of its card', () => {
 
   it('one that did nothing but hit a wall can be taken back on its card', async () => {
     await blast({ type: 'fire' });
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens((await mapRow()).tokens).filter((t) => t.id !== 'chest').map((t) => (t.id === 'brigand' ? { ...t, statBlock: { ...statBlock, damageImmunities: 'fire' } } : t))) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens((await mapRow()).tokens).filter((t) => t.id !== 'chest' && t.id !== 'lurker').map((t) => (t.id === 'brigand' ? { ...t, statBlock: { ...statBlock, damageImmunities: 'fire' } } : t))) } });
     const { id } = await applied(await fire());
     await until(() => events.some((e) => e.id === id && e.undoable), 'the card that can be taken back');
     expect(await now()).toEqual([50, ...HIT.slice(1)]);
@@ -447,14 +448,15 @@ describe('a shot and the Undo of its card', () => {
 
   it('a player hears of it no second time because a wall they may not see was hit', async () => {
     await blast({ type: 'fire' });
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens((await mapRow()).tokens).filter((t) => t.id !== 'chest').map((t) => (t.id === 'brigand' ? { ...t, statBlock: { ...statBlock, damageImmunities: 'fire' } } : t))) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens((await mapRow()).tokens).filter((t) => t.id !== 'chest' && t.id !== 'lurker').map((t) => (t.id === 'brigand' ? { ...t, statBlock: { ...statBlock, damageImmunities: 'fire' } } : t))) } });
     heard = [];
     const { id } = await applied(await fire());
     await until(() => events.some((e) => e.id === id && e.undoable), 'the card that can be taken back');
     await new Promise((resolve) => setTimeout(resolve, 300));
-    const copies = heard.filter(([e, p]) => e === 'combat.event' && (p as CombatEvent).id === id).map(([, p]) => JSON.stringify(p));
+    const copies = heard.filter(([e, p]) => e === 'combat.event' && (p as CombatEvent).id === id).map(([, p]) => p);
     expect(copies.length).toBeGreaterThan(0);
-    expect(copies.filter((c, i) => copies.indexOf(c) !== i)).toEqual([]);
+    // By what they say: the order of the keys differs.
+    expect(copies.filter((c, i) => copies.findIndex((other) => isDeepStrictEqual(other, c)) !== i)).toEqual([]);
   });
 
   it('says what to give back by hand where what it changed is no longer kept, and nothing where it was taken back before', async () => {
