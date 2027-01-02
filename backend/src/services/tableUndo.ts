@@ -488,6 +488,7 @@ class Taking {
    */
   private async hanging(tx: Tx): Promise<string | null> {
     const { campaignId } = this.actor;
+    const ended = await this.letGoSince(tx);
     const ordered = this.again ? this.changes : [...this.changes].reverse();
     const whole = ordered.filter((c): c is WholeRow => 'was' in c);
     const stands = new Map<string, unknown>();
@@ -504,7 +505,7 @@ class Taking {
       if (this.sides(c).from) this.held.set(id, before);
     }
     const over = whole.filter((c) => { const { to } = this.sides(c); const id = to && holderOf(c, to); return !!id && !sameConcentration(stands.get(id), this.step.held.get(id)); });
-    if (over.length === 0) return null;
+    if (over.length === 0 && ended.length === 0) return null;
     const out = new Set(over.map((c) => c.rowId));
     // And what was on a creature that stays away, or hung on its own concentration.
     for (const c of whole) { const row = (c.was ?? c.is)!; if (c.table !== 'token' && [row.targetTokenId, row.concentrationOf, row.followTokenId].some((id) => typeof id === 'string' && out.has(id))) out.add(c.rowId); }
@@ -512,10 +513,33 @@ class Taking {
     if (this.fight?.ids) { const ids = this.fight.ids.filter((id) => !out.has(id)); this.fight = ids.length > 0 ? { ...this.fight, ids } : undefined; }
     for (const c of over) if (!(await this.maySay(tx, c))) throw new Stopped(GONE);
     const names = [...new Set(over.map(({ table, was, is }) => { const row = (was ?? is)!; return String((table === 'effect' ? (row.effect as { name?: unknown } | null)?.name : table === 'area' ? row.label : row.name) || 'Something'); }))];
-    const sentence = (what: string) => `${listed(names)} ${what}, ${names.length > 1 ? 'their' : 'its'} caster no longer concentrates.`;
+    // One that held nothing of the step is named itself.
+    for (const { rowId, spell } of ended) if (!over.some((c) => holderOf(c, this.sides(c).to!) === rowId) && !names.includes(spell)) names.push(spell);
+    const sentence = (what: string) => `${listed(names)} ${what}, ${names.length > 1 ? 'their' : 'its'} caster no longer concentrates on ${names.length > 1 ? 'them' : 'it'}.`;
     if (!this.fight && this.changes.every((c) => 'differences' in c && c.differences.every((d) => WITH_EFFECTS.has(String(d.path[0]))))) throw new Stopped(sentence('cannot come back'));
     this.leftOut.push(...over.filter((c) => c.table === 'effect'));
     return sentence(names.length > 1 ? 'were left out' : 'was left out');
+  }
+
+  /**
+   * The concentrations the act ended that do not come back, as their holder has another by now: taken out of the step, with what the sheet kept by them, so that
+   * the rest of it goes back beside the one held now. Of a sheet or a token that stands; the rows they held follow in `hanging`.
+   */
+  private async letGoSince(tx: Tx): Promise<Array<{ rowId: string; spell: string }>> {
+    if (this.again) return [];
+    const ended = this.changes.flatMap((c) => { const d = 'differences' in c ? endedConcentration(c) : undefined; return d ? [{ c, d, spell: String(d.was.spell) }] : []; });
+    const gone: typeof ended = [];
+    for (const e of ended) {
+      const now = await holderNow(tx, this.actor.campaignId, e.c.rowId);
+      if (now && turnBack(now, [e.d], false).length > 0) gone.push(e);
+    }
+    this.changes = this.changes.flatMap((c) => {
+      const d = gone.find((e) => e.c === c)?.d;
+      if (!d || !('differences' in c)) return [c];
+      const differences = c.differences.filter((o) => o !== d && o.path[0] !== 'activeEffects');
+      return differences.length > 0 ? [{ ...c, differences }] : [];
+    });
+    return gone.map(({ c, spell }) => ({ rowId: c.rowId, spell }));
   }
 
   /** Whether this member may be told that it hung on a concentration: they are shown it, and know who held that, by a token they are sent or a sheet they play. */

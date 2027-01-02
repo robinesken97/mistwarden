@@ -17,6 +17,7 @@ import * as initiative from '../../services/initiative';
 import * as sheetHp from '../../services/sheetHp';
 import { mayEnd } from '../../services/effects';
 import { GONE, recordAct, stepsHeld } from '../../services/tableUndo';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { canActOnTokenPlane } from '../../utils/spirit-layer';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, economyOf, getState, setState, type CombatantEntry } from '../initiativeState';
@@ -577,7 +578,7 @@ describe('what hangs on a concentration', () => {
     expect(await take('gm', off.id, true)).toMatchObject({ ok: true });
     for (const now of [null, 'Bless'] as const) {
       await holds(now);
-      expect(await take('gm', off.id)).toEqual({ ok: false, error: 'Web cannot come back, its caster no longer concentrates.', gone: true });
+      expect(await take('gm', off.id)).toEqual({ ok: false, error: 'Web cannot come back, its caster no longer concentrates on it.', gone: true });
       expect([await effects(), (await token('orc'))!.conditions]).toEqual([0, ['Poisoned']]);
     }
   });
@@ -595,11 +596,37 @@ describe('what hangs on a concentration', () => {
     await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', appliedById: ids.gm, effect: { name: 'Marked', source: { kind: 'manual', name: 'Marked' }, modifiers: [] } } });
     const gone = await step('gm', () => http.gm.delete(url('orc')).set(from('gm')));
     await holds(null);
-    expect(await take('gm', gone.id)).toEqual({ ok: true, said: 'Orc is back on the map. Web was left out, its caster no longer concentrates.' });
+    expect(await take('gm', gone.id)).toEqual({ ok: true, said: 'Orc is back on the map. Web was left out, its caster no longer concentrates on it.' });
     expect([await effects(), (await token('orc'))!.conditions]).toEqual([1, ['Poisoned']]);
     expect(await take('gm', gone.id, true)).toEqual({ ok: true, said: 'Orc is deleted again.' });
     expect([await effects(), await token('orc')]).toEqual([0, undefined]);
     expect(await take('gm', gone.id)).toEqual({ ok: true, said: 'Orc is back on the map.' });
+  });
+
+  it('the last creature a spell was on, deleted: it comes back beside what its caster concentrates on by now', async () => {
+    const held = async () => (await sheet() as { concentration?: { spell: string } | null }).concentration?.spell ?? null;
+    await holds('Hold Person');
+    await web({ effect: toJson(srdSpellEffect('hold person')), setConditions: ['paralyzed'] });
+    const gone = await step('gm', () => http.gm.delete(url('orc')).set(from('gm')));
+    await quiet();
+    expect([await token('orc'), await effects(), await held()]).toEqual([undefined, 0, null]);
+    // Nothing since: all of it is back.
+    expect(await take('gm', gone.id)).toEqual({ ok: true, said: 'Orc is back on the map.' });
+    expect([await effects(), await held()]).toEqual([1, 'Hold Person']);
+    expect(await take('gm', gone.id, true)).toMatchObject({ ok: true });
+    expect(await held()).toBeNull();
+    await holds('Bless');
+    expect(await take('gm', gone.id)).toEqual({ ok: true, said: 'Orc is back on the map. Hold Person was left out, its caster no longer concentrates on it.' });
+    expect([!!(await token('orc')), await effects(), await held()]).toEqual([true, 0, 'Bless']);
+    expect(await take('gm', gone.id, true)).toEqual({ ok: true, said: 'Orc is deleted again.' });
+    expect(await held()).toBe('Bless');
+  });
+
+  it('a concentration let go by its player, with another since, is not put over that one', async () => {
+    const over = await step('bob', async () => { expect((await http.bob.put(`/api/characters/${rogueId}`).set(from('bob')).send({ data: { ...(await sheet()), concentration: null } })).status).toBe(200); });
+    await holds('Bless');
+    expect(await take('bob', over.id)).toEqual({ ok: false, error: 'Web cannot come back, its caster no longer concentrates on it.', gone: true });
+    expect((await sheet() as { concentration?: { spell: string } }).concentration?.spell).toBe('Bless');
   });
 
   it('a summoned creature stays gone with the spell that called it, and its place in the order with it', async () => {
@@ -613,7 +640,7 @@ describe('what hangs on a concentration', () => {
     await wolf();
     const over = await remove();
     await holds(null);
-    expect(await take('gm', over.id)).toEqual({ ok: false, error: 'Wolf cannot come back, its caster no longer concentrates.', gone: true });
+    expect(await take('gm', over.id)).toEqual({ ok: false, error: 'Wolf cannot come back, its caster no longer concentrates on it.', gone: true });
     expect([await token('wolf'), order()]).toEqual([undefined, ['bob']]);
   });
 
@@ -627,14 +654,14 @@ describe('what hangs on a concentration', () => {
       await held(null);
       return take('bob', off.id);
     };
-    expect(await ended()).toEqual({ ok: false, error: 'Web cannot come back, its caster no longer concentrates.', gone: true });
+    expect(await ended()).toEqual({ ok: false, error: 'Web cannot come back, its caster no longer concentrates on it.', gone: true });
     expect(await effects()).toBe(0);
   });
 
   it('a player is told of it only where they may know who holds it, and what hung on it', async () => {
     const caster = (id: string, spell: string | null) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === id && spell ? { ...t, creatureState: { concentration: { spell, startedAt: 'a' } } } : t))) } });
     const page = { campaignId, userId: ids.bob, role: 'PLAYER', socketId: sockets.bob.id! };
-    const SAID = (what: string) => ({ ok: false, error: `${what} cannot come back, its caster no longer concentrates.`, gone: true });
+    const SAID = (what: string) => ({ ok: false, error: `${what} cannot come back, its caster no longer concentrates on it.`, gone: true });
     const NOTHING = { ok: false, error: GONE, gone: true };
     for (const [holder, answer] of [['orc', SAID('Web')], ['lurker', NOTHING]] as const) {
       await caster(holder, 'Web');
