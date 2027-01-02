@@ -51,6 +51,8 @@ const TAG = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const found = (r: BookImportReport) => r.counts.imported + r.counts.updated + (r.counts.unchanged ?? 0) + (r.counts.kept ?? 0);
 /** The most warnings the check shows; the rest are counted. */
 const MAX_WARNINGS_SHOWN = 300;
+/** The most refused entries it names with their reason; the rest are counted. */
+const MAX_REFUSED_SHOWN = 3;
 
 interface Check {
   /** Per file, the kinds it holds. */
@@ -61,6 +63,8 @@ interface Check {
   errors: Array<{ file: string; kind: FileKind; message: string }>;
   /** Every warning of the rows read: the entry, and where in which file it stands. */
   warnings: Array<{ name: string; where: string; text: string }>;
+  /** Every entry refused, with its reasons. */
+  refused: Array<{ name: string; where: string; text: string }>;
 }
 
 /** `sources`: the books there are, whose DM only switch the import starts from. */
@@ -100,7 +104,7 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
   const runCheck = async () => {
     setBusy('check');
     setError(null);
-    const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0, kept: 0, described: 0, descriptionLength: 0, lairActions: 0, regionalEffects: 0 })), errors: [], warnings: [] };
+    const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0, kept: 0, described: 0, descriptionLength: 0, lairActions: 0, regionalEffects: 0 })), errors: [], warnings: [], refused: [] };
     for (const file of files) {
       const reports = new Map<FileKind, BookImportReport>();
       for (const kind of FILE_KINDS) {
@@ -125,7 +129,9 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
           total.descriptionLength += row.descriptionLength ?? 0;
           total.lairActions += row.lairActionItems ?? 0;
           total.regionalEffects += row.regionalEffectItems ?? 0;
-          for (const w of row.warnings ?? []) next.warnings.push({ name: row.name, where: `${file.name}${row.line ? `, line ${row.line}` : ''}`, text: w });
+          const where = `${file.name}${row.line ? `, line ${row.line}` : ''}`;
+          for (const w of row.warnings ?? []) next.warnings.push({ name: row.name, where, text: w });
+          if (row.errors?.length) next.refused.push({ name: row.name, where, text: row.errors.flatMap((e) => e.split('; ')).join(', ') });
         }
       }
       next.files.push({ file, kinds });
@@ -280,6 +286,14 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
                       ),
                     };
                   })}
+                />
+                <PictureGroup
+                  name="Refused"
+                  count={check.refused.length}
+                  more={check.refused.length - MAX_REFUSED_SHOWN}
+                  rows={check.refused.slice(0, MAX_REFUSED_SHOWN).map((r, i) => ({
+                    id: String(i), lead: <RingSymbol><FileX /></RingSymbol>, title: r.name, line: <span className="break-words">{r.where}: {r.text}</span>,
+                  }))}
                 />
                 <PictureGroup
                   name="Not read"
