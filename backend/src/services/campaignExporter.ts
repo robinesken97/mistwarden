@@ -636,7 +636,7 @@ export async function prepareCampaignExport(
     const withoutAudio = archiveBytes - audioBytes;
     const advice =
       audioBytes > 0 && withoutAudio <= limit
-        ? `Without audio it is ${megabytes(withoutAudio)}: turn off Include audio assets and export again.`
+        ? `Without audio it is ${megabytes(withoutAudio)}: turn off Include audio and export again.`
         : 'Remove maps or pictures the campaign no longer uses, then export again.';
     throw new ExportTooLargeError(
       `This campaign's files add up to ${megabytes(archiveBytes)}, more than the ${megabytes(limit)} a campaign archive can hold on this server. ${advice}`

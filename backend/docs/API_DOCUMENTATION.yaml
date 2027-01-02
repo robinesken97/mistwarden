@@ -18555,6 +18555,63 @@ paths:
                 error: Export Failed
                 message: Failed to export campaign. Please try again.
 
+  /api/campaigns/{campaignId}/export/check:
+    get:
+      tags: [Campaign Export/Import]
+      summary: Whether an export would be refused for its size
+      description: |
+        GM only. What `GET /api/campaigns/{campaignId}/export` with the same
+        query would answer 422 to, before it is asked for. Makes no archive:
+        it takes no archive slot and is not counted against the hour. At most
+        120 a minute, counted with the GM's other actions.
+      operationId: checkCampaignExport
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: includeAudio
+          in: query
+          description: >-
+            Audio files are included only for exactly `true`: the AUDIO assets
+            the campaign's atmosphere names, each period's `audio` and
+            `vibeSettings.atmosphereAudio.assetId`, under the same read rule as
+            every other asset. An import points those settings at its copies.
+          schema:
+            type: boolean
+            default: false
+        - name: includeTokens
+          in: query
+          description: Map tokens are left out only for exactly `false`.
+          schema:
+            type: boolean
+            default: true
+        - name: includeNotes
+          in: query
+          description: The caller's own notes are left out only for exactly `false`.
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: The refusal's message, or null
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [refusal]
+                properties:
+                  refusal:
+                    type: string
+                    nullable: true
+              example:
+                refusal: null
+        '500':
+          description: The check failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /api/campaigns/import/preview:
     post:
       tags: [Campaign Export/Import]

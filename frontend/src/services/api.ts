@@ -2304,6 +2304,11 @@ class ApiClient {
   // Campaign Export/Import
   // ============================================
 
+  /** Why the server would refuse this export, with its size, or null. Asked before the export is started. */
+  async checkCampaignExport(campaignId: string, params: { includeAudio: boolean; includeNotes: boolean }): Promise<string | null> {
+    return (await this.client.get<{ refusal: string | null }>(`/api/campaigns/${campaignId}/export/check`, { params })).data.refusal;
+  }
+
   /**
    * Download a campaign's export archive to a file.
    *

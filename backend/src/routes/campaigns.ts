@@ -2010,7 +2010,7 @@ router.put('/:campaignId/members/:userId/color', campaignMember, async (req: Aut
   try {
     const { campaignId, userId } = req.params;
     if (userId !== req.session.userId && req.campaignMembership!.role !== 'GM') {
-      return res.status(403).json({ error: 'Forbidden', message: "Only the GM can change another member's color" });
+      return res.status(403).json({ error: 'Forbidden', message: "Only the DM can change another member's color" });
     }
     const color = PLAYER_COLORS.find((c) => c === req.body?.color);
     if (!color) {
@@ -3094,7 +3094,7 @@ router.put('/:campaignId/sessions/:sessionId/pause', campaignGM, async (req: Aut
     // Send system message
     await sendSystemMessage(
       campaignId,
-      `Session ${session.sessionNumber} has been paused. See you next time!`,
+      `Session ${session.sessionNumber} is paused.`,
       { sessionId: session.id, sessionNumber: session.sessionNumber, action: 'session.paused' }
     );
 
@@ -3158,7 +3158,7 @@ router.put('/:campaignId/sessions/:sessionId/end', campaignGM, async (req: Authe
     await announceSessionEnded(
       campaignId,
       session,
-      `Session ${session.sessionNumber} has ended.${saveState ? ' Game state saved!' : ''}`,
+      `Session ${session.sessionNumber} has ended.`,
       saveState,
     );
     inBackground('unanswered cards closed', () => closeUnanswered(new Date(), campaignId));
@@ -3306,6 +3306,28 @@ router.put('/:campaignId/resume', campaignGM, async (req: AuthenticatedRequest, 
 // ═══════════════════════════════════════════════════════════════════════════
 // Campaign Export / Import
 // ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * GET /api/campaigns/:campaignId/export/check
+ * What GET .../export with the same query would refuse, before it is asked
+ * for: `{ refusal }`, its message with the size, or null. Makes no archive,
+ * so it takes no archive slot and none of the exports an hour.
+ */
+router.get('/:campaignId/export/check', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  const { campaignId } = req.params;
+  try {
+    await prepareCampaignExport(
+      campaignId,
+      { userId: req.session.userId!, isAdmin: req.session.platformRole === 'ADMIN' },
+      { includeAudio: req.query.includeAudio === 'true', includeTokens: req.query.includeTokens !== 'false', includeNotes: req.query.includeNotes !== 'false' }
+    );
+    return res.json({ refusal: null });
+  } catch (error: unknown) {
+    if (error instanceof ExportTooLargeError) return res.json({ refusal: error.message });
+    logger.error('Campaign export check failed', { campaignId, error: errorMessage(error) });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check the export.' });
+  }
+});
 
 /**
  * GET /api/campaigns/:campaignId/export

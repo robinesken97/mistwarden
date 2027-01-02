@@ -211,6 +211,8 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   const [exporting, setExporting] = useState(false);
   const [exportIncludeNotes, setExportIncludeNotes] = useState(true);
   const [exportIncludeAudio, setExportIncludeAudio] = useState(false);
+  /** Why the server would refuse the export as it is set, said before it is started. */
+  const [exportRefusal, setExportRefusal] = useState<string | null>(null);
 
   // ── Practice campaign ────────────────────────
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -253,6 +255,18 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
     const read = await api.getInviteLink(campaign.id).catch(() => null);
     if (read) setOpenLink(read.link && read.link.uses < read.link.maxUses ? { ...read.link, waiting: read.waiting } : null);
   }, [campaign?.id]);
+
+  useEffect(() => {
+    if (!isGmViewer || activeTab !== 'campaign' || !campaign?.id) return;
+    let current = true;
+    setExportRefusal(null);
+    void (async () => {
+      // Without an answer the export can still be started, and says itself what is wrong.
+      const refusal = await api.checkCampaignExport(campaign.id, { includeAudio: exportIncludeAudio, includeNotes: exportIncludeNotes }).catch(() => null);
+      if (current) setExportRefusal(refusal);
+    })();
+    return () => { current = false; };
+  }, [campaign?.id, isGmViewer, activeTab, exportIncludeAudio, exportIncludeNotes]);
 
   useEffect(() => {
     if (!isGmViewer || activeTab !== 'campaign') return;
@@ -856,8 +870,9 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                 <SettingsRow label="Include audio" hint="The atmosphere music, a larger file.">
                   <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
                 </SettingsRow>
+                <div role="status" data-row-item="">{exportRefusal && <Row title="Too large to export" line={exportRefusal} />}</div>
                 {/* Style B's soft button: a flex box, so its words centre on their capitals beside the icon. */}
-                <Button type="button" variant="soft" icon={Download} onClick={handleExport} loading={exporting} className="mt-3 h-11 w-full">
+                <Button type="button" variant="soft" icon={Download} onClick={handleExport} loading={exporting} disabled={exportRefusal !== null} className="mt-3 h-11 w-full">
                   {exporting ? 'Exporting' : 'Export campaign'}
                 </Button>
               </RowGroup>
