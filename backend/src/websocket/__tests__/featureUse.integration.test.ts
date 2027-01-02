@@ -674,6 +674,28 @@ describe('an item a feature makes', () => {
     expect((await read()).inventory).toMatchObject([{ name: 'Test Blade', damage: '1d8 slashing' }, { name: 'Test Relic' }]);
     expect(JSON.stringify((await read()).inventory)).not.toContain('3d12');
   });
+
+  it('is read as its player may read the library also where the DM uses the feature for them', async () => {
+    await prisma.itemTemplate.create({ data: { id: randomUUID(), campaignId, name: 'Test Idol', kind: 'weapon', damage: '5d12 force', properties: [], source: 'custom', createdById: gmId, hidden: true } });
+    await craft({ item: { name: 'Test Idol' } });
+    expect(await use({ do: 'make' }, name, 0, gm)).toMatchObject({ ok: true });
+    const { inventory } = await read();
+    expect(inventory).toMatchObject([{ name: 'Test Idol' }]);
+    expect(JSON.stringify(inventory)).not.toMatch(/5d12|libraryItemId/);
+  });
+
+  it('is read as a DM may read it on the sheet of a second DM, whichever of them presses', async () => {
+    await prisma.itemTemplate.create({ data: { id: randomUUID(), campaignId, name: 'Test Censer', kind: 'weapon', damage: '5d12 force', properties: [], source: 'custom', createdById: gmId, hidden: true } });
+    await craft({ item: { name: 'Test Censer' } });
+    const seat = (role: 'GM' | 'PLAYER') => prisma.campaignMembership.update({ where: { userId_campaignId: { userId: playerId, campaignId } }, data: { role } });
+    await seat('GM');
+    try {
+      expect(await use({ do: 'make' }, name, 0, gm)).toMatchObject({ ok: true });
+    } finally {
+      await seat('PLAYER');
+    }
+    expect(JSON.stringify((await read()).inventory)).toContain('5d12');
+  });
 });
 
 describe('a creature\'s defenses shown to who asks', () => {
