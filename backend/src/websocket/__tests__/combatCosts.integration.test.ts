@@ -16,6 +16,7 @@ import { clearState, getState, setState, type CombatantEntry, type TurnEconomy }
 import { changeEconomy, HELPED_AGAINST } from '../../services/turnEconomy';
 import { giveBack } from '../../services/turnCosts';
 import * as combatCosts from '../../services/combatCosts';
+import { prepareSpell } from '../../utils/rules/classSpells';
 
 jest.setTimeout(30000);
 
@@ -795,6 +796,75 @@ describe('a cast', () => {
     // A second class that knows its spells.
     await wizard([row('Blast', { class: 'Sorcerer' })], { level: 6, classes: [{ name: 'Wizard', level: 3 }, { name: 'Sorcerer', level: 3 }] } as never);
     expect((await castSpell('Blast')).ok).toBe(true);
+  });
+});
+
+describe('a spell of a class\'s list, with a row that preparing wrote or with none', () => {
+  const told = (name: string) => `${name} ${runId} is not prepared`;
+  const cleric = (extra: Extra = {}, spells: unknown[] = []) => ({ ...classes('Cleric', 5), spellcasting: { ability: 'wisdom', spells }, ...extra });
+  const ids: Record<string, string> = {};
+  const prepared = async (name: string, extra: Extra = {}) => {
+    const row = await prisma.spellTemplate.findFirstOrThrow({ where: { id: ids[name] } });
+    return prepareSpell(cleric(extra), { name: 'Cleric', way: 'list' }, { name: row.name, level: row.level, spell: { ...row, updatedAt: row.updatedAt.toISOString() } }, true);
+  };
+  const cast = (name: string, extra: Extra = {}) => castSpell(name, { ...extra, spell: { name: `${name} ${runId}`, id: ids[name], slotLevel: 1, ...(extra.spell as Extra) } });
+
+  beforeAll(async () => {
+    for (const [name, extra] of [['Mend', {}], ['Sense', { ritual: true }], ['Gem', { components: 'V, S, M (a diamond worth at least 300 gp)' }], ['Gift', { classes: ['Wizard'] }]] as Array<[string, Extra]>) {
+      ids[name] = (await prisma.spellTemplate.create({ data: { campaignId, name: `${name} ${runId}`, level: 1, castingTime: '1 action', classes: ['Cleric'], ...extra } })).id;
+    }
+    await prisma.featureMapping.create({ data: { kind: 'subclass', owner: `domain ${runId}`, name: 'test spells', source: 'custom', mapping: { alwaysSpells: [{ level: 1, spells: [`Gift ${runId}`, `Mend ${runId}`, `Sense ${runId}`] }] } } });
+  });
+  afterAll(() => prisma.featureMapping.deleteMany({ where: { owner: `domain ${runId}` } }));
+
+  it('is not cast while it is not prepared, nor as a ritual, and is once it is, at a higher level too', async () => {
+    await setSheet(cleric());
+    expect(await cast('Mend')).toEqual({ ok: false, error: told('Mend') });
+    expect(await cast('Sense', { castFrom: 'ritual' })).toEqual({ ok: false, error: told('Sense') });
+    for (const castFrom of ['scroll', 'item', 'feature']) { fight(); expect((await cast('Mend', { castFrom })).ok).toBe(true); }
+    // On no list of the cleric's: as before, the sheet does not say.
+    fight();
+    expect((await cast('Gift')).ok).toBe(true);
+    for (const slotLevel of [1, 3]) {
+      fight();
+      await setSheet(await prepared('Mend'));
+      const answer = await cast('Mend', { spell: { slotLevel } });
+      expect(answer).toMatchObject({ ok: true });
+      expect((await prisma.combatEvent.findUniqueOrThrow({ where: { id: answer.eventId! } })).data).toMatchObject({ spell: { name: `Mend ${runId}`, slotLevel } });
+    }
+    fight('brann', false);
+    await setSheet(await prepared('Sense'));
+    expect((await cast('Sense', { castFrom: 'ritual' })).ok).toBe(true);
+  });
+
+  it('asks for its material as any other does', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson({ materialComponents: 'costly' }), automation: toJson({ standardActions: 'auto', effects: 'auto' }) } });
+    await setSheet(await prepared('Gem'));
+    const without = await cast('Gem');
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: toJson({}) } });
+    expect(without).toMatchObject({ ok: false, error: expect.stringContaining('diamond') });
+  });
+
+  it('is cast without a row where the campaign\'s own domain keeps it always prepared, as a ritual and readied too', async () => {
+    const domain = { ...classes('Cleric', 5, { subclass: `Domain ${runId}` }), featuresAndTraits: [{ name: 'Test Spells', description: '', origin: { kind: 'subclass', owner: `Domain ${runId}`, level: 1 } }] };
+    await setSheet(cleric(domain));
+    for (const name of ['Mend', 'Gift']) { fight(); expect(await cast(name)).toMatchObject({ ok: true }); }
+    fight('brann', false);
+    expect((await cast('Sense', { castFrom: 'ritual' })).ok).toBe(true);
+    expect((await cast('Gem')).error).toBe(told('Gem'));
+    fight();
+    await setSheet({ ...cleric(domain), spellcasting: { ability: 'wisdom', spells: [], slots: { 1: { total: 2, expended: 0 } } } });
+    const ready = (name: string) => call(player, 'economy.use', { tokenId: 'brann', action: 'ready', trigger: 'it moves', spell: { name: `${name} ${runId}`, id: ids[name], slotLevel: 1 } });
+    expect((await ready('Gem')).error).toContain('is not among this character');
+    expect((await ready('Mend')).error).toBeUndefined();
+  });
+
+  it('is left to the sheet in a 2024 campaign', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { edition: '2024' } });
+    await setSheet(cleric());
+    const answer = await cast('Mend');
+    await prisma.campaign.update({ where: { id: campaignId }, data: { edition: '2014' } });
+    expect(answer.ok).toBe(true);
   });
 });
 

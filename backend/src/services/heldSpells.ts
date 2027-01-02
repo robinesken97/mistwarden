@@ -43,7 +43,7 @@ import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated
 import { coveredFrame } from './areaZones';
 import { castComponents, castsWithoutComponents, spokenProblem, voiceOf } from './castComponents';
 import { MINDLESS, mindOf } from './spellResults';
-import { preparedProblem } from './combatCosts';
+import { keptPrepared, unpreparedProblem } from './combatCosts';
 import { castConcentration, concentrationModeOf, type CastConcentration } from './creatureConcentration';
 import { mapOfToken } from './creatureCombat';
 import { sheetOut } from './bindingConditions';
@@ -120,14 +120,17 @@ async function knownSpell(campaignId: string, token: Token, spell: AskedSpell, {
   const free = innate ? given.find((s) => !s.uses) ?? given.find((s) => s.uses!.used < s.uses!.max) : undefined;
   const spent = innate && !left && !ritual ? `The free use of ${spell.name} is spent.` : undefined;
   if (spent && !dm && slotsOnCastMode(automation) === 'auto') return refuse(spent);
-  const unlisted = own.level === undefined && given.length === 0 && !cantrip;
+  const noRow = own.level === undefined && given.length === 0 && !cantrip;
+  // One a feature keeps always prepared is the character's, with a row or without.
+  const always = noRow && (await keptPrepared(campaignId, data, spell.name));
+  const unlisted = noRow && !always;
   if (unlisted && !dm) return refuse(`${spell.name} is not among this character's spells`);
   const form = formOf(data);
   const inForm = form ? await castInFormRefusal(campaignId, spell, data, form.mind, false) : null;
   if (inForm) return refuse(inForm);
-  const level = row?.level ?? (typeof own.level === 'number' ? own.level : unlisted ? spell.slotLevel ?? 0 : cantrip ? 0 : given[0]?.level ?? 0);
+  const level = row?.level ?? (typeof own.level === 'number' ? own.level : noRow ? spell.slotLevel ?? 0 : cantrip ? 0 : given[0]?.level ?? 0);
   return { ok: true, sheet: { id: character.id, data }, row, level, castingTime: row?.castingTime ?? (typeof own.castingTime === 'string' ? own.castingTime : null), ...(innate && { innate }), ...(free?.uses && { use: free.key }), ...(spent && { spent }), ...(unlisted && { unlisted }),
-    ritual: named.some((s) => ritualCastable(data, { ...s, ritual: s.ritual === true || row?.ritual === true })) };
+    ritual: named.some((s) => ritualCastable(data, { ...s, ...(always && { alwaysPrepared: true }), ritual: s.ritual === true || row?.ritual === true })) };
 }
 
 /**
@@ -250,7 +253,7 @@ export async function readySpell(io: Server, actor: EconomyActor, token: Token, 
   if (slotLevel !== null && slotLevel < known.level) return refuse(`${asked.name} needs a slot of level ${known.level} or higher`);
   const { sheet, row } = known;
   const strict = modeOf(settings.automation, 'standardActions') === 'auto' && actor.role !== 'GM';
-  const unprepared = sheet ? preparedProblem(sheet.data, asked, row, undefined, undefined, slotLevel !== null) : null;
+  const unprepared = sheet ? await unpreparedProblem(actor.campaignId, sheet.data, asked, row, undefined, slotLevel !== null) : null;
   if (unprepared && strict) return refuse(unprepared);
   const ends = asksToEnd(known, data, 'Readying a spell');
   if (ends) return refuse(ends);

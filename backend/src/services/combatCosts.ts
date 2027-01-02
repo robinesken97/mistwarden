@@ -39,7 +39,8 @@ import { namedLeft } from '../utils/rules/effects/dice';
 import { fifthEditionPreparedMax, isPrepared, sheetClassLevel, spellCostKind, spellIsToPrepare } from '../utils/rules/fifthEdition';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
-import { sheetSpellsNamed, spellClass } from '../utils/rules/spellAbility';
+import { unpreparedOfList } from '../utils/rules/classSpells';
+import { alwaysFromFeatures, sheetSpellsNamed, spellClass } from '../utils/rules/spellAbility';
 import { getState, type CombatState, type CountedAct, type OpenBonus, type TurnEconomy, type TurnEvent } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import type { CastFrom, TurnFields } from '../validators/combatEvent';
@@ -50,6 +51,7 @@ import { applyEffect, endRows, inForce, sendEffectsState } from './effects';
 import { playerController } from './effectClock';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { RUNNING_SPELLS } from './runningSpells';
+import { rowsInPlay } from './featureMappings';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
 import { castAnyway, flurryGoesOn, giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type ExtraAttack, type TurnCost } from './turnCosts';
 import { campaignSettings, changeEconomy, HELP_WAITS_ROUNDS, HELPED, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
@@ -187,6 +189,25 @@ export function preparedProblem(sheet: unknown, spell: { id?: string; name: stri
   if (rows.some((r) => typeof r.level !== 'number' || r.level < 1 || isPrepared(r) || !spellIsToPrepare(sheet, spellClass(sheet, r, row?.classes) ?? r.class, row?.classes, edition))) return null;
   if (castFrom === 'ritual' && rows.some((r) => ritualCastable(sheet, { ...r, ritual: r.ritual === true || row?.ritual === true }))) return null;
   return `${spell.name} is not prepared`;
+}
+
+/** Whether a feature of the sheet keeps a spell of this name always prepared, by the instance's mappings or the SRD's. */
+export async function keptPrepared(campaignId: string, sheet: unknown, name: string): Promise<boolean> {
+  return alwaysFromFeatures(sheet, await rowsInPlay(campaignId, sheet)).some((s) => s.classes.length > 0 && lower(s.name) === lower(name));
+}
+
+/**
+ * preparedProblem, and for a spell the sheet has no row for: one of the list of a class that prepares from it, or that no book of
+ * the sheet holds, is not prepared either (rules/classSpells.ts unpreparedOfList). One a feature keeps always prepared is, by the
+ * campaign's own mappings too. Not in a 2024 campaign, where a sheet lists what it casts.
+ */
+export async function unpreparedProblem(campaignId: string, sheet: unknown, spell: { id?: string; name: string }, row: Pick<CostRow, 'level' | 'classes' | 'ritual'> | null, castFrom: CastFrom | undefined, bySlot = false): Promise<string | null> {
+  const listed = preparedProblem(sheet, spell, row, castFrom, undefined, bySlot);
+  if (listed || !row || (castFrom && castFrom !== 'ritual')) return listed;
+  const asked = { ...spell, level: row.level, classes: row.classes };
+  if (!unpreparedOfList(sheet, asked)) return null;
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { edition: true } });
+  return unpreparedOfList(sheet, asked, { edition: campaign?.edition, mappings: await rowsInPlay(campaignId, sheet) }) ? `${spell.name} is not prepared` : null;
 }
 
 /** The slot a casting time names; a minute or longer takes the action each turn (SRD 5.1, Longer Casting Times); null where none is known. */
@@ -364,7 +385,7 @@ export async function turnClaim(
       }
       problem(`${request.spell.name} does not run on this creature`);
     }
-    if (sheet) problem(preparedProblem(sheet, request.spell, row, request.castFrom));
+    if (sheet) problem(await unpreparedProblem(campaignId, sheet, request.spell, row, request.castFrom));
     // What an item casts has the item's own time.
     if (inFight(getState(campaignId), actor.id) && request.castFrom !== 'item' && request.castFrom !== 'feature') problem(longCastProblem(campaignId, settings.rules, request.spell.name, castingTimeOf(row, sheet, request.spell), request.castFrom === 'ritual'));
     if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) {
