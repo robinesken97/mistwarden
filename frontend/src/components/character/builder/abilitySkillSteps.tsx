@@ -176,7 +176,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
     if (state.method === 'pointBuy') {
       return (
         <>
-          <span className="flex h-11 w-full max-w-40 items-center justify-between">
+          <span className="-mt-1 flex h-11 w-full max-w-40 items-center justify-between">
             {buy(a, -1)}
             <span className="flex items-center gap-1.5 sm:gap-2">{BASE}<span className={cn(CAP, 'font-bold')}>{state.base[a]}</span></span>
             {buy(a, 1)}
@@ -230,7 +230,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
                 <span className={cn(CAP, 'text-center font-semibold')}>{totals[a]}{added && <span className="text-sm font-normal text-ink-muted"> with {added}</span>}</span>
               </span>
               {/* On one line across the tiles, whatever a total is made of. */}
-              <div className="mt-auto flex w-full flex-col items-center gap-1">{control(a)}</div>
+              <div className="mt-auto flex w-full flex-col items-center gap-2">{control(a)}</div>
             </div>
           );
         })}
