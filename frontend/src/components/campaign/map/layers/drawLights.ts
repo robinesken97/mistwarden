@@ -607,8 +607,7 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
   //
   // Under the remembered ground and the darkness, so it fades out with their soft
   // edge: over them it ended in a bright line where sight does.
-  const clipGlows = (c: CanvasRenderingContext2D) => {
-    c.beginPath();
+  const traceSight = (c: CanvasRenderingContext2D | Path2D) => {
     let clipped = false;
     for (const { poly } of state.tokenSight) {
       if (poly.points.length < 3) continue;
@@ -619,7 +618,18 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
     }
     // No viewer tokens means no line of sight at all, so no light is seen either.
     if (!clipped) c.rect(0, 0, 0, 0);
-    c.clip();
+  };
+  // Thousands of points on a large map, and every flame is clipped by them: traced once for all.
+  let sight: Path2D | null = null;
+  const clipGlows = (c: CanvasRenderingContext2D) => {
+    if (typeof Path2D === 'function') {
+      if (!sight) traceSight(sight = new Path2D());
+      c.clip(sight);
+    } else {
+      c.beginPath();
+      traceSight(c);
+      c.clip();
+    }
     // Nor into fog: a glow there would tell that something in it shines.
     for (const outline of state.fog ?? []) {
       traceArea(c, outline);

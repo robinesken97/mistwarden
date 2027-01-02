@@ -103,3 +103,25 @@ describe('the lighting after a change', () => {
     expect(read).toBe(0);
   });
 });
+
+describe('the clip of the flames', () => {
+  it('is traced once for all of them', () => {
+    const made: Array<{ lineTo: ReturnType<typeof vi.fn> }> = [];
+    class FakePath { lineTo = vi.fn(); moveTo = vi.fn(); closePath = vi.fn(); rect = vi.fn(); constructor() { made.push(this); } }
+    vi.stubGlobal('Path2D', FakePath);
+    const scene = { ...start, lights: Array.from({ length: 8 }, (_, i) => light(`f${i}`, 150 + i * 20, 200, { color: '#ffaa00' })) };
+    const vision = look(scene, createVisionCache());
+    const flames = document.createElement('div');
+    const main = document.createElement('canvas');
+    main.width = 400; main.height = 400;
+    const holder = () => ({ current: null as HTMLCanvasElement | null });
+    drawDynamicLighting(main.getContext('2d')!, {
+      lightingCanvas: holder(), coverageCanvas: holder(), lightCanvas: holder(), edgeCanvas: holder(), blurCanvas: holder(), wideCanvas: holder(), greyCanvas: holder(), compositeCache: { current: null },
+      ...vision, myTokens: scene.tokens, enabledLights: scene.lights, globalIllumination: false, explored: null, ground: () => undefined, flames,
+    }, view());
+    expect(flames.children).toHaveLength(1);
+    expect(made).toHaveLength(1);
+    expect(made[0].lineTo).toHaveBeenCalledTimes(vision.tokenSight[0].poly.points.length - 1);
+    vi.unstubAllGlobals();
+  });
+});
