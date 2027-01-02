@@ -80,10 +80,12 @@ const apply = async (name: string) => {
   fireEvent.click(button(`Change to ${name}`));
   await waitFor(() => expect(mocks.showToast).toHaveBeenCalled());
 };
+/** Presses the last toast's Undo, and waits for what it is answered with. */
 const undo = async () => {
-  const { onClick } = mocks.showToast.mock.calls[0][3] as { onClick: () => void };
+  const { onClick } = mocks.showToast.mock.lastCall![3] as { onClick: () => void };
+  const told = mocks.showToast.mock.calls.length + 1;
   await act(async () => { onClick(); });
-  await waitFor(() => expect(mocks.showToast).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(mocks.showToast).toHaveBeenCalledTimes(told));
 };
 
 // The first to render loads every step of the creator.
@@ -262,6 +264,32 @@ it('an undo whose bonuses the server left as they were warns', async () => {
   mocks.updateCharacter.mockImplementationOnce(async () => ({ character: stored, scoreBonusesKept: ['dexterity'] }));
   await undo();
   expect(mocks.showToast).toHaveBeenLastCalledWith('High Elf is back. Saved, but the bonuses to Dexterity stay as they were. Only your DM changes them.', 'warning');
+});
+
+it.each([['the connection', new Error('Network Error')], ['the server', Object.assign(new Error('down'), { response: { status: 500, data: {} } })]])('an undo lost to %s is offered again, and the old class comes back', async (_who, error) => {
+  const before = made('Fighter', 5);
+  open('class', before);
+  await pick(/^Wizard/);
+  await toLastPage();
+  await apply('Wizard');
+  mocks.updateCharacter.mockRejectedValueOnce(error);
+  await undo();
+  expect(mocks.showToast).toHaveBeenLastCalledWith(expect.any(String), 'error', 0, expect.objectContaining({ label: 'Undo', waits: true }));
+  expect(now().class).toBe('Wizard');
+  await undo();
+  expect(now()).toEqual(before);
+});
+
+it('an undo that reached the server though its answer was lost changes nothing the second time', async () => {
+  const before = made('Fighter', 5);
+  open('class', before);
+  await pick(/^Wizard/);
+  await toLastPage();
+  await apply('Wizard');
+  mocks.updateCharacter.mockImplementationOnce(async (_id: string, sent: { data: unknown }) => { stored = { ...stored, updatedAt: 'got', data: sent.data as never }; throw new Error('Network Error'); });
+  await undo();
+  await undo();
+  expect(now()).toEqual(before);
 });
 
 it('an undo after a later save gives the starting gear back as it was', async () => {

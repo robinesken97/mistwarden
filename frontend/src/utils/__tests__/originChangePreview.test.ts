@@ -89,9 +89,9 @@ describe.each(Object.entries(LIBRARIES))('with %s', (_name, library) => {
     // As the window saves it, and as it is read again.
     const cls = change.state.cls?.name;
     const rolled = { 5: 2 };
-    const made = cls ? withHitDieRolls(plan.sheet, cls, rolled).sheet : plan.sheet;
+    const made = cls ? withHitDieRolls(plan.sheet, cls, rolled) : plan.sheet;
     const saved = JSON.parse(JSON.stringify(settleDerivedStats(made))) as Sheet;
-    const said = plan.rows.map((r) => (r.what === 'hitPoints' && cls ? { ...r, to: withHitDieRolls(plan.preview, cls, rolled).sheet.hp!.maximum } : r));
+    const said = plan.rows.map((r) => (r.what === 'hitPoints' && cls ? { ...r, to: withHitDieRolls(plan.preview, cls, rolled).hp!.maximum } : r));
 
     for (const [kind, read] of Object.entries(NAMES)) {
       const of = (group: ChangedRow['group']) => said.filter((r) => r.what === kind && r.group === group).map((r) => r.name);

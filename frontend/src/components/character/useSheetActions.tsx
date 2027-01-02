@@ -23,7 +23,7 @@ import type { AskLook } from '@/components/sheet/useAskRoll';
 import { carriedGlyph } from '@/utils/libraryRowContent';
 import { choiceSymbol } from '@/utils/optionIcons';
 import { dieForExpression } from '@/utils/rollFormula';
-import { useToast } from '@/contexts/ToastContext';
+import { useToast, type ToastAction } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import { CampaignRole } from '@/types';
 import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect, TypedRoll } from '@/types';
@@ -41,8 +41,8 @@ import { restSwaps, sheetChoices } from '@/utils/rules/effects/choices';
 import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import ChangeOriginWindow, { type ChangeDone } from './changeOrigin/ChangeOriginWindow';
-import type { OriginChange } from '@/utils/originChange';
-import { sameValue } from '@/utils/reapplyEdits';
+import { OriginChangeError, type OriginChange } from '@/utils/originChange';
+import { changeBack } from '@/utils/changeBack';
 import { undoLastLevelUp } from '@/utils/levelUp';
 import UndoLevelUpDialog from '@/components/character/UndoLevelUpDialog';
 import { setFeatureUsed, takeRest, type RestKind, type RestTable } from '@/utils/featureUses';
@@ -332,13 +332,17 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     return saveSheet(change).finally(() => { unsaved.current.taps--; });
   };
 
-  // Nothing saved since: the sheet from before, whole. Else the old origin comes back to the sheet as it is now.
-  const undoOrigin = (changed: Character, done: ChangeDone) => {
+  // The old origin comes back to the sheet as it is now. Not saved: the same button again, for the sheet from before is here alone.
+  const undoOrigin = (changed: Character, done: ChangeDone): ToastAction => ({ label: 'Undo', waits: true, onClick: async () => {
     let kept: string[] = [];
-    saveSheet((sheet) => (sameValue(sheet, changed.data) ? done.before : done.back!(sheet)), undefined, (abilities) => { kept = abilities; })
-      .then(() => (kept.length ? showToast?.(`${done.was} is back. ${bonusesStayed(kept)}`, 'warning') : showToast?.(`${done.was} is back.`, 'success')))
-      .catch((error: unknown) => showToast?.(saveProblem(error, `${done.was} could not be brought back.`), 'error'));
-  };
+    try {
+      await saveSheet((sheet) => changeBack(sheet, done.before, changed.data as FifthEditionCharacterData), undefined, (abilities) => { kept = abilities; });
+      showToast?.(`${done.was} is back.${kept.length ? ` ${bonusesStayed(kept)}` : ''}`, kept.length ? 'warning' : 'success');
+    } catch (error) {
+      if (error instanceof OriginChangeError) showToast?.(error.message, 'error');
+      else showToast?.(apiErrorStatus(error) ? saveProblem(error, `${done.was} could not be brought back.`) : `${done.was} could not be brought back. Try again.`, 'error', 0, undoOrigin(changed, done));
+    }
+  } });
 
   // A change to the sheet as stored now, saved with the version it was read
   // at through the normal character update (the server checks owner or GM).
@@ -1144,7 +1148,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             setOrigin(null);
             keepOwner(saved);
             onCharacterChanged?.(saved);
-            showToast?.(`${done.told}${bonusesKept?.length ? ` ${bonusesStayed(bonusesKept)}` : ''}`, bonusesKept?.length ? 'warning' : 'success', done.back && 0, done.back && { label: 'Undo', onClick: () => undoOrigin(saved, done) });
+            showToast?.(`${done.told}${bonusesKept?.length ? ` ${bonusesStayed(bonusesKept)}` : ''}`, bonusesKept?.length ? 'warning' : 'success', done.forGood ? undefined : 0, done.forGood ? undefined : undoOrigin(saved, done));
           }}
         />
       )}

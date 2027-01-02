@@ -37,7 +37,7 @@ import { addPicks, leftOutNote } from '@/utils/featureChoices';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
 import { averageHitDie, withSubclassCasting, type Ability } from '@/utils/levelUp';
 import { pickedRow, sameName } from '@/utils/onePerName';
-import { OriginChangeError, addedPick, bringsBack, changeBack, hitDieLevels, planChange, storedState, withHitDieRolls, type OpenChoice, type OriginChange } from '@/utils/originChange';
+import { OriginChangeError, addedPick, bringsBack, hitDieLevels, planChange, storedState, withHitDieRolls, type OpenChoice, type OriginChange } from '@/utils/originChange';
 import { originWords } from '@/utils/originWords';
 import type { DieFace } from '@/utils/rollFormula';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
@@ -49,8 +49,8 @@ import { useChangeLibrary } from './useChangeLibrary';
 type Sheet = FifthEditionCharacterData;
 type Ask = OpenChoice['kind'];
 
-/** What is told of the change, and what the undo needs: the sheet from before, and how the old one comes back to a sheet changed since. No `back` where the server would not let this person. */
-export interface ChangeDone { was: string; told: string; before: Sheet; back?: (sheet: Sheet) => Sheet }
+/** What is told of the change, and the sheet from before for the undo. `forGood`: no undo, the server would not let this person. */
+export interface ChangeDone { was: string; told: string; before: Sheet; forGood: boolean }
 
 export interface ChangeOriginWindowProps {
   character: Character;
@@ -165,7 +165,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
   const rolledFor = dice.of === shown?.cls?.name ? dice : { rolled: !ways.average, by: {} };
   const rolls = rolledFor.rolled ? rolledFor.by : {};
   const rollsMissing = levels.length > 0 && !ways.average && levels.some((n) => rolls[n] === undefined);
-  const maximum = plan && (levels.length ? withHitDieRolls(plan.preview, shown!.cls!.name, rolls).sheet : plan.preview).hp?.maximum;
+  const maximum = plan && (levels.length ? withHitDieRolls(plan.preview, shown!.cls!.name, rolls) : plan.preview).hp?.maximum;
 
   const pickIcon = { class: <ClassSymbol className="size-[1.0625rem]" />, species: <SpeciesSymbol name={stored?.species?.name} />, background: <BackgroundSymbol /> }[what];
   const pickLabel = { class: 'Class', species: words.One, background: 'Background' }[what];
@@ -200,16 +200,13 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       // Worked out again on the character as stored now, and saved with the version it was read at.
       const { character: fresh } = await api.getCharacter(character.id);
       const before = fresh.data as Sheet;
-      const fresher = planChange(before, change, library);
-      let data = fresher.sheet;
-      let loose = 0;
-      if (levels.length) ({ sheet: data, loose } = withHitDieRolls(data, shown!.cls!.name, rolls));
+      const { sheet: made } = planChange(before, change, library);
+      const data = levels.length ? withHitDieRolls(made, shown!.cls!.name, rolls) : made;
       const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: settleDerivedStats(data), updatedAt: fresh.updatedAt });
       const who = sheet.characterName || character.name;
       onApplied(saved, {
-        was, before,
+        was, before, forGood,
         told: what === 'class' && same ? `${who}'s subclass is now ${now}.` : `${who} is now ${/^[aeiou]/i.test(now) ? 'an' : 'a'} ${now}.`,
-        ...(!forGood && { back: (later: Sheet) => settleDerivedStats(changeBack(later, before, { what, of, now: nameOf(shown, false), loose, took: fresher.took }, library)) }),
       }, scoreBonusesKept);
     } catch (err) {
       setProblem(err instanceof OriginChangeError ? err.message

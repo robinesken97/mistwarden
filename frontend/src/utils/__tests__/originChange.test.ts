@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } from '@/test/srdOrigins';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState, type Improvement } from '../characterBuilder';
+import { changeBack } from '../changeBack';
 import { levelUp, undoLastLevelUp, type LevelUpChoices } from '../levelUp';
-import { addedPick, bringsBack, changeBack, hitDieLevels, OriginChangeError, planChange, recordedRolls, storedState, withHitDieRolls, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
+import { addedPick, bringsBack, hitDieLevels, OriginChangeError, planChange, storedState, withHitDieRolls, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
 import { readProficiencyGroups } from '../proficiencies';
 import { featureDescription } from '../levelUp';
 
@@ -641,10 +642,9 @@ describe('the new class’s hit dice', () => {
     expect(hitDieLevels(sheet, 'Wizard')).toEqual([2, 3, 4]);
     const made = withHitDieRolls(sheet, 'Wizard', { 2: 6, 3: 1, 4: 5 });
     // The average of a d6 is 4.
-    expect(made.loose).toBe(2);
-    expect(made.sheet.hp).toMatchObject({ maximum: sheet.hp!.maximum + 2 - 3 + 1, current: sheet.hp!.current + 2 - 3 + 1 });
-    expect(recordedRolls(made.sheet, 'Wizard')).toEqual({ 3: 1, 4: 5 });
-    const undone = undoLastLevelUp(made.sheet)!;
+    expect(made.hp).toMatchObject({ maximum: sheet.hp!.maximum + 2 - 3 + 1, current: sheet.hp!.current + 2 - 3 + 1 });
+    expect(made.levelUps!.map((e) => e.hpRoll)).toEqual([1, 5]);
+    const undone = undoLastLevelUp(made)!;
     expect(undone.kept.filter((path) => path.startsWith('hp'))).toEqual([]);
     expect(undone.sheet.hp!.maximum).toBe(undoLastLevelUp(sheet)!.sheet.hp!.maximum + 2 - 3);
     expect(undoLastLevelUp(undone.sheet)!.sheet.hp!.maximum).toBe(undoLastLevelUp(undoLastLevelUp(sheet)!.sheet)!.sheet.hp!.maximum + 2);
@@ -677,10 +677,10 @@ describe('undo', () => {
   it('brings the class back with what was rolled, also after hit points changed', () => {
     const fighter = gain(gain(build('Fighter', 2), 'Fighter', { subclass: sub('Fighter'), hp: { roll: 9 } }), 'Fighter', { asi: { strength: 2 } });
     const made = withHitDieRolls(planChange(fighter, toClass('Wizard'), LIBRARY).sheet, 'Wizard', { 2: 6, 3: 1 });
-    const hurt = { ...made.sheet, hp: { ...made.sheet.hp!, current: made.sheet.hp!.maximum - 3 } };
-    const back = changeBack(hurt, fighter, { what: 'class', now: 'Wizard', loose: made.loose }, LIBRARY);
+    const hurt = { ...made, hp: { ...made.hp!, current: made.hp!.maximum - 3 } };
+    const back = changeBack(hurt, fighter, made);
     expect(back.hp).toMatchObject({ maximum: fighter.hp!.maximum, current: fighter.hp!.maximum - 3 });
-    expect(recordedRolls(back, 'Fighter')).toEqual({ 3: 9 });
+    expect(back.levelUps).toEqual(fighter.levelUps);
     expect(features(back).sort()).toEqual(features(fighter).sort());
     expect(back.stats).toEqual(fighter.stats);
   });
@@ -688,13 +688,13 @@ describe('undo', () => {
     const fighter = build('Fighter', 6, { improvements: { 4: { mode: 'one', abilities: ['strength'], feat: null }, 6: { mode: 'one', abilities: ['dexterity'], feat: null } } });
     const rogue = planChange(fighter, toClass('Rogue'), LIBRARY).sheet;
     expect(rogue.stats).not.toEqual(fighter.stats);
-    expect(changeBack(rogue, fighter, { what: 'class', now: 'Rogue' }, LIBRARY).stats).toEqual(fighter.stats);
+    expect(changeBack({ ...rogue, notes: 'later' } as Sheet, fighter, rogue).stats).toEqual(fighter.stats);
   });
   it('a Custom origin stays through a change and back', () => {
     const custom = build('Fighter', 1, { customOrigin: { charisma: 2, wisdom: 1 } });
     const orc = planChange(custom, toSpecies('Half-Orc'), LIBRARY).sheet;
     expect(orc.stats).toEqual(custom.stats);
-    expect(changeBack(orc, custom, { what: 'species', now: 'Half-Orc' }, LIBRARY).stats).toEqual(custom.stats);
+    expect(changeBack({ ...orc, notes: 'later' } as Sheet, custom, orc).stats).toEqual(custom.stats);
   });
 
   // ── The gear, after any later save ──
@@ -702,7 +702,7 @@ describe('undo', () => {
   const undone = (before: Sheet, later: (sheet: Sheet) => Sheet = (s) => s, more: Partial<OriginChange> = {}) => {
     const plan = planChange(before, { ...toClass('Wizard'), ...more }, LIBRARY);
     const hurt = { ...plan.sheet, hp: { ...plan.sheet.hp!, current: 1 } };
-    return changeBack(later(hurt), before, { what: 'class', now: 'Wizard', took: plan.took }, LIBRARY);
+    return changeBack(later(hurt), before, plan.sheet);
   };
   const pack = (sheet: Sheet) => sheet.inventory!.map((i) => [i.name, i.quantity, !!i.equipped]);
   const without = (sheet: Sheet, name: string): Sheet => ({ ...sheet, inventory: sheet.inventory!.filter((i) => i.name !== name) });
@@ -739,7 +739,7 @@ describe('undo', () => {
     const wizard = build('Wizard', 5), archer = { ...toClass('Fighter', { equipmentChoices: [1, 0, 0, 0] }) };
     const plan = planChange(wizard, archer, LIBRARY);
     const shot = { ...plan.sheet, inventory: plan.sheet.inventory!.map((i) => (/arrow/i.test(i.name) ? { ...i, quantity: 3 } : i.name === 'Shield' ? { ...i, notes: 'Painted with a lily' } : i)) };
-    const back = changeBack(shot, wizard, { what: 'class', now: 'Fighter', took: plan.took }, LIBRARY);
+    const back = changeBack(shot, wizard, plan.sheet);
     expect(pack(back).filter(([n]) => n !== 'Shield')).toEqual(pack(wizard));
     expect(pack(back).filter(([n]) => n === 'Shield')).toHaveLength(1);
   });
@@ -763,7 +763,7 @@ describe('undo', () => {
     expect(features(before)).toEqual(expect.arrayContaining(['Practised Eye', 'Other Wind']));
     const plan = planChange(before, toClass('Wizard'), library);
     expect(features(plan.sheet)).not.toContain('Practised Eye');
-    const back = changeBack({ ...plan.sheet, notes: 'later' } as Sheet, before, { what: 'class', now: 'Wizard', took: plan.took }, library);
+    const back = changeBack({ ...plan.sheet, notes: 'later' } as Sheet, before, plan.sheet);
     expect(features(back).sort()).toEqual(features(before).sort());
     expect(undoLastLevelUp(back)!.sheet.featuresAndTraits).toEqual(undoLastLevelUp(before)!.sheet.featuresAndTraits);
     expect(back.levelUps![0].choices).toMatchObject({ optionalFeatures: ['Practised Eye', 'Other Wind'] });

@@ -22,7 +22,9 @@ export interface ToastItem {
 
 export interface ToastAction {
   label: string;
-  onClick: () => void;
+  onClick: () => void | Promise<void>;
+  /** The toast stays until the promise of `onClick` is settled: for what could not be done again without it. */
+  waits?: true;
   /** The toast was closed by hand, with the action or without it. */
   onClose?: () => void;
   /** The toast's own id, for a caller that takes it away again (dismissToast); a newer toast of that id takes the older one's place. */

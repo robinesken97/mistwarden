@@ -18,7 +18,7 @@
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Toast from '../Toast';
 
@@ -125,5 +125,19 @@ describe('Toast on a phone', () => {
     const classes = screen.getByRole('alert').parentElement?.className.split(/\s+/) ?? [];
     expect(classes).toContain('max-w-[min(28rem,calc(100vw-2rem))]');
     expect(classes).not.toContain('max-w-md');
+  });
+
+  it('a button that waits keeps the notice until its work is done, and takes one press', async () => {
+    let done = () => {};
+    const onClick = vi.fn(() => new Promise<void>((resolve) => { done = resolve; }));
+    const onClose = vi.fn();
+    render(<Toast show message="Mira is now a Wizard." onClose={onClose} action={{ label: 'Undo', onClick, waits: true }} duration={0} />);
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    await userEvent.click(undo);
+    expect(undo).toBeDisabled();
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => { done(); });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });

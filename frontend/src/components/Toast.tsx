@@ -4,7 +4,7 @@
 // Auto-dismisses after timeout
 // ============================================
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
@@ -24,8 +24,14 @@ const TOAST_KIND: Record<ToastType, [typeof Info, string]> = {
 };
 
 /** A notice as a card of the table's family: only its symbol carries the kind's colour. One look for this toast and ToastContainer's. */
-export function ToastFace({ type, message, action, onClose, closeLabel }: { type: ToastType; message: string; /** One button beside the words; the press also closes the notice. */ action?: { label: string; onClick: () => void }; onClose: () => void; closeLabel: string }) {
+export function ToastFace({ type, message, action, onClose, closeLabel }: { type: ToastType; message: string; /** One button beside the words; the press also closes the notice, with `waits` only once its work is done. */ action?: { label: string; onClick: () => void | Promise<void>; waits?: true }; onClose: () => void; closeLabel: string }) {
   const [Icon, tone] = TOAST_KIND[type] ?? TOAST_KIND.info;
+  const [busy, setBusy] = useState(false);
+  const act = () => {
+    if (!action!.waits) { onClose(); void action!.onClick(); return; }
+    setBusy(true);
+    void Promise.resolve(action!.onClick()).finally(() => { setBusy(false); onClose(); });
+  };
   return (
     // One line, or two, is as tall as the top cards' row (52 px with its border).
     <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-[3px] pr-[3px] pl-4 text-ink')}>
@@ -34,7 +40,7 @@ export function ToastFace({ type, message, action, onClose, closeLabel }: { type
         // Beside the words where they keep 8 rem, else under them (a phone).
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2.5 py-0.5">
           <p className="min-w-32 flex-1 text-sm wrap-break-word">{message}</p>
-          <Button variant="soft" className="-my-0.5 shrink-0" onClick={() => { onClose(); action.onClick(); }}>{action.label}</Button>
+          <Button variant="soft" className="-my-0.5 shrink-0" disabled={busy} onClick={act}>{action.label}</Button>
         </div>
       ) : <p className="min-w-0 flex-1 text-sm wrap-break-word">{message}</p>}
       <button type="button" onClick={onClose} aria-label={closeLabel} className="touch-target inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
@@ -51,7 +57,7 @@ export interface ToastProps {
   onClose: () => void;
   show: boolean;
   /** One button beside the words. */
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onClick: () => void | Promise<void>; waits?: true };
 }
 
 export default function Toast({
@@ -107,8 +113,6 @@ export default function Toast({
 // ============================================
 // Toast Hook for Easy Usage
 // ============================================
-
-import { useState, useCallback } from 'react';
 
 export interface ToastState {
   show: boolean;
