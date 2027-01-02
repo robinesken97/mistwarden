@@ -5,7 +5,7 @@
  * on the same seed (backend/src/__tests__/helpers/measure-tabs-seed.ts) and against a production build:
  *
  *   node scripts/measure-table.mjs --base http://localhost:4173 --creds creds.json --campaign <id> \
- *     [--only load,fight,rows,search,marks,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser webkit]
+ *     [--only load,fight,rows,search,marks,log,map,player,hours] [--only leak --runs 1 --minutes 10 [--pages DM,player] [--headed]] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser webkit]
  *
  * The middle of the runs, in milliseconds. `work` is what the page's main thread did, which a machine without a graphics
  * card measures as well as any; `frames` are as they came, drawn by the processor here. The fight ends as it began, and the
@@ -16,10 +16,12 @@ import { chromium, webkit, request as apiRequest } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import { parseArgs } from 'node:util';
+import { leak } from './measure-leak.mjs';
 
 const { values: args } = parseArgs({ options: {
   base: { type: 'string' }, creds: { type: 'string' }, campaign: { type: 'string' }, only: { type: 'string', default: 'load,fight,rows,search,marks,log,map,player,hours' },
   runs: { type: 'string', default: '3' }, slow: { type: 'string', default: '4' }, out: { type: 'string' }, executable: { type: 'string' }, browser: { type: 'string', default: 'chromium' },
+  minutes: { type: 'string', default: '10' }, pages: { type: 'string' }, headed: { type: 'boolean', default: false },
 } });
 if (!args.base || !args.creds || !args.campaign) {
   console.error('Usage: node scripts/measure-table.mjs --base <url> --creds <file.json> --campaign <id> [--only load,fight,rows,search,marks,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser chromium|webkit]');
@@ -40,7 +42,8 @@ const dm = await signIn(creds.gmEmail, creds.gmPassword);
 const { campaign } = await (await dm.api.get(C)).json();
 const caster = campaign.characters.find((c) => c.name === 'Sample Caster');
 const mapPath = `${C}/maps/${campaign.currentMapId}`;
-const browser = await { chromium, webkit }[args.browser].launch(args.executable ? { executablePath: args.executable } : {});
+const launch = (more = []) => { const how = { ...(more.length && args.browser === 'chromium' && { args: more }), ...(args.executable && { executablePath: args.executable }), headless: !args.headed }; return { chromium, webkit }[args.browser].launch(how); };
+const browser = await launch();
 
 const median = (list) => { const s = list.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
 const results = {};
@@ -71,8 +74,8 @@ function instrument() {
   S.frames = () => { const at = []; let on = true; const tick = (t) => { at.push(t); if (on) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return () => { on = false; return at; }; };
 }
 
-async function open(who, path, { ready, slow = Number(args.slow), sheet = true, hooks } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: args.base, storageState: who.state });
+async function open(who, path, { ready, slow = Number(args.slow), sheet = true, hooks, browser: where = browser } = {}) {
+  const context = await where.newContext({ viewport: { width: 1440, height: 900 }, baseURL: args.base, storageState: who.state });
   await context.addInitScript(instrument);
   await context.addInitScript(([key, value]) => { localStorage.setItem('mistwarden.railHintSeen', '9'); if (value) localStorage.setItem(key, value); }, [`mistwarden.sheet.${args.campaign}.${who.me.id}`, sheet && caster ? JSON.stringify({ characterId: caster.id }) : null]);
   const page = await context.newPage();
@@ -420,7 +423,15 @@ async function marks() {
   await admin.api.dispose();
 }
 
-const PARTS = { load, fight, rows, search, marks, log, map, player, hours };
+/** Whether a page grows while it stays open (measure-leak.mjs): only when asked for, as it takes 2 x --minutes. */
+async function leaks() {
+  const player = await signIn(creds.playerEmail, creds.playerPassword ?? creds.gmPassword);
+  const kept = await leak({ launch, open, dm, player, api: dm.api, campaignPath: C, mapPath, campaign, caster, minutes: Number(args.minutes), pages: args.pages?.split(','), headed: args.headed, note, instrument });
+  if (!kept) process.exitCode = 1;
+  await player.api.dispose();
+}
+
+const PARTS = { load, fight, rows, search, marks, log, map, player, hours, leak: leaks };
 const started = Date.now();
 for (let run = 0; run < Number(args.runs); run++) for (const [name, part] of Object.entries(PARTS)) if (only.has(name)) await part();
 await browser.close();
