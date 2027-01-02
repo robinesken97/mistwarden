@@ -36,6 +36,7 @@ import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUnd
 import { tellDeath } from '../../services/deathNotice';
 import { tellCurses } from '../../services/itemCurses';
 import { tellSecretsChanged } from '../../services/itemSecrets';
+import { writeChase, type HeldChase } from '../../services/chaseState';
 import { clearEventPrompts } from '../../services/eventPrompts';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
 import { RateLimiter } from '../shared';
@@ -122,6 +123,14 @@ const MAP_CONTENTS = {
   fogData: Prisma.DbNull,
 };
 
+/** A chase (services/chase.ts) put in place before each test: token A, the player's, flees from token B, and something on the chase's table waits for A. */
+const [fleeingId, huntingId, stepId, chaseTableId] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const taking = (id: string, tokenId: string, side: 'flees' | 'follows') => ({ id, side, tokenId, characterId: null, name: tokenId, state: 'in', initiative: null, speeds: {}, speed: { kind: 'walk', feet: 30, byHand: true }, freeSprints: 3, sprints: 0, turn: { moved: 0, sprints: 0, lost: 0 }, exhaustion: 0 });
+const chase = () => ({ back: [], dropped: 0, now: {
+  id: randomUUID(), round: 1, participants: [taking(fleeingId, tokenA, 'flees'), taking(huntingId, tokenB, 'follows')], distances: [{ flees: fleeingId, follows: huntingId, feet: 60 }],
+  currentId: fleeingId, turnId: randomUUID(), steps: [{ id: stepId, kind: 'hazard', for: fleeingId, coming: true, text: 'A cart', cost: { feet: 5 } }], tableId: chaseTableId,
+} }) as unknown as HeldChase;
+
 /** One payload per GM-only event, naming things that exist. */
 const PAYLOADS: Record<string, () => unknown> = {
   'affliction.advance': () => ({ id: afflictionRowId, result: 'failure' }),
@@ -131,6 +140,14 @@ const PAYLOADS: Record<string, () => unknown> = {
   'breath.out': () => ({ tokenId: tokenB }),
   'character.lasting.end': () => ({ characterId, id: lasting.id }),
   'character.lasting.give': () => ({ characterId, change: { kind: 'hpMax', reduceBy: 1 }, source: 'Vampire bite', ends: 'manual' }),
+  'chase.add': () => ({ participants: [{ tokenId: tokenC, side: 'follows' }], distance: 90 }),
+  'chase.complication': () => ({ total: 1 }),
+  'chase.edit': () => ({ participantId: fleeingId, patch: { state: 'caught' } }),
+  'chase.end': () => ({}),
+  'chase.escape': () => ({ participantId: fleeingId }),
+  'chase.remove': () => ({ participantId: huntingId }),
+  'chase.settle': () => ({ stepId, skip: true }),
+  'chase.start': () => ({ participants: [{ tokenId: tokenA, side: 'flees' }, { tokenId: tokenB, side: 'follows' }], distance: 60 }),
   'dice.clearHistory': () => undefined,
   'door.knock': () => ({ mapId, doorId: lockedDoorId }),
   'door.notice': () => ({ mapId, wallId: secretDoorId }),
@@ -212,6 +229,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'atmosphere.control': 'atmosphere.state',
   'character.lasting.end': 'character.updated',
   'character.lasting.give': 'character.updated',
+  ...Object.fromEntries(['add', 'complication', 'edit', 'end', 'escape', 'remove', 'settle', 'start'].map((what) => [`chase.${what}`, 'chase.state'])),
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',
   // Token D is the player's too: its player is sent the prompt, and told that it is over.
@@ -287,7 +305,7 @@ async function snapshot(): Promise<string> {
     prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { id: 'asc' }, select: { id: true, data: true } }),
     prisma.character.findUniqueOrThrow({ where: { id: characterId } }),
   ]);
-  return JSON.stringify({ character, campaign, map, rolls, drawings, events, combat: getState(campaignId), checks: await openRollRequests(campaignId, 'GM', userIds[0]) });
+  return JSON.stringify({ character, campaign, map, rolls, drawings, events, combat: getState(campaignId), checks: await openRollRequests(campaignId, 'GM', userIds[0]), chase: await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { chase: true } }) });
 }
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
@@ -322,7 +340,7 @@ beforeAll(async () => {
     )
   );
   userIds.push(...users.map((u) => u.id));
-  campaignId = (await prisma.campaign.create({ data: { name: `GM only ${runId}`, ownerId: users[0].id, vibeSettings: {} } })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `GM only ${runId}`, ownerId: users[0].id, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
   await prisma.campaignMembership.createMany({
     data: roles.map((role, i) => ({ userId: users[i].id, campaignId, role, characterIds: [] })),
   });
@@ -359,6 +377,9 @@ beforeEach(async () => {
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
   await prisma.mapArea.deleteMany({ where: { mapId } });
   await prisma.mapArea.create({ data: { id: trapId, mapId, authorId: userIds[0], shape: 'cube', anchorX: 525, anchorY: 525, sizeFt: 5, kind: 'trigger', hiddenFromPlayers: true, detectDc: 15, disableDc: 15 } });
+  await prisma.campaignTable.deleteMany({ where: { campaignId } });
+  await prisma.campaignTable.create({ data: { id: chaseTableId, campaignId, name: 'In the way', die: 'd4', rows: toJson([{ from: 1, to: 4, text: 'A cart' }]) } });
+  await writeChase(campaignId, chase());
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
@@ -453,9 +474,12 @@ describe.each([['the DM of another campaign', true], ['someone signed in who has
     const player = await join(cookies.PLAYER);
     const sender = joined ? await join(cookies.STRANGER, elsewhereId) : await server.connectClient(cookies.STRANGER);
     const heardByGm = record(gm);
-    const heardByPlayer = record(player);
     const told: string[] = [];
     sender.onAny((event: string, payload: unknown) => told.push(`${event} ${JSON.stringify(payload)}`));
+    // Who knows of a creature in the chase is kept as they are first sent it: now, not as some write has the map looked at again.
+    const chaseSent = waitForEvent(player, 'chase.state');
+    player.emit('chase.request_state');
+    await chaseSent;
     const ofTheTable = async () => JSON.stringify([
       await snapshot(),
       await prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { id: 'asc' } }),
@@ -463,6 +487,7 @@ describe.each([['the DM of another campaign', true], ['someone signed in who has
       openTurnCards(campaignId, 'GM'),
     ]);
     const before = await ofTheTable();
+    const heardByPlayer = record(player);
 
     for (const [event, payload] of Object.entries(PAYLOADS)) {
       const sent = payload();
@@ -514,6 +539,9 @@ describe('the DM, sending the same payloads', () => {
     // Of a creature the player is sent, as only their own copy of the map tells them (changedOnly.ts).
     if (event === 'token.fact.share') await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 5, y: 5 }, size: { width: 1, height: 1 }, statBlock: { ac: 12 } }]) } });
     beforeTheFight(event);
+    if (event === 'chase.start') { await writeChase(campaignId, null); clearState(campaignId); }
+    // Nobody is told of the end of a chase they were sent nothing of.
+    if (event === 'chase.end') { const told = waitForEvent(player, 'chase.state'); player.emit('chase.request_state'); await told; }
     // Whichever comes first: the table hearing it, or the GM being told no.
     const outcome = new Promise<string>((resolve) => {
       const timer = setTimeout(() => resolve('neither'), 3000);
