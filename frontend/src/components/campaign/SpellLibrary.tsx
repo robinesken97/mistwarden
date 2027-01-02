@@ -171,12 +171,13 @@ function SpellLibraryContent() {
   const { toggle: toggleShown } = useShownEntry(campaignId);
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignSpells(campaignId) });
 
-  async function run(action: () => Promise<string>) {
+  /** `read` false: the action has put its change into the list (useShownEntry). */
+  async function run(action: () => Promise<string>, read = true) {
     setBusy(true);
     setMessage(null);
     try {
       setMessage({ ok: true, text: await action() });
-      await refresh();
+      if (read) await refresh();
     } catch (err) {
       setMessage({ ok: false, text: apiErrorMessage(err) ?? 'Something went wrong. Try again.' });
     } finally {
@@ -302,7 +303,7 @@ function SpellLibraryContent() {
           onClose={() => setMenu(null)}
           items={[
             ...(mayEdit(menuSpell) ? [{ kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => void edit(menuSpell) }] : []),
-            ...(isGM ? shownCommand(menuSpell, () => void run(() => toggleShown('spells', menuSpell)), busy) : []),
+            ...(isGM ? shownCommand(menuSpell, () => void run(() => toggleShown('spells', menuSpell), false), busy) : []),
             ...(mayEdit(menuSpell) ? [
               { kind: 'separator' as const, id: 'sep' },
               { kind: 'command' as const, id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger' as const, disabled: busy, run: () => setDeleting(menuSpell) },
