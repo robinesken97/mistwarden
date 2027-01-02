@@ -3342,6 +3342,17 @@
     },
     {
       "method": "POST",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-lore/roll",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/api/campaigns/:campaignId/characters/:characterId/item-lore/show",
       "handlers": [
         "requireAuth",

@@ -1,12 +1,14 @@
 // Added for Mistwarden on 2027-01-02.
 /**
- * Sentient items on a 5E character's sheet (SRD 5.1, Sentient Magic Items; the rules are in utils/rules/itemLore.ts).
+ * Sentient items and artifacts on a 5E character's sheet (SRD 5.1, Sentient Magic Items and Artifacts; the rules are in
+ * utils/rules/itemLore.ts, an artifact's tables in utils/rules/effects/artifacts.ts).
  *
- * The whole mind lies in an ItemSecret of the kind `lore`, for the DM alone, one to an item: found by its row's name and library
+ * The whole mind, and all the properties of an artifact, lie in an ItemSecret of the kind `lore`, for the DM alone, one to an item: found by its row's name and library
  * link, as a curse is, whether or not the item is identified, and moved with a name that Identify or the DM changes (`followLore`).
  * Nothing on the sheet says it is there. What its owner knows the DM shows, field by field (`showLore`): the row's `mind`,
  * which everyone who reads the sheet sees, and which the DM may take back in the same way. Setting or changing the DM's copy
  * writes nothing to the character, so no save of its player's answers 409 for it; the shown part is then shown again by hand.
+ * A property its owner does not know does not count: its modifiers count once the row shows it, while the item is in use.
  *
  * Thwarted, the item and its owner contest with Charisma checks (`contestMind`); what follows is the DM's to say. Refused, it may
  * try once until the next dawn to take control (`controlOwner`): a Charisma save, and on a failure the owner is charmed for 1d12 hours.
@@ -15,6 +17,7 @@
  * secret; the owner's are secret too, and the charm hidden, while the row shows nothing of a mind, as either would tell of it.
  */
 
+import { randomInt, randomUUID } from 'crypto';
 import type { Character, ItemSecret, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -23,9 +26,10 @@ import { toJson } from '../utils/prisma-json';
 import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
 import { ABILITY_LABELS, formatModifier } from '../utils/rules/fifthEdition';
 import type { Effect } from '../utils/rules/effects/model';
-import { LORE_FIELDS, MIND_ABILITIES, MIND_DEMANDS, contestWinner, controlDc, mindModifier, shownMind, type KeptMind, type MindDemand } from '../utils/rules/itemLore';
+import { ARTIFACT_KINDS, ARTIFACT_PROPERTIES_MAX, drawProperties, type ArtifactProperty } from '../utils/rules/effects/artifacts';
+import { LORE_FIELDS, MIND_ABILITIES, MIND_DEMANDS, contestWinner, controlDc, loreOn, mindModifier, shownMind, type KeptMind, type MindDemand } from '../utils/rules/itemLore';
 import { itemKey } from '../utils/rules/itemUse';
-import { MindContestSchema, MindControlSchema, SetLoreSchema, ShowLoreSchema, type SentMind } from '../validators/itemSecrets';
+import { MindContestSchema, MindControlSchema, RollArtifactSchema, SetLoreSchema, ShowLoreSchema, type SentMind } from '../validators/itemSecrets';
 import { issueMessages } from '../validators/issueMessages';
 import { getSocketInstance } from '../websocket/utils';
 import { gmRoller, rollForMember } from './dice';
@@ -54,6 +58,7 @@ const keyOf = (row: Row): string => itemKey(String(row.name), row.libraryItemId)
 const entryKey = (secret: ItemSecret): string => itemKey(secret.visibleName, rec(secret.trueRow).libraryItemId);
 const means = (secret: ItemSecret, row: Row): boolean => typeof row.name === 'string' && entryKey(secret) === keyOf(row);
 const mindOf = (secret: ItemSecret): KeptMind | undefined => rec(secret.trueRow).mind as KeptMind | undefined;
+const propertiesOf = (secret: ItemSecret | undefined): ArtifactProperty[] => { const { artifact } = rec(secret?.trueRow); return Array.isArray(artifact) ? artifact as ArtifactProperty[] : []; };
 const theirs = (campaignId: string, characterId: string) => ({ campaignId, characterId, kind: 'lore' });
 const link = (row: Row) => (typeof row.libraryItemId === 'string' ? { libraryItemId: row.libraryItemId } : {});
 
@@ -63,7 +68,8 @@ export function loreView(secret: ItemSecret, inventory: readonly Row[]) {
   return {
     id: secret.id, visibleName: secret.visibleName,
     ...(mind && { mind, controlDc: controlDc(mind) }),
-    rows: inventory.flatMap((row, inventoryIndex) => (means(secret, rec(row)) ? [{ inventoryIndex, quantity: rec(row).quantity ?? null, ...(rec(row).mind !== undefined && { mind: rec(row).mind }) }] : [])),
+    ...(propertiesOf(secret).length > 0 && { artifact: propertiesOf(secret) }),
+    rows: inventory.flatMap((row, inventoryIndex) => (means(secret, rec(row)) ? [{ inventoryIndex, quantity: rec(row).quantity ?? null, ...loreOn(row) }] : [])),
   };
 }
 
@@ -85,32 +91,57 @@ function kept({ scores, ...mind }: SentMind): KeptMind {
   return { ...(rolled && { scores: rolled }), ...mind };
 }
 
-/** Set, change or take away what the DM keeps of an item. Writes nothing to the character. */
-export async function setLore(campaignId: string, characterId: string, input: unknown) {
-  const parsed = SetLoreSchema.safeParse(input);
-  if (!parsed.success) return invalid(parsed.error);
+/**
+ * What the DM keeps of the item `ref` names, as `change` makes it: with the character's row held and nothing written to it. An
+ * entry with nothing left in it goes.
+ */
+async function changeLore(campaignId: string, characterId: string, ref: { secretId: string } | { inventoryIndex: number; expectedName: string }, change: (entry: ItemSecret | undefined) => Row) {
   const refusal = await characterRefusal(campaignId, characterId);
   if (refusal) return refusal;
-  const ask = parsed.data;
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const { inventory } = sheetInventory((await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } })).data);
     const entries = await tx.itemSecret.findMany({ where: theirs(campaignId, characterId), orderBy: { createdAt: 'asc' } });
-    const row = 'secretId' in ask ? null : rec(inventory[ask.inventoryIndex]);
-    if (row && row.name !== (ask as { expectedName: string }).expectedName) return outcome(409, 'Conflict', ROW_MOVED);
-    const entry = 'secretId' in ask ? entries.find((s) => s.id === ask.secretId) : entries.find((s) => means(s, row!));
-    if (!entry && (!row || ask.mind === null)) return outcome(404, 'Not Found', LORE_NOT_FOUND);
-    const { mind: _was, ...others } = rec(entry?.trueRow);
-    const trueRow = { ...(row ? link(row) : {}), ...others, ...(ask.mind && { mind: kept(ask.mind) }) };
-    // Nothing left to keep: no entry.
-    if (!LORE_FIELDS.some((f) => rec(trueRow)[f] !== undefined)) {
+    const row = 'secretId' in ref ? null : rec(inventory[ref.inventoryIndex]);
+    if (row && row.name !== (ref as { expectedName: string }).expectedName) return outcome(409, 'Conflict', ROW_MOVED);
+    const entry = 'secretId' in ref ? entries.find((s) => s.id === ref.secretId) : entries.find((s) => means(s, row!));
+    const lore = entry || row ? change(entry) : {};
+    const empty = !LORE_FIELDS.some((f) => lore[f] !== undefined);
+    if (!entry && (!row || empty)) return outcome(404, 'Not Found', LORE_NOT_FOUND);
+    if (empty) {
       await tx.itemSecret.delete({ where: { id: entry!.id } });
       return { status: 200, body: { message: 'Lore removed' } } as const;
     }
+    const trueRow = toJson({ ...(entry ? link(rec(entry.trueRow)) : link(row!)), ...lore });
     const saved = entry
-      ? await tx.itemSecret.update({ where: { id: entry.id }, data: { trueRow: toJson(trueRow) } })
-      : await tx.itemSecret.create({ data: { ...theirs(campaignId, characterId), visibleName: String(row!.name), trueRow: toJson(trueRow) } });
+      ? await tx.itemSecret.update({ where: { id: entry.id }, data: { trueRow } })
+      : await tx.itemSecret.create({ data: { ...theirs(campaignId, characterId), visibleName: String(row!.name), trueRow } });
     return { status: 200, body: { message: 'Lore kept', lore: loreView(saved, inventory) } } as const;
+  });
+}
+const loreWith = (mind: KeptMind | undefined, artifact: ArtifactProperty[]): Row => ({ ...(mind && { mind }), ...(artifact.length > 0 && { artifact }) });
+
+/** Set, change or take away what the DM keeps of an item; what is left out stays. */
+export async function setLore(campaignId: string, characterId: string, input: unknown) {
+  const parsed = SetLoreSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const { mind, artifact, ...ref } = parsed.data;
+  return changeLore(campaignId, characterId, ref, (entry) => loreWith(
+    mind === undefined ? entry && mindOf(entry) : mind ? kept(mind) : undefined,
+    artifact === undefined ? propertiesOf(entry) : (artifact ?? []).map(({ id, ...p }) => ({ id: id ?? randomUUID(), ...p })),
+  ));
+}
+
+/** Properties rolled on the tables, put with those the item has; none is rolled twice. */
+export async function rollArtifact(campaignId: string, characterId: string, input: unknown) {
+  const parsed = RollArtifactSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const { draw, ...ref } = parsed.data;
+  return changeLore(campaignId, characterId, ref, (entry) => {
+    const has = propertiesOf(entry);
+    const random = () => randomInt(1_000_000) / 1_000_000;
+    const drawn = ARTIFACT_KINDS.flatMap((kind) => drawProperties(kind, draw[kind], new Set(has.map((p) => p.text)), random).map((line) => ({ id: randomUUID(), kind, ...line })));
+    return loreWith(entry && mindOf(entry), [...has, ...drawn].slice(0, ARTIFACT_PROPERTIES_MAX));
   });
 }
 
@@ -120,14 +151,15 @@ export async function showLore(campaignId: string, characterId: string, input: u
   if (!parsed.success) return invalid(parsed.error);
   const refusal = await characterRefusal(campaignId, characterId);
   if (refusal) return refusal;
-  const { secretId, inventoryIndex, expectedName, mind: fields } = parsed.data;
+  const { secretId, inventoryIndex, expectedName, mind: fields, artifact: ids } = parsed.data;
   return changeInventory(campaignId, characterId, async (inventory, tx) => {
     const secret = await tx.itemSecret.findFirst({ where: { id: secretId, ...theirs(campaignId, characterId) } });
     if (!secret) return outcome(404, 'Not Found', LORE_NOT_FOUND);
-    const { mind: _was, ...row } = rec(inventory[inventoryIndex]);
+    const { mind: shown, artifact: known, ...row } = rec(inventory[inventoryIndex]);
     if (row.name !== expectedName || !means(secret, row)) return outcome(409, 'Conflict', ROW_MOVED);
-    const mind = shownMind(mindOf(secret), fields);
-    inventory[inventoryIndex] = { ...row, ...(mind && { mind }) };
+    const mind = fields ? shownMind(mindOf(secret), fields) : shown;
+    const artifact = ids ? propertiesOf(secret).filter((p) => ids.includes(p.id)) : known;
+    inventory[inventoryIndex] = { ...row, ...(mind !== undefined && { mind }), ...(Array.isArray(artifact) && artifact.length > 0 && { artifact }) };
     return { body: { message: 'Lore shown', inventoryIndex, lore: loreView(secret, inventory) } };
   });
 }

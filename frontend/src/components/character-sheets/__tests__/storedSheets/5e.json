@@ -564,6 +564,18 @@
         "nature": "Mind nature text",
         "purpose": "Mind purpose text"
       },
+      "artifact": [
+        {
+          "id": "artifact property id",
+          "kind": "minorGood",
+          "text": "Artifact property text",
+          "modifiers": [
+            {
+              "kind": "noReactions"
+            }
+          ]
+        }
+      ],
       "itemSpells": {
         "spells": [
           {

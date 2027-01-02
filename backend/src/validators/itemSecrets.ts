@@ -6,9 +6,10 @@
 
 import { z } from 'zod';
 import { GiveItemSchema } from './items';
-import { itemMindSchema } from './game-systems/fifthEdition.schema';
+import { artifactPropertySchema, itemMindSchema } from './game-systems/fifthEdition.schema';
 import { SHEET_SHORT_TEXT_MAX } from './game-systems/sheetLimits';
 import { MIND_DEMANDS, MIND_FIELDS, type MindDemand } from '../utils/rules/itemLore';
+import { ARTIFACT_PROPERTIES_MAX } from '../utils/rules/effects/artifacts';
 
 const place = z.number().int().min(0).max(10_000);
 /** A row's name as it is stored: as long as the sheet allows, and compared as it is, so never trimmed. */
@@ -77,7 +78,7 @@ export const SetCurseSchema = z.union([z.object({ ...theRow, curse: CurseSchema 
 export const RevealCurseSchema = z.object({ secretId: z.uuid(), ...theRow }).strict();
 export const LiftCurseSchema = z.object(theRow).strict();
 
-// ── Sentient items (services/itemLore.ts) ──
+// ── Sentient items and artifacts (services/itemLore.ts) ──
 
 /** The item meant: the row at a place, or an entry of the DM's list. */
 const eitherRef = <B extends z.ZodRawShape>(body: B) => [z.object({ ...theRow, ...body }).strict(), z.object({ secretId: z.uuid(), ...body }).strict()] as const;
@@ -85,9 +86,19 @@ const eitherRef = <B extends z.ZodRawShape>(body: B) => [z.object({ ...theRow, .
 /** A mind as the DM writes it, whole: `scores: 'roll'` has the server roll them, and null takes the mind away. */
 const keptMindSchema = itemMindSchema.extend({ scores: z.union([itemMindSchema.shape.scores, z.literal('roll')]), controlUsed: z.literal(true).optional() }).strict();
 export type SentMind = z.infer<typeof keptMindSchema>;
-export const SetLoreSchema = z.union(eitherRef({ mind: keptMindSchema.nullable() }), { error: 'Send mind, with inventoryIndex and expectedName or with secretId' });
-/** What the row at a place shows from now on, all of it: a field left out is shown no longer. */
-export const ShowLoreSchema = z.object({ secretId: z.uuid(), ...theRow, mind: z.array(z.enum(MIND_FIELDS)).max(MIND_FIELDS.length) }).strict();
+/** An artifact's properties, all of them: one without an id is new, one left out goes, and null or none takes all away. */
+const keptProperties = z.array(artifactPropertySchema.extend({ id: artifactPropertySchema.shape.id.optional() })).max(ARTIFACT_PROPERTIES_MAX)
+  .refine((all) => { const ids = all.flatMap((p) => p.id ?? []); return new Set(ids).size === ids.length; }, { message: 'Two properties have the same id' });
+/** What is left out stays as it is. */
+export const SetLoreSchema = z.union(eitherRef({ mind: keptMindSchema.nullable().optional(), artifact: keptProperties.nullable().optional() }), { error: 'Send mind or artifact, with inventoryIndex and expectedName or with secretId' })
+  .refine((d) => d.mind !== undefined || d.artifact !== undefined, { message: 'Send mind or artifact' });
+const draws = z.number().int().min(0).max(10).default(0);
+/** Roll on the tables (effects/artifacts.ts): how many of each kind, put with those it has. */
+export const RollArtifactSchema = z.union(eitherRef({ draw: z.object({ minorGood: draws, majorGood: draws, minorBad: draws, majorBad: draws }).strict() }), { error: 'Send draw, with inventoryIndex and expectedName or with secretId' })
+  .refine(({ draw }) => Object.values(draw).some((n) => n > 0), { path: ['draw'], message: 'Say how many to roll' });
+/** What the row at a place shows from now on: of a mind and of an artifact each all that is named and no more; the one of the two left out stays as it is. */
+export const ShowLoreSchema = z.object({ secretId: z.uuid(), ...theRow, mind: z.array(z.enum(MIND_FIELDS)).max(MIND_FIELDS.length).optional(), artifact: z.array(z.string().min(1).max(100)).max(ARTIFACT_PROPERTIES_MAX).optional() }).strict()
+  .refine((d) => d.mind !== undefined || d.artifact !== undefined, { message: 'Send mind or artifact' });
 
 const total = z.number().int().min(-50).max(100);
 const demand = z.union([z.enum(Object.keys(MIND_DEMANDS) as [MindDemand, ...MindDemand[]]), z.string().trim().min(1).max(500)]);

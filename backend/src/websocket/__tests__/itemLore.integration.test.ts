@@ -15,6 +15,7 @@ import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/w
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { GameSystem } from '../../game-systems';
 import { toJson } from '../../utils/prisma-json';
+import { collectModifiers } from '../../utils/rules/effects/evaluate';
 import { restMinds } from '../../services/itemLore';
 
 jest.setTimeout(30000);
@@ -182,5 +183,48 @@ describe('the control', () => {
     const id = await kept();
     await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, effect: { name: 'Calm', source: { kind: 'manual', name: 'Calm' }, modifiers: [{ kind: 'conditionImmunity', conditions: ['charmed'] }] } } });
     expect((await lore('control', { secretId: id })).body).toEqual({ dc: 15, immune: true });
+  });
+});
+
+describe('an artifact', () => {
+  const DRAW = { minorGood: 2, minorBad: 1, majorBad: 1 };
+  const rolled = async () => (await lore('roll', { inventoryIndex: 0, expectedName: SWORD, draw: DRAW })).body.lore as { id: string; artifact: Array<{ id: string; kind: string; text: string }> };
+
+  it('gets properties from the tables, none twice, beside its mind and without writing the sheet', async () => {
+    const before = await hero();
+    const id = await kept();
+    const first = await rolled();
+    expect(first.id).toBe(id);
+    expect(first.artifact.map((p) => p.kind)).toEqual(['minorGood', 'minorGood', 'minorBad', 'majorBad']);
+    await lore('roll', { secretId: id, draw: { minorGood: 10 } });
+    const [entry] = await list();
+    const texts = (entry.artifact as Array<{ text: string }>).map((p) => p.text);
+    expect(texts).toHaveLength(12);
+    expect(new Set(texts).size).toBe(12);
+    expect(entry.mind).toEqual(MIND);
+    expect((await keep({ secretId: id, mind: null })).body.lore.artifact).toHaveLength(12);
+    expect((await keep({ secretId: id, artifact: null })).status).toBe(200);
+    expect(await list()).toEqual([]);
+    expect(await hero()).toEqual(before);
+    expect((await lore('roll', { inventoryIndex: 0, expectedName: SWORD, draw: {} })).status).toBe(400);
+    expect((await player.agent.post(`${base()}/item-lore/roll`).send({ secretId: id, draw: DRAW })).status).toBe(403);
+  });
+
+  it('is edited by the DM, and a property counts once the row shows it', async () => {
+    const { id, artifact } = await rolled();
+    const own = { kind: 'majorGood', text: 'Tougher', modifiers: [{ kind: 'bonus', target: 'save.all', amount: 1 }] };
+    const edited = (await keep({ secretId: id, artifact: [{ ...artifact[0], text: 'Changed' }, own] })).body.lore.artifact;
+    expect(edited).toEqual([{ ...artifact[0], text: 'Changed' }, { id: expect.any(String), ...own }]);
+    const counted = async () => collectModifiers({ sheet: (await hero()).data }).filter((m) => m.source.name === SWORD).map((m) => m.modifier);
+    await prisma.character.update({ where: { id: heroId }, data: { data: toJson(sheet([sword({ equipped: true })])) } });
+    expect(await counted()).toEqual([]);
+    const show = (ids: string[]) => lore('show', { secretId: id, inventoryIndex: 0, expectedName: SWORD, artifact: ids });
+    expect((await show([edited[1].id])).status).toBe(200);
+    expect(await counted()).toEqual(own.modifiers);
+    // A player's save neither drops a bad one nor adds a good one.
+    expect((await player.agent.put(`/api/characters/${heroId}`).send({ data: sheet([sword({ equipped: true, artifact: [] })]) })).status).toBe(200);
+    expect(await counted()).toEqual(own.modifiers);
+    await show([]);
+    expect(await inventoryNow()).toEqual([sword({ equipped: true })]);
   });
 });

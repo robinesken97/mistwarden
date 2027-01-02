@@ -4,6 +4,7 @@
 // itemCurses.ts): what an unidentified item truly is, and the curses their players do not know of.
 // ============================================
 
+import type { ArtifactKind, ArtifactProperty } from '@/utils/rules/effects/artifacts';
 import type { ItemMind, KeptMind, MindDemand, MindField } from '@/utils/rules/itemLore';
 
 /** A curse as the DM writes it. `revealOn`: what shows it to the player. */
@@ -43,18 +44,21 @@ export interface IdentifyResult {
 export interface RowRef { inventoryIndex: number; expectedName: string }
 export type CurseRef = RowRef | { secretId: string };
 
-/** What the DM keeps of a sentient item, in `lore` beside the list's `secrets` (backend services/itemLore.ts). `rows`: the rows that are it now, each with what it shows. */
+/** What the DM keeps of a sentient item or an artifact, in `lore` beside the list's `secrets` (backend services/itemLore.ts). `rows`: the rows that are it now, each with what it shows. */
 export interface ItemLoreEntry {
   id: string;
   visibleName: string;
   mind?: KeptMind;
   /** The DC of the save against its control. */
   controlDc?: number;
-  rows: Array<{ inventoryIndex: number; quantity: number | null; mind?: ItemMind }>;
+  artifact?: ArtifactProperty[];
+  rows: Array<{ inventoryIndex: number; quantity: number | null; mind?: ItemMind; artifact?: ArtifactProperty[] }>;
 }
-/** `scores: 'roll'`: the server rolls them. null takes the mind away. */
-export type LoreRequest = CurseRef & { mind: (Omit<KeptMind, 'scores'> & { scores?: KeptMind['scores'] | 'roll' }) | null };
-export type ShowLoreRequest = RowRef & { secretId: string; mind: MindField[] };
+/** `scores: 'roll'`: the server rolls them. null takes the mind away. `artifact`: all its properties, a new one without an id. What is left out stays. */
+export type LoreRequest = CurseRef & { artifact?: Array<Omit<ArtifactProperty, 'id'> & { id?: string }> | null; mind?: (Omit<KeptMind, 'scores'> & { scores?: KeptMind['scores'] | 'roll' }) | null };
+export type ShowLoreRequest = RowRef & { secretId: string; mind?: MindField[]; /** Ids of properties. */ artifact?: string[] };
+/** How many properties of each kind are rolled on the tables. */
+export type RollArtifactRequest = CurseRef & { draw: Partial<Record<ArtifactKind, number>> };
 export interface MindContestRequest { secretId: string; demand?: MindDemand | (string & {}); typed?: { item: number; owner: number } }
 /** Without `totals` nothing was rolled: both are rolled by hand with these bonuses. */
 export interface MindContestResult { rolled: boolean; bonus: { item: number; owner: number | null }; totals?: { item: number; owner: number }; winner?: 'item' | 'owner' | 'tie'; demand?: string }

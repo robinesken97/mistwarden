@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-02.
 /**
- * Sentient items on a character's sheet (services/itemLore.ts), the DM's alone. Mounted at
+ * Sentient items and artifacts on a character's sheet (services/itemLore.ts), the DM's alone. Mounted at
  * /api/campaigns/:campaignId/characters/:characterId/item-lore. What is kept is in campaignItemSecrets.ts's list, as `lore`.
  */
 
@@ -8,7 +8,7 @@ import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM } from '../middleware/compose';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
-import { contestMind, controlOwner, setLore, showLore } from '../services/itemLore';
+import { contestMind, controlOwner, rollArtifact, setLore, showLore } from '../services/itemLore';
 import { tellSecretsChanged } from '../services/itemSecrets';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
@@ -17,7 +17,7 @@ import logger from '../utils/logger';
 const router = Router({ mergeParams: true });
 
 /** Run a change and tell of it: `character.updated` only where the sheet was written. */
-const change = (run: typeof setLore | typeof showLore | typeof contestMind | typeof controlOwner) => async (req: AuthenticatedRequest, res: Response) => {
+const change = (run: typeof setLore | typeof rollArtifact | typeof showLore | typeof contestMind | typeof controlOwner) => async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, characterId } = req.params;
     const done = await run(campaignId, characterId, req.body);
@@ -32,9 +32,11 @@ const change = (run: typeof setLore | typeof showLore | typeof contestMind | typ
   }
 };
 
-/** PUT — keep, change or take away a mind: { mind } with { inventoryIndex, expectedName } or { secretId } (GM only, as all here). */
+/** PUT — keep, change or take away a mind or an artifact's properties: { mind?, artifact? } with { inventoryIndex, expectedName } or { secretId } (GM only, as all here). */
 router.put('/', campaignGM, gmActionLimiter, change(setLore));
-/** POST /show — what the row shows from now on: { secretId, inventoryIndex, expectedName, mind: [fields] }. */
+/** POST /roll — properties of an artifact from the tables: { draw: { minorGood, majorGood, minorBad, majorBad } } with a row or an entry, as above. */
+router.post('/roll', campaignGM, gmActionLimiter, change(rollArtifact));
+/** POST /show — what the row shows from now on: { secretId, inventoryIndex, expectedName, mind?: [fields], artifact?: [ids] }. */
 router.post('/show', campaignGM, gmActionLimiter, change(showLore));
 /** POST /contest — the thwarted item against its owner: { secretId, demand?, typed? }. */
 router.post('/contest', campaignGM, gmActionLimiter, change(contestMind));

@@ -42,6 +42,7 @@ import { type FeatureCost,
 import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
+import { artifactEffects } from './artifacts';
 import { imbuedEffects } from './imbue';
 import { gateRefusal } from './itemGate';
 import { DAMAGE_TYPES, DICE_SIDES, SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
@@ -357,7 +358,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
     out.push(...armorRollModifiers(data, row, rowName, out));
-    out.push(...sourced(itemEffects(data, row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'), ...sourced(imbuedEffects(row)));
+    out.push(...sourced(itemEffects(data, row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'), ...sourced(imbuedEffects(row)), ...sourced(artifactEffects(row)));
   }
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.

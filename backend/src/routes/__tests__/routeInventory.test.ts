@@ -245,6 +245,7 @@ const TESTED: Record<string, string> = {
   'POST /api/campaigns/:campaignId/characters/:characterId/item-curses/reveal': 'websocket/__tests__/itemCurses.integration.test.ts',
   'POST /api/campaigns/:campaignId/characters/:characterId/item-curses/lift': 'websocket/__tests__/itemCurses.integration.test.ts',
   'PUT /api/campaigns/:campaignId/characters/:characterId/item-lore': 'websocket/__tests__/itemLore.integration.test.ts',
+  'POST /api/campaigns/:campaignId/characters/:characterId/item-lore/roll': 'websocket/__tests__/itemLore.integration.test.ts',
   'POST /api/campaigns/:campaignId/characters/:characterId/item-lore/show': 'websocket/__tests__/itemLore.integration.test.ts',
   'POST /api/campaigns/:campaignId/characters/:characterId/item-lore/contest': 'websocket/__tests__/itemLore.integration.test.ts',
   'POST /api/campaigns/:campaignId/characters/:characterId/item-lore/control': 'websocket/__tests__/itemLore.integration.test.ts',

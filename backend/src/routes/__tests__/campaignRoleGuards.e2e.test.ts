@@ -107,6 +107,7 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/characters/:characterId/item-curses/reveal',
   'POST /api/campaigns/:campaignId/characters/:characterId/item-curses/lift',
   'PUT /api/campaigns/:campaignId/characters/:characterId/item-lore',
+  'POST /api/campaigns/:campaignId/characters/:characterId/item-lore/roll',
   'POST /api/campaigns/:campaignId/characters/:characterId/item-lore/show',
   'POST /api/campaigns/:campaignId/characters/:characterId/item-lore/contest',
   'POST /api/campaigns/:campaignId/characters/:characterId/item-lore/control',

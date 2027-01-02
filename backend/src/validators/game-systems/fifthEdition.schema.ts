@@ -38,6 +38,7 @@ import { ITEM_KINDS, ITEM_LIMITS } from '../items';
 import { asOneValue, modifierSchema, sheetEffects } from '../effects';
 import { AHEAD_DICE_MAX, DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
+import { ARTIFACT_KINDS, ARTIFACT_PROPERTIES_MAX } from '../../utils/rules/effects/artifacts';
 import { MIND_VOICES } from '../../utils/rules/itemLore';
 import { LASTING_DICE, LASTING_ENDS, LASTING_RESULT_KEYS } from '../../utils/rules/effects/lasting';
 import { SCORE_BONUS_KINDS } from '../../utils/rules/scoreParts';
@@ -332,6 +333,14 @@ export const itemMindSchema = z.object({
   purpose: longText.optional(),
 }).strict();
 
+/** A property of an artifact (utils/rules/effects/artifacts.ts). */
+export const artifactPropertySchema = z.object({
+  id: z.string().min(1).max(100),
+  kind: z.enum(ARTIFACT_KINDS),
+  text: longText.min(1),
+  modifiers: z.array(asOneValue(modifierSchema)).max(MODIFIERS_PER_EFFECT_MAX).optional(),
+}).strict();
+
 const inventoryItemSchema = z.object({
   name: shortText.min(1),
   quantity: z.number().int().min(0).optional(),
@@ -422,6 +431,8 @@ const inventoryItemSchema = z.object({
   curse: rowCurseSchema.optional(),
   // Mistwarden (2027-01-02): what its owner knows of a sentient item's mind.
   mind: itemMindSchema.optional(),
+  // Mistwarden (2027-01-02): the properties of an artifact its owner knows.
+  artifact: z.array(artifactPropertySchema).max(ARTIFACT_PROPERTIES_MAX).optional(),
   itemSpells: z.object({
     spells: z.array(z.object({
       name: shortText.min(1),

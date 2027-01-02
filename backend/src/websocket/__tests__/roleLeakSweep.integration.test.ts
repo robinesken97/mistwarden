@@ -4186,16 +4186,19 @@ describe('an item with effects given unidentified', () => {
 
 /**
  * A sentient item (services/itemLore.ts, 2027-01-02) whose owner knows of no mind: the DM keeps one, has it contest with Alice's
- * wizard and take control of it. No player is sent that the item is more than a blade until the row shows a part, and then that part alone.
+ * wizard and take control of it, and the properties of an artifact with it. No player is sent that the item is more than a blade until the row shows a part, and then that part alone.
  */
 describe('a sentient item whose mind its owner does not know', () => {
   const BLADE = `Plain blade ${runId}`;
   const PURPOSE = 'Saffron-Probe';
   const NATURE = 'Vermilion-Probe';
+  const CURSE_TEXT = 'Cerulean-Probe';
+  const SHOWN_TEXT = 'Viridian-Probe';
+  let propertyIds: string[];
   const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
   const base = () => `/api/campaigns/${campaignId}/characters/${wizardId}`;
   let id: string;
-  const sentinels = () => [PURPOSE, NATURE, id, 'controlDc', 'controlUsed', 'item-lore', 'Controlled by', 'The will of', 'telepathy', '"mind"'];
+  const sentinels = () => [PURPOSE, NATURE, CURSE_TEXT, SHOWN_TEXT, ...propertyIds, 'majorBad', 'minorGood', '"artifact"', id, 'controlDc', 'controlUsed', 'item-lore', 'Controlled by', 'The will of', 'telepathy', '"mind"'];
   const reads = async (who: Who) => JSON.stringify(await Promise.all([
     `/api/campaigns/${campaignId}`, `/api/campaigns/${campaignId}/characters`, `/api/campaigns/${campaignId}/characters/overview`,
     `/api/characters/${wizardId}`, `/api/campaigns/${campaignId}/log?limit=100`, `/api/campaigns/${campaignId}/messages?limit=100`,
@@ -4210,9 +4213,11 @@ describe('a sentient item whose mind its owner does not know', () => {
     await barrier();
     for (const who of WHO) heard[who] = [];
     const mind = { scores: { int: 10, wis: 10, cha: 18 }, voice: 'telepathy', purpose: PURPOSE, nature: NATURE };
-    const kept = await agents.gm.put(`${base()}/item-lore`).send({ inventoryIndex: 0, expectedName: BLADE, mind });
+    const artifact = [{ kind: 'majorBad', text: CURSE_TEXT, modifiers: [{ kind: 'bonus', target: 'ac', amount: -1 }] }, { kind: 'minorGood', text: SHOWN_TEXT }];
+    const kept = await agents.gm.put(`${base()}/item-lore`).send({ inventoryIndex: 0, expectedName: BLADE, mind, artifact });
     expect(kept.status).toBe(200);
     id = kept.body.lore.id;
+    propertyIds = kept.body.lore.artifact.map((p: { id: string }) => p.id);
     expect((await agents.gm.post(`${base()}/item-lore/contest`).send({ secretId: id, demand: PURPOSE, typed: { item: 20, owner: 2 } })).body).toMatchObject({ winner: 'item' });
     expect((await agents.gm.post(`${base()}/item-lore/contest`).send({ secretId: id })).status).toBe(200);
     expect((await agents.gm.post(`${base()}/item-lore/control`).send({ secretId: id, result: { passed: false, hours: 2 } })).body).toMatchObject({ applied: true });
@@ -4239,11 +4244,12 @@ describe('a sentient item whose mind its owner does not know', () => {
   });
 
   it('shows its owner the part the DM picks and no more', async () => {
-    expect((await agents.gm.post(`${base()}/item-lore/show`).send({ secretId: id, inventoryIndex: 0, expectedName: BLADE, mind: ['voice'] })).status).toBe(200);
+    expect((await agents.gm.post(`${base()}/item-lore/show`).send({ secretId: id, inventoryIndex: 0, expectedName: BLADE, mind: ['voice'], artifact: [propertyIds[1]] })).status).toBe(200);
     await until(() => JSON.stringify(of('alice', 'character.updated')).includes('telepathy'), 'the voice of the item');
     const all = JSON.stringify(heard.alice) + await reads('alice');
     expect(all).toContain('telepathy');
-    for (const sentinel of [PURPOSE, NATURE, id, 'controlDc', 'Controlled by']) expect(all).not.toContain(sentinel);
+    expect(all).toContain(SHOWN_TEXT);
+    for (const sentinel of [PURPOSE, NATURE, CURSE_TEXT, propertyIds[0], 'majorBad', id, 'controlDc', 'Controlled by']) expect(all).not.toContain(sentinel);
   });
 });
 

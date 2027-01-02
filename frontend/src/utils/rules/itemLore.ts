@@ -4,7 +4,8 @@
  * contest with its owner when it is thwarted.
  *
  * The DM keeps the whole mind; an inventory row shows what its owner knows of it (`mind`), field by field. The server writes
- * that (backend services/itemLore.ts), and a player's save keeps it as stored (`withStoredLore`).
+ * that (backend services/itemLore.ts), and a player's save keeps it as stored (`withStoredLore`), as it does the properties of an
+ * artifact the row shows (`artifact`, effects/artifacts.ts).
  */
 
 import { ABILITY_LABELS } from './fifthEdition';
@@ -62,7 +63,7 @@ export type MindDemand = keyof typeof MIND_DEMANDS;
 export const mindScoresText = (scores: Record<MindAbility, number>): string => MIND_ABILITIES.map((a) => `${ABILITY_LABELS[a]} ${scores[a]}`).join(', ');
 
 /** The fields of a row that are the DM's to write. */
-export const LORE_FIELDS = ['mind'] as const;
+export const LORE_FIELDS = ['mind', 'artifact'] as const;
 type Row = Record<string, unknown>;
 const rec = (v: unknown): Row => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Row) : {});
 const keyOf = (row: unknown): string | null => { const { name, libraryItemId } = rec(row); return typeof name === 'string' ? itemKey(name, libraryItemId) : null; };
