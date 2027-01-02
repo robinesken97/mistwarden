@@ -157,17 +157,36 @@ function ItemLibraryContent() {
 
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId) });
 
-  async function run(action: () => Promise<string>) {
+  /** `put`: the action puts what the server answered into the list itself (putInList), which is then not read again. */
+  async function run(action: () => Promise<string>, put = false) {
     setBusy(true);
     setMessage(null);
+    let read = !put;
     try {
       setMessage({ ok: true, text: await action() });
     } catch (err) {
+      read = true;
       setMessage({ ok: false, text: apiErrorMessage(err) ?? 'Something went wrong. Try again.' });
     } finally {
       setBusy(false);
-      await refresh();
+      if (read) await refresh();
     }
+  }
+
+  /**
+   * `saved` in the place of `item`, whose own version in the campaign it may be. The whole list, read again for one row, kept the
+   * change from showing for as long as a slow server takes for it. A read already on its way may be older than the change: it is
+   * asked for again. Whoever opens a list of items next reads it anew, as ever.
+   */
+  async function putInList(item: ItemSummary, saved: ItemSummary) {
+    const queryKey = queryKeys.campaignItems(campaignId);
+    const reading = queryClient.isFetching({ queryKey, exact: true }) > 0;
+    await queryClient.cancelQueries({ queryKey, exact: true });
+    // What a listed row has, without the description.
+    const row = { ...item };
+    for (const key of Object.keys(item) as (keyof ItemSummary)[]) if (key in saved) Object.assign(row, { [key]: saved[key] });
+    queryClient.setQueryData<ItemSummary[]>(queryKey, (list) => list?.map((i) => (i.id === item.id ? row : i)));
+    await queryClient.invalidateQueries({ queryKey, refetchType: reading ? 'active' : 'none' });
   }
 
   const seed = () => run(async () => {
@@ -212,10 +231,11 @@ function ItemLibraryContent() {
 
   const setHidden = (item: ItemSummary, hidden: boolean) => void run(async () => {
     // A server item is hidden by way of the campaign's own version of it.
-    if (itemOrigin(item) === 'server') setOpenId((await api.overrideCampaignItem(campaignId!, item.id, { hidden })).id);
-    else await api.updateCampaignItem(campaignId!, item.id, { hidden });
+    const saved = itemOrigin(item) === 'server' ? await api.overrideCampaignItem(campaignId!, item.id, { hidden }) : await api.updateCampaignItem(campaignId!, item.id, { hidden });
+    await putInList(item, saved);
+    if (saved.id !== item.id) setOpenId(saved.id);
     return hidden ? `${item.name} is hidden from players.` : `Players can see ${item.name}.`;
-  });
+  }, true);
 
   const confirmed = () => {
     if (!confirming) return;

@@ -181,6 +181,23 @@ describe('the item editor\'s structured fields', () => {
   });
 });
 
+/** The DM's Library puts the answer into its list instead of reading the whole list again (frontend ItemLibrary.tsx putInList). */
+it('answers a switch with the row as the list then has it, and the description', async () => {
+  // `family` comes from the name alone: no switch changes it, and the page keeps the one it has.
+  const row = async (id: string) => {
+    const { family: _name, ...rest } = ((await gm.agent.get(`/api/campaigns/${campaignId}/items`)).body.items as Array<{ id: string; family?: boolean }>).find((i) => i.id === id)!;
+    return rest;
+  };
+  const made = await gm.agent.post(`/api/campaigns/${campaignId}/items/${ropeId}/override`).send({ hidden: true });
+  expect(made.status).toBe(201);
+  const { description: _text, ...listed } = made.body;
+  expect(listed).toMatchObject({ hidden: true, baseItemId: ropeId });
+  expect(listed).toEqual(expect.objectContaining(await row(made.body.id)));
+  const shown = await gm.agent.put(`/api/campaigns/${campaignId}/items/${made.body.id}`).send({ hidden: false });
+  expect(shown.body).toEqual(expect.objectContaining(await row(made.body.id)));
+  await gm.agent.delete(`/api/campaigns/${campaignId}/items/${made.body.id}`);
+});
+
 describe('a campaign\'s override', () => {
   let overrideId: string;
 

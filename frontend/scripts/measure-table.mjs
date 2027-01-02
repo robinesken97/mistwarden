@@ -5,7 +5,7 @@
  * on the same seed (backend/src/__tests__/helpers/measure-tabs-seed.ts) and against a production build:
  *
  *   node scripts/measure-table.mjs --base http://localhost:4173 --creds creds.json --campaign <id> \
- *     [--only load,fight,rows,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser webkit]
+ *     [--only load,fight,rows,search,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser webkit]
  *
  * The middle of the runs, in milliseconds. `work` is what the page's main thread did, which a machine without a graphics
  * card measures as well as any; `frames` are as they came, drawn by the processor here. The fight ends as it began, and the
@@ -18,11 +18,11 @@ import os from 'node:os';
 import { parseArgs } from 'node:util';
 
 const { values: args } = parseArgs({ options: {
-  base: { type: 'string' }, creds: { type: 'string' }, campaign: { type: 'string' }, only: { type: 'string', default: 'load,fight,rows,log,map,player,hours' },
+  base: { type: 'string' }, creds: { type: 'string' }, campaign: { type: 'string' }, only: { type: 'string', default: 'load,fight,rows,search,log,map,player,hours' },
   runs: { type: 'string', default: '3' }, slow: { type: 'string', default: '4' }, out: { type: 'string' }, executable: { type: 'string' }, browser: { type: 'string', default: 'chromium' },
 } });
 if (!args.base || !args.creds || !args.campaign) {
-  console.error('Usage: node scripts/measure-table.mjs --base <url> --creds <file.json> --campaign <id> [--only load,fight,rows,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser chromium|webkit]');
+  console.error('Usage: node scripts/measure-table.mjs --base <url> --creds <file.json> --campaign <id> [--only load,fight,rows,search,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser chromium|webkit]');
   process.exit(2);
 }
 const creds = JSON.parse(fs.readFileSync(args.creds, 'utf8'));
@@ -318,7 +318,82 @@ async function fight() {
   }
 }
 
-const PARTS = { load, fight, rows, log, map, player, hours };
+// ── Six rounds of: search, open the hit, switch it, clear the search ──
+/** A name as it is typed, and what the switch is in its menu. Scenes have nothing to hide: there it is the pin. */
+const SWITCH = {
+  Items: { panel: '#session-tab-library', tab: '#library-tab-items', list: '/items', command: 'Hide', on: 'Hidden', opens: true },
+  Scenes: { panel: '#session-tab-scenes', list: '/maps', command: 'Pin', on: null, opens: false },
+};
+async function search() {
+  for (const [name, { panel, tab, list, command, on, opens }] of Object.entries(SWITCH)) {
+    for (const [how, slower, second] of [['', 1, false], [', a second page open', 1, true], [', answers 10 times slower', 10, false]]) {
+      const read = await (await dm.api.get(`${C}${list}`)).json();
+      const all = (read.items ?? read.maps).filter((x) => !x.hidden && !x.pinnedAt && !x.baseItemId && !x.campaignId === (name === 'Items'));
+      const six = Array.from({ length: 6 }, (_, n) => all[Math.floor(((n + 0.5) / 6) * all.length)]);
+      const other = second ? await openTable(dm, { slow: 1 }) : null;
+      if (other) { await other.page.locator(panel).click(); await other.page.waitForTimeout(500); if (tab) await other.page.locator(tab).click(); }
+      const table = await openTable();
+      const { page } = table;
+      const sent = { n: 0, kb: 0, lists: 0 };
+      await page.locator(panel).click(); await page.waitForTimeout(700);
+      if (tab) await page.locator(tab).click();
+      await page.waitForTimeout(1500);
+      if (slower > 1) await page.route('**/api/**', async (route) => { const at = Date.now(); const answer = await route.fetch(); await new Promise((done) => setTimeout(done, (Date.now() - at) * (slower - 1))); await route.fulfill({ response: answer }); });
+      page.on('requestfinished', async (q) => {
+        const { pathname } = new URL(q.url());
+        if (!pathname.startsWith('/api/') || q.resourceType() === 'image') return;
+        sent.n += 1; if (q.method() === 'GET' && pathname === `${C}${list}`) sent.lists += 1;
+        try { sent.kb += (await (await q.response()).body()).length / 1024; } catch { /* gone */ }
+      });
+      const box = page.locator(`[data-table-part="library"] input[type="search"], [data-table-part="library"] [role="searchbox"], [data-table-part="library"] input[aria-label^="Search"]`).first();
+      const row = (title) => page.locator('[data-table-part="library"] .row', { hasText: title }).first();
+      const keys = []; const kept = { text: 0, open: 0 };
+      await page.evaluate(() => { window.__keys = []; window.addEventListener('keydown', (e) => { window.__table.painted((now) => window.__keys.push(now - e.timeStamp)); }, true); });
+      for (const hit of six) {
+        await box.click();
+        await page.evaluate(() => { window.__keys.length = 0; });
+        for (const key of hit.name) { await page.keyboard.press(key === ' ' ? 'Space' : key); await page.waitForTimeout(60); }
+        await page.waitForTimeout(500);
+        keys.push(...await page.evaluate(() => window.__keys));
+        if (opens) { await row(hit.name).locator('button[aria-expanded]').first().click(); await page.waitForTimeout(500); }
+        await row(hit.name).locator(`button[aria-label^="More for"]`).first().click();
+        const entry = page.locator(`[role=menuitem]:has-text("${command}")`).first();
+        await entry.waitFor();
+        await page.evaluate(([word, title, from]) => {
+          const old = [...document.querySelectorAll('[data-table-part="library"] .row')].length;
+          void old; void from;
+          window.__table.until(word
+            ? `() => [...document.querySelectorAll('[data-table-part="library"] .row')].some((r) => r.textContent.includes(${JSON.stringify(title)}) && r.textContent.includes(${JSON.stringify(word)}))`
+            : `() => !document.querySelector('[role=menu]')`);
+        }, [on, hit.name, 0]);
+        const before = sent.n;
+        await entry.click();
+        await page.waitForFunction(() => window.__table.shown !== null, null, { timeout: 30_000 });
+        const shown = await page.evaluate(() => ({ 'switch shown': window.__table.shown - window.__table.at, 'blocked by it': window.__table.blocked(window.__table.at) }));
+        // Everything it asked for has come.
+        for (let quiet = 0, n = before; quiet < 6;) { await page.waitForTimeout(100); if (sent.n === n) quiet += 1; else { n = sent.n; quiet = 0; } }
+        if ((await box.inputValue()) === hit.name) kept.text += 1;
+        if (!opens || (await row(hit.name).locator('button[aria-expanded="true"]').count())) kept.open += 1;
+        note('search', `${name}${how}`, shown);
+        await box.click(); await page.keyboard.press('ControlOrMeta+a');
+        await page.evaluate(() => { window.__keys.length = 0; });
+        await page.keyboard.press('Backspace'); await page.waitForTimeout(600);
+        note('search', `${name}${how}`, { cleared: (await page.evaluate(() => window.__keys))[0] });
+      }
+      keys.sort((a, b) => a - b);
+      note('search', `${name}${how}`, { 'a key': median(keys), 'slowest key': keys.at(-1), requests: sent.n, 'whole lists': sent.lists, kB: sent.kb, 'text kept of 6': kept.text, 'row kept of 6': kept.open });
+      await table.context.close(); await other?.context.close();
+      // As it was.
+      const after = await (await dm.api.get(`${C}${list}`)).json();
+      for (const x of after.items ?? after.maps) {
+        if (name === 'Items') { if (six.some((h) => h.id === x.baseItemId)) await dm.api.delete(`${C}/items/${x.id}`); }
+        else if (six.some((h) => h.id === x.id)) await dm.api.put(`${C}/maps/${x.id}`, { data: { pinned: false } });
+      }
+    }
+  }
+}
+
+const PARTS = { load, fight, rows, search, log, map, player, hours };
 const started = Date.now();
 for (let run = 0; run < Number(args.runs); run++) for (const [name, part] of Object.entries(PARTS)) if (only.has(name)) await part();
 await browser.close();

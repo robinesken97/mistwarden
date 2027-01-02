@@ -240,6 +240,35 @@ describe('Library › Items', () => {
     await waitFor(() => expect(api.overrideCampaignItem).toHaveBeenCalledWith('campaign-1', 'i1', { hidden: true }));
   });
 
+  it('shows what the server answered at once: the search, the row and its place stay, and the list is not read again', async () => {
+    renderLibrary([LANTERN, WHISTLE]);
+    await open('Tin Whistle');
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'whistle' } });
+    const read = api.listCampaignItems.mock.calls.length;
+    // The server's whole row, its description with it.
+    api.overrideCampaignItem.mockResolvedValue({ ...WHISTLE, id: 'o9', campaignId: 'campaign-1', baseItemId: 'i1', hidden: true, description: 'Shrill.' });
+    pick('Tin Whistle', 'Hide');
+    expect(await screen.findByText('Tin Whistle is hidden from players.')).toBeInTheDocument();
+    expect(search).toHaveValue('whistle');
+    expect(screen.getByRole('button', { name: /Tin Whistle/, expanded: true })).toBeInTheDocument();
+    expect(api.listCampaignItems).toHaveBeenCalledTimes(read);
+    // Its next change is the campaign's own version's.
+    api.updateCampaignItem.mockResolvedValue({ ...WHISTLE, id: 'o9', campaignId: 'campaign-1', baseItemId: 'i1', hidden: false });
+    pick('Tin Whistle', 'Show');
+    await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'o9', { hidden: false }));
+    expect(await screen.findByText('Players can see Tin Whistle.')).toBeInTheDocument();
+  });
+
+  it('reads the list again when the server refuses', async () => {
+    renderLibrary([LANTERN]);
+    await open('Ferry Lantern');
+    const read = api.listCampaignItems.mock.calls.length;
+    api.updateCampaignItem.mockRejectedValue(new Error('no'));
+    pick('Ferry Lantern', 'Hide');
+    await waitFor(() => expect(api.listCampaignItems.mock.calls.length).toBeGreaterThan(read));
+  });
+
   it('gives the chosen 5E character the quantity asked for', async () => {
     api.getCampaignCharacters.mockResolvedValue({ roster: [
       { userName: 'Ana', characters: [{ id: 'ch1', name: 'Wren', gameSystem: 'FIFTH_EDITION' }, { id: 'ch2', name: 'Other', gameSystem: 'FANTASY_D20' }] },
