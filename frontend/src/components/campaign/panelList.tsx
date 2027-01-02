@@ -129,8 +129,8 @@ export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, 
         {title}
         <span className="whitespace-nowrap">
           {count !== undefined && <span className="ml-2 font-normal text-ink-muted">{count}</span>}
-          {/* Centred on the capitals; one margin for both, as the sketch's closed head. */}
-          <Chevron strokeWidth={2.75} className="ml-1.5 -mr-0.5 inline-block size-3.5 align-[calc(.5cap_-_.4375rem)]" aria-hidden="true" />
+          {/* Centred on the capitals. The line starts 12 px after its ink, which ends earlier in the box on a closed head. */}
+          <Chevron strokeWidth={2.75} className={cn('ml-1.5 inline-block size-3.5 align-[calc(.5cap_-_.4375rem)]', open ? '-mr-[0.171875rem]' : '-mr-[0.28125rem]')} aria-hidden="true" />
         </span>
       </span>
     </button>
