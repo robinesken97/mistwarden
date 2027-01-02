@@ -2,7 +2,7 @@
 // real faces and edges. The package is NOT part of the project: it is loaded from the address in VITE_DICE_PHYSICS, which only the
 // comparison's own server sets.
 import { seeded, type PlannedDie } from '@/dice/plan';
-import { ballOf, bodyOf, END_S, finish, GRAVITY, help, HELP_S, launch, shownFace, WALL, type Body, type Hit, type Quat, type Throw } from '@/dice/show/throw';
+import { ballOf, bodyOf, CALM, END_S, finish, GRAVITY, help, HELP_S, launch, shownFace, WALL, type Body, type Hit, type Quat, type Throw } from '@/dice/show/throw';
 import { dot, sub, type Vec } from '@/dice/geometry';
 
 interface V3 { x: number; y: number; z: number; set(x: number, y: number, z: number): void }
@@ -26,7 +26,7 @@ export function throwWithCannon(C: Cannon, dice: readonly PlannedDie[], seed: st
   const body: Body[] = dice.map((d) => bodyOf(d.kind, scale));
   const world = new C.World({ gravity: new C.Vec3(0, 0, -GRAVITY) });
   world.solver.iterations = 12;
-  Object.assign(world.defaultContactMaterial, { friction: 0.35, restitution: 0.42, contactEquationStiffness: 5e7, contactEquationRelaxation: 3 });
+  Object.assign(world.defaultContactMaterial, { friction: 0.2, restitution: 0.42, contactEquationStiffness: 5e7, contactEquationRelaxation: 3 });
   world.addBody(new C.Body({ mass: 0, shape: new C.Plane() }));
   const hits: Hit[] = [];
   let seconds = 0;
@@ -36,7 +36,8 @@ export function throwWithCannon(C: Cannon, dice: readonly PlannedDie[], seed: st
     const faces = body[i].faces.map((f) => f.pts.map(at));
     const b = new C.Body({ mass: 1, shape: new C.ConvexPolyhedron({ vertices: corners.map((c) => new C.Vec3(...c)), faces }), linearDamping: 0.02, angularDamping: 0.08 });
     b.position.set(...s.p);
-    b.velocity.set(...s.v);
+    // It loses more on the way than our own solver, so it is thrown a little harder.
+    b.velocity.set(s.v[0] * 1.18, s.v[1] * 1.18, s.v[2]);
     b.quaternion.set(...s.q);
     b.angularVelocity.set(...s.w);
     let last = -1;
@@ -59,7 +60,7 @@ export function throwWithCannon(C: Cannon, dice: readonly PlannedDie[], seed: st
     world.step(DT);
     bodies.forEach((b, i) => {
       const pull = help(body[i], turnOf(b), seconds);
-      const v = b.velocity, w = b.angularVelocity, late = seconds > HELP_S ? 0.94 : 1;
+      const v = b.velocity, w = b.angularVelocity, late = seconds > HELP_S ? 0.955 : 1;
       w.set((w.x + pull[0]) * late, (w.y + pull[1]) * late, (w.z + pull[2]) * late);
       if (late < 1) v.set(v.x * 0.98, v.y * 0.98, v.z);
       if (Math.abs(b.position.x) > WALL.x && b.position.x * v.x > 0) v.set(v.x * -0.4, v.y, v.z);
@@ -75,9 +76,9 @@ export function throwWithCannon(C: Cannon, dice: readonly PlannedDie[], seed: st
       b.position.set(b.position.x + x * by, b.position.y + y * by, b.position.z);
     }
     if (step % SUBSTEPS === 0) record();
-    const still = bodies.every((b, i) => b.velocity.x ** 2 + b.velocity.y ** 2 < 500 && shownFace(body[i], turnOf(b)).normal[2] > 0.9994);
+    const still = bodies.every((b, i) => b.velocity.x ** 2 + b.velocity.y ** 2 < CALM.v && b.angularVelocity.x ** 2 + b.angularVelocity.y ** 2 < CALM.w && shownFace(body[i], turnOf(b)).normal[2] > CALM.flat);
     calm = still ? calm + 1 : 0;
-    if (calm > 8 && step % SUBSTEPS === 0) break;
+    if (calm > 4 && step % SUBSTEPS === 0) break;
   }
   return finish(dice, body, raw, hits);
 }

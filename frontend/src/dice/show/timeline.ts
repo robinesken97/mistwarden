@@ -6,7 +6,7 @@ import { restPose, type DieKind, type Vec, add, mul, norm, sub, dot } from '../g
 import { planRoll, type PlannedDie, type RollTerm } from '../plan';
 import { between, bodyOf, FRAME_MS, mix, rotate, STRIDE, times, type Quat, type Throw } from './throw';
 
-export const REST_MS = 50;
+export const REST_MS = 30;
 export const LIFT_MS = 300;
 /** Lifting, turning and breathing together. */
 export const SHOW_MS = 850;

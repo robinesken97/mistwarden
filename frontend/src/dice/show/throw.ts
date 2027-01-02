@@ -23,6 +23,8 @@ export const WALL = { x: 290, y: 190 };
 export const HELP_S = 0.62;
 export const END_S = 1.2;
 /** Resistance to turning as a share of mass times half diameter squared. */
+/** All dice this slow (squared) and this flat: the throw is over, the last bit is laid down in `finish`. Waiting for less looks like a freeze. */
+export const CALM = { v: 900, w: 4, flat: 0.994 };
 export const INERTIA: Record<DieKind, number> = { 4: 0.14, 6: 0.22, 8: 0.2, 10: 0.24, 12: 0.29, 20: 0.31 };
 
 export const rotate = (q: Quat, v: Vec): Vec => {
@@ -101,10 +103,10 @@ export function symmetry(body: Body, from: number, to: number): Quat {
 }
 
 export interface Start { p: Vec; v: Vec; q: Quat; w: Vec }
-/** How the handful leaves the hand: from the lower left, side by side, each with its own tumble. */
+/** How the handful leaves the hand: from below, a little from the left, side by side, each with its own tumble. */
 export function launch(count: number, scale: number, random: () => number): Start[] {
   const around = () => random() * 2 - 1;
-  const dir = norm([0.62 + around() * 0.16, 0.78, 0]);
+  const dir = norm([0.42 + around() * 0.16, 0.9, 0]);
   const over: Vec = [-dir[1], dir[0], 0];
   const perRow = Math.min(5, Math.ceil(Math.sqrt(count * 1.3)));
   return Array.from({ length: count }, (_, i): Start => {
@@ -202,7 +204,7 @@ export function throwDice(dice: readonly PlannedDie[], seed: string, scale: numb
       }
       const pull = help(b, s.q, seconds);
       const late = seconds > HELP_S;
-      const slow = late ? 0.94 : arms.length ? 0.993 : 0.9995;
+      const slow = late ? 0.955 : arms.length ? 0.993 : 0.9995;
       for (let a = 0; a < 3; a++) s.w[a] = (s.w[a] + pull[a]) * slow;
       if (arms.length && late) { s.v[0] *= 0.98; s.v[1] *= 0.98; }
       for (let a = 0; a < 3; a++) s.p[a] += s.v[a] * DT;
@@ -237,9 +239,9 @@ export function throwDice(dice: readonly PlannedDie[], seed: string, scale: numb
     }
     state.forEach((s, i) => { if (s.p[2] < reach[i]) s.p[2] = Math.max(s.p[2], support(body[i], s.q)); });
     if (step % SUBSTEPS === 0) record();
-    const still = state.every((s, i) => dot(s.v, s.v) < 500 && dot(s.w, s.w) < 0.4 && shownFace(body[i], s.q).normal[2] > 0.9994);
+    const still = state.every((s, i) => dot(s.v, s.v) < CALM.v && dot(s.w, s.w) < CALM.w && shownFace(body[i], s.q).normal[2] > CALM.flat);
     calm = still ? calm + 1 : 0;
-    if (calm > 8 && step % SUBSTEPS === 0) break;
+    if (calm > 4 && step % SUBSTEPS === 0) break;
   }
   return finish(dice, body, raw, hits);
 }

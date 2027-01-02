@@ -24,12 +24,14 @@ export function createShowLayer({ places, arrived, sound, throwShow = (show) => 
   const el = document.createElement('div');
   el.className = 'dice-layer';
   el.setAttribute('aria-hidden', 'true');
-  let view: Awaited<ReturnType<typeof load>> | null = null;
+  type View = ReturnType<typeof import('./view').createShowView>;
+  let view: View | null = null;
+  let loading: Promise<View> | null = null;
   let raf = 0, run = 0;
   let release: ReturnType<typeof setTimeout> | undefined;
   let hush: (() => void) | undefined;
   const load = async () => (await import('./view')).createShowView(el);
-  const drop = () => { cancelAnimationFrame(raf); view?.destroy(); view = null; };
+  const drop = () => { cancelAnimationFrame(raf); view?.destroy(); view = loading = null; };
 
   return {
     el,
@@ -40,8 +42,10 @@ export function createShowLayer({ places, arrived, sound, throwShow = (show) => 
       const id = ++run;
       clearTimeout(release);
       hush?.();
-      view ??= await load();
-      if (id !== run) return;
+      const mine = (loading ??= load()), loaded = await mine;
+      // Another roll, or the page was left, while it loaded.
+      if (id !== run) { if (loading !== mine) loaded.destroy(); return; }
+      view = loaded;
       cancelAnimationFrame(raf);
       const thrown = throwShow(show);
       const played = playOf(show, thrown);

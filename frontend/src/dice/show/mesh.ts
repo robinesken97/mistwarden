@@ -69,12 +69,13 @@ export function facePictures(kind: DieKind, labels: readonly string[], color: st
     g.textBaseline = 'alphabetic';
     return { canvas, g };
   };
-  const front = sheet(color), deep = sheet('rgb(255, 74, 0)');
+  const front = sheet(color), deep = sheet('rgb(255, 92, 0)');
   deep.g.filter = 'blur(1.5px)';
   faces.forEach((f, i) => {
     const cx = ((i % cols) + 0.5) * CELL, cy = (Math.floor(i / cols) + 0.5) * CELL;
     const write = (label: string, x: number, y: number, turn: number, faint: boolean) => {
-      const size = Math.round(CELL * DIGITS[kind][label.length > 1 ? 1 : 0]);
+      // The tens die of a d100 has two wide digits on every narrow face.
+      const size = Math.round(CELL * (labels[0] === '00' ? 0.27 : DIGITS[kind][label.length > 1 ? 1 : 0]));
       for (const { g, fill } of [{ g: front.g, fill: ink }, { g: deep.g, fill: 'rgb(0, 235, 0)' }]) {
         g.save();
         g.translate(x, y);

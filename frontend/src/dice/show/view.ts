@@ -40,7 +40,8 @@ export function createShowView(host: HTMLElement) {
   camera.lookAt(0, 0, 0);
   scene.add(new AmbientLight(0xffffff, 0.2));
   const sun = new DirectionalLight(0xfff1dc, 2.1);
-  sun.position.set(-260, 260, 620);
+  // From the side, not opposite the camera: there every die lying flat would flash white.
+  sun.position.set(-430, 60, 570);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.radius = 5;
@@ -152,7 +153,7 @@ export function createShowView(host: HTMLElement) {
         m.opacity = a;
         m.color.setRGB(1 - 0.8 * look.dark, 1 - 0.82 * look.dark, 1 - 0.76 * look.dark);
         m.envMapIntensity = 1 - 0.6 * look.dark;
-        m.emissive.setRGB(0.5 * look.glow, 0.27 * look.glow, 0.04 * look.glow);
+        m.emissive.setRGB(0.26 * look.glow, 0.13 * look.glow, 0.01 * look.glow);
         if (d.crack) { d.crack.visible = look.dark > 0; d.crack.material.alphaTest = Math.max(0.05, 1 - look.dark); d.crack.material.opacity = a; }
         // The soft dark right under the die: small and strong when it touches, wide and faint when it is high.
         const high = Math.max(0, look.p[2] - support(bodyOf(die.kind, show.scale), look.q));
