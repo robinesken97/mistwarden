@@ -20,7 +20,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
-import { render, screen, act, fireEvent } from '@testing-library/react';
+import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
 import { mouse } from '@/test/pointer';
 import { recordDrawing, nextFrame, pictures, FakeImage, type Call } from '@/test/recordingCanvas';
@@ -468,8 +468,17 @@ describe("a player's fog and darkness while the map moves", () => {
   const drawing = recordDrawing();
   const transforms = () => layers().map((c) => c.style.transform);
   const drawn = () => layers().map((c) => drawing.take(c).length > 0);
-  /** Every frame the drawing takes until it rests. */
-  const settle = async () => { for (let i = 0; i < 6; i++) await nextFrame(); drawn(); };
+  /**
+   * Until the drawing rests: a map just opened fades in for 300 ms, and its end draws the layers again. Counted in frames
+   * alone, that end came into the frame a test says nothing is drawn in.
+   */
+  const settle = async () => {
+    await waitFor(() => expect(document.querySelector('[style*="opacity 0.3s"]')).toHaveStyle({ opacity: '1' }));
+    for (let quiet = 0; quiet < 6;) {
+      await nextFrame();
+      quiet = drawn().some(Boolean) ? 0 : quiet + 1;
+    }
+  };
   // The fog's mist stands still: drifting, it draws the top layer again about every 100 ms, on a slow machine also in the
   // frame a test says nothing is drawn in.
   beforeAll(() => { lessMotion = true; });
