@@ -6,7 +6,9 @@
 
 import { z } from 'zod';
 import { GiveItemSchema } from './items';
+import { itemMindSchema } from './game-systems/fifthEdition.schema';
 import { SHEET_SHORT_TEXT_MAX } from './game-systems/sheetLimits';
+import { MIND_DEMANDS, MIND_FIELDS, type MindDemand } from '../utils/rules/itemLore';
 
 const place = z.number().int().min(0).max(10_000);
 /** A row's name as it is stored: as long as the sheet allows, and compared as it is, so never trimmed. */
@@ -74,3 +76,25 @@ export const SetCurseSchema = z.union([z.object({ ...theRow, curse: CurseSchema 
   { error: 'Send curse, with inventoryIndex and expectedName or with secretId' });
 export const RevealCurseSchema = z.object({ secretId: z.uuid(), ...theRow }).strict();
 export const LiftCurseSchema = z.object(theRow).strict();
+
+// ── Sentient items (services/itemLore.ts) ──
+
+/** The item meant: the row at a place, or an entry of the DM's list. */
+const eitherRef = <B extends z.ZodRawShape>(body: B) => [z.object({ ...theRow, ...body }).strict(), z.object({ secretId: z.uuid(), ...body }).strict()] as const;
+
+/** A mind as the DM writes it, whole: `scores: 'roll'` has the server roll them, and null takes the mind away. */
+const keptMindSchema = itemMindSchema.extend({ scores: z.union([itemMindSchema.shape.scores, z.literal('roll')]), controlUsed: z.literal(true).optional() }).strict();
+export type SentMind = z.infer<typeof keptMindSchema>;
+export const SetLoreSchema = z.union(eitherRef({ mind: keptMindSchema.nullable() }), { error: 'Send mind, with inventoryIndex and expectedName or with secretId' });
+/** What the row at a place shows from now on, all of it: a field left out is shown no longer. */
+export const ShowLoreSchema = z.object({ secretId: z.uuid(), ...theRow, mind: z.array(z.enum(MIND_FIELDS)).max(MIND_FIELDS.length) }).strict();
+
+const total = z.number().int().min(-50).max(100);
+const demand = z.union([z.enum(Object.keys(MIND_DEMANDS) as [MindDemand, ...MindDemand[]]), z.string().trim().min(1).max(500)]);
+/** The contest of a thwarted item with its owner. `typed`: both totals as they were rolled at the table. */
+export const MindContestSchema = z.object({ secretId: z.uuid(), demand: demand.optional(), typed: z.object({ item: total, owner: total }).strict().optional() }).strict();
+/** It tries to take control. `result`: how the save went, by hand, with the hours a failure lasts; `repeat`: the save again, after damage. */
+export const MindControlSchema = z.object({
+  secretId: z.uuid(), repeat: z.literal(true).optional(),
+  result: z.object({ passed: z.boolean(), hours: z.number().int().min(1).max(12).optional() }).strict().optional(),
+}).strict();

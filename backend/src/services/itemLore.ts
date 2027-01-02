@@ -1,0 +1,275 @@
+// Added for Mistwarden on 2027-01-02.
+/**
+ * Sentient items on a 5E character's sheet (SRD 5.1, Sentient Magic Items; the rules are in utils/rules/itemLore.ts).
+ *
+ * The whole mind lies in an ItemSecret of the kind `lore`, for the DM alone, one to an item: found by its row's name and library
+ * link, as a curse is, whether or not the item is identified, and moved with a name that Identify or the DM changes (`followLore`).
+ * Nothing on the sheet says it is there. What its owner knows the DM shows, field by field (`showLore`): the row's `mind`,
+ * which everyone who reads the sheet sees, and which the DM may take back in the same way. Setting or changing the DM's copy
+ * writes nothing to the character, so no save of its player's answers 409 for it; the shown part is then shown again by hand.
+ *
+ * Thwarted, the item and its owner contest with Charisma checks (`contestMind`); what follows is the DM's to say. Refused, it may
+ * try once until the next dawn to take control (`controlOwner`): a Charisma save, and on a failure the owner is charmed for 1d12 hours.
+ * By the campaign's `automation.effects`: `auto` rolls and puts the charm on, `suggest` rolls and answers what it would be, `manual`
+ * rolls nothing and says the numbers. In every mode the DM may send totals or a result of their own. The item's rolls are
+ * secret; the owner's are secret too, and the charm hidden, while the row shows nothing of a mind, as either would tell of it.
+ */
+
+import type { Character, ItemSecret, Prisma } from '@prisma/client';
+import { prisma } from '../config/database';
+import { sheetAsRead } from '../legacy/sheetConversion';
+import { rollDice } from '../utils/dice-parser';
+import { toJson } from '../utils/prisma-json';
+import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
+import { ABILITY_LABELS, formatModifier } from '../utils/rules/fifthEdition';
+import type { Effect } from '../utils/rules/effects/model';
+import { LORE_FIELDS, MIND_ABILITIES, MIND_DEMANDS, contestWinner, controlDc, mindModifier, shownMind, type KeptMind, type MindDemand } from '../utils/rules/itemLore';
+import { itemKey } from '../utils/rules/itemUse';
+import { MindContestSchema, MindControlSchema, SetLoreSchema, ShowLoreSchema, type SentMind } from '../validators/itemSecrets';
+import { issueMessages } from '../validators/issueMessages';
+import { getSocketInstance } from '../websocket/utils';
+import { gmRoller, rollForMember } from './dice';
+import { rollRowSave, saveTags, skillCheck } from './effectClock';
+import { applyEffect, campaignEffectsMode, endEffect } from './effects';
+import { tellGms } from './falls';
+import { changeInventory, characterRefusal, outcome, sheetInventory } from './itemGive';
+import { checkBonus } from './rollRequests';
+import { sheetReadByAll } from './sheetHp';
+
+type Row = Record<string, unknown>;
+type Tx = Prisma.TransactionClient;
+const rec = (v: unknown): Row => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Row) : {});
+const invalid = (error: Parameters<typeof issueMessages>[0]) => outcome(400, 'Validation Error', issueMessages(error));
+
+export const LORE_NOT_FOUND = 'No such entry on this character';
+export const ROW_MOVED = 'The inventory changed: the row at that place is another item now. Load the list again.';
+export const NO_MIND = 'This item has no mind';
+export const NOT_CARRIED = 'The character has no such item any more';
+export const CONTROL_USED = 'It has tried that already: again after the next dawn';
+export const NOT_CONTROLLED = 'This item does not control its owner now';
+
+// ── An entry ──
+
+const keyOf = (row: Row): string => itemKey(String(row.name), row.libraryItemId);
+const entryKey = (secret: ItemSecret): string => itemKey(secret.visibleName, rec(secret.trueRow).libraryItemId);
+const means = (secret: ItemSecret, row: Row): boolean => typeof row.name === 'string' && entryKey(secret) === keyOf(row);
+const mindOf = (secret: ItemSecret): KeptMind | undefined => rec(secret.trueRow).mind as KeptMind | undefined;
+const theirs = (campaignId: string, characterId: string) => ({ campaignId, characterId, kind: 'lore' });
+const link = (row: Row) => (typeof row.libraryItemId === 'string' ? { libraryItemId: row.libraryItemId } : {});
+
+/** An entry as the DM reads it, with the rows it is about now and what each shows. */
+export function loreView(secret: ItemSecret, inventory: readonly Row[]) {
+  const mind = mindOf(secret);
+  return {
+    id: secret.id, visibleName: secret.visibleName,
+    ...(mind && { mind, controlDc: controlDc(mind) }),
+    rows: inventory.flatMap((row, inventoryIndex) => (means(secret, rec(row)) ? [{ inventoryIndex, quantity: rec(row).quantity ?? null, ...(rec(row).mind !== undefined && { mind: rec(row).mind }) }] : [])),
+  };
+}
+
+/** `change` writes the row at `index` under another name or link: the entry of `row` goes with it, unless another row still is that item. */
+export async function followLore(tx: Tx, campaignId: string, characterId: string, inventory: Row[], row: Row, index: number, change: () => void): Promise<void> {
+  const entries = await tx.itemSecret.findMany({ where: theirs(campaignId, characterId), orderBy: { createdAt: 'asc' } });
+  // A row that is gone is known by the name alone.
+  const entry = inventory[index] ? entries.find((s) => means(s, row)) : entries.find((s) => itemKey(s.visibleName, undefined) === itemKey(String(row.name), undefined));
+  change();
+  const now = rec(inventory[index]);
+  if (!entry || means(entry, now) || inventory.some((r) => means(entry, rec(r)))) return;
+  const { libraryItemId: _old, ...lore } = rec(entry.trueRow);
+  await tx.itemSecret.update({ where: { id: entry.id }, data: { visibleName: String(now.name), trueRow: toJson({ ...lore, ...link(now) }) } });
+}
+
+/** The mind as it is kept: scores the server rolls where asked, 4d6 without the lowest for each (SRD 5.1). */
+function kept({ scores, ...mind }: SentMind): KeptMind {
+  const rolled = scores === 'roll' ? Object.fromEntries(MIND_ABILITIES.map((a) => [a, rollDice('4d6kh3').total])) as KeptMind['scores'] : scores;
+  return { ...(rolled && { scores: rolled }), ...mind };
+}
+
+/** Set, change or take away what the DM keeps of an item. Writes nothing to the character. */
+export async function setLore(campaignId: string, characterId: string, input: unknown) {
+  const parsed = SetLoreSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const refusal = await characterRefusal(campaignId, characterId);
+  if (refusal) return refusal;
+  const ask = parsed.data;
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const { inventory } = sheetInventory((await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } })).data);
+    const entries = await tx.itemSecret.findMany({ where: theirs(campaignId, characterId), orderBy: { createdAt: 'asc' } });
+    const row = 'secretId' in ask ? null : rec(inventory[ask.inventoryIndex]);
+    if (row && row.name !== (ask as { expectedName: string }).expectedName) return outcome(409, 'Conflict', ROW_MOVED);
+    const entry = 'secretId' in ask ? entries.find((s) => s.id === ask.secretId) : entries.find((s) => means(s, row!));
+    if (!entry && (!row || ask.mind === null)) return outcome(404, 'Not Found', LORE_NOT_FOUND);
+    const { mind: _was, ...others } = rec(entry?.trueRow);
+    const trueRow = { ...(row ? link(row) : {}), ...others, ...(ask.mind && { mind: kept(ask.mind) }) };
+    // Nothing left to keep: no entry.
+    if (!LORE_FIELDS.some((f) => rec(trueRow)[f] !== undefined)) {
+      await tx.itemSecret.delete({ where: { id: entry!.id } });
+      return { status: 200, body: { message: 'Lore removed' } } as const;
+    }
+    const saved = entry
+      ? await tx.itemSecret.update({ where: { id: entry.id }, data: { trueRow: toJson(trueRow) } })
+      : await tx.itemSecret.create({ data: { ...theirs(campaignId, characterId), visibleName: String(row!.name), trueRow: toJson(trueRow) } });
+    return { status: 200, body: { message: 'Lore kept', lore: loreView(saved, inventory) } } as const;
+  });
+}
+
+/** What the row at a place shows of it from now on, and no more: an empty list takes all of it back. */
+export async function showLore(campaignId: string, characterId: string, input: unknown) {
+  const parsed = ShowLoreSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const refusal = await characterRefusal(campaignId, characterId);
+  if (refusal) return refusal;
+  const { secretId, inventoryIndex, expectedName, mind: fields } = parsed.data;
+  return changeInventory(campaignId, characterId, async (inventory, tx) => {
+    const secret = await tx.itemSecret.findFirst({ where: { id: secretId, ...theirs(campaignId, characterId) } });
+    if (!secret) return outcome(404, 'Not Found', LORE_NOT_FOUND);
+    const { mind: _was, ...row } = rec(inventory[inventoryIndex]);
+    if (row.name !== expectedName || !means(secret, row)) return outcome(409, 'Conflict', ROW_MOVED);
+    const mind = shownMind(mindOf(secret), fields);
+    inventory[inventoryIndex] = { ...row, ...(mind && { mind }) };
+    return { body: { message: 'Lore shown', inventoryIndex, lore: loreView(secret, inventory) } };
+  });
+}
+
+// ── The contest ──
+
+interface Bearer { character: Character; sheet: unknown; secret: ItemSecret; mind: KeptMind; /** Nobody but the DM knows that it has a mind. */ hidden: boolean }
+
+async function bearerOf(campaignId: string, characterId: string, secretId: string): Promise<Bearer | ReturnType<typeof outcome>> {
+  const refusal = await characterRefusal(campaignId, characterId);
+  if (refusal) return refusal;
+  const secret = await prisma.itemSecret.findFirst({ where: { id: secretId, ...theirs(campaignId, characterId) } });
+  if (!secret) return outcome(404, 'Not Found', LORE_NOT_FOUND);
+  const mind = mindOf(secret);
+  if (!mind) return outcome(409, 'Conflict', NO_MIND);
+  const character = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
+  const rows = sheetInventory(character.data).inventory.map(rec).filter((row) => means(secret, row));
+  if (rows.length === 0) return outcome(409, 'Conflict', NOT_CARRIED);
+  return { character, sheet: sheetAsRead(character.gameSystem, character.data), secret, mind, hidden: rows.every((row) => row.mind === undefined) };
+}
+
+const demandText = (demand: string | undefined): string => (demand === undefined ? '' : demand in MIND_DEMANDS ? MIND_DEMANDS[demand as MindDemand] : demand);
+
+/** An item whose owner acts against its will: both roll a Charisma check. The DMs are told who won, and what it asks for where it did. */
+export async function contestMind(campaignId: string, characterId: string, input: unknown) {
+  const parsed = MindContestSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const found = await bearerOf(campaignId, characterId, parsed.data.secretId);
+  if ('status' in found) return found;
+  const { character, sheet, secret, mind, hidden } = found;
+  const { typed } = parsed.data;
+  const name = secret.visibleName;
+  const row = { targetCharacterId: character.id, targetTokenId: null };
+  const worked = await checkBonus(campaignId, sheet, null, row, { kind: 'ability', ability: 'cha' }, hidden);
+  const bonus = { item: mindModifier(mind, 'cha'), owner: worked ? worked.total : null };
+  let totals = typed ?? null;
+  if (!totals && (await campaignEffectsMode(campaignId)) !== 'manual' && bonus.owner !== null) {
+    const gm = await gmRoller(campaignId);
+    if (!gm) return outcome(409, 'Conflict', 'No DM can roll this');
+    const io = getSocketInstance();
+    const check = await skillCheck(campaignId, { id: '', characterId: character.id, conditions: [], hiddenConditions: [] }, '', 'cha', `1d20${formatModifier(bonus.owner)}`, hidden);
+    const owners = await rollForMember(io, gm, {
+      expression: check.expression, characterName: character.name, purpose: 'Charisma Check', kind: 'check', label: hidden ? 'Charisma' : `Against the will of ${name}`,
+      ...((hidden || !(await sheetReadByAll(campaignId, character))) && { secret: true }),
+    }, undefined, undefined, undefined, undefined, check.floor);
+    const items = await rollForMember(io, gm, { expression: `1d20${formatModifier(bonus.item)}`, characterName: name, purpose: 'Charisma Check', kind: 'check', label: `The will of ${name}`, secret: true });
+    if (!owners.ok || !items.ok) return outcome(409, 'Conflict', 'The checks could not be rolled: send the totals in typed');
+    totals = { item: items.roll.result, owner: owners.roll.result };
+  }
+  const demand = demandText(parsed.data.demand);
+  if (!totals) {
+    const owner = bonus.owner === null ? 'a Charisma check' : formatModifier(bonus.owner);
+    await tellGms(campaignId, name, `${name} against ${character.name}: both make a Charisma check, ${formatModifier(bonus.item)} against ${owner}. Roll them by hand.`);
+    return { status: 200, body: { rolled: false, bonus } } as const;
+  }
+  const winner = contestWinner(totals.item, totals.owner);
+  const won = winner === 'item' ? `${name} wins. ${demand || 'It makes a demand.'} Refused, it may try to take control.` : winner === 'owner' ? `${character.name} wins.` : 'A tie: nothing changes.';
+  await tellGms(campaignId, name, `${name} ${totals.item}, ${character.name} ${totals.owner}: ${won}`);
+  return { status: 200, body: { rolled: !typed, bonus, totals, winner, ...(winner === 'item' && demand && { demand }) } } as const;
+}
+
+/** What marks the charm of an entry's item, in its effect's source. */
+const controlId = (secret: Pick<ItemSecret, 'id'>): string => `mind:${secret.id}`;
+const charm = (secret: ItemSecret, hours: number): Effect => ({
+  name: `Controlled by ${secret.visibleName}`.slice(0, 200), source: { kind: 'item', name: secret.visibleName, id: controlId(secret) }, tone: 'harmful',
+  modifiers: [{ kind: 'condition', condition: 'charmed' }], duration: { rounds: hours * 600 },
+});
+
+/** Write whether it has tried; false where another request did so first. */
+async function spendControl(secretId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "ItemSecret" WHERE id = ${secretId} FOR UPDATE`;
+    const secret = await tx.itemSecret.findUnique({ where: { id: secretId } });
+    const mind = secret && mindOf(secret);
+    if (!mind || mind.controlUsed) return false;
+    await tx.itemSecret.update({ where: { id: secretId }, data: { trueRow: toJson({ ...rec(secret.trueRow), mind: { ...mind, controlUsed: true } }) } });
+    return true;
+  });
+}
+
+/** The item tries to take control of its owner, or (`repeat`) the owner, hurt while charmed, tries to shake it off. */
+export async function controlOwner(campaignId: string, characterId: string, input: unknown) {
+  const parsed = MindControlSchema.safeParse(input);
+  if (!parsed.success) return invalid(parsed.error);
+  const found = await bearerOf(campaignId, characterId, parsed.data.secretId);
+  if ('status' in found) return found;
+  const { character, sheet, secret, mind, hidden } = found;
+  const { repeat, result } = parsed.data;
+  const [io, mode, gm] = [getSocketInstance(), await campaignEffectsMode(campaignId), await gmRoller(campaignId)];
+  if (!gm) return outcome(409, 'Conflict', 'No DM can roll this');
+  const dc = controlDc(mind);
+  const name = secret.visibleName;
+  const tell = (text: string) => tellGms(campaignId, name, `${name}: ${text}`);
+  const held = repeat ? await prisma.activeEffect.findFirst({ where: { campaignId, targetCharacterId: character.id, pending: false, effect: { path: ['source', 'id'], equals: controlId(secret) } } }) : null;
+  if (repeat && !held) return outcome(409, 'Conflict', NOT_CONTROLLED);
+  if (!repeat) {
+    const immune = immuneConditions(['charmed'], { sheet, applied: await heldEffectsOn(prisma, campaignId, { characterId }) });
+    if (immune.length > 0) {
+      await tell(`${character.name} cannot be charmed (${immune[0].sources.join(', ')}).`);
+      return { status: 200, body: { dc, immune: true } } as const;
+    }
+  }
+  if (!result && mode === 'manual') {
+    await tell(`${character.name} makes a ${ABILITY_LABELS.cha} save, DC ${dc}. ${repeat ? 'A success ends the control.' : 'A failure charms for 1d12 hours.'} Roll it by hand.`);
+    return { status: 200, body: { dc, rolled: false } } as const;
+  }
+  // A result by hand follows a save the item has been charged for already, or the DM's own word.
+  if (!repeat && !(await spendControl(secret.id)) && !result) return outcome(409, 'Conflict', CONTROL_USED);
+  let passed = result?.passed;
+  let total: number | null = null;
+  if (passed === undefined) {
+    const saved = await rollRowSave(io, campaignId, { targetCharacterId: character.id, targetTokenId: null, hidden }, 'cha', name, dc, undefined, { tags: saveTags({ magic: true, effect: charm(secret, 1) }) });
+    if (!saved || saved.passed === null) return outcome(409, 'Conflict', 'The save could not be rolled: send its result');
+    ({ passed, total } = saved as { passed: boolean; total: number | null });
+  }
+  const said = { dc, rolled: !result, total, passed };
+  const rolledText = total === null ? '' : ` (${total} against DC ${dc})`;
+  // On suggest what was rolled waits for the DM, who sends it back as a result.
+  const puts = mode === 'auto' || !!result;
+  if (repeat) {
+    const ends = passed && puts && (await endEffect(io, { ...gm, role: 'GM' }, held!.id)).ok;
+    await tell(passed ? `${character.name} shakes off the control${rolledText}${ends ? '' : ': end the effect'}.` : `${character.name} stays charmed${rolledText}.`);
+    return { status: 200, body: { ...said, ended: ends } } as const;
+  }
+  if (passed) {
+    await tell(`${character.name} resists${rolledText}. It can try again after the next dawn.`);
+    return { status: 200, body: said } as const;
+  }
+  const hours = result?.hours ?? rollDice('1d12').total;
+  if (!puts) {
+    await tell(`${character.name} fails the save${rolledText} and would be charmed for ${hours} hours.`);
+    return { status: 200, body: { ...said, hours, applied: false } } as const;
+  }
+  const put = await applyEffect(io, { ...gm, role: 'GM' }, { targets: [{ characterId: character.id }], effect: charm(secret, hours), ...(hidden && { hidden: true }) });
+  await tell(`${character.name} ${rolledText ? `fails the save${rolledText} and ` : ''}is charmed for ${hours} hours${put.ok ? '' : ` (${put.error}: put it on by hand)`}.`);
+  return { status: 200, body: { ...said, hours, applied: put.ok } } as const;
+}
+
+/** The dawn after a long rest: every item may try again. */
+export async function restMinds(campaignId: string): Promise<void> {
+  for (const { id, trueRow } of await prisma.itemSecret.findMany({ where: { campaignId, kind: 'lore', trueRow: { path: ['mind', 'controlUsed'], equals: true } } })) {
+    const { controlUsed: _used, ...mind } = rec(rec(trueRow).mind);
+    await prisma.itemSecret.update({ where: { id }, data: { trueRow: toJson({ ...rec(trueRow), mind }) } });
+  }
+}

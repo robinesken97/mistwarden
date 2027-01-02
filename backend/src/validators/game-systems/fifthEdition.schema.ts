@@ -38,6 +38,7 @@ import { ITEM_KINDS, ITEM_LIMITS } from '../items';
 import { asOneValue, modifierSchema, sheetEffects } from '../effects';
 import { AHEAD_DICE_MAX, DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
+import { MIND_VOICES } from '../../utils/rules/itemLore';
 import { LASTING_DICE, LASTING_ENDS, LASTING_RESULT_KEYS } from '../../utils/rules/effects/lasting';
 import { SCORE_BONUS_KINDS } from '../../utils/rules/scoreParts';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
@@ -318,6 +319,19 @@ export const rowCurseSchema = z.object({
   lifted: z.literal(true).optional(),
 });
 
+/** What a row shows of the mind of a sentient item (utils/rules/itemLore.ts ItemMind); what its owner does not know is not on the sheet (services/itemLore.ts). */
+const mindScore = z.number().int().min(1).max(30);
+const mindRange = z.number().int().min(0).max(1000).optional();
+export const itemMindSchema = z.object({
+  scores: z.object({ int: mindScore, wis: mindScore, cha: mindScore }).strict().optional(),
+  voice: z.enum(MIND_VOICES).optional(),
+  senses: z.object({ hearing: mindRange, vision: mindRange, darkvision: mindRange, blindsight: mindRange }).strict().optional(),
+  languages: z.array(shortText.min(1)).max(50).optional(),
+  alignment: shortText.optional(),
+  nature: longText.optional(),
+  purpose: longText.optional(),
+}).strict();
+
 const inventoryItemSchema = z.object({
   name: shortText.min(1),
   quantity: z.number().int().min(0).optional(),
@@ -406,6 +420,8 @@ const inventoryItemSchema = z.object({
   }).optional(),
   // Mistwarden (2026-12-25): the curse the item has, once it has shown itself.
   curse: rowCurseSchema.optional(),
+  // Mistwarden (2027-01-02): what its owner knows of a sentient item's mind.
+  mind: itemMindSchema.optional(),
   itemSpells: z.object({
     spells: z.array(z.object({
       name: shortText.min(1),

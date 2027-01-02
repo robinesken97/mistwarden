@@ -72,6 +72,8 @@ import { typedExpression, typedWords } from './typedRolls';
 import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { endAheadDice } from './aheadRest';
+// A cycle (itemLore.ts imports this file), used at call time only.
+import { restMinds } from './itemLore';
 import { restWards } from './pointWards';
 import { forgetTakenRests } from './restOffers';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
@@ -1167,6 +1169,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
   });
   ended += await passLasting(io, campaignId, { minutes, rest, byHand });
   if (rest === 'long') await endAheadDice(campaignId, byHand);
+  // "Until the next dawn": a sentient item may try to take control again (services/itemLore.ts).
+  if (rest === 'long') await restMinds(campaignId);
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });

@@ -4,6 +4,8 @@
 // itemCurses.ts): what an unidentified item truly is, and the curses their players do not know of.
 // ============================================
 
+import type { ItemMind, KeptMind, MindDemand, MindField } from '@/utils/rules/itemLore';
+
 /** A curse as the DM writes it. `revealOn`: what shows it to the player. */
 export interface ItemCurse { text: string; bindsAttunement: boolean; bindsWearing: boolean; revealOn: 'attune' | 'equip' | 'dm' }
 
@@ -40,3 +42,22 @@ export interface IdentifyResult {
 /** A row by its place and the name it has there: refused where another stands there now. */
 export interface RowRef { inventoryIndex: number; expectedName: string }
 export type CurseRef = RowRef | { secretId: string };
+
+/** What the DM keeps of a sentient item, in `lore` beside the list's `secrets` (backend services/itemLore.ts). `rows`: the rows that are it now, each with what it shows. */
+export interface ItemLoreEntry {
+  id: string;
+  visibleName: string;
+  mind?: KeptMind;
+  /** The DC of the save against its control. */
+  controlDc?: number;
+  rows: Array<{ inventoryIndex: number; quantity: number | null; mind?: ItemMind }>;
+}
+/** `scores: 'roll'`: the server rolls them. null takes the mind away. */
+export type LoreRequest = CurseRef & { mind: (Omit<KeptMind, 'scores'> & { scores?: KeptMind['scores'] | 'roll' }) | null };
+export type ShowLoreRequest = RowRef & { secretId: string; mind: MindField[] };
+export interface MindContestRequest { secretId: string; demand?: MindDemand | (string & {}); typed?: { item: number; owner: number } }
+/** Without `totals` nothing was rolled: both are rolled by hand with these bonuses. */
+export interface MindContestResult { rolled: boolean; bonus: { item: number; owner: number | null }; totals?: { item: number; owner: number }; winner?: 'item' | 'owner' | 'tie'; demand?: string }
+export interface MindControlRequest { secretId: string; repeat?: true; result?: { passed: boolean; hours?: number } }
+/** `applied` false: what was rolled waits for the DM, who sends it back as `result`. */
+export interface MindControlResult { dc: number; immune?: true; rolled?: boolean; total?: number | null; passed?: boolean; hours?: number; applied?: boolean; ended?: boolean }

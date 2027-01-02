@@ -4185,6 +4185,69 @@ describe('an item with effects given unidentified', () => {
 });
 
 /**
+ * A sentient item (services/itemLore.ts, 2027-01-02) whose owner knows of no mind: the DM keeps one, has it contest with Alice's
+ * wizard and take control of it. No player is sent that the item is more than a blade until the row shows a part, and then that part alone.
+ */
+describe('a sentient item whose mind its owner does not know', () => {
+  const BLADE = `Plain blade ${runId}`;
+  const PURPOSE = 'Saffron-Probe';
+  const NATURE = 'Vermilion-Probe';
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const base = () => `/api/campaigns/${campaignId}/characters/${wizardId}`;
+  let id: string;
+  const sentinels = () => [PURPOSE, NATURE, id, 'controlDc', 'controlUsed', 'item-lore', 'Controlled by', 'The will of', 'telepathy', '"mind"'];
+  const reads = async (who: Who) => JSON.stringify(await Promise.all([
+    `/api/campaigns/${campaignId}`, `/api/campaigns/${campaignId}/characters`, `/api/campaigns/${campaignId}/characters/overview`,
+    `/api/characters/${wizardId}`, `/api/campaigns/${campaignId}/log?limit=100`, `/api/campaigns/${campaignId}/messages?limit=100`,
+  ].map(async (path) => { const res = await agents[who].get(path); return [res.status, res.body as unknown]; })));
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), inventory: [{ name: BLADE, quantity: 1 }] }) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const mind = { scores: { int: 10, wis: 10, cha: 18 }, voice: 'telepathy', purpose: PURPOSE, nature: NATURE };
+    const kept = await agents.gm.put(`${base()}/item-lore`).send({ inventoryIndex: 0, expectedName: BLADE, mind });
+    expect(kept.status).toBe(200);
+    id = kept.body.lore.id;
+    expect((await agents.gm.post(`${base()}/item-lore/contest`).send({ secretId: id, demand: PURPOSE, typed: { item: 20, owner: 2 } })).body).toMatchObject({ winner: 'item' });
+    expect((await agents.gm.post(`${base()}/item-lore/contest`).send({ secretId: id })).status).toBe(200);
+    expect((await agents.gm.post(`${base()}/item-lore/control`).send({ secretId: id, result: { passed: false, hours: 2 } })).body).toMatchObject({ applied: true });
+    await barrier();
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId, effect: { path: ['source', 'id'], equals: `mind:${id}` } } });
+    await prisma.itemSecret.deleteMany({ where: { campaignId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+  });
+
+  it('reaches the DM whole, so its absence below is meaningful', async () => {
+    const told = JSON.stringify(heard.gm);
+    expect(told).toContain(PURPOSE);
+    expect(told).toContain('Controlled by');
+    expect(JSON.stringify((await agents.gm.get(`${base()}/item-secrets`)).body)).toContain(NATURE);
+  });
+
+  it.each(MEMBERS)('%s is told nothing of it, live or in any read', async (who) => {
+    const [told, read] = [JSON.stringify(heard[who]), await reads(who)];
+    for (const sentinel of sentinels()) { expect(told).not.toContain(sentinel); expect(read).not.toContain(sentinel); }
+    expect(of(who, 'item.secrets.changed')).toEqual([]);
+    expect((await agents[who].get(`${base()}/item-secrets`)).status).toBe(403);
+  });
+
+  it('shows its owner the part the DM picks and no more', async () => {
+    expect((await agents.gm.post(`${base()}/item-lore/show`).send({ secretId: id, inventoryIndex: 0, expectedName: BLADE, mind: ['voice'] })).status).toBe(200);
+    await until(() => JSON.stringify(of('alice', 'character.updated')).includes('telepathy'), 'the voice of the item');
+    const all = JSON.stringify(heard.alice) + await reads('alice');
+    expect(all).toContain('telepathy');
+    for (const sentinel of [PURPOSE, NATURE, id, 'controlDc', 'Controlled by']) expect(all).not.toContain(sentinel);
+  });
+});
+
+/**
  * A cursed item before it shows itself (services/itemCurses.ts, 2026-12-25). Alice and Bob hold the same axe on the same sheet,
  * and only Alice's is cursed: whatever each does with it, each is answered and told the same, ids and times apart, until the
  * curse shows itself.

@@ -17,6 +17,7 @@ import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choice
 import type { ScorePartsField } from '@/utils/rules/scoreParts';
 import type { LastingMark } from '@/utils/rules/effects/lasting';
 import type { Imbued } from '@/utils/rules/effects/imbue';
+import type { ItemMind } from '@/utils/rules/itemLore';
 import type { ItemSpellList, RowCurse } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
 
@@ -297,6 +298,8 @@ export interface FifthEditionInventoryItem {
   chosenWeapon?: true;
   /** The curse the item has, once it has shown itself (utils/rules/itemUse.ts RowCurse); the server keeps it whatever a player's save says. */
   curse?: RowCurse;
+  /** What its owner knows of a sentient item's mind (utils/rules/itemLore.ts); the server keeps it whatever a player's save says. */
+  mind?: ItemMind;
   /** A Spell Scroll's spell and level, where its name does not give them. */
   scroll?: { spell: string; level?: number };
 }

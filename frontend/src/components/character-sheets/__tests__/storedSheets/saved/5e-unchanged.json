@@ -546,6 +546,27 @@
         "bindsWearing": false,
         "lifted": true
       },
+      "mind": {
+        "scores": {
+          "int": 13,
+          "wis": 9,
+          "cha": 17
+        },
+        "voice": "telepathy",
+        "senses": {
+          "hearing": 120,
+          "vision": 90,
+          "darkvision": 60,
+          "blindsight": 30
+        },
+        "languages": [
+          "Mind language one",
+          "Mind language two"
+        ],
+        "alignment": "Mind alignment text",
+        "nature": "Mind nature text",
+        "purpose": "Mind purpose text"
+      },
       "itemSpells": {
         "spells": [
           {

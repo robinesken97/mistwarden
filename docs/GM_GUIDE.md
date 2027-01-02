@@ -1897,6 +1897,8 @@ To deal with it later, open the character's sheet and its **Inventory** tab. A r
 - **Reveal** shows a hidden curse on the sheet. **Lift** is for Remove Curse: the attunement ends and the item can be given up, the curse stays with it.
 - **Forget** drops what an item truly is and leaves the sheet as the player knows it. An item its player renamed, gave away or used up stands at the end of the tab under **DM only, not on the sheet**, where you can still identify it as a new row.
 
+**Items with a mind.** The server can keep the scores, senses, languages and purpose of a sentient item for you, show the player the parts you choose, and roll the contest when its owner acts against its will. The screens for it are still to come.
+
 ### Cards the Table Asks You
 
 What waits for you comes up as a card over the map. The newest stands open, the older ones are one line each; press one to open it.

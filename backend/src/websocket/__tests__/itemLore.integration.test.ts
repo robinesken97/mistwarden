@@ -1,0 +1,186 @@
+// Added for Mistwarden on 2027-01-02.
+/**
+ * Sentient items (services/itemLore.ts): what the DM keeps and shows, what a save keeps, how it goes with an unidentified item, and
+ * the contest and the control of a thwarted item, by the campaign's automation. That a player learns nothing of a mind the
+ * row does not show is swept in roleLeakSweep.integration.test.ts.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import request from 'supertest';
+import { prisma } from '../../config/database';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { cleanupCampaigns, cleanupUsers, createTestCampaign, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { getBlankCharacterTemplate } from '../../validators/game-systems';
+import { GameSystem } from '../../game-systems';
+import { toJson } from '../../utils/prisma-json';
+import { restMinds } from '../../services/itemLore';
+
+jest.setTimeout(30000);
+
+type Row = Record<string, unknown>;
+const app = createTestApp();
+const SWORD = 'Ford sword';
+const MIND = { scores: { int: 12, wis: 10, cha: 16 }, voice: 'speech', senses: { hearing: 60, darkvision: 60 }, languages: ['Common', 'Elvish'], purpose: 'Guard the ford' };
+const users: string[] = [];
+const campaigns: string[] = [];
+let server: WsTestServer;
+let gm: request.Agent;
+let player: { id: string; agent: request.Agent };
+let campaignId: string;
+let heroId: string;
+
+async function signIn(name: string) {
+  const user = await createTestUser({ displayName: name });
+  users.push(user.id);
+  const agent = request.agent(app);
+  expect((await agent.post('/api/auth/login').send({ email: user.email, password: TEST_PASSWORD })).status).toBe(200);
+  return { id: user.id, agent };
+}
+const sheet = (inventory: Row[] = []) => ({ ...(getBlankCharacterTemplate(GameSystem.FIFTH_EDITION) as Row), characterName: 'Mira', inventory });
+const sword = (more: Row = {}): Row => ({ name: SWORD, quantity: 1, ...more });
+const hero = () => prisma.character.findUniqueOrThrow({ where: { id: heroId } });
+const inventoryNow = async () => ((await hero()).data as { inventory: Row[] }).inventory;
+const base = () => `/api/campaigns/${campaignId}/characters/${heroId}`;
+const keep = (body: object) => gm.put(`${base()}/item-lore`).send(body);
+const lore = (step: string, body: object) => gm.post(`${base()}/item-lore/${step}`).send(body);
+const list = async () => ((await gm.get(`${base()}/item-secrets`)).body.lore ?? []) as Array<Row & { id: string; rows: Row[] }>;
+const kept = async (mind: object = MIND): Promise<string> => {
+  const res = await keep({ inventoryIndex: 0, expectedName: SWORD, mind });
+  expect(res.status).toBe(200);
+  return res.body.lore.id;
+};
+const automate = (effects: string) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects } } });
+const charms = () => prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: heroId } });
+
+beforeAll(async () => {
+  server = await createWsTestServer();
+  const dm = await signIn('Lore DM');
+  gm = dm.agent;
+  player = await signIn('Lore Player');
+  campaignId = (await createTestCampaign(dm.id, { gameSystem: 'FIFTH_EDITION' })).id;
+  campaigns.push(campaignId);
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: dm.id, campaignId, role: 'GM', characterIds: [] }, { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] },
+  ] });
+});
+beforeEach(async () => {
+  await automate('auto');
+  heroId = (await prisma.character.create({ data: { userId: player.id, campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: toJson(sheet([sword()])) } })).id;
+});
+afterEach(async () => {
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { userId: player.id } });
+});
+afterAll(async () => {
+  await server?.close();
+  await cleanupCampaigns(campaigns);
+  await cleanupUsers(users);
+  await prisma.$disconnect();
+});
+
+describe('a mind the DM keeps', () => {
+  it('writes nothing to the character, and is changed and taken away the same way', async () => {
+    const before = await hero();
+    const id = await kept();
+    expect(await list()).toEqual([{ id, visibleName: SWORD, mind: MIND, controlDc: 15, rows: [{ inventoryIndex: 0, quantity: 1 }] }]);
+    const rolled = await keep({ secretId: id, mind: { scores: 'roll' } });
+    for (const score of Object.values(rolled.body.lore.mind.scores)) { expect(score).toBeGreaterThanOrEqual(3); expect(score).toBeLessThanOrEqual(18); }
+    expect((await keep({ secretId: id, mind: null })).status).toBe(200);
+    expect(await list()).toEqual([]);
+    expect(await hero()).toEqual(before);
+  });
+
+  it('is not taken for a curse or an unidentified item', async () => {
+    const id = await kept();
+    expect((await gm.get(`${base()}/item-secrets`)).body.secrets).toEqual([]);
+    expect((await gm.put(`${base()}/item-curses`).send({ secretId: id, curse: { text: 'x' } })).status).toBe(404);
+    expect((await gm.put(`${base()}/item-curses`).send({ inventoryIndex: 0, expectedName: SWORD, curse: { text: 'x' } })).status).toBe(200);
+    expect(await list()).toHaveLength(1);
+  });
+
+  it('shows the fields the DM picks, keeps them through a player\'s save, and takes them back', async () => {
+    const id = await kept();
+    const row = { secretId: id, inventoryIndex: 0, expectedName: SWORD };
+    expect((await lore('show', { ...row, mind: ['voice', 'languages'] })).status).toBe(200);
+    const shown = { voice: 'speech', languages: ['Common', 'Elvish'] };
+    expect(await inventoryNow()).toEqual([sword({ mind: shown })]);
+    const save = (inventory: Row[]) => player.agent.put(`/api/characters/${heroId}`).send({ data: sheet(inventory) });
+    expect((await save([sword({ equipped: true, mind: { purpose: 'Mine' } })])).status).toBe(200);
+    expect(await inventoryNow()).toEqual([sword({ equipped: true, mind: shown })]);
+    expect((await lore('show', { ...row, mind: [] })).status).toBe(200);
+    expect(await inventoryNow()).toEqual([sword({ equipped: true })]);
+    expect((await lore('show', { ...row, expectedName: 'Rope', mind: [] })).status).toBe(409);
+  });
+
+  it('goes with the item as it is made unidentified and identified again', async () => {
+    const id = await kept();
+    const hid = await gm.post(`${base()}/inventory`).send({ inventoryIndex: 0, expectedName: SWORD, unidentified: { name: 'Wet blade' } });
+    expect(hid.status).toBe(200);
+    expect(await list()).toMatchObject([{ id, visibleName: 'Wet blade', rows: [{ inventoryIndex: 0 }] }]);
+    expect((await gm.post(`${base()}/item-secrets/${hid.body.secret.id}/identify`).send({ how: 'dm', inventoryIndex: 0, expectedName: 'Wet blade' })).status).toBe(200);
+    expect(await list()).toMatchObject([{ id, visibleName: SWORD, rows: [{ inventoryIndex: 0 }] }]);
+  });
+
+  it('is the DM\'s alone', async () => {
+    const id = await kept();
+    expect((await player.agent.put(`${base()}/item-lore`).send({ secretId: id, mind: null })).status).toBe(403);
+    for (const step of ['show', 'contest', 'control']) expect((await player.agent.post(`${base()}/item-lore/${step}`).send({ secretId: id })).status).toBe(403);
+  });
+});
+
+describe('the contest', () => {
+  it('is rolled, the item\'s side and that of an owner who knows of no mind in secret', async () => {
+    const id = await kept();
+    const res = await lore('contest', { secretId: id, demand: 'purpose' });
+    expect(res.status).toBe(200);
+    const { totals, winner, bonus } = res.body;
+    expect(bonus).toEqual({ item: 3, owner: expect.any(Number) });
+    expect(winner).toBe(totals.item > totals.owner ? 'item' : totals.item < totals.owner ? 'owner' : 'tie');
+    const rolls = await prisma.diceRoll.findMany({ where: { campaignId }, orderBy: { rolledAt: 'desc' }, take: 2 });
+    expect(rolls.map((r) => r.secret)).toEqual([true, true]);
+  });
+
+  it('takes totals from the table, and rolls nothing on manual', async () => {
+    const id = await kept();
+    await automate('manual');
+    expect((await lore('contest', { secretId: id })).body).toEqual({ rolled: false, bonus: { item: 3, owner: expect.any(Number) } });
+    const typed = { item: 14, owner: 9 };
+    expect((await lore('contest', { secretId: id, demand: 'Cross the river', typed })).body).toMatchObject({ rolled: false, totals: typed, winner: 'item', demand: 'Cross the river' });
+  });
+});
+
+describe('the control', () => {
+  it('rolls the save once a day and puts a hidden charm on who fails', async () => {
+    // Charisma 30: no save of a blank sheet reaches DC 22 but by a natural 20 and more.
+    const id = await kept({ ...MIND, scores: { int: 10, wis: 10, cha: 30 } });
+    const res = await lore('control', { secretId: id });
+    expect(res.body).toMatchObject({ dc: 22, rolled: true, passed: false, applied: true });
+    const [row] = await charms();
+    expect(row).toMatchObject({ hidden: true, remainingRounds: res.body.hours * 600, setConditions: ['charmed'] });
+    expect((await lore('control', { secretId: id })).status).toBe(409);
+    await restMinds(campaignId);
+    expect((await list())[0].mind).not.toHaveProperty('controlUsed');
+    expect((await lore('control', { secretId: id, repeat: true, result: { passed: true } })).body).toMatchObject({ ended: true });
+    expect(await charms()).toEqual([]);
+  });
+
+  it('waits for the DM on suggest, and rolls nothing on manual', async () => {
+    const id = await kept({ ...MIND, scores: { int: 10, wis: 10, cha: 30 } });
+    await automate('suggest');
+    const rolled = await lore('control', { secretId: id });
+    expect(rolled.body).toMatchObject({ passed: false, applied: false });
+    expect(await charms()).toEqual([]);
+    expect((await lore('control', { secretId: id, result: { passed: false, hours: rolled.body.hours } })).body).toMatchObject({ applied: true, hours: rolled.body.hours });
+    expect(await charms()).toHaveLength(1);
+    await automate('manual');
+    expect((await lore('control', { secretId: id, repeat: true })).body).toEqual({ dc: 22, rolled: false });
+  });
+
+  it('does nothing to who cannot be charmed', async () => {
+    const id = await kept();
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, effect: { name: 'Calm', source: { kind: 'manual', name: 'Calm' }, modifiers: [{ kind: 'conditionImmunity', conditions: ['charmed'] }] } } });
+    expect((await lore('control', { secretId: id })).body).toEqual({ dc: 15, immune: true });
+  });
+});
