@@ -9023,6 +9023,7 @@ describe('the party sneaking, and a hidden creature with it', () => {
   it('reaches the GM whole, so its absence below is meaningful', () => {
     expect(found(JSON.stringify(live.gm), TOTALS)).toEqual(['alice', 'bob']);
     expect(live.gm.filter(([e]) => e === 'stealth.kept').map(([, p]) => (p as { tokenId: string }).tokenId)).toContain(HIDDEN_TOKEN);
+    expect(JSON.stringify(live.gm.filter(([e]) => e === 'stealth.hiding'))).toContain(HIDDEN_TOKEN);
   });
 
   it.each(MEMBERS)('%s is sent of Stealth totals only their own', (who) => {

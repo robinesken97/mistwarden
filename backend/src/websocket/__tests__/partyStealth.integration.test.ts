@@ -83,7 +83,7 @@ async function page(who: Who): Promise<Heard> {
   await new Promise((resolve) => setTimeout(resolve, 300));
   return list;
 }
-const sheets = (list: Heard) => list.filter(([e]) => e.startsWith('stealth.'));
+const sheets = (list: Heard) => list.filter(([e]) => e.startsWith('stealth.') && e !== 'stealth.hiding');
 
 beforeAll(async () => {
   for (const who of [...WHO, 'carol'] as const) ids[who] = (await createTestUser({ email: email(who), displayName: `Party ${who}` })).id;
@@ -308,7 +308,7 @@ describe('what a sheet knows of its own total', () => {
     expect(await told('alice', 'stealth.')).toEqual([aldra]);
     expect(await told('bob', 'stealth.')).toEqual([brannoc]);
     expect(await told('spec', 'stealth.')).toEqual([]);
-    expect(await told('gm', 'stealth.')).toEqual([ghoul]);
+    expect(sheets(await told('gm', 'stealth.'))).toEqual([ghoul]);
     expect(sheets(second)).toEqual([aldra]);
     expect(sheets(await page('alice'))).toEqual([aldra]);
     expect(sheets(await page('bob'))).toEqual([brannoc]);
@@ -323,6 +323,16 @@ describe('what a sheet knows of its own total', () => {
     expect(await kept()).toEqual({ aldra: 5 });
     await call('alice', 'stealth.roll', { tokenId: 'aldra', ...typed(11) });
     expect(sheets(await page('alice'))).toEqual([['stealth.kept', { tokenId: 'aldra', mapId, total: 11 }]]);
+  });
+
+  it('the DM is told of every total that stands, whoever rolled it, and nobody else', async () => {
+    heard.gm = []; heard.alice = [];
+    await call('alice', 'stealth.roll', { tokenId: 'aldra', ...typed(16) });
+    expect((await told('gm', 'stealth.hiding')).at(-1)).toEqual(['stealth.hiding', { mapId, hidden: [{ tokenId: 'aldra', total: 16 }] }]);
+    expect((await page('gm')).filter(([e]) => e === 'stealth.hiding')).toEqual([['stealth.hiding', { mapId, hidden: [{ tokenId: 'aldra', total: 16 }] }]]);
+    await call('alice', 'stealth.clear', { tokenId: 'aldra' });
+    expect((await told('gm', 'stealth.hiding')).at(-1)).toEqual(['stealth.hiding', { mapId, hidden: [] }]);
+    expect(await told('alice', 'stealth.hiding')).toEqual([]);
   });
 
   it('is not told of a token hidden from its player since', async () => {
@@ -380,7 +390,7 @@ describe('the party stops sneaking', () => {
     expect(await told('alice')).toEqual([['stealth.ended', { tokenId: 'aldra' }]]);
     expect(await told('bob')).toEqual([['stealth.ended', { tokenId: 'brannoc' }]]);
     expect(await told('spec')).toEqual([]);
-    expect((await told('gm', 'stealth.')).map(([, p]) => p.tokenId)).toEqual(['cade']);
+    expect(sheets(await told('gm', 'stealth.')).map(([, p]) => p.tokenId)).toEqual(['cade']);
   });
 
   it('also where the DM rolled in place of a player\'s own total, which that player\'s sheet still shows', async () => {

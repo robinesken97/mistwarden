@@ -36,3 +36,8 @@ export type RestWakeAck = { ok: true; woken: string[]; warning?: string } | Refu
 export interface TravelPaceEvent { pace: { pace: TravelPace; passivePerceptionModifier: number; canUseStealth: boolean } | null }
 /** `travel.pace.clear`, sent with `{}`; `cleared` false: none was kept. */
 export type TravelPaceClearAck = { ok: true; cleared: boolean } | Refused;
+
+/** `stealth.hiding`: every Stealth total kept on the map the table is on, whoever rolled it. The DM's alone. */
+export interface StealthHidingEvent { mapId: string | null; hidden: Array<{ tokenId: string; total: number }> }
+/** `stealth.roll.group`: a roll for each, and who could not be rolled for. */
+export type StealthRollGroupAck = { ok: true; rolls: Array<{ tokenId: string; total: number; rollId: string }>; failed: Array<{ tokenId: string; error: string }> } | Refused;

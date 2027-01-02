@@ -91,8 +91,8 @@ export interface EffectHookEvent {
 }
 
 /** What `time.pass` takes. */
-/** `anyway`: a long rest also where a character finished one within 24 hours. */
-export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long'; anyway?: true };
+/** `anyway`: a long rest also where a character finished one within 24 hours, or while a broken one waits. */
+export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long'; anyway?: true } | WatchedRestEvent | ResumedRestEvent;
 
 /** A creature named to the server: a character, or a token without one. */
 export type CreatureRef = { characterId: string } | { tokenId: string };
