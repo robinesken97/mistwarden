@@ -6,7 +6,7 @@ import { changedNames, changedSince, gearStays, wentBack } from '@/utils/originU
 type Sheet = FifthEditionCharacterData;
 
 /** Where a change is taken back and for how long, said before it is saved (ChangeOriginWindow). */
-export const WHERE_UNDO_IS = 'After saving, you can press Undo in the message at the top until you close it, and at the table with the arrow in the top bar.';
+export const whereUndoIs = (atTable: boolean) => `After saving, you can press Undo in the message at the top until you close it${atTable ? ', and after that the arrow in the top bar' : ''}.`;
 
 /** What goes too, or does not come back, and the sheet it was asked about. Given to undoChange again it is the yes to it. */
 export interface UndoAsked { /** As changedSince names them. */ parts: string[]; names: Record<string, string[]>; about: Sheet; /** The inventory stays as it is now. */ gear: boolean; /** The change traded it, so what it took does not come back. */ traded: boolean }

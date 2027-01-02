@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } from '@/test/srdOrigins';
-import { WHERE_UNDO_IS } from '../changeOrigin/undoChange';
+import { whereUndoIs } from '../changeOrigin/undoChange';
 import { useUndo } from '@/stores/undoStore';
 import { chooseOption } from '@/test/select';
 import type { Character } from '@/types';
@@ -487,7 +487,7 @@ describe('a try whose answer was lost is settled before anything else', () => {
 
 const toastAction = () => mocks.showToast.mock.calls[0][3];
 const BACK = 'Only your DM can bring High Elf back. This change has no Undo.';
-const UNDOABLE = new RegExp(WHERE_UNDO_IS);
+const UNDOABLE = /you can press Undo in the message at the top until you close it/;
 
 it('a player who could not bring the old species back is told so before, and gets no Undo', async () => {
   mocks.kept = 'Elf';
@@ -533,7 +533,9 @@ it.each([['the DM', true, 'Elf'], ['a player who has it in their library', false
   await pick(/^Half-Orc/);
   await toLastPage();
   expect(within(dialog()).queryByText(/Only your DM can bring/)).toBeNull();
-  expect(within(dialog()).getByText(UNDOABLE)).toBeInTheDocument();
+  // The arrow of the top bar is the table's alone.
+  expect(within(dialog()).getByText(UNDOABLE)).toHaveTextContent(whereUndoIs(false));
+  expect(within(dialog()).getByText(UNDOABLE)).not.toHaveTextContent('top bar');
   await apply('Half-Orc');
   expect(toastAction()).toMatchObject({ label: 'Undo' });
 });
@@ -630,6 +632,7 @@ describe('at the table the change is a step of the one Undo too', () => {
     open('class', before, { table: true });
     await pick(/^Wizard/);
     await toLastPage();
+    expect(within(dialog()).getByText(UNDOABLE)).toHaveTextContent(whereUndoIs(true));
     await apply('Wizard');
   };
 
@@ -637,6 +640,7 @@ describe('at the table the change is a step of the one Undo too', () => {
     const before = made('Fighter', 5);
     await toWizard(before);
     expect(labels()).toEqual(['Mira is now a Wizard']);
+    expect(useUndo.getState().steps[0].sign).toEqual({ kind: 'class', name: 'Wizard' });
     await press();
     expect(now()).toEqual(before);
     expect(labels()).toEqual([]);

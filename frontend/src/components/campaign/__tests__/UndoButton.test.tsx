@@ -5,6 +5,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import ToastContainer from '@/components/common/ToastContainer';
 import { STEPS_MAX, useUndo, type Taken } from '@/stores/undoStore';
 import { useUndoSteps } from '@/hooks/useTableUndo';
+import StepSymbol from '../StepSymbol';
 import UndoButton from '../UndoButton';
 
 const heard = vi.hoisted(() => ({ add: null as ((step: { id: string; label: string }) => void) | null, take: vi.fn() }));
@@ -32,7 +33,7 @@ describe('the table\'s Undo', () => {
     expect(arrow()).toBeDisabled();
     moved('Goblin');
     moved('Orc');
-    expect(arrow()).toHaveAttribute('title', 'Undo: Orc moved. Right-click for the last 10.');
+    expect(arrow()).toHaveAttribute('title', 'Undo: Orc moved. Right-click for more.');
     fireEvent.click(arrow());
     expect(await screen.findByText('Orc is back where it was.')).toBeInTheDocument();
     expect(labels()).toEqual(['Goblin moved']);
@@ -82,6 +83,15 @@ describe('the table\'s Undo', () => {
     expect(heard.take.mock.calls).toEqual([['T10']]);
     expect(labels()).not.toContain('T10 moved');
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Undo' })).toBeNull());
+  });
+
+  it('draws every kind of step before its words', () => {
+    const kinds = ['move', 'condition', 'effect', 'hp', 'xp', 'added', 'deleted', 'hidden', 'shown', 'initiative', 'turn', 'other', 'spell', 'weapon', 'attack', 'save', 'heal', 'class', 'species', 'background'] as const;
+    for (const kind of kinds) {
+      const { container, unmount } = render(<StepSymbol sign={{ kind, name: 'Poisoned' }} />);
+      expect(container.querySelector('svg, [data-symbol]'), kind).not.toBeNull();
+      unmount();
+    }
   });
 
   it('says why not, and keeps the step only where it may still be taken back', async () => {

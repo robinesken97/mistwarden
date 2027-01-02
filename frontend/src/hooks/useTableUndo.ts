@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
-import { useUndo } from '@/stores/undoStore';
+import { useUndo, type StepSign } from '@/stores/undoStore';
 
 const TOAST = 'table-undo';
 
@@ -29,8 +29,8 @@ export function useUndoSteps(campaignId: string | undefined): void {
   const { socket } = useWebSocket();
   useEffect(() => {
     if (!socket || !campaignId) return;
-    const add = ({ id, label }: { id: string; label: string }) => {
-      useUndo.getState().did({ label, undo: () => socket.takeUndo(id), redo: () => socket.takeUndo(id, true) });
+    const add = ({ id, label, sign }: { id: string; label: string; sign?: StepSign }) => {
+      useUndo.getState().did({ label, sign, undo: () => socket.takeUndo(id), redo: () => socket.takeUndo(id, true) });
     };
     socket.onUndoStep(add);
     return () => { socket.off('undo.step', add); };

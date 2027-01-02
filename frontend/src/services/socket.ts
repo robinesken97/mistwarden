@@ -4,7 +4,7 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { pageSocket } from '@/services/pageSocket';
-import { useUndo, type Taken } from '@/stores/undoStore';
+import { useUndo, type StepSign, type Taken } from '@/stores/undoStore';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import { diceOfToken } from '@/utils/diceWord';
 import type { AntimagicListAck, AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDefiedAck, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, TokenFallAck, TokenFallRequest, TokenUnseatRequest, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
@@ -1657,8 +1657,8 @@ class SocketClient {
     return this.askAndSayRefusal<DoneAck>('combat.undo', { eventId, ...how }, quiet);
   }
 
-  /** What this page just did can be taken back (backend services/tableUndo.ts): the step's id and its words. */
-  onUndoStep(callback: EventCallback<{ id: string; label: string }>) {
+  /** What this page just did can be taken back (backend services/tableUndo.ts): the step's id, its words and its kind. */
+  onUndoStep(callback: EventCallback<{ id: string; label: string; sign?: StepSign }>) {
     this.addListener('undo.step', callback);
   }
 

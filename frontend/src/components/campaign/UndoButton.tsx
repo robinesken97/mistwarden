@@ -1,19 +1,25 @@
 // Added for Mistwarden on 2027-01-02.
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { Undo2 } from 'lucide-react';
+import { Undo2, type LucideIcon, type LucideProps } from 'lucide-react';
 import TopBarMenu, { MenuHeading, MenuRow } from '@/components/campaign/TopBarMenu';
 import { isTypingInto } from '@/components/campaign/map/typingTarget';
+import StepSymbol from '@/components/campaign/StepSymbol';
+import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { useTableUndo } from '@/hooks/useTableUndo';
 import { useUndo } from '@/stores/undoStore';
 
 /** So many of the steps the list shows, newest first. */
 const LISTED = 10;
 
+/** The arrow's drawing leaves more air than the bar's others (rules 5: one size to the eye), so its box is tighter. */
+const Arrow = ((props: LucideProps) => <Undo2 viewBox="2.5 2 19 19" strokeWidth={1.58} {...props} />) as unknown as LucideIcon;
+
 /** The table's Undo: the arrow in the top bar, its list (a long press, a right click, the menu key) and Ctrl or Cmd+Z. Each only takes back what this person did. */
 export default function UndoButton() {
   const steps = useUndo((s) => s.steps);
   const ofTool = useUndo((s) => (s.tool?.undo ? s.tool.what : null));
   const { undo, redo } = useTableUndo();
+  const touch = useCoarsePointer();
   const button = useRef<HTMLButtonElement>(null);
   const newest = steps[steps.length - 1];
 
@@ -38,17 +44,17 @@ export default function UndoButton() {
   return (
     <TopBarMenu
       label="Undo"
-      icon={Undo2}
+      icon={Arrow}
       framed
       align="right"
       buttonRef={button}
       disabled={!ofTool && !newest}
-      title={ofTool ? `Undo ${ofTool}.` : newest ? `Undo: ${newest.label}. Right-click for the last ${LISTED}.` : 'Nothing to undo.'}
+      title={ofTool ? `Undo ${ofTool}.` : newest ? `Undo: ${newest.label}.${touch ? '' : ' Right-click for more.'}` : 'Nothing to undo.'}
       onPress={() => undo()}
-      listClassName="w-72"
+      listClassName="w-max"
     >
-      <MenuHeading>{newest ? 'What you did, newest first' : 'Nothing to undo'}</MenuHeading>
-      {steps.slice(-LISTED).reverse().map((step) => <MenuRow key={step.id} label={step.label} onSelect={() => undo(step.id)} />)}
+      {newest ? <MenuHeading note="Press a row to take back that step alone.">What you did, newest first</MenuHeading> : <MenuHeading>Nothing to undo</MenuHeading>}
+      {steps.slice(-LISTED).reverse().map((step) => <MenuRow key={step.id} symbol={step.sign && <StepSymbol sign={step.sign} />} label={step.label} onSelect={() => undo(step.id)} />)}
     </TopBarMenu>
   );
 }

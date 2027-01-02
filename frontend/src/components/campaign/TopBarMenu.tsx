@@ -59,6 +59,8 @@ export function useDismiss(open: boolean, root: RefObject<HTMLElement | null>, c
 
 export interface MenuRowProps {
   icon?: LucideIcon;
+  /** A game element's own symbol in the icon's place, 18 px. */
+  symbol?: ReactNode;
   label: string;
   onSelect: () => void;
   /** Opens more (a submenu or a dialog): a chevron at the end. */
@@ -75,7 +77,7 @@ export interface MenuRowProps {
 }
 
 /** One row of a top-bar list: 40 px with a mouse, 44 on a touch screen. */
-export function MenuRow({ icon: Icon, label, onSelect, more, pressed, keepOpen, tour, title, tone = 'plain', expanded }: MenuRowProps) {
+export function MenuRow({ icon: Icon, symbol, label, onSelect, more, pressed, keepOpen, tour, title, tone = 'plain', expanded }: MenuRowProps) {
   return (
     <button
       type="button"
@@ -94,6 +96,7 @@ export function MenuRow({ icon: Icon, label, onSelect, more, pressed, keepOpen, 
       )}
     >
       {Icon && <Icon className={cn('w-4 h-4 shrink-0', tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink-muted')} aria-hidden="true" />}
+      {symbol && <span className="grid size-4.5 shrink-0 place-items-center text-ink-muted" aria-hidden="true">{symbol}</span>}
       <span className="min-w-0 flex-1 break-words [text-box:trim-both_cap_alphabetic]">{label}</span>
       {more && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
     </button>
@@ -145,9 +148,14 @@ export function MenuSeparator({ inset }: { inset?: boolean }) {
   return <div className={cn('my-1 h-px bg-hairline', inset && 'mx-3')} role="separator" />;
 }
 
-/** A small heading over a group of rows. */
-export function MenuHeading({ children }: { children: ReactNode }) {
-  return <div className="px-4 pt-u12 pb-u8 only:pb-u12 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{children}</div>;
+/** A small heading over a group of rows, with a `note` on what they do. */
+export function MenuHeading({ children, note }: { children: ReactNode; note?: string }) {
+  return (
+    <div className="px-4 pt-u12 pb-u8 only:pb-u12 text-sm text-ink-muted">
+      <div className={cn('[text-box:trim-both_cap_alphabetic]', note && 'font-semibold text-ink-secondary')}>{children}</div>
+      {note && <div className="my-u12 text-balance [text-box:trim-both_cap_alphabetic]">{note}</div>}
+    </div>
+  );
 }
 
 export interface TopBarMenuProps {
@@ -203,7 +211,7 @@ export default function TopBarMenu({
 
   useDismiss(open, root, close, button, list);
   // Under the button, wherever it stands: the bar's other buttons come and go.
-  const [place, setPlace] = useState({ top: 0, side: 0 });
+  const [place, setPlace] = useState({ top: 0, side: 0, room: 0 });
   // What waits at the page's edge (the tour's offer) would lie over the list.
   useEffect(() => (open ? windowOpen(document.body) : undefined), [open]);
   useLayoutEffect(() => {
@@ -211,10 +219,10 @@ export default function TopBarMenu({
     const measure = () => {
       const at = button.current!.getBoundingClientRect();
       const width = document.documentElement.clientWidth;
-      // A list wider than what is left of the page beside its button (the Undo arrow on a phone) moves over, 8 px from the edge.
-      const room = Math.max(0, width - (list.current?.offsetWidth ?? 0) - 8);
-      const next = { top: at.bottom, side: Math.min(room, align === 'right' ? width - at.right : at.left) };
-      setPlace((was) => (was.top === next.top && was.side === next.side ? was : next));
+      const side = align === 'right' ? width - at.right : at.left;
+      // No wider than the page beside its button, 8 px from the far edge: it stays flush with it (the Undo arrow on a phone).
+      const next = { top: at.bottom, side, room: width - side - 8 };
+      setPlace((was) => (was.top === next.top && was.side === next.side && was.room === next.room ? was : next));
     };
     measure();
     window.addEventListener('resize', measure);
@@ -293,10 +301,10 @@ export default function TopBarMenu({
               'fixed z-80 overflow-y-auto border-float-edge bg-surface',
               sheet
                 ? `inset-x-0 top-auto! ${SHEET_MAX_HEIGHT_CLASS} overscroll-contain rounded-t-2xl border-t pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13`
-                : 'max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-var(--notice-h,0px)-4rem)] py-1 rounded-xl border shadow-[0_10px_25px_var(--color-canvas)]',
+                : 'max-h-[calc(100dvh-var(--notice-h,0px)-4rem)] py-1 rounded-xl border shadow-[0_10px_25px_var(--color-canvas)]',
               listClassName ?? (sheet ? undefined : 'w-60'),
             )}
-            style={sheet ? undefined : { top: place.top + 6, [align]: place.side }}
+            style={sheet ? undefined : { top: place.top + 6, [align]: place.side, maxWidth: place.room }}
           >
             {sheet && <div aria-hidden="true" className="mx-auto mt-2 mb-1 h-1 w-9 rounded-full bg-ink/25" />}
             {typeof children === 'function' ? children(close) : children}
