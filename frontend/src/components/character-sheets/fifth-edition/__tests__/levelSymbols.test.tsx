@@ -54,4 +54,20 @@ describe('levelSymbols', () => {
     // The capitals' middle is 49.3 + 13 - 4.7 = 57.6 (the canvas is the one the module already has); the ring's own middle lands there, not on a whole pixel's.
     expect(150 + shift(ring) + 4.9 - 100).toBeCloseTo(57.6, 3);
   });
+
+  it('moves nothing until it has read everything, so that the paper is laid out once', () => {
+    const line = '<div class="row"><span class="pp-ico"><svg viewBox="0 0 20 20"></svg></span><strong style="display: block">Inspiration</strong></div>';
+    document.body.innerHTML = `<div class="pp-framed">${line.repeat(3)}</div>`;
+    for (const svg of document.querySelectorAll('svg')) Object.defineProperty(svg, 'viewBox', { value: { baseVal: { x: 0, y: 0, width: 20, height: 20 } } });
+    let late = 0;
+    const read = (given: DOMRect) => { if (document.querySelector('[style*="top"]')) late += 1; return given; };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return read(this.matches('.pp-framed') ? box(100.4, 500, 0) : box(150.9, 15, 0)); });
+    Range.prototype.getClientRects = () => [read(box(149.7, 16, 20))] as unknown as DOMRectList;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ measureText: () => ({ fontBoundingBoxAscent: 12.9, actualBoundingBoxAscent: 9.4 }) } as unknown as RenderingContext);
+
+    levelSymbols(document);
+
+    expect(late).toBe(0);
+    for (const word of document.querySelectorAll('strong')) expect(shift(word)).toBeCloseTo(-0.3, 3);
+  });
 });

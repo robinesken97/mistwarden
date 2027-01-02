@@ -109,7 +109,10 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
     row.addEventListener('scroll', measure, { passive: true });
     const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     resized?.observe(row);
-    const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(measure);
+    // Once for all that changes before the next frame: to measure, the browser lays the list out.
+    let frame = 0;
+    const soon = () => { frame ||= requestAnimationFrame(() => { frame = 0; measure(); }); };
+    const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(soon);
     // `hidden` too: a tab panel shown in another's place changes what there is to scroll. So does a row that has
     // finished opening in place (ui/Unfold).
     changed?.observe(row, { childList: true, subtree: true, characterData: true, attributeFilter: ['hidden', 'data-unfolding'] });
@@ -117,6 +120,7 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
       row.removeEventListener('scroll', measure);
       resized?.disconnect();
       changed?.disconnect();
+      cancelAnimationFrame(frame);
     };
   }, [row, axis, slack, cutRow]);
 

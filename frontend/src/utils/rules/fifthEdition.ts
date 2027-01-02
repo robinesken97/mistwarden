@@ -1562,8 +1562,20 @@ const SHIELD_IN_NAME = /\bshield\b/;
 /** Weapon damage written in a hand-typed row's notes, as libraryRows.ts inventoryParts reads it. */
 const WEAPON_DAMAGE_NOTE = /\b\d+d\d+(?:\s*[+-]\s*\d+)?\s+(?:slashing|piercing|bludgeoning)\b/i;
 
-/** The SRD weapon a magic weapon's name holds: the longest run of words (three down to one) the weapon table knows. */
+/** What weaponInName found for each name: one drawing of an inventory asks for every row many times. Names are typed, so it starts anew when full. */
+const weaponsInNames = new Map<string, ReturnType<typeof srdWeaponByName>>();
+const NAMES_KEPT = 2000;
+
+/** The SRD weapon a magic weapon's name holds: the longest run of words (three down to one) the weapon table knows. To read only, as it is kept. */
 function weaponInName(name: string): ReturnType<typeof srdWeaponByName> {
+  if (weaponsInNames.has(name)) return weaponsInNames.get(name);
+  if (weaponsInNames.size >= NAMES_KEPT) weaponsInNames.clear();
+  const found = findWeaponIn(name);
+  weaponsInNames.set(name, found);
+  return found;
+}
+
+function findWeaponIn(name: string): ReturnType<typeof srdWeaponByName> {
   const words = name.toLowerCase().replace(/[()]/g, ' ').split(/\s+/).filter(Boolean);
   for (let size = Math.min(3, words.length); size >= 1; size--) {
     for (let at = 0; at + size <= words.length; at++) {

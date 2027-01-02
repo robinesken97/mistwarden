@@ -29,6 +29,7 @@ import { useHandouts } from '@/hooks/useHandouts';
 import { AssetScope, AssetType } from '@/types';
 import { cn } from '@/utils/cn';
 import { matchesSearch } from '@/utils/folders';
+import { sharedRows, useRowsNear } from '@/hooks/useRowsNear';
 import { handoutDate, handoutLead, timeGroups, type HandoutRow } from '@/utils/handouts';
 import { BigPicture, HandoutDialogs, HandoutRing, type HandoutDialog } from './HandoutsDialogs';
 import { LibraryScroll } from './LibraryScroll';
@@ -146,9 +147,12 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
       } else if (to !== row.seen) void h.setSeen(row, to as 'everyone' | 'hidden');
     },
   };
+  /** The rows near the part on screen, over all folders and months. */
+  const near = useRowsNear(Infinity, JSON.stringify([kind, query, h.flat]));
+  const shared = sharedRows(near.drawn);
   const list = (rows: HandoutRow[], underToday = false) => (
     <div className="row-list">
-      {rows.map((row) => (
+      {shared.take(rows).map((row) => (
         <HandoutLine key={row.key} row={row} said={handoutLead(row, h.isGM, nameOf)} saidToGm={h.isGM ? handoutLead(row, true, nameOf) : ''} folder={h.isGM && !inFolders ? row.folder : ''}
           date={row.date ? handoutDate(row.date, now, underToday) : ''} isGM={h.isGM} busy={h.busyKey === row.key} menuOpen={menu?.key === row.key} onMenu={toggleMenu} acts={acts} />
       ))}
@@ -226,7 +230,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
         <div {...menuHandlers}>
           {h.loading ? (
             <p role="status" className={cn(NONE, 'flex items-center justify-center gap-2')}><Loader2 className="size-4 animate-spin" aria-hidden="true" />Loading</p>
-          ) : empty ? <p className={cn(NONE, CAP)}>{empty}</p> : groups}
+          ) : empty ? <p className={cn(NONE, CAP)}>{empty}</p> : <>{groups}{shared.more() && <div ref={near.end} />}</>}
         </div>
       </LibraryScroll>
 
