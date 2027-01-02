@@ -200,7 +200,7 @@ async function fighter(): Promise<Character> {
 function Trade() {
   const [character, setCharacter] = useState<Character>();
   useEffect(() => { void fighter().then((c) => { Object.assign(api, { getCharacter: async () => ({ character: c }), updateCharacter: async (_id: string, body: object) => ({ character: { ...c, ...body } }) }); setCharacter(c); }); }, []);
-  return character ? <ChangeOriginWindow character={character} what={(q.get('what') ?? 'class') as 'class'} isGm={q.has('dm')} onClose={noop} onApplied={noop} /> : null;
+  return character ? <ChangeOriginWindow character={character} what={(q.get('what') ?? 'class') as 'class'} isGm={q.has('dm')} atTable={q.has('player') || q.has('dm')} onClose={noop} onApplied={noop} /> : null;
 }
 async function driveTrade() {
   const to = q.get('to'), at = q.get('at'), part = q.get('sub');
