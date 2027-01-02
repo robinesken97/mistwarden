@@ -63,7 +63,7 @@ it('shows damage the dice cannot read as no roll, and hands a click on it to the
   const row = cell.closest('tr') as HTMLElement;
   expect(row.className).toContain('hover:not-has-[[data-not-a-roll]:hover]:bg-ink/5');
   expect(row.className).not.toMatch(/(^|\s)hover:bg-ink\/5/);
-  expect(row.querySelector('svg.lucide-dices')?.getAttribute('class')).toContain('group-hover:not-group-has-[[data-not-a-roll]:hover]:opacity-60');
+  expect(row.querySelector('svg.lucide-dices')?.getAttribute('class')).toContain('group-hover:opacity-60 [@media(hover:hover)]:group-has-[[data-not-a-roll]:hover]:opacity-0');
 
   fireEvent.click(damage);
   // Never the skill: the click on the damage once fell through to the row,

@@ -5,7 +5,7 @@
  * `hold` keeps it open on every tab: what only the open head has (the form's switch, the hit point panel) must stay in sight.
  */
 
-import { useCallback, useLayoutEffect, useRef, useState, type UIEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject, type UIEvent } from 'react';
 import type { SheetTabId } from './types';
 
 const SHORT = 800;
@@ -16,9 +16,8 @@ const SCROLLED = 24;
 /** The collapsed head's height, what the body gains less is scrolled away. */
 const SHRUNK = 60;
 
-export function useCollapse(tab: SheetTabId, hold = false, wide = false) {
+export function useCollapse(tab: SheetTabId, hold: boolean, wide: boolean, head: RefObject<HTMLDivElement | null>) {
   const root = useRef<HTMLDivElement>(null);
-  const head = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const [short, setShort] = useState(false);
   const [low, setLow] = useState(false);
@@ -56,7 +55,7 @@ export function useCollapse(tab: SheetTabId, hold = false, wide = false) {
       const gained = (head.current?.offsetHeight ?? SHRUNK) - SHRUNK;
       if (scrollTop > SCROLLED && scrollHeight - clientHeight > gained + SCROLLED) setChosen((c) => ({ ...c, [tab]: true }));
     } else if (scrollTop <= 0 && !startsShut) setChosen((c) => ({ ...c, [tab]: false }));
-  }, [tab, hold, collapsed, startsShut]);
+  }, [tab, hold, collapsed, startsShut, head]);
 
   // Pressed open, the shrunk head's button is gone: the focus goes on into the head.
   const focusHead = useRef(false);
@@ -68,7 +67,7 @@ export function useCollapse(tab: SheetTabId, hold = false, wide = false) {
     if (collapsed || !focusHead.current) return;
     focusHead.current = false;
     head.current?.focus({ preventScroll: true });
-  }, [collapsed]);
+  }, [collapsed, head]);
 
-  return { root, head, body, collapsed, low, onScroll, open };
+  return { root, body, collapsed, low, onScroll, open };
 }

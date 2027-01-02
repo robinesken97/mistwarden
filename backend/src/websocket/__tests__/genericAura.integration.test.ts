@@ -34,7 +34,8 @@ import { zonesAfterCharacter, zonesAfterConditions, featureAuraId, syncZones } f
 import { clearEffectConditions, endConcentration, type EndedRow } from '../../services/effects';
 import { onTurnChange, passTime, runHook } from '../../services/effectClock';
 import { PRACTICE_STAT_BLOCKS } from '../../services/practiceCampaign';
-import { rollInitiative } from '../../services/initiative';
+import { rollInitiative, sendInitiativeState } from '../../services/initiative';
+import type { InitiativeAsk } from '../../services/initiativeAsks';
 import { clearState, setState } from '../initiativeState';
 import { endStatesOfUnconscious } from '../../services/unconsciousStates';
 import { stateEffect } from '../../utils/rules/effects/states';
@@ -775,6 +776,21 @@ describe('at a creature\'s turn, and as it rolls initiative', () => {
     expect(await rolled()).toEqual([`${plain}-2`, false]);
     await edit(foe, { visible: false });
     expect(await rolled()).toEqual([`${plain}-2`, true]);
+  });
+
+  it('is in the bonus its player is told before the roll, but not while some player is not sent the holder', async () => {
+    await edit(allyTok, { controlledBy: playerId });
+    const told = async () => {
+      setState(campaignId, { active: false, round: 0, currentTokenId: null, asked: [allyTok], combatants: [{ tokenId: allyTok, mapId, name: 'Odo', imageUrl: '', initiative: null, hp: null, type: 'player', disposition: null, characterId: allyChar }] } as never);
+      const heard: Array<[string, InitiativeAsk]> = [];
+      await sendInitiativeState(server.io, campaignId, [{ userId: playerId, role: 'PLAYER', campaignId, emit: (event: string, ask: InitiativeAsk) => heard.push([event, ask]) } as never]);
+      return heard.filter(([event]) => event === 'initiative.ask').map(([, ask]) => ask.tokens);
+    };
+    expect(await told()).toEqual([[{ tokenId: allyTok, mapId, bonus: 0 }]]);
+    await dread({ initiative: -2 });
+    expect(await told()).toEqual([[{ tokenId: allyTok, mapId, bonus: -2 }]]);
+    await edit(foe, { visible: false });
+    expect(await told()).toEqual([[{ tokenId: allyTok, mapId, bonus: 0 }]]);
   });
 });
 

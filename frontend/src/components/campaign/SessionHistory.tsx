@@ -124,7 +124,7 @@ export default function SessionHistory({ drafts }: { drafts?: RecapDrafts } = {}
     const editing = draft !== undefined;
     return (
       // An opened row (sketch 2d): its surface 16 px under a group head too, and no hairline under it.
-      <article key={session.id} data-row-item="" aria-label={`Session ${n}`} className="first:[&>[data-open]]:mt-3! [&:has([data-open])+article>:first-child]:border-t-transparent!">
+      <article key={session.id} data-row-item="" aria-label={`Session ${n}`} className="first:[&>[data-open]]:mt-3! [&:has([data-open])+article>[data-row-item]]:border-t-transparent!">
         <SheetRow
           symbol={<CalendarDays aria-hidden="true" />}
           title={`Session ${n}`}

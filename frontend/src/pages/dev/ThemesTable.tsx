@@ -13,6 +13,7 @@
 //   ?player          the table as a player sees it
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
+//   ?encounter=one|three|six|hidden|new|waiting|failed|ready, with ?player ask|several|rolled|failed   the encounter cards (encounterSample.tsx), no fight yet; &strip: first the banner at the top of the map
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
 //   ?art=figure|round|owl|shade|dragon|none   the ogre is a Bandit Captain with that picture (tokenArt/draw.mjs)
 //   ?block=1         the ogre has its stat block, none is open: a press on it opens it
@@ -29,6 +30,7 @@
 //   ?npc=<token id>  the DM's NPC editor open on that token (ogre), as the campaign page lays it over the table
 // ============================================
 
+import { atTable } from '@/utils/pageMarks';
 import { COMPACT_LAYOUT_QUERY, PHONE_QUERY, SIDEWAYS_QUERY, type TableLayout } from '@/constants/layout';
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { CampaignRole, CampaignStatus, TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
@@ -73,6 +75,7 @@ import LibraryTabs from '@/components/campaign/LibraryTabs';
 import { wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { closeLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import EncounterSample, { encounterTokens, keptFromPlayers } from './encounterSample';
 import { sampleEvents, sampleRolls } from './eventSample';
 import { Table, token, noop, CAMPAIGN_ID, PLAYER, SAMPLE_MOODS } from './panelHarness';
 import { EFFECTS, paladin, sheet as sampleSheet } from './sheet/aldric';
@@ -107,10 +110,11 @@ const TURN = SCENE?.turn ?? 'aria';
 const [COLUMNS, ROWS] = SCENE ? [SCENE.map.width, SCENE.map.height] : [16, 12];
 const CELL = 70;
 const SKETCH = Q.has('sketch');
+const ENCOUNTER = Q.get('encounter');
 const CASE = Q.get('sketch');
 const SESSION = Q.get('session') === 'running' || Q.get('session') === 'paused' ? sketchSession() : null;
 // The wide layout's saved choice: the panel open, on Party or on the session panel the page names.
-localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party: Q.get('tab') !== 'log' && Q.get('tab') !== 'initiative' }));
+localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: !ENCOUNTER, party: Q.get('tab') !== 'log' && Q.get('tab') !== 'initiative' }));
 // ?tab=sheet: whose sheets there are, and the one last open here.
 const SHEET = TAB === 'sheet' ? Q.get('sheet') ?? 'own' : null;
 const hp = (current: number, maximum: number) => ({ hp: { current, maximum, temporary: 0 }, armorClass: 16 });
@@ -289,7 +293,11 @@ const TABLE_TOKENS: Token[] = [
   tk('wisp', 'Wisp', 13, 9, TokenType.NPC, TokenDisposition.NEUTRAL, { layer: TokenLayer.SPIRIT, showHpBar: false }),
 ];
 /** ?tab=sheet: the three figures are the three sheets. */
-const TOKENS = SCENE ? SCENE.tokens : ART ? TABLE_TOKENS.map((t) => (t.id === 'ogre' ? { ...t, name: Q.get('name') ?? 'Bandit Captain', imageUrl: tokenArt(ART), position: { x: 8, y: 6 }, size: { width: 1, height: 1 }, conditions: [], hp: { current: 52, max: 65, temp: 0 }, showHpBar: true } as Token : t)) : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
+const TOKENS = SCENE ? SCENE.tokens : ENCOUNTER ? [
+  ...TABLE_TOKENS.filter((t) => t.type === TokenType.PLAYER).map((t) => ({ ...t, conditions: [] })),
+  ...encounterTokens(ENCOUNTER).filter(([id]) => !PLAYER || !keptFromPlayers(ENCOUNTER, id)).map(([id, name, x, y]) => tk(id, name, x, y, TokenType.NPC, TokenDisposition.HOSTILE, { showHpBar: false, visible: !keptFromPlayers(ENCOUNTER, id) })),
+  ...(PLAYER && ENCOUNTER === 'several' ? [tk('owl', 'Owl', 3, 6, TokenType.NPC, TokenDisposition.FRIENDLY), tk('bear', 'Brown Bear', 5, 4, TokenType.NPC, TokenDisposition.FRIENDLY)] : []),
+] : ART ? TABLE_TOKENS.map((t) => (t.id === 'ogre' ? { ...t, name: Q.get('name') ?? 'Bandit Captain', imageUrl: tokenArt(ART), position: { x: 8, y: 6 }, size: { width: 1, height: 1 }, conditions: [], hp: { current: 52, max: 65, temp: 0 }, showHpBar: true } as Token : t)) : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
   const its = SHEETS[i];
   if (!its) return t;
   const { hp } = its.data as unknown as { hp: { current: number; maximum: number; temporary: number } };
@@ -304,7 +312,7 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
   kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z', ...over,
 });
-const AREAS: MapArea[] = SCENE ? SCENE.areas : SHEET || Q.has('target') || ART ? [] : [
+const AREAS: MapArea[] = SCENE ? SCENE.areas : SHEET || ENCOUNTER || Q.has('target') || ART ? [] : [
   area('fb', { spellId: 'fb', label: 'Fireball', element: 'fire', anchorX: 11 * CELL, anchorY: 6 * CELL, sizeFt: 20, damage: '8d6', damageType: 'fire', saveAbility: 'dex', saveDc: 15 }),
   area('cone', { label: 'Cone of Cold', element: 'cold', shape: 'cone', anchorX: 6.5 * CELL, anchorY: 5.5 * CELL, angle: 0.2, sizeFt: 30, damage: '8d8', damageType: 'cold', saveAbility: 'con' }),
 ];
@@ -348,10 +356,10 @@ const seed = () => {
   useGameStore.getState().setTokens(CROWD || Q.has('block') ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: ART ? CAPTAIN_BLOCK : OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
   if (TRAVEL) return;
   useGameStore.setState({
-    selectedTokenId: TURN, selectedTokenIds: [TURN],
+    selectedTokenId: ENCOUNTER ? null : TURN, selectedTokenIds: ENCOUNTER ? [] : [TURN],
     combat: {
-      active: true, round: 2, currentTokenId: TURN,
-      combatants: TOKENS.filter((t) => t.hp).map((t, i) => ({
+      active: !ENCOUNTER, round: ENCOUNTER ? 0 : 2, currentTokenId: ENCOUNTER ? null : TURN,
+      combatants: ENCOUNTER ? [] : TOKENS.filter((t) => t.hp).map((t, i) => ({
         tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: 20 - i, hp: t.hp, type: t.type === TokenType.PLAYER ? 'player' : 'npc', disposition: t.disposition, characterId: t.characterId,
         economy: SHEET ? { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } : { action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 },
       })),
@@ -359,7 +367,7 @@ const seed = () => {
     // In a scene the cast has one effect: Bless, which Corvin concentrates on.
     ...(SHEET && { effects: [...new Map(EFFECTS.filter((e) => !SCENE || e.id === 'Bless').map((e) => [e.id, SCENE ? { ...e, targetCharacterId: SHEET_OF, concentration: true, sourceCharacterId: SHEET_OF } : e])).values()] }),
   } as never);
-  useCombatEvents.setState({ events: TAB === 'log' ? sampleEvents('gm') : {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
+  useCombatEvents.setState({ events: TAB === 'log' ? sampleEvents('gm') : {}, offers: ENCOUNTER || Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
 };
 
 /** ?target=: what the sheet hands over when an action is pressed, answered as sent. */
@@ -409,7 +417,7 @@ function Inner() {
       for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
       fire('onAreasState', { mapId: 'keep', areas: AREAS });
       // Selecting an own token brings its sheet forward: another player's stays only without that.
-      if (SHEET !== 'reader') useGameStore.getState().selectToken(TURN);
+      if (SHEET !== 'reader' && !ENCOUNTER) useGameStore.getState().selectToken(TURN);
       if (SHEET === 'reader' || SHEET === 'spectator') openSheet({ characterId: PLAYER ? 'Maren' : SHEET_OF });
     }, 600);
     // The tab on the left: Party is the saved choice, any other is pressed once the tabs have drawn.
@@ -447,7 +455,7 @@ function Inner() {
   }), []);
   if (!campaign || !ready) return null;
   const page = (
-    <div data-table-page="" className="flex h-dvh min-h-0 flex-col bg-canvas">
+    <div ref={atTable} data-table-page="" className="flex h-dvh min-h-0 flex-col bg-canvas">
       <SpellAreaCampaign.Provider value={CAMPAIGN_ID}>
         <TableHosts parts={parts}>
           {/* ?offline=1 shows the top bar without its connection. */}
@@ -460,6 +468,7 @@ function Inner() {
       <TableNoticeHost />
       {Q.has('conc') && <WebSocketContext.Provider value={bus as never}><TableCharacterNotices userId="p1" mine={new Set(['char-aria'])} isGm={false} /></WebSocketContext.Provider>}
       <TableTurnPrompts userId={PLAYER ? 'p1' : 'dm'} isGm={!PLAYER} automation={campaign.automation} />
+      {ENCOUNTER && <EncounterSample state={ENCOUNTER} player={PLAYER} strip={Q.has('strip')} />}
       {Q.has('video') && <WebSocketContext.Provider value={bus as never}><AtmosphereYouTube fromGM={false} /></WebSocketContext.Provider>}
     </div>
   );

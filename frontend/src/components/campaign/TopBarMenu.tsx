@@ -6,11 +6,13 @@
 // on a press outside it, on Escape (the keys go back to its button) and
 // after one of its rows is pressed, unless the row keeps it open. The arrow
 // keys move between its rows. Rows a map draws into it through a portal
-// (stores/tableChromeStore.ts) count as its own.
+// (stores/tableChromeStore.ts) count as its own. It is drawn on <body>
+// (FloatingLayer), over the cards on the map.
 // ============================================
 
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { Check, ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
+import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
 import { SHEET_MAX_HEIGHT_CLASS } from '@/constants/layout';
 
@@ -28,15 +30,16 @@ export const BAR_BUTTON_ON = 'bg-brand/20! text-brand-ink font-semibold shadow-[
 
 /**
  * While `open`, a press outside `root` or Escape calls `close`; Escape
- * hands the keys back to `returnTo`.
+ * hands the keys back to `returnTo`. `layer`: what stands outside `root` in
+ * the page but belongs to it (a list drawn on <body>).
  */
-export function useDismiss(open: boolean, root: RefObject<HTMLElement | null>, close: () => void, returnTo?: RefObject<HTMLElement | null>) {
+export function useDismiss(open: boolean, root: RefObject<HTMLElement | null>, close: () => void, returnTo?: RefObject<HTMLElement | null>, layer?: RefObject<HTMLElement | null>) {
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
     if (!open) return;
     const onPress = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) closeRef.current();
+      if (!root.current?.contains(e.target as Node) && !layer?.current?.contains(e.target as Node)) closeRef.current();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -49,7 +52,7 @@ export function useDismiss(open: boolean, root: RefObject<HTMLElement | null>, c
       document.removeEventListener('pointerdown', onPress);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open, root, returnTo]);
+  }, [open, root, returnTo, layer]);
 }
 
 export interface MenuRowProps {
@@ -193,7 +196,20 @@ export default function TopBarMenu({
   const closeRef = useRef(close);
   closeRef.current = close;
 
-  useDismiss(open, root, close, button);
+  useDismiss(open, root, close, button, list);
+  // Under the button, wherever it stands: the bar's other buttons come and go.
+  const [place, setPlace] = useState({ top: 0, side: 0 });
+  useLayoutEffect(() => {
+    if (!open || sheet) return;
+    const measure = () => {
+      const at = button.current!.getBoundingClientRect();
+      const next = { top: at.bottom, side: align === 'right' ? document.documentElement.clientWidth - at.right : at.left };
+      setPlace((was) => (was.top === next.top && was.side === next.side ? was : next));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  });
   // A row pressed closes the list, rows a map portals in included: their
   // clicks reach this element in the page, though not in React's tree.
   useEffect(() => {
@@ -249,29 +265,32 @@ export default function TopBarMenu({
         {text && <span>{text}</span>}
         {text && <ChevronDown className="-ml-0.5 w-3 h-3 shrink-0 text-ink-muted" strokeWidth={3} aria-hidden="true" />}
       </button>
-      {/* A sheet's backdrop: a press on it closes the sheet and reaches nothing under it. */}
-      {open && pointer && !sheet && (
-        <span aria-hidden="true" className={cn('absolute top-[calc(100%+2px)] z-81 size-2.5 rotate-45 border-l border-t border-float-edge bg-surface', align === 'right' ? 'right-[14px]' : 'left-[14px]')} />
-      )}
-      {open && sheet && <div aria-hidden="true" onClick={close} className={cn('fixed inset-x-0 top-0 z-79 bg-black/40', listClassName)} />}
       {open && (
-        <div
-          ref={list}
-          id={listId}
-          role="group"
-          aria-label={label}
-          onKeyDown={moveFocus}
-          className={cn(
-            sheet
-              ? `fixed inset-x-0 top-auto! z-80 ${SHEET_MAX_HEIGHT_CLASS} overflow-y-auto overscroll-contain rounded-t-2xl border-t border-float-edge bg-surface pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13`
-              : 'absolute top-[calc(100%+6px)] z-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] overflow-y-auto py-1 rounded-xl border border-float-edge bg-surface shadow-[0_10px_25px_var(--color-canvas)]',
-            !sheet && (align === 'right' ? 'right-0' : 'left-0'),
-            listClassName ?? (sheet ? undefined : 'w-60'),
+        <FloatingLayer>
+          {pointer && !sheet && (
+            <span aria-hidden="true" className="fixed z-81 size-2.5 rotate-45 border-l border-t border-float-edge bg-surface" style={{ top: place.top + 2, [align]: place.side + 14 }} />
           )}
-        >
-          {sheet && <div aria-hidden="true" className="mx-auto mt-2 mb-1 h-1 w-9 rounded-full bg-ink/25" />}
-          {typeof children === 'function' ? children(close) : children}
-        </div>
+          {/* A sheet's backdrop: a press on it closes the sheet and reaches nothing under it. */}
+          {sheet && <div aria-hidden="true" onClick={close} className={cn('fixed inset-x-0 top-0 z-79 bg-black/40', listClassName)} />}
+          <div
+            ref={list}
+            id={listId}
+            role="group"
+            aria-label={label}
+            onKeyDown={moveFocus}
+            className={cn(
+              'fixed z-80 overflow-y-auto border-float-edge bg-surface',
+              sheet
+                ? `inset-x-0 top-auto! ${SHEET_MAX_HEIGHT_CLASS} overscroll-contain rounded-t-2xl border-t pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13`
+                : 'max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] py-1 rounded-xl border shadow-[0_10px_25px_var(--color-canvas)]',
+              listClassName ?? (sheet ? undefined : 'w-60'),
+            )}
+            style={sheet ? undefined : { top: place.top + 6, [align]: place.side }}
+          >
+            {sheet && <div aria-hidden="true" className="mx-auto mt-2 mb-1 h-1 w-9 rounded-full bg-ink/25" />}
+            {typeof children === 'function' ? children(close) : children}
+          </div>
+        </FloatingLayer>
       )}
     </div>
   );

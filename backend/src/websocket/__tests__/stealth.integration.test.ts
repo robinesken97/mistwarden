@@ -323,9 +323,17 @@ describe('stealth.clear and what else ends a total', () => {
     order('brann', 'goblin');
     await call(player, 'stealth.roll', { tokenId: 'brann' });
     // The event has no acknowledgement: the emptied order says it is done.
-    const ended = new Promise<void>((resolve) => { gm.on('initiative.state', (s: { combatants: unknown[] }) => { if (!s.combatants.length) resolve(); }); });
-    gm.emit('initiative.end');
-    await ended;
+    const end = async () => {
+      const ended = new Promise<void>((resolve) => { gm.on('initiative.state', (s: { combatants: unknown[] }) => { if (!s.combatants.length) resolve(); }); });
+      gm.emit('initiative.end');
+      await ended;
+    };
+    // An order that never started is only called off: who hid is still hidden.
+    await end();
+    expect(await hiding()).toEqual(['brann']);
+    order('brann', 'goblin');
+    setState(campaignId, { ...getState(campaignId)!, active: true });
+    await end();
     expect(await hiding()).toEqual([]);
 
     await call(player, 'stealth.roll', { tokenId: 'brann' });
