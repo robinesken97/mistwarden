@@ -407,6 +407,7 @@ export function useMapControls(config: MapControlsConfig) {
     zoomIn,
     zoomOut,
     fitToScreen,
+    setView,
     bringIntoView,
 
     // Pan controls

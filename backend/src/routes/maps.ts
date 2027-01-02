@@ -1624,8 +1624,13 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         let tokens = gridChanged
           ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
-        // On a travel map a token is a marker: its size, its senses and its light stay as they were in feet, and count from there once the map has feet again.
+        // On a travel map a token is a marker: its size stays as it was in feet, and counts from there once the map has feet again.
         const feetWere = isTravelMap(current) ? before?.battleFeet ?? feetNow : current.feetPerSquare;
+        // Its senses and its light are the map's own feet, as on every map: a scene it goes to reads them so.
+        if (feetChanged && (isTravelMap(current) || isTravelMap({ feetPerSquare: feetNow }))) {
+          const feetNext = isTravelMap({ feetPerSquare: feetNow }) ? feetNow : feetWere;
+          tokens = tokens.map((t) => rescaleSenses(t, current.feetPerSquare, feetNext));
+        }
         if (feetChanged && !isTravelMap({ feetPerSquare: feetNow }) && feetWere !== feetNow) {
           inForms = await rescaleSizes(tx, campaignId, tokens, feetWere, feetNow);
           tokens = tokens.map((t) => rescaledForm(rescaleTokenAround(t, feetWere, feetNow, grid), feetWere, feetNow));
