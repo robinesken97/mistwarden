@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableCards } from '@/stores/tableCardsStore';
 import { cancelTargets, useTargets } from '@/stores/targetStore';
 import { dieRows } from '@/utils/featureBlocks';
 import { tableDieRoll } from '@/utils/dieRolls';
@@ -125,6 +126,7 @@ describe('a price that is chosen', () => {
     await onMap('o');
     expect(sent()).toEqual([{ do: 'spend', points: 1, target: { tokenId: 'o' } }]);
     expect(toast()).toEqual(['A card asks first, nothing is spent yet.']);
+    expect(screen.queryByRole('group', { name: 'Heal' })).toBeNull();
   });
 
   it('lets the DM go on without the points, a player not', async () => {
@@ -214,9 +216,13 @@ describe('dice rolled ahead', () => {
   const held = { aheadDice: [{ id: 'a', sides: 6, value: 4, feature: NAME }, { id: 'b', sides: 6, value: 2, feature: NAME }] };
 
   it('rolls them, or takes what each real die showed', async () => {
+    let windows = 0;
+    socket.useFeature.mockImplementationOnce(async () => { await Promise.resolve(); windows = useTableCards.getState().ownRolls; return { ok: true }; });
     await open(sheetOf([gift(ahead)]));
     await press('Roll ahead');
     expect(sent()).toEqual([{ do: 'rollAhead' }]);
+    // The row shows them, so no window for a secret roll opens over it.
+    expect([windows, useTableCards.getState().ownRolls]).toEqual([1, 0]);
     cleanup();
     table.automation = { dice: 'table' };
     await open(sheetOf([gift(ahead)]));

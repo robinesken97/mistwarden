@@ -42,6 +42,7 @@ const JOIN_ALLOWED: Record<string, string> = {
   'components/character/builder/CharacterBuilder.tsx': 'held by level-up-look',
   'components/character/builder/originSteps.tsx': 'held by level-up-look',
   'components/sheet/tab-inventory/index.tsx': 'one value of the fact list',
+  'components/sheet/tab-sheet/FeatureBlocks.tsx': 'one value of the fact list',
   'utils/featureUses.ts': 'a line of what changed, as sent',
   'utils/itemEffects.ts': 'an effect in words',
   'utils/libraryRows.ts': 'one part of a row, the weapon\'s properties',

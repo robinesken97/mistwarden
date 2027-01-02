@@ -24,6 +24,7 @@ import TotalField from '@/components/ui/TotalField';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
+import { shownOnCard } from '@/stores/tableCardsStore';
 import { chooseTargets, type Sent } from '@/stores/targetStore';
 import type { FeatureUseAck, FeatureUseRequest } from '@/types/featureUse';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -84,10 +85,10 @@ function useBlock({ table, feature, index, icon }: BlockProps) {
     self, reachFt: { near: feet }, without: null,
   });
   /** One creature: chosen on the map where the character stands on the one shown, else the one selected there. */
-  const creature = (feet: number, self: boolean, send: (tokenId: string) => Parameters<typeof ask>) => {
+  const creature = (feet: number, self: boolean, send: (tokenId: string) => Parameters<typeof ask>, done?: () => void) => {
     setProblem('');
-    if (onMap) chooseTargets({ ...choice(feet, self), need: { kind: 'one' }, send: ([tokenId]) => ask(...send(tokenId)) });
-    else if (marked) void press(...send(marked));
+    if (onMap) chooseTargets({ ...choice(feet, self), need: { kind: 'one' }, send: async ([tokenId]) => { const answer = await ask(...send(tokenId)); if (answer.ok) done?.(); return answer; } });
+    else if (marked) void press(...send(marked)).then((taken) => { if (taken) done?.(); });
     else setProblem('Select the creature on the map first.');
   };
   const point = (feet: number, range: number, send: (at: { mapId: string; at: { x: number; y: number } }) => Parameters<typeof ask>) => {
@@ -115,7 +116,7 @@ const Shown = ({ buttons, lines, problem }: { buttons: ReactNode; lines: (string
 /** The question in the button's place. Its first field takes the focus, and Escape or Cancel leaves it with nothing sent. */
 const Question = ({ label, verb, busy, off, problem, onBack, onSend, children }: { label: string; verb: string; busy: boolean; off: boolean; problem: string; onBack: () => void; onSend: () => void; children: ReactNode }) => (
   <div role="group" aria-label={label} className="fields-mid @container flex flex-col gap-3" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
-    {children}
+    <div className="flex flex-col gap-6">{children}</div>
     <Problem text={problem} />
     <div className={WINDOW_ACTIONS}>
       <Button variant="soft" onClick={onBack}>Cancel</Button>
@@ -196,7 +197,7 @@ function SpendBlock(props: Kind<'chosenCost'>) {
   ];
   const submit = async () => {
     if (off || busy) return;
-    if (block.to === 'one') { creature(block.feet ?? 5, true, send); return; }
+    if (block.to === 'one') { creature(block.feet ?? 5, true, send, () => go(null)); return; }
     if (await press(...send())) go(null);
   };
   const names = price.unit === 'use' ? 'Uses' : 'Points';
@@ -255,7 +256,7 @@ function StudyBlock(props: Kind<'showsDefenses'>) {
     <div className="flex flex-col gap-4">
       <Shown problem={problem} lines={[titled(block), price.text]} buttons={<Button variant="soft" loading={busy} disabled={price.short && !table.isGm} onClick={() => creature(block.feet, false, study)}>Study</Button>} />
       {studied && (
-        <FactList aria-label={`What ${studied.name} is`}>
+        <FactList ruled="closed" aria-label={`What ${studied.name} is`}>
           <Fact label="Studied">{studied.name}</Fact>
           {SHOWN.map(([label, symbol, list]) => (
             <Fact key={label} label={label} icon={<ElementIcon name={symbol} size={14} className={FACT_ICON} />}>
@@ -287,7 +288,8 @@ function AheadBlock(props: Kind<'rollAhead'>) {
   const count = aheadCount(sheet, block);
   const held = aheadOf(sheet, feature).filter((d) => d.sides === block.sides);
   const go = (to: true | null) => { setProblem(''); setFaces([]); show(to); };
-  const roll = (typed?: number[]) => press({ do: 'rollAhead', ...(which && { which }) }, () => `${count}d${block.sides} rolled ahead.`, price.payer, typed && { typed });
+  // The row shows the dice, so the window for a secret roll stays shut.
+  const roll = (typed?: number[]) => shownOnCard(press({ do: 'rollAhead', ...(which && { which }) }, () => `${count}d${block.sides} rolled ahead.`, price.payer, typed && { typed }));
   if (open) {
     const shown = Array.from({ length: count }, (_, i) => (/^\d+$/.test(faces[i] ?? '') ? Number(faces[i]) : NaN));
     const fits = (n: number) => n >= 1 && n <= block.sides;
@@ -298,7 +300,7 @@ function AheadBlock(props: Kind<'rollAhead'>) {
         <EditorField label={`What ${count}d${block.sides} showed`} hint={`Each from 1 to ${block.sides}. ${price.text ?? ''}`.trim()}>
           <div className="flex flex-wrap justify-center gap-2">
             {shown.map((n, i) => (
-              <Input key={i} aria-label={`Die ${i + 1}`} inputMode="numeric" autoComplete="off" maxLength={3} autoFocus={i === 0} disabled={busy} value={faces[i] ?? ''} aria-invalid={(!!faces[i] && !fits(n)) || undefined}
+              <Input key={i} aria-label={`Die ${i + 1}`} inputMode="numeric" autoComplete="off" maxLength={3} autoFocus={i === 0} disabled={busy} value={faces[i] ?? ''} invalid={!!faces[i] && !fits(n)}
                 onChange={(e) => setFaces(Object.assign([...faces], { [i]: e.target.value.trim() }))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void submit(); } }} className={`${NUMBER_BOX} w-18!`} />
             ))}
           </div>
