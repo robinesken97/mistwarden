@@ -21,5 +21,18 @@
       "AtmosphereMood": "The starter moods.",
       "session": "Signing in."
     }
+  },
+  "restoring": {
+    "changed": {},
+    "gone": {
+      "SystemLog": "The line that says the backup was made, written after it.",
+      "session": "A backup leaves the sign-ins out.",
+      "_prisma_migrations": "The same migrations, run anew on the restored database."
+    },
+    "added": {
+      "SystemLog": "The line that says the backup was restored.",
+      "session": "Signing in.",
+      "_prisma_migrations": "The same migrations, run anew on the restored database."
+    }
   }
 }

@@ -154,6 +154,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A database migration that stops half-way, on a full disk for example, is undone as a whole. Its first steps stayed before, and the next start could not go on even with the cause removed. The backend's log now names the migration that stopped and the command that lets it run again, and says when the disk is full.
+- Restoring a backup on a server just set up no longer mixes the SRD library still being imported into the restored one, and waits for what the server was still writing, such as explored ground.
+- A gallery picture shown to named players is no longer shown to one who left or was removed and comes back, as it already was with documents.
+- A character that leaves a campaign or is deleted takes along the time still counted for it there, such as the hours until it wakes.
 - A full reset of the practice campaign closes the attack cards, save prompts and reactions still open on everybody's screen.
 - A token linked to a character no longer shows old hit points of its own in the initiative order.
 - **Picture in the card**: a framed picture stays under the pointer from the first drag instead of jumping, and can be moved to either side of a wide card.

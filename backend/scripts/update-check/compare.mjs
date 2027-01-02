@@ -46,7 +46,7 @@ for (const [t, table] of was) {
   total += old.size;
   if (!old.size) empty.push(t);
   const lost = [...old.keys()].filter((k) => !fresh.has(k)), made = [...fresh.keys()].filter((k) => !old.has(k));
-  if (lost.length) say(false, `${t}: ${lost.length} of ${old.size} rows gone, such as ${lost[0]}`);
+  if (lost.length) say(t in (expected.gone ?? {}), `${t}: ${lost.length} of ${old.size} rows gone, such as ${lost[0]}. ${expected.gone?.[t] ?? ''}`);
   if (made.length) say(t in expected.added, `${t}: ${made.length} rows more. ${expected.added[t] ?? ''}`);
   const changed = new Map();
   for (const [k, row] of old) for (const c of columns) if (fresh.has(k) && row[c] !== fresh.get(k)[c]) changed.set(c, [...(changed.get(c) ?? []), [k, row[c], fresh.get(k)[c]]]);
