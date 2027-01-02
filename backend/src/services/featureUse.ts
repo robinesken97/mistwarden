@@ -27,6 +27,7 @@ import { areaHitFor, areaPath, tokensInArea } from '../utils/areaGeometry';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { sheetModifiers } from '../utils/rules/effects/evaluate';
 import { formulaValue } from '../utils/rules/effects/formula';
+import type { TypedRoll } from '../validators/typedRoll';
 import { AHEAD_DICE_MAX, readEffects, type AllyActs, type AuraReach, type DiceFormula, type Effect, type Formula, type Modifier } from '../utils/rules/effects/model';
 import { costPayerNames, fifthEditionSpellSaveDC, type FeatureCost } from '../utils/rules/fifthEdition';
 import { withSpellAbility } from '../utils/rules/spellAbility';
@@ -243,20 +244,24 @@ async function spend(using: Using, { points, target, which, typed }: FeatureUseO
     if (there?.ok === false) return there;
     const taken = await take();
     // No dice are left to roll in it, so nothing else puts the total in the log: said once the price is taken, on a card later than it was asked.
-    if (taken.ok && typed) await bestEffort('feature.use typed', async () => {
-      const { secret, audience, named } = await ownDiceReaders(member.campaignId, holder.token);
-      const kind = 'damage' in does.action ? 'damage' : 'heal';
-      const words = named ? name : UNNAMED[kind];
-      await rollForMember(io, member, {
-        expression: typedExpression(typed), kind, purpose: `${words}${typedWords(typed)}`, label: words, characterName: character.name,
-        ...(holder.mapId ? { tokenId: holder.token.id, mapId: holder.mapId } : { sheetId: character.id }), ...(secret && { secret: true }),
-      }, undefined, undefined, undefined, audience);
-    });
+    if (taken.ok && typed) await logTyped(using, holder, 'damage' in does.action ? 'damage' : 'heal', typed);
     return taken;
   };
   const used = await carryUse(io, member.campaignId, holder, { source: { kind: 'feature', name }, trigger: { on: 'used', ...does } }, sheet,
     !onto ? undefined : harms ? { tokenId: onto.at.token.id } : { other: onto.at }, { pay, price: block.slot ? `a level ${points} slot` : `${points} ${payers[0]}` });
   return used.ok ? done(using, used.asked && { asked: true }) : used;
+}
+
+/** What the dice of a use showed on the table, in the log as the app's own roll of them would be: to who is sent its user, and named for the feature where they may know it. Never throws. */
+async function logTyped({ io, member, character, entry }: Using, { token, mapId }: MomentHolder, kind: keyof typeof UNNAMED, typed: TypedRoll): Promise<void> {
+  await bestEffort('feature.use typed', async () => {
+    const { secret, audience, named } = await ownDiceReaders(member.campaignId, token);
+    const words = named ? entry.name.slice(0, 100) : UNNAMED[kind];
+    await rollForMember(io, member, {
+      expression: typedExpression(typed), kind, purpose: `${words}${typedWords(typed)}`, label: words, characterName: character.name,
+      ...(mapId ? { tokenId: token.id, mapId } : { sheetId: character.id }), ...(secret && { secret: true }),
+    }, undefined, undefined, undefined, audience);
+  });
 }
 
 /** What it does with `total`, which its dice showed on the table, in their place; or why that total is not taken. */
@@ -545,9 +550,7 @@ async function placeArea(using: Using, { mapId, at, which, typed }: FeatureUseOf
   await resendEffects(campaignId, io);
   await clearEffectConditions(ended);
   const given = block.tempHp === undefined ? null : await startingTempHp(using, { ...block, tempHp: shown ?? block.tempHp }, { mapId, areaId, side });
-  if (typed && !given?.asked) await rollForMember(io, member, {
-    expression: typedExpression(typed), kind: 'custom', purpose: `${name}${typedWords(typed)}`, label: name, characterName: character.name, tokenId: own.token.id, mapId, ...(hidden && { secret: true }),
-  });
+  if (typed && !given?.asked) await logTyped(using, { token: own.token, mapId }, 'custom', typed);
   return done(using, given?.asked && { asked: true });
 }
 
