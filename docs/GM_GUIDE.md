@@ -47,14 +47,14 @@ This starts where the [Quick start](../README.md#quick-start-docker) ends: Mistw
 
 **Make a campaign.**
 
-3. Press **Create campaign**. Type a name and choose 5E under **Game system**, since the app knows the rules of 5E alone. Press **Create campaign**, then **Open** on its card.
+3. Press **Create campaign**. Type a name and leave **Game system** on 5E, since the app knows the rules of 5E alone. Press **Create campaign**, then **Open** on its card.
 4. Press **Campaign settings** in the top bar and open the **Rules** tab. Under **How you play**, choose **Digital** if the app rolls, **Hybrid** if you roll real dice and the app keeps count, or **Table** if it is only map and sheet.
 
 **Put a map on the table.**
 
 5. Open the **Scenes** tab, press **+** and choose **New scene**. Press **Upload** to add a picture of a map. If Mistwarden finds the grid in it, press **Apply**. Otherwise type how many squares it is wide and high. Press **Create**.
    No picture at hand? **Draw a map** makes an empty one to paint on.
-6. Press **Show to players** on the scene's row. Until then only you see it.
+6. Press **Show to players** on the scene's row (**Show** where the panel is narrow). Until then only you see it.
 
 **Bring the players in.**
 
@@ -65,7 +65,7 @@ This starts where the [Quick start](../README.md#quick-start-docker) ends: Mistw
 **Place the enemies.**
 
 10. Open **Library**, then **Creatures**. Search for a goblin, open its row and press **Place**. It lands in the middle of your screen. A hostile creature is hidden from the players at first.
-11. When the players find it, click its token and press **Reveal to Players**.
+11. When the players find it, click its token and press the eye (**Reveal to Players**) in the bar over it. On a small screen the creature's stat block can take the bar's place: close the block, and the bar is there.
 
 **Play.**
 
@@ -89,7 +89,7 @@ To try all this alone first, open **Practice campaign** on the dashboard. It has
 From the **Dashboard**, click **Create campaign** under **Your campaigns**. Where the page says **Ask your DM for an invitation.** instead, only administrators create campaigns on your server. Fill in:
 
 - **Campaign name**: the title your players see
-- **Game system**: the rules you play by. 5E is the one the app applies rules for
+- **Game system**: the rules you play by. 5E is chosen already, and the one the app applies rules for
 - **Description**: a few words about the campaign (optional)
 
 Click **Create campaign**. The campaign stands on your dashboard, and **Open** on its card takes you to its table.
@@ -106,7 +106,7 @@ Once inside the campaign, choose **Campaign settings** in the top bar (a gear, o
 - **Members**: everyone in the campaign, with **Invite player** as the last row
   - The role picker makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role))
   - The **⋯** menu has **Make DM**, which hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)), and **Remove** (see [Removing a Player](#removing-a-player))
-  - The ring round each member's picture is their color, for the laser pointer, pings and new drawings. Everyone gets one of their own on joining. You can change any of them with **Color** in their **⋯** menu, and a player changes their own under **⋯ › Members and colour**
+  - The ring round each member's picture is their color, for the laser pointer, pings and new drawings. Everyone gets one of their own on joining. You can change any of them with **Color** in their **⋯** menu, and a player changes their own under **⋯ › Members and color**
 - **Invitations**: an invitation link that is on, and the players you have invited by name who have not answered yet, each with an **×** to withdraw the invitation. Point at a row for the date it runs out
 - **Export**: **Export campaign**, with the music too if you switch on **Include audio** (see [Exporting a Campaign](#exporting-a-campaign))
 - **Reset campaign**: in the practice campaign only. It puts the scenes, tokens, notes, chat and everything else there back as they were. Members and their own characters stay
@@ -562,7 +562,7 @@ A draft is kept in that browser only, for you and that map, and for each tab: tw
 | **Discard my painting** | Your paint and its draft are dropped, then what you asked for happens |
 | **Not now** (or `Esc`) | Nothing happens, and your paint stays |
 
-Deleting the scene in the Scenes panel asks "Discard your painting?" with **Discard my painting** and **Not now** only: a picture saved then would go with the map. **Bring everyone here**, and **Show to players** on the scene you are on, ask nothing: the map stays on your screen and your paint with it, not yet saved, so your players see the picture as it was last saved until you click **Save** (if a save is under way, they are brought once it has landed).
+Deleting the scene in the Scenes panel asks "Discard changes?" with **Discard my painting** and **Not now** only: a picture saved then would go with the map. **Bring everyone here**, and **Show to players** on the scene you are on, ask nothing: the map stays on your screen and your paint with it, not yet saved, so your players see the picture as it was last saved until you click **Save** (if a save is under way, they are brought once it has landed).
 
 Reloading the page, closing the tab or typing another address gets your browser's own question instead, in the browser's words; if the browser does not ask, the draft keeps your painting. While you have paint not saved, Mistwarden keeps you signed in, and if you are signed out anyway the page stays where it is and the Mapmaker card says so: sign in again in a new tab, then click **Save**.
 
@@ -582,7 +582,7 @@ A save never deletes a picture: the drawn picture is written over, and an upload
 
 ### Switching scenes
 
-Open the **Scenes** panel and press **Show to players** on the row of the scene you want. Its **⋯** menu has it too. The view of all connected players changes at once. A press on the row itself opens the scene for you alone. When there are tokens on the map the table is on, you are first asked which to bring along: tick them, then press **Switch scene**. If they cannot be read (a dropped connection, say), the switch stops and the panel says why. Press **Show to players** again. **Show to players** always takes your own screen with the table, so if you were preparing another map (below), you stop preparing it.
+Open the **Scenes** panel and press **Show to players** on the row of the scene you want (**Show** where the panel is narrow). Its **⋯** menu has it too. The view of all connected players changes at once. A press on the row itself opens the scene for you alone. When there are tokens on the map the table is on, you are first asked which to bring along: tick them, then press **Switch scene**. If they cannot be read (a dropped connection, say), the switch stops and the panel says why. Press **Show to players** again. **Show to players** always takes your own screen with the table, so if you were preparing another map (below), you stop preparing it.
 
 *GIF pending — Switching scenes, showing player view update.*
 
@@ -635,9 +635,9 @@ A scene template is a scene you keep to make others from: an inn, a crossroads, 
 
 ### Folders and search
 
-In the Scenes panel, **Move to folder** in a scene's or template's **⋯** menu files it in a folder: pick one of the folders shown or type a new one. A `/` puts a folder inside another ("Act I/Arc C"), at most four deep. An empty name means no folder. Folders open and shut with a click on their row, and this device remembers which are shut. **Move up** and **Move down** in a scene's menu, or a folder's own **⋯** menu, change the order. A scene never moved stays where its name falls ("Room 2" before "Room 10"). The search field at the top finds scenes, or templates on the **Templates** tab, by name, inside folders too, and shows each one's folder. Scenes in no folder come last, after the folders, under **No folder**. Without any folder the list is headed **Scenes**. The **All scenes in one list** button beside the search (a list icon) shows every scene once in one list by name instead, each with its folder, and this device remembers the choice. Moving scenes is for the folder view, so their **⋯** menus leave it out there. Players never see your folders.
+In the Scenes panel, **Move to folder** in a scene's or template's **⋯** menu files it in a folder: pick one of the folders shown or type a new one. A `/` puts a folder inside another ("Act I/Arc C"), at most four deep. An empty name means no folder. Folders open and shut with a click on their row, and this device remembers which are shut. **Move up** and **Move down** in a scene's menu, or in a folder's own menu (right-click its name, or press and hold), change the order. A scene never moved stays where its name falls ("Room 2" before "Room 10"). The search field at the top finds scenes, or templates on the **Templates** tab, by name, inside folders too, and shows each one's folder. Scenes in no folder come first, before the folders, under **No folder**. Without any folder the list is headed **Scenes**. The **All scenes in one list** button beside the search (a list icon) shows every scene once in one list by name instead, each with its folder, and this device remembers the choice. Moving scenes is for the folder view, so their **⋯** menus leave it out there. Players never see your folders.
 
-Your notes have folders of the same kind, listed much as scenes are, with a search field above. The notes in no folder come first, under **No folder**, then each folder, nested and foldable. Tap a note to open it: it reads laid out, **Edit** (a pencil) edits it and **Preview** (an eye) reads it again, and **All notes** goes back to the list. The Notes panel has the tabs **My notes**, which are private, and **Sessions**, the recaps everyone reads (plus **Drafts** for the AI's drafts). Your lore notes are not there: they are in **Handouts** (see [Sharing Rulebooks and Handouts](#sharing-handouts)). **+** has **New note** and **New session note**, which go into the folder you last opened or used. A folder's **⋯** has **New note here** and moves the folder, and a note's **⋯** moves the note.
+Your notes have folders of the same kind, listed much as scenes are, with a search field above. The notes in no folder come first, under **No folder**, then each folder, nested and foldable. Tap a note to open it: it reads laid out, **Edit** (a pencil) edits it and **Preview** (an eye) reads it again, and **All notes** goes back to the list. The Notes panel has the tabs **My notes**, which are private, and **Sessions**, the recaps everyone reads (plus **Drafts** for the AI's drafts). Your lore notes are not there: they are in **Handouts** (see [Sharing Rulebooks and Handouts](#sharing-handouts)). **+** has **New note** and **New session note**, which go into the folder you last opened or used. A folder's own menu (right-click its name, or press and hold) has **New note here** and moves the folder, and a note's **⋯** moves the note.
 
 ### Creature size
 
@@ -1341,7 +1341,7 @@ Export your campaign as a portable `.mistwarden` archive and import it on anothe
 
 A large campaign takes as long to export as your connection needs; nothing gives up after a set time. Choose where to save within a minute or so: on a large campaign, the web proxy that comes with Mistwarden gives up on a download that nothing has taken for longer than that, and the export has to be started again.
 
-**Size limit.** A campaign archive can hold up to 500 MB of pictures, sound and campaign data, which is the most an import accepts. If the campaign's files add up to more, **Export campaign** says how large they are instead of making an archive no server could import. If leaving out audio would bring it under the limit, the message says so. Otherwise remove maps or pictures the campaign no longer uses and export again. Each person can export 20 campaigns an hour, one at a time.
+**Size limit.** A campaign archive can hold up to 500 MB of pictures, sound and campaign data, which is the most an import accepts. If the campaign's files add up to more, **Export campaign** says so when you press it, before the download starts, with their size. If leaving out audio would bring it under the limit, it says that too. Otherwise remove maps or pictures the campaign no longer uses. Whoever runs the server can also raise the limit there, with the setting `CAMPAIGN_ARCHIVE_MAX_MB` (see [Development](DEVELOPMENT.md)). Each person can export 20 campaigns an hour, one at a time.
 
 **What's included:**
 - All maps (images, grid settings, wall segments, fog, lighting, weather with its sheltered areas, placed spell areas, and the drawings, those for you alone included)
@@ -1513,7 +1513,7 @@ When players accept an invitation, they choose characters of their own to bring,
 
 ### Sharing Handouts
 
-The **Handouts** tab holds what you show your players, in one list: pictures, the campaign's documents and your lore notes. **Notes** is what you write for yourself. **Handouts** is what you show. The list stands in your folders, with what is in none under **No folder** first. A lore note or document whose folder is just **Lore** or **Handouts** counts as that. **One list without folders**, the button in the panel's head, sorts everything by date instead. **All**, **Pictures**, **Documents** and **Lore** narrow the list, and the search field finds an entry by name. Tap a folder's head to fold it. The **⋯** beside its name (or a right-click, or press and hold) has **Add pictures here**, **Rename** (not for the rulebooks' folder **Rules**) and, for a folder of pictures, **Move up** and **Move down**.
+The **Handouts** tab holds what you show your players, in one list: pictures, the campaign's documents and your lore notes. **Notes** is what you write for yourself. **Handouts** is what you show. The list stands in your folders, with what is in none under **No folder** first. A lore note or document whose folder is just **Lore** or **Handouts** counts as that. **One list without folders**, the button in the panel's head, sorts everything by date instead. **All**, **Pictures**, **Documents** and **Lore** narrow the list, and the search field finds an entry by name. Tap a folder's head to fold it. A right-click on it (or press and hold, or the menu key) has **Add pictures here**, **Rename** (not for the rulebooks' folder **Rules**) and, for a folder of pictures, **Move up** and **Move down**.
 
 Each row says who sees it: **Everyone**, **Hidden**, or the names of the players you chose. To change it, press the symbol near the row's end and choose **Everyone**, **Players** (a picture or a document, for the players you choose) or **Hidden**. A lore note is for everyone or hidden, and its editor says which. Sharing or hiding one changes the players' open lists at once. What is hidden stays in your list only: a player's list, the document's file and the pictures it names never reach them. A player's list goes by the day they were shown each entry and names no folder.
 
@@ -2000,7 +2000,7 @@ Two optional rules in the **Rules** tab, under **Rests and checks**, are off unt
 - **Healer's kit for Hit Dice.** The first Hit Die a character spends after a rest takes one use of a healer's kit from their inventory. Without one a player is refused; you are not.
 - **Hit Dice in a fight.** On their turn a character may spend up to half of their Hit Dice with an action, once between rests. A short rest gives back a quarter of all Hit Dice, a long rest gives back all.
 
-Both rules hold at the table, with dice rolled on screen or by hand. A sheet used away from the table, or while the session is paused, still takes the healer's kit, but it knows of no fight, so no turn, action or limit of half is checked there.
+Both rules hold at the table, with dice rolled on screen or by hand. A sheet used away from the table still takes the healer's kit, but it knows of no fight, so no turn, action or limit of half is checked there.
 
 ### Days Between Adventures
 
@@ -2396,7 +2396,7 @@ Dynamic lighting is off on a new map, unless the map was imported from a Univers
 1. Open **DM tools** on the map's rail, and there the **Walls** or the **Lights** tab
 2. Switch **Dynamic lighting** on
 
-The same switch is in **Edit scene**. While a scene has walls or lights and dynamic lighting is off, both tabs say that they change nothing the players see. Your players then see the walls, windows and doors as lines on their map. A shut secret door is a wall among them.
+The same switch is in **Edit scene**. While a scene has walls or lights and dynamic lighting is off, both tabs say so. Turning lighting off hides nothing: the whole map is open to players. They see its doors and windows as lines on it, and no walls.
 
 Once enabled, players only see the areas their characters have line of sight to, and within that, only what is lit or within their darkvision. The rest of the map is black.
 

@@ -533,7 +533,7 @@ export function importedTableMusic(
 
 /**
  * Say which atmosphere tracks the archive names but does not hold: an
- * export made without "Include audio assets", or by a version whose export
+ * export made without "Include audio", or by a version whose export
  * never included sound.
  */
 function sayMissingTracks(vibeSettings: unknown, audioIdMap: Map<string, string>, ambientKept: boolean, report: ImportReport): void {
@@ -551,13 +551,13 @@ function sayMissingTracks(vibeSettings: unknown, audioIdMap: Map<string, string>
     const names = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}`;
     report.warn(
       `The archive holds no track for the atmosphere's ${names} ${missing.length === 1 ? 'period' : 'periods'}, so ${missing.length === 1 ? 'it has' : 'they have'} none. ` +
-        'Export with Include audio assets ticked to bring tracks across.'
+        'Export with Include audio ticked to bring tracks across.'
     );
   }
   const ambient = settings.atmosphereAudio;
   const ambientId = ambient && typeof ambient === 'object' ? vibePeriodAudioAssetId((ambient as Record<string, unknown>).assetId) : null;
   if (ambientId && !ambientKept) {
-    report.warn('The archive holds no file for the ambient track, so none is playing. Export with Include audio assets ticked to bring it across.');
+    report.warn('The archive holds no file for the ambient track, so none is playing. Export with Include audio ticked to bring it across.');
   }
 }
 
@@ -1173,7 +1173,7 @@ export async function importCampaign(
             if (missing.length > 0) {
               report.warn(
                 `The archive holds no file for ${missing.length === 1 ? 'the track' : 'the tracks'} ${missing.join(', ')} of the playlist "${playlist.name}", so ${missing.length === 1 ? 'it was' : 'they were'} left out. ` +
-                  'Export with Include audio assets ticked to bring tracks across.'
+                  'Export with Include audio ticked to bring tracks across.'
               );
             }
             const created = await tx.atmospherePlaylist.create({

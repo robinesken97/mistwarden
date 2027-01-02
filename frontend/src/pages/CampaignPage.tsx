@@ -108,8 +108,8 @@ const TableMap = memo(function TableMap({ onEditToken, onShowShortcuts }: { onEd
 /** The Party tab, for the GM with the map's tokens. */
 const PartyPart = memo(function PartyPart({ isGM, standIn, onEditToken }: { isGM: boolean; standIn: ComponentProps<typeof CampaignRoster>['standIn']; onEditToken: (token: Token) => void }) {
   return (
-    // Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are.
-    <div className="flex flex-col gap-y-(--block-gap)">
+    // The token roster is one more group of this list, its head 28 px under the last row as the others' are.
+    <div className="flex flex-col">
       <CampaignRoster standIn={standIn} />
       {/* Token Roster — GM only */}
       {isGM && <TokenRoster onEditToken={onEditToken} />}

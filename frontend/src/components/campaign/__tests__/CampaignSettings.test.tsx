@@ -326,21 +326,21 @@ describe('Players may draw', () => {
 // Whether a creature placed from the library takes its stat block's size:
 // Off unless the GM turns it on, saved at once.
 describe('Creature size from stat block', () => {
-  it('is Off for a campaign that never set it, and shows On when set', () => {
+  it('is On for a campaign that never set it, as the server has it, and shows Off when set', () => {
     current = campaign();
     const { unmount } = render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
-    expect(pill('Creature size from stat block')).not.toBeChecked();
+    expect(pill('Creature size from stat block')).toBeChecked();
     unmount();
 
-    current = { ...campaign(), useCreatureSize: true } as Campaign;
+    current = { ...campaign(), useCreatureSize: false } as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
-    expect(pill('Creature size from stat block')).toBeChecked();
+    expect(pill('Creature size from stat block')).not.toBeChecked();
   });
 
   it('is saved as soon as it is chosen, alone', async () => {
-    current = campaign();
+    current = { ...campaign(), useCreatureSize: false } as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
     fireEvent.click(pill('Creature size from stat block'));
@@ -355,7 +355,8 @@ describe('Creature size from stat block', () => {
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     openRules();
     fireEvent.click(pill('Creature size from stat block'));
-    await waitFor(() => expect(pill('Creature size from stat block')).not.toBeChecked());
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(pill('Creature size from stat block')).toBeChecked();
     expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error');
   });
 });
@@ -730,7 +731,7 @@ describe('the tabs by role', () => {
     expect(screen.queryByRole('tablist', { name: 'Settings sections' })).toBeNull();
     expect(screen.getByRole('heading', { level: 3, name: 'Members' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 3, name: 'General' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 2, name: 'Members and colour' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Members and color' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /the GM$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();

@@ -235,6 +235,10 @@ export function useMeasureTools({
       rulerPressRef.current = null;
     },
     escape() {
+      if (showRuler) {
+        putRulerAway();
+        return true;
+      }
       if (!showAoE) return false;
       // Drop the placement first, then close the tool — the same two-stage
       // escape as the wall tools. The GM guide has always promised Esc

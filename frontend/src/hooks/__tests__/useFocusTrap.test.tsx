@@ -174,8 +174,11 @@ describe('whether any dialog is open', () => {
     rerender(<><Toggle open /><Toggle open={false} /></>);
 
     expect(isAnyTrapOpen()).toBe(true);
+    // What the styles go by (utils/pageMarks.ts windowOpen).
+    expect(document.body.hasAttribute('data-window-open')).toBe(true);
     unmount();
     expect(isAnyTrapOpen()).toBe(false);
+    expect(document.body.hasAttribute('data-window-open')).toBe(false);
   });
 });
 

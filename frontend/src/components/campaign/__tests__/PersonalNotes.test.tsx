@@ -464,7 +464,7 @@ describe('PersonalNotes folders', () => {
     const createNote = api.createNote as ReturnType<typeof vi.fn>;
     createNote.mockResolvedValue({ note: { ...full('n4', 'Untitled note', ''), folder: 'Act I' } });
     render(<PersonalNotes />);
-    fireEvent.click(await screen.findByRole('button', { name: 'More for Act I' }));
+    fireEvent.contextMenu(await screen.findByRole('button', { name: /^Act I, / }), { button: 2 });
     fireEvent.click(within(screen.getByRole('menu', { name: 'More for Act I' })).getByRole('menuitem', { name: 'New note here' }));
     await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled note', '', 'Act I', 'note'));
     // A new note starts in the editor.
@@ -542,7 +542,7 @@ describe('PersonalNotes folders', () => {
     orderNoteFolders.mockResolvedValue({ folders: ['Act II', 'Act I'] });
     listNotes.mockResolvedValue({ notes: [filed('n2', 'Second', 'Act I'), filed('n3', 'Third', 'Act II')], folders: ['Act I', 'Act II'] });
     render(<PersonalNotes />);
-    fireEvent.click(await screen.findByRole('button', { name: 'More for Act I' }));
+    fireEvent.contextMenu(await screen.findByRole('button', { name: /^Act I, / }), { button: 2 });
     const menu = screen.getByRole('menu', { name: 'More for Act I' });
     expect(within(menu).getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move down' }));

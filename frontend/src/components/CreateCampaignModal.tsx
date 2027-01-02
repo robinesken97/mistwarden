@@ -6,7 +6,7 @@
 import { useState, useCallback, FormEvent } from 'react';
 import { Map as MapIcon } from 'lucide-react';
 import campaignService from '@/services/campaign.service';
-import type { Campaign, GameSystem } from '@/types';
+import { GameSystem, type Campaign } from '@/types';
 import { RULESET_PRESETS } from '@/constants/ruleset';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import { BlockStack } from '@/components/ui/Block';
@@ -30,7 +30,7 @@ export default function CreateCampaignModal({
 }: CreateCampaignModalProps) {
   const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const [name, setName] = useState('');
-  const [gameSystem, setGameSystem] = useState<GameSystem | null>(null);
+  const [gameSystem, setGameSystem] = useState<GameSystem | null>(GameSystem.FIFTH_EDITION);
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -38,7 +38,7 @@ export default function CreateCampaignModal({
   const handleClose = useCallback(() => {
     if (!loading) {
       setName('');
-      setGameSystem(null);
+      setGameSystem(GameSystem.FIFTH_EDITION);
       setDescription('');
       setError('');
       onClose();
@@ -68,7 +68,7 @@ export default function CreateCampaignModal({
 
       // Reset form
       setName('');
-      setGameSystem(null);
+      setGameSystem(GameSystem.FIFTH_EDITION);
       setDescription('');
 
       // Notify parent

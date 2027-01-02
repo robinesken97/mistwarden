@@ -87,6 +87,12 @@ export default function ToastContainer() {
     return () => { added.disconnect(); sized?.disconnect(); useTableChrome.setState({ toastRoom: 0 }); };
   }, [table, header, phone, inRow, toasts]);
 
+  const waits = toasts.some((toast) => toast.duration <= 0);
+  useEffect(() => {
+    useTableChrome.setState({ toastWaits: waits });
+    return () => useTableChrome.setState({ toastWaits: false });
+  }, [waits]);
+
   const under = mapTop + table + 8;
   const place = inRow && header
     ? { top: header.top, left: (header.left + header.right) / 2, maxWidth: header.right - header.left - 16 }
@@ -106,7 +112,8 @@ export default function ToastContainer() {
     >
       <AnimatePresence mode="sync">
         {toasts.map((toast) => (
-          <div key={toast.id} className="pointer-events-auto">
+          // One that stays until it is answered gives way to an open dialog, a menu of the top bar or a card of the map's rail, which it would cover.
+          <div key={toast.id} className={cn('pointer-events-auto', toast.duration <= 0 && '[body:is([data-window-open],[data-rail-card])_&]:hidden')}>
             <ToastCard toast={toast} onDismiss={dismissToast} />
           </div>
         ))}

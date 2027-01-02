@@ -137,7 +137,7 @@ it('refuses to export a campaign with more custom creatures than an import takes
   const res = await exportOf(campaignId);
   expect(res.status).toBe(422);
   expect(JSON.parse((res.body as Buffer).toString()).message).toBe(
-    'This campaign has 2,001 custom creatures, more than the 2,000 a campaign archive can carry. Delete some it no longer uses, then export again.'
+    'This campaign has 2001 custom creatures, more than the 2000 a campaign archive can carry. Delete some it no longer uses, then export again.'
   );
 });
 

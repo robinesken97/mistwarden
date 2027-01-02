@@ -206,22 +206,19 @@ export function drawWalls(
     }
   } else {
     // Players see door segments within line-of-sight only.
-    // When dynamic lighting is off, all doors are always visible.
+    // When dynamic lighting is off, all doors and windows are always visible.
+    // Walls never are: their lines would give away the whole floor plan.
     for (const seg of state.wallSegments) {
-      if (seg.type === 'door-closed' || seg.type === 'door-open' || seg.type === 'door-locked') {
+      if (isDoor(seg)) {
         if (state.lightingEnabled && !state.canSee((seg.x1 + seg.x2) / 2, (seg.y1 + seg.y2) / 2)) {
           continue;
         }
         drawWallSegment(ctx, seg, zoom, state.wallColor, seg.id === state.hoveredDoorId);
       }
     }
-    // When dynamic lighting is OFF, also render wall/window segments so players
-    // can understand the terrain. When lighting is ON, the darkness IS the wall indicator.
     if (!state.lightingEnabled) {
       for (const seg of state.wallSegments) {
-        if (seg.type === 'wall' || seg.type === 'window') {
-          drawWallSegment(ctx, seg, zoom, state.wallColor, false);
-        }
+        if (seg.type === 'window') drawWallSegment(ctx, seg, zoom, state.wallColor, false);
       }
     }
   }

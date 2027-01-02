@@ -44,7 +44,7 @@ You need a browser and the link or the QR code your DM sent you. There is nothin
 2. Press **Create account**. Fill in the boxes. **Display name** is the name the others see. The password needs at least 12 characters, with a capital letter, a small letter, a number and a special character.
 3. Press **Create account and join**.
 
-If you have an account, press **Sign in** in step 2. If the page says that an account has to be approved first, wait until your DM tells you it is done, then sign in. The invitation is on your dashboard.
+If you have an account, press **Sign in** in step 2. If the page says that an account has to be approved first, wait until your DM tells you it is done, then sign in. The invitation is on your dashboard: press **View** on it, then **Accept and create character**.
 
 **Make a character (5E).**
 
@@ -174,7 +174,7 @@ The sheet is split into sections depending on the system. Take your time: you ca
 
 **A few things to know:**
 - Click **Save** regularly. There's no auto-save and no keyboard shortcut. **Save** closes the editor and shows the sheet.
-- Leaving with unsaved changes asks you to confirm first, whether you use the back arrow or close the tab. Confirm and those changes are gone. **Cancel** beside **Save** drops them without asking.
+- Leaving with unsaved changes asks you to confirm first, whether you use the back arrow, press **Cancel** beside **Save** or close the tab. Confirm and those changes are gone.
 - **Export** in the editor's header saves a local JSON backup of your character
 
 ### Step 3: Add a Profile Image (Optional)
@@ -231,7 +231,7 @@ The top bar shows:
 - A connection status, only while the page is connecting or disconnected, with **Retry**
 - **Music**, which shows what plays (see [Sound and weather on the map](#sound-and-weather-on-the-map)). On a phone it is in **⋯**
 - **Keyboard shortcuts**, a keyboard icon on a wide screen (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts))
-- **⋯**, with **Tour** (a guided tour of your token, the dice and your character sheet: see [The guided tour](#the-guided-tour)), **Player guide** (this guide), **Members and colour**, **Display on this device**, **Campaign info**, **Profile** (your account, your font and **Sign out**; its way back leads to the table) and, unless you own the campaign, **Leave campaign**; on a tablet or phone with a mouse or trackpad it also holds **Keyboard shortcuts**
+- **⋯**, with **Tour** (a guided tour of your token, the dice and your character sheet: see [The guided tour](#the-guided-tour)), **Player guide** (this guide), **Members and color**, **Display on this device**, **Campaign info**, **Profile** (your account, your font and **Sign out**; its way back leads to the table) and, unless you own the campaign, **Leave campaign**; on a tablet or phone with a mouse or trackpad it also holds **Keyboard shortcuts**
 
 *Screenshot pending — Campaign header with status indicators.*
 
@@ -310,7 +310,7 @@ do not need to ask the DM.
 | What your characters had going | It ends: spells they cast on others or held by concentration, with their areas and summoned creatures, grapples, control they had taken, a readied spell and their open reaction cards |
 | Your notes and saved rolls | Kept, and readable from your dashboard under **Campaigns you have left** (see [If you leave or are removed](#if-you-leave-or-are-removed)) |
 
-To come back, ask the DM to invite you again. Your notes and saved rolls are
+To come back, you need an invitation or the campaign's invitation link. Your notes and saved rolls are
 then in the campaign again; your characters you assign again yourself.
 
 **No way to leave?** **⋯ › Campaign info** says why. The DM cannot
@@ -560,7 +560,7 @@ What you write in the **Notes** tab is yours alone. Keep up to 1,000 notes for a
 
 **Write in Markdown.** A `#` makes a heading, `**bold**` makes bold, a `-` starts a list, and `[text](https://…)` makes a link. The buttons under the text do the same for what you have selected: heading, bold, italic, list, quote and link. A note with text opens laid out: the pencil switches to editing, and the eye switches back to the preview.
 
-Notes save themselves a moment after you stop typing — there's no Save button to forget. **My notes** lists them: search by name, or narrow the list to **Notes** or **Session notes**. Tap a note to open it, and **All notes** goes back. The **+** button starts a **New note** or a **New session note**, and a note's **...** menu moves it to a folder or deletes it. The **...** beside a folder's name makes a note in it and moves the folder. Lore your DM shares with you is listed too, marked **From the DM**, for reading only.
+Notes save themselves a moment after you stop typing — there's no Save button to forget. **My notes** lists them: search by name, or narrow the list to **Notes** or **Session notes**. Tap a note to open it, and **All notes** goes back. The **+** button starts a **New note** or a **New session note**, and a note's **...** menu moves it to a folder or deletes it. Right-click a folder's name, or press and hold it, to make a note in it or to move the folder. Lore your DM shares with you is listed too, marked **From the DM**, for reading only.
 
 A single note can hold about fifty pages of text, so a long campaign journal is fine. The counter under the note turns red as you near the limit, and the box takes no text past it.
 
@@ -647,7 +647,7 @@ You can draw while your DM lets players draw (**Players may draw**, on unless th
 
 Drawings are the topmost layer of the map: they show over the tokens, the fog and the dark, so you can plan over ground you have not seen yet ("we'll head this way"). The laser pointer shows over everything too, as a ping does.
 
-Your laser pointer and your pings have your own colour, which no other member has. To change it, choose **Members and colour** in **⋯**, open **⋯** beside your name, choose **Color** and pick a free one. The ring round your picture in that list shows it.
+Your laser pointer and your pings have your own colour, which no other member has. To change it, choose **Members and color** in **⋯**, open **⋯** beside your name, choose **Color** and pick a free one. The ring round your picture in that list shows it.
 
 ---
 
@@ -678,11 +678,11 @@ If your DM marked your character **surprised** when the fight started, you can't
 
 **Gear on others.** Open a healer's kit in your sheet's **Inventory** tab, press **Use on** and press the creature on the map. **Without target** opens a list instead. An antitoxin works the same way, but only for your own characters. **Coat a weapon** puts an injury poison, such as basic poison or Serpent Venom, on a weapon or ammunition you carry. When you then hit a target with it, the creature makes its save and the poison does its work by itself. Basic poison lasts a minute. Any other is gone with the hit that delivers it, and coated ammunition is gone once it is shot. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
 
-**Gear in play.** Some gear does its work from the same button, **Use on**, once your token is on the map:
+**Gear in play.** Some gear does its work once your token is on the map: press **Use**, or **Use on** for what goes on somebody else.
 
-- A Hunting Trap is set on the square you stand on. Whoever steps on it makes a DC 13 Dexterity save or takes 1d4 piercing damage and is held until freed. If you are asked for a creature, press your own token.
+- A Hunting Trap is set on the square you stand on. Whoever steps on it makes a DC 13 Dexterity save or takes 1d4 piercing damage and is held until freed.
 - Manacles, a rope or a chain restrain a creature within 5 feet until it gets free. It must be grappled or helpless first, or your DM binds it. Manacles fit a Small or Medium creature.
-- A Climber's Kit anchors you, and a fall counts no more than 25 feet. If you are asked for a creature, press your own token. End its effect to undo the anchor.
+- A Climber's Kit anchors you, and a fall counts no more than 25 feet. End its effect to undo the anchor.
 
 **Marked weapons.** Some features work on one weapon only. Open the weapon on the **Inventory** tab and press **Pact weapon**, **Sacred Weapon** or **Chosen weapon**, whichever your features ask for. The button is there only if one of them does.
 

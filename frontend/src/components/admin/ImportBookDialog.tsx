@@ -51,6 +51,8 @@ const TAG = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const found = (r: BookImportReport) => r.counts.imported + r.counts.updated + (r.counts.unchanged ?? 0) + (r.counts.kept ?? 0);
 /** The most warnings the check shows; the rest are counted. */
 const MAX_WARNINGS_SHOWN = 300;
+/** The most refused entries it names with their reason; the rest are counted. */
+const MAX_REFUSED_SHOWN = 3;
 
 interface Check {
   /** Per file, the kinds it holds. */
@@ -61,6 +63,20 @@ interface Check {
   errors: Array<{ file: string; kind: FileKind; message: string }>;
   /** Every warning of the rows read: the entry, and where in which file it stands. */
   warnings: Array<{ name: string; where: string; text: string }>;
+  /** Every entry refused, with its reasons. */
+  refused: Array<{ name: string; where: string; text: string }>;
+}
+
+/** A reason as a sentence; a field's path and the validator's words ("hitPoints: Invalid input: expected number, ...") as a reader says them. */
+function reasonSentence(reason: string): string {
+  const field = /^([a-z]\w*(?:\.\w+)*): (.+)$/.exec(reason);
+  let text = reason;
+  if (field) {
+    const key = field[1].split('.').filter((part) => !/^\d+$/.test(part)).pop()!.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`);
+    const expected = /expected (\w+)/.exec(field[2]);
+    text = `${key.charAt(0).toUpperCase()}${key.slice(1)}${/received undefined/.test(field[2]) ? ' is missing' : expected && /^Invalid/.test(field[2]) ? ` must be ${/^[aeiou]/.test(expected[1]) ? 'an' : 'a'} ${expected[1]}` : `: ${field[2]}`}`;
+  }
+  return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
 /** `sources`: the books there are, whose DM only switch the import starts from. */
@@ -100,7 +116,7 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
   const runCheck = async () => {
     setBusy('check');
     setError(null);
-    const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0, kept: 0, described: 0, descriptionLength: 0, lairActions: 0, regionalEffects: 0 })), errors: [], warnings: [] };
+    const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0, kept: 0, described: 0, descriptionLength: 0, lairActions: 0, regionalEffects: 0 })), errors: [], warnings: [], refused: [] };
     for (const file of files) {
       const reports = new Map<FileKind, BookImportReport>();
       for (const kind of FILE_KINDS) {
@@ -125,7 +141,9 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
           total.descriptionLength += row.descriptionLength ?? 0;
           total.lairActions += row.lairActionItems ?? 0;
           total.regionalEffects += row.regionalEffectItems ?? 0;
-          for (const w of row.warnings ?? []) next.warnings.push({ name: row.name, where: `${file.name}${row.line ? `, line ${row.line}` : ''}`, text: w });
+          const where = `${file.name}${row.line ? `, line ${row.line}` : ''}`;
+          for (const w of row.warnings ?? []) next.warnings.push({ name: row.name, where, text: w });
+          if (row.errors?.length) next.refused.push({ name: row.name, where, text: row.errors.flatMap((e) => e.split('; ')).map(reasonSentence).join(' ') });
         }
       }
       next.files.push({ file, kinds });
@@ -240,6 +258,12 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
               lineId="import-book-replace-help"
               trailing={<OnOff label="Replace entries this tag already holds" checked={replace} onChange={changed(setReplace)} describedBy="import-book-replace-help" />}
             />
+            <Row
+              title="DM only"
+              line="Players do not see this book. You can change it later in the Library tab."
+              lineId="import-book-dm-only-help"
+              trailing={<OnOff label="DM only" checked={isDmOnly} onChange={setDmOnly} disabled={busy !== null} describedBy="import-book-dm-only-help" />}
+            />
           </div>
           {check && (
             // The groups bring their own air above their heads, so no gap of the stack stands on them.
@@ -262,7 +286,6 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
                         t.lairActions > 0 && `${t.lairActions} lair ${t.lairActions === 1 ? 'action' : 'actions'}`,
                         t.regionalEffects > 0 && `${t.regionalEffects} regional ${t.regionalEffects === 1 ? 'effect' : 'effects'}`,
                         t.kept > 0 && `${t.kept} kept as stored`,
-                        t.refused > 0 && <span className="text-danger-ink">{t.refused} refused</span>,
                       ].filter(Boolean),
                       trailing: (
                         <span className="flex items-center gap-3">
@@ -282,20 +305,20 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
                   })}
                 />
                 <PictureGroup
+                  name="Refused"
+                  count={check.refused.length}
+                  more={check.refused.length - MAX_REFUSED_SHOWN}
+                  rows={check.refused.slice(0, MAX_REFUSED_SHOWN).map((r, i) => ({
+                    id: String(i), lead: <RingSymbol><FileX /></RingSymbol>, title: r.name, line: <span className="break-words">{r.where}: {r.text}</span>,
+                  }))}
+                />
+                <PictureGroup
                   name="Not read"
                   rows={check.errors.map((e, i) => ({
                     id: String(i), lead: <RingSymbol><FileX /></RingSymbol>, title: e.file, line: `${KIND_LABELS[e.kind]}: ${e.message}`,
                   }))}
                 />
               </div>
-              {brings.some((t) => t.found > 0) && (
-                <Row
-                  title="DM only"
-                  line="Players do not see this book. You can change it later in the Library tab."
-                  lineId="import-book-dm-only-help"
-                  trailing={<OnOff label="DM only" checked={isDmOnly} onChange={setDmOnly} disabled={busy !== null} describedBy="import-book-dm-only-help" />}
-                />
-              )}
               {/* A row stands before it: its 12 px of air are part of the head's 28. */}
               <div className="[--sub-air:var(--row-air)]">
                 <PictureGroup

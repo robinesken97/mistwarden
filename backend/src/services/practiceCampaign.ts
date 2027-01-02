@@ -185,7 +185,7 @@ const NOTE_TEXT = [
   '',
   'New around the table: fold the rail with its top button, point with the Laser pointer under Draw, choose a Color theme under ⋯ › Display on this device, switch the time of day from the top bar. In Campaign Settings › Rules, Player results can put a player\'s hit on without waiting for your Apply.',
   '',
-  'Also here: the three scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from. This note is in the Getting started folder of your notes. Session 0 with notes is under Session › Past Sessions. The Practice handbook, the Practice leaflet, a PDF, and two folders of pictures are in Handouts. There are the Bandit and Campfire token templates, Dusk as the time of day under Session › Time of Day and falling leaves under Atmosphere.',
+  'Also here: the three scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from. This note is in the Getting started folder of your notes. Session 0 with notes is under Notes › Sessions. The Practice handbook, the Practice leaflet, a PDF, and two folders of pictures are in Handouts. There are the Bandit and Campfire as saved tokens, Dusk as the time of day in the top bar and falling leaves under Atmosphere.',
   '',
   'Dice sound is a setting of each device, not of the campaign: turn it on under Display on this device › Dice sound.',
   '',
