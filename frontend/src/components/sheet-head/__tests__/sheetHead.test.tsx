@@ -173,6 +173,59 @@ it('moves between tabs by keyboard and labels the panel with the active one', ()
   expect(effects).toHaveAttribute('aria-controls', screen.getByRole('tabpanel').id);
 });
 
+it('puts a tab’s count on the symbol’s corner, and after the word where both share a line', () => {
+  const tabs = [{ id: 'effects', label: 'Effects', icon: Sparkles, badge: 6 }];
+  const { rerender } = render(<HeadTabs id="t" active="effects" onSelect={() => {}} tabs={tabs} />);
+  expect(screen.getByRole('tab', { name: 'Effects, 6' }).textContent).toBe('6Effects');
+  rerender(<HeadTabs id="t" active="effects" onSelect={() => {}} tabs={tabs} flat />);
+  expect(screen.getByRole('tab', { name: 'Effects, 6' }).textContent).toBe('Effects6');
+});
+
+it('cuts a tab’s symbol as if it were new once the page is turned', () => {
+  const svgs = SVGElement.prototype as SVGElement & { getBBox?: () => DOMRect };
+  Object.defineProperty(svgs, 'getBBox', { configurable: true, value: () => ({ x: 5, y: 3, width: 14, height: 18 }) });
+  Object.defineProperty(SVGElement.prototype, 'viewBox', { configurable: true, get(this: SVGElement) {
+    const [x, y, width, height] = this.getAttribute('viewBox')!.split(' ').map(Number);
+    return { baseVal: { x, y, width, height } };
+  } });
+  try {
+    const tabs = [{ id: 'sheet', label: 'Sheet', icon: User }];
+    const bar = (flat: boolean) => <HeadTabs id="t" active="sheet" onSelect={() => {}} tabs={tabs} flat={flat} />;
+    const box = (root: HTMLElement) => { const svg = root.querySelector('svg')!; return [svg.getAttribute('viewBox'), svg.style.width, svg.style.height]; };
+    const fresh = render(bar(true));
+    const want = box(fresh.container);
+    fresh.unmount();
+    const turned = render(bar(false));
+    turned.rerender(bar(true));
+    expect(box(turned.container)).toEqual(want);
+  } finally {
+    delete svgs.getBBox;
+    delete (SVGElement.prototype as { viewBox?: unknown }).viewBox;
+  }
+});
+
+it('draws the line under the active tab alone, which is the one a screen reader hears as selected', () => {
+  const tabs = [{ id: 'sheet', label: 'Sheet', icon: User }, { id: 'spells', label: 'Spells', icon: BookOpen }];
+  const { rerender } = render(<HeadTabs id="t" active="sheet" onSelect={() => {}} tabs={tabs} />);
+  const lined = () => screen.getAllByRole('tab').filter((tab) => tab.className.includes('after:bg-brand-ink')).map((tab) => tab.textContent);
+  expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Sheet');
+  expect(lined()).toEqual(['Sheet']);
+  rerender(<HeadTabs id="t" active="spells" onSelect={() => {}} tabs={tabs} />);
+  expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Spells');
+  expect(lined()).toEqual(['Spells']);
+});
+
+it('gives each of a phone’s two rows its hairline, and only a bar that wraps', () => {
+  const tabs = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => ({ id, label: id, icon: User }));
+  const { rerender } = render(<HeadTabs id="t" active="a" onSelect={() => {}} tabs={tabs} wrap />);
+  const bar = screen.getByRole('tablist');
+  expect(bar).toHaveClass('border-b', 'max-sm:grid-cols-4!', 'max-sm:before:bg-hairline', 'max-sm:before:top-15.5');
+  // The first row's line lies where its tabs end.
+  for (const tab of screen.getAllByRole('tab')) expect(tab).toHaveClass('h-15.5');
+  rerender(<HeadTabs id="t" active="a" onSelect={() => {}} tabs={tabs} />);
+  expect(bar).not.toHaveClass('max-sm:before:bg-hairline');
+});
+
 it('opens the full head from the shrunk one, keeps its end button its own, and names every part', () => {
   const onOpen = vi.fn();
   const end = vi.fn();
