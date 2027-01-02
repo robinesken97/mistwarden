@@ -203,14 +203,14 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
         {first}
         <div className="flex gap-4 max-sm:flex-col">
           <SearchBox value={search} onChange={setSearch} placeholder="Search spells" aria-label="Search spells" />
-          <LibraryFilterRow inline>
+          <div className="shrink-0 sm:w-80"><LibraryFilterRow>
             <FilterSelect aria-label="School" widest={WIDEST} short={school ? capital(school) : 'School'} value={school} onChange={(e) => setSchool(e.target.value)}>
               <option value="">All schools</option>{schools.map((x) => <option key={x} value={x}>{capital(x)}</option>)}
             </FilterSelect>
             <FilterSelect aria-label="Casting time" widest={WIDEST} short={TIMES[time] ?? 'Casting time'} value={time} onChange={(e) => setTime(e.target.value)}>
               <option value="">Any casting time</option>{Object.entries(TIMES).map(([v, w]) => <option key={v} value={v}>{w}</option>)}
             </FilterSelect>
-          </LibraryFilterRow>
+          </LibraryFilterRow></div>
         </div>
         {groups.some(Boolean) ? groups : <p className={cn(PROSE, 'mt-6')}>No spell fits the search and filters.</p>}
         {children}
