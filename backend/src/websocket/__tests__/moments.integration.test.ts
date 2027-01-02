@@ -663,6 +663,17 @@ describe('a hit taken back', () => {
     expect([(await rows()).length, (await hero()).featuresAndTraits[0].uses?.used]).toEqual([0, 0]);
   });
 
+  it('takes what a roll on a table set for it, with a duration or without', async () => {
+    const ac = { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] as Modifier[] };
+    const table = (duration?: Trigger['duration']): Trigger['action'] => ({ table: { sides: 4, rows: [2, 4].map((upTo) => ({ upTo, text: 'A shell of light', does: ac, ...(duration && { duration }) })) } });
+    for (const duration of [{ rounds: 10 }, undefined]) {
+      const eventId = await felled([onMoment('Test Chance', { on: 'zeroHp', action: table(duration) })]);
+      await eventually(rows, (r) => r.length === 1);
+      expect(await undo(eventId)).toMatchObject({ ok: true });
+      await eventually(rows, (r) => r.length === 0);
+    }
+  });
+
   it('leaves alone what another hit set', async () => {
     const eventId = await felled([glory(), onMoment('Test Shell', { on: 'used', used: 'dash', action: spend([{ kind: 'bonus', target: 'ac', amount: 1 }]), duration: { rounds: 1 } })]);
     await eventually(rows, (r) => r.length === 1);

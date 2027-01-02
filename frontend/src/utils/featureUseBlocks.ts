@@ -12,7 +12,7 @@ import { baseFeatureName } from '@/utils/rules/effects';
 import { namedLeft } from '@/utils/rules/effects/dice';
 import { sheetModifiers } from '@/utils/rules/effects/evaluate';
 import { formulaValue } from '@/utils/rules/effects/formula';
-import { AHEAD_DICE_MAX, readEffects, type ChosenCost, type Modifier, type RollAhead, type SlotTrade } from '@/utils/rules/effects/model';
+import { AHEAD_DICE_MAX, readEffects, type ChosenCost, type Modifier, type PlacesArea, type RollAhead, type SlotTrade } from '@/utils/rules/effects/model';
 import { costAmount, costPayerNames, type FeatureCost } from '@/utils/rules/fifthEdition';
 import { remainingSlots } from '@/utils/sheetMechanics';
 
@@ -44,8 +44,8 @@ export type Unit = 'point' | 'use';
 /** Whether a use can go on: the server lets the DM go on without a price that is short, and says so. */
 export const canPay = ({ short, limit }: Price, dm: boolean): boolean => !short || (dm && !limit);
 
-/** `amount` (up to `most`, where it is chosen) of the first of `names` on the sheet, one of the feature's own uses where those limit it, and the action. */
-function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], amount: number, action?: 'action' | 'bonus', most = amount): Price {
+/** `amount` (up to `most`, where it is chosen) of the first of `names` on the sheet, one of the feature's own uses where those limit it, and the action; `first`: what it costs before these. */
+function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], amount: number, action?: 'action' | 'bonus', most = amount, first?: string): Price {
   const features = collectSheetFeatures(sheet);
   const same = (a: string) => (b: string) => baseFeatureName(a) === baseFeatureName(b);
   const payer = features.find((f) => names.some(same(f.name)));
@@ -62,6 +62,7 @@ function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], am
   }
   const upTo = Math.min(most, left ?? most);
   const parts = [
+    first,
     left !== undefined && `${upTo > amount ? `${amount} to ${upTo}` : amount} ${word(upTo)}${of}`,
     own !== undefined && '1 use',
     action && WORDS[action],
@@ -78,6 +79,13 @@ const named = (from: string | string[] | undefined, feature: FeatureEntry): stri
 /** What a slot costs by this trade, over its levels. */
 export const slotPrice = (sheet: Sheet, feature: FeatureEntry, { from, slot, action }: SlotTrade): Price =>
   price(sheet, feature, named(from, feature), Math.min(...slot!.costs), action, Math.max(...slot!.costs));
+
+/** The slots of a level the sheet has, a pact's too, and those left. */
+const slotsAt = (sheet: Sheet, level: number): { total: number; left: number } => {
+  const pact = sheet.spellcasting?.pactSlots;
+  const same = pact?.level === level;
+  return { total: (sheet.spellcasting?.slots?.[String(level) as '1']?.total ?? 0) + (same ? pact.total : 0), left: remainingSlots(sheet, level) + (same ? remainingSlots(sheet, 'pact') : 0) };
+};
 
 /** A slot level of a trade: what it costs or gives, and why it cannot be had now. */
 export interface TradeLevel { level: number; worth: number; /** What its worth is counted in. */ unit: Unit; price: Price; no?: string }
@@ -102,17 +110,36 @@ export function tradeLevels(sheet: Sheet, feature: FeatureEntry, trade: SlotTrad
   // The price of this way is the slot: what the feature limits it to, and its action.
   const cost = names.some((n) => baseFeatureName(n) === baseFeatureName(feature.name)) ? price(sheet, feature, [], 0, trade.action) : priceOf(sheet, feature, { action: trade.action });
   return Array.from({ length: points.highest ?? 9 }, (_, i) => i + 1).flatMap((level) => {
-    const pact = sheet.spellcasting?.pactSlots;
-    const total = (sheet.spellcasting?.slots?.[String(level) as '1']?.total ?? 0) + (pact?.level === level ? pact.total : 0);
+    const { total, left } = slotsAt(sheet, level);
     if (total === 0) return [];
-    const left = remainingSlots(sheet, level) + (pact?.level === level ? remainingSlots(sheet, 'pact') : 0);
     return [{ level, worth: points.each ?? points.perLevel! * level, unit: payer?.pool ? 'point' : 'use', price: cost, ...(left === 0 ? { no: 'No slot left' } : spent === 0 ? { no: 'Nothing is spent' } : cost.short && { no: 'No uses left' }) }];
   });
 }
 
+const SLOTS = 'the spell slots';
+
+/** What `points` of a chosen cost take, or from its least to its most; of one that takes a slot, one of that level, or of any it may have. */
+function chosenPrice(sheet: Sheet, feature: FeatureEntry, block: ChosenCost, points?: number): Price {
+  const { from, slot, inForm, least = 1, action } = block;
+  const most = Math.max(least, formulaValue(block.most, sheet));
+  const shaped = (cost: Price): Price => (inForm && !cost.limit && sheet.hp?.form?.source.kind !== 'feature' ? { ...cost, text: 'Used only in another shape.', short: true } : cost);
+  if (!slot) return shaped(price(sheet, feature, named(from, feature), points ?? least, action, points ?? most));
+  const own = price(sheet, feature, [], 0, action, 0, points ? `a level ${points} slot` : 'a spell slot');
+  const cost = { ...own, payer: own.payer ? `${SLOTS} and ${own.payer}` : SLOTS };
+  const left = (points ? [points] : spendPoints(sheet, block)).some((level) => slotsAt(sheet, level).left > 0);
+  return shaped(left || cost.short ? cost : { ...cost, text: points ? `No level ${points} slot left.` : 'No spell slot left.', short: true });
+}
+
+/** The points a chosen cost can be used for, each more than the one before by what makes it do more; of slots, the levels the sheet has (all, where it has none: the DM may go on). */
+function spendPoints(sheet: Sheet, { slot, least = 1, per = 1, most }: ChosenCost): number[] {
+  const top = Math.min(slot ? 9 : Infinity, Math.max(least, formulaValue(most, sheet)));
+  const all = Array.from({ length: Math.floor((top - least) / per) + 1 }, (_, more) => least + more * per);
+  const had = slot ? all.filter((level) => slotsAt(sheet, level).total > 0) : all;
+  return had.length > 0 ? had : all;
+}
+
 /** The price of a block whose price is chosen, from its least to its most. */
-export const spendPrice = (sheet: Sheet, feature: FeatureEntry, { from, least = 1, most, action }: ChosenCost): Price =>
-  price(sheet, feature, named(from, feature), least, action, Math.max(least, formulaValue(most, sheet)));
+export const spendPrice = (sheet: Sheet, feature: FeatureEntry, block: ChosenCost): Price => chosenPrice(sheet, feature, block);
 
 /** One price of a chosen cost: what it takes, and the dice or the number it comes to where it has one. */
 export interface SpendStep { points: number; price: Price; dice?: string; amount?: number }
@@ -120,18 +147,21 @@ export interface SpendStep { points: number; price: Price; dice?: string; amount
 /** The prices that give something more than the one before. */
 export function spendSteps(sheet: Sheet, feature: FeatureEntry, block: ChosenCost): SpendStep[] {
   const { does, each, least = 1, per = 1 } = block;
-  const most = Math.max(least, formulaValue(block.most, sheet));
   const number = 'heal' in does ? does.heal : 'tempHp' in does ? does.tempHp : 'damage' in does ? does.damage : undefined;
-  return Array.from({ length: Math.floor((most - least) / per) + 1 }, (_, more) => {
-    const points = least + more * per;
+  return spendPoints(sheet, block).map((points) => {
+    const more = (points - least) / per;
     const dice = typeof number === 'object' && 'sides' in number;
     return {
-      points, price: price(sheet, feature, named(block.from, feature), points, block.action),
+      points, price: chosenPrice(sheet, feature, block, points),
       ...(dice && { dice: `${formulaValue(number.count, sheet) + (each.dice ?? 0) * more}d${number.sides}` }),
       ...(number !== undefined && !dice && { amount: formulaValue(number, sheet) + (each.amount ?? 0) * more }),
     };
   });
 }
+
+/** The dice a placed aura's temporary hit points come from ("2d6"), which its holder may throw. */
+export const placedDice = (sheet: Sheet, { tempHp }: PlacesArea): string | undefined =>
+  (typeof tempHp === 'object' && 'sides' in tempHp ? `${formulaValue(tempHp.count, sheet)}d${tempHp.sides}` : undefined);
 
 /** How many dice a feature rolls ahead now. */
 export const aheadCount = (sheet: Sheet, block: RollAhead): number => Math.min(AHEAD_DICE_MAX, formulaValue(block.count, sheet));
