@@ -76,9 +76,11 @@ describe('TravelDay', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(api.applyTravel).not.toHaveBeenCalled();
     onClose.mockClear();
-    send.mockImplementation(async (r) => applied(r, [waiting()]));
+    send.mockImplementation(async (r) => applied(r, [waiting()], { timePassed: true }));
     await pressTravel();
     expect(await screen.findByRole('button', { name: 'Apply' })).toBeTruthy();
+    // The party may have stopped before the hours asked for.
+    expect(screen.getByText(/The time passed\.$/)).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
   });
 
