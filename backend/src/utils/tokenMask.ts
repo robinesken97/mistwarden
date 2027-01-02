@@ -66,6 +66,7 @@ export interface MaskableToken {
   formSight?: FormSight | null;
   light?: unknown;
   mountedOn?: string | null;
+  mountActs?: 'withRider' | 'alone' | null;
   icon?: string | null;
   nameHidden?: boolean;
   visionEnabled?: boolean;
@@ -268,6 +269,7 @@ export const PLAYER_TOKEN_FIELDS = [
   'obscured',
   'light',
   'mountedOn',
+  'mountActs',
   'icon',
   'visionEnabled',
   'elevation',
@@ -340,7 +342,10 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   const listed = PLAYER_TOKEN_FIELDS.filter((field) => field in token).map((field) => [field, token[field]]);
   // Whatever fields T has beyond the list are exactly what this leaves out.
   const sent = Object.fromEntries(listed) as T;
-  if (!mountSent) delete sent.mountedOn;
+  if (!mountSent) {
+    delete sent.mountedOn;
+    delete sent.mountActs;
+  }
   if (!own && (!sheetNamed || (token.nameHidden === true && sheetNamed !== 'owner')) && sent.characterId) sent.characterId = null;
   if (!(own || token.showHpBar === true)) {
     delete sent.hp;

@@ -80,6 +80,8 @@ export interface ContextToken extends SenseFields {
   /** Its hit points are shown to the players. */
   showHpBar?: boolean;
   down?: boolean;
+  /** The token it rides (utils/mounts.ts), where the caller is sent that one too. */
+  mountedOn?: string | null;
 }
 
 /** The fields of a map the context reads (CampaignMap). Grid fields absent mean a square grid with no offset. */
@@ -396,6 +398,9 @@ export function targetContext(
   if (notActed(target, map.fight)) tags.push('vsNotActed');
   if (aloneWith(attacker, target, map)) tags.push('aloneWithTarget');
   if (map.fight?.active && map.fight.combatants.some((c) => c.tokenId === target.id && c.surprised)) tags.push('vsSurprised');
+  const mounted = attacker.mountedOn && !target.mountedOn ? map.tokens.find((t) => t.id === attacker.mountedOn) : undefined;
+  const [under, size] = mounted ? [sizeWith(mounted, map, effects), sizeWith(target, map, effects)] : [null, null];
+  if (under && size && SIZES.indexOf(size) < SIZES.indexOf(under)) tags.push('vsSmallerThanMount');
   if (isHurt(target)) tags.push('vsHurt');
   if (standsAlone(target, map)) tags.push('vsAlone');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];

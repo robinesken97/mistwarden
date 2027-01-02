@@ -7,13 +7,14 @@
 // - CheckRequestCard: the DM's running request: a line a creature, a die to roll for one, End and Withdraw, then the result.
 // - EventCard: a moment of the DM's own rules: its label and whom it concerns, Ask for save, Roll on table, Close. One about summoned creatures: what a feature gives them, Apply.
 // - SavesDueCard: the saves diseases and poisons ask for now, a row each: Roll, Roll all, or the result by hand. BurnCard: a light about to go out or burned out, for its holder and the DM.
+// - FallCard: a fall that waits for the DM: the app rolls its damage, or the total of real dice is typed.
 // - LairCard: a lair's turn at initiative count 20: its actions, the one of the round before marked. LegendaryLine: who has legendary actions left.
 // - TurningCard: Turn Undead or Turn the Unholy: the creatures to roll for. TurnedCard: what came of it, for whoever was sent it.
 // They show what the event carried and nothing worked out here. A refusal is a toast, and the card stays.
 // ============================================
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { BellRing, Dices, FlameKindling, Landmark, Moon, PawPrint, ShieldCheck, Sun, X, Zap } from 'lucide-react';
+import { ArrowDownToLine, BellRing, Dices, FlameKindling, Landmark, Moon, PawPrint, ShieldCheck, Sun, X, Zap } from 'lucide-react';
 import { OutcomeWord } from '@/components/campaign/DiceResult';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
@@ -56,7 +57,7 @@ import { asSentence } from '@/utils/format';
 import type { CheckOutcome, CheckPrompt, CheckState, EventAsks, EventPromptCard, LairNotice, LegendaryNotice, RestOffer, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
-import { typedTotal, TOTAL_WRONG } from '@/utils/typedTotal';
+import { diceSpan, typedDice, typedTotal, TOTAL_WRONG } from '@/utils/typedTotal';
 import { heldGrantedDice } from '@/utils/featureBlocks';
 import { knowsSpell } from '@/utils/rules/effects/choices';
 import { spellDie } from '@/utils/rules/effects/dice';
@@ -67,7 +68,7 @@ import type { Ability } from '@/utils/levelUp';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 
 /** What the cards send (services/socket.ts). */
-export type TableCardSocket = Pick<typeof socketClient, 'requestCheck' | 'answerCheck' | 'closeCheck' | 'declineRest' | 'closeEventPrompt' | 'markLairAction' | 'resolveTurning' | 'grantDie' | 'advanceAffliction' | 'on' | 'off'> & OutcomeSocket;
+export type TableCardSocket = Pick<typeof socketClient, 'requestCheck' | 'answerCheck' | 'closeCheck' | 'declineRest' | 'closeEventPrompt' | 'markLairAction' | 'resolveTurning' | 'grantDie' | 'advanceAffliction' | 'fall' | 'on' | 'off'> & OutcomeSocket;
 
 export const CARD = cn(PLACE, 'max-w-[28rem]');
 export const WIDE_CARD = cn(PLACE, 'max-w-[36rem]');
@@ -666,6 +667,44 @@ export function BurnCard({ event, onClose }: { event: ToldEvent; onClose: () => 
   return <PromptCard title={event.burning!.minutesLeft > 0 ? 'Light burns low' : 'Light burned out'} icon={FlameKindling} lead={asSentence(event.text)} primary={{ label: 'Done', onClick: onClose }} className={CARD} />;
 }
 
+/** A fall that waits for the DM. Put away it can still be dealt from the creature's hit points. */
+export function FallCard({ event, socket, onClose }: { event: ToldEvent; socket: Pick<TableCardSocket, 'fall'>; onClose: () => void }) {
+  const { showToast } = useToast();
+  const token = useGameStore((s) => (event.tokenId ? s.tokens[event.tokenId] : undefined));
+  const [busy, setBusy] = useState(false);
+  const [entered, setEntered] = useState('');
+  const fall = event.fall as { id: string; expression: string | null; types?: true };
+  const { id, expression, types } = fall;
+  const total = expression && entered ? typedDice(entered, expression) : undefined;
+  const ready = !busy && total !== null && !(types && expression && total === undefined);
+  const land = async () => {
+    if (!ready) return;
+    setBusy(true);
+    const answer = await socket.fall({ fallId: id, ...(total !== undefined && { typed: { total } }) });
+    setBusy(false);
+    // Landed by another DM: nothing is left to do here.
+    if (answer.ok || answer.error === 'That fall is over') onClose();
+    else showToast(answer.error, 'error');
+  };
+  const name = token ? tokenDisplayName(token) : 'A creature';
+  return (
+    <PromptCard
+      title="Fall"
+      icon={ArrowDownToLine}
+      lead={asSentence(event.text)}
+      row={expression ? (
+        <StaticLibraryRow symbol={<CreatureSymbol tokenId={event.tokenId ?? null} name={name} />} name={name} parts={[`${expression} bludgeoning`]}
+          slots={[{ width: TOTAL_SLOT, center: true, node: <TotalField label={`Falling damage of ${name}`} value={entered} onChange={setEntered} onEnter={() => void land()} invalid={total === null} /> }]} />
+      ) : undefined}
+      primary={{ label: expression ? 'Apply fall damage' : 'Land it', onClick: () => void land(), disabled: !ready }}
+      secondary={{ label: 'Not now', onClick: onClose, disabled: busy }}
+      className={CARD}
+    >
+      {expression && <Hint>{total === null ? `${expression} shows ${diceSpan(expression).join(' to ')}.` : types ? 'Roll the dice and type their total.' : 'The app rolls. Or type the total of your own dice.'}</Hint>}
+    </PromptCard>
+  );
+}
+
 // ---- mounted on the table page ----
 
 interface Props { socket: TableCardSocket; isGm: boolean; campaignId: string | undefined; automation: CampaignAutomation | null | undefined }
@@ -693,6 +732,7 @@ export function TableCards({ socket, isGm, campaignId, automation }: Props) {
           {campaignId && Object.values(events).map((c) => <TableNotice key={c.id} data-event-card><EventCard card={c} socket={socket} campaignId={campaignId} /></TableNotice>)}
           {Object.values(turnings).map((c) => <TableNotice key={turningKey(c)} data-turning-card><TurningCard card={c} socket={socket} /></TableNotice>)}
           {Object.entries(told).map(([key, event]) => event.outcome && <TableNotice key={key} data-search-card><SearchCard event={event} socket={socket} campaignId={campaignId} onClose={() => toldClosed(key)} /></TableNotice>)}
+          {Object.entries(told).map(([key, event]) => event.fall && 'id' in event.fall && <TableNotice key={`${key}:${event.fall.id}`} data-fall-card><FallCard event={event} socket={socket} onClose={() => toldClosed(key)} /></TableNotice>)}
           {due.length > 0 && <TableNotice data-saves-due><SavesDueCard told={due} socket={socket} atTable={automation?.dice === 'table'} onClose={() => due.forEach(([key]) => toldClosed(key))} /></TableNotice>}
           {Object.values(requests).map((r) => <TableNotice key={r.requestId} data-check-request><CheckRequestCard request={r} socket={socket} campaignId={campaignId} /></TableNotice>)}
         </>

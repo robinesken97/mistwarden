@@ -188,18 +188,11 @@ describe('a fall', () => {
   beforeEach(() => {
     useGameStore.setState({ tokensMapId: 'map-1', effects: [], characterHp: {} } as never);
     vi.clearAllMocks();
-    Object.assign(socketMock, {
-      rollDice: vi.fn(async () => {
-        // The result comes as `dice.rolled`, after the answer.
-        setTimeout(() => socketMock.listeners.get('dice.rolled')?.({ id: 'roll-1', result: 11 }), 0);
-        return { ok: true, id: 'roll-1' };
-      }),
-      emitEffectApply: vi.fn(async () => ({ ok: true, applied: [], pending: [] })),
-    });
+    Object.assign(socketMock, { fall: vi.fn(async () => ({ ok: true, fallId: 'f1', taken: 11, prone: true })) });
   });
   afterEach(() => cleanup());
 
-  it('rolls 1d6 per 10 ft, deals the total as bludgeoning, and puts Prone on the creature', async () => {
+  it('shows 1d6 per 10 ft and asks the server to let the creature fall', async () => {
     render(<HpDamageSlot token={token({ statBlock: {} as Token['statBlock'] })} gmView interactive docked={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Fall' }));
@@ -207,11 +200,7 @@ describe('a fall', () => {
     expect(document.querySelector('[data-dice-term]')).toHaveTextContent('3d6');
     expect(screen.getByRole('img', { name: 'Bludgeoning' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /falls 35 feet: roll 3d6/ }));
-    const rollDice = (socketMock as unknown as { rollDice: ReturnType<typeof vi.fn> }).rollDice;
-    await waitFor(() => expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ expression: '3d6', kind: 'damage', tokenId: 'tok-wight', mapId: 'map-1' })));
-    await waitFor(() => expect(socketMock.emitTokenDamage).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'tok-wight', parts: [{ amount: 11, type: 'bludgeoning' }] })));
-    const apply = (socketMock as unknown as { emitEffectApply: ReturnType<typeof vi.fn> }).emitEffectApply;
-    await waitFor(() => expect(apply).toHaveBeenCalledWith(expect.objectContaining({ targets: [{ tokenId: 'tok-wight' }], effect: expect.objectContaining({ name: 'Prone', modifiers: [{ kind: 'condition', condition: 'prone' }] }) })));
+    await waitFor(() => expect((socketMock as unknown as { fall: ReturnType<typeof vi.fn> }).fall).toHaveBeenCalledExactlyOnceWith({ mapId: 'map-1', tokenId: 'tok-wight', feet: 35 }));
   });
 
   it('a fall under 10 ft deals nothing and is not offered', () => {
