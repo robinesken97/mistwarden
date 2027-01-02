@@ -10,6 +10,7 @@ import type { LucideIcon } from 'lucide-react';
 import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { Button, DieIcon, Input, Modal } from '@/components/ui';
 import DiceTerm from '@/components/ui/DiceTerm';
+import RuleText from '@/components/ui/RuleText';
 import { NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { cn } from '@/utils/cn';
 import { d20Of, d20Question } from './target/TypedDice';
@@ -180,7 +181,7 @@ export function useAskRoll() {
           })}
         </p>
         {/* Measured in ink: 16 under the die, 12 to the field it explains (the form's own gap of 12 is off by the line's air). */}
-        <p className="-my-0.5 text-sm text-ink-muted">{toType?.note ?? 'Roll your dice and type each d20.'}{question.floor !== undefined && !question.whole && ` A d20 under ${question.floor} counts as ${question.floor}.`}</p>
+        <p className="-my-0.5 text-sm text-ink-muted"><RuleText text={`${toType?.note ?? 'Roll your dice and type each d20.'}${question.floor !== undefined && !question.whole ? ` A d20 under ${question.floor} counts as ${question.floor}.` : ''}`} /></p>
         {/* The field's ring stands 2 outside it: 16 of ink to the buttons. */}
         <div className="mb-0.5 flex justify-center gap-2">
           {/* Not `autoFocus`: the window's focus trap would take the field for the opener and move the focus to the X a frame later. */}

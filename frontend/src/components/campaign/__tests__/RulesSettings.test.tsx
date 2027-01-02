@@ -278,20 +278,20 @@ describe('the automation', () => {
 
   it('switches the encounters in sight off, in a 5E campaign alone', async () => {
     show([SRD]);
-    expect(within(group('Encounters')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
-    fireEvent.click(within(group('Encounters')).getByRole('radio', { name: 'Off' }));
+    expect(screen.getByRole('switch', { name: 'Encounters' })).toBeChecked();
+    fireEvent.click(screen.getByRole('switch', { name: 'Encounters' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_DEFAULTS, encounters: 'off' } }));
   });
 
   it('asks about creatures near before a fight, and only while encounters are told at all', async () => {
     const { unmount } = show([SRD]);
-    fireEvent.click(within(group('Creatures near')).getByRole('radio', { name: 'Off' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Creatures near' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_DEFAULTS, encountersNear: 'off' } }));
     unmount();
     show([SRD], { automation: { ...AUTOMATION_DEFAULTS, encounters: 'off' } });
-    expect(within(group('Creatures near')).getByRole('radio', { name: 'Off' })).toBeChecked();
-    expect(within(group('Creatures near')).getByRole('radio', { name: 'Suggest' })).toBeDisabled();
-    expect(screen.getByText('Needs Encounters on Suggest.')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Creatures near' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Creatures near' })).toBeDisabled();
+    expect(screen.getByText('Needs Encounters on.')).toBeInTheDocument();
   });
 
   it('offers a player\'s results at once, waiting for the DM unless chosen', async () => {

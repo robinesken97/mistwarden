@@ -23,7 +23,7 @@ import type { Campaign, CombatantEntry } from '@/types';
 import type { HiddenCreature } from '@/types/initiativeTools';
 import type { EncounterAttackEvent, EncounterClosedEvent, EncounterNearEvent, EncounterSpottedEvent, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
 import { brokenWords, nearWords, tooFast } from '@/utils/beforeFight';
-import { areSurprised, besidesFighters, initiativeAdds, failedWords, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
+import { areSurprised, besidesFighters, initiativeAdds, failedWords, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
 import { apiErrorMessage } from '@/utils/errors';
 import { focusTheMap } from '@/utils/focusTheMap';
 import { listed } from '@/utils/listed';
@@ -150,7 +150,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
     setSpotted((was) => (was?.encounterId === encounterId ? null : was));
     setNear((was) => (was?.encounterId === encounterId ? null : was));
     focusTheMap();
-    showToast(`Dismissed until ${until}. ${LOOK_AGAIN} in the Initiative tab brings it back too.`, 'info', 8000, { label: 'Bring it back', onClick: () => void ask(socket.resetEncounters()) });
+    showToast(`Dismissed until ${until}.`, 'info', 8000, { label: 'Bring it back', onClick: () => void ask(socket.resetEncounters()) });
   };
   const y2024 = campaign?.rules?.surprise === '2024-disadvantage-initiative';
 
@@ -191,7 +191,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
     const met = spotted.pairs.flatMap((p) => [p.creature, p.character]);
     const inSight = new Set(met.map((c) => c.tokenId));
     const card = {
-      event: spotted, fighting, busy, onDismiss: () => void dismiss(spotted.encounterId, 'they meet again or somebody new comes into sight'),
+      event: spotted, fighting, busy, onDismiss: () => void dismiss(spotted.encounterId, 'they meet again'),
       onStart: (sent: EncounterStartEvent) => void (active ? join(sent, met) : start(sent, met, spotted.surprise.surprised)),
       nobody: nobodySurprised(spotted, hidden, y2024),
     };
@@ -224,7 +224,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
     );
   }
   if (night && !(nightAt?.as === 'away' && nightAt.rested === night.restedMinutes)) {
-    const as = (next: 'away' | 'card' | null) => setNightAt(next && { rested: night.restedMinutes, as: next });
+    const as = (next: 'away' | 'card') => setNightAt({ rested: night.restedMinutes, as: next });
     const map = campaign?.maps?.find((m) => m.id === mapId);
     const fight = async () => {
       setPlacing(true);
@@ -234,12 +234,13 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
       } catch (error) { showToast(apiErrorMessage(error) ?? 'No answer from the server. Try again.', 'error'); }
       setPlacing(false);
     };
-    const props = { night, busy: busy || resting || placing, onResume: resume, ...(night.by?.creatures?.length && !night.fought && map && !isTravelMap(map) && { onFight: () => void fight() }) };
+    const onDismiss = () => { as('away'); focusTheMap(); showToast('The long rest waits in Pass time.', 'info'); };
+    const props = { night, onDismiss, busy: busy || resting || placing, onResume: resume, ...(night.by?.creatures?.length && !night.fought && map && !isTravelMap(map) && { onFight: () => void fight() }) };
     return (
       <Told said={brokenWords(night)}>
         {nightAt?.as === 'card'
-          ? <TableNotice><NightCard {...props} takesFocus onClose={() => as(null)} onWake={(characterId) => void ask(socket.wake({ characterId }))} onEnd={() => void ask(socket.wake({ end: true })).then((answer) => answer && showToast('The night is over, without a long rest.', 'info'))} /></TableNotice>
-          : <NightStrip {...props} onDismiss={() => { as('away'); focusTheMap(); showToast('The long rest waits in Pass time.', 'info'); }} onLook={() => as('card')} />}
+          ? <TableNotice><NightCard {...props} takesFocus onWake={(characterId) => void ask(socket.wake({ characterId }))} onEnd={() => void ask(socket.wake({ end: true })).then((answer) => answer && showToast('The night is over, without a long rest.', 'info'))} /></TableNotice>
+          : <NightStrip {...props} onLook={() => as('card')} />}
       </Told>
     );
   }

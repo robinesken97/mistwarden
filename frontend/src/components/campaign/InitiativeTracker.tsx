@@ -38,6 +38,7 @@ import ScenesMenu from './ScenesMenu';
 import { MORE_DOTS } from './npcEditor/shared';
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
 import { DieIcon } from '@/components/ui/DieButton';
+import ActionIcon from '@/components/ui/ActionIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import { tokenStates, type TokenState } from '@/utils/tokenStates';
@@ -76,7 +77,7 @@ import AwardXp, { type XpCreature } from '@/components/campaign/AwardXp';
 import EncounterLine from '@/components/campaign/EncounterLine';
 import StealthWindow from '@/components/campaign/StealthWindow';
 import TurnLine from '@/components/campaign/TurnLine';
-import { HIDE, hideWithStealth, STOP_HIDING, stopHiding } from '@/components/campaign/sneaking';
+import { HIDE, HIDE_HINT, hideWithStealth, STOP_HIDING, stopHiding } from '@/components/campaign/sneaking';
 import { useBeforeFight } from '@/stores/beforeFightStore';
 import { openSheet } from '@/stores/openSheetStore';
 import { pressTarget, takesCreatures, useTargets } from '@/stores/targetStore';
@@ -93,6 +94,7 @@ import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharac
 import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import { LOOK_AGAIN } from '@/utils/encounterCard';
+import { RING_INK } from '@/utils/spellKinds';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import { scrollToRow } from '@/utils/scrollToRow';
 import type { TypedRoll } from '@/types';
@@ -196,21 +198,21 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onRefusal, onClo
 const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 const TRIM = NAME_TRIM;
 
-/** The row whose turn it is (sketch tisch-panels 4): the lighter surface, no hairline against it. */
-const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 [.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)] [--row-rule:transparent] [&+[data-row-item]]:[--row-rule:transparent]';
-
-const STATE_INK: Record<TokenState['ring'], string> = { helps: 'text-ring-help', harms: 'text-ring-harm', plain: 'text-ring-plain', concentration: 'text-spirit-ink' };
+/** The row whose turn it is (sketch tisch-panels 4): the lighter surface, no hairline against it. First in the list: 8 px from the head's word to it. */
+const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 first:mt-1 [--turn-gap:var(--color-fill-on)] [--row-rule:transparent] [&+[data-row-item]]:[--row-rule:transparent]';
 
 /** Green over half, amber from a quarter, red below, as the sketch's dot before the hit points. */
 const TIER_DOT = { full: 'bg-success-ink', good: 'bg-success-ink', low: 'bg-warning-ink', critical: 'bg-danger-ink' } as const;
 
-/** Behind the name: up to three state symbols, the rest as a count (Robin 23.12.). */
-function StateMarks({ states }: { states: TokenState[] }) {
-  if (states.length === 0) return null;
-  const rest = states.slice(3);
+/** Behind the name: up to three state symbols, Surprised the first of them, the rest as a count (Robin 23.12.). */
+function StateMarks({ states, surprised }: { states: TokenState[]; surprised: boolean }) {
+  if (states.length === 0 && !surprised) return null;
+  const room = surprised ? 2 : 3;
+  const rest = states.slice(room);
   return (
     <span className="inline-flex items-center gap-1" data-states="">
-      {states.slice(0, 3).map((state) => <StateIcon key={`${state.icon}:${state.name}`} name={state.icon} size={16} label={state.name} className={STATE_INK[state.ring]} />)}
+      {surprised && <ActionIcon name="surprised" size={16} label="Surprised" className={RING_INK.harms} />}
+      {states.slice(0, room).map((state) => <StateIcon key={`${state.icon}:${state.name}`} name={state.icon} size={16} label={state.name} className={RING_INK[state.ring]} />)}
       {rest.length > 0 && <Tooltip content={rest.map((s) => s.name).join(', ')} tap><span className={cn('text-sm font-normal text-ink-muted', TRIM)}>+{rest.length}</span></Tooltip>}
     </span>
   );
@@ -260,6 +262,7 @@ interface CombatantRowProps {
   /** The character this companion stands right behind in the order (told to the GM alone). */
   after?: string;
   states: TokenState[];
+  surprised: boolean;
   /** The GM's opened row: the hit points under it, with the row's whole menu behind "...". */
   open: boolean;
   /** Given where a press on the row opens its hit points (the GM, a token with them on this map). */
@@ -286,7 +289,7 @@ function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boo
 function CombatantRow({
   token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, onTyped, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onDragStart, onDragOver, onDrop, onDragEnd, onMove,
-  hasMenu, hasSheet, onOpenMenu, controller, after, states, open, onToggle, more, editRequested, onEditStarted,
+  hasMenu, hasSheet, onOpenMenu, controller, after, states, surprised, open, onToggle, more, editRequested, onEditStarted,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
@@ -398,7 +401,7 @@ function CombatantRow({
 
   const shown = entry.hp && (entry.hp.form ?? entry.hp);
   return (
-    <div data-row-item="" data-tour={tourAnchor('turn', name)} className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, '[.group-head+&]:mt-4 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
+    <div data-row-item="" data-tour={tourAnchor('turn', name)} className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, 'first:mt-1 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
     <Row
       draggable={rowDrags}
       onDragStart={isGM ? (e) => {
@@ -468,7 +471,7 @@ function CombatantRow({
               })
               : <span className={NAME_TRIM}>{name}</span>}
           <DownMark entry={entry} className={TRIM} />
-          <StateMarks states={states} />
+          <StateMarks states={states} surprised={surprised} />
         </span>
       )}
       line={(shown || hidden || controller || after || entry.form) && (
@@ -748,7 +751,7 @@ export default function InitiativeTracker() {
       if (is5e && token && token.type !== TokenType.OBJECT) {
         const hides = hiding.hidden.some((h) => h.tokenId === token.id);
         items.push({
-          kind: 'command', id: 'hide', label: hides ? STOP_HIDING : HIDE,
+          kind: 'command', id: 'hide', label: hides ? STOP_HIDING : HIDE, title: hides ? undefined : HIDE_HINT,
           run: () => { if (socket) void (hides ? stopHiding : hideWithStealth)(socket, [token.id], showToast); },
         });
       }
@@ -1127,6 +1130,8 @@ export default function InitiativeTracker() {
         controller={controllerOf(entry)}
         after={entry.follows && combatState.combatants.find((c) => c.characterId === entry.follows)?.name}
         states={token && isDrawn(token.id) ? tokenStates(token, effects) : []}
+        // Before the fight starts it is the DM's to see.
+        surprised={!!entry.surprised && (combatState.active || isGM) && isDrawn(entry.tokenId)}
         open={opens && openRow === entry.tokenId}
         onToggle={opens ? () => setOpenRow((now) => (now === entry.tokenId ? null : entry.tokenId)) : undefined}
         more={items}
@@ -1170,7 +1175,7 @@ export default function InitiativeTracker() {
   const primary = isGM
     ? (combatState.active
       ? <Button variant="soft-accent" className="min-w-0" onClick={handleNext}>Next turn</Button>
-      : hasCombatants && <Button variant="soft-accent" icon={Play} className="min-w-0" onClick={handleStart}>Start combat</Button>) || <Button variant="soft" data-tour="pass-time" className="min-w-0" onClick={() => setShowPassTime(true)}>Pass time</Button>
+      : hasCombatants && <Button variant={combatState.combatants.some((c) => c.initiative === null) ? 'soft' : 'soft-accent'} icon={Play} className="min-w-0" onClick={handleStart}>Start combat</Button>) || <Button variant="soft" data-tour="pass-time" className="min-w-0" onClick={() => setShowPassTime(true)}>Pass time</Button>
     : ownTurn && <Button variant="soft-accent" icon={SkipForward} className="w-full" disabled={endingTurnId === combatState.turnId} onClick={handleEndTurn}>End turn</Button>;
   const foot = isGM
     ? (
@@ -1200,8 +1205,8 @@ export default function InitiativeTracker() {
         </>
       )}
       <div data-initiative-scroll="" className="min-h-0 flex-1 overflow-y-auto scroll-py-u8 px-4 pt-6 pb-4">
-        <div className="[&>.row-group:first-child>.group-head]:[--sub-above:1.5rem] [&_.group-note]:text-center">
-          <RowGroup as="div" title={combatState.active ? `Round ${combatState.round}` : 'Ready'} count={!combatState.active && hasCombatants ? combatState.combatants.length : undefined} note={note}>
+        <div className="[&>.row-group:first-child>.group-head]:[--sub-above:1.5rem]">
+          <RowGroup as="div" title={combatState.active ? `Round ${combatState.round}` : 'Ready'} count={!combatState.active && hasCombatants ? combatState.combatants.length : undefined} note={note} className={hasCombatants ? undefined : '[&>.group-note]:text-center'}>
             <div ref={listRef} className="row-list row-list-note">
               {rows}
               {isGM && viewedMapId && (

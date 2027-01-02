@@ -102,6 +102,7 @@ describe('PassTime', () => {
       emitTimePass.mockClear();
       useBeforeFight.setState({ canWatch });
       open();
+      expect(screen.getByRole('button', { name: /^Long rest/ })).toHaveTextContent('Asks who is on watch');
       await press(/^Long rest/);
       expect(screen.getByText('Nobody is on watch. Everybody sleeps.')).toBeInTheDocument();
       await press(/^Long rest/);
