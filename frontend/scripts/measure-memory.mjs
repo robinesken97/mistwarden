@@ -3,7 +3,10 @@
  * Does a page of ours take more and more memory in WebKit, the browser of every iPad, while it lies open? Each case has a
  * browser of its own. Every 15 seconds macOS tells the memory (`footprint`, what is swapped out included) of its processes: the
  * page (`web`), the one that draws (`gpu`), the network and the browser itself. The line through the last two thirds is given in MB an hour,
- * beside that of a blank page, and what it is made of. Exit code 1 where a page rises past --limit more than the blank one.
+ * and what it is made of. Exit code 1 where the page
+ *   RISES     lying still: by more than --limit MB an hour over the blank page; in use, where memory comes and goes: what is left
+ *             once collected is over the first reading by 150 MB (it warms up) and --limit an hour. A small leak wants more --minutes.
+ *   PILES UP  held at its highest more than 2.5 times what is left once collected: canvases dropped and made anew, say.
  *
  * macOS only. On the seed of measure-table.mjs and against a production build: the development one holds memory of its own.
  *
@@ -204,10 +207,11 @@ try {
 const blank = results.find((r) => r.name === 'blank')?.rise.all ?? 0;
 let risen = 0;
 for (const r of results) {
-  const over = r.name !== 'blank' && r.rise.all - blank > Number(args.limit);
-  if (over) risen += 1;
+  const rises = r.name.includes('+') ? r.kept.web - r.start.web > 150 + (Number(args.limit) * Number(args.minutes)) / 60 : r.rise.all - blank > Number(args.limit);
+  const verdict = r.name === 'blank' ? '' : `${rises ? 'RISES ' : ''}${Math.max(...r.line) > 2.5 * r.kept.web ? 'PILES UP ' : ''}`;
+  if (verdict) risen += 1;
   const mb = (o) => `web ${Math.round(o.web)}, gpu ${Math.round(o.gpu)}, net ${Math.round(o.net)}, browser ${Math.round(o.browser)}`;
-  console.log(`${over ? 'RISES ' : ''}${r.name} (${r.seen}, ${r.frames} frames in 2 s)\n  MB at first: ${mb(r.start)}; at last: ${mb(r.end)}; once collected: ${mb(r.kept)}\n  MB an hour: ${mb(r.rise)}; together ${r.rise.all}\n  web ${r.line.join(' ')}\n  gpu ${r.gpu.join(' ')}${r.rested.length ? `\n  then at rest: web ${r.rested.map((m) => Math.round(m.web)).join(' ')}; gpu ${r.rested.map((m) => Math.round(m.gpu)).join(' ')}` : ''}\n  ${r.parts.map(([k, v]) => `${k} ${v}`).join('; ')}`);
+  console.log(`${verdict}${r.name} (${r.seen}, ${r.frames} frames in 2 s)\n  MB at first: ${mb(r.start)}; at last: ${mb(r.end)}; once collected: ${mb(r.kept)}\n  MB an hour: ${mb(r.rise)}; together ${r.rise.all}\n  web ${r.line.join(' ')}\n  gpu ${r.gpu.join(' ')}${r.rested.length ? `\n  then at rest: web ${r.rested.map((m) => Math.round(m.web)).join(' ')}; gpu ${r.rested.map((m) => Math.round(m.gpu)).join(' ')}` : ''}\n  ${r.parts.map(([k, v]) => `${k} ${v}`).join('; ')}`);
 }
 if (args.out) fs.writeFileSync(args.out, JSON.stringify(results, null, 1));
 process.exitCode = risen ? 1 : 0;
