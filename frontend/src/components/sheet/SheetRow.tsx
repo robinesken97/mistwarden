@@ -185,8 +185,9 @@ function Details({ id, slim, details: { school, first, facts, text, higher, acti
   if (body) return <div id={id} className="px-1 pt-4">{body}</div>;
   return (
     // The row's 12 px end under the last line's ink, whatever stands last (the surface brings them): no margin, no half leading.
+    // Facts with their symbols end 16 px over it.
     // Under a one-line name (slim) the text starts 12 px of ink below it.
-    <div id={id} className={cn('pl-13 text-sm text-ink-secondary [&:not(:has(:not(div)))]:hidden [&>:last-child]:mb-0 [&>dl:last-child]:mb-[calc((1cap-1.25rem)/2)]', slim ? 'pt-2 [text-box:trim-both_cap_alphabetic]' : 'pt-3 [text-box:trim-end_cap_alphabetic]')}>
+    <div id={id} className={cn('pl-13 text-sm text-ink-secondary [&:not(:has(:not(div)))]:hidden [&>:last-child]:mb-0 [&>dl:last-child]:mb-[calc((1cap-1.25rem)/2+0.25rem)]', slim ? 'pt-2 [text-box:trim-both_cap_alphabetic]' : 'pt-3 [text-box:trim-end_cap_alphabetic]')}>
       {school && <p className={cn(TRIM, 'mb-3 text-ink-muted')}>{school}</p>}
       {first && <div className="mb-4">{first}</div>}
       {!!facts?.length && (

@@ -1388,8 +1388,8 @@ class SocketClient {
     return this.askFor<ContestAck>('contest.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
   }
 
-  /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. An event card's `use` names its pick (`ReactionOffer.options`): `option`, and a spell's `slotLevel`. */
-  resolveReaction(id: string, choice: 'use' | 'skip', pick?: { option?: string; slotLevel?: number }): Promise<DoneAck> {
+  /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. An event card's `use` names its pick (`ReactionOffer.options`): `option`, a spell's `slotLevel`, and the new total of a save it asks to be `typed`. */
+  resolveReaction(id: string, choice: 'use' | 'skip', pick?: { option?: string; slotLevel?: number; typed?: TypedRoll }): Promise<DoneAck> {
     return this.askFor<DoneAck>('reaction.resolve', { id, choice, ...pick }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
