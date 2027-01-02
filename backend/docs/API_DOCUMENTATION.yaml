@@ -22594,7 +22594,7 @@ components:
               text: { type: string, minLength: 1, maxLength: 300 }
               tableId: { type: string, format: uuid, nullable: true }
               libraryTable: { type: object, nullable: true, description: 'A table of the library to roll on next, in place of tableId: `{ source, key }`.' }
-              gives: { type: object, nullable: true, description: 'What the row gives, 1 to 10 things: `coins` (`{ dice, times?, coin }`), `rolls` (`{ count, tableId | libraryTable }`), `items` (`{ name, count?, value? }`), `creatures` (`{ name, count? }`), `damage` (`{ dice, type? }`), `healing` (`{ dice }`) and `effects` (`{ name, conditions?, modifiers?, rounds? }`). An amount is dice or a whole number.' }
+              gives: { type: object, nullable: true, description: 'What the row gives, 1 to 10 things: `coins` (`{ dice, times?, coin }`), `rolls` (`{ count, tableId | libraryTable }`), `items` (`{ name, count?, value? }`), `creatures` (`{ name, count? }`), `damage` (`{ dice, type? }`), `healing` (`{ dice }`), `effects` (`{ name, conditions?, modifiers?, rounds? }`) and `hindrance` (`{ check?, feet? }`, what is in the way in a chase: `check` is `{ kind: ability | save, ability, dc }` or `{ kind: skill, skill, dc }`). An amount is dice or a whole number.' }
     LibraryTable:
       type: object
       properties:

@@ -52,7 +52,7 @@ import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
-import { sheetKeepingDowntime, sheetKeepingTravelFields } from '../utils/travelFields';
+import { restedFromChase, sheetKeepingDowntime, sheetKeepingTravelFields } from '../utils/travelFields';
 import { sheetKeepingAhead } from '../utils/aheadDice';
 import { keepLasting } from '../utils/lastingChanges';
 import { keepScoreParts } from '../utils/scoreParts';
@@ -1075,6 +1075,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // no half of a rest. A player's character at 0 hit points has no long rest (SRD 5.1); the DM may give one all the same.
     const restores = healHitPoints === true && rest === 'long' && settlesHitPoints && character.campaignId !== null && (isGm || (currentHpInPlay(hpOf(character.data)) ?? 1) > 0)
       && longRestHeals(tableRulesOf((await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { rules: true } }))?.rules).longRestHealing);
+    // The exhaustion of a chase goes with a rest (services/chase.ts); once, however often the transaction runs.
+    const chaseRest = rest && settlesHitPoints && character.campaignId !== null ? tableRulesOf((await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { rules: true } }))?.rules).chaseExhaustionRest : null;
+    const beforeRest = sheetData;
     let scoreBonusesKept: string[] = [];
     // Another species or class brings other bonuses: what a player may have of them is the library's to say (utils/originBonuses.ts).
     const originRows = settlesHitPoints && !isGm && character.campaignId !== null && (changesOrigin(character.data, sheetData) || classReplaced(character.data, sheetData))
@@ -1082,6 +1085,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       ? { species: (await characterOptions(character.campaignId, { userId, isGm: false }, false)).species, classes: (await listClasses(character.campaignId, { userId, isGm: false }, false, character.data)).classes } : null;
     const holdHitPoints = async (tx: Prisma.TransactionClient, storedData: Prisma.JsonValue) => {
       if (!settlesHitPoints) return;
+      if (chaseRest && sheetData === beforeRest) sheetData = restedFromChase(sheetData, storedData, rest, chaseRest);
       // What the ability scores are made of (utils/scoreParts.ts): a player in a campaign changes the base, the DM the bonuses too.
       const scores = keepScoreParts(originRows ? withOriginBonuses(storedData, sheetData, originRows) : storedData, sheetData, isGm || character.campaignId === null);
       sheetData = scores.sheet;

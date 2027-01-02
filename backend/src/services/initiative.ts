@@ -93,6 +93,8 @@ import { onTurnChange } from './effectClock';
 import { byHand, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
 import { releaseClock } from './calendar';
+// A cycle (chase.ts passes the turn here), used at call time only.
+import { chaseFollowsFight } from './chase';
 import { nightAfterFight, sleepersIntoFight } from './nightWatch';
 import { clearPace } from './travelPace';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
@@ -570,6 +572,7 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
     await forgetEncounters(io, actor.campaignId, 'ended');
     await nightAfterFight(actor.campaignId, before.round);
   }
+  await chaseFollowsFight(io, actor.campaignId);
   return { ok: true, removed: next !== null };
 }
 
@@ -1351,6 +1354,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   if (!quiet && !goesOn) await promptSurprise(io, actor.campaignId);
   // Owed from a turn passed over: Next Round passes the next turn at once, and that pass sends the order with it.
   if (!goesOn) await promptDeathSave(io, actor.campaignId, quiet);
+  await chaseFollowsFight(io, actor.campaignId);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -1399,6 +1403,7 @@ export async function previousTurn(io: Server, actor: InitiativeActor, data: { t
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
+  await chaseFollowsFight(io, actor.campaignId);
   logger.debug('initiative.previous', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -1498,6 +1503,7 @@ export async function endCombat(io: Server, actor: InitiativeActor, data: Initia
   await broadcastInitiativeState(io, actor.campaignId);
   await settleAfterFight(actor.campaignId, combatants);
   if (active) await nightAfterFight(actor.campaignId, round);
+  await chaseFollowsFight(io, actor.campaignId);
   logger.info('initiative.end', { campaignId: actor.campaignId });
   return { ok: true };
 }

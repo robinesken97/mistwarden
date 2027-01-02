@@ -89,6 +89,9 @@
  * - potionMixing, scrollMishaps: the DM gets a card as a character drinks a potion while another may still work, or fails to
  *   cast from a Spell Scroll, with the campaign's table for it (services/optionalPrompts.ts).
  *   All eight are off by default: none is an SRD 5.1 rule.
+ * - chaseComplications, chaseExhaustionRest, chaseOpportunityAttacks: how a chase is run
+ *   (the server's services/chase.ts). Something may be in the way after each turn (`turn`), each round or never, a short rest already ends the exhaustion it brought (`short`; `long`: only a long
+ *   one), and nobody in it makes opportunity attacks on another in it.
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -118,6 +121,11 @@ export const AREA_HITS = ['touch', 'centre'] as const;
 export type AreaHitRule = (typeof AREA_HITS)[number];
 export const LINE_HITS = ['centre', 'third', 'quarter', 'touch'] as const;
 export type LineHitRule = (typeof LINE_HITS)[number];
+
+export const CHASE_COMPLICATIONS = ['turn', 'round', 'off'] as const;
+export type ChaseComplications = (typeof CHASE_COMPLICATIONS)[number];
+export const CHASE_EXHAUSTION_RESTS = ['short', 'long'] as const;
+export type ChaseExhaustionRest = (typeof CHASE_EXHAUSTION_RESTS)[number];
 
 export const MATERIAL_COMPONENTS = ['off', 'costly', 'all'] as const satisfies readonly ComponentMode[];
 
@@ -203,6 +211,12 @@ export interface TableRules {
   potionMixing: boolean;
   /** True: the DM is prompted where a Spell Scroll fails. */
   scrollMishaps: boolean;
+  /** When something may be in the way in a chase. */
+  chaseComplications: ChaseComplications;
+  /** The shortest rest that ends the exhaustion a chase brought. */
+  chaseExhaustionRest: ChaseExhaustionRest;
+  /** True: those in a chase make opportunity attacks on each other. */
+  chaseOpportunityAttacks: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
@@ -214,6 +228,7 @@ export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   climbOnto: false, disarm: false, markFoe: false, overrun: false, shoveAside: false, cleave: false,
   lastingInjuries: false, shockPrompts: false, fortuneDice: false, crowdAttacks: false, firearms: false, rearAdvantage: false,
   potionMixing: false, scrollMishaps: false,
+  chaseComplications: 'turn', chaseExhaustionRest: 'short', chaseOpportunityAttacks: false,
 };
 /** The house rules that are on or off and off by default (Campaign settings, Optional rules). */
 export const OPTIONAL_TABLE_RULES = ['lastingInjuries', 'shockPrompts', 'fortuneDice', 'crowdAttacks', 'firearms', 'rearAdvantage', 'potionMixing', 'scrollMishaps'] as const;
@@ -257,6 +272,9 @@ export function tableRulesOf(stored: unknown): TableRules {
   for (const key of ['climbOnto', 'disarm', 'markFoe', 'overrun', 'shoveAside', 'cleave'] as const) {
     if (typeof map[key] === 'boolean') out[key] = map[key];
   }
+  if (typeof map.chaseOpportunityAttacks === 'boolean') out.chaseOpportunityAttacks = map.chaseOpportunityAttacks;
+  if ((CHASE_COMPLICATIONS as readonly unknown[]).includes(map.chaseComplications)) out.chaseComplications = map.chaseComplications as ChaseComplications;
+  if ((CHASE_EXHAUSTION_RESTS as readonly unknown[]).includes(map.chaseExhaustionRest)) out.chaseExhaustionRest = map.chaseExhaustionRest as ChaseExhaustionRest;
   if (typeof map.moralePrompts === 'boolean') out.moralePrompts = map.moralePrompts;
   for (const key of OPTIONAL_TABLE_RULES) if (typeof map[key] === 'boolean') out[key] = map[key] as boolean;
   return out;

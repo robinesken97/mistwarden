@@ -3517,6 +3517,133 @@ describe('a broken night, the travel pace and a second group in a fight', () => 
 });
 
 /**
+ * A chase (services/chase.ts, 2027-01-02): Aldra and Brannoc flee from the orc and the hidden creature.
+ * The same chase runs twice, without and with that one, the DM's notes and what is coming: the members hear the same of both, live and as a page joins.
+ */
+describe('a chase with a hidden hunter, notes and something in the way', () => {
+  const NOTE = `Ambush ${runId}`;
+  const IN_THE_WAY = `Collapsed bridge ${runId}`;
+  // A chase goes by the token's name, never its sheet's.
+  const KEPT: Forms = { 'token name': HIDDEN_FORMS['token name'], 'token id': HIDDEN_FORMS['token id'], note: new RegExp(NOTE), coming: new RegExp(IN_THE_WAY) };
+  const SENT = ['id', 'round', 'currentId', 'turnId', 'undo', ...['id', 'name', 'side', 'state', 'tokenId'].map((f) => `participants[].${f}`), ...['flees', 'follows', 'feet'].map((f) => `distances[].${f}`)];
+  const OWN = ['mine', 'speed.kind', 'speed.feet', 'speeds', 'speeds.walk', 'turn.moved', 'turn.sprints', 'turn.lost', 'turn.acted', 'feetLeft', 'freeSprints', 'sprints', 'exhaustion', 'initiative', 'owed'].map((f) => `participants[].${f}`);
+  const scenes: Record<'plain' | 'kept', Record<Who, Array<[string, unknown]>>> = { plain: {} as never, kept: {} as never };
+  const reloaded = {} as Record<Who, Array<[string, unknown]>>;
+  let fight: ReturnType<typeof getState>;
+  const of = (list: Array<[string, unknown]>) => list.filter(([e]) => e === 'chase.state').map(([, p]) => (p as { chase: Record<string, unknown> | null }).chase);
+
+  async function run(which: 'plain' | 'kept'): Promise<void> {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const hidden = which === 'kept';
+    const { id: table } = await prisma.campaignTable.create({ data: { campaignId, name: 'In the way', die: 'd4', rows: toJson([{ from: 1, to: 4, text: IN_THE_WAY, gives: { hindrance: { check: { kind: 'save', ability: 'dex', dc: 19 }, feet: 15 } } }]) } });
+    expect(await ask('gm', 'chase.start', {
+      participants: [{ tokenId: 'pc', side: 'flees', initiative: 9 }, { tokenId: 'bob', side: 'flees', initiative: 8 }, { tokenId: 'orc', side: 'follows', initiative: 7 }, ...(hidden ? [{ tokenId: HIDDEN_TOKEN, side: 'follows', initiative: 1 }] : [])],
+      ...(hidden && { note: NOTE, table }),
+    })).toMatchObject({ ok: true });
+    const now = async () => (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { chase: true } })).chase as unknown as { now: { currentId: string; turnId: string; participants: Array<{ id: string; tokenId: string }> } };
+    const { now: { currentId, turnId, participants } } = await now();
+    if (hidden) {
+      const lurker = participants.find((p) => p.tokenId === HIDDEN_TOKEN)!.id;
+      expect(await ask('gm', 'chase.edit', { participantId: lurker, patch: { note: NOTE, sprints: 4, edge: { mode: 'advantage', why: NOTE } } })).toMatchObject({ ok: true });
+    }
+    expect(await ask('alice', 'chase.move', { participantId: currentId, turnId, sprint: true, feet: 50 })).toMatchObject({ ok: true });
+    expect(await ask('alice', 'chase.endTurn', { turnId })).toMatchObject({ ok: true });
+    if (hidden) expect(await ask('gm', 'chase.complication', {})).toMatchObject({ ok: true, text: IN_THE_WAY });
+    await backgroundWork.finished();
+    await barrier();
+    for (const who of WHO) scenes[which][who] = [...heard[who]];
+    if (!hidden) {
+      await ask('gm', 'chase.end', {});
+      await prisma.campaignTable.deleteMany({ where: { campaignId } });
+      return;
+    }
+    for (const who of WHO) { heard[who] = []; sockets[who].emit('chase.request_state'); }
+    await until(() => WHO.every((who) => of(heard[who]).length > 0), 'the chase again');
+    await barrier();
+    for (const who of WHO) reloaded[who] = [...heard[who]];
+  }
+
+  beforeAll(async () => {
+    fight = structuredClone(getState(campaignId));
+    clearState(campaignId);
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, tokens: toJson(tokens()) } });
+    await run('plain');
+    await run('kept');
+  });
+
+  afterAll(async () => {
+    await ask('gm', 'chase.end', {});
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    clearState(campaignId);
+    setState(campaignId, fight);
+  });
+
+  it('a creature whose token is gone is unknown until the GM shows it, and then by no name its token hid', async () => {
+    await ask('gm', 'chase.end', {});
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, visible: true, nameHidden: true } : t))) } });
+    await ask('gm', 'chase.start', { participants: [{ tokenId: 'pc', side: 'flees' }, { tokenId: 'orc', side: 'follows' }, { tokenId: HIDDEN_TOKEN, side: 'follows' }] });
+    const names = (who: Who) => (of(heard[who]).at(-1)?.participants as Array<{ name: string }> | undefined)?.map((p) => p.name);
+    await barrier();
+    for (const who of MEMBERS) expect(names(who)).toEqual(['Aldra', 'Orc', 'Unknown creature']);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().filter((t) => t.id !== HIDDEN_TOKEN)) } });
+    const lurker = (of(heard.gm).at(-1)!.participants as Array<{ id: string; tokenId: string }>).find((p) => p.tokenId === HIDDEN_TOKEN)!.id;
+    await ask('gm', 'chase.edit', { note: 'its token is gone' });
+    await barrier();
+    for (const who of MEMBERS) expect(names(who)).toEqual(['Aldra', 'Orc']);
+    await ask('gm', 'chase.edit', { participantId: lurker, patch: { shown: true } });
+    await barrier();
+    for (const who of MEMBERS) {
+      expect(names(who)).toEqual(['Aldra', 'Orc', 'Unknown creature']);
+      // Its token stood in sight before, so its id is no news.
+      expect(found(JSON.stringify(heard[who]), { 'token name': HIDDEN_FORMS['token name'], 'sheet name': HIDDEN_FORMS['sheet name'] })).toEqual([]);
+    }
+  });
+
+  it('is told to the GM whole, so what is missing below is meaningful', () => {
+    expect(found(JSON.stringify(scenes.kept.gm), KEPT)).toEqual(every(KEPT));
+    expect(found(JSON.stringify(reloaded.gm), KEPT)).toEqual(every(KEPT));
+  });
+
+  it.each(MEMBERS)('%s is sent who they know of and no more, and hears nothing more often for the rest', (who) => {
+    for (const list of [scenes.kept[who], reloaded[who]]) expect(found(JSON.stringify(list), { ...HIDDEN_FORMS, ...KEPT })).toEqual([]);
+    const events = (list: Array<[string, unknown]>) => list.map(([e]) => e);
+    expect(events(scenes.kept[who])).toEqual(events(scenes.plain[who]));
+    const states = [...of(scenes.kept[who]), ...of(reloaded[who])];
+    expect(states.length).toBeGreaterThan(1);
+    const may = new Set([...SENT, ...(who === 'alice' || who === 'bob' ? OWN : [])]);
+    expect([...new Set(states.flatMap((s) => paths(s)))].filter((p) => !may.has(p))).toEqual([]);
+    for (const s of states) {
+      const taking = s!.participants as Array<Record<string, unknown>>;
+      expect(taking.map((p) => p.name)).toEqual(['Aldra', 'Brannoc', 'Orc']);
+      const own = { alice: 'Aldra', bob: 'Brannoc' }[who as string];
+      expect(taking.filter((p) => 'speed' in p || 'sprints' in p || 'exhaustion' in p || p.mine).map((p) => p.name)).toEqual(own ? [own] : []);
+      // Whose turn it is names theirs alone.
+      if (s!.turnId) expect(taking.find((p) => p.id === s!.currentId)?.name).toBe(own);
+    }
+  });
+
+  it('what is in the way goes with the check once it is met, to the player of the one it meets alone', async () => {
+    await ask('gm', 'chase.end', {});
+    const table = (await prisma.campaignTable.findFirstOrThrow({ where: { campaignId }, select: { id: true } })).id;
+    expect(await ask('gm', 'chase.start', { participants: [{ tokenId: 'pc', side: 'flees', initiative: 9 }, { tokenId: 'bob', side: 'flees', initiative: 8 }, { tokenId: 'orc', side: 'follows', initiative: 7 }], table })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const now = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { chase: true } })).chase as unknown as { now: { participants: Array<{ id: string; tokenId: string }> } };
+    const { stepId } = await ask('gm', 'chase.complication', { participantId: now.now.participants.find((p) => p.tokenId === 'bob')!.id }) as unknown as { stepId: string };
+    await barrier();
+    for (const who of MEMBERS) expect(JSON.stringify(heard[who])).not.toContain(IN_THE_WAY);
+    expect(await ask('gm', 'chase.settle', { stepId, ask: true })).toMatchObject({ ok: true });
+    await barrier();
+    const prompts = (who: Who) => heard[who].filter(([e]) => e === 'check.prompt').map(([, p]) => p as Record<string, unknown>);
+    for (const who of MEMBERS) expect([who, prompts(who).map((p) => p.text)]).toEqual([who, who === 'bob' ? [IN_THE_WAY] : []]);
+    // The DC is the DM's.
+    expect(prompts('bob')[0]).not.toHaveProperty('dc');
+  });
+});
+
+/**
  * Traps with a place in the initiative order (services/trapTurns.ts, 2027-01-01): one the players see and one they do not, with
  * only the hidden creature in it. That they act, when and how often is the DMs' alone, live and as a page joins; the hidden one
  * is sent to nobody else though it acts, as that would tell of itself and of the creature.
