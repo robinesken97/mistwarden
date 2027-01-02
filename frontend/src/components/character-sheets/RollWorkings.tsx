@@ -70,7 +70,7 @@ export function RollWorkingsView({ workings: { lead, terms, notes, hints, worked
       {notes.map((note, i) => (
         <PartsLine key={i} parts={[
           <TermName key="term" term={note.term} />,
-          <span key="text" className="whitespace-nowrap">{note.die && <DieIcon face={note.die} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />}{note.text}</span>,
+          <span key="text" className={cn(note.die && 'whitespace-nowrap')}>{note.die && <DieIcon face={note.die} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />}{note.text}</span>,
         ]} />
       ))}
       {hints.length > 0 && <Hint>{hints.join(' ')}</Hint>}
