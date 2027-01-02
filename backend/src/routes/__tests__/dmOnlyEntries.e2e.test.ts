@@ -1286,6 +1286,33 @@ describe('the DM shows one on purpose', () => {
     expect((await agents.dm.put(`/api/campaigns/${table}/sources/${encodeURIComponent(SEALED)}`).send({ allowed: true })).status).toBe(200);
   });
 
+  it('no random table of a DM only source to the DM of a practice campaign: not listed, read, rolled, copied, or come to from another table', async () => {
+    const range = (text: string, more: object = {}) => [{ from: 1, to: 4, text, ...more }];
+    const kept = `Kept words ${run}`;
+    await prisma.libraryTable.createMany({ data: [
+      { source: SEALED, key: 'kept', name: `Kept ${run}`, die: 'd4', rows: range(kept) },
+      { source: OPEN, key: 'open', name: `Open ${run}`, die: 'd4', rows: range('Open words', { libraryTable: { source: SEALED, key: 'kept' } }) },
+    ] });
+    const keys = async (who: Who, id: string) => ((await agents[who].get(`/api/campaigns/${id}/library-tables`)).body.tables as Array<{ source: string; key: string }>).filter((t) => TAGS.includes(t.source)).map((t) => t.key).sort();
+    expect([await keys('dm', table), await keys('practiceDm', practice)]).toEqual([['kept', 'open'], ['open']]);
+    const at = (id: string, source: string, key: string) => `/api/campaigns/${id}/library-tables/${encodeURIComponent(source)}/${key}`;
+    const missing = await agents.practiceDm.get(at(practice, SEALED, 'none'));
+    const own = at(practice, SEALED, 'kept');
+    for (const res of [await agents.practiceDm.get(own), await agents.practiceDm.post(`${own}/roll`).send({}), await agents.practiceDm.post(`${own}/copy`).send({})]) expect([res.status, res.body]).toEqual([404, missing.body]);
+    // An open table, and one of the campaign's own, that go on to it: as where the table is gone.
+    const made = await agents.practiceDm.post(`/api/campaigns/${practice}/tables`).send({ name: 'Mine', die: 'd4', rows: range('Mine', { libraryTable: { source: SEALED, key: 'kept' } }) });
+    expect(made.status).toBe(201);
+    for (const url of [at(practice, OPEN, 'open'), `/api/campaigns/${practice}/tables/${made.body.table.id}`]) {
+      const res = await agents.practiceDm.post(`${url}/roll`).send({});
+      expect(res.status).toBe(200);
+      // Told as missing, by what the row itself says.
+      expect(res.text).not.toMatch(new RegExp(`Kept (?:words )?${run}`));
+    }
+    // The DM of an ordinary campaign, and an administrator.
+    expect((await agents.dm.post(`${at(table, OPEN, 'open')}/roll`).send({})).text).toContain(kept);
+    expect((await agents.dm.get(at(table, SEALED, 'kept'))).status).toBe(200);
+  });
+
   it('is checked', async () => {
     const url = `/api/campaigns/${table}/sources/entries/shown`;
     for (const bad of [{ kind: 'items', id: rows[SECRET].item, shown: true }, { kind: 'spells', id: takenOut, shown: true }, { kind: 'spells', id: rows[SECRET].spell }]) expect((await agents.dm.put(url).send(bad)).status).toBe(400);
