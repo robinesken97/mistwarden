@@ -494,7 +494,11 @@ describe("a player's fog and darkness while the map moves", () => {
     fire('exploration:state', { mapId: 'map-a', userId: 'me', cols: 160, rows: 160, whole: true, runs: [0, 24] });
     pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await settle();
+    // A hand that stays 120 ms where it is has rested, and the map is drawn there (useMapControls.ts REST_MS). It rests only
+    // where a test lets that time pass, not where the machine is slow between two lines of it.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   });
+  afterEach(() => { vi.useRealTimers(); });
 
   /** Press the empty map at (400, 100) and carry it `x` to the right. */
   const press = () => mouse.down(surface(), onPage(400, 100));
