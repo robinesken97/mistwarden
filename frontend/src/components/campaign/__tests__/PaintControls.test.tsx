@@ -66,7 +66,7 @@ describe("Mapmaker's card", () => {
     const props = panel({}, { tool: 'line' });
     const grid = screen.getByRole('group', { name: 'Tools' });
     expect(within(grid).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(
-      ['Select', 'Brush', 'Eraser', 'Line', 'Rectangle', 'Ellipse', 'Polygon', 'Curve', 'Room', 'Stamp', 'Fill', 'Text', 'Eyedropper', 'Undo', 'Redo']);
+      ['Select', 'Brush', 'Eraser', 'Line', 'Box', 'Ellipse', 'Polygon', 'Curve', 'Room', 'Stamp', 'Fill', 'Text', 'Eyedropper', 'Undo', 'Redo']);
     expect(button('Line')).toHaveAttribute('aria-pressed', 'true');
     expect(button('Line')).toHaveTextContent('Line');
     expect(button('Brush')).toHaveTextContent('');

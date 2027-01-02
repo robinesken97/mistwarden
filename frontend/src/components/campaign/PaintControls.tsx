@@ -31,7 +31,7 @@ const TOOLS: Record<PaintTool, { label: string; key: string; icon: typeof Paintb
   brush: { label: 'Brush', key: PAINT_TOOL_KEYS.brush, icon: Paintbrush },
   eraser: { label: 'Eraser', key: PAINT_TOOL_KEYS.eraser, icon: Eraser },
   line: { label: 'Line', key: PAINT_TOOL_KEYS.line, icon: Minus },
-  rect: { label: 'Rectangle', key: PAINT_TOOL_KEYS.rect, icon: Square },
+  rect: { label: 'Box', key: PAINT_TOOL_KEYS.rect, icon: Square },
   ellipse: { label: 'Ellipse', key: PAINT_TOOL_KEYS.ellipse, icon: Circle },
   polygon: { label: 'Polygon', key: PAINT_TOOL_KEYS.polygon, icon: Pentagon },
   curve: { label: 'Curve', key: PAINT_TOOL_KEYS.curve, icon: Spline },
@@ -188,7 +188,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       {!strip && toolHint}
 
       {tool === 'select' && selection && (
-        <div role="group" aria-label="Selection" className="mt-u12 grid shrink-0 grid-cols-4 gap-u8">
+        <div role="group" aria-label="Selection" className="mt-u12 grid shrink-0 grid-cols-4 gap-u8 [&>button]:px-u8">
           {SELECTION_BUTTONS.map(({ label, act, needs }) => (
             <CardButton key={act} onClick={() => selection[act]()} disabled={!selection[needs]} danger={act === 'remove'}>{label}</CardButton>
           ))}

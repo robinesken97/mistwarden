@@ -15,7 +15,7 @@ export function wholeRows(rowBottoms: readonly number[], max: number, padding: n
 
 /**
  * Places `panel` (position fixed) by `a`: at least as wide as it, never past the panel it sits in or the screen less 16 px a side,
- * from the control's left edge, or with `end` from its right edge. `fit`: exactly as wide as it. Sets `data-side` to the side it took.
+ * from the control's left edge, or with `end` and where it does not fit from there, from its right edge (where it fits from that one). `fit`: exactly as wide as it. Sets `data-side` to the side it took.
  * `tall`: the share of the screen's height it may take where it does not fit whole. `max`: the widest it grows for its words, in rem.
  * `cover`: where neither side holds it whole, it lies over its trigger rather than scroll
  * (a window keeps its buttons at its foot).
@@ -25,9 +25,9 @@ export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, ta
   const r = a.getBoundingClientRect();
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  // Kept inside the panel the trigger sits in (its nearest clipping box) and the screen less EDGE a side.
+  // Kept inside the panel the trigger sits in (its nearest clipping box) and the screen less EDGE a side, or to where the trigger itself ends.
   let left = EDGE;
-  let right = vw - EDGE;
+  let right = Math.max(vw - EDGE, Math.min(r.right, vw));
   for (let e = a.parentElement; e && e !== document.body; e = e.parentElement) {
     const cs = getComputedStyle(e);
     if (/auto|scroll|hidden|clip/.test(cs.overflowX + cs.overflowY)) {
@@ -61,5 +61,6 @@ export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, ta
   panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - drawn))}px`;
   panel.style.left = fit ? `${r.left}px` : `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
   panel.dataset.side = up ? 'top' : 'bottom';
-  if (end && !fit) panel.style.left = `${Math.max(Math.min(left, r.left), Math.min(r.right, right) - width)}px`;
+  const rightEdge = Math.min(r.right, right);
+  if (!fit && (end || r.left + width > right) && rightEdge - width >= Math.min(left, r.left)) panel.style.left = `${rightEdge - width}px`;
 }

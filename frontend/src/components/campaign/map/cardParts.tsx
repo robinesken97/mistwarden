@@ -20,7 +20,7 @@ import { cn } from '@/utils/cn';
 import type { Box } from '@/utils/weather';
 import { TABLE_CARD } from '@/constants/layout';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
-import { Select } from '@/components/ui/Input';
+import { GHOST_IN_ROW, Select } from '@/components/ui/Input';
 import { BlockHeader, BlockRow } from '@/components/ui/Block';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
@@ -284,8 +284,7 @@ export function CardMore({ actions }: { actions: MoreAction[] }) {
   );
 }
 
-/** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron's ink ends on the content edge (index.css --chevron-ink-in). */
-export const GHOST_IN_ROW = 'ghost-in-row -my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
+export { GHOST_IN_ROW };
 
 /** A setting that is one of many: a row with its name and the closed select at its end. Stands in a BlockRows. */
 export function CardSelect({ label, hint, title, value, onChange, children }: { label: string; hint?: ReactNode; title?: string; value: string; onChange: (value: string) => void; children: ReactNode }) {

@@ -843,6 +843,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
   );
   // On a touch screen the grip stands in the padding left of the ring and costs the row no width: the rings and texts of every row keep their two lines.
   // Its target is 44 high and 30 wide: it ends where the ring begins, so a tap on the ring opens the sheet.
+  // An opened row has an edge there: the grip stands inside it, under the ring and beside the hit points' boxes.
   const showGrip = canDrag && env.coarsePointer;
   const grip = showGrip && (
     <span
@@ -850,7 +851,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
       draggable
       title={dragTitle}
       aria-hidden="true"
-      className="absolute inset-y-0 -left-[1.875rem] z-10 my-auto inline-flex h-11 w-[1.875rem] cursor-grab items-center justify-end rounded-sm text-ink-secondary active:cursor-grabbing"
+      className={cn('absolute z-10 inline-flex h-11 cursor-grab items-center rounded-sm text-ink-secondary active:cursor-grabbing', open ? 'top-full left-0 mt-4 w-10 justify-center' : 'inset-y-0 -left-[1.875rem] my-auto w-[1.875rem] justify-end')}
     >
       <GripVertical className="size-4" />
     </span>
@@ -885,16 +886,16 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
           UNFOLD_SURFACE,
           // 16 px round a row with a bar (sketch), 15 over an opened one's name.
           shownHp && 'py-4!',
-          open && 'pt-[0.9375rem]! pb-0!',
+          open && 'relative pt-[0.9375rem]! pb-0!',
           rowDrags && 'active:cursor-grabbing',
         )}
         fill={open ? undefined : 'hover:before:bg-moss-green/5'}
-        lead={showGrip ? <span className="relative">{grip}{picture}</span> : rowDrags ? <span title={dragTitle}>{picture}</span> : picture}
+        lead={showGrip ? <span className={open ? undefined : 'relative'}>{grip}{picture}</span> : rowDrags ? <span title={dragTitle}>{picture}</span> : picture}
         title={held?.dead ? <>{character.name}<span className="ml-2 text-sm font-semibold text-ink-muted">Dead</span></>
           : downed ? <>{character.name}<span className="ml-2 text-sm font-semibold text-danger-ink">Down</span></> : character.name}
         pill={differs && <StatusPill size="md" tone="muted">{systemLabel}</StatusPill>}
         line={(
-          <span className="flex flex-col">
+          <span className="parts-line flex flex-col">
             {facts(<PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine>, ...classFacts(character.classes))}
             {character.standIn && <span className="mt-3"><PresenceLine userName={character.standIn.name} online={character.standIn.online}>{character.standIn.name} stands in</PresenceLine></span>}
             {/* In the colours and tiers of the map's bars, 10.5 px under the name (sketch .bar). */}

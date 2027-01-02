@@ -14,7 +14,7 @@
 import { BookOpen, Check, Eye, Palette, Plus, X, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { Select } from '@/components/ui/Input';
+import { GHOST_IN_ROW, Select } from '@/components/ui/Input';
 import {
   PRESET_THEMES,
   FONT_OPTIONS,
@@ -215,8 +215,7 @@ export default function ThemePicker({
               const next = FONT_OPTIONS.find((f) => f.id === e.target.value);
               if (next) handleFont(next);
             }}
-            // The closed select is taller than the title; it must not set the row height.
-            className="w-auto! -my-3.5!"
+            className={GHOST_IN_ROW}
           >
             {FONT_OPTIONS.map((f) => <option key={f.id} value={f.id} data-short={f.name.split(' (')[0]}>{f.name}</option>)}
           </Select>
