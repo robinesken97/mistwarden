@@ -18,9 +18,9 @@ const SYMBOLS: Record<string, ReactNode> = {
 export default function OriginUndoDialog({ parts, names = {}, stays, edition, onGoBack, onKeep }: { /** As utils/originUndo.ts changedSince names them. */ parts: readonly string[]; /** What is another in a part, by its name (changedNames). */ names?: Record<string, string[]>; /** Said where the inventory stays too. */ stays?: string | false; edition?: string; onGoBack: () => Promise<void>; onKeep: () => void }) {
   const [busy, setBusy] = useState(false);
   return (
-    <ConfirmDialog isOpen list icon={Undo2} variant="unsaved" title="Go back to before the change?" message={`What was changed since goes too. Damage, conditions and coins stay as they are now.${stays ? ` ${stays}` : ''}`}
+    <ConfirmDialog isOpen list icon={Undo2} variant="unsaved" title="Go back to before the change?" message={[parts.length > 0 && 'What was changed since goes too. Damage, conditions and coins stay as they are now.', stays].filter(Boolean).join(' ')}
       confirmLabel="Go back" cancelLabel="Keep it" isLoading={busy} onCancel={onKeep} onConfirm={() => { setBusy(true); void onGoBack().finally(() => setBusy(false)); }}>
-      <ListGroup name="Changed since" rows={parts.map((part) => ({ id: part, symbol: SYMBOLS[part] ?? <PenLine aria-hidden="true" />, title: part === 'Race' ? originWords(edition).One : part, parts: names[part] }))} />
+      {parts.length > 0 && <ListGroup name="Changed since" rows={parts.map((part) => ({ id: part, symbol: SYMBOLS[part] ?? <PenLine aria-hidden="true" />, title: part === 'Race' ? originWords(edition).One : part, parts: names[part] }))} />}
     </ConfirmDialog>
   );
 }

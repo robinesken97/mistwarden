@@ -266,18 +266,27 @@ it('asks before what was changed since goes too: Keep it changes nothing, Go bac
   await waitFor(() => expect(toasts()).toHaveLength(0));
 });
 
-it('an inventory changed since stays as it is, which is told and not asked', async () => {
-  const before = made('Fighter', 5);
-  open('class', before);
-  await pick(/^Wizard/);
+it.each<[string, OriginChange['what'], RegExp, string, string, boolean]>([
+  ['a class with its gear is asked first', 'class', /^Wizard/, 'Wizard', 'Fighter', true],
+  ['a species, which traded none, is only told', 'species', /^Half-Orc/, 'Half-Orc', 'High Elf', false],
+])('an inventory changed since stays as it is: %s', async (_what, what, other, name, was, asks) => {
+  open(what, made('Fighter', 5));
+  await pick(other);
   await toLastPage();
-  await apply('Wizard');
+  await apply(name);
   save((sheet) => ({ inventory: [...sheet.inventory!, { name: 'Crown of the well', quantity: 1 }], currency: { ...sheet.currency!, gp: 99 } }));
   const { inventory, currency } = now();
   await undo();
-  expect(question()).toBeNull();
-  expect(mocks.showToast).toHaveBeenLastCalledWith('Fighter is back. Your inventory stays as it is now.', 'success');
-  expect(now()).toMatchObject({ class: 'Fighter', inventory, currency });
+  if (asks) {
+    expect(question()).toHaveTextContent('Your inventory was changed since and stays as it is now. The gear from before does not come back.');
+    expect(question()).not.toHaveTextContent('What was changed since goes too');
+    expect(within(question()!).queryAllByRole('listitem')).toHaveLength(0);
+    expect(now().class).toBe('Wizard');
+    await answer('Go back');
+  }
+  await waitFor(() => expect(mocks.showToast).toHaveBeenLastCalledWith(`${was} is back. Your inventory stays as it is now.`, 'success'));
+  await waitFor(() => expect(question()).toBeNull());
+  expect(now()).toMatchObject({ class: 'Fighter', race: 'High Elf', inventory, currency });
 });
 
 it.each<[string, { isGm?: boolean }, object, string]>([
@@ -322,7 +331,7 @@ describe('two changes', () => {
     const before = await both(), { inventory } = now();
     await undo(toasts()[0]);
     expect(within(question()!).getByText('Class')).toBeInTheDocument();
-    expect(question()).toHaveTextContent('Your inventory stays as it is now.');
+    expect(question()).toHaveTextContent('Your inventory was changed since and stays as it is now.');
     expect(asked()).not.toContain('Inventory');
     await answer('Go back');
     await waitFor(() => expect(toasts()).toHaveLength(0));
