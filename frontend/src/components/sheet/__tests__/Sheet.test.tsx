@@ -231,7 +231,7 @@ describe('Sheet', () => {
       cleanup();
       expect(picture(render(<Sheet character={character()} portrait={{ ...portrait, src: undefined }} />))).toBeNull();
       cleanup();
-      expect(picture(render(<Sheet character={character()} portrait={portrait} content={{ spells: () => null }} wide />))).toBeNull();
+      expect(picture(render(<Sheet character={character()} portrait={portrait} content={{ sheet: () => null, spells: () => null, effects: () => null }} wide />))).toBeNull();
     });
 
     it('follows the page shown in a changed form', () => {

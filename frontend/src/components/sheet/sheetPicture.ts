@@ -25,7 +25,7 @@ export function sheetPicture({ character, token, insider, own = false }: {
 }): string | undefined {
   const onMap = token?.imageUrl || undefined;
   if (!insider && (!token || token.obscured)) return undefined;
-  const itself = (character.data as FifthEditionCharacterData).portraitUrl || character.tokenImageUrl || undefined;
+  const itself = (character.data as FifthEditionCharacterData | undefined)?.portraitUrl || character.tokenImageUrl || undefined;
   if (heldForm(character)) return insider && own ? itself : onMap;
   // Another picture on its token than its own: the DM shows it as something else.
   const disguised = !!token && !!(onMap || !insider) && extractAssetId(token.imageUrl) !== extractAssetId(character.tokenImageUrl);
