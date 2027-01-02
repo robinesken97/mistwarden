@@ -42,6 +42,8 @@ import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { classCasts, classRoom, classTerms, concentratesOnRow, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
+/** The symbols' widths by their ink, so the gap to the word is the same for all three. */
+const SYMBOL_INK = { action: 'w-[.8333rem]', bonus: 'w-[.9167rem]', reaction: 'w-[.7031rem]' };
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
 const EXTRA_FILTERS = [['ritual', 'Ritual'], ['concentration', 'Concentration']] as const;
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
@@ -304,8 +306,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           <div role="group" aria-label="Show spells" className={cn('flex min-w-0 flex-1', SEGMENT_TRACK)}>
             {FILTERS.map(([value, label]) => (
               <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
-                className={cn(SEGMENT_BUTTON, 'flex-auto gap-1.5 px-1!', filter === value ? cn(SEGMENT_ON, 'px-2!', 'bg-brand-ink/22! [&_svg]:text-brand-ink') : SEGMENT_OFF)}>
-                {value !== 'all' && <TurnSymbol slot={value} size={16} className="@max-[21.5rem]:hidden" />}
+                className={cn(SEGMENT_BUTTON, 'flex-auto gap-1.5! px-1!', filter === value ? cn(SEGMENT_ON, 'px-2!', 'bg-brand-ink/22! [&_svg]:text-brand-ink') : SEGMENT_OFF)}>
+                {value !== 'all' && <span className={cn('flex shrink-0 justify-center @max-[21.5rem]:hidden', SYMBOL_INK[value])}><TurnSymbol slot={value} size={16} /></span>}
                 <span className={SEGMENT_LABEL}>{label}</span>
               </button>
             ))}

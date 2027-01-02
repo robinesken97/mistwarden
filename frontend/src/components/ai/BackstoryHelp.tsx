@@ -60,10 +60,13 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
     // Escape is the panel's while a draft stands, not the builder's around it. The open question has its own: it is a
     // portal, whose keys still pass through here.
     <div className="flex flex-col gap-3" onKeyDown={(e) => { if (e.key === 'Escape' && drafted && !unsaved.asking) { e.stopPropagation(); unsaved.close(); } }}>
-      <div className="grid min-h-11 grid-cols-[1fr_auto_1fr] items-center gap-3">
-        <span />
-        {label}
-        <span className="justify-self-end"><AiTrigger label="Write with AI" status={status} open={open} onToggle={() => (open ? unsaved.close() : setOpen(true))} describedBy={offId} /></span>
+      {/* Three columns keep the label on the middle; where the button would push it aside, it stands under the label. */}
+      <div className="@container">
+        <div className="grid min-h-11 items-center justify-items-center gap-3 @min-[26rem]:grid-cols-[1fr_auto_1fr]">
+          <span className="hidden @min-[26rem]:block" />
+          {label}
+          <span className="@min-[26rem]:justify-self-end"><AiTrigger label="Write with AI" status={status} open={open} onToggle={() => (open ? unsaved.close() : setOpen(true))} describedBy={offId} /></span>
+        </div>
       </div>
       <AiOffNotice status={status} id={offId} />
       {open && status && status.serverEnabled && status.allowed && (

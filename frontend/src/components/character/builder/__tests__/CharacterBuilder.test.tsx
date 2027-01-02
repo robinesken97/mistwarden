@@ -58,7 +58,7 @@ describe('New character', () => {
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     wrap(<CharacterBuilder campaign={{ ...CAMPAIGN, edition } as Campaign} onClose={() => {}} onCreated={() => {}} />);
     const dialog = screen.getByRole('dialog', { name: 'New character' });
-    expect(within(dialog).getByRole('button', { name: `${word} (done)` })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: word })).toBeInTheDocument();
     expect(await within(dialog).findByLabelText(`Search ${many}`)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByText('Elf'));
     await userEvent.click(within(dialog).getByRole('button', { name: /^Skills/ }));
@@ -473,7 +473,8 @@ describe('the draft on this device', () => {
     await chooseElf();
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
     wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} />);
-    expect(await screen.findByText('No longer in the library, choose again: Elf.')).toBeInTheDocument();
+    expect(await screen.findByText('No longer in the library: Elf. Pick something else instead.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Race (skipped)' })).toBeInTheDocument();
   });
 
   it('says where a choice is from another book now', async () => {

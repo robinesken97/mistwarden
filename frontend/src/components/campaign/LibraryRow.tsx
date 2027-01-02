@@ -139,7 +139,7 @@ export const marked = (Icon: LucideIcon, word: ReactNode, size: keyof typeof MAR
 );
 
 /** The DM's mark on a row whose entry the players do not see, as a hidden item has it. */
-export const hiddenPart = (entry: DmOnlyMark | undefined): ReactNode[] => (entry?.dmOnly && !entry.shownToPlayers ? [marked(EyeOff, 'Hidden', 'size-3.5', null)] : []);
+export const hiddenPart = (entry: DmOnlyMark | undefined): ReactNode[] => (entry?.dmOnly && !entry.shownToPlayers ? [marked(EyeOff, 'Hidden from players', 'size-3.5', null)] : []);
 /** The drawing's own empty sides come off, so that 6 px of ink stand before the word whatever the symbol (ui/inkInset). */
 const MARK_INK = {
   'size-4.5': 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem)]',

@@ -130,7 +130,7 @@ function Stat({ icon, label, said, name, nameNote, children }: { icon: React.Rea
   const stat = (
     <div className="flex min-w-0 flex-col items-center gap-2.5" role="group" aria-label={said}>
       <div data-tile-value className="flex h-4 items-center gap-1 text-xl font-bold text-ink lining-nums tabular-nums" aria-hidden="true">{children}</div>
-      <div className="flex items-center gap-1 text-sm whitespace-nowrap text-ink-muted [&>svg]:size-3.5" aria-hidden="true">
+      <div className="flex h-3.5 items-center gap-1 text-sm whitespace-nowrap text-ink-muted [&>svg]:size-3.5" aria-hidden="true">
         {icon}
         <span className={TRIM}>{label}</span>
       </div>

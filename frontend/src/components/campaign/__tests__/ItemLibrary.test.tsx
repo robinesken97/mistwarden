@@ -100,10 +100,10 @@ describe('Library › Items', () => {
     expect(screen.queryByRole('button', { name: 'Add or import' })).not.toBeInTheDocument();
   });
 
-  it('lists each item with its kind first, then weight, price and "Hidden"; the facts and the source only once open', async () => {
+  it('lists each item with its kind first, then weight, price and "Hidden from players"; the facts and the source only once open', async () => {
     renderLibrary([LANTERN, item({ id: 'c2', name: 'Sealed Letter', campaignId: 'campaign-1', kind: 'trade', costCp: null, weightLb: null, hidden: true }), item({ id: 'i2', name: 'Moon Charm', kind: 'wondrous', rarity: 'uncommon', requiresAttunement: true, source: 'custom:vault', costCp: 1_250_000 })]);
     const letter = await rowOf('Sealed Letter');
-    expect(letter.querySelector('.library-row-parts')).toHaveTextContent(/^TradeHidden$/);
+    expect(letter.querySelector('.library-row-parts')).toHaveTextContent(/^TradeHidden from players$/);
     const charm = await rowOf('Moon Charm');
     expect(charm.querySelector('.library-row-parts')).toHaveTextContent(/^Attunement12\.5k gp$/);
     await open('Ferry Lantern');
@@ -244,10 +244,10 @@ describe('Library › Items', () => {
     api.overrideCampaignItem.mockResolvedValue({});
     renderLibrary([LANTERN, WHISTLE]);
     await open('Ferry Lantern');
-    pick('Ferry Lantern', 'Hide');
+    pick('Ferry Lantern', 'Hide from players');
     await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'c1', { hidden: true }));
     await open('Tin Whistle');
-    pick('Tin Whistle', 'Hide');
+    pick('Tin Whistle', 'Hide from players');
     await waitFor(() => expect(api.overrideCampaignItem).toHaveBeenCalledWith('campaign-1', 'i1', { hidden: true }));
   });
 

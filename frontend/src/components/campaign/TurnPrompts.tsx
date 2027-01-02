@@ -456,10 +456,10 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     <SideRow side={shown[side]} token={token} bonus={contest[side].skill ? bonus(side, contest[side].skill) : null} status={status(side)} />;
   // Two rows share one list, so a hairline parts them; a side this member rolls for is a roll block instead.
   const sides = !rolls('attacker', attackerToken) && !rolls('target', targetToken)
-    ? <ul className="row-list -mt-2.5!">{row('attacker', attackerToken)}{row('target', targetToken)}</ul>
+    ? <ul className="row-list -mt-2!">{row('attacker', attackerToken)}{row('target', targetToken)}</ul>
     : (['attacker', 'target'] as const).map((side) => {
       const token = side === 'attacker' ? attackerToken : targetToken;
-      return rolls(side, token) ? <div key={side}>{rollBlock(side)}</div> : <ul key={side} className="row-list -mt-2.5!">{row(side, token)}</ul>;
+      return rolls(side, token) ? <div key={side}>{rollBlock(side)}</div> : <ul key={side} className={cn('row-list', side === 'attacker' ? '-mt-2!' : '-mt-2.5!')}>{row(side, token)}</ul>;
     });
 
   // The table's Grappled row on the target: who grapples lets go, who is held escapes.

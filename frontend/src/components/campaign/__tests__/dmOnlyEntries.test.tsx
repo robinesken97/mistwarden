@@ -43,14 +43,14 @@ describe('a spell', () => {
   it('is shown from its menu, and another spell of the server has none', async () => {
     show(<SpellLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Plain Light' }));
-    expect(screen.getAllByText('Hidden')).toHaveLength(1); // on the closed row of Gloam Veil
+    expect(screen.getAllByText('Hidden from players')).toHaveLength(1); // on the closed row of Gloam Veil
     expect(screen.queryByText(/^DM only/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'More for Plain Light' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Gloam Veil' }));
     expect(screen.getByText('DM only. Players do not see it.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'More for Gloam Veil' }));
-    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Show']);
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Show' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Show to players']);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Show to players' }));
     expect(api.setShownEntry).toHaveBeenCalledWith('c', 'spells', 'a', true);
     expect(await screen.findByText('Players can see Gloam Veil.')).toBeInTheDocument();
   });
@@ -60,9 +60,9 @@ describe('an option', () => {
   it('is hidden again with the button in its open row', async () => {
     show(<OptionsLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Gloam Folk' }));
-    expect(screen.queryByText('Hidden')).toBeNull();
+    expect(screen.queryByText('Hidden from players')).toBeNull();
     expect(screen.getByText('DM only. Shown to the players of this campaign.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Hide Gloam Folk' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hide Gloam Folk from players' }));
     expect(api.setShownEntry).toHaveBeenCalledWith('c', 'species', 'g', false);
     await waitFor(() => expect(screen.getByText('Gloam Folk is hidden from players.')).toBeInTheDocument());
   });

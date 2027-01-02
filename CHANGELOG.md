@@ -189,6 +189,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - In the character builder **Save as draft** is now **Create as it is**, and asks first: it made the character, and the steps did not come back. **Level up** is in the sheet's menu without a campaign too, with the reason it is off, and **Level** in the editor says what it does not change.
 - In the character builder the starting level, the subclass and the subspecies stand over the long text, where they are seen without scrolling.
 - In the character builder and at a level-up the details of a race, class or background use the free width and, on a large screen, two columns. What the choice gives comes first and the book's story last, under **From the book**, closed where it is long. Everything is a quarter smaller on screens from 1800 px, where it was enlarged twice.
+- The DM's library says who cannot see an entry: **Hidden from players** instead of **Hidden**, and its menu says **Show to players** and **Hide from players**.
+- In the roll window **Feature dice** are rows like the others, with the die's symbol, the name and a switch.
+- In the character builder's list of steps a step passed without a choice says **Skipped** instead of carrying a check mark.
 - **Remember me** on the sign-in page is on to begin with.
 - Players and spectators no longer find a campaign's token pictures and sounds in the asset library and its pickers, except those they uploaded: the names told them what is to come. The map still shows the pictures, and the music still plays.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
@@ -198,6 +201,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed
 
 - A window with something typed in it no longer loses the text to the browser's **Back**, a reload, Escape or a press beside it: every dialog with text fields asks first, in the same words.
+- Even distances between symbols, words and lines in the spell filters, the token list, the invitation window, the party overview, the theme settings and the attack's switches, which wrap on a phone without touching the line below. The **Backstory** label stands on the middle at every width.
 - An opportunity attack comes up also where the creature climbs or sinks on its way through the reach (5E). Only the two ends of such a move were looked at.
 - A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.
 - A menu that opens upwards near the lower edge of the screen no longer covers the row or button it belongs to, in the Party and on the character sheet.

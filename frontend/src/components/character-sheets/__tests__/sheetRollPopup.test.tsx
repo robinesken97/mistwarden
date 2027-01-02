@@ -370,7 +370,7 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
       const { unmount } = render(<SheetRollPopup at={at(40, 40)} expression="1d20+2" purpose="Dexterity Save" gameSystem="FIFTH_EDITION" onRoll={vi.fn()}
         dice={[{ key: 'a', label: 'Add 4 (Test Gift, rolled ahead)', sides }]} onDie={vi.fn()} onClose={vi.fn()} />);
       expect(screen.getByText('Press a die to roll this save with it.')).toBeInTheDocument();
-      const drawn = screen.getByRole('button', { name: /^Add 4/ }).querySelector('svg')!.outerHTML;
+      const drawn = screen.getByRole('button', { name: /^Add 4/ }).closest('.row')!.querySelector('svg')!.outerHTML;
       unmount();
       return drawn;
     };

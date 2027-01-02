@@ -235,7 +235,7 @@ function ItemLibraryContent() {
   const menuFrom = menuItem ? itemOrigin(menuItem) : null;
   const menuItems: MenuItem[] = menuItem ? [
     { kind: 'command', id: 'edit', label: menuFrom === 'campaign' ? 'Edit' : 'Change', icon: Pencil, disabled: busy, run: () => void edit(menuItem) },
-    { kind: 'command', id: 'hide', label: menuItem.hidden ? 'Show' : 'Hide', icon: menuItem.hidden ? Eye : EyeOff, disabled: busy, run: () => setHidden(menuItem, !menuItem.hidden) },
+    { kind: 'command', id: 'hide', label: menuItem.hidden ? 'Show to players' : 'Hide from players', icon: menuItem.hidden ? Eye : EyeOff, disabled: busy, run: () => setHidden(menuItem, !menuItem.hidden) },
     ...(menuFrom === 'server' ? [] : [
       { kind: 'separator' as const, id: 'sep' },
       menuFrom === 'changed'
@@ -414,7 +414,7 @@ export function itemLine(i: ItemSummary, showWeight: boolean, open: boolean, /**
   return [
     ...metaNodes(meta).map((node, n) => healing(i, meta[n].text, node)),
     ...(price && priceForRow(i.costCp) ? [<span className={ICON_PART}><Price costCp={i.costCp} bare className="gap-1" /></span>] : []),
-    ...(i.hidden ? [marked(EyeOff, 'Hidden', 'size-3.5', null)] : []),
+    ...(i.hidden ? [marked(EyeOff, 'Hidden from players', 'size-3.5', null)] : []),
   ];
 }
 
