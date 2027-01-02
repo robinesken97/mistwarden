@@ -87,7 +87,7 @@ const CHOICE = new URLSearchParams(window.location.search).get('choice');
 const CARDS = new URLSearchParams(window.location.search).get('cards');
 // With real dice a card reads its character's sheet for the bonus; here there is no server to read it from.
 const serverCharacter = api.getCharacter.bind(api);
-if (CARDS !== null) api.getCharacter = async (id: string) => (id === 'char-brann' ? { character: { id, data: SHEET } as never } : serverCharacter(id));
+if (CARDS !== null) api.getCharacter = async (id: string) => (id === 'char-brann' ? { character: { id, data: { ...SHEET, grantedDice: [{ die: 6, from: 'Mira', featureName: 'Bardic Inspiration' }] } } as never } : serverCharacter(id));
 
 export default function ActTurn() {
   const queryClient = useQueryClient();

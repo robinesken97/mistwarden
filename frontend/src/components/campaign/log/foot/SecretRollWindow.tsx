@@ -9,6 +9,7 @@ import { notSetCards } from '@/components/campaign/combat/CombatCards';
 import { rollLine } from '@/components/campaign/log/rollEntry';
 import type { DiceRolledEvent } from '@/types';
 import { cardKey, eventsAwaitingApply, eventsInProgress, useCombatEvents } from '@/stores/combatEventsStore';
+import { useTableCards } from '@/stores/tableCardsStore';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
@@ -40,7 +41,7 @@ export default function SecretRollWindow({ socket, userId, gm }: Props) {
     if (!socket || !userId) return;
     const show = (data: DiceRolledEvent) => {
       if (data.userId !== userId) return;
-      if (data.secret) setRoll(data);
+      if (data.secret) { if (!useTableCards.getState().ownRolls) setRoll(data); }
       // An open roll of one's own since: the one that waited is old news.
       else if (gm && cardStands(useCombatEvents.getState())) setRoll(null);
     };

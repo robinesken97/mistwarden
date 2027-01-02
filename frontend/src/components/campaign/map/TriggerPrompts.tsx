@@ -207,7 +207,6 @@ function TrapOutcome({ card, title, gone, dealing: { states, apply }, onClose }:
       aria-label={`${fired.crossingTurn !== undefined ? title : `Trap ${fired.name}`}, resolved`}
       lead={fired.tokenName ? <><Who>{fired.tokenName}</Who> {verbOf(fired)} <What>{fired.name}</What>.</> : <><What>{fired.name}</What> went off.</>}
       note={gone}
-      leadAir
       row={rows.length > 0 ? rows.map((row) => {
         const state = states[row.key];
         const type = (row.share?.parts ?? row.outcome?.parts)?.[0]?.type ?? row.outcome?.damageType ?? null;

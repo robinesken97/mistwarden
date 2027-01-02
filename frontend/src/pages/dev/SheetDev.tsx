@@ -109,7 +109,9 @@ const CASES: DevCase[] = [
 // The turn's moves read the sheet again as they mount: this page has no server, so its samples answer (a DEV route only).
 api.getCharacter = async (id) => ({ character: CASES.find((c) => c.character.id === id)!.character });
 
-useGameStore.setState({ effects: EFFECTS });
+useGameStore.setState((s) => ({ effects: EFFECTS, tokens: { ...s.tokens,
+  // Carries the torch that burns in ?only=items-owner.
+  aldric: { id: 'aldric', name: 'Aldric', characterId: 'c-items-owner', light: { enabled: true, brightRadius: 4 }, metadata: { gearLight: 'Torch' } } } as never }));
 
 // One fight with every case that stands in it, so that each has its turn line.
 const fighting = CASES.filter((c) => c.fight);
@@ -124,8 +126,8 @@ export default function SheetDev() {
   useEffect(() => {
     const tab = Q.get('tab');
     if (tab) document.querySelectorAll<HTMLElement>(`[id$="-tab-${tab}"]`).forEach((el) => el.click());
-    const open = Q.get('open');
-    if (open) setTimeout(() => document.querySelectorAll<HTMLElement>('[data-row-item] button[aria-expanded="false"]').forEach((el) => { if (el.textContent === open) el.click(); }));
+    const open = Q.get('open'); // After a while: the tab pressed above draws its rows later.
+    if (open) setTimeout(() => document.querySelectorAll<HTMLElement>('[data-row-item] button[aria-expanded="false"]').forEach((el) => { if (el.textContent === open) el.click(); }), 1000);
     // Scrolled to first: a menu closes as the list under it moves.
     const presses = Q.getAll('press').map((name, i) => setTimeout(() => {
       const el = [...document.querySelectorAll<HTMLElement>('button, [role=menuitem]')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name);
