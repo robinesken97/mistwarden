@@ -1753,12 +1753,12 @@ Use `docker compose up -d`, which reads `.env` again; `docker compose restart` k
 `docker compose ps` shows the backend as `Restarting` after an upgrade, and nobody can open Mistwarden. A database migration did not finish: the server was stopped or lost power part-way through it, or the database refused a step. (On a brand-new install the same line usually means a character in `DATABASE_PASSWORD` broke the database's address; see [Configure environment](#2-configure-environment).) Look for what the database said. The log gives it once, at the first failure; from the second restart on it only repeats `migrate found failed migrations`, so search the whole log:
 
 ```bash
-docker compose logs backend | grep -B2 -A8 "Database error"
+docker compose logs backend | grep -A8 -E "Database error|No space left on device"
 ```
 
-You should see the migration's name, a line starting `Database error code:` and, under `Database error:`, the database's own message, such as `could not extend file` or `No space left on device` for a full disk. If the command prints nothing, either the migration was cut short by a stop or a power cut and there is no cause to remove, or the backend has restarted so often that the first failure is no longer in the log.
+You should see the database's own message: under `Database error:` with a line starting `Database error code:` above it, or, on a full disk, a single line with `could not extend file` and `No space left on device`. Below the failure, and at every later start, the log says `It stopped at` with the migration's name, and prints the command that clears the note, as below. If the command prints nothing, either the migration was cut short by a stop or a power cut and there is no cause to remove, or the backend has restarted so often that the first failure is no longer in the log.
 
-Each migration runs as a single step that is undone as a whole when any part of it fails, so your data is as it was before the upgrade. The database keeps a note of the migration that did not finish, though, and while the note is there every start stops at it with `Migration failed`. Do not reset or delete anything. If the message names a cause, remove it first (free disk space, for example), or the migration fails the same way again. Then clear the note, naming the migration the log names, and start again, which runs the migration from its beginning:
+No migration deletes what you have. Each migration since 2.1.0 is undone as a whole when any part of it fails, so your data is as it was before that migration. One of an older version that fails, as in an upgrade from before 2.0.0, can leave its first steps done: your data is still there, but the migration may not run a second time. The database keeps a note of the migration that did not finish, though, and while the note is there every start stops at it with `Migration failed`. Do not reset or delete anything. If the message names a cause, remove it first (free disk space, for example), or the migration fails the same way again. Then clear the note, naming the migration the log names, and start again, which runs the migration from its beginning:
 
 ```bash
 docker compose run --rm -u appuser --entrypoint ./node_modules/.bin/prisma backend migrate resolve --rolled-back 20261112013825_name_systems_and_gm_role
@@ -1776,7 +1776,7 @@ npx prisma migrate deploy
 
 Then restart the backend the way you run it.
 
-If the migration fails again, take the last lines of the log and open an issue with them. To have a working instance meanwhile, go back to the version you came from, as [Going back to the version you came from](#going-back-to-the-version-you-came-from) describes.
+If the migration fails again, with `already exists` for example, take the last lines of the log and open an issue with them. To have a working instance meanwhile, go back to the version you came from, as [Going back to the version you came from](#going-back-to-the-version-you-came-from) describes.
 
 ### A container stops with "Permission denied", "Operation not permitted" or "Read-only file system"
 
