@@ -58,19 +58,25 @@ const MAX_SCALE = 1.025;
 /** Smooth in and out between two moments of BURN: a cosine, within 0.02 of CSS's ease-in-out. */
 const eased = (x: number): number => (1 - Math.cos(Math.PI * x)) / 2;
 
-/** A flame's brightness and size at a part of its turn, 0 to 1. */
-export function burnAt(turn: number): { opacity: number; scale: number } {
-  const next = Math.max(1, BURN.findIndex(([at]) => at >= turn));
-  const [from, to] = [BURN[next - 1], BURN[next]];
+/** A flame's brightness and size at a part of its turn, 0 to 1, written into `into`: 76 of them in a frame make no garbage. */
+export function burnAt(turn: number, into: { opacity: number; scale: number }): void {
+  let next = 1;
+  while (next < BURN.length - 1 && BURN[next][0] < turn) next += 1;
+  const from = BURN[next - 1];
+  const to = BURN[next];
   const x = eased((turn - from[0]) / (to[0] - from[0]));
-  return { opacity: from[1] + (to[1] - from[1]) * x, scale: from[2] + (to[2] - from[2]) * x };
+  into.opacity = from[1] + (to[1] - from[1]) * x;
+  into.scale = from[2] + (to[2] - from[2]) * x;
 }
+const burning = { opacity: 1, scale: 1 };
 
 interface View { zoom: number; pan: { x: number; y: number } }
-/** A glow as it was painted: its picture, where it lies in map pixels, its pace, and what it was painted from. */
-interface Painted { picture: HTMLCanvasElement; x: number; y: number; r: number; duration: number; ahead: number; from: readonly unknown[] }
+/** A glow as it was painted: its picture, and the still copy of it the frames draw from once the browser has made it, where it lies in map pixels, its pace, and what it was painted from. */
+interface Painted { picture: HTMLCanvasElement; copy: ImageBitmap | null; x: number; y: number; r: number; duration: number; ahead: number; from: readonly unknown[]; stale: boolean }
 interface Layer {
   flames: Map<string, Painted>;
+  /** The same in a row, for the frames. */
+  row: readonly Painted[];
   /** What draws them all, in the page while there are any. */
   canvas: HTMLCanvasElement | null;
   view: { readonly current: View };
@@ -85,7 +91,7 @@ const layers = new WeakMap<HTMLElement, Layer>();
 
 function layerOf(element: HTMLElement): Layer {
   let layer = layers.get(element);
-  if (!layer) layers.set(element, layer = { flames: new Map(), canvas: null, view: { current: { zoom: 1, pan: { x: 0, y: 0 } } }, size: { width: 0, height: 0 }, drawnAt: null, shows: false, frame: 0 });
+  if (!layer) layers.set(element, layer = { flames: new Map(), row: [], canvas: null, view: { current: { zoom: 1, pan: { x: 0, y: 0 } } }, size: { width: 0, height: 0 }, drawnAt: null, shows: false, frame: 0 });
   return layer;
 }
 
@@ -94,10 +100,12 @@ const SHARPNESS = 0.5;
 
 /** Draw the flames the view shows, as they burn now. */
 function drawFlames(layer: Layer, now: number): void {
-  const { canvas, view: { current: view }, size: { width, height } } = layer;
+  const { canvas, size: { width, height } } = layer;
+  const view = layer.view.current;
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return;
-  const [w, h] = [Math.ceil(width * SHARPNESS), Math.ceil(height * SHARPNESS)];
+  const w = Math.ceil(width * SHARPNESS);
+  const h = Math.ceil(height * SHARPNESS);
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
@@ -108,23 +116,47 @@ function drawFlames(layer: Layer, now: number): void {
   ctx.setTransform(SHARPNESS, 0, 0, SHARPNESS, 0, 0);
   if (layer.shows) ctx.clearRect(0, 0, w / SHARPNESS, h / SHARPNESS);
   layer.shows = false;
-  for (const { picture, x, y, r, duration, ahead } of layer.flames.values()) {
-    const [cx, cy, reach] = [x * view.zoom + view.pan.x, y * view.zoom + view.pan.y, r * view.zoom];
+  const { zoom, pan } = view;
+  for (let i = 0; i < layer.row.length; i++) {
+    const flame = layer.row[i];
+    const cx = flame.x * zoom + pan.x;
+    const cy = flame.y * zoom + pan.y;
+    const reach = flame.r * zoom;
     const most = reach * MAX_SCALE;
     if (cx + most <= 0 || cy + most <= 0 || cx - most >= width || cy - most >= height) continue;
-    const { opacity, scale } = burnAt(((now / 1000 + ahead) / duration) % 1);
+    burnAt(((now / 1000 + flame.ahead) / flame.duration) % 1, burning);
+    const half = reach * burning.scale;
     layer.shows = true;
-    ctx.globalAlpha = opacity;
-    ctx.drawImage(picture, cx - reach * scale, cy - reach * scale, 2 * reach * scale, 2 * reach * scale);
+    ctx.globalAlpha = burning.opacity;
+    ctx.drawImage(flame.copy ?? flame.picture, cx - half, cy - half, 2 * half, 2 * half);
   }
+}
+
+/** Have the frames draw from a still picture: drawing from a canvas, Safari leaves some garbage behind at every call. */
+function copyPicture(flame: Painted): void {
+  if (typeof createImageBitmap !== 'function') return;
+  createImageBitmap(flame.picture).then((copy) => {
+    // Painted again or put out meanwhile.
+    if (flame.copy || flame.picture.width === 0 || flame.stale) copy.close();
+    else flame.copy = copy;
+  }, () => undefined);
+}
+
+/** Let go of a flame's pictures. */
+function drop(flame: Painted, keepCanvas = false): void {
+  flame.stale = true;
+  flame.copy?.close();
+  flame.copy = null;
+  if (!keepCanvas) releaseCanvas(flame.picture);
 }
 
 /** Let go of the canvas and of every picture, and draw no more. */
 function putOut(layer: Layer): void {
   cancelAnimationFrame(layer.frame);
   layer.frame = 0;
-  for (const { picture } of layer.flames.values()) releaseCanvas(picture);
+  layer.flames.forEach((flame) => drop(flame));
   layer.flames.clear();
+  layer.row = [];
   if (layer.canvas) {
     layer.canvas.remove();
     releaseCanvas(layer.canvas);
@@ -175,6 +207,7 @@ export function placeFlames(
     left.delete(light.id);
     const from = [light.x, light.y, light.brightRadius, light.dimRadius, light.color, gridSize, reach, ...seen];
     if (last?.from.length === from.length && from.every((value, i) => value === last.from[i])) continue;
+    if (last) drop(last, true);
     const picture = last?.picture ?? document.createElement('canvas');
     const side = Math.min(FLAME_PIXELS, Math.ceil(2 * r));
     // Only a new size sizes it: that drops the canvas's pixels for new ones, which Safari keeps until it collects them, and a
@@ -200,12 +233,15 @@ export function placeFlames(
     ctx.globalCompositeOperation = 'lighter';
     paintGlow(ctx, light, gridSize, FLAME_STRENGTH);
     ctx.restore();
-    layer.flames.set(light.id, { picture, x: light.x, y: light.y, r, ...pace(light.id), from });
+    const flame: Painted = { picture, copy: null, x: light.x, y: light.y, r, ...pace(light.id), from, stale: false };
+    layer.flames.set(light.id, flame);
+    copyPicture(flame);
   }
-  for (const [id, { picture }] of left) {
-    releaseCanvas(picture);
+  for (const [id, flame] of left) {
+    drop(flame);
     layer.flames.delete(id);
   }
+  layer.row = [...layer.flames.values()];
   if (layer.flames.size === 0) {
     putOut(layer);
     return;
