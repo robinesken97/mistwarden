@@ -13310,6 +13310,15 @@ paths:
                     or `token.move.end`, moves both by the same step, kept on the map as one.
                     A new controller, a crossing to the other plane, the mount's deletion or a
                     move of only one of them to another map lets go of the coupling.
+                mountActs:
+                  type: string
+                  nullable: true
+                  enum: [withRider, alone]
+                  description: |
+                    How the mount this token rides acts in a 5E fight: on the rider's turn, or on
+                    a turn of its own. Left out as the rider gets on, the server sets it by the
+                    mount: `alone` for one with a sheet or an Intelligence of 6 or more. A player sends it
+                    only for a mount they control (403 otherwise). Ignored in other game systems.
                 obscured:
                   type: boolean
                   description: Hide what the token is from players who do not control it. GM only; this route is the only way to change it after creation.
@@ -24260,6 +24269,11 @@ components:
             The token this one rides; the two move as one. Sent to a player only when
             they are sent the mount too, so a hidden mount is never named; its rider
             is still sent. Never set by the create route, and left out of exports.
+        mountActs:
+          type: string
+          nullable: true
+          enum: [withRider, alone]
+          description: How the mount acts in a 5E fight. Sent wherever `mountedOn` is, and counts only with it.
         summon:
           type: object
           nullable: true

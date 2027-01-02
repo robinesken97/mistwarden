@@ -37,7 +37,7 @@ const state = vi.hoisted(() => ({
 const mocks = vi.hoisted(() => ({ startSession: vi.fn(), setActiveSession: vi.fn(), updateCampaignStatus: vi.fn(), showToast: vi.fn() }));
 
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role, campaign, setActiveSession: mocks.setActiveSession, updateCampaignStatus: mocks.updateCampaignStatus }) }));
-vi.mock('@/services/api', () => { const api = { startSession: mocks.startSession }; return { api, default: api }; });
+vi.mock('@/services/api', () => { const api = { startSession: mocks.startSession, listMoods: async () => ({ moods: [] }) }; return { api, default: api }; });
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: state.status }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: state.ai } } }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
@@ -111,7 +111,7 @@ beforeEach(() => {
   useAtmosphereStore.getState().reset();
   window.localStorage.clear();
   useGameStore.getState().clearGameState();
-  useTableChrome.setState({ library: null, libraryTab: null, waiting: 0 });
+  useTableChrome.setState({ library: null, libraryTab: null, waiting: 0, atmosphere: false });
   useOpenSheet.setState({ asked: null, raised: 0, shown: null });
   stubWidth(false);
 });
@@ -119,6 +119,50 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('the Atmosphere card on the wide layout', () => {
+  const button = () => screen.getByRole('button', { name: /no weather/ });
+  const card = () => screen.queryByRole('dialog', { name: 'Atmosphere' });
+
+  it('stands over an open panel, whose tab is not selected until the card closes', () => {
+    renderTable();
+    fireEvent.click(tab('Dice'));
+    expect(useGameStore.getState().sessionShown).toBe(true);
+    fireEvent.click(button());
+    expect(card()).toBeInTheDocument();
+    expect(selectedTabs()).toHaveLength(0);
+    expect(panel()).toHaveAttribute('inert');
+    // What comes into the covered log is unread, and dice fly to its tab.
+    expect(useGameStore.getState().sessionShown).toBe(false);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(card()).toBeNull();
+    expect(selectedTabs()).toEqual([tab('Dice')]);
+    expect(panel()).not.toHaveAttribute('inert');
+  });
+
+  it.each(['Dice', 'Notes', 'Scenes', 'Library'])('gives way to %s in one press, never folding it', (name) => {
+    renderTable();
+    fireEvent.click(tab('Dice'));
+    for (let twice = 0; twice < 2; twice += 1) {
+      fireEvent.click(button());
+      fireEvent.click(tab(name));
+      expect(card()).toBeNull();
+      expect(selectedTabs()).toEqual([tab(name)]);
+      expect(tab(name)).toHaveFocus();
+    }
+  });
+
+  it('closes by its button and by a press on the map beside it, and leaves a folded panel folded', () => {
+    renderTable();
+    fireEvent.click(button());
+    fireEvent.click(button());
+    expect(card()).toBeNull();
+    fireEvent.click(button());
+    fireEvent.click(card()!.previousElementSibling!);
+    expect(card()).toBeNull();
+    expect(folded()).toBe(true);
+  });
 });
 
 describe('the tabs and their panel', () => {

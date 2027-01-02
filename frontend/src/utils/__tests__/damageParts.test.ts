@@ -8,7 +8,6 @@ import { describe, it, expect } from 'vitest';
 import { rollDice, type RerollRule } from '../dice-parser';
 import { rollKindLabel, rollParts } from '../rollKinds';
 import { attackDamageRoll, sheetDerivedAttacks } from '../sheetAttacks';
-import { fallRoll } from '@/components/campaign/tokenCard/handDamage';
 import { addFlat, damageByType, readDamageType, soundDamageParts, withDamageParts, type AttackRider, type DamageRollPart } from '@/utils/rules/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -105,8 +104,7 @@ describe('a roll without parts', () => {
   });
 
   it("names a zone's and a fall's type, and the log shows it", () => {
-    const fall = fallRoll('Cult Fanatic', 20);
-    for (const [purpose, type] of [['Moonbeam damage (radiant)', 'radiant'], ['purpose' in fall ? fall.purpose : '', 'bludgeoning']]) {
+    for (const [purpose, type] of [['Moonbeam damage (radiant)', 'radiant'], ['Falling damage (bludgeoning, 20 ft)', 'bludgeoning']]) {
       expect(old(purpose)).toEqual([{ type, amount: 8 }]);
       const { kind, label } = rollKindLabel({ kind: 'damage', purpose });
       expect(rollParts(kind, label).damageTypes).toEqual([type]);

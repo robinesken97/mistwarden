@@ -89,6 +89,7 @@ import type { InitiativeEnd } from '../validators/initiative';
 import type { TypedRoll } from '../validators/typedRoll';
 import { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
+import { ledMounts, seatInOrder } from './riding';
 import { onTurnChange } from './effectClock';
 import { byHand, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
@@ -1199,6 +1200,8 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   const traps = await trapsInOrder(actor.campaignId, getCombatState(actor.campaignId));
   const secondTurns = await secondTurnCharacters(actor.campaignId, getCombatState(actor.campaignId));
 
+  if (!(data.beforeStart && getCombatState(actor.campaignId).active)) await seatInOrder(actor.campaignId);
+
   // Read again: the order may have changed while the rules were read.
   const state = getCombatState(actor.campaignId);
   if (data.beforeStart && state.active) return refuse(409, FIGHT_RUNS);
@@ -1252,6 +1255,8 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   await promptSurprise(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
   await actTraps(io, actor.campaignId, trapsNow);
+  // A mount its rider leads stands first: the rider's turn begins.
+  if (getCombatState(actor.campaignId).turnId === state.turnId && (await ledMounts(actor.campaignId)).has(state.combatants[0].tokenId)) await passTurn(io, actor, { turnId: turnIdNow(state) });
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
   return { ok: true };
 }
@@ -1279,6 +1284,8 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   const seen = getCombatState(actor.campaignId);
   const lairs = seen.active && seen.lairs ? await lairTokens(actor.campaignId, seen) : null;
   const traps = seen.active ? await trapsInOrder(actor.campaignId, seen) : [];
+  // A mount its rider leads acts on the rider's turn: its own passes by itself (services/riding.ts).
+  const led = seen.active ? await ledMounts(actor.campaignId) : new Set<string>();
   const ends = seen.combatants.findIndex((c) => c.tokenId === seen.currentTokenId) + 1 >= seen.combatants.length;
   // The dice that decided a stop at the round's end are the new round's.
   const kept = seen.lairStop && seen.lairRolls;
@@ -1347,11 +1354,14 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
       await bestEffort('initiative.next token values', async () => { await setTokenInitiatives(mapId, values); });
     }
   }
-  await broadcastInitiativeState(io, actor.campaignId);
+  // Also one the DM went back over: nobody stands at a led mount's turn.
+  const passesOn = led.has(state.currentTokenId) && state.combatants.length > 1;
+  if (!passesOn) await broadcastInitiativeState(io, actor.campaignId);
   if (lair) await sendLairNotice(io, actor.campaignId, lair);
   await actTraps(io, actor.campaignId, trapsNow);
   await onTurnChange(io, actor.campaignId, { ...change, ...(pass.by && !surprised && { by: pass.by }) });
   if (!quiet && !leavesStop && change.prev !== null) await tellLegendary(io, actor.campaignId, prev);
+  if (passesOn) return passTurn(io, actor, { turnId: state.turnId, overRound: pass.overRound });
   // A turn passed over still owes its death save (SRD 5.1: at the start of each of its turns); only the surprise line is left out.
   if (!quiet && !goesOn) await promptSurprise(io, actor.campaignId);
   // Owed from a turn passed over: Next Round passes the next turn at once, and that pass sends the order with it.
@@ -1391,6 +1401,8 @@ export async function nextTurn(io: Server, actor: InitiativeActor, data: { turnI
 export async function previousTurn(io: Server, actor: InitiativeActor, data: { turnId?: string; skipCards?: boolean } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const open = await cardsRefusal(actor, data.turnId, data.skipCards);
   if (open) return refuse(409, open);
+  // Read before the turn is checked: from there to the step nothing waits, so a request sent twice goes back once.
+  const led = await ledMounts(actor.campaignId);
   const state = getCombatState(actor.campaignId);
   if (!state.active || state.combatants.length === 0) return refuse(409, 'Combat is not active');
   if (data.turnId !== undefined && data.turnId !== turnIdNow(state)) return { ok: true, advanced: false };
@@ -1401,7 +1413,14 @@ export async function previousTurn(io: Server, actor: InitiativeActor, data: { t
   if (state.round > 1 && state.combatants[0]?.tokenId === state.currentTokenId && await initiativeVariantOf(actor.campaignId) === 'speedFactor') {
     return refuse(409, 'Each round has its own order under Weapon speed: the turn cannot go back into the round before');
   }
-  if (!stepBackSecondTurn(state) && !stepBack(state)) return refuse(409, 'This is the first turn of the fight');
+  // Over the turn of a mount its rider leads, which nobody stood at.
+  const start = { ...state };
+  let back = stepBackSecondTurn(state) || stepBack(state);
+  for (let over = state.combatants.length; back && over > 0 && led.has(state.currentTokenId!); over--) back = stepBackSecondTurn(state) || stepBack(state);
+  if (!back) {
+    Object.assign(state, start);
+    return refuse(409, 'This is the first turn of the fight');
+  }
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));

@@ -45,7 +45,7 @@ import { remapCells, remapFog } from '../utils/remapFog';
 import { remapMemory, sentMemory, storedMemory, type SentMemory } from '../utils/exploredMemory';
 import { partRaster } from '../utils/exploredParts';
 import { withMapsLocked, writeThenSend, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
-import { moveCoupled, untangleMounts, uncouple, mountRefusal, mount } from '../utils/mounts';
+import { coupledIds, moveCoupled, untangleMounts, uncouple, mountRefusal, mount, actsByNature, riderLeading } from '../utils/mounts';
 import type { WallSegment, FogState, LightSource, SkippedWall, WallsAdded } from '../types/walls';
 import { parseUVTT } from '../services/uvttParser';
 import { buildUVTT } from '../services/uvttExporter';
@@ -77,12 +77,13 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
+import { afterRide, placeBeside, tellMet, tooSmall, unseenTokens } from '../services/riding';
 import { afterEncounterSettings } from '../services/encounters';
 import { releaseAsSeen } from '../services/calendar';
 import { endStealthElsewhere } from '../services/stealth';
 import { paceAtScene } from '../services/travelPace';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
-import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type WalkedWay, type ReservedMove } from '../services/movement';
+import { moveSight, releaseMove, reserveMove, reserveRide, tellMove, type MoveNotice, type WalkedWay, type ReservedMove } from '../services/movement';
 import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterConditions, zonesAfterWalls } from '../services/areaZones';
 import { fogCoverOf, FOG_SELECT, type FoggedMap } from '../services/fogCover';
 import { afterFogChange, afterFogEdited, fogChange, fogHasChanged, sendFogChange, tokensAcross, type FogChange } from '../services/fogChange';
@@ -2852,6 +2853,20 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     let reserved: ReservedMove | null = null;
     let told: MoveNotice | undefined;
     let way: WalkedWay | undefined;
+    // Riding (services/riding.ts): what the SRD asks of a mount, and how it acts where nobody says.
+    const mountNamed = shapes.value.mountedOn && shapes.value.mountedOn !== existingToken.mountedOn ? tokensArray.find((t) => t.id === shapes.value.mountedOn) : undefined;
+    const { gameSystem } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { gameSystem: true } });
+    const fifth = (gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION';
+    // Refused only where the campaign says it plays 5E.
+    if (gameSystem === 'FIFTH_EDITION' && !isGM && mountNamed && canControlToken(membership.role, mountNamed, userId) && !mountRefusal(tokensArray, existingToken, mountNamed)) {
+      const small = await tooSmall(campaignId, mapId, tokenId, mountNamed.id);
+      if (small) return res.status(400).json({ error: 'Validation Error', message: small });
+    }
+    const acts = fifth ? shapes.value.mountActs ?? (mountNamed && actsByNature(mountNamed)) : undefined;
+    const fights = fifth && getCombatState(campaignId).active && getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId);
+    // Who gets off comes to stand as the players see the map; what it meets there is the DM's to know.
+    const unseen = fights && shapes.value.mountedOn === null ? await unseenTokens(campaignId, tokenId, tokensArray) : new Set<string>();
+    let met: Token[] = [];
     const movesToken = requested !== undefined || !!shapes.value.mountedOn || shapes.value.elevation !== undefined;
     const sight = !isGM && movesToken ? await moveSight(campaignId, mapId, { userId, role: membership.role }, [tokenId]) : null;
     const fear = !isGM && movesToken ? await fearOnMove({ campaignId, userId, role: membership.role }, mapId, [tokenId]) : null;
@@ -2870,6 +2885,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const before = [...tokens];
       // Judged before anything is written.
       if (shapes.value.party && tokens.some((t) => t.party && t.id !== tokenId)) return { status: 400, error: 'Validation Error', message: SECOND_PARTY_MESSAGE };
+      // How a mount acts is for who controls the mount, not for who only rides it.
+      if (!isGM && shapes.value.mountActs !== undefined) {
+        const under = tokens.find((t) => t.id === (shapes.value.mountedOn ?? current.mountedOn));
+        if (!under || !canControlToken(membership.role, under, userId)) return { status: 403, error: 'Forbidden', message: 'Only the DM or who controls the mount can change how it acts' };
+      }
       if (summon) {
         const marked = await planSummon(tx, { campaignId, userId }, tokenId, summon);
         if ('refused' in marked) return { status: 400, error: 'Validation Error', message: marked.refused };
@@ -3001,10 +3021,18 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         }
         const refusal = mountRefusal(next, next[index], mountToken);
         if (refusal) return { status: 400, error: 'Validation Error', message: refusal };
-        next = mount(next, tokenId, mountId);
+        const was = next[index].elevation;
+        next = mount(next, tokenId, mountId, acts);
+        // Two tokens at one height is how 5E rides; anywhere else each keeps its own.
+        if (!fifth) next = next.map((t) => (t.id === tokenId ? { ...t, elevation: was } : t));
       } else if (mountId === null) {
-        next = next.map((t) => (t.id === tokenId ? { ...t, mountedOn: null } : t));
+        // In a fight it comes to stand beside the mount; outside one it is moved off by hand.
+        const mounted = fights && !requested && current.mountedOn ? next.find((t) => t.id === current.mountedOn) : undefined;
+        const beside = mounted ? await placeBeside(tx, campaignId, mapId, next, next[index], mounted, unseen) : undefined;
+        met = beside?.met ?? [];
+        next = next.map((t) => (t.id === tokenId ? { ...t, mountedOn: null, ...(beside && { position: beside.position }) } : t));
       }
+      if (acts && !mountId) next = next.map((t) => (t.id === tokenId ? { ...t, mountActs: acts } : t));
       // A new controller ends the token's couplings: one a player made would
       // otherwise go on moving a token that is no longer theirs.
       if (changes.controlledBy !== undefined && changes.controlledBy !== (current.controlledBy ?? null)) {
@@ -3018,6 +3046,18 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // puts the rider on its square, whatever position came with it.
       if (requested && !mountId) next = moveCoupled(next, tokenId, requested, fresh).tokens;
 
+      // A mount and its riders are at one height (5E). Who controls only the rider takes a mount up that the rider leads, for the feet a
+      // move along the ground costs it (reserveMove below), and none that acts by itself. The answer names no mount: it may be hidden.
+      const mountNow = next.find((t) => t.id === tokenId)!.mountedOn;
+      const under = fifth && changes.elevation !== undefined && mountNow ? next.find((t) => t.id === mountNow) : undefined;
+      if (under && !isGM && !canControlToken(membership.role, under, userId) && riderLeading(next, under.id)?.id !== tokenId) {
+        return { status: 403, error: 'Forbidden', message: 'You cannot change its height now' };
+      }
+      if (fifth && changes.elevation !== undefined) {
+        const together = new Set(coupledIds(next, tokenId));
+        next = next.map((t) => (together.has(t.id) ? { ...t, elevation: changes.elevation } : t));
+      }
+
       if (!isGM) {
         const closer = closerToFear(fear, before, next);
         if ('refused' in closer) throw new PastSpeed(closer.refused);
@@ -3026,6 +3066,12 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         // Thrown, so the conditions written to a sheet above go back with it.
         if ('refused' in speed) throw new PastSpeed(speed.refused);
         ({ reserved, told, way } = { told: undefined, way: undefined, ...speed });
+      } else if (mountId !== undefined) {
+        const [rider, seated] = [before, next].map((list) => list.find((t) => t.id === tokenId)!);
+        if ((rider.mountedOn ?? null) !== (seated.mountedOn ?? null)) {
+          const ride = await reserveRide(tx, campaignId, mapId, rider, seated, next, true);
+          if ('reserved' in ride) ({ reserved } = ride);
+        }
       }
 
       if (summon !== undefined) {
@@ -3064,10 +3110,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
+    await tellMet(campaignId, updatedToken, met);
+    if (shapes.value.mountedOn !== undefined || shapes.value.mountActs) await bestEffort('the order after a ride', () => afterRide(campaignId, updatedToken.mountedOn && mountNamed ? updatedToken.mountedOn : undefined));
+
     // A combatant's own change follows the token. A layer, visibility or
     // controller change on any token may move a player between planes,
     // which changes what they are sent of the whole order.
-    if (updates.layer !== undefined || shapes.value.visible !== undefined || updates.controlledBy !== undefined) {
+    if (updates.layer !== undefined || shapes.value.visible !== undefined || updates.controlledBy !== undefined || shapes.value.mountedOn !== undefined || shapes.value.mountActs) {
       await resendInitiative(campaignId);
     } else {
       await resendInitiativeFor(campaignId, tokenId);

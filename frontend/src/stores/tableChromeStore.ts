@@ -95,6 +95,8 @@ interface TableChromeState {
   creatureFoot: HTMLElement | null;
   /** Counts the presses on a phone's bottom tabs: the token editor, which lies over them, closes on one. */
   tabPresses: number;
+  /** The top bar's Atmosphere card is open (TimeOfDayMenu): on the wide layout it stands where a tab's panel does. */
+  atmosphere: boolean;
 }
 
 /**
@@ -152,6 +154,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   targetFootSlot: null,
   creatureFoot: null,
   tabPresses: 0,
+  atmosphere: false,
   ...storedLibrary(),
 }));
 

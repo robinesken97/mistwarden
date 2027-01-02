@@ -29,6 +29,7 @@ import {
   DEFENSE_PIERCES,
   DICE_SIDES,
   EFFECT_CONDITIONS,
+  FALL_MOMENT,
   TURN_MOMENTS,
   FEATURE_TEMP_HP_ON,
   EFFECT_SOURCE_KINDS,
@@ -389,9 +390,12 @@ const modifierUnion = z.discriminatedUnion('kind', [
         .refine((r) => !r.afterMiss || (r.on === 'attackOver' && !r.costs), { path: ['afterMiss'], error: 'afterMiss is for an attack that is over, as part of a reaction already taken' })
         .refine((r) => !r.keptBy || r.on === 'damaged', { path: ['keptBy'], error: 'keptBy is for damage to the holder' })
         .refine((r) => !r.marked || r.on !== 'foeHit', { path: ['marked'], error: 'marked is for who set the reaction off by acting' }),
+      z.object({ on: z.literal(FALL_MOMENT), do: z.literal('soften'), amount: formulaSchema, ...reactionNeeds }).strict(),
+      z.object({ on: z.literal(FALL_MOMENT), do: z.literal('float'), creatures: whole(1, 20), ...reactionNeeds, feet: whole(5, 1000) }).strict(),
       z.object({ on: z.literal('attacked'), do: z.literal('d20'), free: z.literal(true).optional(), ...reactionNeeds }).strict(),
       z.discriminatedUnion('to', [
         z.object({ on: z.literal('attacked'), do: z.literal('divert'), to: z.literal('cover'), ...reactionNeeds }).strict(),
+        z.object({ on: z.literal('allyAttacked'), do: z.literal('divert'), to: z.literal('holder'), free: z.literal(true).optional(), ...reactionNeeds }).strict(),
         z.object({ on: z.literal('attacked'), do: z.literal('divert'), to: z.literal('nearest'), ability: abilityKey, dc: abilityKey.optional(), immuneTo: z.enum(['charmed', 'frightened']).optional(), oncePerTarget: z.enum(ONCE_PER).optional(), ...reactionNeeds }).strict(),
       ]),
       z.object({ on: z.literal('missed'), do: z.literal('redirect'), ...reactionNeeds }).strict(),
