@@ -422,7 +422,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     const b = known ?? 0;
     return (
       <Block data-contest-roll={side}>
-        <BlockHeader tone="sub">{`${who.name} rolls`}</BlockHeader>
+        <BlockHeader tone="sub" className="[--sub-above:1rem]">{`${who.name} rolls`}</BlockHeader>
         {choices.length > 1 && (
           <>
             <ChoiceSegments label={`${who.name} rolls`} hideLabel value={of} onChange={setSkill} className={TRACK_SEG}
@@ -447,10 +447,10 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     <SideRow side={shown[side]} token={token} bonus={contest[side].skill ? bonus(side, contest[side].skill) : null} status={status(side)} />;
   // Two rows share one list, so a hairline parts them; a side this member rolls for is a roll block instead.
   const sides = !rolls('attacker', attackerToken) && !rolls('target', targetToken)
-    ? <ul className="-my-2.5">{row('attacker', attackerToken)}{row('target', targetToken)}</ul>
+    ? <ul className="row-list -mt-2.5!">{row('attacker', attackerToken)}{row('target', targetToken)}</ul>
     : (['attacker', 'target'] as const).map((side) => {
       const token = side === 'attacker' ? attackerToken : targetToken;
-      return rolls(side, token) ? <div key={side}>{rollBlock(side)}</div> : <ul key={side} className="-my-2.5">{row(side, token)}</ul>;
+      return rolls(side, token) ? <div key={side}>{rollBlock(side)}</div> : <ul key={side} className="row-list -mt-2.5!">{row(side, token)}</ul>;
     });
 
   // The table's Grappled row on the target: who grapples lets go, who is held escapes.
@@ -493,7 +493,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
         {result && (
           <>
             <Block>
-              <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
+              <BlockHeader tone="sub" className="[--sub-above:1rem]">{`Result on ${target.name}`}</BlockHeader>
               <PartsLine spoken plain parts={facts} />
             </Block>
             <div className={cn('grid gap-3', (release || breakFree) && 'grid-cols-2')}>

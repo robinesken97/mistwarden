@@ -47,9 +47,9 @@ export function railRoom(
   sheet = cover.bottom > 0,
 ): 'whole' | 'scroll' | 'none' {
   if (!compact) return (cover.top > 0 || cover.bottom > 0) && mapHeight < 2 * cell ? 'none' : 'whole';
-  // The compact layouts' cells touch.
-  if (railFits(columns, cell, mapHeight, 0)) return 'whole';
-  if (sheet) return 'none';
+  // The compact layouts' cells touch. With less than 8 px of air above and below it scrolls, which keeps that air (MapRail).
+  if (railFits(columns, cell, mapHeight - RAIL_MARGIN, 0)) return 'whole';
+  if (sheet && !railFits(columns, cell, mapHeight, 0)) return 'none';
   // A height of 0 or less is a map not yet measured.
   return mapHeight > 0 ? 'scroll' : 'whole';
 }

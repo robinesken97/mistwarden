@@ -249,6 +249,18 @@ export interface MoreAction {
   run: () => void;
 }
 
+/** The one thing seldom used, where the card has no other button: full width with its own words, in place of a lone "...". */
+export function AskedButton({ label, ask, run }: Pick<MoreAction, 'label' | 'ask' | 'run'>) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <CardButton danger={asking} onBlur={() => setAsking(false)} onClick={() => {
+      if (pressIsEarly()) return;
+      justShown();
+      if (asking || !ask) run(); else setAsking(true);
+    }}>{asking ? ask : label}</CardButton>
+  );
+}
+
 /** A card's "...": what is seldom used. A row with `ask` runs on its second press; closing the menu takes the question back. */
 export function CardMore({ actions }: { actions: MoreAction[] }) {
   const [armed, setArmed] = useState<string | null>(null);
