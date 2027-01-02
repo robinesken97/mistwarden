@@ -492,8 +492,8 @@ test('everything automatic: paper dice, a reload in the middle of a card, the li
   await sheetTab(bo, 'spells');
   await button(bo, 'Cast Healing Word').click();
   await bo.getByRole('menuitem', { name: /^1st level/ }).click();
-  await button(bo, 'Fit map').click();
-  await bo.waitForTimeout(600);
+  // The phone's map brings the cleric and whoever the spell reaches into view by itself.
+  await bo.waitForTimeout(900);
   await bo.touchscreen.tap(...(await aimed(bo, HERO.cy)));
   await accept();
   expect(await hitPoints('cy')).toBeGreaterThan(0);
