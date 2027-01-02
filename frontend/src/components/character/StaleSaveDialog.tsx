@@ -98,7 +98,7 @@ export function StaleSaveDialog({
 
       {(applied.length > 0 || withNewPicture) && (
         <RowGroup title="Your changes">
-          <div className={cn('max-h-48 overflow-y-auto', conflicts.length === 0 && '-mb-3')}>
+          <div className={cn('max-h-52 overflow-y-auto', conflicts.length === 0 && '-mb-3')}>
             {applied.map((edit) => {
               const Symbol = symbolOf(edit.path);
               return <Row key={edit.path.join('.')} lead={<RingSymbol><Symbol /></RingSymbol>} title={describePath(edit.path, merged)} line={describeValue(edit.mine)} />;

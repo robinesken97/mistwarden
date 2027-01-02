@@ -1096,7 +1096,8 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
       <FoldHead title="Traits, actions and more" startOpen={!isEdit} className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''}>
         {/* Saves & skills: in 5E derived from the ability scores and CR
             above, elsewhere typed as printed. */}
-        <Block className="min-w-0">
+        {/* Its first head stands under the fold's own head, which gives 16 of its 28. */}
+        <Block className="min-w-0 [&>div>.group-head:first-child]:[--sub-above:1rem]">
           {/* The 5E editor has heads of its own; a title over them would be a second one. */}
           {(model === 'printed' || isFantasyD20) && <FieldLabel as="div">{model === 'printed' ? 'Skills' : <>Saving Throws &amp; Skills</>}</FieldLabel>}
           {model === 'printed' ? (

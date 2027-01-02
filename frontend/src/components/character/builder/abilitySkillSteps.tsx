@@ -417,7 +417,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
         {toPick ? `Pick ${toPick} from ${list}, ${picked} of ${toPick} picked. Any other skill can be added as an extra.` : 'Any skill can be added as an extra.'}
       </p>
       {/* 24 px of ink from the note to the first head (the group head's 28 less its note's trim). */}
-      <div role="group" aria-label="Skills" onKeyDown={moveFocus} className={cn(TWO_COLUMNS, '[&>div>:first-child>.group-head]:[--sub-above:0.25rem]')}>
+      <div role="group" aria-label="Skills" onKeyDown={moveFocus} className={TWO_COLUMNS}>
         {[SKILL_GROUPS.slice(0, 3), SKILL_GROUPS.slice(3)].map((column, i) => (
           <div key={i}>
             {column.map(([ability, defs]) => (

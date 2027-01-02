@@ -1050,7 +1050,7 @@ select:not([multiple], [size]) {
    areas do not overlap. */
 .row > .row-text { justify-content: center; }
 .row.row-lead > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
-.row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button:not([role=combobox]), a, input, textarea, [role=switch], [role=button]))) { min-height: 2.75rem; }
+.row:not(.row-lead, .row-flush):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button:not([role=combobox]), a, input, textarea, [role=switch], [role=button]))) { min-height: 2.75rem; }
 .row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; text-wrap: pretty; font-weight: 600; }
 /* A pill after the name: in the title's line, 8 px from its last word (a word joiner keeps them together), its box overhanging the capitals by 4 px above and below so the line keeps its height. */
 /* `middle` centres the box on the x-height; the margin-box is lowered by one cap-minus-x-height, so the pill's centre stands on the capitals' (cap/2 against x/2). */
@@ -1113,7 +1113,7 @@ select:not([multiple], [size]) {
 /* A text or field at the left and a 240 px action at the right from the tablet up, under it on a phone. */
 .row.row-split { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 @media (min-width: 48rem) { .row.row-split { grid-template-columns: minmax(0, 1fr) 15rem; } }
-/* A lone row inside a form or a block, whose own gaps space it: no row air and no hairline. */
+/* A lone row inside a form or a block, whose own gaps space it: no row air, no hairline, no 44 px floor (its switch brings its own hit area). */
 .row.row-flush { padding-block: 0; }
 .row.row-off .row-title { color: var(--color-ink-muted); }
 .row.row-off > .row-ring { opacity: .55; }
