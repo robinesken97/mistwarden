@@ -25,7 +25,7 @@ export interface Saves { successes: number; failures: number }
  * What damage and healing meet, in their order: the wards, temporary hit points, the hit points of a form, the creature's own. `max`: its own maximum
  * with the effects in force. `saves`: its death saves, where the app counts them. Null: none, or not known at that change.
  */
-export interface Pools { current: number; temp: number; form: number | null; max: number | null; wards: WardLeft[] | null; saves: Saves | null }
+export interface Pools { current: number; temp: number; form: number | null; max: number | null; wards: WardLeft[] | null; saves: Saves | null; /** The form it is in, by the effect that times it or its name; absent for none. */ shape?: string }
 /**
  * What was done to them: an amount dealt (below 0) or healed, whole; temporary hit points granted, kept where it had more; an effect that came, or went
  * (`gone`), with the ward it is and what it adds to the maximum. `floor`: a trait left it at this much instead of 0.
@@ -34,7 +34,7 @@ export type HpChange =
   | { amount: number; max?: number; formMax?: number; floor?: number; critical?: true; instantDeath?: true; knockOut?: true }
   | { grant: number }
   | { effect: string; ward?: WardLeft; max?: number; gone?: true };
-/** `before` and `after` are null for an effect, which says nothing of the numbers then. */
+/** `before` and `after` are null for a ward that came or went on a token: it moves no number by itself. */
 export interface HpLink {
   before: Pools | null;
   after: Pools | null;
@@ -74,7 +74,8 @@ export function change(pools: Pools, did: HpChange): Pools {
   const form = pools.form === null ? null : take(pools.form) || null;
   const lowest = did.floor !== undefined && before > 0 ? Math.min(before, did.floor) : 0;
   const current = Math.max(lowest, before - left);
-  return { ...pools, current, temp, form, wards, saves: pools.saves && savesAfter(pools.saves, { before, after: current, through: left, max: pools.max ?? did.max ?? 0 }, did) };
+  const { shape, ...rest } = pools;
+  return { ...rest, ...(shape !== undefined && (form !== null || pools.form === null) && { shape }), current, temp, form, wards, saves: pools.saves && savesAfter(pools.saves, { before, after: current, through: left, max: pools.max ?? did.max ?? 0 }, did) };
 }
 
 /** The death saves after damage, as websocket/handlers/characters.ts withDeathSaves stores them. */
@@ -100,14 +101,17 @@ function moved(now: Pools, left: Pools, found: Pools): Pools {
     }),
     ...found.wards.filter((f) => !now.wards!.some((w) => w.id === f.id) && !left.wards!.some((l) => l.id === f.id)),
   ]);
+  const max = found.max === null ? now.max : now.max === null || left.max === null ? found.max : by(now.max, left.max, found.max);
   return {
-    current: by(now.current, left.current, found.current),
-    temp: found.temp > left.temp ? Math.max(now.temp, found.temp) : by(now.temp, left.temp, found.temp),
-    form: found.form === left.form ? now.form : found.form === null ? null : now.form !== null && left.form !== null ? by(now.form, left.form, found.form) : found.form,
-    max: found.max === null ? now.max : now.max === null || left.max === null ? found.max : by(now.max, left.max, found.max),
+    // Never above the maximum, as it would not have been then: what a rest or a potion gave past it was nothing.
+    current: Math.min(by(now.current, left.current, found.current), max ?? Infinity),
+    temp: found.temp > left.temp ? Math.max(now.temp, found.temp) : found.temp === 0 && left.temp > 0 ? 0 : by(now.temp, left.temp, found.temp),
+    form: now.form === null || found.form === null || left.form === null ? now.form : by(now.form, left.form, found.form),
+    max,
     wards,
     saves: !found.saves ? now.saves : !now.saves || !left.saves ? found.saves
       : { successes: within(now.saves.successes + found.saves.successes - left.saves.successes, 3), failures: within(now.saves.failures + found.saves.failures - left.saves.failures, 3) },
+    ...(now.shape !== undefined && { shape: now.shape }),
   };
 }
 /** Whether somebody else's change is one the DM is asked about: the hit points, or temporary ones lost. */
@@ -128,27 +132,37 @@ class Present {
 }
 
 /**
+ * What is not worked out, so that nothing may be changed: the creature changed `shape` since the last link turned, or an effect that raises the `maximum`
+ * is turned and something else changed the maximum since.
+ */
+export type Told = 'shape' | 'maximum';
+
+/**
  * The chain from the first link that is turned on, as it stands with each link of `turned` on its other side. `links`: all of the creature, in the order
  * they were made; `undone`: taken back as things stand. `elsewhere`: the hit points were also changed by something that is not in the chain.
  */
-export function replay(links: readonly Link[], turned: ReadonlySet<number>, live: Pools): { now: Pools; links: Link[]; elsewhere: boolean } {
-  let first = links.findIndex((l) => turned.has(l.id));
+export function replay(links: readonly Link[], turned: ReadonlySet<number>, live: Pools): { now: Pools; links: Link[]; elsewhere: boolean; told?: Told } {
+  const first = links.findIndex((l) => turned.has(l.id));
   const out: Link[] = [];
   if (first === -1) return { now: live, links: out, elsewhere: false };
-  // An effect says nothing of the numbers: how they stood as it came or went is what the change before it left.
-  if ('effect' in links[first].did) first = Math.max(links.slice(0, first).map((l) => !('effect' in l.did)).lastIndexOf(true), 0);
   /** What it would be, and what it was; null until a link, or the creature as it stands, says so. */
   let at: { now: Pools; left: Pools } | null = null;
   const [nowHas, leftHad] = [new Present(links), new Present(links)];
   const effects = new Map<string, Effected>();
   for (const { did, undone } of links.slice(0, first)) if ('effect' in did && !undone) { nowHas.turn(did); leftHad.turn(did); }
   let elsewhere = false;
+  let told: Told | undefined;
+  const raises = links.some((l) => turned.has(l.id) && 'effect' in l.did && !!l.did.max);
+  /** The shape the last link turned left it in. */
+  let shape: { of: string | undefined } | null = null;
   const reach = (found: Pools): { now: Pools; left: Pools } => {
     if (!at) {
       const other = [...effects.values()].filter(({ effect }) => nowHas.has(effect) !== leftHad.has(effect));
       return { now: other.reduce((p, did) => withEffect(p, { ...did, gone: undefined }, !nowHas.has(did.effect)), found), left: found };
     }
     if (differs(at.left, found)) elsewhere = true;
+    if (raises && at.left.max !== null && found.max !== null && at.left.max !== found.max) told ??= 'maximum';
+    if (shape && shape.of !== found.shape) told = 'shape';
     return { now: moved(at.now, at.left, found), left: known(at.left, found) };
   };
   for (const link of links.slice(first)) {
@@ -156,22 +170,27 @@ export function replay(links: readonly Link[], turned: ReadonlySet<number>, live
     const { did } = link;
     if ('effect' in did) {
       effects.set(did.effect, did);
+      if (link.before) at = reach(link.before);
       const [counts, counted] = [!undone && nowHas.turn(did), !link.undone && leftHad.turn(did)];
+      const before = link.before && at!.now;
       if (at) at = { now: counts ? change(at.now, did) : at.now, left: counted ? change(at.left, did) : at.left };
-      out.push({ ...link, undone });
+      out.push({ ...link, undone, ...(before && { before, after: at!.now }) });
       continue;
     }
     const { now: before, left } = reach(link.before!);
     const after = undone ? before : change(before, did);
     at = { now: after, left: known(left, link.after!) };
     out.push({ ...link, before, after, undone });
+    if (turned.has(link.id)) shape = { of: link.after!.shape };
+    else if (shape && shape.of !== link.after!.shape) told = 'shape';
   }
-  return { now: reach(live).now, links: out, elsewhere };
+  const { now } = reach(live);
+  return { now, links: out, elsewhere, ...(told && { told }) };
 }
 
 /** The concentration save a change owes, as withConcentrationSave notes it: for what was lost in all, none where nothing is left. */
-function owes({ before, after, undone, owed }: Link): PendingConcentrationSave | null {
-  if (undone || !before || !after || (after.form ?? after.current) <= 0) return null;
+function owes({ before, after, undone, owed, did }: Link): PendingConcentrationSave | null {
+  if ('effect' in did || undone || !before || !after || (after.form ?? after.current) <= 0) return null;
   const all = (p: Pools) => p.current + p.temp + (p.form ?? 0);
   const damage = all(before) - all(after);
   return damage > 0 ? { dc: concentrationSaveDc(damage), damage, ...owed } : null;

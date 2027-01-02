@@ -41,7 +41,6 @@ export function undoOf(event: CombatEventSent, tokenId: string): Undo | null {
 export function takenBackNote(event: CombatEventSent): string | null {
   const on = event.targets.filter(touched);
   const back = on.filter((t) => t.takenBack);
-  if (back.length === 0) return null;
-  const lines = back.flatMap((t) => [...(t.leftAsIs ?? []).map(({ what, now, back: was }) => `${what} changed since, left as is: ${now} now, ${was} without this.`), ...(t.ranOn ?? [])]);
-  return [...(back.length === on.length ? ['Taken back.'] : []), ...new Set(lines)].join(' ') || null;
+  const lines = on.flatMap((t) => [...(t.leftAsIs ?? []).map(({ what, now, back: was }) => `${what} changed since, left as is: ${now} now, ${was} without this.`), ...(t.ranOn ?? [])]);
+  return [...(back.length > 0 && back.length === on.length ? ['Taken back.'] : []), ...new Set(lines)].join(' ') || null;
 }

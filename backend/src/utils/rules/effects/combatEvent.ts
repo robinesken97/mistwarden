@@ -323,7 +323,7 @@ export interface CombatTarget {
   takenBack?: true;
   /** GMs only, beside `takenBack`: what somebody else changed since, which therefore stands as it is, until the DM takes it back too. */
   leftAsIs?: CombatLeftAsIs[];
-  /** GMs only, beside `takenBack`: what ran on from it and stays, a line each. */
+  /** GMs only: what an undo, or putting it on again, leaves to them, a line each. */
   ranOn?: string[];
 }
 

@@ -517,6 +517,14 @@ describe('the DM\'s Undo of what was applied', () => {
     expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', { changedToo: true });
   });
 
+  it('applied again, it says what the DM has to look at', async () => {
+    store().eventArrived(applied([on('imp', 'Imp', { ranOn: ['Imp: the hit points changed since by something else. Check them: 12 now.'] })]));
+    gm();
+    await open();
+    expect(screen.getByRole('region', { name: 'Fireball, applied' })).toHaveTextContent('Check them: 12 now.');
+    expect(button('Undo')).toBeInTheDocument();
+  });
+
   it('Done closes the card for good; an event with nothing to take back has none', async () => {
     store().eventArrived(applied([on('imp', 'Imp')]));
     store().eventArrived(applied([on('imp', 'Imp')], { id: 'e2', undoable: undefined }));

@@ -110,6 +110,8 @@ describe('any hits, healing and effects with undos in any order', () => {
           // One event's changes go together, as an Aid heals and raises the maximum.
           const turned = new Set(links.filter(() => upTo(links.length) === 0).map((l) => l.id));
           const done = replay(links, turned, live);
+          // A later hit ended the form: told, and nothing changes.
+          if (done.told) { expect({ seed, step, told: done.told }).toEqual({ seed, step, told: 'shape' }); continue; }
           if (turned.size > 0) expect({ seed, step, elsewhere: done.elsewhere }).toEqual({ seed, step, elsewhere: false });
           links = [...links.slice(0, links.length - done.links.length), ...done.links];
           live = done.now;
@@ -130,8 +132,56 @@ describe('any hits, healing and effects with undos in any order', () => {
               : kind === 6 ? (raised ? { ...raised.did as Extract<HpChange, { effect: string }>, gone: true } : { amount: -1, max: 30 })
                 : upTo(2) === 0 ? { effect: `e${step}`, max: 5 } : { effect: `e${step}`, ward: { id: `e${step}`, since: step, left: 12, max: 12, ...(upTo(2) === 0 && { stays: true as const }) } };
         const after = change(live, did);
-        links.push({ id: step, undone: false, did, ...('effect' in did ? { before: null, after: null } : { before: live, after }) });
+        links.push({ id: step, undone: false, did, ...('effect' in did && !did.max ? { before: null, after: null } : { before: live, after }) });
         live = after;
+      }
+    }
+  });
+});
+
+/**
+ * What leaves no trace in the numbers cannot be counted, and is not asked of it here: that a rest would have taken temporary hit points a hit had used up
+ * already, and a maximum that went down and up again between two changes.
+ */
+describe('hits taken back with rests, potions and other maximums between them', () => {
+  it('end as if they had never been', () => {
+    for (let seed = 1; seed <= 4000; seed++) {
+      let n = seed;
+      const upTo = (most: number) => { n = (n * 1664525 + 1013904223) >>> 0; return Math.floor((n / 2 ** 32) * most); };
+      const start = at(10 + upTo(21), upTo(6));
+      let live = start;
+      let links: Link[] = [];
+      /** All that happened, in order: a change of the chain by its id, or what came from outside. */
+      const all: Array<number | ((p: Pools) => Pools)> = [];
+      /** One thing from outside between two changes: of a second nothing would be seen but the sum. */
+      let outsideLast = false;
+      for (let step = 0; step < 14; step++) {
+        const kind = upTo(9);
+        const standing = links.filter((l) => !l.undone && 'amount' in l.did && l.did.amount < 0);
+        if (kind === 0 && standing.length > 0) {
+          const done = replay(links, new Set([standing[upTo(standing.length)].id]), live);
+          links = [...links.slice(0, links.length - done.links.length), ...done.links];
+          live = done.now;
+          const never = all.reduce<Pools>((p, one) => { if (typeof one === 'function') return one(p); const link = links.find((l) => l.id === one)!; return link.undone ? p : change(p, link.did); }, start);
+          expect({ seed, step, ...live }).toEqual({ seed, step, ...never });
+          if (outsideLast) break;
+        } else if (kind < 4) {
+          if (outsideLast) continue;
+          outsideLast = true;
+          const [gain, most] = [1 + upTo(12), [15, 25, 30, 35][upTo(4)]];
+          const outside = kind === 1 ? (p: Pools): Pools => ({ ...p, current: p.max! })
+            : kind === 2 ? (p: Pools): Pools => ({ ...p, current: Math.min(p.max!, p.current + gain) })
+              : (p: Pools): Pools => ({ ...p, max: most, current: Math.min(p.current, most) });
+          all.push(outside);
+          live = outside(live);
+        } else {
+          const did: HpChange = kind < 7 ? { amount: -1 - upTo(12) } : kind === 7 ? { amount: 1 + upTo(12) } : { grant: 1 + upTo(8) };
+          const after = change(live, did);
+          links.push({ id: step, undone: false, did, before: live, after });
+          all.push(step);
+          outsideLast = false;
+          live = after;
+        }
       }
     }
   });

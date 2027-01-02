@@ -452,34 +452,121 @@ describe('what the review of the numbers asked for', () => {
   });
 });
 
-describe('two events on one thing', () => {
+describe('hit, a change outside, hit, and the first taken back', () => {
+  const aid = () => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: rogueId, effect: toJson({ name: 'Aid', source: { kind: 'spell', name: 'Aid' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 5 }] }) } });
+  const merge = async (more: object) => sheet(rogueId, { ...(await sheetNow(rogueId)), ...more });
+  it.each([
+    ['a full rest', 30, 8, async () => merge({ hp: { maximum: 30, current: 30, temporary: 0 } }), 25],
+    ['a potion', 30, 8, async () => { expect(await ask('gm', 'character.hp.update', { characterId: rogueId, delta: 10 })).toMatchObject({ ok: true }); }, 25],
+    ['an Aid that ended', 35, 8, async () => prisma.activeEffect.deleteMany({ where: { campaignId } }), 25],
+    ['exhaustion 4', 30, 18, async () => merge({ exhaustionLevel: 4 }), 10],
+  ])('%s', async (what, from, amount, outside, right) => {
+    if (what === 'an Aid that ended') await aid();
+    await sheet(rogueId, rogue({ hp: { maximum: 30, current: from, temporary: 0 } }));
+    const first = await hit('bob', amount);
+    await outside();
+    await hit('bob', 5);
+    expect(await undo(first)).toEqual({ ok: true });
+    const { leftAsIs } = last('gm', first)!.targets[0];
+    // Asked where the two differ: with the right number, and that one is stored.
+    if (leftAsIs) {
+      expect(leftAsIs).toMatchObject([{ back: String(right) }]);
+      expect(await undo(first, { changedToo: true })).toEqual({ ok: true });
+    }
+    expect((await sheetNow(rogueId)).hp.current).toBe(right);
+  });
+});
+
+describe('what is told, with nothing changed', () => {
   const laugh = async () => (await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'wis', dc: 35, spell: { name: 'Hideous Laughter', slotLevel: 1 } })).eventId!;
   const older = () => prisma.$executeRaw`UPDATE "ActiveEffect" SET "createdAt" = "createdAt" - interval '6 seconds' WHERE "campaignId" = ${campaignId}`;
+  /** All that is stored of the two creatures, their effects and the event. */
+  const all = async () => JSON.stringify([await sheetNow(rogueId), (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens, await prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { id: 'asc' } }),
+    (await prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { id: 'asc' } })).map((e) => e.data), await prisma.appliedChange.findMany({ where: { campaignId }, orderBy: { id: 'asc' } })]);
+  const told = async (press: () => Promise<Answer>, sentence: string) => {
+    const before = await all();
+    expect(await press()).toMatchObject({ ok: false, error: sentence });
+    expect(await all()).toBe(before);
+  };
 
-  it('a cast that only found the effect of another keeps it on, and the DM is told', async () => {
-    const [first] = [await laugh(), await laugh()];
-    expect(await undo(first)).toEqual({ ok: true });
-    expect(await rows()).toEqual([['Hideous Laughter', 'orc']]);
-    expect(last('gm', first)!.targets[0].ranOn).toEqual(['Hideous Laughter stays: another cast put it on as well.']);
+  it('a form that began since the hit, and one that ended since', async () => {
+    const hp = { maximum: 30, current: 30, temporary: 0 };
+    await sheet(rogueId, rogue({ hp }));
+    const first = await hit('bob', 8);
+    await sheet(rogueId, rogue({ hp: { ...hp, current: 22, form: FORM } }));
+    await told(() => undo(first), 'Brannoc has changed shape since. Set the hit points by hand.');
+    await sheet(rogueId, rogue({ hp: { ...hp, form: FORM } }));
+    const second = await burn(4);
+    await sheet(rogueId, rogue({ hp }));
+    await told(() => undo(second), 'Brannoc has changed shape since. Set the hit points by hand.');
   });
 
-  it('of two casts the later takes the earlier one\'s place, in whatever order they are taken back and put on', async () => {
+  it('a form that a later hit ended', async () => {
+    await sheet(rogueId, rogue({ hp: { maximum: 30, current: 30, temporary: 0, form: FORM } }));
+    const [first, second] = [await burn(4), await burn(8)];
+    await told(() => undo(first), 'Brannoc has changed shape since. Set the hit points by hand.');
+    // The hit that ended it gives it back, and then the first is free.
+    expect(await undo(second)).toEqual({ ok: true });
+    expect(await undo(first)).toEqual({ ok: true });
+    expect((await sheetNow(rogueId)).hp).toMatchObject({ current: 30, form: { current: 9 } });
+  });
+
+  it('an effect with a maximum, where the maximum changed since', async () => {
+    await automation({ effects: 'auto', deathSaves: 'auto', concentration: 'manual' });
+    await sheet(rogueId, rogue({ hp: { maximum: 30, current: 20, temporary: 0 } }));
+    const done = await ask('gm', 'combat.request', { kind: 'heal', mapId, actorTokenId: 'pc', targetTokenIds: ['bob'], heal: { expression: '1d1+4' }, spell: { name: 'Aid', slotLevel: 2 } });
+    expect(await rows()).toEqual([['Aid', rogueId]]);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await told(() => undo(done.eventId!), 'The hit point maximum of Brannoc has changed since. Set the hit points and the maximum by hand.');
+  });
+
+  it('not for what changed before the cast: a rest, and another maximum', async () => {
+    await automation({ effects: 'auto', deathSaves: 'auto', concentration: 'manual' });
+    await sheet(rogueId, rogue({ hp: { maximum: 30, current: 30, temporary: 0 } }));
+    await hit('bob', 12);
+    await sheet(rogueId, rogue({ hp: { maximum: 40, current: 25, temporary: 0 } }));
+    const done = await ask('gm', 'combat.request', { kind: 'heal', mapId, actorTokenId: 'pc', targetTokenIds: ['bob'], heal: { expression: '1d1+4' }, spell: { name: 'Aid', slotLevel: 2 } });
+    expect((await sheetNow(rogueId)).hp.current).toBe(30);
+    expect(await undo(done.eventId!)).toEqual({ ok: true });
+    expect(last('gm', done.eventId!)!.targets[0].leftAsIs).toBeUndefined();
+    expect([(await sheetNow(rogueId)).hp.current, await rows()]).toEqual([25, []]);
+  });
+
+  it('two casts of one spell, undone out of order', async () => {
+    const first = await laugh();
+    await older();
+    const second = await laugh();
+    expect(await rows()).toHaveLength(1);
+    await told(() => undo(first), 'Hideous Laughter was cast on Orc again since. Undo the later cast first.');
+    expect(await undo(second)).toEqual({ ok: true });
+    expect(await undo(first)).toEqual({ ok: true });
+    expect([await rows(), (await token('orc')).conditions]).toEqual([[], []]);
+    await told(() => undo(second, { again: true }), 'The earlier cast of Hideous Laughter on Orc is taken back. Apply that one again first.');
+    expect(await undo(first, { again: true })).toEqual({ ok: true });
+    expect(await undo(second, { again: true })).toEqual({ ok: true });
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('a cast put on again under a later one, and one that found the effect there', async () => {
     const first = await laugh();
     await older();
     expect(await undo(first)).toEqual({ ok: true });
     const second = await laugh();
-    expect(await undo(first, { again: true })).toEqual({ ok: true });
-    expect(await rows()).toHaveLength(1);
-    expect(await undo(second)).toEqual({ ok: true });
-    expect(await rows()).toHaveLength(1);
-    expect(await undo(first)).toEqual({ ok: true });
-    expect(await rows()).toEqual([]);
-    expect(await undo(second, { again: true })).toEqual({ ok: true });
-    expect(await rows()).toHaveLength(1);
-    expect(await undo(second)).toEqual({ ok: true });
-    expect([await rows(), (await token('orc')).conditions]).toEqual([[], []]);
+    await told(() => undo(first, { again: true }), 'Hideous Laughter was cast on Orc again since. Undo the later cast first.');
+    await laugh();
+    await told(() => undo(second), 'Hideous Laughter on Orc comes from another cast too. End it by hand.');
   });
 
+  it('a ward made anew after it ran out', async () => {
+    const ward = () => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', effect: toJson({ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'absorb', points: 10 }] }) } });
+    await ward();
+    const first = await hit('orc', 12);
+    await ward();
+    await told(() => undo(first), 'Test Ward was made anew on Orc since. Set what is left of it and the hit points by hand.');
+  });
+});
+
+describe('two events on one thing', () => {
   it('a hit that would not have felled it without the other: the concentration it ended is said', async () => {
     await sheet(wizardId, wizard({ hp: { maximum: 30, current: 20, temporary: 0 }, concentration: { spell: 'Bless', startedAt: '2027-01-01T10:00:00.000Z' } }));
     const [first] = [await hit('pc', 15), await hit('pc', 10)];
@@ -506,6 +593,8 @@ describe('any hits, healing and effects with undos in any order', () => {
     await quiet(110);
     // The same cast within five seconds is the same request again (services/effects.ts APPLY_REPEAT_MS): here each is one of its own.
     await prisma.$executeRaw`UPDATE "ActiveEffect" SET "createdAt" = "createdAt" - interval '6 seconds' WHERE "campaignId" = ${campaignId}`;
+    // What is remembered of a row grows older with it, or a row put back would look younger than a cast made after it.
+    for (const side of ['was', 'is']) await prisma.$executeRaw`UPDATE "AppliedChange" SET "change" = jsonb_set("change", ARRAY[${side}, 'createdAt'], to_jsonb(replace("change"->${side}->>'createdAt', 'Z', '')::timestamp - interval '6 seconds')) WHERE "campaignId" = ${campaignId} AND "kind" IN ('effect', 'ward') AND "change"->${side}->>'createdAt' IS NOT NULL`;
     if (what === 'hit') return hit(on, amount);
     const done = await ask('gm', 'combat.request', what === 'laughter'
       ? { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: [on], ability: 'wis', dc: 35, spell: { name: 'Hideous Laughter', slotLevel: 1 } }
@@ -521,7 +610,7 @@ describe('any hits, healing and effects with undos in any order', () => {
     return { orc: orc.hp, orcs: [...orc.conditions].sort(), bob: { ...bob.hp, temporary: bob.hp.temporary ?? 0 }, bobs: [...bob.conditions ?? []].sort(), saves: bob.deathSaves, owed: bob.concentration?.pendingSaves ?? [], held: bob.concentration?.spell ?? null, effects };
   };
 
-  it.each([11, 12, 21, 35, 38, 44])('end as if the undone ones had never been (%i)', async (seed) => {
+  it.each([11, 12, 21, 35, 38, 44, 139])('end as if the undone ones had never been (%i)', async (seed) => {
     // What a later cast does to an earlier concentration is the cast's, not the application's.
     await automation({ effects: 'auto', deathSaves: 'auto', concentration: 'manual' });
     let n = seed;
@@ -536,8 +625,8 @@ describe('any hits, healing and effects with undos in any order', () => {
       const at = upTo(ids.length);
       const again = undone.has(at);
       const done = await undo(ids[at], again ? { again: true } : {});
-      // A heal that gave nothing may have changed nothing.
-      if (!done.ok) { expect({ at, one: acts[at], done }).toMatchObject({ done: { error: 'Nothing of that can be taken back' } }); continue; }
+      // Nothing was put on (a heal at full hit points), or it is one of those that are told: then nothing changed.
+      if (!done.ok) { expect({ at, one: acts[at], error: done.error }).toMatchObject({ error: expect.stringMatching(/^Nothing of that|cast/) }); continue; }
       expect(last('gm', ids[at])!.targets[0].leftAsIs).toBeUndefined();
       if (again) undone.delete(at); else undone.add(at);
     }

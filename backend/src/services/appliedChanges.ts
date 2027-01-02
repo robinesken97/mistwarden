@@ -15,12 +15,16 @@
 
 import { AsyncLocalStorage } from 'async_hooks';
 import { isDeepStrictEqual } from 'util';
+import type { GameSystem, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
+import { sheetAsRead } from '../legacy/sheetConversion';
 import { watchWrites, type Queryable, type Sql } from '../config/writeWatch';
 import { toJson } from '../utils/prisma-json';
 import { absorbs } from '../utils/rules/effects/buffers';
+import { collectModifiers, hpMaxBonus } from '../utils/rules/effects/evaluate';
 import { readEffects } from '../utils/rules/effects/model';
-import { poolRemaining, readFeaturePool } from '../utils/rules/fifthEdition';
+import { effectiveMaxHitPoints } from '../utils/rules/hitPoints';
+import { exhaustionRuleOf, poolRemaining, readFeaturePool } from '../utils/rules/fifthEdition';
 import { change as changePools, differences, type Difference, type HpChange, type HpLink, type Pools, type Saves, type WardLeft } from '../utils/takeBack';
 import type { PendingConcentrationSave } from '../utils/concentrationSaves';
 import type { CombatEvent } from '../utils/rules/effects/combatEvent';
@@ -158,6 +162,8 @@ async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: 
     }
     return;
   }
+  /** The effects on each sheet as the rows of this statement are gone through, for what each does to the maximum. */
+  const on = new Map<string, Map<string, unknown>>();
   const deletes = /^\s*DELETE/i.test(write.sql);
   const kind = TABLES[table];
   for (const id of new Set([...was.keys(), ...is.keys()])) {
@@ -174,7 +180,7 @@ async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: 
     if (byHit && !b) await store('ward', id, whole, of);
     else if (!a || !b) {
       await store(kind, id, whole, of, mapId);
-      const counts = kind === 'effect' ? effectLink(id, row, !b) : null;
+      const counts = kind === 'effect' ? await effectLink(db, now.campaignId, was, on, id, row, !b) : null;
       if (counts) await store('hitPoints', String(row.targetCharacterId ?? row.targetTokenId), { of: row.targetCharacterId ? 'sheet' : 'token', ...counts }, of);
     } else {
       // The conditions a row set come and go with the row (services/effectConditions.ts).
@@ -198,15 +204,18 @@ export function sheetPools(system: string | null, sheet: unknown): Pools | null 
   const hp = (sheet as { hp?: Plain } | null)?.hp;
   const current = num(hp?.current);
   if ((system !== 'FIFTH_EDITION' && system !== 'FANTASY_D20') || !hp || current === null) return null;
-  return { current, temp: Math.max(0, num(hp.temporary) ?? 0), form: num((hp.form as Plain | undefined)?.current), max: null, wards: null, saves: null };
+  const form = hp.form as Plain | undefined;
+  return { current, temp: Math.max(0, num(hp.temporary) ?? 0), form: num(form?.current), max: null, wards: null, saves: null, ...(num(form?.current) !== null && { shape: String(form!.effectId ?? form!.name) }) };
 }
 const formMax = (sheet: unknown) => num(((sheet as { hp?: Plain } | null)?.hp?.form as Plain | undefined)?.maximum) ?? undefined;
+
+const shapeOf = (turned: unknown): Pick<Pools, 'shape'> => (turned ? { shape: String((turned as Plain).effectId) } : {});
 
 /** A token's own hit points; those of the form a spell gave it while it is in one. */
 export function tokenPools(token: unknown): Pools | null {
   const hp = (token as { hp?: Plain | null } | null)?.hp;
   const current = num(hp?.current);
-  return current === null ? null : { current, temp: Math.max(0, num(hp!.temp) ?? 0), form: null, max: num(hp!.max), wards: null, saves: null };
+  return current === null ? null : { current, temp: Math.max(0, num(hp!.temp) ?? 0), form: null, max: num(hp!.max), wards: null, saves: null, ...shapeOf((token as Plain).turned) };
 }
 
 /** The pools of a sheet's features that damage meets as wards (rules/effects/buffers.ts), each as `pool:` and the feature's name. */
@@ -239,16 +248,31 @@ export const savesOf = (sheet: unknown): Saves => {
 };
 
 /**
- * What an effect that came, or went, is to the hit points of its creature: a ward, a higher maximum; null for neither.
- * shortcut: a maximum by a formula is not counted; work it out from the sheet once an effect of the tables has one.
+ * What an effect that came, or went, is to the hit points of its creature: a ward, another maximum; null for neither. On a sheet with how it stood
+ * right then, the maximum worked out from all effects on it: a second Aid raises nothing. A token's maximum is its own number, whatever effects say.
  */
-export function effectLink(id: string, row: Plain, gone: boolean): HpLink | null {
-  const effect = row.pending === true ? undefined : readEffects([row.effect])?.[0];
-  if (!effect || effect.off) return null;
+async function effectLink(db: Queryable, campaignId: string, was: Seen['rows'], on: Map<string, Map<string, unknown>>, id: string, row: Plain, gone: boolean): Promise<HpLink | null> {
+  if (row.pending === true) return null;
   const ward = wardOf({ id, effect: row.effect, createdAt: String(row.createdAt) }) ?? undefined;
-  // A token's maximum is its own number, whatever effects say.
-  const max = !row.targetCharacterId ? 0 : effect.modifiers.reduce((sum, m) => sum + (m.kind === 'bonus' && m.target === 'hpMax' && typeof m.amount === 'number' ? m.amount : 0), 0);
-  return ward || max ? { before: null, after: null, did: { effect: id, ...(ward && { ward }), ...(max && { max }), ...(gone && { gone: true as const }) } } : null;
+  const sheetId = typeof row.targetCharacterId === 'string' ? row.targetCharacterId : null;
+  const link = (max: number) => ({ effect: id, ...(ward && { ward }), ...(max && { max }), ...(gone && { gone: true as const }) });
+  if (!sheetId) return ward ? { before: null, after: null, did: link(0) } : null;
+  const held = on.get(sheetId) ?? new Map([...was].flatMap(([key, { value }]) => { const r = value as Plain; return r.targetCharacterId === sheetId && r.pending !== true ? [[key, r.effect] as const] : []; }));
+  on.set(sheetId, held);
+  const [[system, text, rules] = []] = await ask(db, `SELECT c."gameSystem"::text, c.data::text, g.rules::text FROM "Character" c JOIN "Campaign" g ON g.id = c."campaignId" WHERE c.id = $1 AND g.id = $2`, [sheetId, campaignId]);
+  const data = sheetAsRead(system as GameSystem | null, JSON.parse(String(text ?? 'null')) as Prisma.JsonValue);
+  const maximum = () => hpMaxBonus(data, collectModifiers({ sheet: data, applied: [...held.values()].flatMap((e) => readEffects([e]) ?? []) }), exhaustionRuleOf(JSON.parse(String(rules ?? 'null'))));
+  const before = maximum();
+  if (gone) held.delete(id); else held.set(id, row.effect);
+  const by = maximum() - before;
+  const pools = sheetPools(system as string | null, data);
+  const stored = num((data as { hp?: Plain } | null)?.hp?.maximum);
+  if (!pools || stored === null || (!ward && !by)) return null;
+  const max = effectiveMaxHitPoints(stored, before);
+  const start = { ...pools, max, current: Math.min(pools.current, max) };
+  // `gone` takes off what it had given.
+  const did = link(gone ? -by : by);
+  return { before: start, after: changePools(start, did), did };
 }
 
 type Known = HpLink & { before: Pools; after: Pools };
