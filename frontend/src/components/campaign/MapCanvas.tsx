@@ -3711,9 +3711,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * not move, until it lifts: where it began, whether the map has been
    * dragged since, and whether its lift clears the selection (a click on
    * empty ground does; a drag never does). `token`: the one it selected,
-   * which its lift opens unless the map was dragged.
+   * which its lift opens unless the map was dragged. `again`: a double
+   * click's second, whose first may have moved the map from under it.
    */
-  const groundPressRef = useRef<{ x: number; y: number; panned: boolean; clears: boolean; mapPx?: { x: number; y: number }; token?: { token: Token; toggles: boolean; detail: number } } | null>(null);
+  const groundPressRef = useRef<{ x: number; y: number; panned: boolean; clears: boolean; again?: boolean; mapPx?: { x: number; y: number }; token?: { token: Token; toggles: boolean; detail: number } } | null>(null);
   /**
    * A mouse button pressed on a token this viewer may move, not yet moved:
    * a click if it lifts (select, and open what openPressed says), a carry
@@ -4010,7 +4011,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             selectByPress(seen, e);
             setSelectionDetailsClosedFor(null);
           }
-          groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: via !== 'drag' && !seen, mapPx, token: seen ? { token: seen, toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail } : undefined };
+          groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: via !== 'drag' && !seen, again: e.detail >= 2, mapPx, token: seen ? { token: seen, toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail } : undefined };
           // Only start panning if we're not holding a token
           mapControls.startDrag(e);
         }
@@ -4068,7 +4069,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const press = groundPressRef.current;
       groundPressRef.current = null;
       if (press?.token && !press.panned) openPressed(press.token.token, press.token);
-      if (press?.clears && !press.panned) {
+      if (press?.clears && !press.panned && !press.again) {
         // A tap on empty ground picks the placed area where it landed, or puts the picked one down.
         const where = press.mapPx ?? at?.mapPx;
         const hit = where ? areaAt(where) : null;

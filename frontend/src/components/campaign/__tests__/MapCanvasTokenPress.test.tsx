@@ -308,8 +308,10 @@ describe('a press on a token', () => {
     click({}, at(12, 10));
     expect(opened()).toEqual(['block']);
     expect(useGameStore.getState().selectedTokenId).toBe('tok');
-    // It no longer stands there: the same place is empty ground now.
+    // It no longer stands there: the same place is empty ground now, where a double click's second press lands and changes nothing.
     click({}, at(12, 10));
+    expect(useGameStore.getState().selectedTokenId).toBe('tok');
+    click({}, at(12, 3));
     expect(useGameStore.getState().selectedTokenId).toBeNull();
     rect.mockRestore();
   });
