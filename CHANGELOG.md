@@ -170,7 +170,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The MCP server's file reading skips hidden files and folders, and `share_document` reads only `.md` and `.txt` files.
 - The backend log writes `[Hidden]` for values under keys such as `password` or `token`.
 - The setup docs run `chmod 600 .env` after copying the example file.
-- Update dependencies.
+- Update dependencies, among them the mail library with its fixes to how addresses are read.
 - The way to a first character is shorter: accepting an invitation opens the campaign, or a new character for it, every **Create character** opens the window with the campaign chosen, also for a blank sheet, and the new character's sheet opens once it is made. Coming from the table, **Back to the table** leads back there.
 - In the character builder **Save as draft** is now **Create as it is**, and asks first: it made the character, and the steps did not come back. **Level up** is in the sheet's menu without a campaign too, with the reason it is off, and **Level** in the editor says what it does not change.
 - In the character builder the starting level, the subclass and the subspecies stand over the long text, where they are seen without scrolling.
@@ -182,6 +182,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- The dice of a creature's own features and reactions go to those who are sent the creature, and name the feature only where all of them are. Who lost sight of a fight before a d20 was rolled again reads the second one in no log, history or summary either. For the DM such a roll is no longer marked as theirs alone, and opens no **Secret roll** window.
+- A review of what is new since the last one: the DM of a practice campaign, which everybody may have, is shown no random table of a book marked **DM only**; an item a feature makes is read from the library as the sheet's own player may read it, also where the DM presses the button; importing a campaign archive takes no longer for the maps it only names.
 - **A creature no longer lies under its own stat block.** When you press a token, the map moves where the block would cover it, so the creature and those beside it stay in sight to be chosen as a target. A phone shows the block's head alone and stays where it is.
 - Where the guides were right and the app was not: a **Hunting Trap** and a **Climber's Kit** are used on yourself without asking for a creature, **Esc** puts the **Measure** tool away, **Cancel** in a sheet's editor asks before it drops unsaved changes, and rolls from a 5E sheet's own page reach the table during a pause. Players see no wall lines while **Dynamic lighting** is off, only the doors and windows. **Import book** says why it refused the first three entries, and **Export campaign** says before the download starts that the files are over the limit, with their size. **Travel day** and **Days of downtime** open without a wait.
 - The **View** and **⋯** menus at the top of the table, and the cards beside the map's tools such as **DM tools** and **Grid**, open in front of the table's cards, which could cover them.
