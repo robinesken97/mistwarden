@@ -11,6 +11,7 @@
 //   ?quiet           no combat events in the log and no cards of them (dice-motion)
 //   ?dice            the app's dice over the map (dice-motion)
 //   ?scene=fight|night         the README's scenes (themes/readmeScenes.ts): their cast, map, areas and lights
+//                    (the tavern stays dry; &sheltered=0: without its sheltered areas, so that the weather card offers them)
 //   ?scene=travel&s=empty|route|stopped|arrived   a day's journey on a travel map (themes/travelScene.ts)
 //   ?player          the table as a player sees it
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
@@ -89,7 +90,7 @@ import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
 import { CAPTAIN_BLOCK, tokenArt } from './tokenArt/captain';
-import { castSheet, INN_DOOR, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
+import { castSheet, INN_DOOR, INN_SHELTERED, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 import { answerTravel, campaignScenes, sceneOf, sceneSwitch, seenOnTheWay, startOnScene, TRAVEL_SCENE, travelMap, useJourney } from './themes/travelScene';
 
 const Q = new URLSearchParams(window.location.search);
@@ -353,7 +354,7 @@ if (SCENE) Object.assign(window, {
 
 const seed = () => {
   // ?weather=rain: what falls on the map; ?mood=m3: the mood in force.
-  useWeatherStore.setState({ scene: { mapId: 'keep', weather: { kind: (Q.get('weather') ?? 'none') as WeatherKind | 'none', wind: 0.5, direction: 135, density: 0.5 }, sheltered: [] } });
+  useWeatherStore.setState({ scene: { mapId: 'keep', weather: { kind: (Q.get('weather') ?? 'none') as WeatherKind | 'none', wind: 0.5, direction: 135, density: 0.5 }, sheltered: SCENE && !TRAVEL && Q.get('sheltered') !== '0' ? INN_SHELTERED : [] } });
   if (Q.get('mood')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, source: null, pausedAt: null, mood: { id: Q.get('mood'), hue: SAMPLE_MOODS.find((m) => m.id === Q.get('mood'))?.hue } } as never, Date.now());
   if (Q.has('video')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, videoId: 'sample', title: 'Tavern night', source: 'youtube', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   // ?track=name plays a track, for the top bar's widest look.

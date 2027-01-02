@@ -2,11 +2,15 @@
 // ============================================
 // The top bar's weather (DM only, in TimeOfDayMenu's card): the scene on the DM's screen has it, so each row saves with that scene
 // (stores/weatherStore). Wind and density are numbers from 0 to 1 in three steps here. Sheltered areas takes up the map's tool for
-// the areas no weather falls inside (map/tools/useShelterTool.ts).
+// the areas no weather falls inside (map/tools/useShelterTool.ts); in its place stands, once per scene, the offer to keep the rooms
+// dry that it rains into (map/weather/useRainOffer.ts).
 // ============================================
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Ban, CircleArrowUp } from 'lucide-react';
+import { holdEarlyPress, useJustShownOn } from '@/components/character-sheets/fifth-edition/components/justShown';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import OpenRow, { ROW_CHEVRON_FLUSH } from '@/components/common/OpenRow';
 import { Select } from '@/components/ui';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -16,7 +20,9 @@ import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { hasWeather, WEATHER_KINDS, WEATHER_LABELS, type Weather } from '@/utils/weather';
 import { WEATHER_ICONS } from './AtmosphereMoods';
+import { ButtonRow, CardButton } from './map/cardParts';
 import { EDIT_SHELTERS_EVENT } from './map/tools/useShelterTool';
+import { useRainOffer } from './map/weather/useRainOffer';
 import { CAP, CARD_SEGMENTS, CHOSEN, SEGMENTS } from './panelList';
 
 /** Where to, in degrees clockwise from the map's top: north is up. */
@@ -45,17 +51,34 @@ const STEPS = ['0', '0.5', '1'] as const;
 /** The step nearest a number the API set between two. */
 const nearest = (value: number) => STEPS[Math.round(value * 2)];
 
-export default function AtmosphereWeather({ campaignId, onEditShelters }: { campaignId: string; onEditShelters: () => void }) {
+/** `open`: whether the card shows; a phone's sheet stays mounted when it is closed. */
+export default function AtmosphereWeather({ campaignId, open, onEditShelters }: { campaignId: string; open: boolean; onEditShelters: () => void }) {
   const scene = useWeatherStore((s) => s.scene);
+  const chosen = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const weather = scene?.weather;
   const change = (patch: Partial<Weather>) => {
     if (!weather) return;
+    if (patch.kind) chosen.current = true;
     setError(null);
     saveSceneWeather(campaignId, { weather: patch })
       .catch((err: unknown) => setError(apiErrorMessage(err) || 'Could not save the weather.'));
   };
+  const rows = useRef<HTMLDivElement>(null);
+  const offer = useRainOffer(rows, open, campaignId, (err) => setError(apiErrorMessage(err) || 'Could not save the sheltered areas.'));
+  // The buttons change under the finger: a double tap is one press.
+  useJustShownOn(offer?.undo ? 'dry' : offer && 'asks');
+  const still = useReducedMotion();
+  const asks = !!offer?.keep;
+  // Most screens end above the offer: it comes into sight under the weather just chosen, not on opening the card.
+  useEffect(() => {
+    if (asks && chosen.current) rows.current?.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
+  }, [asks, still]);
   const off = !weather || !hasWeather(weather);
+  const leave = () => {
+    flushSync(() => offer?.leave?.());
+    rows.current?.querySelector<HTMLElement>('[aria-label="Edit sheltered areas"]')?.focus();
+  };
   const toward = DIRECTIONS[Math.round((weather?.direction ?? 0) / 45) % 8];
   const steps = (key: 'wind' | 'density', label: string, names: readonly [string, string, string]) => (
     <Row
@@ -93,7 +116,7 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
           </div>
         )}
         {/* Half the card's width is too narrow for the areas' note, so it goes where the pair is side by side. */}
-        <div data-row="" className={cn(!off && 'row-pair @min-[26rem]:[&_.row-line]:hidden')}>
+        <div ref={rows} data-row="" onClickCapture={holdEarlyPress} className={cn(!off && !offer && 'row-pair @min-[26rem]:[&_.row-line]:hidden')}>
           {!off && (
             <Row
               title="Direction"
@@ -103,7 +126,7 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
                   aria-label="Direction"
                   value={toward[0]}
                   // The whole words where the row has the card's width to itself, the letters in half of it.
-                  display={<><span className="@min-[26rem]:hidden">{toward[1]}</span><span className="@max-[26rem]:hidden">{toward[2]}</span></>}
+                  display={offer ? toward[1] : <><span className="@min-[26rem]:hidden">{toward[1]}</span><span className="@max-[26rem]:hidden">{toward[2]}</span></>}
                   optionIcon={(deg) => <CircleArrowUp aria-hidden="true" className="size-4 shrink-0" style={{ rotate: `${deg}deg` }} />}
                   onChange={(e) => change({ direction: Number(e.target.value) })}
                 >
@@ -112,14 +135,25 @@ export default function AtmosphereWeather({ campaignId, onEditShelters }: { camp
               )}
             />
           )}
-          <OpenRow
-            title={<>Sheltered areas <span className="font-normal text-ink-muted">{scene?.sheltered.length ?? 0}</span></>}
-            line="No weather falls inside them."
-            label="Edit sheltered areas"
-            disabled={!scene}
-            trailing={ROW_CHEVRON_FLUSH}
-            onOpen={() => { onEditShelters(); window.dispatchEvent(new Event(EDIT_SHELTERS_EVENT)); }}
-          />
+          {offer ? <Row title={<span role="status">{offer.text}</span>} /> : (
+            <OpenRow
+              title={<>Sheltered areas <span className="font-normal text-ink-muted">{scene?.sheltered.length ?? 0}</span></>}
+              line="No weather falls inside them."
+              label="Edit sheltered areas"
+              disabled={!scene}
+              trailing={ROW_CHEVRON_FLUSH}
+              onOpen={() => { onEditShelters(); window.dispatchEvent(new Event(EDIT_SHELTERS_EVENT)); }}
+            />
+          )}
+          {offer && (
+            <div className="pb-u16">
+              <ButtonRow>
+                {offer.leave && <CardButton onClick={leave}>Leave it</CardButton>}
+                {/* One button, so that the keyboard stays on it. */}
+                <CardButton key="keep" onClick={offer.undo ?? offer.keep!}>{offer.undo ? 'Undo' : 'Keep them dry'}</CardButton>
+              </ButtonRow>
+            </div>
+          )}
         </div>
       </div>
       {error && <p role="alert" className="mb-u12 text-sm text-danger-ink">{error}</p>}

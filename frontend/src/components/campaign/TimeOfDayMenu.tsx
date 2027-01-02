@@ -91,7 +91,7 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
     <>
       <MoodGrid campaignId={campaign.id} {...moods} />
       <VibeTracker onPassTime={() => setPassing(true)} />
-      <AtmosphereWeather campaignId={campaign.id} onEditShelters={close} />
+      <AtmosphereWeather campaignId={campaign.id} open={open} onEditShelters={close} />
     </>
   );
 
