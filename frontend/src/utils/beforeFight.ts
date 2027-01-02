@@ -44,6 +44,6 @@ export function nightNotes({ awake, asleep, restMinutes, restedMinutes }: NightV
   return [`${who} ${left}`, who, `${awake.length} awake, ${asleep.length} asleep.`];
 }
 
-/** What came of a rest that passed or went on, as a toast says it. */
-export const restWords = ({ night, offered }: { night?: NightView; offered?: number }, said = 'The long rest is over.'): string =>
-  night ? `An encounter breaks the night after ${clock(night.restedMinutes)}. The chat says which.` : `${said}${offered ? ` ${offered} ${offered === 1 ? 'character has' : 'characters have'} a rest card.` : ''}`;
+/** What came of a rest that passed or went on, as a toast says it. Nothing for a broken night: the strip and the chat say that. */
+export const restWords = ({ night, offered }: { night?: NightView; offered?: number }, said = 'The long rest is over.'): string | undefined =>
+  (night ? undefined : `${said}${offered ? ` ${offered} ${offered === 1 ? 'character has' : 'characters have'} a rest card.` : ''}`);

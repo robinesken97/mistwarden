@@ -87,7 +87,7 @@ export function EncountersNearRow({ values, onChange }: { values: AutomationValu
   const off = values.encounters === 'off';
   return (
     <div className={BLOCK_ROW}>
-      <RowLabel label="Creatures near" hint={off ? 'Needs Encounters on Suggest.' : 'Tells you before anyone is in sight, and asks whether the party sneaks. The presets leave it as set.'} />
+      <RowLabel label="Creatures near" hint={off ? 'Needs Encounters on Suggest.' : 'Tells you before anyone is in sight, and asks whether the party sneaks.'} />
       <ChoiceSegments label="Creatures near" hideLabel value={off ? 'off' : values.encountersNear ?? 'suggest'} options={ENCOUNTER_OPTIONS} disabled={off} className={SEG}
         onChange={(encountersNear) => onChange({ ...values, encountersNear })} />
     </div>

@@ -212,7 +212,10 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   }
   if (night && !(nightAt?.as === 'away' && nightAt.rested === night.restedMinutes)) {
     const as = (next: 'away' | 'card' | null) => setNightAt(next && { rested: night.restedMinutes, as: next });
-    const props = { night, busy, onResume: () => void ask(socket.emitTimePass({ rest: 'long', resume: true })).then((answer) => answer && showToast(restWords(answer), answer.night ? 'info' : 'success')) };
+    const props = { night, busy, onResume: () => void ask(socket.emitTimePass({ rest: 'long', resume: true })).then((answer) => {
+      const came = answer && restWords(answer);
+      if (came) showToast(came, 'success');
+    }) };
     return (
       <Told said="The night is broken.">
         {nightAt?.as === 'card'

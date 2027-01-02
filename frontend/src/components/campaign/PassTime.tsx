@@ -102,7 +102,8 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
       setAsks('anyway' in answer && answer.anyway ? { why: `${answer.error.replace(/[.?]$/, '')}${answer.error.endsWith('?') ? '?' : '.'}`, step: { ...step, request: { rest: 'long', anyway: true } }, yes: 'Rest anyway' } : null);
       return;
     }
-    showToast(restWords(answer, step.said), answer.night ? 'info' : 'success');
+    const came = restWords(answer, step.said);
+    if (came) showToast(came, 'success');
     close();
   });
   const row = (step: Pick<Step, 'title' | 'line' | 'icon'>, onClick: () => void) => ({
