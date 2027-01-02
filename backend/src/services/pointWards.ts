@@ -109,6 +109,7 @@ export async function restWards(tx: Prisma.TransactionClient, campaignId: string
     const refills = pointWard(effect)?.refills;
     if (!refills || (rest === 'short' && refills === 'long')) continue;
     const { absorbed: _taken, ...whole } = effect!;
-    await tx.activeEffect.update({ where: { id: row.id }, data: { effect: toJson(whole) } });
+    // A hit at the same moment may have ended it.
+    await tx.activeEffect.updateMany({ where: { id: row.id }, data: { effect: toJson(whole) } });
   }
 }

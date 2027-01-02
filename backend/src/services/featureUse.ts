@@ -264,7 +264,8 @@ async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Pr
   if (bar) await tellGms(campaignId, name, `${name}: ${does}, but an effect hidden from the players keeps it from reacting: nobody was asked.`, token.id);
   if (bar || !asks) {
     if (!bar) await sayOf(io, campaignId, named.at, name, `${does} (by hand)`);
-    return done(using);
+    // Answered as where a card went out, so that what is hidden is not read from the answer.
+    return done(using, asks ? { asked: true } : {});
   }
   await offerReaction(io, campaignId, token, {
     kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: own?.token.id ?? null, triggerName: own ? tokenPublicName(own.token) : null,

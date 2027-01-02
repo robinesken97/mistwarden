@@ -316,7 +316,8 @@ describe('an ally attacks or moves at once', () => {
     fight('hero', 'ally', 'orc');
     await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: allyId, hidden: true, effect: toJson({ name: 'Test Hex', source: { kind: 'spell', name: 'Test Hex' }, modifiers: [{ kind: 'noReactions' }] }) } });
     const told = await order();
-    expect(told).toMatchObject({ ok: true });
+    // The same answer as where a card went out.
+    expect(told).toMatchObject({ ok: true, asked: true });
     await eventually(() => said.gm, (s) => s.some((t) => t.includes(name) && t.includes('hidden')));
     expect([offers.other.length, JSON.stringify([told, said.player, said.other]).includes('hidden')]).toEqual([0, false]);
   });
