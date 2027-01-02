@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import api from '@/services/api';
 import type { CampaignMap, Token } from '@/types';
-import type { MapTravelRequest, TravelPreview, TravelSceneRequest } from '@/types/travel';
+import type { MapTravel, MapTravelRequest, TravelPreview, TravelSceneRequest } from '@/types/travel';
 import { newTravelDay, type TravelDayState } from '@/components/campaign/TravelDay';
 import { addToRoute, cutLastStretch, FEET_PER_MILE, hiddenOnWay, hoursOpen, isTravelMap, MARCH_HOURS, MILES_PER_HOUR, partyAside, planRoute, routeCells, routeSteps, type RoutePoint } from '@/utils/travelRoute';
 import type { GameDate } from '@/utils/calendar';
@@ -31,7 +31,9 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, now = null, open
 }) {
   const party = isGM && isTravelMap(map) ? tokens.find((t) => t.party) ?? null : null;
   const mapId = map?.id;
-  const sent = map?.travel;
+  // By what it says: the map is sent again for every token that changes, and the journey in it is then another object.
+  const words = useMemo(() => JSON.stringify(map?.travel ?? null), [map?.travel]);
+  const sent = useMemo(() => JSON.parse(words) as MapTravel | null, [words]);
   const [x, y] = [party?.position.x, party?.position.y];
   /** A party the DM has dragged somewhere else has left its route and its stop behind, as the server says from then on (travelSentTo). */
   const newDay = !!now && !!sent?.today?.began && sent.today.began.day !== now.day;
@@ -56,7 +58,7 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, now = null, open
   const [drawing, setDrawing] = useState(false);
 
   // Another map, or the party has moved on: what was drawn was for where it stood.
-  useEffect(() => { setDrawn(null); setBefore([]); setGround(null); setProblem(null); }, [mapId, journey, x, y]);
+  useEffect(() => { setDrawn(null); setBefore([]); setGround(null); setProblem(null); }, [mapId, sent, x, y]);
   useEffect(() => { setOpen(startsOpen); }, [mapId, startsOpen]);
   const close = useCallback(() => setOpen(false), []);
 

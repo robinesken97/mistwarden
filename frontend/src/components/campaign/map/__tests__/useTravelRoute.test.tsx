@@ -132,6 +132,23 @@ describe('useTravelRoute', () => {
     expect(result.current).toMatchObject({ plan: { miles: 0 }, journey: { stop: null, canTakeBack: false }, cells: [{ x: 9, y: 9 }] });
   });
 
+  it('keeps what is drawn, and its undo, where the same journey is sent again or the date moves on, and drops it for a new one', () => {
+    const travel = { trail: [{ x: 1, y: 2 }, { x: 2, y: 2 }], stop: null, today: { hours: 1, miles: 3, began: { day: 3, minute: 480 } } };
+    const { result, rerender } = renderHook(({ travel, day }) => useTravelRoute({ campaignId: 'c1', map: { ...MAP, travel } as unknown as CampaignMap, tokens: [PARTY], isGM: true, now: { day, minute: 600 } }), { initialProps: { travel, day: 3 } });
+    stroke(result, 5);
+    act(() => result.current.tool.up!(at(7, 2)));
+    // A place is shown, or another DM moves a token: the map comes again, the journey in it the same.
+    rerender({ travel: structuredClone(travel), day: 3 });
+    expect([result.current.plan.miles, result.current.changed]).toEqual([5, true]);
+    rerender({ travel, day: 4 });
+    expect(result.current.plan.miles).toBe(5);
+    act(() => result.current.undo());
+    expect([result.current.plan.miles, result.current.changed]).toEqual([0, false]);
+    stroke(result, 5);
+    rerender({ travel: { ...travel, today: { ...travel.today, miles: 6 } }, day: 4 });
+    expect([result.current.plan.miles, result.current.changed]).toEqual([0, false]);
+  });
+
   it('ends a stroke along a road that leaves the map at its last square', () => {
     const { result } = start();
     stroke(result, 45);
