@@ -42,7 +42,7 @@ const events: CombatEvent[] = [];
 const offers: ReactionOffer[] = [];
 const heard: string[] = [];
 const blank = getBlankCharacterTemplate('FIFTH_EDITION' as never) as Extra;
-const sheet = (extra: Extra = {}) => ({ ...blank, race: 'Human', class: 'Fighter', level: 5, classes: [{ name: 'Fighter', level: 5 }], proficiencyBonus: 3, hp: { current: 40, maximum: 40, temporary: 0 }, armorClass: 14, ...extra });
+const sheet = (extra: Extra = {}) => ({ ...blank, race: 'Human', class: 'Fighter', level: 5, classes: [{ name: 'Fighter', level: 5 }], proficiencyBonus: 3, hp: { current: 40, maximum: 40, temporary: 0 }, armorClass: 14, acMode: 'manual', ...extra });
 const tok = (id: string, x: number, extra: Extra = {}) => ({
   id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
 });
@@ -250,7 +250,7 @@ describe('a changed side', () => {
 describe('an attack turned on an obscured creature (Stand Against the Tide)', () => {
   let dice: jest.SpyInstance | undefined;
   afterEach(() => { dice?.mockRestore(); });
-  const hunter = () => sheet({ classes: [{ name: 'Ranger', level: 15, subclass: 'Hunter' }], armorClass: 60, featuresAndTraits: [{ name: "Superior Hunter's Defense: Stand Against the Tide", description: '' }] });
+  const hunter = () => sheet({ classes: [{ name: 'Ranger', level: 15, subclass: 'Hunter' }], armorClass: 60, acMode: 'manual', featuresAndTraits: [{ name: "Superior Hunter's Defense: Stand Against the Tide", description: '' }] });
   const turned = async (ogre: Extra, expression: string) => {
     clearState(campaignId);
     for (const list of [events, offers]) list.length = 0;

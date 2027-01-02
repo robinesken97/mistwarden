@@ -1241,7 +1241,7 @@ describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
 });
 
 describe('Stand Against the Tide (Hunter)', () => {
-  const hunter = sheet('Ranger', 15, { classes: [{ name: 'Ranger', level: 15, subclass: 'Hunter' }], armorClass: 60, featuresAndTraits: [{ name: "Superior Hunter's Defense: Stand Against the Tide", description: '' }] });
+  const hunter = sheet('Ranger', 15, { classes: [{ name: 'Ranger', level: 15, subclass: 'Hunter' }], armorClass: 60, acMode: 'manual', featuresAndTraits: [{ name: "Superior Hunter's Defense: Stand Against the Tide", description: '' }] });
   const offers: ReactionOffer[] = [];
   const hear = (o: ReactionOffer) => { offers.push(o); };
   beforeAll(() => { player.on('reaction.offer', hear); });
