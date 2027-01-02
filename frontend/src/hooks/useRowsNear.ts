@@ -1,0 +1,56 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * How many rows of a long list to draw: the first ROWS_AT_ONCE, and that many more each time the end of what is drawn comes
+ * near the part on screen. A list of two thousand rows then costs what its first screens cost, on every letter of a search too.
+ * Put `end` on an empty element after the drawn rows while there are more of them.
+ *
+ * `of` names the list (its search, filters and order): another one starts at its first rows again, the same one read anew
+ * keeps its place. Without IntersectionObserver every row is drawn.
+ */
+
+import { startTransition, useCallback, useState } from 'react';
+
+/** More than a picker as high as a tall screen shows at once, so that it opens at its full height (LibraryPicker.tsx). */
+export const ROWS_AT_ONCE = 50;
+/** How far under the part on screen the next rows are drawn: about a screen, so that scrolling meets no end. */
+const AHEAD = '1000px';
+
+/** The box that scrolls the list. The observer's margin counts only from that one. */
+function scrollerOf(element: Element): Element | null {
+  for (let at = element.parentElement; at; at = at.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+  }
+  return null;
+}
+
+export function useRowsNear(total: number, of: string): { drawn: number; end: (element: HTMLElement | null) => (() => void) | undefined } {
+  const [grown, setGrown] = useState({ of, drawn: ROWS_AT_ONCE });
+  const drawn = typeof IntersectionObserver === 'undefined' ? total : Math.min(total, grown.of === of ? grown.drawn : ROWS_AT_ONCE);
+  // Another function with each number drawn, so the end is looked at anew where it still is near.
+  const end = useCallback((element: HTMLElement | null) => {
+    if (!element) return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) startTransition(() => setGrown({ of, drawn: drawn + ROWS_AT_ONCE }));
+    }, { root: scrollerOf(element), rootMargin: AHEAD });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [of, drawn]);
+  return { drawn, end };
+}
+
+/**
+ * One count of drawn rows shared by the folders of a list, whose rows are only known as they are drawn: `take` gives the part
+ * of a folder that is still within it, `more` says once all have taken whether rows are left out. Make one for each render,
+ * with the `drawn` of useRowsNear(Infinity, ...).
+ */
+export function sharedRows(drawn: number): { take: <T>(rows: T[]) => T[]; more: () => boolean } {
+  let asked = 0;
+  return {
+    take: (rows) => {
+      const part = rows.slice(0, Math.max(0, drawn - asked));
+      asked += rows.length;
+      return part;
+    },
+    more: () => asked > drawn,
+  };
+}

@@ -270,9 +270,16 @@ describe('a player\'s target they are not sent', () => {
 
   it('takes the same work to answer for one hidden, one behind a wall and one not there', async () => {
     await place(brann(), goblin(6), goblin(7, { id: 'lurker', visible: false }));
-    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 200, y1: 0, x2: 200, y2: 500, type: 'wall' }]) } });
     const rays = jest.spyOn(raycasting, 'computeVisibility');
-    const work = async (targetTokenId: string) => { rays.mockClear(); await call(player, 'check.roll', { tokenId: 'brann', skill: 'perception', targetTokenId }); return rays.mock.calls.length; };
+    // Another wall each time: what was seen past the last one is kept (utils/spirit-layer.ts reachFrom), and would be no work at all.
+    let x = 200;
+    const work = async (targetTokenId: string) => {
+      x += 1;
+      await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: x, y1: 0, x2: x, y2: 500, type: 'wall' }]) } });
+      rays.mockClear();
+      await call(player, 'check.roll', { tokenId: 'brann', skill: 'perception', targetTokenId });
+      return rays.mock.calls.length;
+    };
     try {
       const behindWall = await work('goblin');
       expect(behindWall).toBeGreaterThan(0);

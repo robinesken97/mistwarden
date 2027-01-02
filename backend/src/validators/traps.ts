@@ -29,6 +29,8 @@ export const TrapDisarmSchema = z.object({
   total: z.number({ error: 'The total is a whole number' }).int({ error: 'The total is a whole number' }).min(-20, { error: 'The total is from -20 to 100' }).max(100, { error: 'The total is from -20 to 100' }),
   how: z.enum(['tools', 'arcana', 'dispel'], { error: 'Disarm by tools, arcana or dispel' }),
   setsOff: z.boolean().default(false),
+  /** Sent twice with one id, by whichever DM, it is done once. That of the asked check it comes from, as `outcome.disarm` has it. */
+  requestId: z.string().min(1).max(100).optional(),
 }, { error: TRAP_NOT_FOUND }).strict();
 export type TrapDisarm = z.infer<typeof TrapDisarmSchema>;
 

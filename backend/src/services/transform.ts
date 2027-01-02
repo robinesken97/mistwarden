@@ -86,14 +86,14 @@ import { sheetWithoutHiddenSaves } from '../utils/concentrationSaves';
 import { formOf, withStoredForm } from './storedForm';
 
 export { formOf, withStoredForm };
-import { mappingRows, mappingsOnSheet } from './featureMappings';
+import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { endRows, isSource, resendEffects, type EndedRow } from './effects';
 import { endConcentrationOfEffects } from './areaConcentration';
 // A cycle (creatureCombat.ts reaches this file), used at call time only.
 import { throughForm } from './effectSize';
 import { backFromCreature, intoCreature, isStatBlockCreature, mapOfToken, sendCreatureState } from './creatureCombat';
-import { campaignLibrary, type CampaignLibrary } from './librarySources';
+import { campaignLibrary, type CampaignLibrary, type LibraryReader } from './librarySources';
 import { playsSheet } from '../utils/standIns';
 
 /** A form as the sheet keeps it in `hp.form`. */
@@ -277,9 +277,11 @@ export const choosable = (member: FormMember, hidden: CampaignLibrary['hidden'])
   ],
 });
 
+const readerOf = (member: FormMember): LibraryReader => ({ userId: member.userId, isGm: member.role === 'GM' });
+
 /** The creature `creatureId`, where the member may choose it. */
 export async function libraryCreature(member: FormMember, creatureId: string) {
-  const { hidden } = await campaignLibrary(member.campaignId);
+  const { hidden } = await campaignLibrary(member.campaignId, readerOf(member));
   return prisma.creatureTemplate.findFirst({
     where: { id: creatureId, ...choosable(member, hidden) },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true, size: true },
@@ -302,7 +304,7 @@ export async function formOptions(member: FormMember, characterId: string): Prom
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character || !ownsOrRuns(member, character)) return refuse('Character not found');
   if (character.gameSystem !== 'FIFTH_EDITION') return refuse(NOT_5E);
-  const found = featureLimits(character.data, await mappingRows());
+  const found = featureLimits(character.data, await rowsInPlay(member.campaignId, character.data));
   if (!found) return refuse(NO_FEATURE);
   const { maxCr, types, noSpeeds } = featureRule(found.limits);
   const allowed: FormOption[] = [];
@@ -319,7 +321,7 @@ function inOrder(options: readonly FormOption[]): FormOption[] {
 
 /** The creatures the member may choose from that `rule` allows, by challenge and then name, one per name. */
 export async function optionsFor(member: FormMember, rule: TransformRule): Promise<FormOption[]> {
-  const { hidden, prefers } = await campaignLibrary(member.campaignId);
+  const { hidden, prefers } = await campaignLibrary(member.campaignId, readerOf(member));
   // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types and the
   // challenge it allows, by the columns alone. A row whose column is empty is judged by its block.
   const tooHigh = (c: { challengeRating: string | null }): boolean => rule.maxCr !== null && (parseChallengeRating(c.challengeRating) ?? 0) > rule.maxCr;
@@ -414,7 +416,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     if (spell.noEffectAtZero && typeof own === 'number' && own <= 0) return refuse(`${titleOf(data.source.name)} has no effect on a creature with 0 hit points`);
     plan = { rule: spellRule(spell, typeof level === 'number' ? level : 1), source: { kind: 'spell', name: titleOf(data.source.name) }, spellLevel: spell.level, caster: caster ? { characterId: caster } : null };
   } else {
-    const found = featureLimits(character.data, await mappingRows());
+    const found = featureLimits(character.data, await rowsInPlay(campaignId, character.data));
     if (!found) return refuse(NO_FEATURE);
     const { rule, uses } = formChoice(found.choices, creature);
     plan = { rule, source: { kind: 'feature', name: titleOf(found.spends ?? 'Wild Shape') }, spends: found.spends, uses };

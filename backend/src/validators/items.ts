@@ -101,3 +101,13 @@ export const CreateItemSchema = z.object({ name, ...itemFields, kind: itemFields
 export const UpdateItemSchema = z.object({ name, ...itemFields }, { error: 'Invalid item' }).partial();
 
 export type CreateItem = z.infer<typeof CreateItemSchema>;
+
+/** The most one gift adds, and the most a row it adds to may hold. */
+export const MAX_GIVE_QUANTITY = 10_000;
+
+export const GiveItemSchema = z.object({
+  itemId: z.uuid({ error: 'itemId is an item id' }),
+  quantity: z.number().int().min(1).max(MAX_GIVE_QUANTITY).default(1),
+  bonus: z.union([z.literal(1), z.literal(2), z.literal(3)], { error: 'bonus is 1, 2 or 3' }).optional(),
+  baseItemId: z.uuid({ error: 'baseItemId is an item id' }).optional(),
+}, { error: 'Give an itemId and a quantity' });

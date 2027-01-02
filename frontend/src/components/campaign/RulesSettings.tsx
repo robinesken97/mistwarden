@@ -200,7 +200,7 @@ function BookRow({ source, disabled, onToggle }: { source: CampaignLibrarySource
         </span>
       )}
       title={name}
-      line={source.builtIn ? 'Built in' : sourceName(source.tag)}
+      line={source.dmOnly ? <><span>{sourceName(source.tag)}</span><span>DM only</span></> : source.builtIn ? 'Built in' : sourceName(source.tag)}
       trailing={<OnOff label={`Allow ${name}`} checked={source.allowed} disabled={disabled} onChange={onToggle} />}
     />
   );

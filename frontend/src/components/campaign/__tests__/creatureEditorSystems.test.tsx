@@ -18,7 +18,7 @@ import type { CreatureTemplate, GameSystem, NpcStatBlock } from '@/types';
 
 const campaign = vi.hoisted(() => ({ id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }));
 
-vi.mock('@/contexts/CampaignContext', () => ({
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));

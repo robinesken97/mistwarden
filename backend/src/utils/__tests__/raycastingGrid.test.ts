@@ -10,7 +10,7 @@
 
 import { readFileSync } from 'fs';
 import path from 'path';
-import { computeVisibility, type Point, type VisibilityPolygon } from '../raycasting';
+import { computeVisibility, sightLineBlocked, type Point, type VisibilityPolygon } from '../raycasting';
 import { WallGrid } from '../spatialIndex';
 import type { WallSegment, WallType } from '../../types/walls';
 
@@ -235,5 +235,29 @@ describe('what sight costs as walls are added', () => {
     // Ten times the walls: testing every wall from every ray costs about a
     // hundred times as much and more; walking the grid, a few times as much.
     expect(largeMs).toBeLessThan(smallMs * 25 + 5);
+  });
+});
+
+// Mistwarden, 2027-01-01.
+describe('a straight line past many walls, asked often', () => {
+  it.each([[240, 3], [900, 4], [3000, 5]])('among %d walls is blocked exactly where testing every wall says so', (count, seed) => {
+    const rnd = seeded(seed);
+    const [width, height] = [3200, 2400];
+    const walls = randomWalls(rnd, count, width, height, 50);
+    const points = viewpoints(rnd, walls, width, height, 60);
+    const every = (a: Point, b: Point) => walls.some((w) => (w.type === 'wall' || w.type === 'door-closed' || w.type === 'door-locked')
+      && (referenceIntersect(a.x, a.y, b.x - a.x, b.y - a.y, w.x1, w.y1, w.x2, w.y2)?.t ?? Infinity) <= 1);
+    let [blocked, asked] = [0, 0];
+    for (const a of points) {
+      // Far ones, near ones, straight across and down, and the place itself.
+      for (const b of [...points.slice(0, 25), { x: a.x + rnd() * 90 - 45, y: a.y + rnd() * 90 - 45 }, { x: a.x + 64, y: a.y }, { x: a.x, y: a.y - 128 }, a]) {
+        const expected = every(a, b);
+        if (sightLineBlocked(a, b, walls) !== expected) throw new Error(`from ${JSON.stringify(a)} to ${JSON.stringify(b)}: every wall says ${expected}`);
+        asked += 1;
+        if (expected) blocked += 1;
+      }
+    }
+    expect(blocked).toBeGreaterThan(asked / 10);
+    expect(blocked).toBeLessThan(asked);
   });
 });
