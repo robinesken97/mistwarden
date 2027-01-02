@@ -884,8 +884,8 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         className={cn(
           'cursor-pointer select-none [-webkit-touch-callout:none] [&_input]:select-text',
           UNFOLD_SURFACE,
-          // 15 over an opened one's name.
-          open && 'relative pt-[0.9375rem]! pb-0!',
+          // An opened row has no hairline: its 1 px joins the 12 over the name.
+          open && 'relative pt-[0.8125rem]! pb-0!',
           rowDrags && 'active:cursor-grabbing',
         )}
         fill={open ? undefined : 'hover:before:bg-moss-green/5'}
