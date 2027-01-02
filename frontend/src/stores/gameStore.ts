@@ -503,7 +503,8 @@ export const useGameStore = create<GameState>((set, get) => ({
 // ============================================
 
 // Riders after their mounts, whatever order they reached this screen in.
-const selectTokenList = (s: GameState): Token[] => ridersAfterMounts(s.tokenOrder.map((id) => s.tokens[id]));
+/** The tokens in the order they are drawn. */
+export const selectTokenList = (s: Pick<GameState, 'tokenOrder' | 'tokens'>): Token[] => ridersAfterMounts(s.tokenOrder.map((id) => s.tokens[id]));
 
 /** Shallow array equality: same length and same element references. */
 function tokenArrayEqual(a: Token[], b: Token[]): boolean {
