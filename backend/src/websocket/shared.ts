@@ -94,6 +94,8 @@ export interface Token {
   light?: CarriedLight | null;
   /** The token this one rides; the two move as one. See utils/mounts.ts. */
   mountedOn?: string | null;
+  /** How its mount acts in a fight (services/riding.ts): `withRider`, on the rider's turn with Dash, Disengage and Dodge alone, or `alone`, on a turn of its own. Counts only while it rides. */
+  mountActs?: 'withRider' | 'alone' | null;
   /** The symbol drawn without a picture (utils/tokenIcons.ts); null works it out. GM-only on write. */
   icon?: string | null;
   /** XP was awarded for this creature, so it is not awarded again (routes/campaignXp.ts). Sent to no player. */
@@ -512,6 +514,9 @@ export const SOCKET_CEILINGS = {
   'affliction.advance': gmEvent('diseases and poisons advanced'),
   // A creature out of breath: one effect row.
   'breath.out': gmEvent('creatures marked as out of breath'),
+  // A fall landed, begun or taken back.
+  'token.fall': gmEvent('falls'),
+  'token.unseat': gmEvent('riders brought off their mounts'),
   // The GM's hand damage to a creature without a sheet: a write under the map's lock each.
   'token.damage': {
     windows: [{ limit: 20, windowMs: SECOND }],

@@ -49,7 +49,7 @@ export async function ownLook(token: Token): Promise<Token> {
 export function tokenCopyRequest(copied: Token, position: Position): CreateTokenRequest {
   const token = trueToken(copied);
   // A copy rides nothing: it stands beside the mount, not on it.
-  const { id: _id, position: _oldPosition, imageUrl, mountedOn: _mount, ...carried } = token;
+  const { id: _id, position: _oldPosition, imageUrl, mountedOn: _mount, mountActs: _acts, ...carried } = token;
   return {
     ...carried,
     size: trueTokenSize(token),

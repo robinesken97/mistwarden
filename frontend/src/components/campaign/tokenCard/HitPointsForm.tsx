@@ -15,16 +15,17 @@
 // (as the token editor's stepper writes them); a character's go to its sheet.
 //
 // A fall (Damage with Fall on): the amount is the feet fallen; Apply rolls
-// 1d6 per 10 feet at the table (at most 20d6, utils/movementCost.ts
-// fallingDamage), deals the total as bludgeoning damage through the same
-// path, and puts Prone on the creature (dealFall.ts).
+// 1d6 per 10 feet on the server (at most 20d6, utils/movementCost.ts
+// fallingDamage), or takes the total of real dice, and the server lands the
+// creature: damage, Prone, and the reactions before it (`token.fall`).
 //
 // Used on the token card (HpDamageSlot), in the token editor (NpcQuickEditor)
 // and under a combatant's hit points in the initiative list.
 // ============================================
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { EyeOff, Heart } from 'lucide-react';
+import { ArrowDownToLine, EyeOff, Heart } from 'lucide-react';
+import { useAskRoll } from '@/components/sheet/useAskRoll';
 import DiceTerm from '@/components/ui/DiceTerm';
 import RuleText from '@/components/ui/RuleText';
 import { InlineGlyph } from '@/components/campaign/OptionIcon';
@@ -59,7 +60,6 @@ import { ActionDisc } from './stateTone';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
-import { dealFall } from './dealFall';
 import { characterDamageRequest, fallRoll, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
 
 /** The most one change may be: a token's hit points and a character's temporary ones stop at 99999. */
@@ -184,6 +184,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const waiting = useRef<(() => void) | null>(null);
+  const asked = useAskRoll();
   useEffect(() => () => waiting.current?.(), []);
 
   const typed = amount ?? 0;
@@ -200,7 +201,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
   // In a fight, damage by hand is the hit of the character whose turn it is: a kill is theirs (Dark One's Blessing, a note after a kill).
   const combat = useGameStore((s) => s.combat);
   const attacker = mode === 'damage' && !falling ? turnAttacker(combat, token) : null;
-  const fallDice = falling ? fallRoll(name, typed) : null;
+  const fallDice = falling ? fallRoll(typed) : null;
 
   const pickType = (next: DamageType) => { setType(next); rememberDamageType(next); };
 
@@ -210,8 +211,15 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
     setRefused(null);
     try {
       if (falling) {
-        const fell = await dealFall(socket, token, mapId, typed);
-        if (!creature && fell > 0) onResult?.([' falls and takes ', { what: String(fell) }, ' bludgeoning damage']);
+        if (!mapId) throw new Error('The token\'s map is not loaded');
+        // Real dice: a player's creature, where the campaign rolls at the table.
+        const thrown = campaign?.automation?.dice === 'table' && token.controlledBy && fallDice && 'expression' in fallDice
+          ? await asked.total(fallDice.expression, 'Falling damage', { icon: <ArrowDownToLine aria-hidden="true" className="size-5" /> }) : undefined;
+        if (thrown === null) return;
+        const fell = await socket.fall({ mapId, tokenId: token.id, feet: typed, ...(thrown !== undefined && { typed: { total: thrown } }) });
+        if (!fell.ok) { setRefused(fell.error); return; }
+        if (fell.waits) onResult?.([' falls: a reaction is asked first']);
+        else if (!creature && fell.taken) onResult?.([' falls and takes ', { what: String(fell.taken) }, ' bludgeoning damage']);
       } else if (mode === 'damage' && creature) {
         if (!mapId) throw new Error('The token\'s map is not loaded');
         const ack = await socket.emitTokenDamage(tokenDamageRequest(mapId, token.id, typed, type, weapon, byHand, attacker));
@@ -264,6 +272,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
   return (
     // Groups 16 px apart (the segments, amount and type, the weapon, the result, the buttons), their parts 12 (mock ride 8, `--gg`).
     <BlockStack aria-label={`Hit points of ${name}`}>
+      {asked.dialog}
       <ChoiceSegments label={`Change the hit points of ${name}`} hideLabel value={mode} options={MODES} onChange={onMode} />
       <Block>
         <FieldLabel htmlFor={`hp-amount-${token.id}`}>{falling ? 'Feet fallen' : mode === 'damage' ? 'Amount and type' : 'Amount'}</FieldLabel>
