@@ -41,7 +41,7 @@ const refused = (message: string): ImportOutcome => ({ status: 400, body: { erro
 export async function importSpellMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportSpellMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, edition, name, dryRun = false, replaceExisting = false } = parsed.data;
+  const { markdown, sourceTag, edition, name, dmOnly, dryRun = false, replaceExisting = false } = parsed.data;
   const read = readSpellMarkdown(markdown);
   const source = importSource(sourceTag);
 
@@ -62,7 +62,7 @@ export async function importSpellMarkdown(input: unknown): Promise<ImportOutcome
     : await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPELL_SEED_LOCK_KEY})`;
       const rows = await run(tx);
-      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name });
+      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name, dmOnly });
       return rows;
     }, { timeout: IMPORT_WRITE_TIMEOUT_MS, maxWait: IMPORT_WRITE_TIMEOUT_MS });
 

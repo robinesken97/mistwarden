@@ -59,6 +59,8 @@ export const ImportSourceFields = {
  * `unchanged`. Added for Mistwarden on 2026-12-18.
  */
 export const ReplaceExistingField = { replaceExisting: z.boolean().optional() };
+/** Whether the book is DM only from its first row on (services/librarySources.ts); left out, its mark stays as it is. */
+export const DmOnlyField = { dmOnly: z.boolean().optional() };
 
 /** A report row that stored a row under the tag, or found it stored: the import then records its source. */
 export const storedUnder = (row: { status: string }): boolean => row.status !== 'skipped' && row.status !== 'error';
@@ -69,6 +71,7 @@ export const ImportMarkdownSchema = z.object({
   onlyUnderHeading: z.string().max(200).optional(),
   dryRun: z.boolean().optional(),
   ...ReplaceExistingField,
+  ...DmOnlyField,
 });
 
 export interface ImportOutcome {
@@ -107,7 +110,7 @@ function warnUnknownClasses({ creature, warnings }: Extract<MarkdownBlockRow, { 
 export async function importCreatureMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, edition, name, onlyUnderHeading, dryRun = false, replaceExisting = false } = parsed.data;
+  const { markdown, sourceTag, edition, name, dmOnly, onlyUnderHeading, dryRun = false, replaceExisting = false } = parsed.data;
 
   let read: ReturnType<typeof readStatBlockMarkdown>;
   try {
@@ -143,7 +146,7 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
     : await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${IMPORT_LOCK_KEY})`;
       const rows = await run(tx);
-      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name });
+      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name, dmOnly });
       return rows;
     }, { timeout: IMPORT_WRITE_TIMEOUT_MS, maxWait: IMPORT_WRITE_TIMEOUT_MS });
 

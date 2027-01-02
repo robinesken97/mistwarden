@@ -1,0 +1,214 @@
+// Added for Mistwarden on 2027-01-01.
+/**
+ * What a sheet has of the library's DM only entries (services/librarySources.ts):
+ * they stay readable to whoever may read the sheet, and to nobody else.
+ *
+ * An item and a spell are linked by id, and a sheet takes no link its editor
+ * may not see (services/itemLinks.ts refuseUnknownLinks): only the link counts.
+ * A class, subclass, species, background and feat a sheet knows by name. The
+ * name alone counts only where no entry players may see has it, as it then
+ * means that one; else the sheet must name the very source with the feature
+ * (`origin.source`).
+ */
+
+import { prisma } from '../config/database';
+import { mappingName, type MappingRow } from '../utils/rules/effects/resync';
+import { mappingsOnSheet } from '../utils/rules/effects/mappingsOnSheet';
+import { ownerStillIn } from '../utils/characterCampaign';
+import { playedBy, playsSheet } from '../utils/standIns';
+import { sheetOriginNames } from './featureMappings';
+import { nameKey } from '../utils/onePerName';
+import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
+import { sheetItemLinks, sheetSpellLinks } from './itemLinks';
+import { dmOnlyRule, type DmOnlyRule, type LibraryReader } from './librarySources';
+import { sheetReadRule } from './sheetHp';
+
+const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+/** A name as names are compared (utils/onePerName.ts): case and punctuation aside. */
+const text = (v: unknown): string => (typeof v === 'string' ? nameKey({ name: v }).trim() : '');
+
+/** The sheets of the reader's own characters in the campaign, or with null of those in none. */
+export async function ownSheets(campaignId: string | null, userId: string): Promise<unknown[]> {
+  return (await prisma.character.findMany({ where: { AND: [playedBy(userId), { campaignId }] }, select: { data: true } })).map((c) => c.data);
+}
+
+/** Whether a sheet the reader may read whole, in the campaign or their own in none, `has` something. */
+export async function heldOnReadableSheet(campaignId: string | null, reader: Pick<LibraryReader, 'userId'>, has: (sheet: unknown) => boolean): Promise<boolean> {
+  if (!campaignId) return (await ownSheets(null, reader.userId)).some(has);
+  const holding = (await prisma.character.findMany({ where: { campaignId }, select: { id: true, userId: true, npc: true, data: true } })).filter((c) => has(c.data));
+  if (holding.length === 0) return false;
+  const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: reader.userId, campaignId } }, select: { role: true } });
+  if (!member) return false;
+  const who = { userId: reader.userId, role: member.role };
+  const { whole } = await sheetReadRule(campaignId, holding, [who]);
+  for (const sheet of holding) if (whole(who, sheet) && (await ownerStillIn(sheet.userId, campaignId))) return true;
+  return false;
+}
+
+/** A character's sheet as the reader may read it whole (GET /api/characters/:id), with the campaign it is read in and their place there; null where they may not. */
+export async function sheetForReader(characterId: string, reader: LibraryReader) {
+  const character = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true, npc: true, campaignId: true, gameSystem: true, data: true } });
+  if (!character) return null;
+  const { campaignId, gameSystem, data } = character;
+  const member = campaignId
+    ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: reader.userId, campaignId } }, select: { role: true } })
+    : null;
+  const who = { userId: reader.userId, role: member?.role };
+  const reads = playsSheet(reader.userId, character)
+    || (!!campaignId && !!member && (await ownerStillIn(character.userId, campaignId)) && (await sheetReadRule(campaignId, [character], [who])).whole(who, character));
+  // One whose owner left its campaign is read as in none.
+  return reads ? { data, gameSystem, campaignId: member ? campaignId : null, isGm: member?.role === 'GM' } : null;
+}
+
+/** The names a sheet has of each kind it knows by name, lower case. */
+export function namesOnSheet(sheet: unknown) {
+  const s = rec(sheet);
+  const entries = list(s.featuresAndTraits);
+  const origins = entries.map((e) => rec(rec(e).origin));
+  const from = (kind: string) => origins.flatMap((o) => (o.kind === kind ? [text(o.owner)] : []));
+  const names = sheetOriginNames(sheet);
+  const set = (...of: string[]) => new Set(of.map(text).filter(Boolean));
+  return {
+    classes: set(...names.classes, ...from('class')),
+    subclasses: set(...names.subclasses, ...from('subclass')),
+    species: set(names.race ?? '', ...from('species')),
+    backgrounds: set(names.background ?? '', ...from('background')),
+    // An entry's own name is a feat's only where it says it came from one, or does not say: a class feature of the name is none.
+    feats: set(...from('feat'), ...entries.filter((e) => [undefined, 'feat'].includes(rec(rec(e).origin).kind as string | undefined)).map((e) => (typeof e === 'string' ? e : String(rec(e).name ?? '')))),
+  };
+}
+export type NamedKind = keyof ReturnType<typeof namesOnSheet>;
+
+type NamedRow = { name: string; source: string; data?: unknown };
+/** The names a sheet may know a row by: its own; for a species also each subspecies', alone and before the species'. */
+const namesOf = (row: { name: string; data?: unknown }): string[] =>
+  [text(row.name), ...list(rec(row.data).subspecies).flatMap((s) => { const sub = text(rec(s).name); return sub ? [sub, `${sub} ${text(row.name)}`] : []; })];
+
+const ORIGIN_KIND: Record<NamedKind, string> = { classes: 'class', subclasses: 'subclass', species: 'species', backgrounds: 'background', feats: 'feat' };
+/** The sources a sheet's features name for the owner they came from, as "kind|owner|source". */
+const sourcesOnSheet = (sheet: unknown): Set<string> => new Set(list(rec(sheet).featuresAndTraits)
+  .map((e) => rec(rec(e).origin)).flatMap((o) => (typeof o.source === 'string' ? [`${text(o.kind)}|${text(o.owner)}|${o.source}`] : [])));
+
+export type HoldsRow = (sheet: unknown, kind: NamedKind, row: NamedRow) => boolean;
+
+/** Whether a sheet has a DM only row it knows by name: see the file's comment. Reads the names of the rows the campaign's players may see once. */
+export async function heldRule(campaignId: string | null, rule: DmOnlyRule): Promise<HoldsRow> {
+  const where = { AND: [{ OR: [{ campaignId: null }, ...(campaignId ? [{ campaignId }] : [])] }, rule.without] };
+  const select = { name: true } as const;
+  const [classes, subclasses, species, backgrounds, feats] = await Promise.all([
+    prisma.classTemplate.findMany({ where, select }), prisma.subclassTemplate.findMany({ where, select }), prisma.speciesTemplate.findMany({ where, select: { name: true, data: true } }),
+    prisma.backgroundTemplate.findMany({ where, select }), prisma.featTemplate.findMany({ where, select }),
+  ]);
+  const names = (rows: Array<{ name: string; data?: unknown }>) => new Set(rows.flatMap(namesOf));
+  const open: Record<NamedKind, Set<string>> = { classes: names(classes), subclasses: names(subclasses), species: names(species), backgrounds: names(backgrounds), feats: names(feats) };
+  return (sheet, kind, row) => {
+    const has = namesOnSheet(sheet)[kind];
+    const named = sourcesOnSheet(sheet);
+    return namesOf(row).some((n) => named.has(`${ORIGIN_KIND[kind]}|${n}|${row.source}`) || (has.has(n) && !open[kind].has(n)));
+  };
+}
+
+/** `rows` with what the sheet has of DM only ones first, each in place of the rows of its name: the sheet means that one. */
+export function heldFirst<T extends { id: string; name: string; className?: string }>(rows: T[], held: T[]): T[] {
+  const key = (r: T) => nameKey(r);
+  const taken = new Set(held.map(key));
+  return held.length ? [...held, ...rows.filter((r) => !taken.has(key(r)))] : rows;
+}
+
+const MAPPED_KIND: Record<string, NamedKind | undefined> = { class: 'classes', subclass: 'subclasses', species: 'species', background: 'backgrounds', feat: 'feats' };
+
+/**
+ * Whether the sheet has the DM only entry a mapping (services/featureMappings.ts) is of. `rows`: the DM only library rows it
+ * names; `alone`: no library row has the name at all (the entry was deleted, its rule stayed).
+ */
+export function holdsMapping(sheet: unknown, mapping: MappingRow, rows: ReadonlyArray<NamedRow & { id: string }>, source: string | null, alone: boolean, holds: HoldsRow): boolean {
+  if (mapping.kind === 'item' || mapping.kind === 'spell') {
+    const links = mapping.kind === 'item' ? sheetItemLinks(sheet) : sheetSpellLinks(sheet);
+    return rows.some((r) => links.includes(r.id));
+  }
+  const kind = MAPPED_KIND[mapping.kind];
+  if (!kind || !mappingsOnSheet(sheet, [mapping], (m) => m === mapping.mapping).length) return false;
+  if (rows.length > 0) return rows.some((r) => holds(sheet, kind, r));
+  const entries = list(rec(sheet).featuresAndTraits).map(rec).filter((e) => mappingName(String(e.name ?? '')) === mapping.name);
+  if (source && entries.some((e) => rec(e.origin).source === source)) return true;
+  // What the SRD has is in code, listed or not: a book's rule for it is the book's own.
+  const srd = Object.keys(SRD_FEATURES).some((key) => key.startsWith(`${mapping.kind}:${mapping.owner}:`));
+  return alone && !srd && mapping.owner !== '*' && holds(sheet, kind, { name: mapping.owner, source: source ?? '' });
+}
+
+/**
+ * A spell as a client names it, for the lookups that follow (services/combatEvents.ts spellRowOf): a DM only row is found by its
+ * id alone, so here the id of one is taken from who may not cast it, and given to who may and sent the name only. The DM may
+ * (not of a practice campaign); anybody else where the row is among `linked`: what a sheet links, an item on it too (services/itemLinks.ts linkItemSpells). For the rest it is a name the library does not know.
+ */
+export async function askedSpell<T extends { id?: string | null; name?: string | null }>(campaignId: string, spell: T, gm: boolean, linked: () => Promise<readonly string[]>): Promise<T> {
+  const named = spell.name?.trim();
+  const rule = await dmOnlyRule(campaignId, { userId: '', isGm: gm });
+  const either = [...(spell.id ? [{ id: spell.id }] : []), ...(named ? [{ name: { equals: named, mode: 'insensitive' as const } }] : [])];
+  if (either.length === 0) return spell;
+  const rows = (await prisma.spellTemplate.findMany({ where: { AND: [rule.marked, { OR: either }] }, select: { id: true, name: true, campaignId: true, source: true, dmOnly: true }, orderBy: [{ source: 'asc' }, { id: 'asc' }] })).filter(rule.kept);
+  if (rows.length === 0) return spell;
+  const links = rule.sees ? [] : await linked();
+  const may = rows.filter((r) => rule.sees || links.includes(r.id));
+  if (may.some((r) => r.id === spell.id)) return spell;
+  const { id, ...rest } = spell;
+  const asked = (rows.some((r) => r.id === id) ? rest : spell) as T;
+  if (asked.id || !named || may.length === 0) return asked;
+  // Sent by name alone: the DM's means a row players may see first, a sheet's the one it links.
+  if (rule.sees && (await prisma.spellTemplate.findFirst({ where: { AND: [{ OR: [{ campaignId: null }, { campaignId }] }, rule.without, { name: { equals: named, mode: 'insensitive' } }] }, select: { id: true } }))) return asked;
+  return { ...asked, id: may[0].id };
+}
+
+/** How long a spell read from a scroll stays its reader's to cast: the scroll is gone before the cast is asked for. */
+const READ_MS = 10 * 60 * 1000;
+let read: Array<{ campaignId: string; characterId: string; userId: string; spellId: string; until: number }> = [];
+
+/** A scroll was read (services/itemUse.ts). Kept in this process, as the fight is. */
+export function spellRead(campaignId: string, characterId: string, userId: string, spellId: string): void {
+  const now = Date.now();
+  read = [...read.filter((r) => r.until > now), { campaignId, characterId, userId, spellId, until: now + READ_MS }];
+}
+const justRead = (campaignId: string, by: { characterId: string } | { userId: string }): string[] =>
+  read.filter((r) => r.campaignId === campaignId && r.until > Date.now() && ('userId' in by ? r.userId === by.userId : r.characterId === by.characterId)).map((r) => r.spellId);
+
+/** askedSpell for a creature that casts: its own sheet is the one asked. */
+export const askedByToken = <T extends { id?: string | null; name?: string | null }>(campaignId: string, spell: T, gm: boolean, characterId: string | null | undefined): Promise<T> =>
+  askedSpell(campaignId, spell, gm, async () => (characterId
+    ? [...(await prisma.character.findMany({ where: { id: characterId, campaignId }, select: { data: true } })).flatMap((c) => sheetSpellLinks(c.data)), ...justRead(campaignId, { characterId })]
+    : []));
+
+/** askedSpell for what a member places themselves (an area): any sheet of theirs in the campaign. */
+export const askedByMember = <T extends { id?: string | null; name?: string | null }>(campaignId: string, spell: T, gm: boolean, userId: string): Promise<T> =>
+  askedSpell(campaignId, spell, gm, async () => [...(await ownSheets(campaignId, userId)).flatMap(sheetSpellLinks), ...justRead(campaignId, { userId })]);
+
+/**
+ * A sheet as its editor may save it: a feature's `origin.source` that names a DM only entry's book is taken off where the editor
+ * may not see the entry and the stored sheet (`before`) does not name it so. That source is what makes a shared name mean the DM
+ * only entry (heldRule), so nobody may write it onto a sheet to read one, as nobody may link an item so (services/itemLinks.ts).
+ */
+export async function withoutForeignSources<T>(campaignId: string | null, reader: LibraryReader, before: unknown, after: T): Promise<T> {
+  const had = sourcesOnSheet(before);
+  const added = [...sourcesOnSheet(after)].filter((s) => !had.has(s));
+  if (added.length === 0) return after;
+  const rule = await dmOnlyRule(campaignId, reader);
+  if (rule.sees) return after;
+  const sources = [...new Set(added.map((key) => key.split('|').slice(2).join('|')))];
+  const args = { where: { campaignId: null, source: { in: sources } }, select: { id: true, name: true, campaignId: true, source: true, dmOnly: true } } as const;
+  const [classes, subclasses, species, backgrounds, feats] = await Promise.all([
+    prisma.classTemplate.findMany(args), prisma.subclassTemplate.findMany(args), prisma.speciesTemplate.findMany({ ...args, select: { ...args.select, data: true } }),
+    prisma.backgroundTemplate.findMany(args), prisma.featTemplate.findMany(args),
+  ]);
+  const keys = (of: (row: (typeof feats)[number]) => boolean) => new Set(Object.entries({ classes, subclasses, species, backgrounds, feats }).flatMap(([kind, rows]) =>
+    rows.filter(of).flatMap((r) => namesOf(r).map((n) => `${ORIGIN_KIND[kind as NamedKind]}|${n}|${r.source}`))));
+  const [kept, open] = [keys(rule.kept), keys((r) => !rule.kept(r))];
+  // A DM only book may say something of an owner it has no entry for (a rule of its own for an SRD class): that is its secret too.
+  const ofBook = new Set(sources.filter((source) => rule.is({ id: '', campaignId: null, source, dmOnly: null })));
+  const secret = (key: string, source: string) => !had.has(key) && !open.has(key) && (kept.has(key) || ofBook.has(source));
+  const known = (entry: unknown) => {
+    const { source, ...origin } = rec(rec(entry).origin);
+    const key = `${text(origin.kind)}|${text(origin.owner)}|${source}`;
+    return typeof source === 'string' && secret(key, source) ? { ...rec(entry), origin } : entry;
+  };
+  return { ...rec(after), featuresAndTraits: list(rec(after).featuresAndTraits).map(known) } as T;
+}

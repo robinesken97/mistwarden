@@ -40,8 +40,12 @@ class FakeSocket {
     this.disconnected = true;
     this.connected = false;
   }
-  emit() {
-    /* outbound, irrelevant here */
+  sent: Array<[string, unknown]> = [];
+  emit(event: string, data?: unknown) {
+    this.sent.push([event, data]);
+  }
+  emitted(event: string) {
+    return this.sent.filter(([name]) => name === event).map(([, data]) => data);
   }
 
   /** Pretend the server sent an event. */
@@ -98,6 +102,30 @@ describe('socket listener registry', () => {
 
     current().fire('dice.rolled', { result: 7 });
     expect(received).toEqual([{ result: 7 }]);
+  });
+
+  // The server leaves out what it last sent this connection (backend websocket/shared.ts withoutKept).
+  it('hands every listener a map with its walls and lights, also where the server left them out', async () => {
+    const received: Array<{ id: string; wallSegments?: unknown; lights?: unknown }> = [];
+    client.onMapChanged(({ mapData }) => received.push(mapData));
+    await connect(client);
+    expect(current().emitted('authenticate')).toEqual([{ campaignId: 'campaign-1', keepsWalls: true }]);
+    const send = (mapData: object) => current().fire('map.changed', { mapId: 'm', mapData });
+    const [walls, lights, opened] = [[{ id: 'w' }], [{ id: 'l' }], [{ id: 'w', type: 'door-open' }]];
+    send({ id: 'm', wallSegments: walls, lights });
+    send({ id: 'm' });
+    send({ id: 'm', wallSegments: opened });
+    send({ id: 'm', lights: [] });
+    send({ id: 'other', wallSegments: [], lights });
+    expect(received).toEqual([
+      { id: 'm', wallSegments: walls, lights }, { id: 'm', wallSegments: walls, lights }, { id: 'm', wallSegments: opened, lights },
+      { id: 'm', wallSegments: opened, lights: [] }, { id: 'other', wallSegments: [], lights },
+    ]);
+    expect(received[1].wallSegments).toBe(walls);
+    // A new connection holds nothing: the server sends it all again.
+    await connect(client, 'campaign-1');
+    send({ id: 'other' });
+    expect(received[5].wallSegments).toBeUndefined();
   });
 
   // The regression itself.

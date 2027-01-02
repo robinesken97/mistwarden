@@ -36,7 +36,7 @@ const TARGETS_MAX = 20;
 const DC_MAX = 99;
 const DONE_QUERY = { isLoading: false, isError: false, error: null };
 
-type Kind = CheckRequest['check']['kind'];
+type Kind = Exclude<CheckRequest['check']['kind'], 'tool'>;
 const KINDS: ReadonlyArray<readonly [Kind, string]> = [['skill', 'Skill'], ['ability', 'Ability'], ['save', 'Saving throw']];
 
 /** Somebody who can be asked: a token on the map in view, or a player's character without one there. */

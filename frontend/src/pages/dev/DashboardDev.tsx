@@ -14,6 +14,7 @@
 //   ?state=robin             one campaign, one character, no playlist (the live page of 26.12.)
 //   ?state=full              6 campaigns, 9 characters, 4 playlists
 //   ?user                    not an administrator
+//   ?user&closed             only administrators can create campaigns
 // ============================================
 
 import { useState } from 'react';
@@ -27,7 +28,7 @@ const STATE = QUERY.get('state') ?? 'default';
 const NAME = STATE === 'robin' || STATE === 'full' ? 'Robin' : 'Maren';
 
 const CONTEXT = {
-  user: { id: 'dev', email: 'maren@example.com', displayName: NAME, avatarUrl: null, platformRole: QUERY.has('user') ? 'USER' : 'ADMIN' },
+  user: { id: 'dev', email: 'maren@example.com', displayName: NAME, avatarUrl: null, platformRole: QUERY.has('user') ? 'USER' : 'ADMIN', mayCreateCampaigns: !QUERY.has('closed') },
   authenticated: true, loading: false, serverUnreachable: false,
   logout: async () => {}, refreshUser: async () => {},
 } as never;

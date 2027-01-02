@@ -13,7 +13,7 @@ import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff, SettingsField, SettingsRow } from '@/components/ui/SettingsBlocks';
-import { Input } from '@/components/ui/Input';
+import { Input, Select } from '@/components/ui/Input';
 import SheetFormPanel from './SheetFormPanel';
 import SettingsLoadFailed from './SettingsLoadFailed';
 import { ADMIN_SIZES, LoadingRows } from './adminShared';
@@ -48,6 +48,7 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
     allowRegistration: false,
     requireAdminApproval: true,
     inviteLinksCreateAccounts: true,
+    usersCreateCampaigns: true,
   });
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsError, setSettingsError] = useState('');
@@ -63,6 +64,7 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
       allowRegistration: settings.allowRegistration,
       requireAdminApproval: settings.requireAdminApproval,
       inviteLinksCreateAccounts: settings.inviteLinksCreateAccounts,
+      usersCreateCampaigns: settings.usersCreateCampaigns,
     });
   }, [settings]);
 
@@ -134,6 +136,18 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
               </SettingsRow>
               <SettingsRow label="Invitation links may create accounts" hint="A new player with a DM's invitation link can create an account even while public registration is off." hintId="inviteLinksCreateAccounts-help">
                 <OnOff label="Invitation links may create accounts" checked={settingsForm.inviteLinksCreateAccounts} onChange={(v) => setSettingsForm((f) => ({ ...f, inviteLinksCreateAccounts: v }))} describedBy="inviteLinksCreateAccounts-help" />
+              </SettingsRow>
+              <SettingsRow label="Who can create campaigns" hint="Whoever creates a campaign is its DM. The practice campaign is open to everyone." hintId="usersCreateCampaigns-help">
+                <Select
+                  aria-label="Who can create campaigns"
+                  aria-describedby="usersCreateCampaigns-help"
+                  value={settingsForm.usersCreateCampaigns ? 'everyone' : 'admins'}
+                  onChange={(e) => setSettingsForm((f) => ({ ...f, usersCreateCampaigns: e.target.value === 'everyone' }))}
+                  className="w-36"
+                >
+                  <option value="everyone">Everyone</option>
+                  <option value="admins">Admins only</option>
+                </Select>
               </SettingsRow>
               {settingsError && <p role="alert" className="mt-3 text-sm text-danger-ink">{settingsError}</p>}
               <Button variant="primary" className="mt-3 h-11 w-full" onClick={() => void handleSaveSettings()} loading={settingsSaving} disabled={settingsSaving}>Save settings</Button>

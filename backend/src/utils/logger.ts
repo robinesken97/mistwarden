@@ -25,12 +25,22 @@ const EMAIL = /([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{0,63}@((?:[A-Za-z0-9-]{1,63}\.
 const EMAIL_MAX_LENGTH = 64 + 1 + 8 * 64 + 63;
 
 /**
+ * The sign-in inside an address, such as the database's: everything from
+ * `://` to the last `@` before the path. A password typed in with a raw `/`,
+ * `?` or `#` ends the path there, so with a `:` before it the last `@` of the
+ * whole word counts, unless what follows the `:` is a web address's port.
+ * Shorter than EMAIL_MAX_LENGTH, for the same reason.
+ */
+const ADDRESS_SIGN_IN = /\b(https?:\/\/(?=[^\s/?#:@"'<>]{0,100}:(?!\d{1,5}[/?#]))|(?!https?:)[a-z][a-z0-9+.-]{0,20}:\/\/(?=[^\s/?#:@"'<>]{0,100}:))[^\s"'<>]{1,600}@|\b([a-z][a-z0-9+.-]{0,20}:\/\/)[^\s/?#"'<>]{1,600}@/gi;
+
+/**
  * Cut every email address to its first letter and domain: `a***@example.com`.
  * Enough to tell which account a line is about, and nothing more stays in the
- * log files after that account is deleted.
+ * log files after that account is deleted. The sign-in inside an address goes
+ * whole.
  */
 function maskEmails(text: string): string {
-  return text.includes('@') ? text.replace(EMAIL, '$1***@$2') : text;
+  return text.includes('@') ? text.replace(ADDRESS_SIGN_IN, '$1$2[Hidden]@').replace(EMAIL, '$1***@$2') : text;
 }
 
 function clip(text: string): string {
@@ -45,13 +55,15 @@ function clip(text: string): string {
  * A key whose value is not written: one that ends in a credential's name, so
  * `resetToken` and `x-api-key` count and `tokenId` and `tokens` do not.
  */
-const HIDDEN_KEY = /(password(hash)?|secret|token|apikey|authorization|cookies?)$/;
+const HIDDEN_KEY = /(password(hash)?|passphrase|secret|token|apikey|privatekey|secretkey|backupcodes?|recoverycodes?|authorization|cookies?)$/;
+/** `pass`, alone or as the last word of a name: `smtpPass` and `SMTP_PASS`, not `bypass`. */
+const PASS_KEY = /(^|[-_])(pass|PASS|Pass)$|[a-z0-9]Pass$/;
 const HIDDEN = '[Hidden]';
 
 /** A flag such as a roll's `secret: true` is not a credential and stays. */
 function isHidden(key: string, value: unknown): boolean {
   if (value === undefined || value === null || typeof value === 'boolean') return false;
-  return HIDDEN_KEY.test(key.toLowerCase().replace(/[-_]/g, ''));
+  return HIDDEN_KEY.test(key.toLowerCase().replace(/[-_]/g, '')) || PASS_KEY.test(key);
 }
 
 /** Native errors from any realm, and anything built on Error. */

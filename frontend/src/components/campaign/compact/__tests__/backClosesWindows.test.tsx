@@ -35,7 +35,7 @@ import { BottomSheet } from '../BottomSheet';
 // The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
 vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('react-router', () => ({ useNavigate: () => () => undefined }));
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: 'GM' }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => null, useCampaign: () => ({ userRole: 'GM' }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ status: 'connected', error: null, reconnect: () => undefined }),
   useOptionalWebSocket: () => null,

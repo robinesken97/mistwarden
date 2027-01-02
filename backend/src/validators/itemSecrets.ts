@@ -5,7 +5,7 @@
  */
 
 import { z } from 'zod';
-import { GiveItemSchema } from '../services/itemGive';
+import { GiveItemSchema } from './items';
 import { SHEET_SHORT_TEXT_MAX } from './game-systems/sheetLimits';
 
 const place = z.number().int().min(0).max(10_000);
