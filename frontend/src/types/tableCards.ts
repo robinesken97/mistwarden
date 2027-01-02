@@ -27,6 +27,8 @@ export interface CheckPrompt {
   check: AskedCheck;
   /** "Strength (Athletics) Check", "Dexterity Save". */
   label: string;
+  /** What the check is about: in a chase what is in the way, as its DM's card says it. */
+  text?: string;
   dc?: number;
   /** The DM set advantage by another's help; counted in `d20`. */
   helped?: true;
@@ -85,6 +87,8 @@ export interface CheckState {
   /** A group check's, once it has ended; a saving throw has none. */
   verdict: 'success' | 'failure' | null;
   purpose?: CheckPurpose;
+  /** What the check is about, as the prompts say it. */
+  text?: string;
 }
 
 /** `check.answer`. `bonus` is the DM's alone, for a creature whose bonus the server cannot read. */

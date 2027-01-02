@@ -17,6 +17,8 @@ import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choice
 import type { ScorePartsField } from '@/utils/rules/scoreParts';
 import type { LastingMark } from '@/utils/rules/effects/lasting';
 import type { Imbued } from '@/utils/rules/effects/imbue';
+import type { ArtifactProperty } from '@/utils/rules/effects/artifacts';
+import type { ItemMind } from '@/utils/rules/itemLore';
 import type { ItemSpellList, RowCurse } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
 
@@ -297,6 +299,10 @@ export interface FifthEditionInventoryItem {
   chosenWeapon?: true;
   /** The curse the item has, once it has shown itself (utils/rules/itemUse.ts RowCurse); the server keeps it whatever a player's save says. */
   curse?: RowCurse;
+  /** What its owner knows of a sentient item's mind (utils/rules/itemLore.ts); the server keeps it whatever a player's save says. */
+  mind?: ItemMind;
+  /** The properties of an artifact its owner knows (utils/rules/effects/artifacts.ts), kept by the server the same way. */
+  artifact?: ArtifactProperty[];
   /** A Spell Scroll's spell and level, where its name does not give them. */
   scroll?: { spell: string; level?: number };
 }
@@ -525,6 +531,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   daysWithoutFood?: number;
   /** How many of the present exhaustion levels come from hunger or thirst: a long rest does not go below them. Where it is above `exhaustionLevel`, that counts. */
   needsExhaustion?: number;
+  /** How many of them a chase brought: the server takes them off with a rest. */
+  chaseExhaustion?: number;
   /** The id of the last day of travel applied to this sheet. */
   lastTravelDay?: string;
   /** When the last long rest ended, in the campaign's passed time (rules/dayRules.ts LastLongRest). */
@@ -622,7 +630,7 @@ export interface FifthEditionConcentration {
   holding?: 'readied' | 'casting';
   /** Constitution saves owed for damage taken while concentrating, oldest first; the server notes them (Mistwarden, 2026-12-12). `hidden`: a player is sent it without its numbers. */
   /** With `total`: failed already and offered (the server's note), no longer owed. */
-  pendingSaves?: Array<{ dc?: number; damage?: number; hidden?: true; disadvantage?: true; total?: number | null }>;
+  pendingSaves?: Array<{ dc?: number; damage?: number; hidden?: true; disadvantage?: true; total?: number | null; own?: true }>;
 }
 
 /** What ends an effect: a rest (dawn comes with a long one), the concentration it hangs on, or only the player. */

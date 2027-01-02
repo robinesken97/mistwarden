@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { render, act, fireEvent } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
 
@@ -80,7 +80,7 @@ const scene = (n: number) => {
   const tokens = [{ id: `t${n}`, name: `t${n}`, position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], metadata: {}, controlledBy: 'me' }] as unknown as Token[];
   const wallSegments = [{ id: `w${n}`, x1: 0, y1: 0, x2: 50, y2: 50, type: 'wall' }] as WallSegment[];
   const map = {
-    id: `map-${n}`, campaignId: 'campaign-1', name: `Scene ${n}`, imageUrl: null, width: 20, height: 20, gridSize: 50, tokens, wallSegments,
+    id: `map-${n}`, campaignId: 'campaign-1', name: `Scene ${n}`, imageUrl: null, width: 20 + n, height: 20, gridSize: 50 + n, tokens, wallSegments,
     lights: [{ id: `l${n}`, x: 100, y: 100, brightRadius: 2, dimRadius: 4, color: '#ffffff', intensity: 1, enabled: true }],
     fogEnabled: true, lightingEnabled: true, globalIllumination: false, explorationEnabled: false,
   } as unknown as CampaignMap;
@@ -111,6 +111,9 @@ async function show(n: number, held: Array<Record<'map' | 'walls' | 'tokens' | '
   await act(async () => { h.handlers.get('areas:state')?.forEach((fn) => fn({ mapId: s.map.id, areas: [s.area] })); });
   // A token is put down, as it is on a scene in play.
   await act(async () => { useGameStore.getState().applyTokenMove(s.tokens[0].id, { x: 2, y: 2 }); });
+  // And the view is zoomed, in and out by turns.
+  await act(async () => { fireEvent.wheel(document.querySelector('canvas[class*="cursor-"]')!, { deltaY: n % 2 ? -120 : 120, clientX: 100, clientY: 100 }); });
+  await act(async () => { await new Promise((done) => { setTimeout(done, 200); }); });
 }
 
 describe.each(['GM', 'PLAYER'])('a table that goes through scene after scene (%s)', (role) => {

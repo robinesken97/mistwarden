@@ -36,6 +36,7 @@ import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUnd
 import { tellDeath } from '../../services/deathNotice';
 import { tellCurses } from '../../services/itemCurses';
 import { tellSecretsChanged } from '../../services/itemSecrets';
+import { writeChase, type HeldChase } from '../../services/chaseState';
 import { clearEventPrompts } from '../../services/eventPrompts';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
 import { RateLimiter } from '../shared';
@@ -64,6 +65,7 @@ const tokenC = randomUUID();
 const tokenD = randomUUID();
 /** A player's proposed effect waiting for the GM, made fresh before each test (the GM's accept uses it up). */
 let pendingEffectId = '';
+let geasId = '';
 /** A cleric's token, and the card of its Turn Undead that waits for the GM (services/turnUndead.ts), made fresh before each test. */
 const tokenE = randomUUID();
 let clericId = '';
@@ -77,6 +79,7 @@ let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
 const waitingEventId = randomUUID();
 const resolvedEventId = randomUUID();
+const appliedEventId = randomUUID();
 /** The player's character with one lasting change (services/lastingChanges.ts), as before each test. */
 let characterId = '';
 const lasting = lastingEntry({ kind: 'hpMax', reduceBy: 2 }, { id: randomUUID(), source: 'Wraith', ends: 'removeCurse', givenAt: '2026-12-21T10:00:00.000Z' });
@@ -117,6 +120,14 @@ const MAP_CONTENTS = {
   fogData: Prisma.DbNull,
 };
 
+/** A chase (services/chase.ts) put in place before each test: token A, the player's, flees from token B, and something on the chase's table waits for A. */
+const [fleeingId, huntingId, stepId, chaseTableId] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+const taking = (id: string, tokenId: string, side: 'flees' | 'follows') => ({ id, side, tokenId, characterId: null, name: tokenId, state: 'in', initiative: null, speeds: {}, speed: { kind: 'walk', feet: 30, byHand: true }, freeSprints: 3, sprints: 0, turn: { moved: 0, sprints: 0, lost: 0 }, exhaustion: 0 });
+const chase = () => ({ back: [], dropped: 0, now: {
+  id: randomUUID(), round: 1, participants: [taking(fleeingId, tokenA, 'flees'), taking(huntingId, tokenB, 'follows')], distances: [{ flees: fleeingId, follows: huntingId, feet: 60 }],
+  currentId: fleeingId, turnId: randomUUID(), steps: [{ id: stepId, kind: 'hazard', for: fleeingId, coming: true, text: 'A cart', cost: { feet: 5 } }], tableId: chaseTableId,
+} }) as unknown as HeldChase;
+
 /** One payload per GM-only event, naming things that exist. */
 const PAYLOADS: Record<string, () => unknown> = {
   'affliction.advance': () => ({ id: afflictionRowId, result: 'failure' }),
@@ -126,6 +137,14 @@ const PAYLOADS: Record<string, () => unknown> = {
   'breath.out': () => ({ tokenId: tokenB }),
   'character.lasting.end': () => ({ characterId, id: lasting.id }),
   'character.lasting.give': () => ({ characterId, change: { kind: 'hpMax', reduceBy: 1 }, source: 'Vampire bite', ends: 'manual' }),
+  'chase.add': () => ({ participants: [{ tokenId: tokenC, side: 'follows' }], distance: 90 }),
+  'chase.complication': () => ({ total: 1 }),
+  'chase.edit': () => ({ participantId: fleeingId, patch: { state: 'caught' } }),
+  'chase.end': () => ({}),
+  'chase.escape': () => ({ participantId: fleeingId }),
+  'chase.remove': () => ({ participantId: huntingId }),
+  'chase.settle': () => ({ stepId, skip: true }),
+  'chase.start': () => ({ participants: [{ tokenId: tokenA, side: 'flees' }, { tokenId: tokenB, side: 'follows' }], distance: 60 }),
   'dice.clearHistory': () => undefined,
   'door.knock': () => ({ mapId, doorId: lockedDoorId }),
   'door.notice': () => ({ mapId, wallId: secretDoorId }),
@@ -134,8 +153,10 @@ const PAYLOADS: Record<string, () => unknown> = {
   'check.request': () => ({ targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } }),
   'combat.apply': () => ({ eventId: resolvedEventId }),
   'combat.resolve': () => ({ eventId: waitingEventId }),
+  'combat.undo': () => ({ eventId: appliedEventId }),
   'condition.source': () => ({ tokenId: tokenB, condition: 'frightened', sourceTokenId: null }),
   'effect.accept': () => ({ id: pendingEffectId }),
+  'effect.defied': () => ({ id: geasId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
   'encounter.dismiss': () => ({ encounterId: randomUUID() }),
   'encounter.join': () => ({ mapId, tokenIds: [tokenD] }),
@@ -167,6 +188,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
   'stealth.ask.party': () => ({}),
+  'antimagic.list': () => ({}),
   'stealth.compare': () => ({}),
   'stealth.roll.group': () => ({ tokenIds: [tokenA] }),
   'surprise.suggest': () => ({}),
@@ -185,6 +207,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'wall:add': () => ({ mapId, segment: { ...wall, id: randomUUID(), x2: 250 } }),
   'wall:remove': () => ({ mapId, segmentId: wallId }),
   'walls:replace': () => ({ mapId, segments: [] }),
+  'wall.damage': () => ({ mapId, wallId: lockedDoorId, parts: [{ amount: 3, type: 'bludgeoning' }] }),
+  'wall.dismiss': () => ({ strikeId: randomUUID() }),
 };
 
 /**
@@ -198,6 +222,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'atmosphere.control': 'atmosphere.state',
   'character.lasting.end': 'character.updated',
   'character.lasting.give': 'character.updated',
+  ...Object.fromEntries(['add', 'complication', 'edit', 'end', 'escape', 'remove', 'settle', 'start'].map((what) => [`chase.${what}`, 'chase.state'])),
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',
   // Token D is the player's too: its player is sent the prompt, and told that it is over.
@@ -206,6 +231,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'stealth.ask.party': 'check.prompt',
   'combat.apply': 'combat.event',
   'combat.resolve': 'combat.event',
+  'combat.undo': 'combat.event',
   'condition.source': 'effects.state',
   'effect.accept': 'effects.state',
   'effect.hide': 'effects.state',
@@ -252,7 +278,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts), and the pace the group travelled at (services/travelPace.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
+const GM_ALONE = ['antimagic.list', 'effect.defied', 'wall.damage', 'wall.dismiss', 'breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -270,7 +296,7 @@ async function snapshot(): Promise<string> {
     prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { id: 'asc' }, select: { id: true, data: true } }),
     prisma.character.findUniqueOrThrow({ where: { id: characterId } }),
   ]);
-  return JSON.stringify({ character, campaign, map, rolls, drawings, events, combat: getState(campaignId), checks: await openRollRequests(campaignId, 'GM', userIds[0]) });
+  return JSON.stringify({ character, campaign, map, rolls, drawings, events, combat: getState(campaignId), checks: await openRollRequests(campaignId, 'GM', userIds[0]), chase: await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { chase: true } }) });
 }
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
@@ -305,7 +331,7 @@ beforeAll(async () => {
     )
   );
   userIds.push(...users.map((u) => u.id));
-  campaignId = (await prisma.campaign.create({ data: { name: `GM only ${runId}`, ownerId: users[0].id, vibeSettings: {} } })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `GM only ${runId}`, ownerId: users[0].id, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
   await prisma.campaignMembership.createMany({
     data: roles.map((role, i) => ({ userId: users[i].id, campaignId, role, characterIds: [] })),
   });
@@ -342,9 +368,15 @@ beforeEach(async () => {
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
   await prisma.mapArea.deleteMany({ where: { mapId } });
   await prisma.mapArea.create({ data: { id: trapId, mapId, authorId: userIds[0], shape: 'cube', anchorX: 525, anchorY: 525, sizeFt: 5, kind: 'trigger', hiddenFromPlayers: true, detectDc: 15, disableDc: 15 } });
+  await prisma.campaignTable.deleteMany({ where: { campaignId } });
+  await prisma.campaignTable.create({ data: { id: chaseTableId, campaignId, name: 'In the way', die: 'd4', rows: toJson([{ from: 1, to: 4, text: 'A cart' }]) } });
+  await writeChase(campaignId, chase());
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
+  })).id;
+  geasId = (await prisma.activeEffect.create({
+    data: { campaignId, targetTokenId: tokenA, effect: { name: 'Geas', source: { kind: 'spell', name: 'Geas' }, modifiers: [] } },
   })).id;
   await prisma.character.update({ where: { id: characterId }, data: { data: playerSheet() } });
   afflictionRowId = (await prisma.activeEffect.create({
@@ -358,7 +390,10 @@ beforeEach(async () => {
   await prisma.combatEvent.createMany({ data: [
     { id: waitingEventId, campaignId, data: combatEvent(waitingEventId, 'rolled', { pending: true }) },
     { id: resolvedEventId, campaignId, data: combatEvent(resolvedEventId, 'resolved', { outcome: 'fail', damage: { amount: 0, applied: false, defenses: [] } }) },
+    { id: appliedEventId, campaignId, data: combatEvent(appliedEventId, 'applied', { outcome: 'fail', damage: { amount: 1, applied: true, defenses: [] } }) },
   ] });
+  // What it changed (services/appliedChanges.ts), for the undo.
+  await prisma.appliedChange.create({ data: { campaignId, eventId: appliedEventId, kind: 'token', rowId: tokenA, mapId, change: { differences: [] } } });
   clearState(campaignId);
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [
     { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },
@@ -430,9 +465,12 @@ describe.each([['the DM of another campaign', true], ['someone signed in who has
     const player = await join(cookies.PLAYER);
     const sender = joined ? await join(cookies.STRANGER, elsewhereId) : await server.connectClient(cookies.STRANGER);
     const heardByGm = record(gm);
-    const heardByPlayer = record(player);
     const told: string[] = [];
     sender.onAny((event: string, payload: unknown) => told.push(`${event} ${JSON.stringify(payload)}`));
+    // Who knows of a creature in the chase is kept as they are first sent it: now, not as some write has the map looked at again.
+    const chaseSent = waitForEvent(player, 'chase.state');
+    player.emit('chase.request_state');
+    await chaseSent;
     const ofTheTable = async () => JSON.stringify([
       await snapshot(),
       await prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { id: 'asc' } }),
@@ -440,6 +478,7 @@ describe.each([['the DM of another campaign', true], ['someone signed in who has
       openTurnCards(campaignId, 'GM'),
     ]);
     const before = await ofTheTable();
+    const heardByPlayer = record(player);
 
     for (const [event, payload] of Object.entries(PAYLOADS)) {
       const sent = payload();
@@ -489,6 +528,9 @@ describe('the DM, sending the same payloads', () => {
     // Asks characters with a sheet alone.
     if (event === 'stealth.ask.party') await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...token(tokenD), controlledBy: userIds[1], characterId, layer: 'token' }]) } });
     beforeTheFight(event);
+    if (event === 'chase.start') { await writeChase(campaignId, null); clearState(campaignId); }
+    // Nobody is told of the end of a chase they were sent nothing of.
+    if (event === 'chase.end') { const told = waitForEvent(player, 'chase.state'); player.emit('chase.request_state'); await told; }
     // Whichever comes first: the table hearing it, or the GM being told no.
     const outcome = new Promise<string>((resolve) => {
       const timer = setTimeout(() => resolve('neither'), 3000);
@@ -499,10 +541,21 @@ describe('the DM, sending the same payloads', () => {
     expect(await outcome).toBe(broadcast);
   });
 
+  /** A hit on the door that the DM has still to put on: the campaign leaves damage to them. */
+  const hitThatWaits = async () => {
+    const struck = waitForEvent<{ strikeId: string }>(gm, 'wall.struck');
+    gm.emit('wall.attack', { kind: 'attack', mapId, actorTokenId: tokenA, wallId: lockedDoorId, roll: { expression: '1d1+40' }, damage: { expression: '1d1' }, weapon: { name: 'Club' } });
+    const { strikeId } = await struck;
+    // The attack took an action, which the table hears of before it listens.
+    await expectNoEvent(gm, 'never-sent', 400);
+    return { strikeId };
+  };
+
   it.each(GM_ALONE)('%s is answered to the DM, and the table hears nothing of it', async (event) => {
     beforeTheFight(event);
+    const payload = event === 'wall.dismiss' ? await hitThatWaits() : PAYLOADS[event]();
     const heard = record(player);
-    const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, PAYLOADS[event](), resolve));
+    const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, payload, resolve));
     expect(answer).toMatchObject({ ok: true });
     await expectNoEvent(player, 'never-sent', 400);
     expect(heard).toEqual([]);

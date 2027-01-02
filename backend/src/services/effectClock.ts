@@ -40,6 +40,9 @@
  */
 
 import { passPotions } from './potions';
+import { withoutMuted } from './antimagic';
+import { blinkHook } from './planes';
+import { countSave, passGeas } from './spellResults';
 import { dueSaves, passBurning, passWaking } from './timePassing';
 import { strainNight } from './nightWatch';
 import { clearPace } from './travelPace';
@@ -69,6 +72,8 @@ import { typedExpression, typedWords } from './typedRolls';
 import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { endAheadDice } from './aheadRest';
+// A cycle (itemLore.ts imports this file), used at call time only.
+import { restMinds } from './itemLore';
 import { restWards } from './pointWards';
 import { forgetTakenRests } from './restOffers';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
@@ -91,6 +96,8 @@ import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { fearInSight } from './bindingSources';
 import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState, sentToItsPlayers, termsReadBy } from './effects';
+// As above, used at call time only.
+import { cameWith } from './moments';
 import { playersSeeing } from './forcedMove';
 import { heldSpellTurn } from './heldSpells';
 // A cycle (it rolls its saves here), used at call time only.
@@ -117,6 +124,7 @@ import { passLasting } from './lastingChanges';
 import { promptTurnEnd } from './eventPrompts';
 // A cycle (afflictions.ts rolls its saves here), used at call time only.
 import { suspendedRows } from './afflictions';
+import { companionsReturn } from './companionTurn';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 // A cycle (featureTurn.ts imports this file), used at call time only.
 import { dropFlurryMarks } from './featureTurn';
@@ -255,6 +263,12 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   }
   if ('prompt' in a) return tellIt(a.prompt);
   if ('end' in a) return endHook(io, campaignId, row, effect);
+  if ('blink' in a) {
+    // A row alone takes its creature away: nothing a stat block has by itself does.
+    const stored = await prisma.activeEffect.findFirst({ where: { id: row.id, campaignId } });
+    const text = stored && await blinkHook(io, stored, a.blink, () => rollOneDie(20));
+    return text ? tellIt(text) : undefined;
+  }
   if ('endApart' in a) return apartHook(io, campaignId, row, a.endApart, tellIt);
   if ('tempHp' in a) {
     // "Your spellcasting ability modifier": the source's sheet where there is one.
@@ -334,7 +348,7 @@ async function isOfType(campaignId: string, row: HookRow, types: readonly string
 }
 
 /** The map of the campaign a token stands on, and the token. */
-async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId: string; token: Token } | null> {
+export async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId: string; token: Token } | null> {
   for (const map of await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } })) {
     const token = readTokens(map.tokens).find((t) => t.id === tokenId);
     if (token) return { mapId: map.id, token };
@@ -971,7 +985,7 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
   const numbers = dc === null || await playersSeeNumbers(prisma, campaignId);
   // Every text below names the DC first of all, so the first match is it.
   const tellIt = (text: string) => tellBoth(text, numbers ? text : text.replace(`, ${dcText}`, ''));
-  const owed = `make a ${label} saving throw, ${dcText}.${a.onSuccess === 'end' ? ' A success ends it.' : ''}`;
+  const owed = `make a ${label} saving throw, ${dcText}.${a.tally ? ` ${a.tally} successes end it, ${a.tally} failures end the saves.` : a.onSuccess === 'end' ? ' A success ends it.' : ''}`;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return tellIt(owed);
   const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc, undefined, {
@@ -983,6 +997,15 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
   const { total, passed, named } = saved;
   const said = `${label} saving throw, ${dcText}: ${total ?? (passed ? 'succeeds' : 'fails')}${named.length ? ` (${named.join(', ')})` : ''}`;
   if (passed === null) return tellIt(`${said}. Compare it with the spell save DC by hand.`);
+  if (a.tally) {
+    const count = await countSave(campaignId, row.id, a.tally, passed);
+    if (!count) return tellIt(`${said}, a ${passed ? 'success' : 'failure'}.`);
+    const so = `${said}, a ${passed ? 'success' : 'failure'} (${passed ? count.tallied.passed : count.tallied.failed} of ${a.tally})`;
+    if (count.held) await tellIt(`${so}. It stays for the rest of its time, without more saves.`);
+    else if (!count.over) await tellIt(`${so}.`);
+    else if (mode === 'suggest') await tellIt(`${so}: the DM may end it.`);
+    if (!count.over || mode === 'suggest') return sendEffectsState(io, campaignId);
+  }
   if (!passed) return tellIt(`${said}, a failure.`);
   if (a.onSuccess !== 'end') return tellIt(`${said}, a success.`);
   if (mode === 'suggest') return tellIt(`${said}, a success: the DM may end it.`);
@@ -1007,7 +1030,8 @@ async function sourceIsMagical(campaignId: string, source: Effect['source']): Pr
   if (source.kind === 'spell') return true;
   if (source.kind !== 'item') return false;
   const rows = await prisma.itemTemplate.findMany({
-    where: source.id ? { id: source.id, OR: [{ campaignId }, { campaignId: null }] } : { name: { equals: source.name, mode: 'insensitive' }, OR: [{ campaignId }, { campaignId: null }] },
+    // An id that says what the effect came with (moments.ts) is no item's.
+    where: source.id && !source.id.startsWith(cameWith('')) ? { id: source.id, OR: [{ campaignId }, { campaignId: null }] } : { name: { equals: source.name, mode: 'insensitive' }, OR: [{ campaignId }, { campaignId: null }] },
     select: { campaignId: true, rarity: true, bonus: true },
   });
   // The campaign's row stands in for the instance's.
@@ -1072,9 +1096,11 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
       return { rows, ticked: ticking, counted, expired: over.map((r) => r.id), ended: over };
     });
     const gone = new Set(expired);
+    // What magic does to a creature at its turns is suppressed where no magic works (services/antimagic.ts).
+    const live = withoutMuted(rows);
     await clearEffectConditions(ended);
-    await runHooks(io, campaignId, hooksAt(rows, 'turnEnd', change.prev, combatants));
-    await runHooks(io, campaignId, hooksAt(rows.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
+    await runHooks(io, campaignId, hooksAt(live, 'turnEnd', change.prev, combatants));
+    await runHooks(io, campaignId, hooksAt(live.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
     if (ticked.length > 0 || ended.length > 0) await sendEffectsState(io, campaignId);
     if (byHand) await sayTimeOver(io, campaignId, rows.filter((r) => gone.has(r.id)));
     await tickControl(campaignId, change);
@@ -1147,6 +1173,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
   });
   ended += await passLasting(io, campaignId, { minutes, rest, byHand });
   if (rest === 'long') await endAheadDice(campaignId, byHand);
+  // "Until the next dawn": a sentient item may try to take control again (services/itemLore.ts).
+  if (rest === 'long') await restMinds(campaignId);
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });
@@ -1156,10 +1184,14 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
   await passDoorRounds(io, campaignId, minutes * 10);
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).
   if (rest) await restCreatures(io, campaignId, rest);
+  if (rest === 'long') await companionsReturn(io, campaignId, byHand);
   if (rest) await dropFlurryMarks(campaignId);
   // Torches burn down, and who is stable long enough wakes (services/timePassing.ts).
   await passBurning(io, campaignId, minutes);
   await passPotions(campaignId, minutes);
+  await passGeas(campaignId, minutes);
+  // A day at once has a dawn in it, whether or not a calendar is kept (services/calendar.ts has those of shorter times).
+  if (!rest && minutes >= 1440) await restMinds(campaignId);
   await passWaking(io, campaignId, minutes);
   // The saves diseases and poisons ask for by the day or the long rest: said to the DM.
   await dueSaves(campaignId, { minutes, longRest: rest === 'long' });

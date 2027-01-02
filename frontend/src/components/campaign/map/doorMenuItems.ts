@@ -33,6 +33,13 @@ export interface DoorMenuContext {
 export function doorMenuItems(door: WallSegment, ctx: DoorMenuContext): MenuItem[] {
   const isGM = ctx.role === CampaignRole.GM;
   const set = (type: WallType) => () => ctx.actions.setType(door, type);
+  // At 0 hit points: it stands open until the DM mends it, so nobody shuts, locks or forces it.
+  if (door.broken) {
+    return [
+      { kind: 'heading', id: 'state', label: 'Broken', icon: DoorOpen },
+      ...(isGM ? [{ kind: 'command' as const, id: 'mend', label: 'Mend it', icon: Hammer, run: set('door-closed') }] : [{ kind: 'text' as const, id: 'broken', label: 'It stands open until the DM mends it.' }]),
+    ];
+  }
   const items: MenuItem[] = [{
     kind: 'heading',
     id: 'state',

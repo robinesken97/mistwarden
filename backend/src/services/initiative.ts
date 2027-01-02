@@ -43,6 +43,8 @@ import { readEffects } from '../utils/rules/effects/model';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import logger from '../utils/logger';
+// A cycle (planes.ts imports this file), used at call time only.
+import { endBlinks } from './planes';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { formOfToken } from '../utils/creatureState';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -85,11 +87,13 @@ import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from 
 import { sheetAsRead } from '../legacy/sheetConversion';
 import type { InitiativeEnd } from '../validators/initiative';
 import type { TypedRoll } from '../validators/typedRoll';
-import type { ChangedOnly } from '../websocket/changedOnly';
+import { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { byHand, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
+// A cycle (chase.ts passes the turn here), used at call time only.
+import { chaseFollowsFight } from './chase';
 import { nightAfterFight, sleepersIntoFight } from './nightWatch';
 import { clearPace } from './travelPace';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
@@ -109,6 +113,7 @@ import { actTraps, trapsDue, trapsInOrder } from './trapTurns';
 import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
 import { skipCardsOpen, turnPassRefusal } from './combatEvents';
 import { cardsOfTurn } from './reactions';
+import { leadersOf } from './companionTurn';
 import { playsSheet } from '../utils/standIns';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
@@ -216,7 +221,7 @@ const digest = (order: CombatState): string => createHash('sha1').update(JSON.st
  * something happened to a creature they are not sent; the given sockets are always answered. `changed`: compared with
  * their copy as it stood before the caller's change instead (websocket/changedOnly.ts).
  */
-export async function sendInitiativeState(io: Server, campaignId: string, only?: Recipient[], changed?: ChangedOnly): Promise<void> {
+export async function sendInitiativeState(io: Server, campaignId: string, only?: Recipient[], changed: ChangedOnly | undefined = only ? undefined : ChangedOnly.now()): Promise<void> {
   const state = getCombatState(campaignId);
   const version = getVersion(campaignId);
   // A send to everyone is numbered; a reply to one socket takes the number
@@ -469,6 +474,8 @@ export async function addCombatants(io: Server, actor: InitiativeActor, data: { 
   const tokens = named.flatMap((id) => onMap.get(id) ?? []);
   const missing = named.filter((id) => !onMap.has(id));
   if (tokens.length === 0) return refuse(404, 'Token not found');
+  // Before the order is read: from there to its write nothing is awaited.
+  const leaders = await leadersOf(actor.campaignId, tokens);
 
   const state = getCombatState(actor.campaignId);
   if (data.fight === 'before' && state.active) return refuse(409, FIGHT_RUNS);
@@ -499,6 +506,7 @@ export async function addCombatants(io: Server, actor: InitiativeActor, data: { 
     characterId: token.characterId ?? null,
     economy: freshEconomy(),
     ...(data.surprised?.has(token.id) && { surprised: true as const }),
+    ...(leaders.has(token.id) && { follows: leaders.get(token.id)! }),
   }));
 
   state.combatants = sortCombatants([...state.combatants, ...entries]);
@@ -559,6 +567,7 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
   if (next) await settleAfterFight(actor.campaignId, before.combatants.filter((c) => c.tokenId === tokenId));
   // The last one left: the fight is over.
   if (before.active && next && !next.active) await nightAfterFight(actor.campaignId, before.round);
+  await chaseFollowsFight(io, actor.campaignId);
   return { ok: true, removed: next !== null };
 }
 
@@ -751,7 +760,7 @@ function throwInitiative(campaignId: string, { resolution, rerolls }: Pick<Resol
  * concurrent roll re-sorts it, a remove shortens it, and the GM may have ended
  * the fight, which writing the old copy back would undo.
  */
-function placeRolled(actor: InitiativeActor, mapId: string, rolled: ReadonlyArray<{ token: MapToken; value: number }>, inOrder: ReadonlySet<string>, arrange?: (sorted: CombatantEntry[]) => CombatantEntry[]): void {
+function placeRolled(actor: InitiativeActor, mapId: string, rolled: ReadonlyArray<{ token: MapToken; value: number }>, inOrder: ReadonlySet<string>, /** leadersOf the tokens. */ leaders: ReadonlyMap<string, string>, arrange?: (sorted: CombatantEntry[]) => CombatantEntry[]): void {
   const current = getCombatState(actor.campaignId);
   let changed = false;
   for (const { token, value } of rolled) {
@@ -772,6 +781,7 @@ function placeRolled(actor: InitiativeActor, mapId: string, rolled: ReadonlyArra
       type: token.type ?? 'npc',
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
+      ...(leaders.has(token.id) && { follows: leaders.get(token.id)! }),
     });
   }
   if (!changed) return;
@@ -969,7 +979,8 @@ export async function rollInitiative(
     }
 
     if (rolled.typed) byHand(actor.campaignId, { tokenId });
-    placeRolled(actor, mapId, [{ token, value: rolled.value }], new Set(existingIndex === -1 ? [] : [tokenId]));
+    const leaders = await leadersOf(actor.campaignId, [token]);
+    placeRolled(actor, mapId, [{ token, value: rolled.value }], new Set(existingIndex === -1 ? [] : [tokenId]), leaders);
     if (side) await shareWithSide(actor.campaignId, side, rolled.value);
 
     const campaignId = actor.campaignId;
@@ -1043,6 +1054,7 @@ export async function rollInitiativeGroup(
   const valued = () => new Map(!data.unsetOnly ? [] : getCombatState(campaignId).combatants.flatMap((c) => (inRoll.has(c.tokenId) && c.initiative !== null ? [[c.tokenId, c.initiative] as const] : [])));
   const early = valued();
   const there = await setTokenInitiatives(data.mapId, new Map(thrown.flatMap(({ group, rolled }) => group.flatMap((m) => (early.has(m.tokenId) ? [] : [[m.tokenId, rolled.value] as const])))));
+  const leaders = await leadersOf(campaignId, tokens);
   // From here to placeRolled nothing is awaited.
   const late = valued();
   const groups = thrown.map(({ group, rolled }) => ({ rolled, group: group.filter((m) => there.has(m.tokenId) && !late.has(m.tokenId)) })).filter(({ group }) => group.length > 0);
@@ -1051,7 +1063,7 @@ export async function rollInitiativeGroup(
   // Of the tokens as they were under the lock: one hidden or obscured while the dice were worked out is not named.
   const sent = sentOf([...there.values()]);
   const values = new Map(groups.flatMap(({ group, rolled }) => group.map((m) => [m.tokenId, rolled.value] as const)));
-  placeRolled(actor, data.mapId, tokens.flatMap(({ id }) => (values.has(id) ? [{ token: there.get(id)!, value: values.get(id)! }] : [])), inOrder, (sorted) =>
+  placeRolled(actor, data.mapId, tokens.flatMap(({ id }) => (values.has(id) ? [{ token: there.get(id)!, value: values.get(id)! }] : [])), inOrder, leaders, (sorted) =>
     groups.reduce((order, { group }) => standTogether(order, group.map((m) => m.tokenId), sent), sorted));
   // One valued between the two writes: its token says what the order says.
   const back = new Map([...late].filter(([id]) => there.has(id)));
@@ -1337,6 +1349,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   if (!quiet && !goesOn) await promptSurprise(io, actor.campaignId);
   // Owed from a turn passed over: Next Round passes the next turn at once, and that pass sends the order with it.
   if (!goesOn) await promptDeathSave(io, actor.campaignId, quiet);
+  await chaseFollowsFight(io, actor.campaignId);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -1385,6 +1398,7 @@ export async function previousTurn(io: Server, actor: InitiativeActor, data: { t
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
+  await chaseFollowsFight(io, actor.campaignId);
   logger.debug('initiative.previous', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -1476,6 +1490,7 @@ export async function endCombat(io: Server, actor: InitiativeActor, data: Initia
   clearCombatState(actor.campaignId);
   // An order that never started is only called off: who sneaked up is still sneaking when they meet again.
   if (active) await bestEffort('stealth.end', () => endAllStealth(actor.campaignId));
+  if (active) await endBlinks(io, actor.campaignId);
   await forgetEncounters(io, actor.campaignId, 'ended');
   await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).
@@ -1483,6 +1498,7 @@ export async function endCombat(io: Server, actor: InitiativeActor, data: Initia
   await broadcastInitiativeState(io, actor.campaignId);
   await settleAfterFight(actor.campaignId, combatants);
   if (active) await nightAfterFight(actor.campaignId, round);
+  await chaseFollowsFight(io, actor.campaignId);
   logger.info('initiative.end', { campaignId: actor.campaignId });
   return { ok: true };
 }

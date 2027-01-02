@@ -16,17 +16,19 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '../utils/featureEntries';
-import { lockAndRead, takeNamedCost, takeOwnUse } from '../utils/featureSpend';
+import { lockAndRead, spellcastingAfterSlot, takeNamedCost, takeOwnUse, takeSpellSlot } from '../utils/featureSpend';
 import { aheadDiceOf, aheadRule, claimAhead, takeAheadDie, withAheadDice, type AheadDie } from '../utils/aheadDice';
 import { forPoints } from '../utils/chosenCost';
 import { formOfToken } from '../utils/creatureState';
-import { toJson } from '../utils/prisma-json';
+import { readTokens, toJson } from '../utils/prisma-json';
 import { baseFeatureName } from '../utils/rules/effects';
-import { auraGrantEffect, opposed } from '../utils/rules/effects/aura';
+import { auraGrantEffect, auraReaches, opposed, type Side } from '../utils/rules/effects/aura';
+import { areaHitFor, areaPath, tokensInArea } from '../utils/areaGeometry';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { sheetModifiers } from '../utils/rules/effects/evaluate';
 import { formulaValue } from '../utils/rules/effects/formula';
-import { AHEAD_DICE_MAX, readEffects, type AllyActs, type DiceFormula, type Effect, type Modifier } from '../utils/rules/effects/model';
+import type { TypedRoll } from '../validators/typedRoll';
+import { AHEAD_DICE_MAX, readEffects, type AllyActs, type AuraReach, type DiceFormula, type Effect, type Formula, type Modifier } from '../utils/rules/effects/model';
 import { costPayerNames, fifthEditionSpellSaveDC, type FeatureCost } from '../utils/rules/fifthEdition';
 import { withSpellAbility } from '../utils/rules/spellAbility';
 import { cellAt } from '../utils/tokenCentre';
@@ -44,7 +46,8 @@ import { slotClaim, takeClaim } from './combatCosts';
 import { oneAtATime, sheetOf } from './combatEvents';
 import { rollForMember, TURN_HAD_ITS_DICE } from './dice';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { applyEffect, campaignEffectsMode, endRows, resendEffects, resolveTargets } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, resendEffects, resolveTargets, sentToItsPlayers } from './effects';
+import { coveredFrame } from './areaZones';
 import { tellGms } from './falls';
 import { ownDiceReaders } from './forcedMove';
 import { featureUser, oneUseAtATime, type HealMember } from './featureHeal';
@@ -56,9 +59,9 @@ import { addArea } from './mapAreas';
 import { placedSource, placers } from './placedAuras';
 import { afterUse, carryUse, holderOfCharacter, tellsOf, UNNAMED, type MomentHolder } from './moments';
 import { endOffer, giveFreeMove, isDown, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type EventCardClose } from './reactions';
-import { typedExpression, typedWords } from './typedRolls';
 import { defensesShown, defensesText, type ShownDefenses } from './shownDefenses';
 import { sidesOf } from './sides';
+import { typedExpression, typedWords } from './typedRolls';
 import { formOf } from './transform';
 import { CANNOT_ACT, campaignSettings, changeEconomy, incapacitatedRefusal, mapTokens, surpriseRefusal } from './turnEconomy';
 import { noteSpent } from './turnEvents';
@@ -206,19 +209,26 @@ async function spend(using: Using, { points, target, which, typed }: FeatureUseO
   const { io, member, gm, character, sheet, entry, own, warnings } = using;
   const block = blocksOf(sheet, entry, 'chosenCost')[which ?? 0];
   if (!block) return refuse(`${entry.name} has no price to choose`);
-  const [least, most] = [block.least ?? 1, Math.max(block.least ?? 1, formulaValue(block.most, sheet))];
+  const least = block.least ?? 1;
+  const most = Math.min(block.slot ? 9 : Infinity, Math.max(least, formulaValue(block.most, sheet)));
   if (points < least || points > most) return refuse(`${entry.name} is used for ${least === most ? least : `${least} to ${most}`}`);
+  if (block.inForm && formOf(sheet)?.source.kind !== 'feature') {
+    if (!gm) return refuse(`${entry.name} is used only in another shape`);
+    warnings.push(`${entry.name} is used only in another shape`);
+  }
+  if (block.slot && !gm && !spellcastingAfterSlot(sheet, points)) return refuse(`No level ${points} slot left`);
   const does = typed ? withTyped(forPoints(block, points), typed.total, sheet) : forPoints(block, points);
   if (typeof does === 'string') return refuse(`${entry.name} ${does}`);
-  const payers = block.from ? [block.from].flat() : [entry.name];
-  const left = namedLeft(collectSheetFeatures(sheet), payers, sheet) ?? 0;
+  // A slot is no feature's: what this one counts itself is its limit a rest.
+  const payers = block.slot ? [] : block.from ? [block.from].flat() : [entry.name];
+  const left = block.slot ? points : namedLeft(collectSheetFeatures(sheet), payers, sheet) ?? 0;
   if (left < points && !gm) return refuse(`${payers[0]} has ${left} left, and this costs ${points}`);
   const onto = block.to ? await targetOf(using, target, block.feet ?? 5) : null;
   if (onto && !onto.ok) return onto;
   const harms = !!block.save || 'damage' in block.does;
   const take = () => carryOut(using, block.action, async (tx) => {
     const limit = await takeLimit(tx, using, payers);
-    const spent = await takeNamedCost(tx, character.id, { from: payers, amount: points });
+    const spent = block.slot ? await takeSpellSlot(tx, character.id, points) : await takeNamedCost(tx, character.id, { from: payers, amount: points });
     if (spent.ok) return spent.character;
     if (!gm) throw new NotPaid(spent.error);
     warnings.push(spent.error);
@@ -234,20 +244,24 @@ async function spend(using: Using, { points, target, which, typed }: FeatureUseO
     if (there?.ok === false) return there;
     const taken = await take();
     // No dice are left to roll in it, so nothing else puts the total in the log: said once the price is taken, on a card later than it was asked.
-    if (taken.ok && typed) await bestEffort('feature.use typed', async () => {
-      const { secret, audience, named } = await ownDiceReaders(member.campaignId, holder.token);
-      const kind = 'damage' in does.action ? 'damage' : 'heal';
-      const words = named ? name : UNNAMED[kind];
-      await rollForMember(io, member, {
-        expression: typedExpression(typed), kind, purpose: `${words}${typedWords(typed)}`, label: words, characterName: character.name,
-        ...(holder.mapId ? { tokenId: holder.token.id, mapId: holder.mapId } : { sheetId: character.id }), ...(secret && { secret: true }),
-      }, undefined, undefined, undefined, audience);
-    });
+    if (taken.ok && typed) await logTyped(using, holder, 'damage' in does.action ? 'damage' : 'heal', typed);
     return taken;
   };
   const used = await carryUse(io, member.campaignId, holder, { source: { kind: 'feature', name }, trigger: { on: 'used', ...does } }, sheet,
-    !onto ? undefined : harms ? { tokenId: onto.at.token.id } : { other: onto.at }, { pay, price: `${points} ${payers[0]}` });
+    !onto ? undefined : harms ? { tokenId: onto.at.token.id } : { other: onto.at }, { pay, price: block.slot ? `a level ${points} slot` : `${points} ${payers[0]}` });
   return used.ok ? done(using, used.asked && { asked: true }) : used;
+}
+
+/** What the dice of a use showed on the table, in the log as the app's own roll of them would be: to who is sent its user, and named for the feature where they may know it. Never throws. */
+async function logTyped({ io, member, character, entry }: Using, { token, mapId }: MomentHolder, kind: keyof typeof UNNAMED, typed: TypedRoll): Promise<void> {
+  await bestEffort('feature.use typed', async () => {
+    const { secret, audience, named } = await ownDiceReaders(member.campaignId, token);
+    const words = named ? entry.name.slice(0, 100) : UNNAMED[kind];
+    await rollForMember(io, member, {
+      expression: typedExpression(typed), kind, purpose: `${words}${typedWords(typed)}`, label: words, characterName: character.name,
+      ...(mapId ? { tokenId: token.id, mapId } : { sheetId: character.id }), ...(secret && { secret: true }),
+    }, undefined, undefined, undefined, audience);
+  });
 }
 
 /** What it does with `total`, which its dice showed on the table, in their place; or why that total is not taken. */
@@ -255,10 +269,8 @@ function withTyped(does: ReturnType<typeof forPoints>, total: number, sheet: unk
   const action = does.action as Record<string, unknown>;
   const key = (['heal', 'tempHp', 'damage'] as const).find((k) => typeof action[k] === 'object' && action[k] !== null && 'sides' in action[k]);
   if (!key) return 'rolls no dice of its own';
-  const { count, sides } = action[key] as DiceFormula;
-  const dice = formulaValue(count, sheet);
-  if (total < dice || total > dice * sides) return `gives ${dice} to ${dice * sides}`;
-  return { ...does, action: { ...action, [key]: total } as typeof does.action };
+  const shown = typedNumber(action[key] as DiceFormula, total, sheet);
+  return typeof shown === 'string' ? shown : { ...does, action: { ...action, [key]: shown } as typeof does.action };
 }
 
 // ── An ally acts at once (model.ts AllyActs) ──
@@ -308,7 +320,7 @@ async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Pr
   }
   await offerReaction(io, campaignId, token, {
     kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: own?.token.id ?? null, triggerName: own ? tokenPublicName(own.token) : null,
-    text: `${name}: ${does}.`, mode: 'auto', options: block.does.map((d) => ({ key: d, name: d === 'attack' ? 'Attack' : 'Move' })),
+    text: `${name}: ${does}.`, mode: 'auto', options: block.does.map((d) => ({ key: d, name: d === 'attack' ? 'Attack' : 'Move' })), ...(!block.reaction && { free: true as const }),
   }, reactionTimeoutMs(using.settings.automation), closeOrder(campaignId, name, block), { on: `order:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, ...(!block.reaction && { free: true as const }) });
   return done(using, { asked: true });
 }
@@ -484,11 +496,13 @@ async function study(using: Using, { target, which }: FeatureUseOf<'study'>): Pr
 // ── An aura or an area at a point (model.ts PlacesArea) ──
 
 /** The price, the area and the effect that counts its time go together, in the transaction that places the area (services/mapAreas.ts addArea). */
-async function placeArea(using: Using, { mapId, at, which }: FeatureUseOf<'place'>): Promise<FeatureUsed> {
+async function placeArea(using: Using, { mapId, at, which, typed }: FeatureUseOf<'place'>): Promise<FeatureUsed> {
   const { io, member, character, sheet, entry, own, gm, warnings } = using;
   const { campaignId, userId, role } = member;
   const block = blocksOf(sheet, entry, 'placesArea')[which ?? 0];
   if (!block) return refuse(`${entry.name} places nothing`);
+  const shown = typed && typedNumber(block.tempHp, typed.total, sheet);
+  if (typeof shown === 'string') return refuse(`${entry.name} ${shown}`);
   const map = own?.mapId === mapId ? await mapTokens(campaignId, mapId) : null;
   const frame = map && await prisma.map.findUnique({ where: { id: mapId }, select: GRID_FRAME_SELECT });
   if (!own || !map || !frame) return refuse(`${entry.name} is placed on the map its holder stands on`);
@@ -535,5 +549,39 @@ async function placeArea(using: Using, { mapId, at, which }: FeatureUseOf<'place
   if (!made.ok) return made;
   await resendEffects(campaignId, io);
   await clearEffectConditions(ended);
-  return done(using);
+  const given = block.tempHp === undefined ? null : await startingTempHp(using, { ...block, tempHp: shown ?? block.tempHp }, { mapId, areaId, side });
+  if (typed && !given?.asked) await logTyped(using, { token: own.token, mapId }, 'custom', typed);
+  return done(using, given?.asked && { asked: true });
+}
+
+/** `total` in the place of these dice, which showed it on the table; or why it is not taken. */
+function typedNumber(of: Formula | DiceFormula | undefined, total: number, sheet: unknown): number | string {
+  if (typeof of !== 'object' || !('sides' in of)) return 'rolls no dice of its own';
+  const dice = formulaValue(of.count, sheet);
+  return total < dice || total > dice * of.sides ? `gives ${dice} to ${dice * of.sides}` : total;
+}
+
+/**
+ * The temporary hit points its aura gives as it is placed, by `automation.effects` as what any use does (moments.ts carryUse). The area stands
+ * and keeps its price, whatever the answer. A creature its user is not sent, or whose player is not sent its user, is the DM's to give them to.
+ */
+async function startingTempHp({ io, member, sheet, entry, own, character }: Using, { tempHp, reach }: { tempHp: Formula | DiceFormula; reach?: AuraReach }, { mapId, areaId, side }: { mapId: string; areaId: string; side: Side | null }): Promise<{ asked?: true } | null> {
+  const { campaignId } = member;
+  const [area, map] = await Promise.all([prisma.mapArea.findUnique({ where: { id: areaId } }), prisma.map.findUnique({ where: { id: mapId }, include: { campaign: { select: { gameSystem: true, rules: true } } } })]);
+  if (!area || !map || !own) return null;
+  const frame = await coveredFrame(prisma, map);
+  const inside = tokensInArea(readTokens(map.tokens).filter((t) => t.type !== 'object' && (t.layer ?? 'token') === 'token'), areaPath(area, frame).outline, frame, areaHitFor(area, frame));
+  const sides = await sidesOf(campaignId, inside);
+  // A character with several tokens in it is one creature.
+  const reached = inside.filter((t, i) => auraReaches(reach, sides.get(t.id), side ?? undefined, t.characterId === character.id) && (!t.characterId || inside.findIndex((o) => o.characterId === t.characterId) === i));
+  const [open, kept]: [MomentHolder[], Token[]] = [[], []];
+  for (const token of reached) {
+    if ((await sentToItsPlayers(campaignId, own.token, token.id)) && (await tellsOf(campaignId, own.token, token))) open.push({ token, mapId });
+    else kept.push(token);
+  }
+  const name = entry.name.slice(0, 100);
+  if (kept.length > 0) await tellGms(campaignId, name, `${name}: it also gives temporary hit points to ${kept.map(tokenDisplayName).join(', ')}, which players are not to know of. Apply them by hand.`, kept[0].id);
+  if (open.length === 0) return null;
+  const used = await carryUse(io, campaignId, own, { source: { kind: 'feature', name }, trigger: { on: 'used', action: { tempHp } } }, sheet, { several: open }, { pay: async () => ({ ok: true }), price: '' });
+  return used.ok ? used : null;
 }

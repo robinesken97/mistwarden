@@ -165,6 +165,15 @@ describe('the form on the sheet', () => {
   const form = { creatureId: 'wolf', name: 'Wolf', current: 11, maximum: 11, source: { kind: 'feature', name: 'wild shape' }, mind: 'own' };
   const page = { ok: true, form, picture: null, remainingRounds: 1200, canRevert: true, view: { name: 'Wolf', ac: 13, printed: {}, attacks: [], keepsProficiencies: true, abilities: {}, saves: {}, skills: {}, speeds: {} } };
 
+  it('says what the turn did not allow, where the form ended all the same', async () => {
+    const { socket } = socketWith({ viewForm: vi.fn().mockResolvedValue(page), revertForm: vi.fn().mockResolvedValue({ ok: true, warning: 'Its bonus action is used' }) });
+    const hook = renderHook(() => useHarness({ socket, data: sheet(0, 4, form) }));
+    await flush();
+    act(() => { hook.result.current.actions.sheetProps.form!.onRevert!(); });
+    await flush();
+    expect(hook.result.current.actions.sheetProblem).toBe('Its bonus action is used');
+  });
+
   it('reads the held form\'s values and ends it', async () => {
     const { calls, socket } = socketWith({ viewForm: vi.fn().mockResolvedValue(page) });
     const hook = renderHook(() => useHarness({ socket, data: sheet(0, 4, form) }));

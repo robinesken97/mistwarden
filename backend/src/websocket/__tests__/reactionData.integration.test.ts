@@ -17,6 +17,8 @@ import * as dice from '../../services/dice';
 import * as sheets from '../handlers/characters';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser } from '../../__tests__/helpers/db';
+import logger from '../../utils/logger';
+import { backgroundWork } from '../../utils/backgroundWork';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { changeEconomy } from '../../services/turnEconomy';
@@ -81,7 +83,14 @@ async function until(check: () => boolean, what: string): Promise<void> {
   }
   throw new Error(`timed out waiting for ${what}`);
 }
-const quiet = () => new Promise((resolve) => setTimeout(resolve, 300));
+/** The DM's moves the server is still at: nothing answers one, its last line in the log says that all of it is told. */
+let moving = 0;
+/** What was asked for is over: a move still under way went on into the next step, or the next test, on a slow machine. */
+const quiet = async () => {
+  await until(() => moving === 0, 'the end of each move');
+  await backgroundWork.finished();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+};
 const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as typeof base5e).hp.current;
 const setSheet = (id: string, data: object) => prisma.character.update({ where: { id }, data: { data: toJson(data) } });
 const setTokens = (change: (t: Tok) => Tok) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map(change)) } });
@@ -120,6 +129,10 @@ beforeAll(async () => {
     sockets[who] = await server.connectAndAuth(await server.loginAs(ids[who]), campaignId);
     sockets[who].onAny((event: string, payload: unknown) => { heard[who].push([event, payload]); });
   }
+  const over = () => { moving = Math.max(0, moving - 1); };
+  sockets.gm.on('token.move.refused', over);
+  const debug = logger.debug.bind(logger) as (...of: unknown[]) => typeof logger;
+  jest.spyOn(logger, 'debug').mockImplementation(((...of: unknown[]) => { if (of[0] === 'token.move.end') over(); return debug(...of); }) as never);
 });
 
 afterAll(async () => {
@@ -160,7 +173,7 @@ const reaction = (hook: object) => ({ kind: 'reaction', reaction: hook });
 const opportunity = (rule: object) => ({ kind: 'opportunity', rule });
 const armed = (name: string, more: object = {}) => ({ id: name, name, quantity: 1, equipped: true, ...more });
 const at = (id: string, x: number, y = 1, more: object = {}) => (t: Tok): Tok => (t.id === id ? { ...t, position: { x, y }, ...more } : t);
-const move = (tokenId: string, x: number, y = 1) => { sockets.gm.emit('token.move.end', { tokenId, mapId, x, y }); };
+const move = (tokenId: string, x: number, y = 1) => { moving += 1; sockets.gm.emit('token.move.end', { tokenId, mapId, x, y }); };
 const cardsOf = (who: Who) => offersTo(who).map((o) => [o.reactorTokenId, o.text]);
 const use = (who: Who, option?: string, choice = 'use') => ask(who, 'reaction.resolve', { id: offersTo(who).at(-1)!.id, choice, ...(option && { option }) });
 const mark = (tokenId: string, change: object) => {

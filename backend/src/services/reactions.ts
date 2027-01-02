@@ -70,6 +70,7 @@ import { INCAPACITATING } from '../utils/creatureState';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { readEffects, type OpportunityRule } from '../utils/rules/effects/model';
 import { wieldedWith } from '../utils/rules/effects/reactions';
+import { inChaseTogether } from './chaseState';
 import { attackerModifiers } from './hitFollowUps';
 import { longerReach, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
@@ -121,13 +122,15 @@ export interface ReactionOffer {
   /** An event card's: the combat event it answers, and the reactions the creature can take. An opportunity attack lists `options` only where a feature gives it another. */
   eventId?: string;
   options?: ReactionChoice[];
+  /** Using it costs no reaction, whichever option is taken: the card says so. */
+  free?: true;
 }
 
 /** One reaction an event card offers: its key, its name, and a spell's slot levels left (lowest first). */
-export interface ReactionChoice { key: string; name: string; slotLevels?: number[]; /** An opportunity attack's: the weapons it is made with, where not every one will do. */ weapons?: string[]; /** A failed save whose total was typed is rolled again: the answer carries the new total (`typed`). */ typed?: true }
+export interface ReactionChoice { key: string; name: string; slotLevels?: number[]; /** An opportunity attack's: the weapons it is made with, where not every one will do. */ weapons?: string[]; /** A failed save whose total was typed is rolled again: the answer carries the new total (`typed`). */ typed?: true; /** The dice it rolls, which its player may throw instead (`typed`). */ dice?: string }
 
 /** What a `use` names on an event card. */
-export interface ReactionAnswer { option?: string; slotLevel?: number; /** The new total of a failed save, where the card asks for it. */ typed?: TypedRoll }
+export interface ReactionAnswer { option?: string; slotLevel?: number; /** The new total of a failed save, where the card asks for it, or what the option's `dice` came to, thrown at the table, with the number that goes with them. */ typed?: TypedRoll }
 
 /** Closes an event card: the event's own work (services/combatEvents.ts), which ends the card itself (endOffer). */
 export type EventCardClose = (io: Server, offer: ReactionOffer, choice: 'use' | 'skip', by: ReactionResolved['by'], answer: ReactionAnswer, actor?: EconomyActor) => Promise<Outcome>;
@@ -669,6 +672,11 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
     foes.push(...entered.filter((e) => seen.has(e.foe.id)).map((e) => ({ ...e, verb: 'enters', at: stops[stop] })));
   }
   foes = foes.filter(({ foe }) => !disengaged || does(foe.id, 'ignoreDisengage'));
+  // Nobody who runs in a chase stops for one on another in it (services/chase.ts), but by the campaign's word.
+  if (foes.length > 0 && !tableRulesOf(rules).chaseOpportunityAttacks) {
+    const together = await inChaseTogether(event.campaignId);
+    foes = foes.filter(({ foe }) => !together(mover, foe));
+  }
   const struck = foes.length > 0 && moverEntry ? economyOf(moverEntry).struck ?? [] : [];
   if (struck.length > 0 && (await opportunityRules(event.campaignId, mover)).some((r) => r.do === 'notFromAttacked')) foes = foes.filter(({ foe }) => !struck.includes(foe.id));
   const barred = await reactionsBarred(event.campaignId, foes.map((f) => f.foe));

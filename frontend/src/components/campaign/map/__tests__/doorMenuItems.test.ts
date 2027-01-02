@@ -126,3 +126,17 @@ describe('Who notices?', () => {
     for (const role of [CampaignRole.PLAYER, CampaignRole.SPECTATOR, null]) expect(has(role, secret('door-closed'))).toBe(false);
   });
 });
+
+describe('a broken door', () => {
+  const broken: WallSegment = { ...door('door-open'), broken: true };
+  const of = (role: CampaignRole, setType = vi.fn()) => doorMenuItems(broken, { role, actions: { setType, knock: vi.fn(), lockSettings: vi.fn() } });
+
+  it('is no open one: a player can do nothing with it, the DM mends it', () => {
+    expect(rows(of(CampaignRole.PLAYER))).toEqual(['heading: Broken', 'text: It stands open until the DM mends it.']);
+    const setType = vi.fn();
+    const items = of(CampaignRole.GM, setType);
+    expect(rows(items)).toEqual(['heading: Broken', 'command: Mend it']);
+    (items[1] as { run: () => void }).run();
+    expect(setType).toHaveBeenCalledWith(broken, 'door-closed');
+  });
+});

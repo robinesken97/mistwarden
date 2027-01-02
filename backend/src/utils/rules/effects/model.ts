@@ -376,6 +376,8 @@ export type Modifier =
   | { kind: 'halfToOthers' }
   /** On a creature another marked: the next hit on it by an ally of who marked it, not by that one, deals this besides, and the effect is over (services/markedFoes.ts). */
   | { kind: 'nextHitTaken'; damage: DiceFormula; type: DamageType }
+  /** On a creature another marked: the next hit on it, whoever makes it, deals its damage as if the creature were vulnerable to all of it, and the effect is over (services/markedFoes.ts). */
+  | { kind: 'nextHitDoubled' }
   | { kind: 'weaponDiceTwice'; oneOf?: DamageType; when?: StateTag[] }
   /** The creature is so many size categories larger (or smaller) while the effect is on it, its token too (services/effectSize.ts): an effect of the table's alone, as a state's `size` makes one. */
   | { kind: 'size'; steps: 1 | -1 }
@@ -388,9 +390,10 @@ export type Modifier =
   | { kind: 'situation'; on: RollSelector & { kind: 'check' }; does: (typeof SITUATION_DOES)[number]; text: string; when?: StateTag[] }
   /**
    * More with a die its holder grants by the feature of the name `of` ("Bardic Inspiration"), for who gets it: `plus` is added with the die as it is rolled;
-   * `tempHp` and `gives` come as it is granted, as `automation.effects` says (dice.ts grantExtras, services/moments.ts afterGrant).
+   * `tempHp` and `gives` come as it is granted, as `automation.effects` says (dice.ts grantExtras, services/moments.ts afterGrant). `ac`: who holds it may
+   * add it to their Armor Class against one attack that hits, as a reaction, in place of a roll of their own (effects/reactions.ts).
    */
-  | { kind: 'grantMore'; of: string; plus?: Formula; tempHp?: Formula | DiceFormula; gives?: { modifiers: Modifier[]; duration: EffectDuration }; when?: StateTag[] }
+  | { kind: 'grantMore'; of: string; ac?: true; plus?: Formula; tempHp?: Formula | DiceFormula; gives?: { modifiers: Modifier[]; duration: EffectDuration }; when?: StateTag[] }
   /** Surprised, its holder can act on its first turn all the same once it switches on the state of this key, before anything else (Feral Instinct: rage; services/featureStates.ts). */
   | { kind: 'actSurprised'; state: string }
   /** A small rule of its holder's own (KNACKS). */
@@ -438,10 +441,13 @@ export type Modifier =
  *   larger than itself. Each stands beside the rule that nobody hides from who sees it clearly (services/stealth.ts hidingPlaces);
  * - `nimble`: it moves through the space of any creature larger than itself, a foe's too (moveSpaces.ts creatureSpaces);
  * - `markMoves`: once the creature a state names falls, the state stays and may name another one (services/unconsciousStates.ts); `when` says which state.
+ * - `ethereal`: its creature is on the Ethereal Plane while the effect lasts (services/planes.ts);
+ * - `noMagic`: no magic works on it or from it (antimagic.ts);
+ * - `noCasting`: it casts no spell, and uses no charges and no scroll of a magic item (services/castComponents.ts mindOf);
  * - `noCriticals`: a critical hit against it is a normal hit, as against who wears adamantine armor (services/combatEvents.ts resolveAttack);
  * - `guardAfterHit`: once a creature has hit it, +4 Armor Class against that one's attacks for the rest of the turn (services/combatEvents.ts resolveAttack).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals', 'hidesInDim', 'hidesBehind'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals', 'hidesInDim', 'hidesBehind', 'noCasting', 'ethereal', 'noMagic'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -528,7 +534,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost', 'allyActs', 'rollAhead', 'makesItem', 'showsDefenses', 'placesArea'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'nextHitDoubled', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost', 'allyActs', 'rollAhead', 'makesItem', 'showsDefenses', 'placesArea'];
 
 /**
  * A spell modifier, by what it does:
@@ -658,9 +664,12 @@ export interface SlotTrade {
  * A use for `least` (1 where absent) to `most` points or uses of `from`, the holder of this one where absent. `does` is what the least gives, and `each`
  * what every `per` (1) more add: so many `dice`, so much to its `amount`, so many `rounds`. It falls on its user, or with `to` on one creature
  * within `feet` (5 for a touch), which makes the `save`. It happens, is asked or is said as `automation.effects` is.
+ * `slot`: the price is one spell slot of that many levels in place of points, a pact slot too; `inForm`: only while its user is in another shape by a feature.
  */
 export interface ChosenCost {
   from?: string | string[];
+  slot?: true;
+  inForm?: true;
   least?: number;
   most: Formula;
   per?: number;
@@ -722,7 +731,8 @@ export const MADE_KINDS = ['weapon', 'armor', 'shield', 'gear', 'tool', 'wondrou
 /**
  * A sphere of `feet` about a point within `range` of its holder, for as long as it `lasts`; one of a feature at a time. An aura with `grants` for whom it
  * `reach`es, by its holder's side, or a `zone`: what it does to all in it, `damage` as they enter and start their turn there (`turnEnd`: as they end it), half on
- * the `save`. `move`: its holder moves it so far, for a bonus action or an action of its turn. Of the grants, those that hang on where the holder stands are not for it (PLACED_NEVER).
+ * the `save`. `move`: its holder moves it so far, for a bonus action or an action of its turn. `tempHp`: temporary hit points, one number worked out or rolled once, for whom its aura
+ * reaches as it is placed, and nobody later. Of the grants, those that hang on where the holder stands are not for it (PLACED_NEVER).
  */
 export interface PlacesArea {
   feet: number;
@@ -730,6 +740,7 @@ export interface PlacesArea {
   lasts: { rounds: number } | { until: 'short' | 'long' };
   grants?: AuraGrants;
   reach?: AuraReach;
+  tempHp?: Formula | DiceFormula;
   zone?: { effect?: (typeof PLACED_ZONES)[number]; damage?: DiceFormula; type?: DamageType; save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string }; turnEnd?: true };
   move?: { feet: number; cost: 'bonus' | 'action' };
   cost?: FeatureCost;
@@ -978,7 +989,8 @@ export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wield
 export type HookAction =
   | { heal: Formula | DiceFormula }
   | { damage: Formula | DiceFormula; type: DamageType }
-  | { save: { ability: AbilityKey; dc: Formula | 'sourceSpellDC' }; onSuccess: 'end' | 'none' }
+  /** `tally`: that many successes end it, and that many failures end the saves: it stays for the rest of its time (Contagion). Counted in the instance's `tallied`. */
+  | { save: { ability: AbilityKey; dc: Formula | 'sourceSpellDC' }; onSuccess: 'end' | 'none'; tally?: number }
   | { tempHp: Formula | DiceFormula }
   | { prompt: string }
   /**
@@ -988,6 +1000,8 @@ export type HookAction =
   | { end: true }
   /** The effect is over where the creature and the effect's source are that far apart at that moment (services/effectClock.ts). */
   | { endApart: Apart }
+  /** Blink: a d20 of 11 or more takes the creature to the Ethereal Plane (`away`), and it comes `back` (services/planes.ts). */
+  | { blink: 'away' | 'back' }
   /** That much more walking speed until the turn ends: a generic aura's alone (`speed.turnStart`), never written by hand. */
   | { speed: number }
   /** A generic aura's save as a turn starts, or by `on` as a creature enters (AuraGrants `save`), its DC worked out: likewise never written by hand. */
@@ -1058,7 +1072,8 @@ export interface Trigger {
    * regains what the hit dealt a creature, or half of it, after its defenses, and nothing for an object; with `type` only what it dealt of that damage type.
    */
   /** `refill`: the ward of that feature regains so many points, or with `perSpellLevel` so many for each level of the spell just cast. */
-  action: HookAction | { refill: string; amount?: Formula; perSpellLevel?: number } | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
+  /** `table`: a table of the feature's own, rolled on at a moment (FeatureTable; services/moments.ts). */
+  action: HookAction | { table: FeatureTable } | { refill: string; amount?: Formula; perSpellLevel?: number } | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
   when?: StateTag[];
   save?: { ability: AbilityKey; dc: Formula | 'sourceSpellDC'; half?: true };
   duration?: EffectDuration;
@@ -1084,6 +1099,18 @@ export interface Trigger {
   failedBy5?: EffectCondition;
   coats?: { minutes?: number; pieces: number };
   uses?: number;
+}
+
+/**
+ * A small table of a feature's own: a d`sides`, and the first of `rows` whose `upTo` is no lower than what it shows. Its `text` is said, and what it
+ * `does` happens as a trigger's action would, with that row's `duration`, `save` and `foesWithin`. Modifiers without a `duration` last as long as the state
+ * that set the roll off; a row without `does` is the table's to play out.
+ */
+export interface FeatureTable { sides: DiceFormula['sides']; rows: FeatureTableRow[] }
+export interface FeatureTableRow extends Pick<Trigger, 'duration' | 'save' | 'foesWithin'> {
+  upTo: number;
+  text: string;
+  does?: { heal: Formula | DiceFormula } | { tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType } | { modifiers: Modifier[] };
 }
 
 /** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */
@@ -1115,8 +1142,13 @@ export type StateEnd = (typeof STATE_ENDS)[number];
  * `foeWithin`: switching it on names one creature within that many feet; its holder's attacks against that one have advantage, and
  * it is over as that one falls to 0 hit points or unconscious. What the feature gives against that one alone asks for `vsMarked`
  * beside the state. `noAdvantage`: naming it gives no advantage by itself. `once`: it is over sooner, once its holder has made such a roll.
+ * `group`: one of several states of that name, of which its holder is in one at a time: this one ends another. `change`: switched on while another of its
+ * group is on, it costs no use and no points but the `action` named here, and has the time that one has left; `level`: from that level on, of `class` or of
+ * the character. `with`: it goes with the state of that key: switched on only while that one is on, and over with it. As that one begins its holder is asked
+ * which of them (services/statePicks.ts), and without `change` one picked stays. `light`: its holder's token sheds bright light that many feet far, and dim light as far again.
  */
-export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; size?: 1 | -1; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number; noAdvantage?: true; once?: OnceRoll[] }
+export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; size?: 1 | -1; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number; noAdvantage?: true; once?: OnceRoll[]; group?: string; change?: StateChange; with?: string; light?: number }
+export interface StateChange { action?: 'action' | 'bonus'; level?: number; class?: string }
 /** A state's key: lower case letters, digits and dashes, a letter first. */
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -1148,6 +1180,8 @@ export interface Effect {
   markTargetId?: string;
   /** Instances only: the slot level the spell was cast with (upcast.ts castSpellEffect); what Dispel Magic checks against (dispel.ts). */
   spellLevel?: number;
+  /** Instances only, set by the server alone: the saves of a hook with a `tally` so far. */
+  tallied?: { passed: number; failed: number };
   /** As sent to a player only, never stored: a stronger casting of the same spell on this creature counts in its place (evaluate.ts counting). */
   outweighed?: true;
   /** Definitions: what a higher slot changes (upcast.ts). */
@@ -1165,7 +1199,9 @@ export interface Effect {
    * Instances only, set by the server alone and never sent: a feature's state its holder switched on, and what it took of the
    * sheet: `amount` from the pool or the uses of the feature `name`, neither where it took none; `temp`: the temporary hit points its start gave, and those held before. What taking it back gives back (services/featureStates.ts).
    */
-  switched?: { name?: string; amount?: number; temp?: { got: number; had: number }; /** It ended its holder's surprise (`actSurprised`). */ surprised?: true };
+  switched?: { name?: string; amount?: number; temp?: { got: number; had: number }; /** It ended its holder's surprise (`actSurprised`). */ surprised?: true; /** The state of its group it took the place of, which taking it back brings back with the rounds it had and as old as it was (`at`); `anew`: this one was used anew and has its own time, else, by a `change`, those rounds itself. */ changed?: { effect: Effect; rounds: number | null; at: string; anew?: true } };
+  /** Instances only, set by the server alone and never sent: the lights its holder's tokens shed meanwhile, areas of the map that go with it (FeatureState `light`; services/stateLights.ts). */
+  lights?: string[];
   /** Instances only, set by the server alone and never sent: the temporary hit points who gave it gains for this creature, once it is in force (services/effectTempHp.ts). */
   userTempHp?: number;
   /** Instances only, set by the server alone and sent to the DM only: the conditions it gives that a `conditionImmunity` with `suspends` holds back for now, out of `modifiers` meanwhile. */
@@ -1179,7 +1215,7 @@ export interface Effect {
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
   state?: FeatureState;
   /** Instances: the creature is in this state while the effect is on it. `foe`: it names a creature (`markTargetId`) and gives no advantage against it. */
-  inState?: Pick<FeatureState, 'key' | 'ends'> & { foe?: true };
+  inState?: Pick<FeatureState, 'key' | 'ends' | 'with'> & { foe?: true };
   /**
    * Instances: the check that frees the creature from it (SRD 5.1: "escape DC 14"). Without an `ability`, a grapple's: Strength
    * (Athletics) or Dexterity (Acrobatics) against the DC. A player is sent it for their own creature, else as a DC is.
@@ -1199,6 +1235,8 @@ export interface SpellUpcast {
   dice?: number;
   amount?: number;
   rounds?: Array<{ from: number; rounds: number }>;
+  /** From this slot level on it lasts until something ends it. */
+  endless?: number;
 }
 
 /** An effect's ward with points of its own (`absorb`), or undefined. */

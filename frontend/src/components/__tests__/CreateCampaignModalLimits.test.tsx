@@ -59,3 +59,15 @@ it.each(['FIFTH_EDITION', 'FANTASY_D20'])('asks nothing about rulesets for %s, a
     gameSystem: system, edition: '2014', contentPolicy: '2014-only', rules: expect.objectContaining({ exhaustion: '2014-levels', bloodied: false }),
   })));
 });
+
+it('asks before it drops what was typed, and closes at once without a change', async () => {
+  const onClose = vi.fn();
+  render(<CreateCampaignModal isOpen onClose={onClose} onSuccess={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByPlaceholderText('The Lantern Road'), { target: { value: 'The Keep' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+  expect(onClose).toHaveBeenCalledTimes(2);
+});

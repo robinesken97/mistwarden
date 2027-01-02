@@ -123,6 +123,38 @@ describe('a price that is chosen', () => {
     expect(sent()).toEqual([{ do: 'spend', points: 1, typed: { total: 7 } }]);
   });
 
+  it('takes a spell slot: the levels the sheet has, with the dice each gives, a spent one off', async () => {
+    const mend = { kind: 'chosenCost', slot: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 }, action: 'bonus' };
+    await open(sheetOf([gift(mend, {})], slots([4, 4], [3, 1], [2, 0])));
+    expect(screen.getByText(/Costs a spell slot and a bonus action\./)).toBeInTheDocument();
+    await press('Heal');
+    expect(screen.getByText('Costs a level 2 slot and a bonus action.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Spell slot' }));
+    expect((await screen.findAllByRole('option')).map((o) => [o.textContent, o.getAttribute('aria-disabled') === 'true'])).toEqual([[expect.stringMatching(/^Level 1 slot/), true], [expect.stringMatching(/^Level 2 slot.*2d8/), false], [expect.stringMatching(/^Level 3 slot.*3d8/), false]]);
+    await userEvent.click(screen.getByRole('option', { name: /Level 3 slot/ }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Total of 3d8' }), '14');
+    await press('Heal');
+    expect(sent()).toEqual([{ do: 'spend', points: 3, typed: { total: 14 } }]);
+    expect(toast()).toEqual([`${NAME} used with a level 3 slot. To take it back, change the counter of the spell slots by hand.`]);
+  });
+
+  it('is off with no slot left, and outside another shape of a feature where it asks for one', async () => {
+    const mend = { kind: 'chosenCost', slot: true, inForm: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 } };
+    const shaped = (kind: string) => ({ hp: { ...aldric.hp, form: { creatureId: 'wolf', name: 'Wolf', current: 3, maximum: 11, source: { kind, name: 'Test Shape' }, mind: 'own' } } });
+    for (const [data, why] of [
+      [sheetOf([gift(mend, {})], slots([4, 0])), 'Used only in another shape.'],
+      [sheetOf([gift(mend, {})], { ...slots([4, 0]), ...shaped('spell') }), 'Used only in another shape.'],
+      [sheetOf([gift(mend, {})], { ...slots([4, 4]), ...shaped('feature') }), 'No spell slot left.'],
+    ] as const) {
+      await openSpent(data);
+      expect(button('Heal')).toBeDisabled();
+      expect(screen.getByText(new RegExp(why))).toBeInTheDocument();
+      cleanup();
+    }
+    await open(sheetOf([gift(mend, {})], { ...slots([4, 0]), ...shaped('feature') }));
+    expect(button('Heal')).toBeEnabled();
+  });
+
   it('falls on a creature chosen on the map, and says that a card asks first', async () => {
     socket.useFeature.mockResolvedValue({ ok: true, asked: true });
     await open(sheetOf([pool(2), gift({ ...heal, to: 'one', feet: 30 }, {})]));
@@ -246,6 +278,29 @@ describe('a command, a place and a study', () => {
     await act(async () => { await choice!.send([], { anchorX: 120, anchorY: 80, exact: true } as never); });
     expect(sent().map(({ at }) => at)).toEqual([{ x: 125, y: 75 }, { x: 120, y: 80 }]);
     expect(sent()[0]).toMatchObject({ do: 'place', mapId: 'm1' });
+  });
+
+  it('asks who throws real dice for its temporary hit points first, and sends them with the point', async () => {
+    const placed = gift({ kind: 'placesArea', feet: 30, range: 60, lasts: { rounds: 10 }, tempHp: { count: 2, sides: 6 }, grants: { saveAdvantage: 'all' } });
+    const choose = () => act(async () => { await useTargets.getState().choice!.send([], { anchorX: 120, anchorY: 80, exact: true } as never); });
+    await open(sheetOf([placed]));
+    await press('Place');
+    await choose();
+    expect(sent()).toEqual([{ do: 'place', mapId: 'm1', at: { x: 120, y: 80 } }]);
+    cleanup();
+    table.automation = { dice: 'table' };
+    await open(sheetOf([placed]));
+    await press('Place');
+    expect(useTargets.getState().choice).toBeNull();
+    const field = screen.getByRole('textbox', { name: 'Total of 2d6' });
+    await userEvent.type(field, '13');
+    expect(button('Choose the point')).toBeDisabled();
+    await userEvent.clear(field);
+    await userEvent.type(field, '9');
+    await press('Choose the point');
+    await choose();
+    expect(sent()[1]).toEqual({ do: 'place', mapId: 'm1', at: { x: 120, y: 80 }, typed: { total: 9 } });
+    expect(screen.queryByRole('group', { name: `Place: ${NAME}` })).toBeNull();
   });
 
   it('shows what the studied creature is, by the name the viewer is sent', async () => {

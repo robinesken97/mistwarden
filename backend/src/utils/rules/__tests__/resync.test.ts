@@ -55,6 +55,13 @@ describe('resolveMapping', () => {
 });
 
 describe('inferOrigin', () => {
+  it('reads what is there of rows that came without their features or traits', () => {
+    const s = { race: 'Halfling', classes: [{ name: 'Rogue', level: 3, subclass: 'Thief' }] };
+    const bare = { classes: [{ name: 'Rogue' }], subclasses: [{ name: 'Thief' }], species: [{ name: 'Halfling' }], feats: ['Alert'] } as unknown as OriginLibrary;
+    expect(inferOrigin(s, 'Sneak Attack', bare)).toEqual({ none: true });
+    expect(inferOrigin(s, 'Alert', bare)).toEqual({ origin: { kind: 'feat', owner: 'Alert' } });
+  });
+
   it('finds a class feature up to the class level, a subclass, a species, a subspecies, a background and a feat', () => {
     const s = sheet({ classes: [{ name: 'Rogue', level: 3, subclass: 'Thief' }], race: 'Lightfoot Halfling', background: 'Acolyte' });
     expect(inferOrigin(s, 'Sneak Attack (2d6)', library)).toEqual({ origin: { kind: 'class', owner: 'Rogue', level: 1 } });

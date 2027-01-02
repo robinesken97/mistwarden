@@ -17,15 +17,17 @@ const LIMITS = { 'heap MB': 8, nodes: 1500, detached: 1500, listeners: 150, 'can
 
 /** In the page before its scripts: what it makes, held so weakly that it counts only while the page holds it. */
 function counting() {
-  const L = (window.__leak = { canvases: [], gl: [], textures: 0, urls: 0, draws: 0 });
+  const L = (window.__leak = { canvases: [], gl: new Map(), urls: 0, draws: 0 });
   const create = Document.prototype.createElement;
   Document.prototype.createElement = function made(name, ...rest) { const el = create.call(this, name, ...rest); if (String(name).toLowerCase() === 'canvas') L.canvases.push(new WeakRef(el)); return el; };
   if (window.OffscreenCanvas) window.OffscreenCanvas = class extends OffscreenCanvas { constructor(...a) { super(...a); L.canvases.push(new WeakRef(this)); } };
   for (const of of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
     if (!of) continue;
     const { createTexture, deleteTexture, drawArrays, drawElements } = of.prototype;
-    of.prototype.createTexture = function make() { L.textures += 1; return createTexture.call(this); };
-    of.prototype.deleteTexture = function gone(t) { if (t) L.textures -= 1; return deleteTexture.call(this, t); };
+    // By context: one that was collected or given back has none left.
+    const more = (gl, by) => { const ref = (gl.__ref ??= new WeakRef(gl)); L.gl.set(ref, (L.gl.get(ref) ?? 0) + by); };
+    of.prototype.createTexture = function make() { more(this, 1); return createTexture.call(this); };
+    of.prototype.deleteTexture = function gone(t) { if (t) more(this, -1); return deleteTexture.call(this, t); };
     of.prototype.drawArrays = function draw(...a) { L.draws += 1; return drawArrays.apply(this, a); };
     of.prototype.drawElements = function draw(...a) { L.draws += 1; return drawElements.apply(this, a); };
   }
@@ -54,7 +56,7 @@ function counting() {
     const walk = document.createTreeWalker(document, NodeFilter.SHOW_ALL);
     let attached = 1;
     while (walk.nextNode()) attached += 1;
-    return { attached, canvases: all.length, 'canvas MB': all.reduce((sum, c) => sum + c.width * c.height * 4, 0) / 1048576, textures: L.textures, urls: L.urls, timers: window.__table.timers.size, intervals: window.__table.intervals.size };
+    return { attached, canvases: all.length, 'canvas MB': all.reduce((sum, c) => sum + c.width * c.height * 4, 0) / 1048576, textures: [...L.gl].reduce((sum, [ref, n]) => sum + (ref.deref()?.isContextLost() === false ? n : 0), 0), urls: L.urls, timers: window.__table.timers.size, intervals: window.__table.intervals.size };
   };
 }
 

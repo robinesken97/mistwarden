@@ -290,7 +290,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
         <OnOff label={`Prepare ${spell.name}`} checked={prepare.on} onChange={prepare.set} hit44 />
       </span>
     )
-  ) : button ? <span className="contents [&>button]:w-18! [&>button]:px-0! [&>button]:text-sm!">{end ?? button}</span> : undefined;
+  ) : button ? <span className="contents [&>button]:w-18! pointer-coarse:[&>button]:min-w-19.5 [&>button]:px-0! [&>button]:text-sm!">{end ?? button}</span> : undefined;
 
   return (
     <>

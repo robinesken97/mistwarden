@@ -119,11 +119,12 @@ import { extractCharacterHp } from '../utils/characterHp';
 import { rollsVisibleTo, unnamedTo, type StoredRollFacts } from '../utils/logVisibility';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { effectImmunities, heldEffectsOn, immuneConditions, immunityRefusal, type HeldEffect } from '../utils/sheetConditions';
-import { abilityTermOf, creatureTypeWord, fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel, wearsAdamantine, type BreakdownTerm } from '../utils/rules/fifthEdition';
+import { abilityTermOf, creatureTypeWord, fifthEditionArmorClass, fifthEditionSpellSaveDC, grantedDieText, sheetClassLevel, wearsAdamantine, type BreakdownTerm } from '../utils/rules/fifthEdition';
 import { formulaTerms } from '../utils/rules/effects/formula';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, hasKnack, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { allied, opposed } from '../utils/rules/effects/aura';
+import { commandFor, releaseCommand, takeCommand } from './companionTurn';
 import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf, castsFreely, withoutConcentration } from '../utils/rules/effects/spellMods';
@@ -138,6 +139,8 @@ import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/ru
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
 import { ABOUT_TARGET, allyNearTarget, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt } from '../utils/rules/targetContext';
 import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
+import { GRID_FRAME_SELECT } from '../validators/maps';
+import { insideWeapon, siegeCover } from '../utils/siegeCover';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
 import { spellcastingOf } from '../utils/creatureSpells';
@@ -147,7 +150,7 @@ import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../ut
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { reflectedDamage, reflectsOn, type Blow, type Reflect } from '../utils/rules/effects/reflect';
 import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, type ReactionOption } from '../utils/rules/effects/reactions';
-import { featuresOf, slotsOnCastMode, spellcastingAfterSlot, spendRefusal, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
+import { featuresOf, slotsOnCastMode, spellcastingAfterSlot, spendRefusal, takeGrantedDie, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
 import { conditionsOnRollsMode, formatModifier, rollModeFor, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import type {
   CombatAnnounced, CombatAreaMoment, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatDamageAsked, CombatEvent, CombatEventSent, CombatHit,
@@ -177,6 +180,7 @@ import { damageThrows, typedD20Words, typedDamage, typedExpression, typedRefusal
 import type { TypedRoll } from '../validators/typedRoll';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { NO_COVER } from '../utils/spirit-layer';
+import { landsOn, markUndoable, noteReaction, recordApplied, recordSpent } from './appliedChanges';
 import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentToItsPlayers, sentTokenHp, shownToItsPlayers, takeBackCastEffect, termsReadBy, type EffectMember, type Seen, type WithinApply } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
@@ -197,9 +201,11 @@ import { againstCharmer, attackInFear } from './bindingSources';
 import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
-import { wardedByMark } from './markedFoes';
-import { endBySpell } from './lastingChanges';
-import { lastingSpellOf } from '../utils/rules/effects/lasting';
+import { doubledByMark, marksStand, wardedByMark } from './markedFoes';
+import { endBySpell, giveLasting } from './lastingChanges';
+import { MINDLESS, mindOf, unreached } from './spellResults';
+import { planesApart } from './planes';
+import { lastingResultOf, lastingSpellOf } from '../utils/rules/effects/lasting';
 import { endHelp, endOnce, entryList, helpStands, objectSlot, onceStands, raysOf, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
 import { isArchdruid, transformSpell } from '../utils/rules/transform';
@@ -294,7 +300,7 @@ export async function spellRowOf(campaignId: string, spell: NonNullable<CombatSa
  * healing that names neither a spell nor a feature. Healing goes by `withheld`. What a feature does is read off the stored sheet (featureSaveOf), what a weapon's hit asks for by the server.
  */
 async function wholeByLibrary(campaignId: string, event: CombatEvent, tokens: readonly Token[]): Promise<boolean> {
-  if (event.feature) return true;
+  if (event.feature || event.siege) return true;
   if (!event.spell) return event.kind === 'attack';
   const { id, name } = event.spell;
   const row = await spellRowOf(campaignId, { name, ...(id && { id }) });
@@ -716,18 +722,21 @@ const readsSaveOf = (viewer: CombatViewer, tokenId: string) => viewer.seen?.toke
  * Send `event` to each socket of the campaign as its member may see it, nothing to one it projects to nothing, and keep
  * what each member who is no GM was sent, connected or not (keepTold): the past reads that copy (pastCombatEvents).
  * `restDecided`: it goes on from what was left to the DM (`open`), and who reads it as applied already hears nothing.
+ * `was`: the event before a change that some may not know of (services/takeBack.ts): who would read both alike is sent nothing, and keeps the copy they have.
  */
-export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent, toldAlready = false, restDecided = false): Promise<void> {
+export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent, toldAlready = false, restDecided = false, was?: CombatEvent): Promise<void> {
   const members = [...(await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })), PLAIN_PLAYER];
   const viewerOf = await viewersFor(campaignId, event, members);
   const gms = new Set(members.flatMap((m) => (m.role === 'GM' ? [m.userId] : [])));
-  const copies = new Map(members.map((m) => [m.userId, projectCombatEvent(event, viewerOf(m))]));
+  // Both by what they see now, so that nothing but the change itself counts.
+  const alike = (m: Member) => !!was && m.role !== 'GM' && JSON.stringify(projectCombatEvent(was, viewerOf(m))) === JSON.stringify(projectCombatEvent(event, viewerOf(m)));
+  const copies = new Map(members.filter((m) => !alike(m)).map((m) => [m.userId, projectCombatEvent(event, viewerOf(m))]));
   const ended = await outlinesEnded(event.id, [...copies].flatMap(([userId, copy]) => (copy || gms.has(userId) ? [] : [userId])))
     .catch((err) => { logger.warn('combat event: whose outline ended not read', { err, campaignId, eventId: event.id }); return new Map<string, CombatEventSent>(); });
   // A copy that could not be kept is no reason to tell the table nothing.
   await keepTold(event.id, [...copies, ...ended].filter(([userId]) => !gms.has(userId)))
     .catch((err) => logger.warn('combat event: what was told not kept', { err, campaignId, eventId: event.id }));
-  await noteOutcome(io, campaignId, event, copies);
+  if (!was) await noteOutcome(io, campaignId, event, copies);
   const again = new Set(restDecided ? members.flatMap((m) => (restTold(event, viewerOf(m)) ? [m.userId] : [])) : []);
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { userId = '', role } = s as unknown as AuthenticatedFields;
@@ -969,6 +978,10 @@ async function damageTarget(campaignId: string, event: CombatEvent, token: Token
   if (!taken) return;
   const attacker = await attackerOf(campaignId, event);
   const ofHit = event.against?.kind === 'ac' && event.actor ? await wardedByMark(campaignId, await eventTokens(campaignId, event), event.actor.tokenId, token) : [];
+  const marks = acts && event.against?.kind === 'ac' ? await doubledByMark(campaignId, token) : [];
+  if (marks.length > 0) target.marks = marks.map((m) => m.id);
+  else delete target.marks;
+  ofHit.push(...marks.map((m) => m.held));
   let hit = await defend(campaignId, token, taken.parts, traits, acts, attacker, ofHit);
   const oiled = acts && await withOil(campaignId, target, token, taken.parts, hit);
   if (oiled) hit = await defend(campaignId, token, oiled, traits, acts, attacker, ofHit);
@@ -1013,7 +1026,7 @@ export const requestCombat = (io: Server, member: CombatMember, request: CombatR
   once(member, request.requestId, async () => resolveRequest(io, member, await requestAsked(member, request)));
 
 /** A request that is itself a reaction already chosen on a card: `pay` spends it, in place of anything of the turn, once nothing else refuses it. */
-interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** The feature's own DC, in place of the spell save DC. */ dc?: number; /** An attack its target turned on another creature: it is not turned again. */ redirected?: { note?: string }; /** The feature that asks for the save, with what a failure leaves. */ feature?: { name: string; effect?: Effect; move?: number }; /** Who may read its damage (CombatEvent.damageFor). */ damageFor?: string[] }
+interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** The feature's own DC, in place of the spell save DC. */ dc?: number; /** An attack its target turned on another creature: it is not turned again. */ redirected?: { note?: string }; /** The feature that asks for the save, with what a failure leaves. */ feature?: { name: string; effect?: Effect; move?: number }; /** Who may read its damage (CombatEvent.damageFor). */ damageFor?: string[]; /** A siege weapon's shot (CombatEvent.siege). */ siege?: true }
 
 /**
  * A save that a rule of the table asks for with its own DC (a spray of fire, services/firearms.ts): the asker's own request
@@ -1022,6 +1035,10 @@ interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 
  */
 export const requestRuleSave = (io: Server, member: CombatMember, request: CombatSaveRequest, dc: number): Promise<RequestAnswer> =>
   resolveRequest(io, member, request, { pay: async () => ({ ok: true }), onSuccess: 'none', dc });
+
+/** A siege weapon's shot, made by who fires it (services/siege.ts, which has checked and counted the step): an attack roll, or a save against the weapon's `dc`. */
+export const requestSiegeShot = (io: Server, member: CombatMember, request: CombatAttackRequest | CombatSaveRequest, save?: { dc: number; half: boolean }): Promise<RequestAnswer> =>
+  resolveRequest(io, member, request, { pay: async () => ({ ok: true }), onSuccess: save?.half ? 'half' : 'none', ...(save && { dc: save.dc }), siege: true });
 
 /** Whether a request spends a use of a feature: Flurry of Blows, a frenzy, an option of a cast (Metamagic, Overchannel, Sculpt Spells), also one only told. */
 function usesFeature(request: CombatRequest & TurnFields): boolean {
@@ -1056,6 +1073,11 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // SRD 5.1, Incapacitated: no action; the DM is told in the answer (`warning`), not refused.
   const { refusal, warning } = actor ? await incapacitatedRefusal(campaignId, member.role, actor) : {};
   if (refusal) return refuse(refusal);
+  // Nothing reaches from one plane to the other (services/planes.ts). The DM may say it does.
+  const apart = checked.named.find((t) => planesApart(actor, t));
+  if (apart && settings.automation.effects !== 'manual' && !(member.role === 'GM' && request.anyway === true)) {
+    return { ...refuse(`${member.role === 'GM' ? tokenDisplayName(apart) : tokenPublicName(apart)} is on another plane`), ...(member.role === 'GM' && { anyway: true as const }) };
+  }
   // SRD 5.1, Charmed: nothing harmful against the charmer (services/bindingSources.ts). Before the claim, so a refused attack costs nothing.
   const charm = actor ? await againstCharmer(member, actor, mapId, checked.named.map((t) => t.id), request) : {};
   if (charm.refusal) return refuse(charm.refusal);
@@ -1148,6 +1170,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ...(ask && { feature: { name: ask.name, ...(ask.effect && { effect: ask.effect }), ...(ask.immunity && { immunity: ask.immunity }), ...(ask.toZero && { toZero: true as const }), ...(ask.move && { move: ask.move }), ...(ask.passed && { passed: ask.passed }), ...(ask.hinders && { hinders: ask.hinders }) } }),
     ...(asReaction?.feature && { feature: asReaction.feature }),
     ...(thrown && { flask: thrown.flask }),
+    ...(asReaction?.siege && { siege: true as const }),
     ...(request.kind === 'attack' && isMeleeAttack(request) && { melee: true as const }),
     ...(attackKind && { attackKind }),
     ...(request.kind === 'attack' && actor && now.active && now.currentTokenId === actor.id && ranUp(campaignId, actor, targets[0].token)),
@@ -1202,6 +1225,16 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const voice = verbal ? await voiceOf(campaignId, mapId, actor, actorSheet?.data, await coveredFrame(prisma, table.map), member.role === 'GM' ? null : member.userId) : null;
   const unspoken = voice ? spokenProblem(request.spell!.name, voice, { effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM' }) : {};
   if (unspoken.refusal) return refuse(unspoken.refusal);
+  // A mind that casts nothing (Feeblemind), from an item or a scroll neither.
+  const mindless = newCast && !!actor ? spokenProblem(request.spell!.name, await mindOf(campaignId, actor, actorSheet?.data), { effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM' }, MINDLESS) : {};
+  if (mindless.refusal) return refuse(mindless.refusal);
+  // Nor does a spell reach into a place where no magic works (services/antimagic.ts).
+  const beyond: Array<ReturnType<typeof spokenProblem>> = [];
+  for (const t of request.spell && !mindless.warning ? checked.named : []) {
+    beyond.push(spokenProblem(request.spell!.name, await unreached(campaignId, t), { effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM' }, `No magic works where ${member.role === 'GM' ? tokenDisplayName(t) : tokenPublicName(t)} is`));
+  }
+  const stopped = beyond.find((b) => b.refusal)?.refusal;
+  if (stopped) return refuse(stopped);
   // The materials of a new cast; one made as a reaction has its card's answer (Shield, Hellish Rebuke: none in SRD 5.1).
   const materials = newCast && !asReaction && actorSheet && request.spell ? castComponents({
     sheet: actorSheet, spell: request.spell, row: await spellRowOf(campaignId, request.spell), rules: settings.rules,
@@ -1248,8 +1281,20 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // The last checks: a refusal above spends no reaction and nothing of the turn.
   const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, actor!.id, event.id, claim) : { ok: true, warnings: [], undo: null };
   if (!counted.ok) return counted;
+  // A companion acts for its owner's bonus action (services/companionTurn.ts); a later ray of a cast is part of it, and a reaction is its own.
+  const command = actor && !unseen && !asReaction && !(request.kind === 'attack' && (request.reaction || request.groupId)) ? await commandFor(campaignId, member.role, actor, settings, request.spend) : null;
+  const order = command && takeCommand(campaignId, actor!.id, event.id, command);
+  if (order && !order.ok) {
+    counted.undo?.();
+    return refuse(order.error);
+  }
+  if (order) {
+    const { undo } = counted;
+    counted.undo = () => { order.undo(); return undo?.() ?? true; };
+    if (order.warning) counted.warnings.push(order.warning);
+  }
   // A weapon's attack fires its ammunition (SRD 5.1); a thrown weapon keeps its own piece.
-  const shot = request.kind === 'attack' && !request.spell && !request.weaponAttack?.thrown && request.weapon ? { attack: request.weapon.name, properties: request.weaponAttack?.properties } : null;
+  const shot = request.kind === 'attack' && !request.spell && !asReaction?.siege && !request.weaponAttack?.thrown && request.weapon ? { attack: request.weapon.name, properties: request.weaponAttack?.properties } : null;
   const piece = thrown ? await takeThrown(member, actorSheet!.id, thrown.name, request.spend)
     : shot && actorSheet ? await fireShot(member, actorSheet.id, shot.attack, shot.properties) : null;
   if (piece && !piece.ok) {
@@ -1288,7 +1333,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (actor!.characterId) await castHeld(campaignId, actor!.characterId, actor!.id, claim.uses, request.spell!);
     else if (!concentration) await settleHeldSpell(campaignId, null, actor!.id);
   };
-  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings,
+  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, mindless.warning, beyond.find((b) => b.warning)?.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings,
     ...(counted.extra?.dice && !(request.kind === 'attack' && request.damage) ? [`${counted.extra.feature}: on a hit, roll ${counted.extra.dice.count}d${counted.extra.dice.sides} more damage`] : [])];
   const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }), ...(readsSheet && piece?.offer && { ammo: piece.offer }) };
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
@@ -1327,6 +1372,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const isCast = newCast && !request.casting?.metamagic?.includes('Subtle Spell');
   /** The cast is made: a voice that was there to be heard gives the position away, countered or not. */
   const spoken = async (attacked = false) => {
+    if (actor && mindless.forDm) void tellGms(campaignId, request.spell!.name, `${actor.name} cast ${request.spell!.name}, which something its player does not know of keeps it from.`, actor.id);
+    if (beyond.some((b) => b.forDm)) void tellGms(campaignId, request.spell!.name, `${request.spell!.name} was cast at a creature in an area the players do not know of, where no magic works.`, actor?.id);
     if (!actor || !verbal) return;
     if (unspoken.forDm) void tellGms(campaignId, request.spell!.name, `${actor.name} cast ${request.spell!.name} aloud where it cannot speak, by something its player does not know of.`, actor.id);
     // `attacked`: an attack made at once ends it by itself (afterAttack).
@@ -1471,7 +1518,7 @@ async function carryOut(
     await storeEvent(campaignId, event);
     await sendCombatEvent(io, campaignId, event, told);
     // Not awaited: the caster's answer is the same whatever the target bears.
-    void bestEffort('lasting.cast', () => endBySpell(io, campaignId, request.spell.name, event.targets.flatMap((t) => t.creature.characterId ?? []), { eventId: event.id, byDm: asked.member.role === 'GM' }));
+    void bestEffort('lasting.cast', () => endBySpell(io, campaignId, request.spell.name, event.targets.flatMap((t) => t.creature.characterId ?? []), { eventId: event.id, byDm: asked.member.role === 'GM' }, event.targets.flatMap((t) => (t.creature.characterId ? [] : t.creature.tokenId))));
     return { ok: true };
   }
   if (request.kind === 'effect') {
@@ -1483,6 +1530,8 @@ async function carryOut(
     await prisma.combatEvent.delete({ where: { id: event.id } });
     return refuse('The healing could not be rolled');
   }
+  // Heal ends what a spell left, besides its hit points.
+  if (request.kind === 'heal' && request.spell) void bestEffort('lasting.cast', () => endBySpell(io, campaignId, request.spell!.name, event.targets.flatMap((t) => t.creature.characterId ?? []), { eventId: event.id, byDm: asked.member.role === 'GM' }, event.targets.flatMap((t) => (t.creature.characterId ? [] : t.creature.tokenId))));
   if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, request, actorSheet, mode, audience, cast, at, atOnce))) {
     await prisma.combatEvent.delete({ where: { id: event.id } });
     return refuse('The attack could not be rolled');
@@ -1708,10 +1757,13 @@ async function resolveAttack(
   if (added.length > 0) event.roll.dice = dice.map((d, i) => ({ ...d, total: (added[i].total ?? 0) * (d.dice.startsWith('-') ? -1 : 1) }));
   await rollExtraD20(io, asked, event, token);
   const base = await armorClassOf(campaignId, token);
-  const cover = request.cover ? { label: coverLabel(request.cover), amount: COVER_BONUS[request.cover] } : undefined;
   const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
-  // Half cover an effect on the target gives (`cover`), where the attack's own is less: a part of its Armor Class, so the attacker is not told of it.
   const ignores = request.spell ? spellIgnores(mods) : attackIgnores(request.weaponAttack ?? {}, mods).map((i) => i.ignore);
+  // A siege tower covers who is inside, where that is more than the cover the request names and the attack does not ignore it.
+  const inside = ignores.includes('cover') ? null : siegeCover(asked.table.tokens, token, asked.actor && ((t) => insideWeapon(asked.actor!, t)));
+  const level = inside && COVER_BONUS[inside] > COVER_BONUS[request.cover ?? 'none'] ? inside : request.cover;
+  const cover = level ? { label: coverLabel(level), amount: COVER_BONUS[level] } : undefined;
+  // Half cover an effect on the target gives (`cover`), where the attack's own is less: a part of its Armor Class, so the attacker is not told of it.
   const given = !cover && !ignores.includes('cover') && (await coverGiven(campaignId, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, token)) ? COVER_BONUS.half : 0;
   const guard = base !== null && !!asked.actor && hitBefore(campaignId, asked.actor.id, token.id) && hasKnack(await attackerModifiers(campaignId, token), 'guardAfterHit') ? GUARD_AFTER_HIT : 0;
   if (guard) target.byTraits = [...(target.byTraits ?? []), `+${guard} Armor Class: this attacker hit it earlier this turn`];
@@ -1739,7 +1791,7 @@ async function resolveAttack(
   const mayHit = target.outcome === 'miss' && !!actorSheet;
   if (request.damage && mode !== 'manual' && (target.outcome !== 'miss' || mayHit)) {
     // What the hit deals besides, where the request left it out (services/hitFollowUps.ts).
-    const damage = await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true, event.ranFt);
+    const damage = event.siege ? request.damage : await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true, event.ranFt);
     const traits: HitTraits = {
       ...spellTraits(!!request.spell), ...(!request.spell && { attack: true }),
       // A creature's own trait is read here: its player's page is not sent the stat block. A sheet's attacks, a form's too, say it themselves.
@@ -2088,7 +2140,7 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
       target.outcome = 'success';
       await saveDamage(campaignId, event, target, token);
     } else if (token.controlledBy && players.has(token.controlledBy) && !event.secret && !objectOf(token)) target.pending = true;
-    else await rollSave(io, campaignId, event, target, token, undefined, audience.target(token.id));
+    else await rollSave(io, campaignId, event, target, token, undefined, audience.target(token.id), asked.table.tokens);
   }
   await storeEvent(campaignId, event);
   for (const target of event.targets.filter((t) => t.pending)) await promptSave(io, campaignId, event, target, asked.table.tokens);
@@ -2115,8 +2167,28 @@ const saveTagsFor = async (campaignId: string, event: CombatEvent, token: Token,
 });
 const eventSaveTags = async (campaignId: string, event: CombatEvent) => saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await spellRowsInPlay(campaignId, event.spell)) : readEffects([event.feature?.effect])?.[0] });
 
+/**
+ * What a siege tower the creature is in adds to its Dexterity save (SRD 5.1, Cover), of the map's `tokens` the caller holds;
+ * undefined for none. Against an area it counts from its centre, else from the actor. Not where the spell's text says that
+ * cover does not help (Sacred Flame).
+ */
+async function siegeSaveCover(campaignId: string, event: CombatEvent, token: Token, ability: AbilityKey, tokens: readonly Token[]): Promise<{ label: string; amount: number } | undefined> {
+  if (ability !== 'dex' || objectOf(token) || !siegeCover(tokens, token, null)) return undefined;
+  const { area } = event;
+  const actor = tokens.find((t) => t.id === event.actor?.tokenId);
+  const frame = area && await prisma.map.findUnique({ where: { id: area.mapId }, select: GRID_FRAME_SELECT });
+  const level = siegeCover(tokens, token, area && frame ? (t) => {
+    const middle = tokenCentre(t, frame);
+    return Math.abs(area.anchorX - middle.x) < (t.size.width * frame.gridSize) / 2 && Math.abs(area.anchorY - middle.y) < (t.size.height * frame.gridSize) / 2;
+  } : actor ? (t) => insideWeapon(actor, t) : null);
+  if (!level) return undefined;
+  const row = event.spell && await spellRowOf(campaignId, { name: event.spell.name, ...(event.spell.id && { id: event.spell.id }) });
+  if (/\bno benefit from cover\b/i.test(row?.description ?? '')) return undefined;
+  return { label: coverLabel(level, 'Dex save'), amount: COVER_BONUS[level] };
+}
+
 /** Roll one target's save (the server, or its player as `asked` says) and fill its outcome and damage. */
-async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number; typed?: TypedRoll; ability?: AbilityKey } | undefined, audience: SaveAudience): Promise<void> {
+async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number; typed?: TypedRoll; ability?: AbilityKey } | undefined, audience: SaveAudience, /** The map's. */ tokens: readonly Token[]): Promise<void> {
   if (event.against?.kind !== 'dc') return;
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
@@ -2127,7 +2199,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   if (abilities) target.ability = ability;
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none). So
   // does the spell where someone who reads the roll is not sent who cast it.
-  const saved = await rollRowSave(io, campaignId, row, ability, (audience.actorTold && (event.spell?.name ?? event.feature?.name)) || 'Save', null, undefined, {
+  const saved = await rollRowSave(io, campaignId, row, ability, (audience.actorTold && (event.spell?.name ?? event.feature?.name)) || 'Save', null, await siegeSaveCover(campaignId, event, token, ability, tokens), {
     ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }), ...(answer?.typed && { typed: answer.typed }),
     ...(disadvantage && { disadvantage }),
     combat: { combatEventId: event.id, audience, ...(token.nameHidden && { tokenId: token.id }) }, tags,
@@ -2426,10 +2498,16 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent, le
   const struck: Struck[] = [];
   const spell = event.spell ? await castFacts(campaignId, event.spell).catch(() => null) : null;
   try {
-    return await afterTheBlow({ spell, secret: event.secret }, () => landEvent(io, campaignId, event, leave, struck));
+    return await recordApplied(campaignId, event, async () => {
+      try {
+        return await afterTheBlow({ event: event.id, spell, secret: event.secret }, () => landEvent(io, campaignId, event, leave, struck));
+      } finally {
+        // After the event's own effects: damage back may end the concentration they hang on.
+        for (const s of struck) await bestEffort('combat.reflect', () => landsOn(s.back.holder.id, () => strikeBack(io, campaignId, s.back, s.blow, { secret: event.secret, quiet: s.quiet })));
+      }
+    });
   } finally {
-    // After the event's own effects: damage back may end the concentration they hang on.
-    for (const s of struck) await bestEffort('combat.reflect', () => strikeBack(io, campaignId, s.back, s.blow, { secret: event.secret, quiet: s.quiet }));
+    await bestEffort('combat.undoable', () => markUndoable(event));
   }
 }
 
@@ -2483,14 +2561,14 @@ async function landEvent(io: Server, campaignId: string, event: CombatEvent, lea
     if (await effectFailed()) return false;
     for (let i = 0; i < event.targets.length; i++) {
       if (failed.has(event.targets[i].creature.tokenId)) continue;
-      if ((await step(campaignId, event, 'healing', () => giveHealing(io, campaignId, event, i))) && !event.targets[i].heal?.applied) failed.add(event.targets[i].creature.tokenId);
+      if ((await step(campaignId, event, 'healing', () => landsOn(event.targets[i].creature.tokenId, () => giveHealing(io, campaignId, event, i)))) && !event.targets[i].heal?.applied) failed.add(event.targets[i].creature.tokenId);
     }
   } else {
     for (let i = 0; i < event.targets.length; i++) {
       const { damage, creature } = event.targets[i];
       if (failed.has(creature.tokenId)) continue;
       if (event.feature?.toZero && event.targets[i].consequences?.some((c) => isZero(c) && c.status === 'proposed') && !damage) {
-        if (await step(campaignId, event, 'damage', () => dropTarget(io, campaignId, event, i))) failed.add(creature.tokenId);
+        if (await step(campaignId, event, 'damage', () => landsOn(creature.tokenId, () => dropTarget(io, campaignId, event, i)))) failed.add(creature.tokenId);
         continue;
       }
       if (damage?.applied !== false) continue;
@@ -2498,11 +2576,11 @@ async function landEvent(io: Server, campaignId: string, event: CombatEvent, lea
       const holder = tokens.find((t) => t.id === creature.tokenId);
       const hit = event.against?.kind === 'ac' && event.targets[i].outcome === 'hit';
       const back = holder && attacker ? await reflectsOf(campaignId, { holder, attacker, mapId: creature.mapId, hit, melee: event.melee === true || event.attackKind === 'melee' }) : null;
-      const threw = await step(campaignId, event, 'damage', () => dealDamage(io, campaignId, event, i, tokens));
+      const threw = await step(campaignId, event, 'damage', () => landsOn(creature.tokenId, () => dealDamage(io, campaignId, event, i, tokens)));
       const target = event.targets[i];
       if (back && target.damage?.applied) struck.push({ back, blow: landedOn(target) });
       if (attacker && holder && hit && target.damage?.applied) struck.push(...await backForReduced(campaignId, event, target, { holder, attacker, tokens }));
-      if (target.damage?.applied) for (const taken of target.reactions ?? []) if (taken.instead) await takeInstead(io, campaignId, event, taken, tokens);
+      if (target.damage?.applied) for (const taken of target.reactions ?? []) if (taken.instead) await landsOn(creature.tokenId, () => takeInstead(io, campaignId, event, taken, tokens));
       if (!target.damage?.applied) {
         if (threw) failed.add(creature.tokenId);
       } else if (target.damage.amount > 0) {
@@ -2540,8 +2618,8 @@ async function dropTarget(io: Server, campaignId: string, event: CombatEvent, in
 /** Deal one target its damage, once; `amount` becomes what it took. */
 async function dealDamage(io: Server, campaignId: string, event: CombatEvent, index: number, tokens: readonly Token[]): Promise<void> {
   const target = event.targets[index];
-  // Another event's fire burnt the oil this one counted on: worked out again without.
-  if (target.damage?.applied === false && !(await oilStands(campaignId, target))) {
+  // Another event's fire burnt the oil this one counted on, or its hit used the mark: worked out again without.
+  if (target.damage?.applied === false && !((await oilStands(campaignId, target)) && (await marksStand(campaignId, target)))) {
     const covered = tokens.find((t) => t.id === target.creature.tokenId);
     if (covered && event.damage) {
       await redamageAfterReactions(campaignId, event, target, covered);
@@ -2556,10 +2634,12 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   const before = token ? await hitPointsOf(campaignId, token) : null;
   // Read before the change: its transaction holds one connection and must not wait for another.
   const rule = token && !objectOf(token) && (await zeroRuleOf(campaignId, token));
+  const ended: EndedRow[] = [];
   const dealt = (tx: Prisma.TransactionClient, amount: number, told = amount, keptBy: string | null = null, outright = false, warded = 0) => landed(tx, event.id, async (stored) => {
     const t = stored.targets[index];
     if (t.damage?.applied !== false) throw new Error('that damage is dealt already');
     if (target.oil && (await endRows(tx, { campaignId, id: target.oil })) === 0) throw new Error('the oil burnt meanwhile');
+    if (target.marks && (await endRows(tx, { campaignId, id: { in: target.marks } }, ended)) < target.marks.length) throw new Error('the mark was used meanwhile');
     t.damage = { ...t.damage, applied: true, amount, ...(told !== amount && { told }), ...(warded > 0 && { warded }) };
     if (keptBy) t.byTraits = [...(t.byTraits ?? []), keptBy];
     if (!rule) return;
@@ -2582,9 +2662,11 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
     // The parts before the defenses: damageToken acts them itself.
     const parts = (damage.parts ?? []).filter((p) => !wasSpared(event, p)).map((p) => ({ amount: p.from, type: p.type ?? null }));
     const ofHit = event.against?.kind === 'ac' && event.actor && token ? await wardedByMark(campaignId, tokens, event.actor.tokenId, token) : [];
+    if (target.marks && token) ofHit.push(...(await doubledByMark(campaignId, token, target.marks)).map((m) => m.held));
     await damageToken(io, campaignId, { ofHit, mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? spellTraits(!!event.spell), attacker: await attackerOf(campaignId, event, tokens), attackerCharacterId: credited, critical: target.critical === true, knockOut: target.consequences?.some((c) => c.kind === 'down') === true }, undefined, (tx, amount, keptBy, warded) => dealt(tx, amount, amount, keptBy, false, warded));
   }
-  if (target.oil) await sendEffectsState(io, campaignId);
+  if (target.oil || target.marks) await sendEffectsState(io, campaignId);
+  if (ended.length > 0) await clearEffectConditions(ended);
 }
 
 /**
@@ -2823,7 +2905,28 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
     // The spell cast again since: its newer event holds the concentration, so an older one applied after it puts nothing on (one concentration, never two).
     if (await castAgainSince(campaignId, event)) return;
   }
-  await putOn(io, campaignId, event, effect, on, event.secret);
+  const sheets = lastingResultOf(event.spell?.name) && effect.modifiers.some((m) => m.kind === 'set' && m.target.startsWith('score.')) ? await putResultOn(io, campaignId, event, on) : [];
+  const rest = on.filter((t) => !sheets.includes(t));
+  if (rest.length > 0) await putOn(io, campaignId, event, effect, rest, event.secret);
+}
+
+/** What the spell leaves on a character's own sheet (Feeblemind), each once; the targets it was for. One in another form, whose scores are the form's, is not among them. */
+async function putResultOn(io: Server, campaignId: string, event: CombatEvent, on: CombatTarget[]): Promise<CombatTarget[]> {
+  const key = lastingResultOf(event.spell!.name)!;
+  const done: CombatTarget[] = [];
+  for (const target of on) {
+    const { characterId, tokenId } = target.creature;
+    const sheet = characterId ? await sheetOf(campaignId, { characterId }) : null;
+    if (!characterId || !sheet || formOf(sheet.data)) continue;
+    done.push(target);
+    const given = await giveLasting(io, campaignId, characterId, { kind: 'spell', spell: key, dc: event.against?.kind === 'dc' ? event.against.dc : null }, { source: event.spell!.name, ends: 'greaterRestoration' }, (tx, id) => landed(tx, event.id, (stored) => {
+      const mine = stored.targets.find((t) => t.creature.tokenId === tokenId)!;
+      if (!mine.consequences?.some((c) => ofSpell(c) && c.status === 'proposed')) throw new Error('that effect is on already');
+      mine.consequences = mine.consequences.map((c) => (ofSpell(c) ? { ...c, status: 'applied' as const, effectId: id } : c));
+    }));
+    if ('error' in given) await tellGms(campaignId, event.spell!.name, `${event.spell!.name} was not put on the sheet of ${target.creature.realName ?? target.creature.name}. ${given.error}`, tokenId);
+  }
+  return done;
 }
 
 const isNamed = (c: CombatConsequence, name: string): boolean => c.kind === 'effect' && c.followUp === undefined && c.name === name;
@@ -2970,6 +3073,7 @@ async function sayable(campaignId: string, mapId: string, token: Token, sheet: A
   if (!options.some((o) => o.source === 'spell') || !(await playerController(campaignId, token.controlledBy ?? null))) return options;
   const [effects, table] = [await campaignEffectsMode(campaignId), await tableMap(campaignId, mapId)];
   if (effects !== 'auto' || !table) return options;
+  if ((await mindOf(campaignId, token, sheet?.data)).shown) return options.filter((o) => o.source !== 'spell');
   const voice = await voiceOf(campaignId, mapId, token, sheet?.data, await coveredFrame(prisma, table.map), token.controlledBy ?? null);
   if (!voice.shown) return options;
   const silent = await Promise.all(options.map(async (o) => o.source !== 'spell' || !(await isSpoken(campaignId, { name: o.name }, sheet?.data))));
@@ -3165,7 +3269,7 @@ async function withPicks(campaignId: string, event: CombatEvent, token: Token, o
 }
 
 /** The reactions as a card lists them. */
-const choicesOf = (options: readonly ReactionOption[]) => options.map((o) => ({ key: o.key, name: o.name, ...(o.slotLevels && { slotLevels: o.slotLevels }), ...(o.typed && { typed: true as const }) }));
+const choicesOf = (options: readonly ReactionOption[]) => options.map((o) => ({ key: o.key, name: o.name, ...(o.slotLevels && { slotLevels: o.slotLevels }), ...(o.typed && { typed: true as const }), ...(o.granted && { dice: `1${grantedDieText(o.granted)}` }) }));
 
 /** What changes the hit itself (beforeDamage). */
 const CHANGES_HIT: ReadonlySet<ReactionOption['hook']['do']> = new Set(['reroll', 'normal', 'elsewhere']);
@@ -3598,7 +3702,8 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
   await sendCombatEvent(io, campaignId, event, told);
   // As an attack that did not wait: with no die rolled it took nothing of the turn, and no flask.
   if (request?.kind === 'attack' && !request.spell && event.actor && !event.roll) {
-    if (changeEconomy(campaignId, event.actor.tokenId, (e) => giveBack(e, event.id)).ok) await resendInitiativeState(io, campaignId);
+    const commanded = releaseCommand(campaignId, event.actor.tokenId, event.id);
+    if (changeEconomy(campaignId, event.actor.tokenId, (e) => giveBack(e, event.id)).ok || commanded) await resendInitiativeState(io, campaignId);
     if (ask.piece) await bestEffort('combat.flask', () => giveThrownBack(member, ask.piece!));
   }
   if (request?.kind === 'attack' && request.reaction && event.actor) await giveReactionBack(io, campaignId, event.actor.tokenId);
@@ -4258,14 +4363,19 @@ async function payReaction(io: Server, campaignId: string, card: ReactionOffer, 
   const marked = late ? { ok: true as const } : changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
   if (!marked.ok) return marked;
   const payer = option.hook.onMiss ? undefined : option.payer;
-  if (sheet && (payer || (slotLevel !== undefined && slotsOnCastMode(automation) === 'auto'))) {
-    const taken = await prisma.$transaction((tx) => (payer ? takeNamedCost(tx, sheet.id, { from: payer }) : takeSpellSlot(tx, sheet.id, slotLevel!)));
+  const { granted } = option;
+  // What a target pays against the event comes back with the event's Undo.
+  const against = card.eventId ? await readEvent(campaignId, card.eventId) : null;
+  const spend = <T>(pay: () => Promise<T>) => recordSpent(campaignId, against, token.id, pay);
+  if (sheet && (granted || payer || (slotLevel !== undefined && slotsOnCastMode(automation) === 'auto'))) {
+    const taken = await spend(() => prisma.$transaction((tx) => (granted ? takeGrantedDie(tx, sheet.id, granted.index, granted) : payer ? takeNamedCost(tx, sheet.id, { from: payer }) : takeSpellSlot(tx, sheet.id, slotLevel!))));
     if (!taken.ok) {
       if (!late) changeEconomy(campaignId, token.id, (e) => ({ ...e, reaction: false }));
       return refuse(taken.error);
     }
     await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, userId: actor?.userId ?? taken.character.userId, tokensChanged: false });
   }
+  if (!late && against) await bestEffort('combat.reactionSpent', () => noteReaction(campaignId, against, token.id));
   if (!isFree(option)) void skipEventCardsOf(campaignId, token.id, { late, exceptId: card.id });
   await resendInitiativeState(io, campaignId);
   if (option.source !== 'spell') afterUse(io, campaignId, { token, mapId: card.mapId }, [option.feature ?? option.name]);
@@ -4479,6 +4589,10 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   // A caster the server rolls no save for (its block names none, another system's sheet): asked before anything is spent, and not said why.
   const asked = !wanted ? null : wanted.ability !== 'casting' ? wanted.ability : caster ? await castingAbilityOf(campaignId, caster, event.spell) : null;
   if (wanted && (!dc || !caster || !asked || !(await saveRoller(campaignId, casterRow, asked)))) return refuse('That reaction cannot be taken now');
+  // What the die showed on the table, of one that says its dice on the card.
+  const thrown = option.granted && answer.typed ? { total: answer.typed.total, least: 1 + (option.granted.plus ?? 0), most: option.granted.die + (option.granted.plus ?? 0) } : null;
+  if (answer.typed && !thrown && !typed) return refuse('That reaction takes no typed die');
+  if (thrown && (thrown.total < thrown.least || thrown.total > thrown.most)) return refuse(`${grantedDieText(option.granted!)} gives ${thrown.least} to ${thrown.most}`);
   const spent = await payReaction(io, campaignId, card, ready, actor);
   if (!spent.ok) return spent;
 
@@ -4562,9 +4676,9 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
       hitToMiss(event, target);
     }
   } else if (hook.do === 'ac' && target) {
-    const dice = hook.dice && reactionDice({ dice: hook.dice }, sheet?.data);
-    const roll = dice ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression: dice, kind: 'custom', purpose: option.name }) : null;
-    const ac = typeof target.ac === 'number' ? target.ac + (hook.amount === undefined ? roll?.result ?? 0 : formulaValue(hook.amount, sheet?.data)) : null;
+    const dice = thrown ? String(thrown.total) : hook.dice && reactionDice({ dice: hook.dice, ...(option.granted && { amount: hook.amount }) }, sheet?.data);
+    const roll = dice ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression: dice, kind: 'custom', purpose: `${option.name}${thrown ? ' (typed)' : ''}` }) : null;
+    const ac = typeof target.ac === 'number' ? target.ac + (hook.amount === undefined || option.granted ? roll?.result ?? 0 : formulaValue(hook.amount, sheet?.data)) : null;
     if (ac !== null) target.ac = ac;
     // A hit all the same does half its damage (`orHalve`), where the server rolls it or has.
     // A natural 20 hits whatever the AC, also where it is no critical hit any more.
@@ -4693,7 +4807,7 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
       await saveDamage(member.campaignId, event, target, token);
     } else {
       const audience = (await audiences(member.campaignId, event)).target(token.id);
-      await rollSave(io, member.campaignId, event, target, token, { roller: member, ...(answer.choice === 'face' && { face: answer.face }), ...(answer.choice === 'typed' && { typed: { total: answer.total, natural: answer.natural } }), ...(answer.ability && { ability: answer.ability }) }, audience);
+      await rollSave(io, member.campaignId, event, target, token, { roller: member, ...(answer.choice === 'face' && { face: answer.face }), ...(answer.choice === 'typed' && { typed: { total: answer.total, natural: answer.natural } }), ...(answer.ability && { ability: answer.ability }) }, audience, tokens);
     }
     await afterAnswer(io, member.campaignId, event);
     return { ok: true };
@@ -4940,7 +5054,7 @@ export async function resolveNow(io: Server, member: CombatMember, eventId: stri
     const audience = await audiences(member.campaignId, event);
     for (const target of event.targets.filter((t) => t.pending)) {
       const token = tokens.find((t) => t.id === target.creature.tokenId);
-      if (token) await rollSave(io, member.campaignId, event, target, token, undefined, audience.target(token.id));
+      if (token) await rollSave(io, member.campaignId, event, target, token, undefined, audience.target(token.id), tokens);
       else { delete target.pending; target.outcome = null; }
     }
     await afterAnswer(io, member.campaignId, event, true);
@@ -4984,9 +5098,13 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
   return prompts;
 }
 
+/** So many of the newest applied events keep their card with Undo (as frontend utils/undoCards.ts has it). */
+const UNDO_CARDS = 5;
+
 /**
  * The events still open for this member (a reload), oldest first, each as they may see it: those not applied yet (saves
- * waiting, reactions open, the GM's apply), those whose new form is still to be chosen (`awaitsForm`) and, in a fight, those of its current round.
+ * waiting, reactions open, the GM's apply), those whose new form is still to be chosen (`awaitsForm`), to a GM the newest
+ * that can be taken back and, in a fight, those of its current round.
  * One that waits before its roll and lost its cards goes on from here (resumeLost).
  * shortcut: a fight has no start time to bound by, so open events count from the last day and the round's applied ones
  * from the last hour, the newest 50 of each; bound them by the fight once initiativeState records when it started.
@@ -5001,7 +5119,7 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   const fight = getCombatState(campaignId);
   // "Clear history" holds across a reload: an applied event made and applied before it is not sent again (an open one
   // always is). By the later of the two times (the row's last write, its apply): one made before and applied after stays.
-  const cleared = fight.active ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt : null;
+  const cleared = fight.active || role === 'GM' ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt : null;
   const ofRound = fight.active
     ? prisma.combatEvent.findMany({
       where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, ...(cleared && { updatedAt: { gt: cleared } }), AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['round'], equals: fight.round } }] },
@@ -5012,7 +5130,12 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
     where: { campaignId, unansweredAt: null, createdAt: { gte: new Date(now - 3600_000) }, data: { path: ['awaitsForm'], array_contains: [] } },
     orderBy: { createdAt: 'desc' }, take: 50, select,
   });
-  const rows = new Map([...(await open), ...(await unchosen), ...(await ofRound)].map((r) => [r.id, r]));
+  // The DM's cards of what was applied, whose Undo lasts as long as they do (services/takeBack.ts).
+  const undoable = role !== 'GM' ? Promise.resolve([]) : prisma.combatEvent.findMany({
+    where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, ...(cleared && { updatedAt: { gt: cleared } }), AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['undoable'], equals: true } }] },
+    orderBy: { createdAt: 'desc' }, take: UNDO_CARDS, select,
+  });
+  const rows = new Map([...(await open), ...(await unchosen), ...(await undoable), ...(await ofRound)].map((r) => [r.id, r]));
   const events = [...rows.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     .flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [parsed.data] : []; });
   if (events.length === 0) return [];

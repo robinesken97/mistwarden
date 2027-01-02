@@ -3,7 +3,7 @@
 
 import { useId, type ReactNode } from 'react';
 import { Crosshair, Heart, Shield, ShieldCheck, Swords, Trash2 } from 'lucide-react';
-import { EditorField } from './EditorWindow';
+import { EditorField, EditorSwitch } from './EditorWindow';
 import { FIELD_BOX, SELECT_BOX } from './npcEditor/shared';
 import { Select } from '@/components/ui/Input';
 import { Block, Hint } from '@/components/ui/Block';
@@ -43,6 +43,11 @@ export default function GrowthFields({ campaignId, drafts, onChange }: { campaig
             {drafts.owner && !characters.some((c) => c.id === drafts.owner) && <option value={drafts.owner}>Not in this campaign</option>}
           </Select>
         </EditorField>
+        </div>
+        <div className="col-span-2 flex flex-col gap-3">
+          <EditorSwitch label="Acts right after its owner" hint="It stands behind the owner in the order and rolls no initiative." checked={drafts.turn} onChange={(turn) => onChange({ ...drafts, turn })} />
+          <EditorSwitch label="Acts on command" hint="Anything but moving, Dodge and reactions takes its owner's bonus action." checked={drafts.command} onChange={(command) => onChange({ ...drafts, command })} />
+          <EditorSwitch label="Back after a long rest" hint="With all its hit points, also one that had fallen." checked={drafts.returns} onChange={(returns) => onChange({ ...drafts, returns })} />
         </div>
       </div>
     </Block>

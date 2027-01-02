@@ -3,7 +3,7 @@
 // Modal dialog for creating a new campaign
 // ============================================
 
-import { useState, useCallback, FormEvent } from 'react';
+import { useState, FormEvent } from 'react';
 import { Map as MapIcon } from 'lucide-react';
 import campaignService from '@/services/campaign.service';
 import { GameSystem, type Campaign } from '@/types';
@@ -12,6 +12,7 @@ import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import { BlockStack } from '@/components/ui/Block';
 import { FIELD } from '@/components/ui/SettingsBlocks';
 import { Button, Modal, SCROLL_TO_EDGE, Field, Input, Textarea, Select } from '@/components/ui';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
@@ -35,15 +36,22 @@ export default function CreateCampaignModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleClose = useCallback(() => {
-    if (!loading) {
-      setName('');
-      setGameSystem(GameSystem.FIFTH_EDITION);
-      setDescription('');
-      setError('');
-      onClose();
-    }
-  }, [loading, onClose]);
+  const [asking, setAsking] = useState(false);
+
+  const discard = () => {
+    setAsking(false);
+    setName('');
+    setGameSystem(GameSystem.FIFTH_EDITION);
+    setDescription('');
+    setError('');
+    onClose();
+  };
+  const changed = name !== '' || description !== '' || gameSystem !== GameSystem.FIFTH_EDITION;
+  const handleClose = () => {
+    if (loading) return;
+    if (changed) setAsking(true);
+    else discard();
+  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -84,6 +92,7 @@ export default function CreateCampaignModal({
   };
 
   return (
+    <>
     <Modal mid
       open={isOpen}
       onClose={handleClose}
@@ -173,5 +182,7 @@ export default function CreateCampaignModal({
         </form>
       </div>
     </Modal>
+    <UnsavedDialog isOpen={asking} onConfirm={discard} onCancel={() => setAsking(false)} />
+    </>
   );
 }
