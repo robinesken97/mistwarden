@@ -603,7 +603,7 @@ same way: `ventured` holds `checks` (each with `total`, null where the DM rolls
 it, and `passed`), the `gainCp` added to the purse, and `complication` where one
 came of it, with the `text` of the campaign's table `Downtime complications`. With `passTime` the days pass for the campaign
 as `time.pass` does, ending with a long rest, in the request that is the first to
-store the `downtimeId`; `timePassed` says whether they did, to a repeat too.
+store the `downtimeId`; `timePassed` says whether they did, to a repeat too (null where the days were applied before the server kept it).
 
 ### `POST /api/campaigns/:campaignId/encounter/rate`
 

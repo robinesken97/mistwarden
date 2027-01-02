@@ -141,4 +141,12 @@ describe('Downtime', () => {
     expect(await screen.findByText('Complication: A debt comes due')).toBeInTheDocument();
     expect(screen.getByText('These days were settled before. The time passed.')).toBeInTheDocument();
   });
+
+  it('does not ask for the time of days settled before it was kept', async () => {
+    api.applyDowntime.mockResolvedValue({ downtimeId: 'd', days: 7, timePassed: null, characters: [worked('a', 'Maren', { status: 'already-applied' })] });
+    open();
+    await press();
+    expect(await screen.findByText(/^These days were settled before\. Whether the time passed with them was not kept/)).toBeInTheDocument();
+    expect(screen.queryByText(/let it pass/)).toBeNull();
+  });
 });

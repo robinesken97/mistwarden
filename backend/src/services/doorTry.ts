@@ -28,7 +28,7 @@ import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import type { Token } from '../websocket/shared';
 import { getState } from '../websocket/initiativeState';
-import { acted, answeredOnce, type Repeated } from './answeredOnce';
+import { answeredOnce, type Repeated } from './answeredOnce';
 import { arcaneLockHolds, freed, isDoor, lockDcOf, storedWalls } from './doorLocks';
 import { bestCheck, rollCheck, type BestCheck } from './escape';
 import { tellGms } from './falls';
@@ -189,8 +189,10 @@ async function tryDoorNow(io: Server, actor: EconomyActor, data: DoorTry, contex
     if (spend && changeEconomy(campaignId, token.id, (e) => ({ ...e, action: false })).ok) await resendInitiativeState(io, campaignId);
     return rolled;
   }
-  acted();
   const opened = rolled.total >= dc;
+  const tried = { ok: true as const, opened, how: data.how, total: rolled.total, ...(warning && { warning: `${warning}.` }) };
+  // The action and the roll stand; the door is as it was until it is written below.
+  once.acted({ ...tried, opened: false });
   if (opened) {
     const change = await withMapsLocked([mapId], async (tx) => {
       const fresh = await tx.map.findUnique({ where: { id: mapId }, select: { wallSegments: true } });
@@ -205,7 +207,8 @@ async function tryDoorNow(io: Server, actor: EconomyActor, data: DoorTry, contex
       await tx.map.update({ where: { id: mapId }, data: { wallSegments: toJson(now) } });
       return { before, after };
     });
+    once.acted(tried);
     if (change) await context.changed(mapId, change.before, change.after);
   }
-  return { ok: true, opened, how: data.how, total: rolled.total, ...(warning && { warning: `${warning}.` }) };
+  return tried;
 }

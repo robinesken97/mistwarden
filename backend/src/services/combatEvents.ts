@@ -172,7 +172,7 @@ import { castHeld, SAVE_FIRST, saveOwed, settleHeldSpell } from './heldSpells';
 import { immersedNow } from './immersion';
 import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf, knownTypeOf } from './areaTriggers';
-import { acted, answeredOnce, type Repeated } from './answeredOnce';
+import { answeredOnce, type Repeated } from './answeredOnce';
 import { damageThrows, typedD20Words, typedDamage, typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
 import { asHidden, FOG_SELECT } from './fogCover';
@@ -1319,7 +1319,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   };
   if (empty) {
     // What it took of the turn and the sheet is not given back from here on.
-    acted();
+    once.acted({ ok: true, eventId: event.id, groupId: null, ...told, nobody: true });
     // Told to nobody, and offered as any other cast is: that no window opens would say that nobody was there.
     if (isCast) {
       event.kind = 'cast';
@@ -1342,6 +1342,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const asked: Asked = { member, table, actor, seen: checked.seen, ...alsoNamesOf(event) };
   let stands = false;
   let waits = false;
+  const thrownAny = () => !!event.roll || !!event.heal || !!event.damage || event.targets.some((t) => t.roll);
   if (concentration) notBegun.add(event.id);
   try {
     const groupOf = event.groupId;
@@ -1365,12 +1366,14 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       waits = await openAnnounced(io, campaignId, event, waiting, isCast ? 'castSpell' : 'allyAttacked');
       return waits ? { ok: true as const } : carryOut(io, asked, event, carried, actorSheet, mode, cast, at, { extendsEffect: ask?.extends === true });
     }).catch(async (err) => {
-      if (!spent) throw err;
+      // Paid for or rolled, it stands, and is the DM's to finish.
+      if (!spent && !thrownAny()) throw err;
       await leaveToDm(io, campaignId, event, err);
       return { ok: true as const };
     });
     stands = answer.ok;
     if (!answer.ok) return answer;
+    once.acted({ ok: true, eventId: event.id, groupId: groupOf, ...told });
     if (actor) {
       wardsAnswered(campaignId, actor.id);
       // The caster's own Sanctuary is over (services/wards.ts).
@@ -1394,16 +1397,13 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   } finally {
     if (!stands) notBegun.delete(event.id);
     // So do the turn and the material: an attack or cast that failed with no die rolled took nothing.
-    if (!stands && !event.roll && !event.heal && !event.damage && !event.targets.some((t) => t.roll)) {
+    if (!stands && !thrownAny()) {
       if (counted.undo?.()) await resendInitiativeState(io, campaignId);
       if (spent) await bestEffort('combat.material', async () => {
         const back = await materials?.giveBack?.();
         if (back) await emitCharacterUpdated(campaignId, back, { characterId: back.id, userId: member.userId, tokensChanged: false });
       });
-    } else {
-      acted();
-      await letGo();
-    }
+    } else await letGo();
     if (!stands && !waits && !event.roll && piece?.piece) await bestEffort('combat.flask', () => giveThrownBack(member, piece.piece!));
     // Every exit where nothing was rolled (the store failed, the roll was refused or threw) gives the reaction back.
     if (reacting && !waits && !event.roll) await giveReactionBack(io, campaignId, reacting.id);

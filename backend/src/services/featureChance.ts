@@ -26,7 +26,7 @@ import { chanceAtMost, chanceRest, featureChanceOf, ROUNDS_PER_DAY } from '../ut
 import { sheetAsRead } from '../legacy/sheetConversion';
 import type { FeatureChanceRequest } from '../validators/featureHeal';
 import { emitCharacterUpdated } from '../websocket/utils';
-import { acted, answeredOnce, type Repeated } from './answeredOnce';
+import { answeredOnce, type Repeated } from './answeredOnce';
 import { slotClaim, takeClaim } from './combatCosts';
 import { rollForMember } from './dice';
 import { applyEffect, campaignEffectsMode, inForce } from './effects';
@@ -124,7 +124,8 @@ async function roll(io: Server, member: HealMember, character: Character, data: 
     throw error;
   }
 
-  acted();
+  const answer = { ok: true as const, success, ...(rolled !== undefined && { rolled }), atMost, ...(warnings.length > 0 && { warning: warnings.map((w) => w.replace(/\.$/, '')).join('. ') }) };
+  once.acted(answer);
   if (written.sheet) await emitCharacterUpdated(campaignId, written.sheet, { characterId: character.id, userId: member.userId, tokensChanged: false });
   if (turn.undo) await resendInitiativeState(io, campaignId);
   if (rolled !== undefined) {
@@ -135,5 +136,5 @@ async function roll(io: Server, member: HealMember, character: Character, data: 
     }, undefined, () => thrown.shift() ?? Math.random());
   }
   if (success) await say(io, campaignId, character, name, `succeeds. The DM says what happens${byHand ? `. It cannot be used again for ${daysText(chance.restDays!)}` : ''}`);
-  return { ok: true, success, ...(rolled !== undefined && { rolled }), atMost, ...(warnings.length > 0 && { warning: warnings.map((w) => w.replace(/\.$/, '')).join('. ') }) };
+  return answer;
 }

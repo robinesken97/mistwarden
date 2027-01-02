@@ -1,21 +1,17 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * A request that carries an id of its own is acted on once: sent again with it (a lost acknowledgement, a second press) it
- * is answered as the first was, with `repeated`. One refused is asked anew, and so is one that failed before it did anything.
- * One that failed after that (`acted`) keeps its id: sent again it fails the same way and does nothing twice. Used by combat.request,
- * feature.heal, feature.chance, item.use and others, each with answers of its own.
+ * is answered as the first was, with `repeated`. One refused is asked anew, and so is one that failed before anything it did
+ * stands. What a request did is said with `once.acted(answer)`: should something fail after that, this is its answer, with a
+ * warning, so the page counts the use as done and nobody presses it a second time. Used by combat.request, feature.heal,
+ * feature.chance, item.use and others, each with answers of its own.
  */
 
 import { AsyncLocalStorage } from 'async_hooks';
+import logger from '../utils/logger';
 
-/** The request being answered, and the one it is part of. */
-interface Running { acted: boolean; within?: Running }
-const running = new AsyncLocalStorage<Running>();
-
-/** Said by whatever a request runs, once something it did stands (written, rolled, spent): from here on its id is kept. Nothing outside of one. */
-export function acted(): void {
-  for (let r = running.getStore(); r; r = r.within) r.acted = true;
-}
+/** Added to the answer of a request that failed after what it did stood. */
+export const COUNTED_ALL_THE_SAME = 'It counted, but something after it failed. Look at the sheet and the map before you do it again';
 
 /** How long an answer is kept, at most how many of an event. The client stops using an id a minute earlier (frontend components/sheet/target/keptIds.ts). shortcut: kept in memory, so one sent again after a restart counts twice. */
 export const ANSWER_TTL_MS = 10 * 60 * 1000;
@@ -26,19 +22,32 @@ export type Repeated = { repeated?: true };
 
 /** `keepMs`: how long an answer is kept; null until newer ones push it out. */
 export function answeredOnce<A extends { ok: boolean }>(keepMs: number | null = ANSWER_TTL_MS) {
+  type Done = Extract<A, { ok: true }>;
   const answers = new Map<string, Promise<A>>();
-  return (by: { campaignId: string; userId: string }, requestId: string | undefined, run: () => Promise<A>): Promise<A & Repeated> => {
-    if (!requestId) return run();
+  /** Of the request being answered, whichever of them this code runs for. */
+  const running = new AsyncLocalStorage<{ acted?: Done }>();
+  const answered = (run: () => Promise<A>): Promise<A> => {
+    const own: { acted?: Done } = {};
+    return running.run(own, run).catch((error: unknown) => {
+      if (!own.acted) throw error;
+      logger.error('A request failed after what it did stood; it is answered as done', { err: error });
+      const { warning } = own.acted as { warning?: string };
+      return { ...own.acted, warning: [warning?.replace(/\.$/, ''), COUNTED_ALL_THE_SAME].filter(Boolean).join('. ') };
+    });
+  };
+  const once = (by: { campaignId: string; userId: string }, requestId: string | undefined, run: () => Promise<A>): Promise<A & Repeated> => {
+    if (!requestId) return answered(run);
     const key = JSON.stringify([by.campaignId, by.userId, requestId]);
     const before = answers.get(key);
     if (before) return before.then((a) => (a.ok ? { ...a, repeated: true as const } : a));
-    const own: Running = { acted: false, within: running.getStore() };
-    const answer = running.run(own, run);
+    const answer = answered(run);
     if (answers.size >= ANSWERS_MAX) answers.delete(answers.keys().next().value!);
     answers.set(key, answer);
     const forget = () => { if (answers.get(key) === answer) answers.delete(key); };
-    const keep = () => { if (keepMs !== null) setTimeout(forget, keepMs).unref(); };
-    void answer.then((a) => (a.ok ? keep() : forget()), () => (own.acted ? keep() : forget()));
+    void answer.then((a) => (!a.ok ? forget() : keepMs !== null && void setTimeout(forget, keepMs).unref()), forget);
     return answer;
   };
+  /** What the request did stands now, nothing takes it back: its answer, should what follows fail. Called again, the later one counts. */
+  once.acted = (answer: Done): void => { const own = running.getStore(); if (own) own.acted = answer; };
+  return once;
 }

@@ -44,7 +44,7 @@ import { seenBy } from './effects';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import logger from '../utils/logger';
 import type { WallSegment } from '../types/walls';
-import { acted, answeredOnce } from './answeredOnce';
+import { answeredOnce } from './answeredOnce';
 import { featureTeleport } from './featureTeleport';
 import { NotPaid } from './featureSave';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
@@ -250,7 +250,7 @@ async function teleport(io: Server, actor: EconomyActor, data: TeleportRequest):
     await taken?.undo();
     return refuse(written.refused ?? 'That did not work');
   }
-  acted();
+  once.acted({ ok: true, check, moved: true });
 
   if (written.vanishes) vanished.set(token.id, { campaignId: actor.campaignId, mapId: map.id });
   await broadcastMapData(io, actor.campaignId, written.row);

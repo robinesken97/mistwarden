@@ -172,7 +172,7 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
       <Modal open onClose={onClose} title="Pass time" icon={Clock} size="sm" phoneSheet fitContent footer={<Button type="button" variant="soft-accent" onClick={onClose}>Done</Button>}>
         <ListBody lead={<span role="status">{[
           some('applied') ? `${plural(done.days, 'day')} settled.` : some('already-applied') ? 'These days were settled before.' : 'Nothing was taken from a purse.',
-          draft.passTime && (done.timePassed ? 'The time passed.' : 'The time did not pass, let it pass from Pass time.'),
+          draft.passTime && (done.timePassed === null ? 'Whether the time passed with them was not kept: look at your effects and the calendar.' : done.timePassed ? 'The time passed.' : 'The time did not pass, let it pass from Pass time.'),
         ].filter(Boolean).join(' ')}</span>}>
           <ListGroup name="Characters" rows={done.characters.map(resultRow)} />
         </ListBody>

@@ -8,6 +8,7 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import * as wsUtils from '../utils';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { afflictionById, afflictionEffect, startState } from '../../utils/afflictions';
@@ -146,6 +147,18 @@ describe('Lay on Hands', () => {
     await automation({ standardActions: 'auto', deathSaves: 'auto' });
     expect((await use([{ tokenId: 'finn', points: 1 }])).ok).toBe(true);
     expect(await read(friendId)).toMatchObject({ hp: { current: 1 }, deathSaves: { successes: 0, failures: 0 } });
+  });
+
+  it('is answered as done where telling of it fails, so nobody is asked to try again', async () => {
+    const before = (await read(friendId)).hp.current;
+    const failing = jest.spyOn(wsUtils, 'emitCharacterUpdated').mockImplementation(async (_campaign, character) => { if (character.id === healerId) throw new Error('no connection'); });
+    try {
+      const requestId = randomUUID();
+      const answer = await use([{ tokenId: 'finn', points: 5 }], { requestId });
+      expect(answer).toMatchObject({ ok: true, total: 5, points: { spent: 5, left: 25 }, warning: expect.stringContaining('It counted') });
+      expect(await use([{ tokenId: 'finn', points: 5 }], { requestId })).toEqual({ ...answer, repeated: true });
+    } finally { failing.mockRestore(); }
+    expect([await poolUsed(), (await read(friendId)).hp.current]).toEqual([5, before + 5]);
   });
 
   it('spends and heals once for one request id, also at the same moment, and two at once never spend a point twice', async () => {

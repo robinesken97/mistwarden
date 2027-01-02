@@ -61,7 +61,7 @@ import { noteSpent } from './turnEvents';
 import { harmsItsTarget, hitPointsOf, sheetOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
-import { acted, answeredOnce, type Repeated } from './answeredOnce';
+import { answeredOnce, type Repeated } from './answeredOnce';
 import { GIVEN, GIVEN_IN_RAGE, GIVEN_ONLY, GIVEN_ONLY_IN_RAGE, applyEffect, seenBy, endRows, inForce, resolveTargets, sendEffectsState, type WithinApply } from './effects';
 import { grantEffectTempHp } from './effectTempHp';
 import { say } from './featureTurn';
@@ -272,7 +272,8 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     if (error instanceof NotSpent) return refuse(error.message);
     throw error;
   }
-  acted();
+  // What each creature got may still have to be read: without it, who was named.
+  once.acted({ ok: true, total, ...(left !== null && { points: { spent: chosen, left: Math.max(0, left - chosen) } }), healed: patients.flatMap((p) => p.named) });
   if ([...given.values()].some((g) => !g.reached)) warnings.push('Not every creature was healed');
   if (feature.temp) for (const patient of patients) await giveTemporary(io, campaignId, healer, entry.name, feature, patient, feature.points === undefined ? total + (feature.hitDice ? await hitDiceOf(patient) : 0) : patient.points);
 
