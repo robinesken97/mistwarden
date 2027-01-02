@@ -145,7 +145,10 @@ export async function campaignItems(campaignId: string | null, reader: ItemReade
   if (kept.size > 0 && !listedOnly) for (const id of (await ownSheets(campaignId, reader.userId)).flatMap(sheetItemLinks)) kept.delete(id);
   const overridden = new Set(rows.flatMap((r) => (r.campaignId !== null && r.baseItemId !== null ? [r.baseItemId] : [])));
   const shown = rows.filter((r) => (r.campaignId === null ? !overridden.has(r.id) && !kept.has(r.id) : shownTo(r, held))).map((r) => toldItem(r, rule, campaignId));
-  return listedOnly ? oneGearPerName(shown, rows, held, library?.prefers) : shown;
+  if (!listedOnly) return shown;
+  // A hidden version of a DM only entry is the DM's alone, as the entry was.
+  const standing = rows.filter((r) => !(r.hidden && r.baseItem && rule.is(r.baseItem)));
+  return oneGearPerName(shown, standing, held, library?.prefers);
 }
 
 /** The kinds of the SRD's plain equipment, which books print again. */

@@ -421,6 +421,18 @@ describe('gear of one name with a version of the campaign', () => {
   }
   const brief = (items: Listed[]) => Object.fromEntries(items.map((i) => [i.id, i.sameAs ?? null]));
 
+  it('stands for none as the changed version of a DM only entry, until the DM shows it', async () => {
+    const t = await table();
+    const srd = await t.gear('srd');
+    const book = await t.gear(`custom:${tag}`, { dmOnly: true });
+    const version = await t.change(book.id, { costCp: 5 });
+    expect((await t.list(t.dm)).map((i) => [i.id, i.hidden, i.sameAs]).sort()).toEqual([[srd.id, false, undefined], [version, true, undefined]].sort());
+    expect((await t.list(t.user)).map((i) => i.id)).toEqual([srd.id]);
+    await t.dm.agent.put(`/api/campaigns/${t.campaignId}/items/${version}`).send({ hidden: false });
+    expect((await t.list(t.user)).find((i) => i.id === srd.id)?.sameAs).toBe(version);
+    await t.clear();
+  });
+
   it('is the one entry with a new price, for the DM and the players', async () => {
     const t = await table();
     const [srd, book] = [await t.gear('srd', { description: 'It burns.' }), await t.gear(`custom:${tag}`)];
