@@ -232,7 +232,7 @@ async function spend(using: Using, { points, target, which, typed }: FeatureUseO
     const there = now ? await targetOf({ ...using, ...now, warnings: [] }, target, block.feet ?? 5) : null;
     if (there?.ok === false) return there;
     const taken = await take();
-    // No dice are left to roll in it, so nothing else puts the total in the log: said as it is paid for, on a card later than it was asked.
+    // No dice are left to roll in it, so nothing else puts the total in the log: said once the price is taken, on a card later than it was asked.
     if (taken.ok && typed) await rollForMember(io, member, {
       expression: typedExpression(typed), kind: 'damage' in does.action ? 'damage' : 'heal', purpose: `${name}${typedWords(typed)}`, label: name, characterName: character.name,
       ...(holder.mapId ? { tokenId: holder.token.id, mapId: holder.mapId } : { sheetId: character.id }), ...(holder.token.visible === false && { secret: true }),
