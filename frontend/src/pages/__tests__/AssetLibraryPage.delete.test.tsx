@@ -104,7 +104,7 @@ describe('Asset Library delete', () => {
     await startDeleteFromCard();
 
     await waitFor(() => expect(api.deleteAsset).toHaveBeenCalledWith('asset-9'));
-    expect(await screen.findByText('Asset deleted successfully')).toBeInTheDocument();
+    expect(await screen.findByText('Asset deleted successfully.')).toBeInTheDocument();
   });
 
   it('shows where an asset in use is used, and forces the delete only after a second yes', async () => {
@@ -120,7 +120,7 @@ describe('Asset Library delete', () => {
     await userEvent.click(within(warning).getByRole('button', { name: 'Delete anyway' }));
 
     await waitFor(() => expect(api.deleteAsset).toHaveBeenLastCalledWith('asset-9', { force: true }));
-    expect(await screen.findByText('Asset deleted successfully')).toBeInTheDocument();
+    expect(await screen.findByText('Asset deleted successfully.')).toBeInTheDocument();
   });
 
   it('forces nothing when the warning is cancelled', async () => {
@@ -142,7 +142,7 @@ describe('Asset Library delete', () => {
     renderPage();
     await startDeleteFromCard();
 
-    expect(await screen.findByText('Only the owner can delete personal assets')).toBeInTheDocument();
+    expect(await screen.findByText('Only the owner can delete personal assets.')).toBeInTheDocument();
   });
 
   it('asks about an asset in use from the detail panel too', async () => {

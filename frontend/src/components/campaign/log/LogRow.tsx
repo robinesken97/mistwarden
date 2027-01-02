@@ -38,8 +38,8 @@ export function Name({ name }: { name: LogName }) {
       {/* Hidden as everywhere: the struck eye before the muted word. */}
       {name.hidden && (
         <span className="text-sm font-normal text-ink-muted">
-          {/* 8 px to the name, 6 in a narrow log, where the mark then ends 8 px before the column's line; as a space it is gone where the mark wraps. */}
-          <Hidden>,</Hidden><span className="[word-spacing:0.25rem] @max-[23.125rem]/log:[word-spacing:0.125rem]">{' '}</span>
+          {/* 6 px to the name; as a space it is gone where the mark wraps. */}
+          <Hidden>,</Hidden><span className="[word-spacing:0.125rem]">{' '}</span>
           <span className="whitespace-nowrap">
             <Cut size={14} mode="name" className="mr-[0.3125rem] inline-flex [vertical-align:calc(.35em-0.4375rem)]"><EyeOff aria-hidden="true" size={14} strokeWidth={1.6} /></Cut>
             Hidden
@@ -75,6 +75,8 @@ function State({ state, at, line = false }: { state: LogState; at: number; line?
         concentration ? 'flex flex-wrap items-start gap-x-[0.3125rem] gap-y-3' : cn(CAP, !line && 'whitespace-nowrap'),
         // Beside the name it keeps its full width, else the measure reads a squeezed one.
         !line && 'relative top-[calc(-1cap/14)] max-w-full shrink-0',
+        // 6 to the name, 12 between two states.
+        !line && '[[data-state]+&]:ml-1.5',
         'text-sm leading-5 font-normal',
         down && !pending ? 'text-danger-ink' : 'text-ink-muted',
       )}
@@ -102,7 +104,7 @@ function Title({ name, states, below }: { name: LogName; states: readonly LogSta
     <span className="flex flex-wrap items-baseline gap-x-1 gap-y-2">
       {cut > 0 && <span className={CAP}>{name.text.slice(0, cut)}</span>}
       {/* Never wraps by itself: what has no room is already in `below`. */}
-      <span className="flex min-w-0 items-baseline gap-x-2">
+      <span className="flex min-w-0 items-baseline gap-x-1.5">
         {/* Keeps its width beside a state (the measure needs it); only a word wider than the column breaks. */}
         <span data-log-last-word="" className={cn(CAP, 'max-w-full shrink-0')}><Name name={{ ...name, text: name.text.slice(cut) }} /></span>
         {states.map((state, i) => !below.includes(i) && <State key={i} at={i} state={state} />)}
@@ -113,11 +115,12 @@ function Title({ name, states, below }: { name: LogName; states: readonly LogSta
 
 /** The states with no room beside the name's last word, filled in their order: their places. */
 export function statesBelow(room: number, name: number, widths: readonly number[], gap: number): number[] {
-  let used = name;
+  let used = name, before = gap;
   return widths.flatMap((width, i) => {
     // The sketch lets "Warlord, Down" hang 1 px over the column, into the gap before the line.
-    if (used + gap + width > room + 1.5) return [i];
-    used += gap + width;
+    if (used + before + width > room + 1.5) return [i];
+    used += before + width;
+    before = gap * 2;
     return [];
   });
 }
@@ -135,7 +138,7 @@ function useStatesBelow(states: readonly LogState[]) {
       // A hidden log measures nothing: the states stay where they are until it is shown.
       if (!room) return;
       const widths = states.map((_, i) => width(column.querySelector(`[data-state-at="${i}"]`)));
-      const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
+      const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.375;
       setBelow(statesBelow(room, width(column.querySelector('[data-log-last-word]')), widths, gap).join());
     };
     place();

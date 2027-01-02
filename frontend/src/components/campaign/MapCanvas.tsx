@@ -3764,14 +3764,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * click's second, whose first may have moved the map from under it.
    */
   const groundPressRef = useRef<{ x: number; y: number; panned: boolean; clears: boolean; again?: boolean; mapPx?: { x: number; y: number }; token?: { token: Token; toggles: boolean; detail: number } } | null>(null);
-  /** The press before opened a creature's block and may have moved the map. */
+  /** The press before opened a creature's block and may have moved the map: a double click's second press then picks nothing, as another creature may lie under it. */
   const movedMapRef = useRef(false);
   /**
    * A mouse button pressed on a token this viewer may move, not yet moved:
    * a click if it lifts (select, and open what openPressed says), a carry
    * once it moves past the slop.
    */
-  const tokenPressRef = useRef<{ token: Token; x: number; y: number; detail: number; toggles: boolean } | null>(null);
+  const tokenPressRef = useRef<{ token: Token; x: number; y: number; detail: number; toggles: boolean; again: boolean } | null>(null);
   /** Select `token` alone, or with Shift, Cmd or Ctrl held add it to the selection or take it out. */
   const selectByPress = (token: Token, e: MapPointer | { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
     if (e.shiftKey || e.metaKey || e.ctrlKey) useGameStore.getState().toggleTokenSelected(token.id);
@@ -4006,14 +4006,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // at whatever is drawn on top: a player standing on the same square as an
         // NPC could otherwise never pick their own token up again.
         const token = getMovableTokenAtPosition(gridPoint.x, gridPoint.y);
+        if (e.detail < 2) movedMapRef.current = false;
+        const again = movedMapRef.current;
         console.log('🔍 Movable token at click position:', token?.name || 'none');
 
         if (token && via !== 'drag') {
           // A click or a tap selects the token and opens it; the token moves by a drag with the button or the finger held. A
           // mouse's press waits to see which it is (move, up).
           if (via === 'mouse') {
-            tokenPressRef.current = { token, x: e.clientX, y: e.clientY, detail: e.detail, toggles: e.shiftKey || e.metaKey || e.ctrlKey };
-          } else if (drawnIds.has(token.id)) {
+            tokenPressRef.current = { token, x: e.clientX, y: e.clientY, detail: e.detail, toggles: e.shiftKey || e.metaKey || e.ctrlKey, again };
+          } else if (drawnIds.has(token.id) && !again) {
             selectByPress(token, e);
             setSelectionDetailsClosedFor(null);
             openPressed(token, { toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail });
@@ -4059,12 +4061,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             return true;
           }
           const seen = via === 'drag' ? null : getHoverTokenAt(gridPoint.x, gridPoint.y);
-          if (seen) {
+          if (seen && !again) {
             selectByPress(seen, e);
             setSelectionDetailsClosedFor(null);
           }
-          groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: via !== 'drag' && !seen, again: e.detail >= 2 && movedMapRef.current, mapPx, token: seen ? { token: seen, toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail } : undefined };
-          movedMapRef.current = false;
+          groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: via !== 'drag' && !seen, again, mapPx, token: seen ? { token: seen, toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail } : undefined };
           // Only start panning if we're not holding a token
           mapControls.startDrag(e);
         }
@@ -4112,7 +4113,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       tokenPressRef.current = null;
       if (tokenPress) {
         const { token } = tokenPress;
-        if (drawnIds.has(token.id)) {
+        if (drawnIds.has(token.id) && !tokenPress.again) {
           selectByPress(token, { shiftKey: tokenPress.toggles, metaKey: false, ctrlKey: false });
           setSelectionDetailsClosedFor(null);
           openPressed(token, tokenPress);

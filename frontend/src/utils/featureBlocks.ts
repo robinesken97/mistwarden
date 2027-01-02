@@ -201,7 +201,7 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
     return [{ key: `die-${c.index}`, label: `${text} (${c.name}${left(c.left)})`, use: { type: 'die', index: c.index, name: c.name, do: c.action.do, sides: c.sides } }];
   });
   const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d): DieRow => ({
-    key: `granted-${d.index}`, label: `Add ${grantedDieText(d)} (${d.featureName} from ${d.from})`, use: { type: 'granted', die: d }, drop: `Remove the ${grantedDieText(d)} (${d.featureName} from ${d.from})`,
+    key: `granted-${d.index}`, label: `Add ${grantedDieText(d).replace('+', ' + ')} (${d.featureName} from ${d.from})`, use: { type: 'granted', die: d }, drop: `Remove the ${grantedDieText(d)} (${d.featureName} from ${d.from})`,
   }));
   const extra = extraD20Expression(expression) !== null && kind !== 'damage'
     ? extraD20Options(sheet, kind).map((o): DieRow => ({ key: `extra-${o.index}`, label: `Extra d20 (${o.name}, ${o.usesLeft} left)`, use: { type: 'extraD20', index: o.index, name: o.name } }))

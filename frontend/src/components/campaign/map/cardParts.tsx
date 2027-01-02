@@ -559,7 +559,7 @@ export const RAIL_CARD_REM = 21;
  */
 export function RailCard({ title, line, label = title, icon: Icon, onClose, closeLabel = 'Close', tabs, children, strip = false, foot, headProps, className }: RailCardProps) {
   // Its last 1rem is padding or the air under the last row (.row-list's margins): hidden alone, that is no more to show.
-  const { ref: bodyCue, more } = useScrollMore<HTMLDivElement>(undefined, 'y', parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+  const { ref: bodyCue, more } = useScrollMore<HTMLDivElement>(undefined, 'y', (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / (foot ? 2 : 1));
   return (
     <section
       data-rail-card=""
@@ -588,8 +588,8 @@ export function RailCard({ title, line, label = title, icon: Icon, onClose, clos
         </div>
         {tabs}
       </div>
-      {/* Over a foot its bottom padding is the foot's own room, so what scrolls runs up to the buttons. Its scroll padding brings a focused control in with its ring, not cut off at the edge. */}
-      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-x-hidden overflow-y-auto overscroll-contain scroll-py-u8 px-u16 pb-u16', tabs ? 'pt-u8' : 'pt-u24', !!foot && 'scroll-pb-u24 -mb-u16', scrollFade(more, { axis: 'y' }))}>
+      {/* Over a foot half its bottom padding is the foot's own room, so what scrolls ends 8 px over the buttons. Its scroll padding brings a focused control in with its ring, not cut off at the edge. */}
+      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-x-hidden overflow-y-auto overscroll-contain scroll-py-u8 px-u16', foot ? 'scroll-pb-u16 -mb-u8 pb-u8' : 'pb-u16', tabs ? 'pt-u8' : 'pt-u24', scrollFade(more, { axis: 'y' }))}>
         {children}
       </div>
       {/* Its own padding lets a press through to what scrolls under it. */}
