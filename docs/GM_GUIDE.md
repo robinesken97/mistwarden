@@ -1749,8 +1749,8 @@ Every key in the player guide's [Keyboard Shortcuts](PLAYER_GUIDE.md#keyboard-sh
 | Add a wall to the selection, or take it out | `Shift + click` |
 | Delete the selected walls | `Delete` `Backspace` |
 | Finish a wall line | `Double-click` |
-| Undo the last wall change | `Ctrl + Z` |
-| Redo a wall change | `Ctrl + Y` `Ctrl + Shift + Z` |
+| Undo the last wall change, while the **Walls** tab is open | `Ctrl + Z` |
+| Redo a wall change, while the **Walls** tab is open | `Ctrl + Y` `Ctrl + Shift + Z` |
 | Undo the last light change, while the **Lights** tab is open | `Ctrl + Z` |
 | Redo a light change, while the **Lights** tab is open | `Ctrl + Y` `Ctrl + Shift + Z` |
 | Select part of the picture, while **Mapmaker** is on | `S` |
@@ -1882,7 +1882,7 @@ To change a value from the keyboard, Tab to the number, press **Enter**, type th
 
 Click **Next turn** to advance to the next combatant in the order. After the last combatant the next round starts at the top. **Next round**, in the **...** menu beside it, passes the turns left in this round and starts the next round at the top. It asks first, saying how many turns it passes. Those turns count for effects as if you had clicked **Next turn** through them (durations tick and end-of-turn saves are said). Only the line that a creature is surprised is left out. A dying character whose turn is passed is still asked for its death save. If a reaction card of this turn is still open, **Next turn** and **Next round** first ask you whether it counts as skipped (**Skip and pass**). Your players can end their own turn too (**End turn** in their tracker). It does exactly what **Next turn** does.
 
-Clicked too far? **Previous turn**, the first entry of the **...** menu beside **Next turn**, moves the marker one combatant back, over the start of a round into the round before, but never before the fight's first turn. It undoes nothing: damage, ended effects, recharges and saves stay as they are, and the creature keeps what it has already spent this turn. **Next turn** then goes on without counting effects or asking for saves a second time.
+Clicked too far? **Previous turn**, the first entry of the **...** menu beside **Next turn**, moves the marker one combatant back, over the start of a round into the round before, but never before the fight's first turn. It undoes nothing (nor does the arrow in the top bar, for a turn passed on): damage, ended effects, recharges and saves stay as they are, and the creature keeps what it has already spent this turn. **Next turn** then goes on without counting effects or asking for saves a second time.
 
 **A second turn.** A Thief with Thief's Reflexes (5E) takes two turns in the first round by itself, the second at their initiative minus 10. One that is surprised does not.
 
@@ -2442,7 +2442,7 @@ A map whose picture is not a PNG, JPEG, WebP or GIF image, such as a map picture
 ### Undo / Redo
 
 You can take back up to 49 wall edits:
-- **Ctrl+Z** (or **Cmd+Z**) — Undo last wall change
+- **Ctrl+Z** (or **Cmd+Z**) — Undo last wall change, while the **Walls** tab is open. With no wall change left, or another tab open, the key takes back [what you did last at the table](PLAYER_GUIDE.md#taking-something-back)
 - **Ctrl+Y** / **Ctrl+Shift+Z** — Redo
 - The undo/redo buttons are also in the Walls tab. Like **Ctrl+Z**, the tab's **Undo** takes back the last corner of a polygon you are drawing first, then a line you are drawing, and only then the last wall change
 - While another tab of **DM tools** is open, the keys work on that tab: on the fog, or on the lights

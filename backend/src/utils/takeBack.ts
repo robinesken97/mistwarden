@@ -51,7 +51,7 @@ export interface HpLink {
    */
   taken?: { at: string; dc: number; damage: number; offer?: true; held?: true };
 }
-export type Link = HpLink & { id: number; undone: boolean };
+export type Link = HpLink & { id: number; undone: boolean; /** The event it came of: the darts of one are a link each. */ eventId?: string };
 
 const within = (n: number, most: number) => Math.max(0, Math.min(most, n));
 
@@ -64,8 +64,8 @@ function withEffect(pools: Pools, { effect, ward, max, gone }: Extract<HpChange,
   return { ...pools, max: highest, current: highest === null ? pools.current : Math.min(pools.current, highest), wards: ward ? inOrder([...(others ?? []), ...(comes ? [ward] : [])]) : pools.wards };
 }
 
-/** `did` done to these, as the change itself counts it (pointWards.ts, rules/hitPoints.ts applyHitPointChange, rules/transform.ts formDamage). */
-export function change(pools: Pools, did: HpChange): Pools {
+/** `oneBlow`: with the one that brought it to 0 hit points, so that it costs no failed death save there. `did` done to these, as the change itself counts it (pointWards.ts, rules/hitPoints.ts applyHitPointChange, rules/transform.ts formDamage). */
+export function change(pools: Pools, did: HpChange, oneBlow = false): Pools {
   if ('grant' in did) return { ...pools, temp: Math.max(pools.temp, did.grant) };
   if ('effect' in did) return withEffect(pools, did);
   const before = pools.current;
@@ -82,7 +82,7 @@ export function change(pools: Pools, did: HpChange): Pools {
   const lowest = did.floor !== undefined && before > 0 ? Math.min(before, did.floor) : 0;
   const current = Math.max(lowest, before - left);
   const { shape, ...rest } = pools;
-  return { ...rest, ...(shape !== undefined && (form !== null || pools.form === null) && { shape }), current, temp, form, wards, saves: pools.saves && savesAfter(pools.saves, { before, after: current, through: left, max: pools.max ?? did.max ?? 0 }, did) };
+  return { ...rest, ...(shape !== undefined && (form !== null || pools.form === null) && { shape }), current, temp, form, wards, saves: pools.saves && oneBlow ? pools.saves : pools.saves && savesAfter(pools.saves, { before, after: current, through: left, max: pools.max ?? did.max ?? 0 }, did) };
 }
 
 /** The death saves after damage, as websocket/handlers/characters.ts withDeathSaves stores them. */
@@ -161,6 +161,8 @@ export function replay(links: readonly Link[], turned: ReadonlySet<number>, live
   let elsewhere = false;
   let told: Told | undefined;
   const raises = links.some((l) => turned.has(l.id) && 'effect' in l.did && !!l.did.max);
+  /** The event that brought it to 0 hit points, while it lies there: its later darts are one blow with that one, as where it is applied (services/combatEvents.ts). */
+  let felledBy: string | undefined;
   /** The shape the last link turned left it in. */
   let shape: { of: string | undefined } | null = null;
   const reach = (found: Pools): { now: Pools; left: Pools } => {
@@ -186,7 +188,8 @@ export function replay(links: readonly Link[], turned: ReadonlySet<number>, live
       continue;
     }
     const { now: before, left } = reach(link.before!);
-    const after = undone ? before : change(before, did);
+    const after = undone ? before : change(before, did, before.current <= 0 && felledBy !== undefined && felledBy === link.eventId);
+    if (after.current > 0) felledBy = undefined; else if (before.current > 0) felledBy = link.eventId;
     at = { now: after, left: known(left, link.after!) };
     out.push({ ...link, before, after, undone });
     if (turned.has(link.id)) shape = { of: link.after!.shape };

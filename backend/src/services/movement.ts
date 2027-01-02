@@ -116,7 +116,8 @@ function withWalk({ straight: _before, ...e }: TurnEconomy, walk: StraightWalk |
   return { ...e, ...(walk && { straight: walk }) };
 }
 
-const turnOf = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
+/** The turn now, as a move's feet are counted to it. */
+export const turnOf = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
 
 /** The tokens one player is sent (services/effects.ts seenBy): none under the map's painted fog but their own. */
 type Shown = ReadonlySet<string>;
@@ -192,6 +193,11 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
 
 const footprint = (t: Pick<Token, 'size'>) => ({ width: t.size?.width ?? 1, height: t.size?.height ?? 1 });
 
+/** The feet between two places, straight across open ground. */
+export const straightFt = (from: Cell, to: Cell, map: GridFrame & { feetPerSquare: number; diagonalRule: string }): number => Math.round(isHexGrid(map)
+  ? hexDistance(from, to, map) * (map.feetPerSquare || 5)
+  : pathCostFt(from, straightPath(from, to), { feetPerSquare: map.feetPerSquare || 5, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult: new Set(), costly: new Map(), size: undefined, slowed: false }));
+
 /** What the GMs are told of a move once it is written: a creature in its way that a player is not sent. */
 export interface MoveNotice { tokenId: string; text: string }
 /** The squares the acting creature's counted move went over, without the start (TokenMovedEvent `path`). */
@@ -242,9 +248,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const rules = map.campaign.rules && typeof map.campaign.rules === 'object' && !Array.isArray(map.campaign.rules) ? map.campaign.rules as Record<string, unknown> : {};
   const surprised = surpriseRefusal(getState(campaignId).combatants.find((c) => c.tokenId === token.id), rules, 'act');
   if (surprised && getState(campaignId).currentTokenId === turnOfId) return { refused: surprised };
-  const walkedFt = Math.round(isHexGrid(map)
-    ? hexDistance(token.position, to, map) * (map.feetPerSquare || 5)
-    : pathCostFt(token.position, straightPath(token.position, to), { feetPerSquare: map.feetPerSquare || 5, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult: new Set(), costly: new Map(), size: token.size, slowed: false }));
+  const walkedFt = straightFt(token.position, to, map);
   const walk = (e: TurnEconomy) => straightWalk(e.straight, { from: token.position, to, feet: walkedFt, level: climbedFt === 0 }, map, e.counted?.length ?? 0);
   if (movementRule(map.campaign.automation) === 'manual') {
     // No feet are counted, but a straight walk is read all the same. The order is sent again as after a counted move: a change of it stops a send still under way.

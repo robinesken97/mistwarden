@@ -1,3 +1,4 @@
+import type { ActiveEffect } from '@prisma/client';
 import logger from '../utils/logger';
 import type { Token } from '../websocket/shared';
 
@@ -14,6 +15,8 @@ export type TokenMovedEvent = {
   byUserId?: string;
   /** The mover judged this move's crossing of the fog itself, on the map as it was before the write (services/fogChange.ts afterFogEdited). */
   fogFollowed?: true;
+  /** Filled with the grapples this move ended, for a mover that wants to know (services/reactions.ts). */
+  grapplesEnded?: ActiveEffect[];
   /** Every token that moved in this same action (a take-along teleport, a mount and its riders), this one included. One event is sent per token, and the first listener run settles the zones for all of them. */
   group?: readonly string[];
   /** The map's tokens as the move left them, where the mover has them in hand. */
@@ -26,8 +29,10 @@ export type TokenMovedEvent = {
    * it provokes no opportunity attack and costs no movement, but every other
    * listener (a grapple ended, an area entered) takes it as a move. `push` (token.push, services/forcedMove.ts) is
    * forced movement: it provokes no opportunity attack and costs no movement, and its `path` is the squares it crossed.
+   * `undo` is a move taken back or done again (services/tableUndo.ts): what depends on where it stands follows, and nothing is
+   * set off or ended: no opportunity attack or reaction, no trap or trigger, no area's or aura's damage or save, no grapple out of reach.
    */
-  kind: 'move' | 'drop' | 'put' | 'teleport' | 'push';
+  kind: 'move' | 'drop' | 'put' | 'teleport' | 'push' | 'undo';
 };
 
 type Listener = (event: TokenMovedEvent) => void | Promise<void>;

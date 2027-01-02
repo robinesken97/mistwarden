@@ -40,6 +40,7 @@ import { inBackgroundAfter } from '../utils/backgroundWork';
 import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, playersAmong, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
 import { SummonCastSchema, validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, OBJECT_ON_A_CREATURE_MESSAGE, SIEGE_ON_A_CREATURE_MESSAGE, type TokenHpChange } from '../validators/tokens';
+import { undoable } from '../services/tableUndo';
 import { applyTokenHpChange } from '../utils/rules/hitPoints';
 import { remapCells, remapFog } from '../utils/remapFog';
 import { remapMemory, sentMemory, storedMemory, type SentMemory } from '../utils/exploredMemory';
@@ -2462,7 +2463,7 @@ export async function afterTokensAdded(campaignId: string, mapId: string, userId
  *   metadata: object
  * }
  */
-router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/:id/tokens', campaignGM, undoable(async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id: mapId } = req.params;
     const userId = req.session.userId!;
@@ -2511,7 +2512,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       message: 'Failed to add token.',
     });
   }
-});
+}));
 
 /**
  * POST /api/campaigns/:campaignId/maps/:id/summons
@@ -2579,7 +2580,7 @@ export class SummonRefused extends Error {
  * GM can update any token
  * Players can only update tokens where controlledBy matches their userId
  */
-router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
+router.put('/:id/tokens/:tokenId', campaignMember, undoable(async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id: mapId, tokenId } = req.params;
     const userId = req.session.userId!;
@@ -3199,7 +3200,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       message: 'Failed to update token.',
     });
   }
-});
+}));
 
 /**
  * POST /api/campaigns/:campaignId/maps/:id/tokens/move
@@ -3324,7 +3325,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
  * Remove a token from the map
  * Requires: GM role
  */
-router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id/tokens/:tokenId', campaignGM, undoable(async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, id: mapId, tokenId } = req.params;
 
@@ -3410,7 +3411,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
       message: 'Failed to remove token.',
     });
   }
-});
+}));
 
 // ============================================================
 // WALL SEGMENT ENDPOINTS// All write endpoints require GM role.

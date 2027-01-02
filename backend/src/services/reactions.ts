@@ -738,26 +738,33 @@ const names = (token: Pick<Token, 'id' | 'characterId'>, tokenId: string | null,
 export const heldBy = (row: ActiveEffect, target: Token, grappler: Token): boolean =>
   names(target, row.targetTokenId, row.targetCharacterId) && names(grappler, row.sourceTokenId, row.sourceCharacterId);
 
+/** The grapples of these tokens, whichever side of them, whose two sides are out of reach of each other on this map. */
+export async function grapplesOutOfReach(campaignId: string, mapId: string, tokenIds: readonly string[]): Promise<ActiveEffect[]> {
+  const rows = await grappleRows(campaignId);
+  if (rows.length === 0) return [];
+  const map = await mapTokens(campaignId, mapId);
+  if (!map) return [];
+  return rows.filter((r) => {
+    const { held, by } = sidesOfGrapple(r, map.tokens);
+    if (![...held, ...by].some((t) => tokenIds.includes(t.id)) || held.length === 0 || by.length === 0) return false;
+    // A character with several tokens on the map: any of them that still holds keeps it.
+    return !by.some((g) => held.some((t) => withinReach(g, t, reachFt(g), map)));
+  });
+}
+
+/** Of these tokens, the ones of the creature held and of the one that holds it. */
+export const sidesOfGrapple = <T extends Pick<Token, 'id' | 'characterId'>>(row: ActiveEffect, tokens: readonly T[]): { held: T[]; by: T[] } =>
+  ({ held: tokens.filter((t) => names(t, row.targetTokenId, row.targetCharacterId)), by: tokens.filter((t) => names(t, row.sourceTokenId, row.sourceCharacterId)) });
+
 /**
  * End the grapples a move breaks: the grappled creature is out of its
  * grappler's reach, whichever of the two moved and however. A creature the
  * grappler dragged along is stored with its move, so it is still in reach here.
  */
 export async function grapplesAfterMove(io: Server, event: TokenMovedEvent): Promise<number> {
-  const rows = await grappleRows(event.campaignId);
-  if (rows.length === 0) return 0;
-  const map = await mapTokens(event.campaignId, event.mapId);
-  if (!map) return 0;
-  const moved = map.tokens.find((t) => t.id === event.tokenId);
-  if (!moved) return 0;
-  const broken = rows.filter((r) => {
-    const targets = map.tokens.filter((t) => names(t, r.targetTokenId, r.targetCharacterId));
-    const grapplers = map.tokens.filter((t) => names(t, r.sourceTokenId, r.sourceCharacterId));
-    if (![...targets, ...grapplers].includes(moved) || targets.length === 0 || grapplers.length === 0) return false;
-    // A character with several tokens on the map: any of them that still holds keeps it.
-    return !grapplers.some((g) => targets.some((t) => withinReach(g, t, reachFt(g), map)));
-  });
+  const broken = await grapplesOutOfReach(event.campaignId, event.mapId, [event.tokenId]);
   if (broken.length === 0) return 0;
+  event.grapplesEnded?.push(...broken);
   const ended: EndedRow[] = [];
   const count = await endRows(prisma, { campaignId: event.campaignId, id: { in: broken.map((r) => r.id) } }, ended);
   await clearEffectConditions(ended);
@@ -772,6 +779,7 @@ export function registerReactionHooks(): void {
   if (unhook) return;
   unhook = onTokenMoved(async (event) => {
     const io = getSocketInstance();
+    if (event.kind === 'undo') return;
     await grapplesAfterMove(io, event);
     await opportunityAttacksAfterMove(io, event);
     await offerAsItComes(io, event);

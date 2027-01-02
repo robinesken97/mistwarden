@@ -999,12 +999,12 @@ describe('the top bar buttons', () => {
     .map((el) => el.getAttribute('aria-label') ?? '|').join(' ');
 
   it.each([
-    ['GM', 'wide', 'Music | Keyboard shortcuts Campaign settings | More'],
-    ['GM', 'tablet', 'Music | Campaign settings | More'],
-    ['PLAYER', 'wide', 'Music | Keyboard shortcuts | More'],
-    ['PLAYER', 'tablet', 'Music | More'],
-    ['GM', 'phone', 'More'],
-    ['PLAYER', 'phone', 'More'],
+    ['GM', 'wide', 'Undo | Music | Keyboard shortcuts Campaign settings | More'],
+    ['GM', 'tablet', 'Undo | Music | Campaign settings | More'],
+    ['PLAYER', 'wide', 'Undo | Music | Keyboard shortcuts | More'],
+    ['PLAYER', 'tablet', 'Undo | Music | More'],
+    ['GM', 'phone', 'Undo More'],
+    ['PLAYER', 'phone', 'Undo More'],
   ] as const)('parts the bar\'s groups with lines, none beside an empty one (%s, %s)', (role, layout, expected) => {
     state.role = role;
     renderTable({ layout });

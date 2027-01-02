@@ -14,8 +14,9 @@
 // ============================================
 
 import { markLair, regionalLairs, rollRegional, sendRegionalLairs } from '../../services/regionalEffects';
-import { getState } from '../initiativeState';
+import { getState, turnIdNow } from '../initiativeState';
 import { Server } from 'socket.io';
+import { pageOf, turnPassed, undoableEvent } from '../../services/tableUndo';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { canControlToken, canRollDice } from '../../services/permissions';
@@ -59,54 +60,58 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   socket.on('disconnect', () => forgetSocketOrders(socket.id));
 
   /** An operation's refusal goes to this socket as `error`. */
-  function answer(outcome: InitiativeOutcome) {
+  function answer(outcome: InitiativeOutcome): boolean {
     if (!outcome.ok) socket.emit('error', { message: outcome.error });
+    return outcome.ok;
   }
 
   /**
    * INITIATIVE.ADD — GM adds a token to the combatant list.
    */
-  socket.on('initiative.add', async (data: { tokenId: string; mapId: string }) => {
+  socket.on('initiative.add', undoableEvent(socket, (d) => ({ tokenId: d?.tokenId }), async (data: { tokenId: string; mapId: string }) => {
     try {
-      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
-      if (!withinCeiling(socket, 'initiative.add')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can modify initiative' }); return; }
-      answer(await addCombatant(io, actor(), data));
+      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return false; }
+      if (!withinCeiling(socket, 'initiative.add')) return false;
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can modify initiative' }); return false; }
+      return answer(await addCombatant(io, actor(), data));
     } catch (error) {
       logger.error('initiative.add failed', { err: error });
       socket.emit('error', { message: 'Failed to add to initiative.' });
+      return false;
     }
-  });
+  }, 'own'));
 
   /**
    * INITIATIVE.REMOVE — GM removes a token from the combatant list.
    */
-  socket.on('initiative.remove', async (data: { tokenId: string }) => {
+  socket.on('initiative.remove', undoableEvent(socket, (d) => ({ tokenId: d?.tokenId }), async (data: { tokenId: string }) => {
     try {
-      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
-      if (!withinCeiling(socket, 'initiative.remove')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can modify initiative' }); return; }
-      answer(await removeCombatant(io, actor(), data));
+      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return false; }
+      if (!withinCeiling(socket, 'initiative.remove')) return false;
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can modify initiative' }); return false; }
+      return answer(await removeCombatant(io, actor(), data));
     } catch (error) {
       logger.error('initiative.remove failed', { err: error });
       socket.emit('error', { message: 'Failed to remove from initiative.' });
+      return false;
     }
-  });
+  }, 'own'));
 
   /**
    * INITIATIVE.SET — GM manually sets a token's initiative value.
    */
-  socket.on('initiative.set', async (data: { tokenId: string; mapId: string; value: number | null }) => {
+  socket.on('initiative.set', undoableEvent(socket, (d) => ({ tokenId: d?.tokenId }), async (data: { tokenId: string; mapId: string; value: number | null }) => {
     try {
-      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
-      if (!withinCeiling(socket, 'initiative.set')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can modify initiative' }); return; }
-      answer(await setInitiative(io, actor(), data));
+      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return false; }
+      if (!withinCeiling(socket, 'initiative.set')) return false;
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can modify initiative' }); return false; }
+      return answer(await setInitiative(io, actor(), data));
     } catch (error) {
       logger.error('initiative.set failed', { err: error });
       socket.emit('error', { message: 'Failed to set initiative value.' });
+      return false;
     }
-  });
+  }, 'own'));
 
   /**
    * INITIATIVE.ROLL — roll initiative for a token using a dice expression.
@@ -208,17 +213,18 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   /**
    * INITIATIVE.REORDER — GM drags combatants into a custom order.
    */
-  socket.on('initiative.reorder', async (data: { orderedTokenIds: string[] }) => {
+  socket.on('initiative.reorder', undoableEvent(socket, (_data) => ({}), async (data: { orderedTokenIds: string[] }) => {
     try {
-      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
-      if (!withinCeiling(socket, 'initiative.reorder')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can reorder initiative' }); return; }
-      answer(await reorderCombatants(io, actor(), data));
+      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return false; }
+      if (!withinCeiling(socket, 'initiative.reorder')) return false;
+      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can reorder initiative' }); return false; }
+      return answer(await reorderCombatants(io, actor(), data));
     } catch (error) {
       logger.error('initiative.reorder failed', { err: error });
       socket.emit('error', { message: 'Failed to reorder initiative.' });
+      return false;
     }
-  });
+  }, 'whole'));
 
   /**
    * A turn control's payload and acknowledgement: an older client sends no payload, and one that wants an answer
@@ -260,9 +266,12 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can advance the turn'); return; }
       const parsed = InitiativePassSchema.safeParse(data);
       if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const was = getState(socket.campaignId);
+      const before = { id: turnIdNow(was), tokenId: was.currentTokenId, lair: !!was.lairStop };
       const outcome = await nextTurn(io, actor(), parsed.data);
-      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
-      else ack?.(outcome);
+      if (!outcome.ok) { refuseRequest(socket, ack, outcome.error); return; }
+      ack?.(outcome);
+      await turnPassed(pageOf(socket), before);
     } catch (error) {
       logger.error('initiative.next failed', { err: error });
       refuseRequest(socket, ack, 'Failed to advance initiative.');

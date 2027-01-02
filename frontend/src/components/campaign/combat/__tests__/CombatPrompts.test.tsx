@@ -16,6 +16,7 @@ import type { Token } from '@/types';
 import type { CampaignAutomation } from '@/types/librarySources';
 import type { CombatEventSent, CombatSaveAnswer, CombatSavePrompt, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import { CombatSavePrompts, GmCombatCards } from '../CombatPrompts';
+import { useUndo } from '@/stores/undoStore';
 
 /** The sheet of a saving character, where a test gives the orc one. */
 const sheetOf = vi.hoisted(() => ({ now: undefined as unknown }));
@@ -537,6 +538,26 @@ describe('the DM\'s Undo of what was applied', () => {
     expect(screen.getByRole('region', { name: 'Fireball, applied' })).toHaveTextContent('Taken back.');
     await userEvent.click(button('Apply again'));
     expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', { again: true });
+  });
+
+  it('is a step of the table\'s Undo, for the DM who asked for it or applied it only', async () => {
+    useUndo.setState({ steps: [], undone: [], events: ['e1'] });
+    store().eventArrived(applied([on('imp', 'Imp')], { id: 'of-another-dm' }));
+    store().eventArrived(resolved());
+    gm({ effects: 'auto' });
+    expect(useUndo.getState().steps).toEqual([]);
+    act(() => store().eventArrived(applied([on('imp', 'Imp')])));
+    expect(useUndo.getState()).toMatchObject({ steps: [{ label: 'Fireball: Imp', sign: { kind: 'spell', name: 'Fireball' } }], events: [] });
+    let taken: object | null = null;
+    await act(async () => { taken = await useUndo.getState().take(); });
+    expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', {}, true);
+    expect(taken).toMatchObject({ ok: true, said: 'Fireball is taken back.' });
+    await act(async () => { taken = await useUndo.getState().take({ again: true }); });
+    expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', { again: true }, true);
+    useUndo.setState({ events: ['e2', 'e3'] });
+    act(() => store().eventArrived(applied([on('imp', 'Imp'), on('orc', 'Grak')], { id: 'e2' })));
+    act(() => store().eventArrived(applied([on('imp', 'Imp')], { id: 'e3', spell: undefined, weapon: { name: 'Longsword' } as never })));
+    expect(useUndo.getState().steps.slice(-2)).toMatchObject([{ label: 'Fireball: 2 targets' }, { label: 'Longsword: Imp', sign: { kind: 'weapon', name: 'Longsword' } }]);
   });
 
   it('for one of several, and for the rest; a target nothing is on has none', async () => {

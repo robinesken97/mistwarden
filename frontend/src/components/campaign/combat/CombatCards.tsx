@@ -59,7 +59,7 @@ export const STATUS_SLOT = 96;
 /** "Odo", "Odo and Tamsin", "Odo, Tamsin and Imp". */
 export { listed };
 /** A creature by the name the GM knows it by. */
-const gmName = (c: CombatEventSent['targets'][number]['creature']) => { const row = rowCreature(c); return row.realName ?? row.name; };
+export const gmName = (c: CombatEventSent['targets'][number]['creature']) => { const row = rowCreature(c); return row.realName ?? row.name; };
 
 /**
  * A card's lead line with the DC and ability flush right on it (Robin 18.12., 04; 19.12., B1): one cap top and one cap middle. A line too

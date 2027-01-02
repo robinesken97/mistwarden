@@ -294,6 +294,81 @@ describe('each dart is a hit of its own', () => {
     expect(await sheetOf(fighterId)).toMatchObject({ hp: { current: 0 }, deathSaves: { failures: 2 } });
   });
 
+  describe('and Undo takes back', () => {
+    const undo = (eventId: string | undefined, more: object = {}) => ask('gm', 'combat.undo', { eventId, ...more });
+    const stands = async () => { const { hp, deathSaves } = await sheetOf(fighterId); return { current: hp.current, temporary: hp.temporary, failures: deathSaves.failures }; };
+    const starts = (hp: object, more: object = {}) => prisma.character.update({ where: { id: fighterId }, data: { data: toJson(fighter({ hp: { maximum: 30, current: 30, temporary: 0, ...hp }, ...more })) } });
+    const darts = async (on: Record<string, number>) => { const { eventId } = await missile('gm', 'mage', on); await at(eventId!, 'applied'); await quiet(); return eventId!; };
+
+    it('temporary hit points met first, for one creature of several', async () => {
+      await starts({ temporary: 6 });
+      const id = await darts({ bob: 2, golem: 1 });
+      const after = { current: 28, temporary: 0, failures: 0 };
+      expect([await stands(), await hpOf('golem')]).toEqual([after, 18]);
+      expect(await undo(id, { targetTokenId: 'bob' })).toEqual({ ok: true });
+      expect([await stands(), await hpOf('golem')]).toEqual([{ current: 30, temporary: 6, failures: 0 }, 18]);
+      expect(await undo(id, { targetTokenId: 'bob', again: true })).toEqual({ ok: true });
+      expect(await stands()).toEqual(after);
+      expect(await undo(id)).toEqual({ ok: true });
+      expect([await stands(), await hpOf('golem')]).toEqual([{ current: 30, temporary: 6, failures: 0 }, 20]);
+    });
+
+    it('resisted darts, by what each dealt', async () => {
+      const id = await darts({ golem: 3 });
+      expect(await hpOf('golem')).toBe(14);
+      const second = await darts({ golem: 2, orc: 1 });
+      expect(await hpOf('golem')).toBe(10);
+      expect(await undo(id)).toEqual({ ok: true });
+      expect(await hpOf('golem')).toBe(16);
+      expect(await undo(second)).toEqual({ ok: true });
+      expect([await hpOf('golem'), await hpOf('orc')]).toEqual([20, 20]);
+    });
+
+    it('a failed death save for each at 0 hit points, to the third', async () => {
+      await automation({ effects: 'auto', deathSaves: 'auto' });
+      await starts({ current: 0 }, { deathSaves: { successes: 1, failures: 0 } });
+      const two = await darts({ bob: 2, orc: 1 });
+      expect((await stands()).failures).toBe(2);
+      const dead = await darts({ bob: 3 });
+      expect((await stands()).failures).toBe(3);
+      expect(await undo(dead)).toEqual({ ok: true });
+      expect((await stands()).failures).toBe(2);
+      expect(await undo(two)).toEqual({ ok: true });
+      expect((await sheetOf(fighterId)).deathSaves).toEqual({ successes: 1, failures: 0 });
+    });
+
+    it('a heal or the undo of a hit before them: the darts that bring it to 0 then cost no death save, another hit at 0 does', async () => {
+      await automation({ effects: 'auto', deathSaves: 'auto' });
+      await starts({ current: 7 });
+      const healed = await ask('gm', 'combat.request', { kind: 'heal', mapId, actorTokenId: 'mage', targetTokenIds: ['bob'], heal: { expression: '1d1+7' }, spell: { name: 'Cure Wounds', slotLevel: 1 } });
+      await darts({ bob: 3 });
+      expect(await stands()).toEqual({ current: 3, temporary: 0, failures: 0 });
+      expect(await undo(healed.eventId)).toEqual({ ok: true });
+      expect(await stands()).toEqual({ current: 0, temporary: 0, failures: 0 });
+      await darts({ bob: 1, orc: 2 });
+      expect((await stands()).failures).toBe(1);
+
+      await starts({ current: 14 });
+      await prisma.appliedChange.deleteMany({ where: { campaignId } });
+      const first = await darts({ bob: 2, orc: 1 });
+      expect(await undo(first)).toEqual({ ok: true });
+      const three = await darts({ bob: 3 });
+      expect(await undo(first, { again: true })).toEqual({ ok: true });
+      expect(await stands()).toEqual({ current: 0, temporary: 0, failures: 0 });
+      expect(await undo(three)).toEqual({ ok: true });
+      expect(await stands()).toEqual({ current: 6, temporary: 0, failures: 0 });
+    });
+
+    it('the darts that brought it to 0', async () => {
+      await automation({ effects: 'auto', deathSaves: 'auto' });
+      await starts({ current: 5 });
+      const down = await darts({ bob: 3 });
+      expect(await stands()).toEqual({ current: 0, temporary: 0, failures: 0 });
+      expect(await undo(down)).toEqual({ ok: true });
+      expect(await stands()).toEqual({ current: 5, temporary: 0, failures: 0 });
+    });
+  });
+
   it('a failure between two darts deals none of them twice', async () => {
     await automation({ effects: 'suggest' });
     const { eventId } = await missile('gm', 'mage', { orc: 3 });

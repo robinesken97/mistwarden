@@ -34,14 +34,14 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { deathSavesMode, effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import type { CombatEvent, CombatLeftAsIs, CombatTarget } from '../utils/rules/effects/combatEvent';
-import { replay, savesOwed, turnBack, withEarlier, type Difference, type HpLink, type Link, type Pools, type WardLeft } from '../utils/takeBack';
+import { differences, replay, savesOwed, turnBack, withEarlier, type Difference, type HpLink, type Link, type Pools, type WardLeft } from '../utils/takeBack';
 import type { WallSegment } from '../types/walls';
 import { CombatEventSchema, type CombatUndo } from '../validators/combatEvent';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
-import { poolWards, savesOf, sheetPools, tokenPools, type Change } from './appliedChanges';
+import { markUndoable, poolWards, savesOf, sheetPools, tokenPools, type Change } from './appliedChanges';
 import { syncZones } from './areaZones';
 import { settleHitPoints } from './bindingConditions';
 import { oneAtATime, readEvent, sendCombatEvent, type CombatMember, type CombatOutcomeOf } from './combatEvents';
@@ -73,6 +73,7 @@ export const TAKEN_BACK = 'That is taken back already';
 class Told extends Error {}
 /** A link of the chain as it is stored, without whose it is. */
 const linkOf = (change: unknown): HpLink => { const { of: _of, ...link } = change as HpLink & { of: string }; return link; };
+const chained = ({ id, undone, eventId, change }: Pick<AppliedChange, 'id' | 'undone' | 'eventId' | 'change'>): Link => ({ ...linkOf(change), id, undone, eventId });
 /** How long what an event changed is kept. */
 const KEPT_MS = 24 * 3600_000;
 
@@ -84,6 +85,14 @@ function scopeOf(event: CombatEvent, tokenId: string | undefined): CombatTarget[
   return tokenId === undefined ? event.targets : event.targets.filter((t) => t.creature.tokenId === tokenId || (!!named?.characterId && t.creature.characterId === named.characterId));
 }
 
+/** Whom what the event did is on. */
+const changedOf = (eventId: string) => prisma.appliedChange.findMany({ where: { eventId, spent: false }, select: { targetId: true }, distinct: ['targetId'] });
+/** The targets there is something to take back of. A miss, a passed save: nothing of the event is on those. What only came of the whole is said at each. */
+function markedOf(event: CombatEvent, changes: ReadonlyArray<{ targetId: string | null }>): CombatTarget[] {
+  const on = (t: CombatTarget) => scopeOf(event, t.creature.tokenId).some((s) => changes.some((c) => c.targetId === s.creature.tokenId));
+  return event.targets.some(on) ? event.targets.filter(on) : event.targets;
+}
+
 /** `closed`: the server's own, for an event that was closed before all of it was applied (services/siege.ts): what of it had landed goes back. */
 export async function undoEvent(io: Server, member: CombatMember, { eventId, targetTokenId, ...how }: CombatUndo, closed = false): Promise<CombatOutcomeOf> {
   if (member.role !== 'GM') return refuse('Only the DM can take back an event');
@@ -93,10 +102,8 @@ export async function undoEvent(io: Server, member: CombatMember, { eventId, tar
     const event = closed ? await closedEvent(campaignId, eventId) : await readEvent(campaignId, eventId);
     if (!event) return refuse(OVER);
     if (event.stage !== 'applied' && !closed) return refuse('That event is not applied yet');
-    const changes = await prisma.appliedChange.findMany({ where: { eventId, spent: false }, select: { targetId: true }, distinct: ['targetId'] });
-    // A miss, a passed save: nothing of the event is on those, so nothing is taken back there. What only came of the whole is said at each.
-    const on = (t: CombatTarget) => scopeOf(event, t.creature.tokenId).some((s) => changes.some((c) => c.targetId === s.creature.tokenId));
-    const marked = event.targets.some(on) ? event.targets.filter(on) : event.targets;
+    const changes = await changedOf(eventId);
+    const marked = markedOf(event, changes);
     const scope = scopeOf(event, targetTokenId).filter((t) => marked.includes(t)).filter((t) => (again ? t.takenBack === true : changedToo ? t.leftAsIs !== undefined : !t.takenBack));
     if (changes.length === 0) return refuse(NOTHING);
     if (scope.length === 0) return refuse(again ? 'That is applied as it is' : changedToo ? 'Nothing was left as it is' : TAKEN_BACK);
@@ -117,6 +124,52 @@ export async function undoEvent(io: Server, member: CombatMember, { eventId, tar
   });
 }
 
+/** A sheet's spell slots, as `differences` reads them. */
+const slotsOf = (sheet: unknown) => { const { slots, pactSlots } = (sheet as { spellcasting?: Plain } | null)?.spellcasting ?? {}; return { spellcasting: { slots, pactSlots } }; };
+const slotChanges = (was: unknown, is: unknown, by: 1 | -1): Difference[] =>
+  differences(slotsOf(was), slotsOf(is)).filter((d) => d.path.at(-1) === 'expended' && 'is' in d && Math.sign(Number(d.is) - Number(d.was ?? 0)) === by);
+
+/**
+ * The caster's own slot, which the sheet spends once the server took the cast (frontend utils/combatCast.ts): kept with the event as a whole, so it
+ * goes back with the last target and is spent again with the first. Of a cast at targets alone, as no other has an Undo.
+ * True where the cast is taken back already: the slot this save has just spent is free again on the stored sheet.
+ */
+export async function noteCastSlot(io: Server, campaignId: string, eventId: string, characterId: string, was: unknown, is: unknown): Promise<boolean> {
+  const spent = slotChanges(was, is, 1);
+  if (spent.length === 0) return false;
+  return oneAtATime(eventId, async () => {
+    const event = await readEvent(campaignId, eventId);
+    if (event?.actor?.characterId !== characterId || event.targets.length === 0) return false;
+    if (markedOf(event, await changedOf(eventId)).every((t) => t.takenBack)) {
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+        const { data } = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
+        const sheet = JSON.parse(JSON.stringify(data)) as Plain;
+        turnBack(sheet, spent);
+        await tx.character.update({ where: { id: characterId }, data: { data: toJson(sheet) } });
+        await tx.appliedChange.create({ data: { campaignId, eventId, kind: 'sheet', rowId: characterId, change: toJson({ differences: spent }), undone: true } });
+      });
+      return true;
+    }
+    const before = JSON.parse(JSON.stringify(event)) as CombatEvent;
+    await prisma.appliedChange.create({ data: { campaignId, eventId, kind: 'sheet', rowId: characterId, change: toJson({ differences: spent }) } });
+    // Of a cast that changed nobody, its slot is all there is to take back: the DM's card says so only now.
+    if (event.stage !== 'applied' || event.undoable) return false;
+    await markUndoable(event);
+    await sendCombatEvent(io, campaignId, event, false, false, before);
+    return false;
+  });
+}
+
+/** Slots a rest gave back are nobody's to give back again. */
+export async function forgetRestedSlots(campaignId: string, characterId: string, was: unknown, is: unknown): Promise<void> {
+  const back = new Set(slotChanges(was, is, -1).map((d) => JSON.stringify(d.path)));
+  if (back.size === 0) return;
+  const rows = await prisma.appliedChange.findMany({ where: { campaignId, kind: 'sheet', rowId: characterId, undone: false }, select: { id: true, change: true } });
+  const ids = rows.filter((r) => (r.change as unknown as Partial<Differing>).differences?.every((d) => back.has(JSON.stringify(d.path)))).map((r) => r.id);
+  await prisma.appliedChange.deleteMany({ where: { id: { in: ids } } });
+}
+
 /** What every member is sent now of all that taking this event back may send again. */
 async function copiesBefore(io: Server, campaignId: string, eventId: string, userId: string): Promise<ChangedOnly> {
   const rows = await prisma.appliedChange.findMany({ where: { eventId }, select: { kind: true, rowId: true, mapId: true, change: true } });
@@ -124,6 +177,12 @@ async function copiesBefore(io: Server, campaignId: string, eventId: string, use
   const on = ({ was, is }: Partial<Whole>) => { const id = (was ?? is)?.targetCharacterId; return typeof id === 'string' ? [id] : []; };
   const sheets = new Set(rows.flatMap((r) => (r.kind === 'effect' ? on(r.change as unknown as Partial<Whole>) : r.kind === 'sheet' || r.kind === 'hitPoints' ? [r.rowId] : [])));
   const maps = new Set(rows.flatMap((r) => (r.kind === 'area' && r.mapId ? [r.mapId] : [])));
+  await primeCopies(io, told, campaignId, userId, sheets, maps);
+  return told;
+}
+
+/** Besides the map, the order and the effects (viewsBefore): every member's copies of these sheets and of the areas of these maps. */
+export async function primeCopies(io: Server, told: ChangedOnly, campaignId: string, userId: string, sheets: ReadonlySet<string>, maps: ReadonlySet<string>): Promise<void> {
   await told.during(() => told.prime(async () => {
     for (const row of await prisma.character.findMany({ where: { campaignId, id: { in: [...sheets] } } })) {
       await emitCharacterUpdated(campaignId, row, { characterId: row.id, userId, tokensChanged: false });
@@ -131,7 +190,6 @@ async function copiesBefore(io: Server, campaignId: string, eventId: string, use
     }
     for (const mapId of maps) await resendAreas(campaignId, mapId);
   }));
-  return told;
 }
 
 /** Whether this change of a sheet or token is one of its concentration. */
@@ -303,14 +361,15 @@ class Turn {
    */
   private async unseat(tx: Tx): Promise<void> {
     const lifted = (t: Token) => (this.heights.get(t.id) ?? 0) !== (t.elevation ?? 0);
+    // Who sat on a creature that is gone again sits on nothing, whoever else was seated or lifted.
+    for (const [mapId, list] of this.tokens) this.tokens.set(mapId, untangleMounts(list));
     if (this.seated.size === 0 && ![...this.tokens.values()].flat().some(lifted)) return;
     const fifth = ((await tx.campaign.findUniqueOrThrow({ where: { id: this.campaignId }, select: { gameSystem: true } })).gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION';
     for (const [mapId, list] of this.tokens) {
-      const whole = untangleMounts(list);
       const next: Token[] = [];
-      for (const t of whole) {
+      for (const t of list) {
         const seat = this.seated.get(t.id);
-        const mounted = t.mountedOn ? whole.find((m) => m.id === t.mountedOn) : undefined;
+        const mounted = t.mountedOn ? list.find((m) => m.id === t.mountedOn) : undefined;
         if (seat && !(mounted && mounted.position.x === t.position.x && mounted.position.y === t.position.y)) {
           // The height it would be back at was its mount's: it stays at the one it has, and the other is not offered.
           this.say(seat, `${this.nameOfRow(seat)} is not on its mount again: the two are apart now. It stays at a height of ${this.heights.get(t.id) ?? 0} ft.`);
@@ -445,7 +504,7 @@ class Turn {
     if (!live) return false;
     const rows = await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, kind: 'hitPoints', rowId: c.rowId }, orderBy: { id: 'asc' } });
     const turned = new Set(this.turning.filter((t) => t.kind === 'hitPoints' && t.rowId === c.rowId).map((t) => t.id));
-    const { now, elsewhere } = replay(rows.map(({ id, undone, change }) => ({ ...linkOf(change), id, undone })), turned, live);
+    const { now, elsewhere } = replay(rows.map(chained), turned, live);
     const then = elsewhere && !this.changedToo ? live : now;
     return (then.form ?? then.current) <= 0;
   }
@@ -541,7 +600,7 @@ class Turn {
       }
       // Of every event on this creature, under its lock: an older one may have been applied meanwhile.
       const rows = await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, kind: 'hitPoints', rowId }, orderBy: { id: 'asc' } });
-      const links = rows.map(({ id, undone, change }) => ({ ...linkOf(change), id, undone }));
+      const links = rows.map(chained);
       const { now, links: played, elsewhere, told } = replay(links, new Set(turned.map((c) => c.id)), live);
       const who = this.nameOfRow(turned[0]);
       if (told === 'maximum') throw new Told(`The hit point maximum of ${who} has changed since. Set the hit points and the maximum by hand.`);
@@ -562,7 +621,7 @@ class Turn {
       await this.savesOwed(tx, turned[0], sheet?.data ?? (token?.creatureState as Plain | undefined), links.slice(-played.length), played);
       // Put on again after a rest or a potion, what those would have given then cannot be told: the number is for the DM to look at.
       if (elsewhere && this.again) this.say(turned[0], `${who}: the hit points changed since by something else. Check them: ${inPlay(wanted)} now.`);
-      for (const { id, undone, ...link } of played) await this.store(tx, { id }, { of, ...link }, undone);
+      for (const { id, undone, eventId: _event, ...link } of played) await this.store(tx, { id }, { of, ...link }, undone);
       if ((live.form ?? live.current) <= 0 && (wanted.form ?? wanted.current) > 0) await this.fellByAnother(tx, turned[0], sheet?.data ?? (token?.creatureState as Plain | undefined), rows);
       if (sheet) await this.intoSheet(tx, sheet.data, wanted);
       else if (found) {

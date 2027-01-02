@@ -76,6 +76,7 @@ import { loadStandIns } from '../services/standIn';
 import { forgetReported } from '../services/trapDetection';
 import { forgetChases } from '../services/chaseState';
 import { clearEncounters } from '../services/encounters';
+import { forgetSteps } from '../services/tableUndo';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
 const execFileAsync = promisify(execFile);
@@ -1684,6 +1685,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     clearEventPrompts();
     forgetReported();
     clearEncounters();
+    forgetSteps();
     forgetChases();
     // The restored database may be one that was never set up.
     forgetSetupComplete();

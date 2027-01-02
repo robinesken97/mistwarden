@@ -116,14 +116,14 @@ const TABLES = { Character: 'sheet', Map: 'token', ActiveEffect: 'effect', MapAr
 type Table = keyof typeof TABLES;
 const tableOf = (sql: string): Table | undefined => (Object.keys(TABLES) as Table[]).find((t) => new RegExp(`^\\s*(?:INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+(?:"[^"]+"\\.)?"${t}"`, 'i').test(sql));
 interface Row { value: unknown; mine: boolean }
-interface Seen { table: Table; rows: Map<string, Row> }
+export interface Seen { table: Table; rows: Map<string, Row> }
 
 const TEXT = { scalarType: 'string', arity: 'scalar' } as const;
 const ask = async (db: Queryable, sql: string, args: string[]) => (await db.queryRaw({ sql, args, argTypes: args.map(() => TEXT) })).rows;
 const MINE = 't.xmin = pg_current_xact_id()::xid';
 
 /** The rows a statement may write, as they are now: of sheets and maps the ones it names, of effects and areas the campaign's. */
-async function look(db: Queryable, write: Sql, campaignId: string): Promise<Seen | null> {
+export async function look(db: Queryable, write: Sql, campaignId: string): Promise<Seen | null> {
   const table = tableOf(write.sql);
   if (!table || (table === 'Map' && !write.sql.includes('"tokens"'))) return null;
   const named = JSON.stringify((write.args as unknown[]).flat().filter((a) => typeof a === 'string' && a.length <= 64));
@@ -208,7 +208,7 @@ async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: 
   }
 }
 /** Whether a DELETE meant this row: by its id, or by something else than ids. */
-const goesBy = (write: Sql, id: string): boolean => (write.args as unknown[]).flat().includes(id) || !/"id"/i.test(/\bWHERE\b([\s\S]*)$/i.exec(write.sql)?.[1] ?? '');
+export const goesBy = (write: Sql, id: string): boolean => (write.args as unknown[]).flat().includes(id) || !/"id"/i.test(/\bWHERE\b([\s\S]*)$/i.exec(write.sql)?.[1] ?? '');
 
 // ── Hit points ──
 

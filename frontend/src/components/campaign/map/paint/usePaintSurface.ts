@@ -2150,12 +2150,15 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     if (!onRef.current) return false;
     const ctrl = e.ctrlKey || e.metaKey;
     const letter = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (ctrl && !e.altKey && letter === 'z' && !e.shiftKey) {
+    // With nothing of Paint's to take back the key is the table's (UndoButton).
+    const history = surfaceRef.current?.history;
+    const underWay = strokeRef.current ?? shapeRef.current ?? polygonRef.current ?? curveRef.current ?? selectionRef.current?.lifted;
+    if (ctrl && !e.altKey && letter === 'z' && !e.shiftKey && (underWay || history?.canUndo())) {
       e.preventDefault();
       undo();
       return true;
     }
-    if (ctrl && !e.altKey && (letter === 'y' || (letter === 'z' && e.shiftKey))) {
+    if (ctrl && !e.altKey && (letter === 'y' || (letter === 'z' && e.shiftKey)) && (underWay || history?.canRedo())) {
       e.preventDefault();
       redo();
       return true;

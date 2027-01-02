@@ -9,10 +9,10 @@
 // here (the play page has no such listener and passes onRefused). After a reload or a rejoin the server sends what is open again, so an answered prompt does not come back.
 // ============================================
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronUp } from 'lucide-react';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
-import { eventTitle, notSetCards, ResultCard, SavePromptCard, SavesCard, WaitingHitCard } from '@/components/campaign/combat/CombatCards';
+import { eventTitle, gmName, notSetCards, ResultCard, SavePromptCard, SavesCard, WaitingHitCard } from '@/components/campaign/combat/CombatCards';
 import { ATTACK_RESULT, COMBAT_CARD } from '@/components/campaign/tour/tourSteps';
 import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
@@ -25,7 +25,9 @@ import { collectModifiers, npcStatValue } from '@/utils/rules/effects';
 import { ABILITY_LABELS, fifthEditionSaveBreakdown } from '@/utils/rules/fifthEdition';
 import type { CombatEventSent, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { AbilityKey } from '@/utils/rules/effects/model';
-import { undoCards, type Undo } from '@/utils/undoCards';
+import { eventHead } from '@/utils/combatEventRows';
+import { takenBackNote, undoCards, type Undo } from '@/utils/undoCards';
+import { useUndo, type StepSign, type Taken } from '@/stores/undoStore';
 import { rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import { useSheetView } from '@/components/sheet/useSheetView';
 
@@ -36,7 +38,7 @@ export interface CombatSocket {
   applyCombatEvent: (eventId: string) => Promise<DoneAck>;
   /** Only the DM's cards ask for it. */
   spareCombatTarget?: (eventId: string, tokenId: string, on: boolean) => Promise<DoneAck>;
-  undoCombatEvent: (eventId: string, how?: Omit<Undo, 'label'>) => Promise<DoneAck>;
+  undoCombatEvent: (eventId: string, how?: Omit<Undo, 'label'>, quiet?: boolean) => Promise<DoneAck>;
 }
 interface Props { socket: CombatSocket; automation: CampaignAutomation | null | undefined }
 
@@ -90,6 +92,31 @@ export function CombatSavePrompts({ socket, automation, onRefused }: Props & { o
   );
 }
 
+/** What this DM asked for or applied is a step of the table's Undo once it is applied (stores/undoStore.ts). */
+function useCombatUndo(events: Record<string, CombatEventSent>, socket: CombatSocket): void {
+  const mine = useUndo((s) => s.events);
+  useEffect(() => {
+    for (const id of mine) {
+      const event = events[id];
+      if (event?.stage !== 'applied' || !event.undoable) continue;
+      const { weapon, against } = eventHead(event);
+      const title = weapon?.name ?? eventTitle(event);
+      const on = event.targets.length === 1 ? gmName(event.targets[0].creature) : event.targets.length && `${event.targets.length} targets`;
+      const sign: StepSign = event.spell ? { kind: 'spell', name: event.spell.name } : weapon ? { kind: 'weapon', name: weapon.name } : { kind: event.kind === 'heal' ? 'heal' : against?.kind === 'dc' ? 'save' : 'attack' };
+      const ask = async (again: boolean): Promise<Taken> => {
+        const done = await socket.undoCombatEvent(id, again ? { again } : {}, true);
+        // No connection, or no answer: the step stays. A refusal of the server's is for good (taken back on its card, the fight is over).
+        if (!done.ok) return { ...done, ...(!('local' in done) && { gone: true as const }) };
+        const now = useCombatEvents.getState().events[id] as CombatEventSent | undefined;
+        const note = now?.targets.some((t) => t.leftAsIs || t.ranOn) ? takenBackNote(now) : null;
+        return { ok: true, said: note ? `${title}: ${note}` : `${title} is ${again ? 'applied again' : 'taken back'}.` };
+      };
+      useUndo.getState().eventStood(id);
+      useUndo.getState().did({ label: on ? `${title}: ${on}` : title, sign, undo: () => ask(false), redo: () => ask(true) });
+    }
+  }, [events, mine, socket]);
+}
+
 export function GmCombatCards({ socket, automation }: Props) {
   const events = useCombatEvents((s) => s.events);
   const later = useCombatEvents((s) => s.later);
@@ -97,6 +124,7 @@ export function GmCombatCards({ socket, automation }: Props) {
   const closed = useCombatEvents((s) => s.closed);
   const [busy, setBusy] = useState(false);
   const [appliedOpen, setAppliedOpen] = useState(false);
+  useCombatUndo(events, socket);
   const slice = { events, prompts: {}, offers: {} };
   const results = eventsAwaitingApply(slice);
   const refused = notSetCards({ events, closed });
