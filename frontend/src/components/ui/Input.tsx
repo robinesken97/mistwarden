@@ -59,3 +59,6 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
 
 // The select is our own menu over a hidden native select (Select.tsx).
 export { Select, type SelectProps } from './Select';
+
+/** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron's ink ends on the content edge (index.css --chevron-ink-in). */
+export const GHOST_IN_ROW = 'ghost-in-row -my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
