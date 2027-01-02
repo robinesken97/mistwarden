@@ -450,7 +450,12 @@ describe.each([['the DM of another campaign', true], ['someone signed in who has
     expect(await ofTheTable()).toBe(before);
     // An event about no creature or map of this table, such as the time of day, is done at the sender's own.
     const ids = [campaignId, mapId, tokenA, tokenB, tokenC, tokenD, tokenE, trapId, lightId, wallId, lockedDoorId, secretDoorId, characterId, clericId, ...userIds.slice(0, 3)];
-    expect(told.filter((line) => ids.some((id) => line.includes(id)))).toEqual([]);
+    // This one names each creature it was asked for, and says the same of one that is nowhere.
+    const ECHO = 'stealth.roll.group';
+    const nowhere = randomUUID();
+    const unknown = await new Promise<unknown>((resolve) => { if (joined) sender.emit(ECHO, { tokenIds: [nowhere] }, resolve); else resolve(null); });
+    if (joined) expect(told.filter((line) => line.startsWith(`${ECHO} answered`))).toEqual([`${ECHO} answered ${JSON.stringify(unknown).replaceAll(nowhere, tokenA)}`]);
+    expect(told.filter((line) => !(joined && line.startsWith(`${ECHO} answered`)) && ids.some((id) => line.includes(id)))).toEqual([]);
     // Each was sent and read: the handlers answer or refuse most of them.
     expect(told.length).toBeGreaterThan(20);
 
