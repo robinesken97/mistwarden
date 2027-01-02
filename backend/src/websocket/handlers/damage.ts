@@ -8,6 +8,7 @@
 // character's do through character.hp.update.
 // ============================================
 
+import { noteHitPoints } from '../../services/appliedChanges';
 import { Server } from 'socket.io';
 import type { Prisma } from '@prisma/client';
 import { AuthenticatedSocket } from '../auth';
@@ -213,6 +214,7 @@ export async function damageToken(
     tokens[index] = hurt;
     const atZero = droppedToZero(hp.current, next.current) ? await throughForm(tx, campaignId, { tokenId }, map, tokens, (own) => formEndedAtZero(own, tokenId, map)) : null;
     const now = { ...map, tokens: atZero?.tokens ?? tokens };
+    if (!broken) noteHitPoints(tokenId, { amount: -met, max: hp.max, ...(kept && { floor: 1 }) });
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(now.tokens) } });
     // A DM-only effect among the sources is never told to the table.
     const hidden = secretSources(held, token.hiddenConditions);
@@ -285,6 +287,7 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     if (!map || index === -1 || token.characterId || !token.hp) return null;
     const hp = applyHitPointChange(token.hp, Math.max(0, amount));
     tokens[index] = { ...token, hp };
+    noteHitPoints(tokenId, { amount: Math.max(0, amount), max: token.hp.max });
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     const gained = Math.max(0, hp.current - token.hp.current);
     await within?.(tx, gained);

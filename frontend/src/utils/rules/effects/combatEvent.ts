@@ -319,6 +319,19 @@ export interface CombatTarget {
   oil?: string;
   /** GMs only: what the hit or the failed save causes besides (CombatFollowUp). */
   followUps?: CombatFollowUp[];
+  /** The DM took back what the event did to it (`combat.undo`). To others only where they are sent something it did. */
+  takenBack?: true;
+  /** GMs only, beside `takenBack`: what somebody else changed since, which therefore stands as it is, until the DM takes it back too. */
+  leftAsIs?: CombatLeftAsIs[];
+  /** GMs only, beside `takenBack`: what ran on from it and stays, a line each. */
+  ranOn?: string[];
+}
+
+/** A value an undo left alone: what it is, what it reads now, and what it would read without the event. */
+export interface CombatLeftAsIs {
+  what: string;
+  now: string;
+  back: string;
 }
 
 /** Why a feature's save leaves a creature out: the user's side, its creature type, that it neither sees nor hears as it would have to, that it cannot be charmed; a transforming spell's (SRD 5.1, Polymorph): a shapechanger, one at 0 hit points. */
@@ -477,6 +490,8 @@ export interface CombatEvent {
   hit?: CombatHit;
   /** GM only: what was added to the damage after the hit. */
   additions?: CombatAddition[];
+  /** GMs only: it is applied and changed something that can be taken back (services/takeBack.ts). */
+  undoable?: true;
   heal?: CombatHealRolled;
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip); of a told cast also what gave it (a feature, an item) and that it was a ritual. */
   spell?: { id: string | null; name: string; slotLevel: number | null; from?: string; ritual?: true };

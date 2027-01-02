@@ -177,6 +177,7 @@ import { damageThrows, typedD20Words, typedDamage, typedRefusal } from './typedR
 import type { TypedRoll } from '../validators/typedRoll';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { NO_COVER } from '../utils/spirit-layer';
+import { landsOn, markUndoable, noteReaction, recordApplied, recordSpent } from './appliedChanges';
 import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentToItsPlayers, sentTokenHp, shownToItsPlayers, takeBackCastEffect, termsReadBy, type EffectMember, type Seen, type WithinApply } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
@@ -2426,10 +2427,16 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent, le
   const struck: Struck[] = [];
   const spell = event.spell ? await castFacts(campaignId, event.spell).catch(() => null) : null;
   try {
-    return await afterTheBlow({ spell, secret: event.secret }, () => landEvent(io, campaignId, event, leave, struck));
+    return await recordApplied(campaignId, event, async () => {
+      try {
+        return await afterTheBlow({ spell, secret: event.secret }, () => landEvent(io, campaignId, event, leave, struck));
+      } finally {
+        // After the event's own effects: damage back may end the concentration they hang on.
+        for (const s of struck) await bestEffort('combat.reflect', () => landsOn(s.back.holder.id, () => strikeBack(io, campaignId, s.back, s.blow, { secret: event.secret, quiet: s.quiet })));
+      }
+    });
   } finally {
-    // After the event's own effects: damage back may end the concentration they hang on.
-    for (const s of struck) await bestEffort('combat.reflect', () => strikeBack(io, campaignId, s.back, s.blow, { secret: event.secret, quiet: s.quiet }));
+    await bestEffort('combat.undoable', () => markUndoable(event));
   }
 }
 
@@ -2483,14 +2490,14 @@ async function landEvent(io: Server, campaignId: string, event: CombatEvent, lea
     if (await effectFailed()) return false;
     for (let i = 0; i < event.targets.length; i++) {
       if (failed.has(event.targets[i].creature.tokenId)) continue;
-      if ((await step(campaignId, event, 'healing', () => giveHealing(io, campaignId, event, i))) && !event.targets[i].heal?.applied) failed.add(event.targets[i].creature.tokenId);
+      if ((await step(campaignId, event, 'healing', () => landsOn(event.targets[i].creature.tokenId, () => giveHealing(io, campaignId, event, i)))) && !event.targets[i].heal?.applied) failed.add(event.targets[i].creature.tokenId);
     }
   } else {
     for (let i = 0; i < event.targets.length; i++) {
       const { damage, creature } = event.targets[i];
       if (failed.has(creature.tokenId)) continue;
       if (event.feature?.toZero && event.targets[i].consequences?.some((c) => isZero(c) && c.status === 'proposed') && !damage) {
-        if (await step(campaignId, event, 'damage', () => dropTarget(io, campaignId, event, i))) failed.add(creature.tokenId);
+        if (await step(campaignId, event, 'damage', () => landsOn(creature.tokenId, () => dropTarget(io, campaignId, event, i)))) failed.add(creature.tokenId);
         continue;
       }
       if (damage?.applied !== false) continue;
@@ -2498,11 +2505,11 @@ async function landEvent(io: Server, campaignId: string, event: CombatEvent, lea
       const holder = tokens.find((t) => t.id === creature.tokenId);
       const hit = event.against?.kind === 'ac' && event.targets[i].outcome === 'hit';
       const back = holder && attacker ? await reflectsOf(campaignId, { holder, attacker, mapId: creature.mapId, hit, melee: event.melee === true || event.attackKind === 'melee' }) : null;
-      const threw = await step(campaignId, event, 'damage', () => dealDamage(io, campaignId, event, i, tokens));
+      const threw = await step(campaignId, event, 'damage', () => landsOn(creature.tokenId, () => dealDamage(io, campaignId, event, i, tokens)));
       const target = event.targets[i];
       if (back && target.damage?.applied) struck.push({ back, blow: landedOn(target) });
       if (attacker && holder && hit && target.damage?.applied) struck.push(...await backForReduced(campaignId, event, target, { holder, attacker, tokens }));
-      if (target.damage?.applied) for (const taken of target.reactions ?? []) if (taken.instead) await takeInstead(io, campaignId, event, taken, tokens);
+      if (target.damage?.applied) for (const taken of target.reactions ?? []) if (taken.instead) await landsOn(creature.tokenId, () => takeInstead(io, campaignId, event, taken, tokens));
       if (!target.damage?.applied) {
         if (threw) failed.add(creature.tokenId);
       } else if (target.damage.amount > 0) {
@@ -4253,14 +4260,18 @@ async function payReaction(io: Server, campaignId: string, card: ReactionOffer, 
   const marked = late ? { ok: true as const } : changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
   if (!marked.ok) return marked;
   const payer = option.hook.onMiss ? undefined : option.payer;
+  // What a target pays against the event comes back with the event's Undo.
+  const against = card.eventId ? await readEvent(campaignId, card.eventId) : null;
+  const paid = <T>(pay: () => Promise<T>) => recordSpent(campaignId, against, token.id, pay);
   if (sheet && (payer || (slotLevel !== undefined && slotsOnCastMode(automation) === 'auto'))) {
-    const taken = await prisma.$transaction((tx) => (payer ? takeNamedCost(tx, sheet.id, { from: payer }) : takeSpellSlot(tx, sheet.id, slotLevel!)));
+    const taken = await paid(() => prisma.$transaction((tx) => (payer ? takeNamedCost(tx, sheet.id, { from: payer }) : takeSpellSlot(tx, sheet.id, slotLevel!))));
     if (!taken.ok) {
       if (!late) changeEconomy(campaignId, token.id, (e) => ({ ...e, reaction: false }));
       return refuse(taken.error);
     }
     await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, userId: actor?.userId ?? taken.character.userId, tokensChanged: false });
   }
+  if (!late && against) await bestEffort('combat.reactionSpent', () => noteReaction(campaignId, against, token.id));
   if (!isFree(option)) void skipEventCardsOf(campaignId, token.id, { late, exceptId: card.id });
   await resendInitiativeState(io, campaignId);
   if (option.source !== 'spell') afterUse(io, campaignId, { token, mapId: card.mapId }, [option.feature ?? option.name]);

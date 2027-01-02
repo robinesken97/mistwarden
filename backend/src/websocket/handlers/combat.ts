@@ -16,7 +16,8 @@ import logger from '../../utils/logger';
 import { canRollDice } from '../../services/permissions';
 import { acceptEvent, answerDamage, answerSave, requestCombat, resolveNow, type CombatMember, type CombatOutcomeOf } from '../../services/combatEvents';
 import { castRange } from '../../services/castRange';
-import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../../validators/combatEvent';
+import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema, CombatUndoSchema } from '../../validators/combatEvent';
+import { undoEvent } from '../../services/takeBack';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling, type CeilingEvent } from '../shared';
 
@@ -78,5 +79,11 @@ export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket):
   socket.on('combat.apply', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can apply an event'); return; }
     void handle('combat.apply', CombatEventIdSchema, data, ack, (d) => acceptEvent(io, member(), d.eventId));
+  });
+
+  /** COMBAT.UNDO — the GM takes back what an applied event did to one target or to all, or puts it on `again` (services/takeBack.ts; CombatUndoSchema). */
+  socket.on('combat.undo', (data: unknown, ack?: unknown) => {
+    if (socket.campaignId && socket.role !== 'GM') return void refuseRequest(socket, ackFrom(ack), 'Only the DM can take back an event');
+    void handle('combat.undo', CombatUndoSchema, data, ack, (d) => undoEvent(io, member(), d));
   });
 }

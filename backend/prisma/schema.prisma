@@ -453,6 +453,7 @@ model Campaign {
   tables              CampaignTable[]
   timeClocks          TimeClock[]
   travelWalks         TravelWalk[]
+  appliedChanges      AppliedChange[]
   itemSecrets         ItemSecret[]
   sourceOverrides     CampaignSource[]
   shownEntries        CampaignShownEntry[]
@@ -1425,9 +1426,36 @@ model CombatEvent {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   rolls        DiceRoll[]
+  changes      AppliedChange[]
 
   @@index([campaignId, createdAt])
   @@index([groupId])
+}
+
+/// Mistwarden, 2027-01-02: one thing applying a combat event wrote, for the DM's Undo (services/appliedChanges.ts records it, services/takeBack.ts
+/// takes it back and puts it on again). Server only, in no answer and no export. `id` counts up in the order the writes were made to one row.
+model AppliedChange {
+  id         Int         @id @default(autoincrement())
+  campaignId String
+  campaign   Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  eventId    String
+  event      CombatEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  /// The event's target (a token id) it came of; null where it came of the event as a whole
+  targetId   String?
+  /// What it wrote: `sheet`, `token`, `effect`, `area`, `hitPoints` or `reaction`
+  kind       String
+  /// The id of the sheet, token, effect or area
+  rowId      String
+  mapId      String?
+  /// services/appliedChanges.ts Change
+  change     Json
+  /// Paid by the target before the event was applied (a reaction's spell slot): alone it is nothing to take back
+  spent      Boolean     @default(false)
+  undone     Boolean     @default(false)
+  createdAt  DateTime    @default(now())
+
+  @@index([eventId])
+  @@index([campaignId, rowId])
 }
 
 // ============================================

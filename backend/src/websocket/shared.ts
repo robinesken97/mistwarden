@@ -511,6 +511,7 @@ export const SOCKET_CEILINGS = {
   'combat.damage': gmEvent('damage rolls'),
   'combat.resolve': gmEvent('events resolved'),
   'combat.apply': gmEvent('events applied'),
+  'combat.undo': gmEvent('events taken back'),
   // A character's form (services/transform.ts, Mistwarden 2026-12-18): a tap each; a start writes a sheet and the maps its tokens are on.
   'character.form.start': {
     windows: [{ limit: 10, windowMs: SECOND }],
