@@ -114,7 +114,7 @@ export const tellsOf = async (campaignId: string, holder: Token, other: Token): 
 
 /**
  * A use its player asked for does what it does (services/featureUse.ts), as `automation.effects` is: `suggest` asks in a fight by the same card, and takes
- * the price as that is used; else it is paid now, and carried out, or said where effects are kept by hand.
+ * the price as that is used; else it is spent now, and carried out, or said where effects are kept by hand.
  */
 export async function carryUse(io: Server, campaignId: string, holder: MomentHolder, { source, trigger }: Pick<SourcedTrigger, 'source' | 'trigger'>, sheet: unknown, onto: Onto, about: Required<Pick<MomentAbout, 'pay' | 'price'>>): Promise<{ ok: true; asked?: true } | { ok: false; error: string }> {
   const plan = planOf({ source, effectName: source.name, trigger }, sheet);
@@ -123,16 +123,16 @@ export async function carryUse(io: Server, campaignId: string, holder: MomentHol
   const other = onto && 'other' in onto ? onto.other : null;
   // Whoever plays the other creature would read of a holder they are not sent.
   if (other && !(await tellsOf(campaignId, holder.token, other.token))) {
-    const paid = await about.pay();
-    if (paid.ok) await tellGms(campaignId, plan.name, `${plan.name}: ${tokenDisplayName(other.token)} ${plan.does}. Its player is not shown ${tokenDisplayName(holder.token)}, so nothing was done: apply it by hand.`, holder.token.id || undefined);
-    return paid;
+    const spent = await about.pay();
+    if (spent.ok) await tellGms(campaignId, plan.name, `${plan.name}: ${tokenDisplayName(other.token)} ${plan.does}. Its player is not shown ${tokenDisplayName(holder.token)}, so nothing was done: apply it by hand.`, holder.token.id || undefined);
+    return spent;
   }
   if (mode === 'suggest' && getState(campaignId).active && holder.mapId) {
     await ask(io, campaignId, holder, other ? { ...plan, does: `${tokenPublicName(other.token)} ${plan.does}` } : plan, onto, about);
     return { ok: true, asked: true };
   }
-  const paid = await about.pay();
-  if (!paid.ok) return paid;
+  const spent = await about.pay();
+  if (!spent.ok) return spent;
   if (mode === 'auto') await bestEffort('moments.use', () => act(io, campaignId, holder, plan, onto));
   else await tell(io, campaignId, holder, plan, `${other ? `${tokenPublicName(other.token)} ` : ''}${plan.does} (apply it by hand)`);
   return { ok: true };
@@ -397,8 +397,8 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
       if (!taken?.ok) return { ok: false, error: taken?.error ?? `${plan.name} cannot be used now` };
       await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, tokensChanged: false });
     }
-    const paid = await about.pay?.();
-    if (paid?.ok === false) return paid;
+    const spent = await about.pay?.();
+    if (spent?.ok === false) return spent;
     await bestEffort('moments.use', () => act(io, campaignId, { token, mapId: card.mapId }, plan, onto && 'among' in onto ? { tokenId: picked! } : onto));
   }
   await endOffer(io, card.id, choice, by);

@@ -47,10 +47,10 @@ export function sheetAfterTrade(sheet: Record<string, unknown>, name: string, tr
     if (!trade.slot) return `${name} gives no spell slot`;
     const cost = trade.slot.costs[level - 1];
     if (cost === undefined) return `${name} gives a slot of ${ORDINAL(trade.slot.costs.length)} level at most`;
-    const paid = namedCostAfter(features, names, cost, sheet);
-    if ('problem' in paid) return paid.problem;
+    const spent = namedCostAfter(features, names, cost, sheet);
+    if ('problem' in spent) return spent.problem;
     const spellcasting = withSlot(casting, level, trade.slot.spent === true);
-    return typeof spellcasting === 'string' ? spellcasting : { ...withFeatures(sheet, paid.features), spellcasting };
+    return typeof spellcasting === 'string' ? spellcasting : { ...withFeatures(sheet, spent.features), spellcasting };
   }
   const { points } = trade;
   if (!points) return `${name} takes no spell slot`;

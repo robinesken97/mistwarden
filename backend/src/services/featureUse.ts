@@ -126,7 +126,7 @@ async function carryOut(using: Using, action: 'action' | 'bonus' | undefined, wr
     if (error instanceof NotPaid) return refuse(error.message);
     throw error;
   }
-  // Paid and written: whatever follows, it is not to be pressed again.
+  // Spent and written: whatever follows, it is not to be pressed again.
   once.acted({ ok: true });
   if (written) await emitCharacterUpdated(campaignId, written, { characterId: character.id, userId: member.userId, tokensChanged: false });
   if (turn.undo) await resendInitiativeState(io, campaignId);
@@ -149,10 +149,10 @@ async function payUse(tx: Prisma.TransactionClient, using: Using, cost: FeatureC
   const payers = cost ? costPayerNames(cost) : [entry.name];
   if (!cost && !entry.uses) return null;
   const limit = cost ? await takeLimit(tx, using, payers) : null;
-  const paid = cost ? await takeNamedCost(tx, character.id, cost) : await takeOwnUse(tx, character.id, data.featureIndex, entry.name);
-  if (paid.ok) return paid.character;
-  if (!gm) throw new NotPaid(paid.error);
-  warnings.push(paid.error);
+  const spent = cost ? await takeNamedCost(tx, character.id, cost) : await takeOwnUse(tx, character.id, data.featureIndex, entry.name);
+  if (spent.ok) return spent.character;
+  if (!gm) throw new NotPaid(spent.error);
+  warnings.push(spent.error);
   return limit;
 }
 
@@ -209,10 +209,10 @@ async function spend(using: Using, { points, target, which }: FeatureUseOf<'spen
   const harms = !!block.save || 'damage' in block.does;
   const pay = () => carryOut(using, block.action, async (tx) => {
     const limit = await takeLimit(tx, using, payers);
-    const paid = await takeNamedCost(tx, character.id, { from: payers, amount: points });
-    if (paid.ok) return paid.character;
-    if (!gm) throw new NotPaid(paid.error);
-    warnings.push(paid.error);
+    const spent = await takeNamedCost(tx, character.id, { from: payers, amount: points });
+    if (spent.ok) return spent.character;
+    if (!gm) throw new NotPaid(spent.error);
+    warnings.push(spent.error);
     return limit;
   }, payers);
   const holder = own ?? (await holderOfCharacter(member.campaignId, character.id))!;
@@ -390,8 +390,8 @@ async function make(using: Using, { which }: FeatureUseOf<'make'>): Promise<Feat
     if (!put.ok) throw new NotPaid(put.error);
     return written;
   };
-  const paid = await carryOut(using, block.action, write, block.cost ? costPayerNames(block.cost) : [], land);
-  if (!paid.ok) return paid;
+  const spent = await carryOut(using, block.action, write, block.cost ? costPayerNames(block.cost) : [], land);
+  if (!spent.ok) return spent;
   for (const other of made.written.slice(0, -1)) await emitCharacterUpdated(campaignId, other, { characterId: other.id, tokensChanged: false });
   if (ended.length > 0) {
     await resendEffects(campaignId, io);
@@ -417,8 +417,8 @@ async function study(using: Using, { target, which }: FeatureUseOf<'study'>): Pr
   if (token.type === 'object') return refuse(`${entry.name} is for a creature`);
   // Read before anything is spent.
   const { open, all, unread } = await defensesShown(campaignId, token);
-  const paid = await carryOut(using, block.action, (tx) => payUse(tx, using, block.cost), block.cost ? costPayerNames(block.cost) : []);
-  if (!paid.ok) return paid;
+  const spent = await carryOut(using, block.action, (tx) => payUse(tx, using, block.cost), block.cost ? costPayerNames(block.cost) : []);
+  if (!spent.ok) return spent;
   const byHand = (await campaignEffectsMode(campaignId)) === 'manual';
   const secret = defensesText(open) !== defensesText(all);
   await tellGms(campaignId, entry.name.slice(0, 100), [
@@ -462,7 +462,7 @@ async function placeArea(using: Using, { mapId, at, which }: FeatureUseOf<'place
   const effect: Effect = { name, source: { kind: 'feature', name, id: placedSource(areaId) }, modifiers: [], duration: block.lasts, tone: 'neutral', placed };
   const ended: EndedRow[] = [];
   const write = async (tx: Prisma.TransactionClient): Promise<Character | null> => {
-    const paid = await payUse(tx, using, block.cost);
+    const spent = await payUse(tx, using, block.cost);
     // One at a time: the older one's effect goes now, and takes its area along below.
     const older = (await placers(tx, campaignId)).filter((r) => r.sourceCharacterId === character.id && readEffects([r.effect])?.[0]?.source.name === name);
     await endRows(tx, { id: { in: older.map((r) => r.id) } }, ended);
@@ -470,13 +470,13 @@ async function placeArea(using: Using, { mapId, at, which }: FeatureUseOf<'place
       campaignId, targetCharacterId: character.id, sourceCharacterId: character.id, appliedById: userId, hidden, effect: toJson(effect),
       clockTokenId: own.token.id, remainingRounds: 'rounds' in block.lasts ? block.lasts.rounds : null,
     } });
-    return paid;
+    return spent;
   };
   const made = await carryOut(using, block.action, write, block.cost ? costPayerNames(block.cost) : [], async (run) => {
-    let paid: Character | null = null;
-    const put = await addArea({ campaignId, userId, role }, mapId, parsed.data, false, { id: areaId, within: async (tx) => { paid = await run(tx); } });
+    let spent: Character | null = null;
+    const put = await addArea({ campaignId, userId, role }, mapId, parsed.data, false, { id: areaId, within: async (tx) => { spent = await run(tx); } });
     if (!put.ok) throw new NotPaid(put.error);
-    return paid;
+    return spent;
   });
   if (!made.ok) return made;
   await resendEffects(campaignId, io);

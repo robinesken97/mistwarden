@@ -241,7 +241,7 @@ describe('a price that is chosen, and what grows with it', () => {
     expect([hidden.ok, await spentOf()]).toEqual([false, 0]);
   });
 
-  it('asks in a fight on Suggest, and is paid once, as it is used', async () => {
+  it('asks in a fight on Suggest, and spends once, as it is used', async () => {
     await automation({ effects: 'suggest' });
     await surge({ does: { tempHp: 4 }, each: { amount: 2 }, action: 'bonus' });
     fight('hero', 'orc');
@@ -253,7 +253,7 @@ describe('a price that is chosen, and what grows with it', () => {
     expect([await spentOf(), (await read()).hp.temporary, economy('hero')?.bonus]).toEqual([2, 6, true]);
   });
 
-  it('is paid and only said where effects are kept by hand', async () => {
+  it('spends and is only said where effects are kept by hand', async () => {
     await automation({ effects: 'manual' });
     await surge({ does: { tempHp: 4 }, each: { amount: 2 } });
     expect(await pay(2)).toMatchObject({ ok: true });
