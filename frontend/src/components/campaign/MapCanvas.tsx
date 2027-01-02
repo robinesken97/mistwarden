@@ -4635,11 +4635,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     };
   }, [gestures]);
 
+  // A finger lifted off a night leaves its words up for a while, there is no pointing at it.
+  const nightGoes = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(nightGoes.current), []);
+
   /** The night of the trail under the pointer, within the 44 px a finger needs. */
   const pointAtNight = ({ clientX, clientY, pointerType }: React.PointerEvent<HTMLCanvasElement>) => {
     const box = layersRef.current?.getBoundingClientRect();
     if (travelNights.length === 0 || !box) return;
     const at = screenToMapPx(clientX - box.left, clientY - box.top), { zoom } = mapControls.viewRef.current, reach = (pointerType === 'touch' ? 22 : 12) / zoom;
+    clearTimeout(nightGoes.current);
     setNightSeen(travelNights.find((night) => { const moon = moonAt(night, zoom); return Math.hypot(moon.x - at.x, moon.y - at.y) <= reach; }) ?? null);
   };
 
@@ -4792,7 +4797,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       for (const tool of pointerTools) tool.leave?.();
       setHoverCoords(null);
       setHoverToken(null);
-      setNightSeen(null);
+      if (e.kind === 'mouse') setNightSeen(null);
+      else nightGoes.current = setTimeout(() => setNightSeen(null), 4000);
       setHoveredDoorId(null);
       hoverMapPxRef.current = null;
     }

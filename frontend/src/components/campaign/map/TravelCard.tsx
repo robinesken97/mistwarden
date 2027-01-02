@@ -45,7 +45,7 @@ const Value = ({ children, opens = false }: { children?: string; opens?: boolean
 /** So many hidden places on the way have a row of their own. */
 const PASSES_SHOWN = 3;
 const TEMPLATE = 'template:';
-/** As tall as the card comes, the route ahead: a map fitted under it starts there. */
+/** As tall as the card comes on an upright screen, where its rows scroll over the buttons (`portrait:max-h-120`): a map fitted under it starts there. */
 export const TRAVEL_CARD_REM = 30;
 
 export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenScene }: {
@@ -97,10 +97,22 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
     travel.setDay((was) => (was.unsure ? was : newTravelDay({ ...was.draft, hours: own })));
   };
 
+  /** The hidden places the way ahead passes: shown while there is time to. */
+  const passing = plan.hours > 0 && (
+    <>
+      {travel.passes.slice(0, PASSES_SHOWN).map((place) => (
+        // The name stays in one piece where a line holds it.
+        <Row key={place.id} title={<>The way passes <span className="inline-block">{tokenDisplayName(place)}</span></>} line="Hidden. Players will see a gap in the fog there."
+          trailing={<Button variant="soft" className="h-11" aria-label={`Show ${tokenDisplayName(place)}`} onClick={() => onShowPlace(place)}>Show it</Button>} />
+      ))}
+      {travel.passes.length > PASSES_SHOWN && <Row title={`and ${travel.passes.length - PASSES_SHOWN} more`} />}
+    </>
+  );
   const way = plan.hours > 0 && (
     <>
       <GroupHeading>{goal ? `To ${tokenDisplayName(goal)}` : 'The way'}</GroupHeading>
       <BlockRows>
+        {passing}
         <Row title="Distance" line={plan.hardMiles > 0 && facts(plan.miles > plan.hardMiles && <>{roadLine}{`${plan.miles - plan.hardMiles} road`}</>, <>{hardLine}{`${plan.hardMiles} difficult`}</>)}
           trailing={<Value>{milesWords(plan.miles)}</Value>} />
         <Row as="button" className="w-full text-left" aria-haspopup="dialog" onClick={openDay} title="Travel time" line={facts(BY[draft.by], PACE[draft.pace])}
@@ -108,18 +120,16 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
         {arrival && (
           <Row title="Arrival" line={facts(`From ${clockOf(now!.minute)}`, days > 1 && dateWords(arrival).split(',')[0])} trailing={<Value>{clockOf(arrival.minute)}</Value>} />
         )}
-        {travel.passes.slice(0, PASSES_SHOWN).map((place) => (
-          <Row key={place.id} title={`The way passes ${tokenDisplayName(place)}`} line="Hidden. Players will see a gap in the fog there."
-            trailing={<Button variant="soft" className="h-11" aria-label={`Show ${tokenDisplayName(place)}`} onClick={() => onShowPlace(place)}>Show it</Button>} />
-        ))}
-        {travel.passes.length > PASSES_SHOWN && <Row title={`and ${travel.passes.length - PASSES_SHOWN} more`} />}
       </BlockRows>
     </>
   );
-  /** The rest of the way in one row: at a stop it only waits. */
+  /** The rest of the way in one row: at a stop it only waits, and what it passes is said again. */
   const wayOn = plan.hours > 0 && (
-    <Row as="button" className="w-full text-left" aria-haspopup="dialog" onClick={openDay} title={goal ? `To ${tokenDisplayName(goal)}` : 'Left to go'}
-      line={facts(milesWords(plan.miles), days > 1 ? `${days} days` : hoursWords(plan.hours))} trailing={<Value opens />} />
+    <>
+      <Row as="button" className="w-full text-left" aria-haspopup="dialog" onClick={openDay} title={goal ? `To ${tokenDisplayName(goal)}` : 'Left to go'}
+        line={facts(milesWords(plan.miles), days > 1 ? `${days} days` : hoursWords(plan.hours))} trailing={<Value opens />} />
+      {passing}
+    </>
   );
   const walked = today && now && (
     <Row title={`${milesWords(today.miles)} today`}
@@ -149,7 +159,15 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   /** A fight or a rest since they stopped has taken its time. */
   const later = now && stop?.at && (stop.at.day !== now.day || stop.at.minute !== now.minute) && `Now ${clockOf(now.minute)}`;
 
-  const wholeMarch = !!today && fiveMinutes(today.hours) >= MARCH_HOURS * 60;
+  /** What ended the day, where the server kept it. A day's march may end a stretch short of its eight hours. */
+  const ended = () => {
+    if (!stop?.why) return false;
+    const miles = today && milesWords(today.miles), hours = today && `Walked ${hoursWords(today.hours)}`;
+    if (stop.why === 'day' && today && fiveMinutes(today.hours) < MARCH_HOURS * 60) return <Row title={hours} line={facts(`The next stretch would pass ${MARCH_HOURS} hours.`, later)} />;
+    return <Row title={{ chosen: 'The hours chosen for today are walked', day: "The day's march is done", forced: 'The forced march is done' }[stop.why]} line={today && facts(miles, hours, later)} />;
+  };
+  /** Any hour more today is past the eight. */
+  const forced = travel.marched || stop?.why === 'day' || stop?.why === 'forced';
   /** A fight is ahead and there is a scene to play it in. */
   const chooses = !reached && !stop?.night && !!encounter && !encounter.fought && ground !== '';
 
@@ -172,17 +190,15 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
         {wayOn}
       </>
     ), goOn(true, 'Go on'));
-    // The day is over by the hours walked, whatever the clock says: a whole march, or the fewer hours the DM chose.
-    if (stop?.night) return stopped(clock ? `Stopped at ${clock}` : 'Stopped', (
+    // The day is over by the hours walked, whatever the clock says.
+    if (stop?.night) return stopped(clock ? `Stopped for the day at ${clock}` : 'Stopped for the day', (
       <>
-        {today && travel.marched && !wholeMarch
-          ? <Row title="Stopped for the day" line={facts(`Walked ${hoursWords(today.hours)}, the next stretch would pass ${MARCH_HOURS} hours.`, later)} />
-          : <Row title={travel.marched ? "The day's march is done" : 'The hours chosen for today are walked'} line={today && facts(milesWords(today.miles), `Walked ${hoursWords(today.hours)}`, later)} />}
+        {ended()}
         {wayOn}
       </>
     ), (
-      <CardButton onClick={openDay}>{travel.marched ? 'March on, forced march' : 'Go on today'}</CardButton>
-    ), travel.marched && <Hint className="mt-u12">Going on after 8 hours is a forced march: each hour more asks for a CON save.</Hint>, (
+      <CardButton onClick={openDay}>{forced ? 'March on, forced march' : 'Go on today'}</CardButton>
+    ), forced && <Hint className="mt-u12">Going on after 8 hours is a forced march: each hour more asks for a CON save.</Hint>, (
       <CardButton primary onClick={() => void travel.go(everyone, 'long')} disabled={!walks}>Long rest, then on in the morning</CardButton>
     ));
     if (encounter) {
@@ -227,7 +243,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   const { body, buttons, first } = moment();
 
   return (
-    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={strip && (chooses || first) ? 'max-h-[80cqh]!' : undefined}
+    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={!strip ? 'portrait:max-h-120' : chooses || first ? 'max-h-[80cqh]!' : undefined}
       // Always in reach: on a phone the card is half a screen and its rows scroll under them.
       foot={(buttons || journey?.canTakeBack) && (
         // 16 from the last words to the first button, the body's own padding: without the row's air.

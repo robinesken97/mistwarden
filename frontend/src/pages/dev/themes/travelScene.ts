@@ -105,7 +105,7 @@ const MOMENTS: Record<string, () => Omit<Journey, 'table' | 'prepared'> & Partia
   night: () => {
     const end = planRoute(LONG, { milesPerCell: MILES_PER_CELL, milesPerHour: MILES_PER_HOUR.normal, hoursToday: 8, hoursADay: 8 }).days[0]!;
     return {
-      travel: { trail: bare(LONG.slice(0, end + 1)), route: LONG.slice(end), stop: { night: true, at: advanceDate(MORNING, 480) }, today: { hours: hoursOf(LONG.slice(0, end + 1)), miles: end * MILES_PER_CELL, began: MORNING }, lastSceneId: 'pond', canTakeBack: true },
+      travel: { trail: bare(LONG.slice(0, end + 1)), route: LONG.slice(end), stop: { night: true, why: 'day', at: advanceDate(MORNING, 480) }, today: { hours: hoursOf(LONG.slice(0, end + 1)), miles: end * MILES_PER_CELL, began: MORNING }, lastSceneId: 'pond', canTakeBack: true },
       date: advanceDate(MORNING, 480), at: LONG[end]!, last: morning(LONG),
     };
   },
@@ -207,7 +207,7 @@ async function travelOnMap(_campaign: string, _map: string, request: MapTravelRe
     at: end, date: advanceDate(date, fiveMinutes(hours)),
     travel: {
       trail: [...travel.trail, ...bare(walked.slice(travel.trail.length ? 1 : 0))], nights: [...(travel.nights ?? []), ...(request.rest ? [{ ...bare(walked)[0]!, day: was.date.day }] : [])], ...(ahead.length > 1 && { route: ahead }),
-      stop: { ...(wolves ? WOLVES : place ? { placeTokenId: place.id } : ahead.length > 1 ? { night: true } : {}), at: advanceDate(date, fiveMinutes(hours)) },
+      stop: { ...(wolves ? WOLVES : place ? { placeTokenId: place.id } : ahead.length > 1 ? { night: true, why: 'day' as const } : {}), at: advanceDate(date, fiveMinutes(hours)) },
       lastSceneId: travel.lastSceneId, canTakeBack: true,
       today: { ...today, hours: today.hours + hours, miles: today.miles + to * MILES_PER_CELL },
     },
