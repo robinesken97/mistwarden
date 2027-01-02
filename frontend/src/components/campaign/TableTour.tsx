@@ -87,13 +87,13 @@ const TASK_SIZES = { task: { width: 352, height: 100 }, slim: { width: 224, heig
 /** How far the ring and its line reach past what they stand round. */
 const RING = 7;
 
-/** What lies on the map: the table's cards (the rail, a creature's sheet, a notice), a folded rail and a picked token's card. */
-const ON_MAP = '[data-table-card], [data-rail-columns], [data-token-card]';
+/** What lies on the map: the table's cards (the rail, a creature's sheet, a notice), a folded rail, a picked token's card and a phone's sheet of a tool. */
+const ON_MAP = '[data-table-card], [data-rail-columns], [data-token-card], section[data-rail-card]';
 /** What a press brings and the reader now needs: a notice, a creature's sheet, a tool's card, the bar of a choice, a menu, a dialog or the note of a save. */
 const BROUGHT = '[data-notice-host] [data-table-card], [data-stat-id], [data-rail-card]:not(body), [data-target-bar], [role="menu"], [role="listbox"], [role="dialog"]:not([data-tour-card]), [data-tour~="con-save"]';
 
 /** A tool whose next press draws or places something on the map. */
-const DRAWS = '[data-tour~="in-hand"], [data-tour~="aoe"][aria-pressed="true"]';
+const DRAWS = '[data-tour~="in-hand"], :is([data-tour~="aoe"], [data-tour~="measure"])[aria-pressed="true"]';
 
 /** A menu of the top bar, open; brought too, unless the target is one of its tiles. */
 const BAR_MENU = '[aria-haspopup="true"][aria-expanded="true"] ~ [role="group"]';
@@ -330,7 +330,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     const map = drawing && !compact && !next?.map ? document.querySelector('[data-tour~="map"]') : null;
     const wish = cardPlace(map ? boxOf(map, compact) : next, sizes.current.open.height, sizes.current.open.width, compact);
     // On a small screen: a tool in hand, a target being chosen and a dialog over the target need all the room there is.
-    const busy = compact && (!!next?.covered || (!!next?.map && choosing) || (!next && found.current));
+    const busy = compact && (drawing || !!next?.covered || (!!next?.map && choosing) || (!next && found.current));
     const corner = { x: next?.map ? next.left + GAP : GAP, y: compact || next?.map ? useTableChrome.getState().mapTop + useTableChrome.getState().mapCover.top + GAP : window.innerHeight / 2 - sizes.current.line.height / 2 };
     const free = (as: Shape, within = room) => freePlace(as === 'open' ? wish : corner, sizes.current[as], within, levels, as === 'open' && as === shape ? stay : null);
     const opens = busy ? null : free('open');
@@ -338,8 +338,8 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     // Over the tabs at the screen's foot rather than over what it asks to press.
     const tall = { ...room, height: window.innerHeight - 2 * GAP };
     const least = (as: Shape) => leastPlace(as === 'open' ? wish : corner, sizes.current[as], room, all);
-    // Folded by itself it keeps its task, whatever it then covers.
-    const fits: Shape = opens ? 'open' : free('task') ? 'task' : free('slim') ? 'slim' : free('task', tall) ? 'task' : least('slim').covers < least('task').covers ? 'slim' : 'task';
+    // Folded by itself it keeps its task, whatever it then covers; on a small screen it leaves the map's middle to what is drawn.
+    const fits: Shape = opens ? 'open' : drawing && compact && free('slim') ? 'slim' : free('task') ? 'task' : free('slim') ? 'slim' : free('task', tall) ? 'task' : least('slim').covers < least('task').covers ? 'slim' : 'task';
     const as = hand === null ? fits : hand ? 'line' : 'open';
     const at = as === 'open' ? opens ?? least(as).at : free(as) ?? free(as, tall) ?? least(as).at;
     if (!same(stand, { at, shape: fits })) setStand({ at, shape: fits });

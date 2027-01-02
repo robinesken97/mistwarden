@@ -226,6 +226,21 @@ describe('TableTour', () => {
     await waitFor(() => expect(card.style.left).toBe('8px'));
   });
 
+  it('folds to the map’s corner on a phone while a tool is in hand, its task kept', async () => {
+    sized(undefined, [224, 110]);
+    saveTour('c1', 'map', MAP_TOUR.findIndex((step) => step.targets.includes('measure')));
+    const page = (on: boolean) => <LayoutProvider compact><button data-tour="measure" aria-pressed={on} />{tour()}</LayoutProvider>;
+    const { rerender } = render(page(false));
+    at(document.querySelector('[data-tour="measure"]')!, 960, 60, 52, 52);
+    const card = await screen.findByRole('dialog', { name: 'Measure' });
+    await screen.findByRole('button', { name: 'Fold the step away' });
+    rerender(page(true));
+    await screen.findByRole('button', { name: 'Show the step' });
+    expect(card).toHaveClass('w-56');
+    expect(card.querySelector('p.text-ink-secondary')).toBeVisible();
+    expect(card.style.left).toBe('8px');
+  });
+
   it('scrolls a row that is taller than a phone’s sheet to its top, so that its dice come into sight', () => {
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = function (how) { scrolled((how as ScrollIntoViewOptions).block); };
