@@ -46,6 +46,7 @@ describe('a notice at the table', () => {
     expect(box.style.left).toBe('');
     expect(box.style.right).not.toBe('');
     expect(useTableChrome.getState().toastRoom).toBe(62);
+    expect(useTableChrome.getState().toastLeft).toBe(box.getBoundingClientRect().left);
   });
 
   it('grows out of the column to keep its one line, but not without end', () => {

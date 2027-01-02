@@ -44,7 +44,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
   );
   if (rows.length === 0) return <Hint className="pb-4">No token on this scene has a condition or an effect.</Hint>;
   return (
-    <ul aria-label="Tokens with conditions or effects" className="pb-1">
+    <ul aria-label="Tokens with conditions or effects" className="row-list">
       {rows.map(({ token, states }) => {
         const badge = stateBadges(states)[0];
         const name = tokenDisplayName(token);

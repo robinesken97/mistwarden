@@ -145,6 +145,9 @@ interface DesktopTableProps {
   onLeft: (revoked: AccessRevoked) => void;
 }
 
+/** The fold button's symbol: the size and stroke of the dialogs' X (ui/Modal CLOSE_BASE). */
+const FOLD_ICON = 'size-5 [stroke-width:1.92]';
+
 /** The thin line between two groups of a top card. */
 const BAR_LINE_CLASS = 'h-5 w-px shrink-0 bg-ink/20';
 const BAR_LINE = <span className={BAR_LINE_CLASS} aria-hidden="true" data-bar-line="" />;
@@ -833,9 +836,9 @@ export default function DesktopTable({
         inSheet ? 'hit-44 size-8 rounded-lg' : 'size-11 rounded-xl focus-visible:outline-offset-2')}
     >
       {/* A phone's sheet and a tablet's go down; a phone's head has the sketch's X. */}
-      {layout === 'phone' ? <X className="size-4" aria-hidden="true" />
-        : docked ? <ChevronDown className="size-4" aria-hidden="true" />
-          : <PanelLeftClose className="size-4" aria-hidden="true" />}
+      {layout === 'phone' ? <X className={FOLD_ICON} aria-hidden="true" />
+        : docked ? <ChevronDown className={FOLD_ICON} aria-hidden="true" />
+          : <PanelLeftClose className={FOLD_ICON} aria-hidden="true" />}
     </button>
   );
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
@@ -900,7 +903,7 @@ export default function DesktopTable({
       // The character sheet's rings leave the grip 20 px, so it is wider; its head's 16 px count from the bar too (--under-grip).
       // With the Library's head slid away rows lie under the grip: it keeps to its strip.
       className={cn('relative z-10 mx-auto flex shrink-0 cursor-grab touch-none items-start justify-center',
-        'pointer-coarse:group-has-data-collapsed/panel:-mb-2 pointer-coarse:group-has-data-collapsed/panel:h-5',
+        'pointer-coarse:group-has-data-collapsed/panel:-mb-3 pointer-coarse:group-has-data-collapsed/panel:h-6',
         layout === 'phone' && !(inSheet && library === null)
           ? cn('-mb-8 h-11 w-32 pt-1.5', HANDLE_BAR_RING)
           : cn('pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
@@ -1095,8 +1098,7 @@ export default function DesktopTable({
         data-table-card
         className={cn(
           TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pr-4 max-md:[&_[role=status]_span]:sr-only',
-          // Too narrow for its parts (Start session, a long name or time of day) it grows past the panel.
-          layout === 'wide' && 'min-w-[29.375rem] max-w-[42rem] pl-[0.1875rem]',
+          layout === 'wide' && 'max-w-[42rem] pl-[0.1875rem]',
           // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
           // Where a second button narrows it, the time of day is its symbol alone, so the name keeps its room.
           layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
@@ -1104,33 +1106,37 @@ export default function DesktopTable({
           layout === 'phone-landscape' && '[&_[role=status]_span]:sr-only',
         )}
       >
-        <button
-          type="button"
-          onClick={toDashboard}
-          aria-label={layout === 'wide' ? undefined : 'Back to the dashboard'}
-          title="Dashboard"
-          className={cn(
-            'inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl text-base font-semibold text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-            layout === 'wide' ? 'px-2' : 'bare-back -mr-3 max-[375px]:-mr-2', // the name starts where the button ends: as much air right of the arrow as left
-          )}
-        >
-          <ChevronLeft className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          {layout === 'wide' && <span className="[text-box:trim-both_cap_alphabetic]">Dashboard</span>}
-        </button>
-        {layout === 'wide' && BAR_LINE}
-        <CampaignName name={campaign.name} />
-        {connection}
-        {/* At the card's right end, behind a line where anything stands here. */}
-        <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE, layout === 'wide' && !isGM && 'pr-0.5')}>
-          {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
-          {!connection && (isGM && layout !== 'phone' ? <StatusButton status={campaign.status} starting={starting} onStart={() => void start()} onOpen={openSession} /> : <StatusChip status={campaign.status} plain dot={layout === 'phone'} />)}
-          <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
-          {/* A phone on its side has no room for it beside the campaign's whole name. */}
-          {layout !== 'phone-landscape' && (isGM || campaign.currentVibe) && TIME_LINE}
-          {isGM ? (
-            <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className={'-mr-2.25 @max-[20rem]:-mr-2.5'} />
-          ) : campaign.currentVibe && <TimeOfDayText period={campaign.currentVibe} />}
-        </span>
+        {/* On the wide layout as wide as the panel, or wider for its parts (Start session, a long name or time of day): in a box of its own,
+            as the card has one narrowest width only, `min-w-min`, without which its parts would run out of it. */}
+        <div data-title-parts="" className={cn('flex h-full flex-1 items-center gap-[inherit]', layout === 'wide' ? 'min-w-[calc(28.1875rem-2px)]' : 'min-w-0')}>
+          <button
+            type="button"
+            onClick={toDashboard}
+            aria-label={layout === 'wide' ? undefined : 'Back to the dashboard'}
+            title="Dashboard"
+            className={cn(
+              'inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl text-base font-semibold text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+              layout === 'wide' ? '-mr-1.25 px-2' : 'bare-back -mr-3 max-[375px]:-mr-2', // the name starts where the button ends: as much air right of the arrow as left
+            )}
+          >
+            <ChevronLeft className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            {layout === 'wide' && <span className="[text-box:trim-both_cap_alphabetic]">Dashboard</span>}
+          </button>
+          {layout === 'wide' && BAR_LINE}
+          <CampaignName name={campaign.name} />
+          {connection}
+          {/* At the card's right end, behind a line where anything stands here. */}
+          <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE, layout === 'wide' && !isGM && 'pr-0.5')}>
+            {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
+            {!connection && (isGM && layout !== 'phone' ? <StatusButton status={campaign.status} starting={starting} onStart={() => void start()} onOpen={openSession} /> : <StatusChip status={campaign.status} plain dot={layout === 'phone'} />)}
+            <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
+            {/* A phone on its side has no room for it beside the campaign's whole name. */}
+            {layout !== 'phone-landscape' && (isGM || campaign.currentVibe) && TIME_LINE}
+            {isGM ? (
+              <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className="-ml-1 -mr-2.25 @max-[20rem]:-mr-2.5" />
+            ) : campaign.currentVibe && <TimeOfDayText period={campaign.currentVibe} />}
+          </span>
+        </div>
       </div>
       {layout === 'phone-landscape' && tabs}
       {isGM && layout === 'wide' && <PaceCard inRow />}

@@ -507,7 +507,7 @@ describe('the dock', () => {
     expect(sheet.dataset.dockSize).toBe('mid');
     // Its group carries the rule that keeps the grip off the rows once the head has slid away.
     expect(sheet).toHaveClass('group/panel');
-    expect(within(sheet).getByRole('button', { name: 'Panel height' })).toHaveClass('pointer-coarse:group-has-data-collapsed/panel:h-5');
+    expect(within(sheet).getByRole('button', { name: 'Panel height' })).toHaveClass('pointer-coarse:group-has-data-collapsed/panel:h-6');
     cleanup();
     renderTable({ layout: 'phone' });
     act(() => openLibrary('spells'));
@@ -704,6 +704,17 @@ describe('what lies over the map', () => {
     expect(selectedTabs()).toEqual([tab('Session')]);
     fireEvent.click(live);
     expect(selectedTabs()).toEqual([tab('Session')]);
+  });
+
+  it('holds the title card at its parts, and at the panel’s width only through a box inside it', () => {
+    renderTable();
+    const parts = document.querySelector<HTMLElement>('[data-title-parts]')!;
+    const widths = (el: HTMLElement) => el.className.split(/\s+/).filter((c) => /^(min-)?w-/.test(c));
+    // A second narrowest width on the card would fight `min-w-min`, which keeps its parts from running out of it beside the buttons.
+    expect(widths(parts.parentElement!)).toEqual(['min-w-min']);
+    expect(parts.parentElement).toHaveAttribute('data-table-card');
+    expect(widths(parts)).toEqual(['min-w-[calc(28.1875rem-2px)]']);
+    expect(parts).toContainElement(screen.getByRole('heading', { level: 1 }));
   });
 
   it('sets a name its card is too low for in smaller lines, and cuts only what those do not hold', () => {

@@ -59,7 +59,7 @@ export function TimeOfDayText({ period }: { period: string }) {
   const { says, face } = useFace(period, '@max-[19rem]:hidden', '@max-[19rem]:block');
   return (
     <Tooltip content={says} side="bottom" tap>
-      <span className="ml-2 @max-[19rem]:ml-1 inline-flex items-center text-sm font-semibold text-ink-secondary">
+      <span className="ml-1 inline-flex items-center text-sm font-semibold text-ink-secondary">
         {face}
         <span className="sr-only">{says}</span>
       </span>
@@ -109,7 +109,7 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => { setOpen(!open); setUsed(true); if (!open && dockTab) onFoldDock?.(); }}
-          className="inline-flex min-h-11 items-center gap-0.5 rounded-[10px] pr-1 pl-2 text-sm font-semibold text-ink-secondary transition-colors hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand @max-[20rem]:min-w-11 @max-[20rem]:justify-center @max-[20rem]:bg-fill @max-[20rem]:px-0 @max-[20rem]:hover:bg-fill-on @max-[20rem]:aria-expanded:bg-fill-on"
+          className="inline-flex min-h-11 items-center gap-0.5 rounded-[10px] pr-1 pl-2 text-sm font-semibold text-ink-secondary transition-colors hover:bg-ink/[.06] aria-expanded:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand @max-[20rem]:min-w-11 @max-[20rem]:justify-center @max-[20rem]:px-0"
         >
           {face}
           <ChevronDown aria-hidden="true" className="size-5 shrink-0 text-ink-muted @max-[20rem]:hidden" />

@@ -88,7 +88,7 @@ export default function ToastContainer() {
       }
       setInRow(one);
       setLine(one || wide > LINE_MAX ? 0 : wide);
-      useTableChrome.setState({ toastRoom: !one && faces.length ? el.offsetHeight + 8 : 0 });
+      useTableChrome.setState({ toastRoom: !one && faces.length ? el.offsetHeight + 8 : 0, toastLeft: Math.round(el.getBoundingClientRect().left) });
     };
     measure();
     const added = new MutationObserver(measure);
@@ -96,7 +96,7 @@ export default function ToastContainer() {
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     sized?.observe(el);
     return () => { added.disconnect(); sized?.disconnect(); useTableChrome.setState({ toastRoom: 0 }); };
-  }, [table, header, phone, inRow, toasts]);
+  }, [table, header, phone, inRow, toasts, coverLeft, coverRight, rail]);
 
   const waits = toasts.some((toast) => toast.duration <= 0);
   useEffect(() => {

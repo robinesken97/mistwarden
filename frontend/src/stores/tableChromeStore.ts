@@ -51,6 +51,8 @@ interface TableChromeState {
   stackFoot: number;
   /** The height a notice (ToastContainer) takes at the top of the card column, its gap included; 0: none, or it stands in the top cards' row. */
   toastRoom: number;
+  /** Where it begins from the window's left, for what gives way only where it stands under it. */
+  toastLeft: number;
   /** A notice that stays until it is answered is up (ToastContainer), wherever it stands. */
   toastWaits: boolean;
   /** On a phone away from the table, the place under the page's top cards (FrameTop) where a notice that stays stands and pushes the page down. */
@@ -135,7 +137,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   pace: 0,
   notices: 0,
   stackFoot: 0,
-  toastRoom: 0,
+  toastRoom: 0, toastLeft: 0,
   toastWaits: false,
   toastSlot: null,
   stripRoom: 0,

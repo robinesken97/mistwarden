@@ -324,7 +324,7 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
           actions={
             <HeaderClose
               className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-              iconClassName="w-[18px] h-[18px]"
+              iconClassName="size-5 [stroke-width:1.92]"
             />
           }
         />
@@ -343,7 +343,7 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
       actions={
         <HeaderClose
           className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
-          iconClassName="w-4 h-4"
+          iconClassName="size-5 [stroke-width:1.92]"
         />
       }
     />
