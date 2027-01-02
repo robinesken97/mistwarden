@@ -65,10 +65,11 @@ export function useNameBox(words: HTMLElement | null, name: string | undefined):
       if (!frame.height || !text?.width) return;
       const scale = BANNER.height / frame.height;
       // The handle's bar with its ring and 8 px of air, where the head runs up under one.
-      const bar = banner.closest('#wide-panel, [role=dialog]')?.querySelector('[data-handle-bar]')?.getBoundingClientRect();
-      // The bar stays while the banner scrolls away under it: where the banner begins when nothing is scrolled.
+      const panel = banner.closest('#wide-panel, [role=dialog]');
+      const bar = panel?.querySelector('[data-handle-bar]')?.getBoundingClientRect();
+      // The bar stays while the banner scrolls away under it, in the panel and not with the page: where the banner begins when nothing is scrolled.
       let begins = frame.top;
-      for (let box = banner.parentElement; box; box = box.parentElement) begins += box.scrollTop;
+      for (let box = banner.parentElement; box && box !== panel; box = box.parentElement) begins += box.scrollTop;
       const next = {
         top: Math.round((word.getBoundingClientRect().top - frame.top) * scale), right: Math.round((text.right - frame.left - frame.width / 2) * scale),
         ...(bar?.height && { under: Math.max(0, Math.round((bar.bottom + 10 - begins) * scale)) }),

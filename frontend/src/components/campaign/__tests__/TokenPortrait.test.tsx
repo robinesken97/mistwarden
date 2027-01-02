@@ -216,9 +216,10 @@ describe('a picture under a phone\'s handle', () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     document.body.innerHTML = '<div role="dialog"><span data-handle-bar></span><div id="scroller"><div data-portrait><span class="portrait-banner"></span><h2>Owl</h2></div></div></div>';
     const scroller = document.getElementById('scroller')!;
+    const page = document.documentElement;
     const rect = (top: number, height: number) => ({ top, bottom: top + height, left: 0, right: 384, width: 384, height }) as DOMRect;
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      return this.matches('[data-handle-bar]') ? rect(108, 6) : rect(100 - scroller.scrollTop, this.matches('h2') ? 20 : 176);
+      return this.matches('[data-handle-bar]') ? rect(108 - page.scrollTop, 6) : rect(100 - page.scrollTop - scroller.scrollTop, this.matches('h2') ? 20 : 176);
     });
     Range.prototype.getBoundingClientRect = () => rect(0, 20);
     const under = () => renderHook(() => useNameBox(document.querySelector('h2'), 'Owl')).result.current?.under;
@@ -227,7 +228,11 @@ describe('a picture under a phone\'s handle', () => {
       expect(under()).toBe(24);
       scroller.scrollTop = 130;
       expect(under()).toBe(24);
+      // The page takes the bar and the banner along.
+      page.scrollTop = 50;
+      expect(under()).toBe(24);
     } finally {
+      page.scrollTop = 0;
       delete (Range.prototype as Partial<Range>).getBoundingClientRect;
     }
   });
