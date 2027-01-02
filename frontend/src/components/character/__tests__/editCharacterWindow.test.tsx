@@ -122,7 +122,7 @@ describe('a change', () => {
     step('Background');
     fireEvent.change(await background(), { target: { value: 'Sailor' } });
     press('Close');
-    expect(screen.getByText('Close without saving?')).toBeInTheDocument();
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -155,7 +155,7 @@ describe('leaving with a change', () => {
     const { onClose } = open();
     rename();
     await back();
-    expect(screen.getByText('Close without saving?')).toBeInTheDocument();
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
     await answer('Keep editing');
     expect(window.location.pathname).toBe('/sheet');
     expect(screen.getByLabelText(/^Character Name/i)).toHaveValue('Elowen');
@@ -184,7 +184,7 @@ describe('leaving with a change', () => {
     await waitFor(() => expect(mocks.updateCharacter).toHaveBeenCalled());
     fireEvent.keyDown(document, { key: 'Escape' });
     await back();
-    expect(screen.queryByText('Close without saving?')).toBeNull();
+    expect(screen.queryByText('Discard changes?')).toBeNull();
     expect(window.location.pathname).toBe('/sheet');
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => { stored({ character: fifthEditionCharacter(WIZARD) }); });

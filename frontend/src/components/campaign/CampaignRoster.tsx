@@ -883,8 +883,8 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         className={cn(
           'cursor-pointer select-none [-webkit-touch-callout:none] [&_input]:select-text',
           UNFOLD_SURFACE,
-          // 16 px round a row with a bar (sketch), 15 over an opened one's name.
-          shownHp && 'py-4!',
+          // 16 px over the name of a row with a bar (sketch), 12 from the bar to the hairline; 15 over an opened one's name.
+          shownHp && 'pt-4!',
           open && 'pt-[0.9375rem]! pb-0!',
           rowDrags && 'active:cursor-grabbing',
         )}

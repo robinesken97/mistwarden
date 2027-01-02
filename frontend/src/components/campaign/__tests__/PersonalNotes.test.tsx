@@ -416,10 +416,10 @@ describe('PersonalNotes folders', () => {
     getNote.mockImplementation((_c: string, id: string) => Promise.resolve({ note: { ...full(id, id === 'n2' ? 'Second' : 'Third', ''), folder: 'Act I' } }));
   });
 
-  it('lists the notes in no folder last, after each folder with its notes in the order sent, and moves one down', async () => {
+  it('lists the notes in no folder first, then each folder with its notes in the order sent, and moves one down', async () => {
     render(<PersonalNotes />);
     await screen.findByText('First');
-    expect(titles()).toEqual(['Second', 'Third', 'First']);
+    expect(titles()).toEqual(['First', 'Second', 'Third']);
     const heading = screen.getByRole('button', { name: 'No folder, 1 note' });
     expect(heading.compareDocumentPosition(screen.getByText('First')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Only folders with a note in them, each with its count.
@@ -464,7 +464,7 @@ describe('PersonalNotes folders', () => {
     const createNote = api.createNote as ReturnType<typeof vi.fn>;
     createNote.mockResolvedValue({ note: { ...full('n4', 'Untitled note', ''), folder: 'Act I' } });
     render(<PersonalNotes />);
-    fireEvent.click(await screen.findByRole('button', { name: 'More for Act I' }));
+    fireEvent.contextMenu(await screen.findByRole('button', { name: /^Act I, / }), { button: 2 });
     fireEvent.click(within(screen.getByRole('menu', { name: 'More for Act I' })).getByRole('menuitem', { name: 'New note here' }));
     await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled note', '', 'Act I', 'note'));
     // A new note starts in the editor.
@@ -514,7 +514,7 @@ describe('PersonalNotes folders', () => {
     expect(screen.queryByText(/top level/i)).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'Session notes' }));
     expect(screen.getByRole('button', { name: 'No folder, 1 note' })).toBeInTheDocument();
-    expect(titles()).toEqual(['Session filed', 'Session loose']);
+    expect(titles()).toEqual(['Session loose', 'Session filed']);
     expect(screen.queryByText(/top level/i)).toBeNull();
   });
 
@@ -542,7 +542,7 @@ describe('PersonalNotes folders', () => {
     orderNoteFolders.mockResolvedValue({ folders: ['Act II', 'Act I'] });
     listNotes.mockResolvedValue({ notes: [filed('n2', 'Second', 'Act I'), filed('n3', 'Third', 'Act II')], folders: ['Act I', 'Act II'] });
     render(<PersonalNotes />);
-    fireEvent.click(await screen.findByRole('button', { name: 'More for Act I' }));
+    fireEvent.contextMenu(await screen.findByRole('button', { name: /^Act I, / }), { button: 2 });
     const menu = screen.getByRole('menu', { name: 'More for Act I' });
     expect(within(menu).getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move down' }));

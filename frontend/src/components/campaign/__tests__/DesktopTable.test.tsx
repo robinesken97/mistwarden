@@ -594,7 +594,7 @@ describe('what lies over the map', () => {
     expect(screen.getByText(/^The session is paused/).textContent).toBe(words);
   });
 
-  const NO_SESSION = { PLAYER: 'The DM has not started the session. Your tokens wait until then.', SPECTATOR: 'The DM has not started the session.', GM: 'No session is running. Players’ tokens wait.' } as const;
+  const NO_SESSION = { PLAYER: 'The DM has not started the session. Your tokens wait until then.', SPECTATOR: 'The DM has not started the session.', GM: 'No session is running. Players cannot move their tokens yet.' } as const;
   it.each(['PLAYER', 'SPECTATOR', 'GM'] as const)('says to a %s why nothing moves once the session has ended, with the button for the DM alone', (role) => {
     state.role = role;
     renderTable({ status: 'INACTIVE', layout: 'phone' });

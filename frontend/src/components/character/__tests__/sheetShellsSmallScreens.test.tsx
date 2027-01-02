@@ -142,7 +142,7 @@ describe('the character editor', () => {
     const dialog = open();
     await userEvent.type(within(dialog).getByLabelText('Character name'), ' the Bold');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
-    const question = screen.getByRole('dialog', { name: 'Close without saving?' });
+    const question = screen.getByRole('dialog', { name: 'Discard changes?' });
     expect(dialog.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

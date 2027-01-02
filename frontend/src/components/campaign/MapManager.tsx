@@ -606,7 +606,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     // A narrow panel leaves the room to the name: the button says Show there.
     const end = map.isTemplate
       ? <SheetRowButton className={ROW_BUTTON} aria-label={`Use template ${map.name}`} title="Use template: a fresh copy, opened on your screen only." disabled={openingId === map.id} onClick={() => { void handleUseTemplate(map); }}>Use</SheetRowButton>
-      : !active && <SheetRowButton className={cn(ROW_BUTTON, 'px-2.5! text-sm! whitespace-nowrap')} aria-label={`${SHOW}: ${map.name}`} title="The players move to this scene." disabled={switchingToId === map.id} onClick={() => setActive(map)}><span>Show<span className="@max-[30rem]:hidden"> to players</span></span></SheetRowButton>;
+      : !active && <SheetRowButton className={cn(ROW_BUTTON, 'px-2.5! text-sm! whitespace-nowrap')} aria-label={`${SHOW}: ${map.name}`} title={`${SHOW}.`} disabled={switchingToId === map.id} onClick={() => setActive(map)}><span>Show<span className="@max-[30rem]:hidden"> to players</span></span></SheetRowButton>;
     return (
       <Fragment key={map.id}>
         <Row
@@ -661,10 +661,11 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     );
   };
   const countIn = (path: string, list: CampaignMap[]) => list.filter((m) => m.folder === path || m.folder?.startsWith(`${path}/`)).length;
-  /** The folders' groups over `list`, each under its path, then what stands in no folder. */
+  /** What stands in no folder, then the folders' groups over `list`, each under its path. */
   const byFolder = (list: CampaignMap[], unit: string) => {
     const all = unit === 'template' ? withFolders(folders, list.map((m) => m.folder)) : folders;
     return [
+      loose(list, unit, all),
       ...shownFolders(all, new Set(all.filter((path) => folded.has(foldKey(path, unit))))).map((path) => {
         const count = countIn(path, list);
         // A template folder with no template in it is a scene folder.
@@ -672,12 +673,11 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         const open = !folded.has(foldKey(path, unit));
         return (
           <RowGroup as="div" key={`folder:${path}`}>
-            <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onMenu={toggleMenu} onToggle={() => toggleFolder(foldKey(path, unit))} />
+            <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onToggle={() => toggleFolder(foldKey(path, unit))} />
             <Unfold open={open}>{open && rows(list.filter((m) => m.folder === path))}</Unfold>
           </RowGroup>
         );
       }),
-      loose(list, unit, all),
     ];
   };
 

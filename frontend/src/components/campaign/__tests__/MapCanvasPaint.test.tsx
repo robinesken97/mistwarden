@@ -2931,7 +2931,7 @@ describe('paint not saved, asked about before it is left', () => {
   });
 
   it('asks before the map is deleted only whether to discard it: a picture saved now would go with the map', async () => {
-    const discardQuestion = () => screen.queryByRole('dialog', { name: 'Discard your painting?' });
+    const discardQuestion = () => screen.queryByRole('dialog', { name: 'Discard changes?' });
     await painted();
     const answer = askAbout('delete');
     await waitFor(() => expect(discardQuestion()).toBeInTheDocument());

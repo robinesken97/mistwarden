@@ -32,10 +32,10 @@
  * each with its notes. A tap
  * opens a note, which reads rendered when it has text (the pencil edits, the
  * eye reads) and starts in the editor only when new or empty. "All notes" goes
- * back to the list. A folder's ⋯ makes a note in it and moves it among its
+ * back to the list. A folder's menu makes a note in it and moves it among its
  * siblings; "+" makes one in the folder last open or used (the first folder
  * if none yet, no folder only where there are none). The notes in no folder
- * come last, under "No folder", and only when there are any.
+ * come first, under "No folder", and only when there are any.
  *
  * Mistwarden, 2026-12-12: Notes is what you write yourself, so the Lore tab
  * is gone: the GM's lore is read and edited from Handouts, which opens it here
@@ -714,7 +714,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     const count = path ? listed.filter((n) => n.folder === path || n.folder?.startsWith(`${path}/`)).length : here.length;
     return (
       <RowGroup as="div" key={path || 'none'}>
-        <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} menuOpen={!!path && menuFolder === path} onMenu={toggleMenu} onToggle={() => toggleFolder(path)} />
+        <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} menuOpen={!!path && menuFolder === path} onToggle={() => toggleFolder(path)} />
         <Unfold open={open}>{open && <div className="row-list">{shared.take(here.filter((n) => !n.fromGm).concat(here.filter((n) => n.fromGm))).map((n) => noteRow(n))}</div>}</Unfold>
       </RowGroup>
     );
@@ -773,8 +773,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
             ))
           ) : (
             <>
-              {tree(null).map(folderGroup)}
               {listed.some((n) => !n.folder) && folderGroup('')}
+              {tree(null).map(folderGroup)}
             </>
           )}
           {shared.more() && <div ref={near.end} />}

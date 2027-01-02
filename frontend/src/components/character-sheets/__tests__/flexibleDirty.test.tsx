@@ -59,7 +59,7 @@ describe('Flexible sheet unsaved changes', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     const question = screen.getByRole('dialog', { name: 'Discard changes?' });
-    await userEvent.click(within(question).getByRole('button', { name: 'Keep Editing' }));
+    await userEvent.click(within(question).getByRole('button', { name: 'Keep editing' }));
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 

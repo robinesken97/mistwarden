@@ -67,6 +67,18 @@ interface Check {
   refused: Array<{ name: string; where: string; text: string }>;
 }
 
+/** A reason as a sentence; a field's path and the validator's words ("hitPoints: Invalid input: expected number, ...") as a reader says them. */
+function reasonSentence(reason: string): string {
+  const field = /^([a-z]\w*(?:\.\w+)*): (.+)$/.exec(reason);
+  let text = reason;
+  if (field) {
+    const key = field[1].split('.').filter((part) => !/^\d+$/.test(part)).pop()!.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`);
+    const expected = /expected (\w+)/.exec(field[2]);
+    text = `${key.charAt(0).toUpperCase()}${key.slice(1)}${/received undefined/.test(field[2]) ? ' is missing' : expected && /^Invalid/.test(field[2]) ? ` must be ${/^[aeiou]/.test(expected[1]) ? 'an' : 'a'} ${expected[1]}` : `: ${field[2]}`}`;
+  }
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 /** `sources`: the books there are, whose DM only switch the import starts from. */
 export default function ImportBookDialog({ open, sources, onClose, onImported }: { open: boolean; sources: LibrarySource[]; onClose: () => void; onImported: (summary: string) => void }) {
   const [files, setFiles] = useState<File[]>([]);
@@ -131,7 +143,7 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
           total.regionalEffects += row.regionalEffectItems ?? 0;
           const where = `${file.name}${row.line ? `, line ${row.line}` : ''}`;
           for (const w of row.warnings ?? []) next.warnings.push({ name: row.name, where, text: w });
-          if (row.errors?.length) next.refused.push({ name: row.name, where, text: row.errors.flatMap((e) => e.split('; ')).join(', ') });
+          if (row.errors?.length) next.refused.push({ name: row.name, where, text: row.errors.flatMap((e) => e.split('; ')).map(reasonSentence).join(' ') });
         }
       }
       next.files.push({ file, kinds });
@@ -246,6 +258,12 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
               lineId="import-book-replace-help"
               trailing={<OnOff label="Replace entries this tag already holds" checked={replace} onChange={changed(setReplace)} describedBy="import-book-replace-help" />}
             />
+            <Row
+              title="DM only"
+              line="Players do not see this book. You can change it later in the Library tab."
+              lineId="import-book-dm-only-help"
+              trailing={<OnOff label="DM only" checked={isDmOnly} onChange={setDmOnly} disabled={busy !== null} describedBy="import-book-dm-only-help" />}
+            />
           </div>
           {check && (
             // The groups bring their own air above their heads, so no gap of the stack stands on them.
@@ -268,7 +286,6 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
                         t.lairActions > 0 && `${t.lairActions} lair ${t.lairActions === 1 ? 'action' : 'actions'}`,
                         t.regionalEffects > 0 && `${t.regionalEffects} regional ${t.regionalEffects === 1 ? 'effect' : 'effects'}`,
                         t.kept > 0 && `${t.kept} kept as stored`,
-                        t.refused > 0 && <span className="text-danger-ink">{t.refused} refused</span>,
                       ].filter(Boolean),
                       trailing: (
                         <span className="flex items-center gap-3">
@@ -302,14 +319,6 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
                   }))}
                 />
               </div>
-              {brings.some((t) => t.found > 0) && (
-                <Row
-                  title="DM only"
-                  line="Players do not see this book. You can change it later in the Library tab."
-                  lineId="import-book-dm-only-help"
-                  trailing={<OnOff label="DM only" checked={isDmOnly} onChange={setDmOnly} disabled={busy !== null} describedBy="import-book-dm-only-help" />}
-                />
-              )}
               {/* A row stands before it: its 12 px of air are part of the head's 28. */}
               <div className="[--sub-air:var(--row-air)]">
                 <PictureGroup

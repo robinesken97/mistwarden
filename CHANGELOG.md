@@ -179,8 +179,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
-- **A creature no longer lies under its own stat block.** When you press a token on a tablet, the map moves far enough that the creature, and those beside it, stay in sight to be chosen as a target.
-- Where the guides were right and the app was not: a **Hunting Trap** and a **Climber's Kit** are used on yourself without asking for a creature, **Esc** puts the **Measure** tool away, **Cancel** in a sheet's editor asks before it drops unsaved changes, and rolls from a 5E sheet's own page reach the table during a pause. Players see no wall lines while **Dynamic lighting** is off, only the doors and windows. **Import book** says why it refused the first three entries, and **Export campaign** says before it starts that the files are over the limit, with their size. **Travel day** and **Days of downtime** open without a wait.
+- **A creature no longer lies under its own stat block.** When you press a token, the map moves where the block would cover it, so the creature and those beside it stay in sight to be chosen as a target. A phone shows the block's head alone and stays where it is.
+- Where the guides were right and the app was not: a **Hunting Trap** and a **Climber's Kit** are used on yourself without asking for a creature, **Esc** puts the **Measure** tool away, **Cancel** in a sheet's editor asks before it drops unsaved changes, and rolls from a 5E sheet's own page reach the table during a pause. Players see no wall lines while **Dynamic lighting** is off, only the doors and windows. **Import book** says why it refused the first three entries, and **Export campaign** says before the download starts that the files are over the limit, with their size. **Travel day** and **Days of downtime** open without a wait.
 - The **View** and **⋯** menus at the top of the table, and the cards beside the map's tools such as **DM tools** and **Grid**, open in front of the table's cards, which could cover them.
 - On a touch screen the one-time hint at the map tools waits while a question to you is open, which could lie over it.
 - A database migration that stops half-way, on a full disk for example, is undone as a whole. Its first steps stayed before, and the next start could not go on even with the cause removed. The backend's log now names the migration that stopped and the command that lets it run again, and says when the disk is full.
@@ -247,8 +247,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A saving throw that nothing decides no longer changes hit points on its own. Where neither the spell nor the area says what a passed save leaves of the damage, the half stays a proposal and waits for the DM's **Apply**, also with **Effects on others** on Auto. The other targets still take theirs at once. The same holds for the damage of a zone whose save has no DC. The DM's card says which half is a guess.
 - A player can no longer ask for the bare effect of a spell that needs a saving throw or an attack (Hold Person): the server refuses it.
 - A feature whose own mapping gives its uses only from a later level gets them on levelling up to it, and offers or accepts nothing that spends them before that.
-- On a small screen, the notices at the table no longer cover the top bar while a page's reminder stands above it, and the offer of the tour no longer lies over an open window.
-- The Scenes list leaves a scene's name more room: where the panel is narrow, its button says Show.
+- On a small screen, the notices at the table no longer cover the top bar while a page's reminder stands above it, and the offer of the tour no longer lies over an open window or beside the map tools' own hint.
+- The Scenes list leaves a scene's name more room: where the panel is narrow, its button says Show. What stands in no folder comes first in **Scenes** and **Notes**, as in **Handouts**, and a folder's menu opens by right-click, press and hold or the menu key.
+- **Create campaign** starts with 5E chosen, and every window asks the same before it drops what you typed: "Discard changes?"
 - The second lines of the Party tab have their dividers again, and the mark of a hidden creature in the dice log stands clear of its name.
 
 ## [2.0.0] - 2026-12-27
