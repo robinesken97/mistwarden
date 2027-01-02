@@ -314,6 +314,7 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
           titleId={titleId}
           icon={tabbed.icon}
           subtitle={tabbed.subtitle}
+          rule={!tabbed.tabs}
           className={phone ? UNDER_HANDLE : undefined}
           count={count}
           countLabel={countLabel}
