@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * How many rows of a long list to draw: the first ROWS_AT_ONCE, and that many more each time the end of what is drawn comes
- * near the part on screen. A list of two thousand rows then costs what its first screens cost, on every letter of a search too.
+ * How many rows of a long list to draw: first those the screen holds, and ROWS_AT_ONCE more each time the end of what is drawn
+ * comes near the part on screen, which it does at once where the screen holds them all. A list of two thousand rows then costs what its first screens cost, on every letter of a search too.
  * Put `end` on an empty element after the drawn rows while there are more of them.
  *
  * `of` names the list (its search, filters and order): another one starts at its first rows again, the same one read anew
@@ -10,8 +10,11 @@
 
 import { startTransition, useCallback, useState } from 'react';
 
-/** More than a picker as high as a tall screen shows at once, so that it opens at its full height (LibraryPicker.tsx). */
-export const ROWS_AT_ONCE = 50;
+export const ROWS_AT_ONCE = 25;
+/** The lowest row of any list, px: no screen holds more of them, so a picker opens at its full height (LibraryPicker.tsx). */
+const ROW_MIN = 44;
+/** As many rows as the screen can hold. */
+export const firstRows = () => Math.ceil(window.innerHeight / ROW_MIN);
 /** How far under the part on screen the next rows are drawn: about a screen, so that scrolling meets no end. */
 const AHEAD = '1000px';
 
@@ -24,8 +27,8 @@ function scrollerOf(element: Element): Element | null {
 }
 
 export function useRowsNear(total: number, of: string): { drawn: number; end: (element: HTMLElement | null) => (() => void) | undefined } {
-  const [grown, setGrown] = useState({ of, drawn: ROWS_AT_ONCE });
-  const drawn = typeof IntersectionObserver === 'undefined' ? total : Math.min(total, grown.of === of ? grown.drawn : ROWS_AT_ONCE);
+  const [grown, setGrown] = useState(() => ({ of, drawn: firstRows() }));
+  const drawn = typeof IntersectionObserver === 'undefined' ? total : Math.min(total, grown.of === of ? grown.drawn : firstRows());
   // Another function with each number drawn, so the end is looked at anew where it still is near.
   const end = useCallback((element: HTMLElement | null) => {
     if (!element) return undefined;

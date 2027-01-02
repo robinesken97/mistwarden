@@ -11,19 +11,36 @@ export const SKETCH_LINE = '[&_svg]:[stroke-width:1.6] [&_svg_*]:[vector-effect:
 type Cut = 'sides' | 'all' | 'ends';
 
 /**
+ * The cut each drawing has had, by all it follows from. To read an svg's ink the browser lays out the page, and a list of
+ * symbols changes it again after each: the same symbol is read once.
+ */
+const known = new Map<string, { viewBox: string; width: string; height: string }>();
+
+/**
  * Cuts the svg's viewBox to its ink and sizes it, `size` px being the box's height ('ends': its width, the sides kept).
  * False while the svg has no box to read.
  */
 function cutSvg(svg: SVGSVGElement, size: number, cut: Cut): boolean {
+  const stroke = parseFloat(getComputedStyle(svg).strokeWidth) || 0;
+  const key = `${cut} ${size} ${stroke} ${svg.innerHTML}`;
+  const had = known.get(key);
+  if (had) {
+    // Cut already, as on every later drawing: nothing is written, so nothing is laid out again.
+    if (svg.getAttribute('viewBox') !== had.viewBox) svg.setAttribute('viewBox', had.viewBox);
+    if (svg.style.width !== had.width) svg.style.width = had.width;
+    if (svg.style.height !== had.height) svg.style.height = had.height;
+    return true;
+  }
   const ink = svg.getBBox();
   if (!ink.width) return false;
-  const stroke = parseFloat(getComputedStyle(svg).strokeWidth) || 0;
   const view = svg.viewBox.baseVal;
   const [x, width] = cut === 'ends' ? [view.x, view.width] : [ink.x - stroke / 2, ink.width + stroke];
   const [y, height] = cut === 'sides' ? [view.y, view.height] : [ink.y - stroke / 2, ink.height + stroke];
   svg.setAttribute('viewBox', `${x} ${y} ${width} ${height}`);
   svg.style.width = `${(cut === 'ends' ? size : (size * width) / height) / 16}rem`;
   svg.style.height = `${(cut === 'ends' ? (size * height) / width : size) / 16}rem`;
+  // As the browser writes them back, which is what is compared above.
+  known.set(key, { viewBox: svg.getAttribute('viewBox')!, width: svg.style.width, height: svg.style.height });
   return true;
 }
 

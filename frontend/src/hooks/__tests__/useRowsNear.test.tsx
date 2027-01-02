@@ -3,7 +3,7 @@
 
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ROWS_AT_ONCE, sharedRows, useRowsNear } from '@/hooks/useRowsNear';
+import { firstRows, ROWS_AT_ONCE, sharedRows, useRowsNear } from '@/hooks/useRowsNear';
 
 /** The observers still watching; `near` says to them that the end is close. */
 const watching = new Set<{ near: () => void; root: Element | null }>();
@@ -33,13 +33,13 @@ describe('useRowsNear', () => {
   afterEach(() => { vi.unstubAllGlobals(); watching.clear(); });
 
   it('draws the first rows, and more each time the end comes near, until all are there', async () => {
-    render(<List total={ROWS_AT_ONCE * 2 + 10} of="a" />);
-    expect(rows()).toBe(ROWS_AT_ONCE);
+    render(<List total={firstRows() + ROWS_AT_ONCE + 10} of="a" />);
+    expect(rows()).toBe(firstRows());
     expect([...watching].map((w) => w.root)).toEqual([screen.getByTestId('scroller')]);
     await reachEnd();
-    expect(rows()).toBe(ROWS_AT_ONCE * 2);
+    expect(rows()).toBe(firstRows() + ROWS_AT_ONCE);
     await reachEnd();
-    expect(rows()).toBe(ROWS_AT_ONCE * 2 + 10);
+    expect(rows()).toBe(firstRows() + ROWS_AT_ONCE + 10);
     expect(watching.size).toBe(0);
   });
 
@@ -47,9 +47,9 @@ describe('useRowsNear', () => {
     const { rerender } = render(<List total={500} of="a" />);
     await reachEnd();
     rerender(<List total={499} of="a" />);
-    expect(rows()).toBe(ROWS_AT_ONCE * 2);
+    expect(rows()).toBe(firstRows() + ROWS_AT_ONCE);
     rerender(<List total={400} of="b" />);
-    expect(rows()).toBe(ROWS_AT_ONCE);
+    expect(rows()).toBe(firstRows());
     rerender(<List total={3} of="c" />);
     expect(rows()).toBe(3);
   });
