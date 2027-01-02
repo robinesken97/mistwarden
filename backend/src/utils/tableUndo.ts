@@ -86,7 +86,7 @@ export function wordsOf({ rowId, name, count, feet, hpUnsaid }: Subject, changes
   }
   if (fight?.ids && (!own || [...keys].every((k) => k === 'initiative'))) {
     const [was, is] = [fight.was, fight.is].map((s) => s.combatants.find((c) => c.tokenId === rowId)?.initiative ?? null);
-    return { sign: { kind: 'initiative' }, label: was !== null && is !== null && was !== is ? `${name}: initiative ${was} to ${is}` : `${name}: initiative changed`, back: `${name} has the initiative it had before.`, again: `${name}: initiative changed again.` };
+    return { sign: { kind: 'initiative' }, label: is === null || was === is ? `${name}: initiative changed` : `${name}: initiative ${was === null ? '' : `${was} to `}${is}`, back: `${name} has the initiative it had before.`, again: `${name}: initiative changed again.` };
   }
   return { sign: { kind: 'other' }, label: `${name} changed`, back: `${name} is as it was.`, again: `${name} is changed again.` };
 }
