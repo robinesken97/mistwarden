@@ -183,7 +183,7 @@ import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffect
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
-import { memberSent } from './forcedMove';
+import { memberSent, ownDiceReaders } from './forcedMove';
 import { againstSent, anyReads, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, readersSent, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
@@ -4310,17 +4310,22 @@ function reductionTerms(amount: Formula, data: unknown, name: string): Breakdown
   });
 }
 
-/** Roll a reaction's own dice as who answered its card: an ordinary roll of the reactor's, secret for a creature no player controls and in a secret event. Null where it could not be rolled. */
+/**
+ * Roll a reaction's own dice as who answered its card: a roll of the reactor's for who is sent it (ownDiceReaders), secret for a creature no player
+ * controls and in a secret event. With `combat`, a d20 of the event rolled again, it is as open as the first was (rolledAgain). Null where it could not be rolled.
+ */
 async function rollReaction(io: Server, campaignId: string, event: CombatEvent, { token, name: label }: { token: Token; name: string }, actor: EconomyActor | undefined, data: { expression: string; kind: 'check' | 'custom'; purpose: string; terms?: RollTerm[] }, floor?: Parameters<typeof rollForMember>[7], hidden = false, combat?: CombatRoll) {
   const roller = actor ?? await gmRoller(campaignId);
   if (!roller) return null;
   const name = token.characterId ? (await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { name: true } }))?.name : undefined;
-  const secret = hidden || event.secret || !(await playerController(campaignId, token.controlledBy ?? null));
+  const secretEvent = hidden || event.secret;
+  const { secret, audience, named } = secretEvent || (!combat && !(await playerController(campaignId, token.controlledBy ?? null))) ? { secret: true, audience: undefined, named: true }
+    : combat ? { secret: false, audience: undefined, named: true } : await ownDiceReaders(campaignId, token);
   const rolled = await rollForMember(io, { campaignId, userId: roller.userId, role: roller.role }, {
-    ...data, terms: await termsReadBy(campaignId, roller, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, data.terms),
-    label, characterName: name ?? tokenDisplayName(token), tokenId: token.id, mapId: (event.actor ?? event.targets[0].creature).mapId,
+    ...data, ...(!named && { purpose: data.kind === 'check' ? 'Ability check' : 'Reaction' }), terms: await termsReadBy(campaignId, roller, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, data.terms),
+    label: named ? label : 'Reaction', characterName: name ?? tokenDisplayName(token), tokenId: token.id, mapId: (event.actor ?? event.targets[0].creature).mapId,
     ...(token.characterId && roller.role !== 'GM' && { characterId: token.characterId }), ...(secret && { secret: true }),
-  }, undefined, undefined, combat, undefined, floor);
+  }, undefined, undefined, combat, audience, floor);
   if (!rolled.ok) logger.warn('a reaction could not be rolled', { campaignId, eventId: event.id, error: rolled.error });
   return rolled.ok ? rolled.roll : null;
 }
@@ -5134,6 +5139,21 @@ function turnUntold(event: CombatEvent, rolls: ReadonlyMap<string, RollThen>, us
 }
 
 /**
+ * Whether a member whose last copy of the event is `copy` read the d20 of this target's save, or of the attack, as it stands now. One who lost sight of it before the d20
+ * was rolled again keeps the copy with the first: another number, or, where a d20 from before shows what the last one does, a stage from before the event went on.
+ */
+function readAgain(copy: CombatEventSent, event: CombatEvent, { roll: save, reactions }: CombatTarget, rolls: ReadonlyMap<string, RollThen>): boolean {
+  const now = save ?? event.roll;
+  const mine = save ? copy.targets.find((t) => !!save.rollId && t.roll?.rollId === save.rollId)?.roll : copy.roll;
+  const over = (stage: CombatEvent['stage']) => stage === 'resolved' || stage === 'applied';
+  if (!now || !mine || mine.total !== now.total || mine.face !== now.face) return false;
+  // A total without a face may be the first one with a bonus on it, so it tells nothing. Else the d20s that stood before the last one do; of a typed one only a 1 or a 20 was said, and is not in its roll.
+  const before = [now.rollId, ...(reactions ?? []).map((r) => r.rollId)].flatMap((id) => (id ? rolls.get(id) ?? [] : [])).slice(0, -1);
+  const same = now.face === null || before.some((r) => { const face = keptD20(r.breakdown as Parameters<typeof keptD20>[0]); return face === null ? now.face === 1 || now.face === 20 : face === now.face; });
+  return !same || over(copy.stage) || !over(event.stage);
+}
+
+/**
  * Stored events as this member is sent them from the past, and which of their rolls are kept from them (`kept`, by roll
  * id; `free`: a player's own roll linked to a cast they have no copy of, theirs to read without it): the one rule of the log and the dice history. What they were last sent of it, whatever changed since, less each
  * roll that copy does not name (toldOf). An event from before that was kept is judged as the member stands now, and never
@@ -5167,7 +5187,7 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
       sent.set(id, unansweredAt ? closedUnanswered(copy) : copy);
       const named = new Set(rollsNamed(copy));
       for (const rollId of rollsNamed(event)) if (!named.has(rollId)) kept.add(rollId);
-      for (const t of event.targets) if (t.roll && !named.has(t.roll.rollId ?? '')) keepAgain(t);
+      for (const t of event.targets) if (!readAgain(copy, event, t, own)) keepAgain(t);
       continue;
     }
     if (copy === null) { for (const [rollId, roll] of own) (isOfCast(roll.breakdown) ? free : kept).add(rollId); continue; }

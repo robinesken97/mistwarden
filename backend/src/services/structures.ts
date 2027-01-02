@@ -43,7 +43,7 @@ import { announceWalls, brokenWall, isDoor, openedDoors, storedWalls } from './d
 import { seesWall } from './doorSight';
 import { campaignEffectsMode } from './effects';
 import { toGms } from './falls';
-import { playersSeeing, sightAudience } from './forcedMove';
+import { ownDiceReaders } from './forcedMove';
 import { resendInitiativeState } from './initiative';
 import { fireShot, giveThrownBack, offerShot } from './itemUse';
 import { canControlToken } from './permissions';
@@ -166,13 +166,13 @@ async function landsAtOnce(campaignId: string, role: string | undefined): Promis
   return (wall) => applies && !!wall.structure;
 }
 
-/** What is rolled for a creature at a wall, sent to who is sent that creature: nobody but the DMs for a hidden one. */
-export async function rollSeen(io: Server, member: CombatMember, placed: { token: Token; mapId: string; secret?: boolean }, data: Record<string, unknown>): Promise<RollSent | string> {
-  const sight = placed.secret || placed.token.visible === false ? null : await playersSeeing(member.campaignId, placed.token.id);
-  const kept = !sight?.every;
+/** What is rolled for a creature at a wall, to who is sent that creature (forcedMove.ts ownDiceReaders): the DMs alone for a hidden one, and without the weapon's name where somebody is sent only its shape. */
+export async function rollSeen(io: Server, member: CombatMember, placed: { token: Token; mapId: string; secret?: boolean }, data: Record<string, unknown> & { kind: 'attack' | 'damage' }): Promise<RollSent | string> {
+  const { secret, audience, named } = placed.secret ? { secret: true, audience: undefined, named: true } : await ownDiceReaders(member.campaignId, placed.token);
+  const plain = data.kind === 'attack' ? 'Attack' : 'Damage';
   const rolled = await rollForMember(io, member, {
-    ...data, characterName: placed.token.name, tokenId: placed.token.id, mapId: placed.mapId, ...(kept && { secret: true }),
-  }, undefined, undefined, undefined, kept && sight ? sightAudience(sight) : undefined);
+    ...data, ...(!named && { purpose: plain, label: plain }), characterName: placed.token.name, tokenId: placed.token.id, mapId: placed.mapId, ...(secret && { secret: true }),
+  }, undefined, undefined, undefined, audience);
   return rolled.ok ? rolled.roll : rolled.error;
 }
 

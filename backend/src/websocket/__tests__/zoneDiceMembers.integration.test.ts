@@ -303,8 +303,12 @@ describe('a zone\'s dice on a lit map, per member', () => {
     // The roll is the GM's, shown to Alice as a public roll: no secret mark, no member ids.
     expect(aliceStored[0].secret).toBe(false);
     expect(aliceLive[0].secret).toBe(false);
+    // The GM's copy says that members are sent it too, and theirs does not say so.
+    for (const copies of [ours([...of<Roll>('gm', 'dice.rolled'), ...of<Roll>('gm', 'dice.rolled.secret')]), ours(await history('gm'))]) {
+      expect(copies.filter((r) => r.kind === 'damage')).toMatchObject([{ secret: true, toMembers: true }]);
+    }
     for (const text of [JSON.stringify(aliceLive), JSON.stringify(aliceStored)]) {
-      expect(text).not.toMatch(/sentTo|shapeOnly/);
+      expect(text).not.toMatch(/sentTo|shapeOnly|toMembers/);
       for (const who of WHO.filter((w) => w !== 'gm')) expect(text).not.toContain(ids[who]);
     }
     expect(JSON.stringify(heard.bob)).not.toContain('Grishnak');

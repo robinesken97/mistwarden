@@ -464,6 +464,16 @@ describe('doors and wall pieces', () => {
     expect(await call('wall.damage', { wallId: DOOR, strikeId: struck[0].strikeId })).toMatchObject({ ok: true, broken: true });
   });
 
+  it('a roll against a door names no weapon to who is sent only the shape of who swings it', async () => {
+    const tokens = readTokens((await mapRow()).tokens).map((t) => (t.id === 'brigand' ? { ...t, obscured: true } : t));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens), wallSegments: toJson([at(DOOR, 1500, 'door-closed', { structure: OAK })]) } });
+    heard = [];
+    const swing = await call('wall.attack', { kind: 'attack', actorTokenId: 'brigand', wallId: DOOR, roll: { expression: '1d20+30' }, damage: { expression: '3' }, weapon: { name: 'Hooked Glaive' }, typed: [15] });
+    expect(swing).toMatchObject({ ok: true, outcome: 'hit' });
+    await until(() => heard.filter(([e]) => e.startsWith('dice.rolled')).length >= 2, 'both rolls');
+    expect(JSON.stringify(heard)).not.toMatch(/Hooked Glaive|brigand"?,"?name/);
+  });
+
   it('a shot at a door takes its ammunition', async () => {
     const data = (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as object;
     const bow = { name: 'Light Crossbow', quantity: 1, equipped: true, kind: 'weapon', subtype: 'Simple ranged weapon', damage: '1d8 piercing', properties: ['Ammunition (range 80/320)', 'Loading', 'Two-handed'] };

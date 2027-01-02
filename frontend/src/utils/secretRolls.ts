@@ -18,7 +18,12 @@ export interface RollVisibility {
   /** Null once the roller's account is deleted: then a secret roll is the GM's alone. */
   userId: string | null;
   secret?: boolean;
+  /** On a GM's copy: some members are sent it too. */
+  toMembers?: true;
 }
+
+/** Whether no member but its roller is sent it: what the DM is told is hidden from the players. */
+export const isHiddenRoll = (roll: Pick<RollVisibility, 'secret' | 'toMembers'>): boolean => roll.secret === true && !roll.toMembers;
 
 /**
  * Whether the panel may display a roll at all.
@@ -51,6 +56,6 @@ export function visibleRolls<T extends RollVisibility>(
   showSecret: boolean
 ): T[] {
   return rolls.filter(
-    (roll) => mayDisplayRoll(roll, viewerId, isGM) && (showSecret || !roll.secret)
+    (roll) => mayDisplayRoll(roll, viewerId, isGM) && (showSecret || !isHiddenRoll(roll))
   );
 }
