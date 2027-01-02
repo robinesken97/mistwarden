@@ -899,6 +899,8 @@ export interface RollSituation {
   fearSourceInSight?: boolean;
   /** For an attack: the target is prone, and the attacker within 5 feet of it or farther away. */
   targetProne?: 'within5ft' | 'farther';
+  /** The features' switches that are on, by their keys (effects/evaluate.ts situationOffers). */
+  told?: readonly string[];
 }
 
 /**
@@ -2741,7 +2743,13 @@ export interface GrantedDie {
   featureName: string;
   /** The rolls it may be added to (Guidance: checks); absent: any d20 test or damage roll. */
   on?: RerollRollKind[];
+  /** A number that goes with the die (effects/model.ts `grantMore`). */
+  plus?: number;
 }
+/** The most a number with a granted die adds. */
+export const GRANTED_PLUS_MAX = 20;
+/** A granted die in words: "d8", "d8+2". */
+export const grantedDieText = ({ die, plus }: Pick<GrantedDie, 'die' | 'plus'>): string => `d${die}${plus ? `+${plus}` : ''}`;
 
 /** A grant as stored, or undefined: a typed die must be one of GRANT_DIE_SIDES. */
 export function readFeatureGrant(raw: unknown): FeatureGrant | undefined {
@@ -2768,7 +2776,8 @@ export function readGrantedDice(data: unknown): GrantedDie[] {
     const from = grantText(r.from);
     const featureName = grantText(r.featureName);
     const on = readRollKinds(r.on);
-    return typeof r.die === 'number' && GRANT_DIE_SIDES.includes(r.die) && from && featureName ? [{ die: r.die, from, featureName, ...(on && { on }) }] : [];
+    const plus = typeof r.plus === 'number' && Number.isInteger(r.plus) && r.plus > 0 && r.plus <= GRANTED_PLUS_MAX ? r.plus : undefined;
+    return typeof r.die === 'number' && GRANT_DIE_SIDES.includes(r.die) && from && featureName ? [{ die: r.die, from, featureName, ...(on && { on }), ...(plus && { plus }) }] : [];
   });
 }
 
@@ -2802,8 +2811,8 @@ export function spendGrantedDie(held: readonly GrantedDie[], index: number, die:
   return { dice: held.filter((_, i) => i !== index), spent: at };
 }
 
-/** A roll's expression with a granted die added to its total: `1d20+5` and a d8 → `1d20+5+1d8`. */
-export const withGrantedDie = (expression: string, die: number): string => `${expression.trim()}+1d${die}`;
+/** A roll's expression with a granted die, and the number that goes with it, added to its total: `1d20+5` and a d8 → `1d20+5+1d8`. */
+export const withGrantedDie = (expression: string, die: number, plus?: number): string => `${expression.trim()}+1${grantedDieText({ die, plus })}`;
 
 // --- Rerolls ---------------------------------------------------------------
 

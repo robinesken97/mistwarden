@@ -12,7 +12,7 @@ import {
 } from './sheetText';
 import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from './featureEntry.schema';
 import { FEATURE_USES_MAX, FORETOLD_MAX } from '../../utils/featureEntries';
-import { ABILITY_KEYS, CASTER_KINDS, FIFTH_EDITION_ABILITY_NAMES, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
+import { ABILITY_KEYS, CASTER_KINDS, FIFTH_EDITION_ABILITY_NAMES, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_PLUS_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
 import { isExactAssetAddress } from '../../utils/asset-urls';
 import { isNumberless } from '../../utils/concentrationSaves';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
@@ -755,9 +755,11 @@ export const fifthEditionCharacterDataSchema = z.object({
   lastTravelDay: z.string().max(64).optional(),
   // When the last long rest ended, in the campaign's passed time (utils/rules/dayRules.ts LastLongRest).
   longRest: z.object({ minutes: z.number().int().min(0).max(1440), passed: z.literal(true).optional() }).strict().optional(),
-  // The days between adventures (services/downtime.ts): the ids of the last few applied, and what is learned or made so far.
+  // The days between adventures (services/downtime.ts): the ids of the last few applied, those of them the time passed with and those it did not, and what is learned or made so far.
   downtime: z.object({
     applied: z.array(z.string().max(64)).max(10).optional(),
+    passed: z.array(z.string().max(64)).max(10).optional(),
+    stood: z.array(z.string().max(64)).max(10).optional(),
     projects: z.array(z.object({ kind: z.enum(['training', 'crafting', 'magicItem', 'level']), name: z.string().min(1).max(100), days: z.number().int().min(0).max(100000), of: z.number().int().min(1).max(100000) }).strict()).max(20).optional(),
   }).strict().optional(),
   hitDice: sheetList(hitDiceSchema).optional(),
@@ -844,6 +846,8 @@ export const fifthEditionCharacterDataSchema = z.object({
         featureName: z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX),
         // The rolls it may be added to (a cantrip's die: Guidance, checks); absent: any.
         on: z.array(z.enum(REROLL_ROLL_KINDS as [RerollRollKind, ...RerollRollKind[]])).min(1).max(REROLL_ROLL_KINDS.length).optional(),
+        // A number that goes with it (rules/effects/model.ts `grantMore`).
+        plus: z.number().int().min(1).max(GRANTED_PLUS_MAX).optional(),
       })
     )
     .max(GRANTED_DICE_MAX)

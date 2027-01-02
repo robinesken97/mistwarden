@@ -686,6 +686,14 @@ it('a creature gone from the viewer\'s map loses its mark, and is not in the cas
   await waitFor(() => expect(sent()[0]?.targetTokenIds).toEqual(['ally']));
 });
 
+it('a spell\'s text read a while ago says how many it takes, though it cannot be read again now', async () => {
+  const key = ['campaign-spell', CAMPAIGN, 'aim-bless'];
+  queryClient.setQueryData(key, queryClient.getQueryData(key), { updatedAt: Date.now() - 10 * 60_000 });
+  await open();
+  await press('Bless');
+  expect(await bar()).toMatchObject({ need: { kind: 'several', max: 3 } });
+});
+
 describe('a lasting area just cast is offered to be placed', () => {
   const placed: SpellAoE[] = [];
   const keep = (e: Event) => placed.push((e as CustomEvent<SpellAoE>).detail);

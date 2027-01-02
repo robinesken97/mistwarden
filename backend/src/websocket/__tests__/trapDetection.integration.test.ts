@@ -19,6 +19,7 @@ import { forgetReported, trapsAfterMove, type DoorNoticedEvent, type TrapCharact
 import { NewAreaSchema } from '../../validators/areas';
 import * as shared from '../shared';
 import { getSocketInstance } from '../utils';
+import * as mapAreas from '../../services/mapAreas';
 
 jest.setTimeout(30000);
 
@@ -490,6 +491,18 @@ describe('disarming', () => {
     expect(await disarm(id, 14, { setsOff: true })).toMatchObject({ ok: true, disabled: false, setOff: true });
     expect(fired().map((c) => [c.areaId, c.tokenId])).toEqual([[id, 'mira']]);
     expect((await stored(id))?.disabled).toBe(false);
+  });
+
+  it('sets a trap that stays off once for a request sent again, though telling of it failed', async () => {
+    const id = await trap({ onceOnly: false });
+    const requestId = randomUUID();
+    const failing = jest.spyOn(mapAreas, 'resendAreas').mockRejectedValueOnce(new Error('no connection'));
+    try {
+      const first = await disarm(id, 14, { setsOff: true, requestId });
+      expect(first).toMatchObject({ ok: true, setOff: true });
+      expect(await disarm(id, 14, { setsOff: true, requestId })).toEqual({ ...first, repeated: true });
+    } finally { failing.mockRestore(); }
+    expect(await prisma.triggerCard.count({ where: { area: { path: ['id'], equals: id } } })).toBe(1);
   });
 
   it('two failures at once set a once-only trap off once; a success beside a failure never lets both stand', async () => {

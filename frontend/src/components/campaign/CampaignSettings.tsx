@@ -561,7 +561,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
             <X aria-hidden="true" />
           </button>
         )}
-        // One tab is no choice: a player gets the head's line instead of the band.
+        // One tab is no choice: a player gets the head's line instead of the bar.
         tabs={tabs.length > 1 ? <HeadTabs id="settings" label="Settings sections" flush tabs={tabs} active={tab} onSelect={setActiveTab} /> : undefined}
       >
       <div {...(tabs.length > 1 ? sheetTabPanel('settings', tab) : {})} className="pb-4">

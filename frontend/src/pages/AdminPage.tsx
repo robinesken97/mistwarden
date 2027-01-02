@@ -1,4 +1,4 @@
-// Modified for Mistwarden on 2026-12-25: on the shared page frame with the raised tab bar; each tab is its own file under components/admin.
+// Modified for Mistwarden on 2026-12-25: on the shared page frame with the tab bar; each tab is its own file under components/admin.
 // Modified for Mistwarden on 2026-12-25: the questions that list what happens moved to components/admin/AdminDialogs.
 // Modified for Mistwarden on 2026-12-20: a retired default theme is shown as the one that took its place.
 // Modified for Mistwarden on 2026-12-04: the deployment guide link points at the Mistwarden repository.

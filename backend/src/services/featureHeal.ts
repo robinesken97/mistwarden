@@ -69,6 +69,7 @@ import { rages } from './frenzy';
 import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 import { mappingName } from '../utils/rules/effects/resync';
 import { resendInitiativeState } from './initiative';
+import { afterUse } from './moments';
 import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
 import { sheetReadRule } from './sheetHp';
 import { formOf } from './transform';
@@ -110,13 +111,13 @@ export const healByFeature = (io: Server, member: HealMember, character: Charact
   once(member, data.requestId, () => oneUseAtATime(member.campaignId, () => heal(io, member, character.id, data)));
 
 /** Who uses a feature, on the map (`own`, among all `placed`), and whether it can act: refused as an action is (turnEconomy.ts), the DM warned. */
-export async function featureUser({ campaignId, role }: HealMember, characterId: string): Promise<{ ok: true; placed: PlacedToken[]; own: PlacedToken | undefined; settings: CampaignSettings; warnings: string[] } | { ok: false; error: string }> {
+export async function featureUser({ campaignId, role }: HealMember, characterId: string, /** What it uses ends its surprise. */ wakes = false): Promise<{ ok: true; placed: PlacedToken[]; own: PlacedToken | undefined; settings: CampaignSettings; warnings: string[] } | { ok: false; error: string }> {
   const placed = await placedTokens(campaignId);
   const fight = getState(campaignId);
   const combatant = fight.active ? fight.combatants.find((c) => placed.some((p) => p.token.id === c.tokenId && p.token.characterId === characterId)) : undefined;
   const own = placed.find((p) => (combatant ? p.token.id === combatant.tokenId : p.token.characterId === characterId));
   const settings = await campaignSettings(campaignId);
-  const surprised = surpriseRefusal(combatant, settings.rules, 'act');
+  const surprised = wakes && fight.currentTokenId === combatant?.tokenId ? null : surpriseRefusal(combatant, settings.rules, 'act');
   if (surprised && role !== 'GM') return refuse(surprised);
   const { refusal, warning: unable } = await incapacitatedRefusal(campaignId, role, own?.token ?? { id: '', characterId, conditions: [] });
   if (refusal) return refuse(refusal);
@@ -272,6 +273,8 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     if (error instanceof NotSpent) return refuse(error.message);
     throw error;
   }
+  // What each creature got may still have to be read: without it, who was named.
+  once.acted({ ok: true, total, ...(left !== null && { points: { spent: chosen, left: Math.max(0, left - chosen) } }), healed: patients.flatMap((p) => p.named) });
   if ([...given.values()].some((g) => !g.reached)) warnings.push('Not every creature was healed');
   if (feature.temp) for (const patient of patients) await giveTemporary(io, campaignId, healer, entry.name, feature, patient, feature.points === undefined ? total + (feature.hitDice ? await hitDiceOf(patient) : 0) : patient.points);
 
@@ -306,6 +309,8 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     if (dead) await say(io, campaignId, dead, 'Healing', DEAD_HEALS_NOTHING, own?.token.visible === false);
   }
   await say(io, campaignId, healer, entry.name, patients.map((p) => gmLine(feature, p, given.get(p), cured.find((c) => c.patient === p)?.over.map((a) => a.name))).join('; '), true);
+
+  afterUse(io, campaignId, own ?? { characterId: healerId }, [entry.name], { secret: own?.token.visible === false });
 
   const spentNow = collectSheetFeatures(sheetAsRead(written.gameSystem, written.data))[data.featureIndex];
   return {

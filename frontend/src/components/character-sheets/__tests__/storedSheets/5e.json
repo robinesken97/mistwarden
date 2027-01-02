@@ -368,6 +368,12 @@
     "applied": [
       "fixture-downtime"
     ],
+    "passed": [
+      "fixture-downtime-passed"
+    ],
+    "stood": [
+      "fixture-downtime-stood"
+    ],
     "projects": [
       {
         "kind": "training",
@@ -1085,6 +1091,7 @@
       "die": 8,
       "from": "from 3304",
       "featureName": "featureName 3305",
+      "plus": 2,
       "on": [
         "check"
       ]

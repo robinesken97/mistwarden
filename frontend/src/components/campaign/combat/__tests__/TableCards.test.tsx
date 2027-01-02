@@ -166,6 +166,25 @@ describe('a check the DM asks for', () => {
     expect(document.querySelectorAll('[data-check-prompt]')).toHaveLength(0);
   });
 
+  const LORE = { key: 'Stonecunning: about old stonework', name: 'Stonecunning', text: 'about old stonework', does: 'expertise' as const, plus: 6 };
+  it('has a switch for what the app cannot know, and sends it only where it is on', async () => {
+    store().checkAsked({ ...PROMPT, offers: [LORE] });
+    show(false);
+    expect(within(screen.getByRole('list', { name: 'Situation' })).getByText('Double proficiency +6')).toBeInTheDocument();
+    await press('Roll');
+    expect(socket.answerCheck).toHaveBeenLastCalledWith({ requestId: 'q1', creatureId: 'brann' });
+    act(() => store().checkAsked({ ...PROMPT, requestId: 'q2', offers: [LORE] }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Stonecunning' }));
+    await press('Roll');
+    expect(socket.answerCheck).toHaveBeenLastCalledWith({ requestId: 'q2', creatureId: 'brann', told: [LORE.key] });
+  });
+
+  it('has no Situation where its features offer nothing', () => {
+    store().checkAsked(PROMPT);
+    show(false);
+    expect(screen.queryByRole('list', { name: 'Situation' })).toBeNull();
+  });
+
   it('goes when the server says it is no longer asked', async () => {
     store().checkAsked(PROMPT);
     show(false);
@@ -188,6 +207,14 @@ describe('a check the DM asks for, with the character\'s switch for real dice', 
   };
   beforeEach(() => { getCharacter.mockReset(); getCharacter.mockResolvedValue({ character: { data: SHEET } }); });
   afterEach(() => localStorage.clear());
+
+  it('adds what a switch gives to the total', async () => {
+    const key = 'Stonecunning: about old stonework';
+    asked({ ...PROMPT, offers: [{ key, name: 'Stonecunning', text: 'about old stonework', does: 'double', plus: 3 }] });
+    await userEvent.click(screen.getByRole('switch', { name: 'Stonecunning' }));
+    await type('12');
+    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 22 }, told: [key] });
+  });
 
   it.each(['app', 'table'] as const)('asks what the d20 shows and adds the bonus (dice in the %s)', async (dice) => {
     asked(PROMPT, dice);

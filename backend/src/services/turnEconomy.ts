@@ -96,6 +96,7 @@ import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextEffect, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
 import { asHidden, FOG_SELECT } from './fogCover';
+import { afterUse } from './moments';
 import { applyEffect, endRows, mayName, seenBy, sendEffectsState, termsReadBy, type EffectMember } from './effects';
 import { tellAttackOutsideFight } from './encounters';
 import { checkBonus } from './rollRequests';
@@ -383,6 +384,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     if (!applied.ok) return refuse(`The action is marked, but ${help.effect.name} was not set: ${applied.error}`);
   }
   const search = data.action === 'search' ? await searchAction(io, actor, found.token, mode, data) : null;
+  afterUse(io, actor.campaignId, { token: found.token, mapId: found.mapId }, [data.action], { secret: found.token.visible === false });
   const told = [warning, barred].filter(Boolean).join('. ');
   return { ...changed, ...(search && { search }), ...(told && { warning: told }) };
 }
@@ -449,6 +451,7 @@ async function actionSurge(io: Server, actor: EconomyActor, token: Token, mode: 
   });
   if (!changed.ok) return changed;
   if (spent) await resendInitiativeState(io, actor.campaignId);
+  if (!idle) afterUse(io, actor.campaignId, { token, mapId: getState(actor.campaignId).combatants.find((c) => c.tokenId === token.id)?.mapId ?? null }, ['Action Surge'], { secret: token.visible === false });
   const told = [warning, lacks, idle].filter(Boolean).join('. ');
   return { ...changed, spent, ...(told && { warning: told }) };
 }

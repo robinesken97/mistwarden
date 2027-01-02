@@ -16,14 +16,14 @@ import type { DiceRollEvent } from '@/types';
 import { dieRollKind, grantedDieFields, type DieUse } from '@/utils/featureBlocks';
 import { MISS_HITS, NO_DISADVANTAGE, dieAmount } from '@/utils/rules/effects/dice';
 import { withForetoldD20 } from '@/utils/foretold';
-import { dieRollsNone, extraD20Expression } from '@/utils/rules/fifthEdition';
+import { dieRollsNone, extraD20Expression, grantedDieText } from '@/utils/rules/fifthEdition';
 
 /** The roll for `characterId` at a table: `expression` and `purpose` are the Normal roll the menu was opened on. */
 export function tableDieRoll(characterId: string, use: DieUse, expression: string, purpose: string): DiceRollEvent {
   const kind = dieRollKind(purpose) ?? undefined;
   const base = { expression, purpose, ...(kind && { kind }) };
   // A granted die is rolled alone, as a dice action's die is: the roll was seen, and this is the die added to it.
-  if (use.type === 'granted') return { ...base, expression: `1d${use.die.die}`, ...grantedDieFields(characterId, use.die, true) };
+  if (use.type === 'granted') return { ...base, expression: `1${grantedDieText(use.die)}`, ...grantedDieFields(characterId, use.die, true) };
   if (use.type === 'extraD20') return { ...base, extraD20: { characterId, featureIndex: use.index, featureName: use.name } };
   // A die rolled alone: the server reads its size off the feature, so the one sent is only a placeholder it replaces.
   return { ...base, expression: dieRollsNone(use.do) ? expression : `1d${use.sides ?? 4}`, dieAction: { characterId, featureIndex: use.index, featureName: use.name, ...(use.picks && { picks: use.picks }) } };
@@ -38,7 +38,7 @@ export async function offTableDieRoll(characterId: string, use: DieUse, expressi
   if (!kind) throw new Error('This is not a roll a feature can add to');
   if (use.type === 'granted') {
     await api.spendGrantedDie(characterId, use.die.index, { die: use.die.die, from: use.die.from, featureName: use.die.featureName }, kind);
-    return { expression: `1d${use.die.die}`, purpose: `${purpose} (+d${use.die.die} ${use.die.featureName} from ${use.die.from})` };
+    return { expression: `1${grantedDieText(use.die)}`, purpose: `${purpose} (+${grantedDieText(use.die)} ${use.die.featureName} from ${use.die.from})` };
   }
   if (use.type === 'extraD20') {
     const extra = extraD20Expression(expression);
