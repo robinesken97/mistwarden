@@ -99,17 +99,33 @@
   opacity: 0.4;
 }
 
-.prose-notes table {
+.prose-notes .table-scroll {
   margin: 0.7em 0;
+  overflow-x: auto;
+}
+
+.prose-notes table {
   border-collapse: collapse;
   width: 100%;
 }
 
 .prose-notes th,
 .prose-notes td {
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--color-hairline);
   padding: 0.3em 0.5em;
   text-align: left;
+  /* A word or a die ("d8") is never cut in two. */
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+/* A column that only counts (utils/figureColumn.ts): as wide as its longest entry, the figures in its middle. */
+.prose-notes [data-figures] {
+  width: 1px;
+  text-align: center;
+}
+.prose-notes td[data-figures] {
+  white-space: nowrap;
 }
 
 .prose-notes th {
@@ -125,7 +141,7 @@
 
 /* A note read in its panel (sketch leiste-neu 2c): 16/24, the spaces counted in ink, headings in the body face. */
 .prose-notes.note-read { color: var(--color-ink-secondary); font-size: 1rem; line-height: 1.5rem; }
-.prose-notes.note-read :where(p, h1, h2, h3, h4, ul, ol, li, blockquote, pre, table) { margin: 0; }
+.prose-notes.note-read :where(p, h1, h2, h3, h4, ul, ol, li, blockquote, pre, .table-scroll) { margin: 0; }
 .prose-notes.note-read > :not(ul, ol), .prose-notes.note-read li { text-box: trim-both cap alphabetic; }
 .prose-notes.note-read > * + * { margin-top: 1rem; }
 .prose-notes.note-read > * + :is(h1, h2, h3, h4) { margin-top: 1.75rem; }

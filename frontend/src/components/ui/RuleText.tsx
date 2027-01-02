@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 // ============================================
 // RuleText: the text of a spell, feature, item or stat block with a small symbol before every clear rule term and its dice as
-// dice terms ("**2**d8 [flame] fire damage", "a [ruler] 10-foot radius"). The words stay as they are written (utils/ruleTerms.ts cuts
+// dice terms after their die ("[d8] **2**d8 [flame] fire damage", "a [ruler] 10-foot radius"). The words stay as they are written (utils/ruleTerms.ts cuts
 // them). Every symbol is the one the app draws for that element elsewhere, in the text's ink: only a damage type keeps its colour,
 // and hit points someone regains are green. For a screen reader it is decoration, the words say it.
 // Markdown texts take the same terms through Markdown's `terms`.
@@ -17,6 +17,7 @@ import AbilityIcon from './AbilityIcon';
 import ActionIcon from './ActionIcon';
 import DamageTypeIcon from './DamageTypeIcon';
 import DiceTerm from './DiceTerm';
+import { TextDie } from './DieButton';
 import ElementIcon from './ElementIcon';
 import SlotGem from './SlotGem';
 import StateIcon from './StateIcon';
@@ -54,7 +55,7 @@ function symbolOf(term: RuleTerm): ReactNode {
     }
     case 'spellSlot': return <span aria-hidden="true" className={cn(SYMBOL, '[--sheet-accent:currentColor]')}><SlotGem left /></span>;
     case 'concentration': return <StateIcon name="concentrating" size={SIZE} className={SYMBOL} />;
-    case 'dice': case 'castingModifier': case 'spellAttack': return null;
+    case 'dice': case 'die': case 'castingModifier': case 'spellAttack': return null;
   }
 }
 
@@ -78,10 +79,11 @@ export function RulePart({ text, term, figure }: RuleTextPart) {
   if (!term) return <>{text}</>;
   if (figure) return <><RulePart text={text} term={term} /><Figure of={figure} /></>;
   if (term.kind === 'castingModifier' || term.kind === 'spellAttack') return <>{text}</>;
+  if (term.kind === 'die') return <span data-rule-term="dice" className="whitespace-nowrap"><TextDie expression={text} className={SYMBOL} />{text}</span>;
   if (term.kind === 'dice') {
     // Where Markdown cuts a term in two ("1d6 **+ 3**"), the space at the cut is the text's.
     const dice = text.trimEnd();
-    return <><DiceTerm groups={[{ expression: dice }]} tap={false} fontSpace />{text.slice(dice.length)}</>;
+    return <><span data-rule-term="dice" className="whitespace-nowrap"><TextDie expression={dice} className={SYMBOL} /><DiceTerm groups={[{ expression: dice }]} tap={false} fontSpace /></span>{text.slice(dice.length)}</>;
   }
   const first = /^\S+/.exec(text)?.[0] ?? text;
   return <><span data-rule-term={term.kind} data-damage={term.kind === 'damage' ? term.key : undefined} className="whitespace-nowrap">{symbolOf(term)}{first}</span>{text.slice(first.length)}</>;

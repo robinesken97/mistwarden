@@ -556,6 +556,10 @@ p.pp-marks.pp-marks-left {
 .pp-box.pp-md p:first-of-type {
   display: block;
 }
+/* On paper a table never scrolls, and breaks over pages. */
+.pp-md .table-scroll {
+  overflow: visible;
+}
 /* A table in a text over the free width; a card's narrow one follows below (.pp-card-text). */
 .pp-md table {
   margin: 1mm 0 1.5mm;
@@ -1374,12 +1378,12 @@ p.pp-coins {
   top: -0.05em;
   margin: 0 !important;
 }
-/* Advantage and disadvantage are words alone on paper. */
-.print-root [data-rule-term='advantage'] {
+/* Advantage, disadvantage and dice are words alone on paper. */
+.print-root :is([data-rule-term='advantage'], [data-rule-term='dice']) {
   position: static;
   padding-left: 0;
 }
-.print-root [data-rule-term='advantage'] > svg {
+.print-root :is([data-rule-term='advantage'], [data-rule-term='dice']) > svg {
   display: none !important;
 }
 /* The gem's holder: its drawing alone stands in the line. */
