@@ -367,8 +367,9 @@ export interface MapRailProps {
 
 /** More of a scrolling rail past this end: its symbols fade into its own surface, which stays whole (a mask would let the map through). */
 const RailFade = ({ at, slim }: { at: 'top' | 'bottom'; slim: boolean }) => (
+  // Over the rail's own 4 px of padding too.
   <div aria-hidden="true" data-rail-fade={at} className={cn('pointer-events-none sticky z-10 h-0 shrink-0', at === 'top' ? 'top-0' : 'bottom-0', !slim && (at === 'top' ? '-mb-1' : '-mt-1'))}>
-    <div className={cn('absolute inset-x-0 h-12 from-surface to-transparent', at === 'top' ? 'top-0 bg-linear-to-b' : 'bottom-0 bg-linear-to-t')} />
+    <div className={cn('absolute inset-x-0 h-13 from-surface to-transparent', at === 'top' ? '-top-1 bg-linear-to-b' : '-bottom-1 bg-linear-to-t')} />
   </div>
 );
 

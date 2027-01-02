@@ -242,8 +242,11 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   };
   const { body, buttons, first } = moment();
 
+  // On a phone a stop shows whole, but where the way passes hidden places the map keeps its room and the rows scroll.
+  const tall = passing && travel.passes.length > 0 ? 'max-h-[65cqh]!' : 'max-h-[80cqh]!';
+
   return (
-    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={!strip ? 'portrait:max-h-120' : chooses || first ? 'max-h-[80cqh]!' : undefined}
+    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={!strip ? 'portrait:max-h-120' : chooses || first ? tall : undefined}
       // Always in reach: on a phone the card is half a screen and its rows scroll under them.
       foot={(buttons || journey?.canTakeBack) && (
         // 16 from the last words to the first button, the body's own padding: without the row's air.
