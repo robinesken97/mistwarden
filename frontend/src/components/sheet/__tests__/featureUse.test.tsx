@@ -211,19 +211,6 @@ describe('healing by a feature', () => {
     expect(button('Use Draconic Presence (Awe)')).toBeDisabled();
   });
 
-  it('a feature with more than two states has one button beside its name, and the states in its opened row', async () => {
-    const form = (name: string) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [{ kind: 'bonus', target: 'save.wis', amount: 1 }], state: { key: name.toLowerCase(), duration: { rounds: 100 }, action: 'bonus', group: 'form' } });
-    socket.emitEffectApply.mockResolvedValue({ ok: true });
-    show(of('Druid', 10, [{ name: 'Test Form', effects: ['Bow', 'Cup', 'Serpent'].map(form) }]));
-    expect(screen.queryByRole('button', { name: 'Use Test Form (Cup)' })).toBeNull();
-    await userEvent.click(button('Open Test Form'));
-    await userEvent.click(button('Use Test Form (Cup)'));
-    expect(socket.emitEffectApply).toHaveBeenCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Test Form (Cup)' }) }));
-    withEffects(on('cup', 'Test Form (Cup)', { remainingRounds: 7 }));
-    expect(screen.getByText('Cup, 7 rounds left')).toBeInTheDocument();
-    expect(button('End Test Form (Cup)')).toHaveTextContent('End');
-  });
-
   // The server's answer to a use that failed after it was written (backend services/answeredOnce.ts COUNTED_ALL_THE_SAME).
   it('takes a use that counted and failed after it as done: says so, and the next press is a use of its own', async () => {
     const warning = 'It counted, but something after it failed. Look at the sheet and the map before you do it again';
@@ -582,6 +569,22 @@ describe('the states of features', () => {
     effect: { name, source: { kind: 'feature', name }, modifiers: [], duration: { rounds: 10 }, inState: { key } }, ...more,
   });
   const withEffects = (...effects: object[]) => act(() => useGameStore.setState({ effects: effects as never }));
+
+  it('a feature with more than two states has one button beside its name, and the states in its opened row', async () => {
+    const form = (name: string) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [{ kind: 'bonus', target: 'save.wis', amount: 1 }], state: { key: name.toLowerCase(), duration: { rounds: 100 }, action: 'bonus', group: 'form' } });
+    socket.emitEffectApply.mockResolvedValue({ ok: true });
+    const druid = of('Druid', 10, [{ name: 'Test Form', effects: ['Bow', 'Cup', 'Serpent'].map(form) }]);
+    const { unmount } = show(druid);
+    expect(screen.queryByRole('button', { name: 'Use Test Form (Cup)' })).toBeNull();
+    await userEvent.click(button('Open Test Form'));
+    await userEvent.click(button('Use Test Form (Cup)'));
+    expect(socket.emitEffectApply).toHaveBeenCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Test Form (Cup)' }) }));
+    unmount();
+    withEffects(on('cup', 'Test Form (Cup)', { remainingRounds: 7 }));
+    show(druid);
+    expect(screen.getByText('Cup, 7 rounds left')).toBeInTheDocument();
+    expect(button('End Test Form (Cup)')).toHaveTextContent('End');
+  });
   beforeEach(() => {
     socket.emitEffectApply.mockReset().mockResolvedValue({ ok: true, applied: ['e'], pending: [] });
     socket.emitEffectEnd.mockReset().mockResolvedValue({ ok: true });

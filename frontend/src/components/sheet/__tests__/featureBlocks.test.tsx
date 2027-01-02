@@ -74,7 +74,7 @@ describe('a trade with the spell slots', () => {
     await userEvent.keyboard('{Escape}');
     await press('Make a slot');
     expect(sent()).toEqual([{ do: 'trade', way: 'slot', level: 1 }]);
-    await waitFor(() => expect(toast()).toEqual(['Level 1 slot made. To take it back, change the counter of Test Pool by hand.']));
+    await waitFor(() => expect(toast()).toEqual(['Level 1 slot made. To take it back, use the menu beside the button.']));
     expect(screen.queryByRole('group', { name: 'Make a slot' })).toBeNull();
   });
 
@@ -165,7 +165,7 @@ describe('a price that is chosen', () => {
       [sheetOf([gift(mend, {})], { ...slots([4, 0]), ...shaped('spell') }), 'Used only in another shape.'],
       [sheetOf([gift(mend, {})], { ...slots([4, 4]), ...shaped('feature') }), 'No spell slot left.'],
     ] as const) {
-      expect(blocksWait(data, data.featuresAndTraits[0] as never)).toBe(why.startsWith('Used only') ? 'Only in another shape' : undefined);
+      expect(blocksWait(data as never, data.featuresAndTraits[0] as never)).toBe(why.startsWith('Used only') ? 'Only in another shape' : undefined);
       await openSpent(data);
       expect(button('Heal')).toBeDisabled();
       expect(screen.getByText(new RegExp(why))).toBeInTheDocument();
