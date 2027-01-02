@@ -58,7 +58,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import LibraryField from '@/components/ui/LibraryField';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { armorOf } from '@/utils/rules/fifthEdition';
-import { gearKey } from '@/utils/rules/gearRules';
+import { sameName } from '@/utils/onePerName';
 import { armorClassPart } from '@/utils/libraryRows';
 import { damageParts } from '@/utils/spellDice';
 import DiceTerm from '@/components/ui/DiceTerm';
@@ -286,7 +286,7 @@ function ItemLibraryContent() {
     if (saved.id !== item.id) setOpenId(saved.id);
     return hidden ? `${item.name} is hidden from players.` : `Players can see ${item.name}.`;
     // Which entry of a name is listed hangs on the others (`sameAs`), and that only the server works out.
-  }, !items.some((i) => i.id !== item.id && gearKey(i.name) === gearKey(item.name)));
+  }, !items.some((i) => i.id !== item.id && sameName(i.name, item.name)));
 
   const confirmed = () => {
     if (!confirming) return;

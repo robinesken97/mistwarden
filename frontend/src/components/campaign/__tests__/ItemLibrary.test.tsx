@@ -272,15 +272,15 @@ describe('Library › Items', () => {
   });
 
   it('reads the list again where another entry has the name: which one is listed changes with it', async () => {
-    const book = item({ id: 'b1', name: 'Torch', source: 'Gear Book' });
-    renderLibrary([book, { ...item({ id: 's1', name: 'Torch', source: 'srd' }), sameAs: 'b1' }]);
-    await open('Torch');
+    const book = item({ id: 'b1', name: 'Block and Tackle', source: 'Gear Book' });
+    renderLibrary([book, { ...item({ id: 's1', name: 'Block-and-Tackle', source: 'srd' }), sameAs: 'b1' }]);
+    await open('Block and Tackle');
     const own = { ...book, id: 'o3', campaignId: 'campaign-1', baseItemId: 'b1', hidden: true };
     api.overrideCampaignItem.mockResolvedValue(own);
-    api.listCampaignItems.mockResolvedValue([own, item({ id: 's1', name: 'Torch', source: 'srd' })]);
-    expect(screen.getAllByRole('button', { name: /^Torch/ })).toHaveLength(1);
-    pick('Torch', 'Hide');
-    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Torch/ })).toHaveLength(2));
+    api.listCampaignItems.mockResolvedValue([own, item({ id: 's1', name: 'Block-and-Tackle', source: 'srd' })]);
+    expect(screen.getAllByRole('button', { name: /^Block.and.Tackle/ })).toHaveLength(1);
+    pick('Block and Tackle', 'Hide');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Block.and.Tackle/ })).toHaveLength(2));
   });
 
   // The marks are worked out for the list alone: the answer to a change has the bare row, its own mark empty or not there.
