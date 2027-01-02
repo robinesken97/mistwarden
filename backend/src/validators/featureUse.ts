@@ -17,8 +17,8 @@ const level = z.number().int().min(1).max(9);
 export const FeatureUseSchema = z.discriminatedUnion('do', [
   /** Points or uses for a slot of `level` (`way` slot), or a slot of it for them (points). */
   z.object({ ...base, do: z.literal('trade'), way: z.enum(['slot', 'points']), level }).strict(),
-  /** So many points of the price its user chooses, on `target` where it falls on another creature. */
-  z.object({ ...base, do: z.literal('spend'), points: z.number().int().min(1).max(999), target: creature.optional() }).strict(),
+  /** So many points of the price its user chooses, on `target` where it falls on another creature. `typed`: what its dice showed, thrown at the table, held to what they can show as it is used. */
+  z.object({ ...base, do: z.literal('spend'), points: z.number().int().min(1).max(999), target: creature.optional(), typed: z.object({ total: z.number().int().min(0) }).strict().optional() }).strict(),
   /** The point the feature's aura or area is placed at, in map pixels as an area's anchor (validators/areas.ts). */
   z.object({ ...base, do: z.literal('place'), mapId: z.string().min(1).max(100), at: z.object({ x: z.number().finite(), y: z.number().finite() }).strict() }).strict(),
   /** The creature whose defenses the feature shows. */
