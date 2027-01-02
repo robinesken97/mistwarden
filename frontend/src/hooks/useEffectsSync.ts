@@ -21,7 +21,7 @@
 // ============================================
 
 import { findingsOf } from '@/components/campaign/checkPurposes';
-import { useTableCards } from '@/stores/tableCardsStore';
+import { toldKey, useTableCards } from '@/stores/tableCardsStore';
 import { useEffect, useRef } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -67,6 +67,11 @@ export function useEffectsSync() {
         // An asked check has its own card (`check.state`).
         if (event.effect !== 'Search') return;
         if (findingsOf([event.outcome]).length > 0) return void useTableCards.getState().toldArrived(event);
+      }
+      // A fall that waits is the DM's card until it is over: then its line, with Take back, comes as any other.
+      if (event.fall && dm.current.isGm) {
+        if ('id' in event.fall) return void useTableCards.getState().toldArrived(event);
+        useTableCards.getState().toldClosed(toldKey(event));
       }
       const action = event.ends ? endAction(socket, { ...event, ends: event.ends }, refused) : dm.current.isGm ? hookAction(socket, event, dm.current.automation, refused) : undefined;
       if (event.ends && event.ends !== SHEET_RAGE) offered.current.add(event.ends);

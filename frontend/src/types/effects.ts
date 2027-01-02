@@ -88,7 +88,19 @@ export interface EffectHookEvent {
   outcome?: CheckOutcome;
   /** To the DM: a `check.request` ready to send, for a search the table does not roll by itself. */
   ask?: CheckRequest;
+  /** `effect` "Mount", to the DM: a rider to bring down from its mount, or one that came off and can be put back (`undo`). */
+  ride?: { id: string } | { undo: string };
+  /** `effect` "Falling", to the DM: a fall that waits for the DM (`expression` is its dice, null for none; `types`: the total is typed), or one that is over and can be taken back (`undo`). */
+  fall?: { id: string; expression: string | null; types?: true } | { undo: string };
 }
+
+/** `token.fall`: land a fall the server told of, let a creature fall (its height where `feet` is left out), or take a fall back. */
+export type TokenFallRequest = { fallId: string; typed?: { total: number } } | { mapId: string; tokenId: string; feet?: number; typed?: { total: number } } | { undo: string };
+/** `token.unseat`: bring down the rider the server told of, one by hand (prone unless told otherwise, or asked for the save), or put one back. */
+export type TokenUnseatRequest = { id: string } | { mapId: string; tokenId: string; prone?: boolean; save?: true } | { undo: string };
+
+/** `waits`: a reaction is asked first. `taken`: the damage that got through. */
+export type TokenFallAck = { ok: true; fallId: string; waits?: true; taken?: number; prone?: boolean } | { ok: false; error: string };
 
 /** What `time.pass` takes. */
 /** `anyway`: a long rest also where a character finished one within 24 hours. */
