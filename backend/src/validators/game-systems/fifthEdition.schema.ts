@@ -12,7 +12,7 @@ import {
 } from './sheetText';
 import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from './featureEntry.schema';
 import { FEATURE_USES_MAX, FORETOLD_MAX } from '../../utils/featureEntries';
-import { ABILITY_KEYS, CASTER_KINDS, FIFTH_EDITION_ABILITY_NAMES, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
+import { ABILITY_KEYS, CASTER_KINDS, FIFTH_EDITION_ABILITY_NAMES, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_PLUS_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
 import { isExactAssetAddress } from '../../utils/asset-urls';
 import { isNumberless } from '../../utils/concentrationSaves';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
@@ -772,6 +772,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   overchannelUsed: z.number().int().min(0).max(20).optional(),
   // Mistwarden (2026-12-25): the saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts): each raises the next one's DC.
   zeroHpSaves: z.record(z.string().max(200), z.number().int().min(0).max(100)).optional(),
+  // Mistwarden (2027-01-02): the names typed onto the sheet that open no DM only entry (services/heldEntries.ts withTypedNames). The server's: what a client sends is ignored.
+  typedNames: z.array(z.string().max(1200)).max(5000).optional(),
   // Mistwarden (2026-12-22): what damage rolls used of feature riders (once per turn, spell slots), each use counted once by its id.
   riderUses: z.array(z.object({ id: z.string().max(64), name: z.string().max(200), turn: z.string().max(64).optional() })).max(20).optional(),
   deathSaves: deathSavesSchema.optional(),
@@ -846,6 +848,8 @@ export const fifthEditionCharacterDataSchema = z.object({
         featureName: z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX),
         // The rolls it may be added to (a cantrip's die: Guidance, checks); absent: any.
         on: z.array(z.enum(REROLL_ROLL_KINDS as [RerollRollKind, ...RerollRollKind[]])).min(1).max(REROLL_ROLL_KINDS.length).optional(),
+        // A number that goes with it (rules/effects/model.ts `grantMore`).
+        plus: z.number().int().min(1).max(GRANTED_PLUS_MAX).optional(),
       })
     )
     .max(GRANTED_DICE_MAX)

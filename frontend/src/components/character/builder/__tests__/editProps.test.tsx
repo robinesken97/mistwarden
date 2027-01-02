@@ -5,8 +5,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { User } from 'lucide-react';
 import StepFrame, { type StepFrameProps } from '../../StepFrame';
-import { AbilitiesStep } from '../abilitySkillSteps';
-import { emptyBuilderState, speciesNumbers } from '@/utils/characterBuilder';
+import { StoredAbilities } from '../abilitySkillSteps';
 
 const noop = () => {};
 
@@ -19,16 +18,14 @@ describe('the creator blocks editing a character', () => {
     </StepFrame>
   );
 
-  it('saves from every step, and the head has the flow’s own button', async () => {
-    const onSave = vi.fn(), onAll = vi.fn();
-    const { rerender } = render(frame(0, { onSave, extra: { label: 'All fields', onClick: onAll } }));
+  it('saves from every step', async () => {
+    const onSave = vi.fn();
+    const { rerender } = render(frame(0, { onSave }));
     expect(screen.getByRole('button', { name: 'Next: Two' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await userEvent.click(screen.getByRole('button', { name: 'All fields' }));
     rerender(frame(1, { onSave }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(onSave).toHaveBeenCalledTimes(2);
-    expect(onAll).toHaveBeenCalledOnce();
     expect(screen.queryByText('Save as draft')).not.toBeInTheDocument();
   });
 
@@ -44,17 +41,13 @@ describe('the creator blocks editing a character', () => {
   });
 
   it('shows the stored scores, each opening into what it is made of', async () => {
-    const empty = emptyBuilderState();
-    const state = { ...empty, method: 'manual' as const, base: { ...empty.base, strength: 25 } };
-    const set = vi.fn();
-    const parts = { strength: [{ id: 'species', source: 'Half-Orc', what: 'Species', amount: 4, symbol: null }] };
-    render(<AbilitiesStep stored={{ parts }} state={state} set={set} numbers={speciesNumbers(undefined, undefined)} speciesName="" speciesBase={0} className="" prog={undefined} feats={[]} rolls={[]} onRoll={noop} />);
-    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
-    expect(screen.queryByText('Species bonus')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Base raise' })).not.toBeInTheDocument();
+    const totals = { strength: 29, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 8 };
+    render(<StoredAbilities totals={totals} details={(ability) => <p>{`Parts of ${ability}`}</p>} />);
+    expect(screen.queryByText(/^Parts of/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Strength 29, modifier +9' }));
-    expect(screen.getByText('+4')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Base raise' }));
-    expect(set).toHaveBeenCalledWith({ base: { ...state.base, strength: 26 } });
+    expect(screen.getByText('Parts of strength')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Charisma 8, modifier −1' }));
+    expect(screen.queryByText('Parts of strength')).not.toBeInTheDocument();
+    expect(screen.getByText('Parts of charisma')).toBeInTheDocument();
   });
 });

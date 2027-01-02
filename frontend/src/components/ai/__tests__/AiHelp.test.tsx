@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 const api = vi.hoisted(() => ({ getAiHelpStatus: vi.fn(), writeBackstory: vi.fn(), summarizeSession: vi.fn() }));
 vi.mock('@/services/api', () => ({ default: api, api }));
@@ -131,13 +131,13 @@ describe('a written backstory draft', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Write with AI' }));
     await keep();
     fireEvent.click(screen.getByRole('button', { name: 'Write with AI' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Close without saving?' })).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
     // A fresh panel has nothing to lose.
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('button', { name: 'Write draft' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Discard draft' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
   });
 
   it('lets Escape close the open question, keeping the draft', async () => {
@@ -242,7 +242,7 @@ describe('session summary help', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
     expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Close without saving?' })).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
   });
 

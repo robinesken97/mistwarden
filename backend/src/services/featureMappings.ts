@@ -26,7 +26,7 @@ import { readFeatureEntries } from '../utils/featureEntries';
 import { mappingsOnSheet } from '../utils/rules/effects/mappingsOnSheet';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
 import { mappingName } from '../utils/rules/effects/resync';
-import { heldRule, holdsMapping, type NamedKind } from './heldEntries';
+import { heldRule, holdsMapping, typedRule, type NamedKind } from './heldEntries';
 import { dmOnlyRule, type DmOnlyRule, type LibraryReader } from './librarySources';
 import { featureMappingSchema, riderWarnings, type FeatureMappingWrite } from '../validators/featureMappings';
 
@@ -144,8 +144,10 @@ export async function choiceRowsFor(campaignId: string | null, reader: LibraryRe
   const dmOnly = await keptMappings(campaignId, reader, rows);
   if (!dmOnly) return rows;
   const held = new Set(dmOnly.of(sheet));
-  const picks = readChoicePicks(rec(sheet).choices);
-  const entries = [...readFeatureEntries(rec(sheet).featuresAndTraits), ...readFeatureEntries(rec(sheet).features)].map((e) => e.name);
+  // What was typed onto the sheet is no option it has (services/heldEntries.ts).
+  const typed = typedRule(sheet);
+  const picks = readChoicePicks(rec(sheet).choices).filter((p) => !typed.pick(p));
+  const entries = [...readFeatureEntries(rec(sheet).featuresAndTraits), ...readFeatureEntries(rec(sheet).features)].map((e) => e.name).filter((name) => !typed.feature(name));
   return rows.flatMap((m) => {
     if (!dmOnly.kept.has(m) || held.has(m)) return [m];
     // The rule of an option picked before: what it does stays with it.

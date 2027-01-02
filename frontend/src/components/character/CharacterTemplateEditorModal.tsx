@@ -9,7 +9,7 @@
  */
 
 import { useRef, useState } from 'react';
-import { FileText, AlertTriangle } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import api from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import { apiErrorMessage, apiValidationIssues } from '@/utils/errors';
@@ -17,7 +17,7 @@ import { refusedSaveMessage } from '@/utils/sheetSaveRefusal';
 import type { Character, CharacterData, CharacterTemplate } from '@/types';
 import { TEMPLATE_PICTURE_NOT_USED } from '@/utils/templatePicture';
 import Modal from '@/components/ui/Modal';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
@@ -250,14 +250,8 @@ export default function CharacterTemplateEditorModal({
         </div>
       </div>
     </Modal>
-    <ConfirmDialog
+    <UnsavedDialog
       isOpen={confirmClose}
-      title="Discard changes?"
-      icon={AlertTriangle}
-      message="The sheet has changes you haven't saved. Close it and lose them?"
-      confirmLabel="Discard"
-      cancelLabel="Keep Editing"
-      variant="warning"
       onConfirm={onClose}
       onCancel={() => setConfirmClose(false)}
     />

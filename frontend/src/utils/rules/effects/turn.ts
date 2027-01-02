@@ -6,7 +6,7 @@
  * table, a listed feature's own effects or an instance mapping's copy.
  * Pure: the server applies and says them (services/featureTurn.ts).
  *
- * - `turnStartHealing` is Survivor: hit points back while it has some and no more than half.
+ * - `turnStartHealing` is Survivor: hit points back while it has some, where the hook says so no more than half.
  * - `regainAtInitiative` is Superior Inspiration and Perfect Self: into a pool, or the uses of a feature, that is empty.
  * - `rageEndHint` is the end of a rage that no attack or damage kept up; Persistent Rage ends the hint.
  * - `combatStartPrompts` is a line for the combat's start (Thief's Reflexes).
@@ -27,21 +27,23 @@ type TurnHookOf<D extends FeatureTurnHook['do']> = Extract<FeatureTurnHook, { do
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
 /** The sheet's turn hooks of one kind, each with the name of the feature it comes from. */
-export function turnHooks<D extends FeatureTurnHook['do']>(sheet: unknown, kind: D): Array<{ name: string; hook: TurnHookOf<D> }> {
-  return collectModifiers({ sheet }).flatMap(({ source, modifier }) => (modifier.kind === 'turn' && modifier.hook.do === kind ? [{ name: source.name, hook: modifier.hook as TurnHookOf<D> }] : []));
+export function turnHooks<D extends FeatureTurnHook['do']>(sheet: unknown, kind: D, applied?: readonly Effect[]): Array<{ name: string; hook: TurnHookOf<D> }> {
+  return collectModifiers({ sheet, applied }).flatMap(({ source, modifier }) => (modifier.kind === 'turn' && modifier.hook.do === kind ? [{ name: source.name, hook: modifier.hook as TurnHookOf<D> }] : []));
 }
 
-/** What each of the sheet's turn-start heals gives now: nothing at 0 hit points or above half. */
-export function turnStartHealing(sheet: unknown): Array<{ name: string; amount: number }> {
+/** What each of the sheet's turn-start heals gives now, a number, `dice` to roll for the rest of it, or both: nothing at 0 hit points, nor above half for one that asks. `applied`: the table's effects on it, for the states it is in. */
+export function turnStartHealing(sheet: unknown, applied?: readonly Effect[]): Array<{ name: string; amount: number; dice?: string }> {
   const hp = rec(rec(sheet).hp);
   // In a form (Wild Shape) its hit points are the ones in play, and the heal goes to them (utils/characterHp.ts).
   const form = readFormHp(hp.form);
   // Half of the maximum as it is now (a drain lowers it).
   const [current, maximum] = form ? [form.current, form.max] : [hp.current, typeof hp.maximum === 'number' ? effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet)) : hp.maximum];
-  if (typeof current !== 'number' || typeof maximum !== 'number' || current <= 0 || current * 2 > maximum) return [];
-  return turnHooks(sheet, 'heal').flatMap(({ name, hook }) => {
-    const amount = Math.floor(formulaValue(hook.amount, sheet));
-    return amount > 0 ? [{ name, amount }] : [];
+  if (typeof current !== 'number' || typeof maximum !== 'number' || current <= 0) return [];
+  return turnHooks(sheet, 'heal', applied).flatMap(({ name, hook }) => {
+    if (hook.atMostHalf && current * 2 > maximum) return [];
+    const amount = hook.amount === undefined ? 0 : Math.floor(formulaValue(hook.amount, sheet));
+    const count = hook.dice ? Math.min(100, formulaValue(hook.dice.count, sheet)) : 0;
+    return amount > 0 || count > 0 ? [{ name, amount, ...(count > 0 && { dice: `${count}d${hook.dice!.sides}` }) }] : [];
   });
 }
 

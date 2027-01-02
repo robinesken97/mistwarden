@@ -11,7 +11,8 @@
 
 import { EditionContext } from '@/hooks/useOriginWords';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -43,7 +44,7 @@ import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edit
 import { CharacterSheetErrorBoundary } from '@/components/character-sheets/ErrorBoundary';
 import { usePlayRolls } from '@/components/character/play/usePlayRolls';
 import { useSheetRollTerms } from '@/components/sheet/useSheetRollTerms';
-import { useCampaignSpellsQuery } from '@/hooks/queries';
+import { storeCharacterInList, useCampaignSpellsQuery } from '@/hooks/queries';
 import { PlayLog } from '@/components/character/play/PlayLog';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useStandIns } from '@/utils/standIns';
@@ -53,8 +54,8 @@ export default function CharacterPlayPage() {
   const { user } = useAuth();
   const [loaded, setLoaded] = useState<{ character: Character; campaign: Campaign | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Read anew where the viewer begins or ends to stand in for its owner: what they may see and do is another.
-  const standInChanges = useStandIns((s) => s.changes);
+  // Read anew where the viewer begins or ends to stand in for its owner: what they may see and do is another. Another character's stand-in leaves the page, and what is typed in its editor, alone.
+  const standInChanges = useStandIns((s) => (id ? s.changesOf[id] : undefined));
 
   useEffect(() => {
     if (!id) return;
@@ -120,6 +121,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   // The campaign's rules as the GM changes them, without a reload: automation and rule parameters (campaign.settings.updated).
   const [campaign, setCampaign] = useState(loadedCampaign);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { route, back } = useTable();
   const ws = useOptionalWebSocket();
   const socket = ws?.socket;
@@ -174,6 +176,8 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   const host = useSheetHost({
     character: initial,
     state: held,
+    // The Characters page's list would otherwise go on naming the version from before an edit made here.
+    onCharacterChanged: (changed) => storeCharacterInList(queryClient, changed),
     membership,
     campaign,
     own: {
@@ -197,6 +201,13 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       },
     },
   });
+  // Sent here to edit: the window opens once, and a reload does not bring it back.
+  const openEditor = useEffectEvent(() => {
+    if (!route.edit) return;
+    host.onEdit?.();
+    navigate('.', { replace: true, state: { ...route, edit: undefined } });
+  });
+  useEffect(() => openEditor(), []);
   const { showToast } = useToast();
   useAmmoOffers(joined ? socket : null, showToast);
   const { sheetProps } = host.actions;
@@ -232,7 +243,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
                 character={character}
                 wide={wide}
                 printable
-                onEdit={host.canEdit ? () => navigate(`/characters/${character.id}/edit`, { state: route }) : undefined}
+                onEdit={host.onEdit}
                 onRoll={host.rollHandler}
                 onRollForResult={host.onRollForResult}
                 rollTerms={host.rollTerms}
@@ -242,6 +253,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
                 advancement={campaignId ? sheetProps.advancement : data.experiencePoints !== undefined ? 'xp' : undefined}
               />
             </CharacterSheetErrorBoundary>
+            {host.dialogs}
           </InstanceLibraryContext.Provider>
           </EditionContext.Provider>
         </div>
@@ -254,7 +266,6 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
           <CombatSavePrompts socket={socket} automation={campaign?.automation} onRefused={(error) => showToast(error, 'error')} />
         </>
       )}
-      {host.dialogs}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import {
 } from '../itemEffects';
 import { collectModifiers, rollDiceTerms, sheetRollReasons, sheetSenses } from '../rules/effects/evaluate';
 import { SRD_FEATURES } from '../rules/effects/srdFeatures';
-import type { Effect, Modifier } from '../rules/effects/model';
+import type { Effect, Modifier, Trigger } from '../rules/effects/model';
 import {
   fifthEditionArmorClassBreakdown, fifthEditionOtherSpeeds, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, fifthEditionSpeed, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDCBreakdown, sheetAbilityScore,
 } from '../rules/fifthEdition';
@@ -89,9 +89,30 @@ describe('in words', () => {
     [{ kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } }, 'Range of eldritch blast 300 ft', 'While in use, if it is higher'],
     [{ kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }, 'Expertise in every tool', 'While in use'],
     [{ kind: 'creatureType', type: 'fey' }, 'Creature type: fey', 'While in use'],
+    [{ kind: 'turn', hook: { at: 'turnStart', do: 'heal', dice: { count: 1, sides: 6 }, amount: 2 }, when: ['state:test'] }, 'Regain 1d6 + 2 hit points', 'While in use, while test, as your turn starts'],
+    [{ kind: 'saveAttack', area: { shape: 'sphere', feet: 10 }, ability: 'wis', dc: 13, action: 'action', damage: { dice: { count: 1, sides: 6 }, type: 'radiant' }, hinders: ['undead', 'fiend'], passed: { modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: -10 }], rounds: 1 } }, 'WIS save asked of each creature in an area', 'While in use, disadvantage for undead, fiend, on a success −10 to walking speed'],
+    [{ kind: 'actSurprised', state: 'rage' }, 'Acts while surprised once rage begins', 'While in use'],
+    [{ kind: 'grantMore', of: 'Bardic Inspiration', plus: 2, tempHp: 5 }, '+2 with the die, 5 temporary hit points', 'While in use, for who gets your Bardic Inspiration die'],
+    [{ kind: 'situation', on: { kind: 'check', ability: 'int', skill: 'history' }, does: 'expertise', text: 'about old coins' }, 'Double proficiency about old coins', 'While in use, a switch on history checks'],
     [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
     [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
+
+  it.each<[Trigger, string, string, string]>([
+    [{ on: 'castSpell', spell: { least: 1, schools: ['evocation'], list: 'Cleric' }, action: { heal: { count: 1, sides: 6 } } }, 'Regain 1d6 hit points', 'After you cast a spell of level 1 or higher, of evocation, of the Cleric list', 'helps'],
+    [{ on: 'zeroHp', spell: { most: 0 }, action: { tempHp: 5 } }, '5 temporary hit points', 'When you bring a creature to 0 hit points with a spell that is a cantrip', 'helps'],
+    [{ on: 'castSpell', foesWithin: 10, save: { ability: 'dex', dc: 13, half: true }, action: { damage: { count: 2, sides: 6 }, type: 'fire' } }, 'DEX save or 2d6 fire damage', 'After you cast a spell, for each foe within 10 ft, half on a success', 'helps'],
+    [{ on: 'used', used: 'Second Wind', cost: { from: 'Ki' }, action: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }, duration: { rounds: 1 } }, '+1 to Armor Class', 'When you use Second Wind, for Ki', 'helps'],
+    [{ on: 'diesNear', feet: 30, foe: true, action: { heal: 2 } }, 'Regain 2 hit points', 'When a foe within 30 ft dies', 'helps'],
+    [{ on: 'hit', runUp: 20, save: { ability: 'str', dc: 13 }, action: { modifiers: [{ kind: 'condition', condition: 'prone' }] } }, 'STR save or prone', 'When you hit after moving 20 ft straight toward the target', 'helps'],
+    [{ on: 'passes', action: { damage: 3, type: 'slashing' } }, '3 slashing damage', 'When you move by a foe within 5 ft on your turn', 'helps'],
+    [{ on: 'hit', second: 5, action: { damage: { count: 1, sides: 4 }, type: 'lightning' } }, '1d4 lightning damage', 'When you hit, also on another foe within 5 ft of it', 'helps'],
+    [{ on: 'hit', second: 5, uses: 1, save: { ability: 'con', dc: 11 }, action: { damage: { count: 1, sides: 4 }, type: 'poison' } }, 'CON save or 1d4 poison damage', 'A poison is gone from the weapon with the hit that delivers it, so it reaches no second creature', 'helps'],
+    [{ on: 'used', used: 'dodge', action: { tempHp: 3 } }, '3 temporary hit points', 'When you use Dodge', 'helps'],
+    [{ on: 'castSpell', action: { damage: 2, type: 'necrotic' } }, '2 necrotic damage', 'After you cast a spell', 'harms'],
+  ])('a trigger at a moment: %j', (trigger, title, line, ring) => {
+    expect(effectLines([{ name: 'Test', source: { kind: 'item', name: 'Test' }, modifiers: [], trigger }])).toEqual([expect.objectContaining({ modifier: null, title, line, ring })]);
+  });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {
     const items = Object.entries(SRD_FEATURES).filter(([key, { effects }]) => key.startsWith('item:') && key !== 'item:*:net' && !effects?.some((e) => e.trigger?.coats));
