@@ -71,6 +71,8 @@ import * as trapDetection from '../../services/trapDetection';
 import * as stealth from '../../services/stealth';
 import logger from '../../utils/logger';
 import * as setupGate from '../../middleware/setup';
+import * as srdAutoImport from '../../services/srdAutoImport';
+import { inBackground } from '../../utils/backgroundWork';
 import { LEFT_OUT_OF_BACKUP, NAME_LEFT_OUT_OF_BACKUP } from '../admin';
 import { getFilePath } from '../../utils/fileUtils';
 
@@ -850,6 +852,47 @@ describe('while a restore runs', () => {
       expect((await user.get('/api/auth/me')).status).not.toBe(503);
     } finally {
       await ws.close();
+    }
+  });
+});
+
+describe('what the server was still writing when a restore starts', () => {
+  const loaded = (calls: ToolCall[]) => calls.some((c) => c.cmd === 'psql');
+
+  it('is finished before the database is replaced, so nothing of it lands on the restored rows', async () => {
+    const calls = stubTools();
+    let finish = () => {};
+    const stop = jest.spyOn(srdAutoImport, 'stopSrdAutoImport').mockResolvedValue(true);
+    const start = jest.spyOn(srdAutoImport, 'startSrdAutoImport').mockReturnValue(undefined);
+    try {
+      inBackground('a late write', () => new Promise<void>((resolve) => { finish = resolve; }));
+      const restoring = restore(admin, await backupZip({ 'database.sql': DUMP_FROM_NEWER_CLIENT })).then((res) => res);
+      for (let n = 0; n < 200 && !calls.some((c) => c.cmd === 'pg_dump'); n++) await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(loaded(calls)).toBe(false);
+      finish();
+      expect((await restoring).status).toBe(200);
+      expect(loaded(calls)).toBe(true);
+      expect(stop).toHaveBeenCalledTimes(1);
+      // The library is the backup's now.
+      expect(start).not.toHaveBeenCalled();
+    } finally {
+      finish();
+      stop.mockRestore();
+      start.mockRestore();
+    }
+  });
+
+  it('goes on with the SRD import where the restore changed nothing', async () => {
+    stubTools({ cmd: 'psql', stderr: 'ERROR: made up' });
+    const stop = jest.spyOn(srdAutoImport, 'stopSrdAutoImport').mockResolvedValue(true);
+    const start = jest.spyOn(srdAutoImport, 'startSrdAutoImport').mockReturnValue(undefined);
+    try {
+      expect((await restore(admin, await backupZip({ 'database.sql': DUMP_FROM_NEWER_CLIENT }))).status).toBe(500);
+      expect(start).toHaveBeenCalledTimes(1);
+    } finally {
+      stop.mockRestore();
+      start.mockRestore();
     }
   });
 });

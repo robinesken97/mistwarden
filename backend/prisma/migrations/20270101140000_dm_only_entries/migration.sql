@@ -1,6 +1,8 @@
 -- Mistwarden, 2027-01-01: an administrator marks a library source, or one of
 -- its entries, as DM only. Nothing is marked by this migration. A campaign's DM
 -- may show a marked entry to the players there (CampaignShownEntry).
+-- One statement, so a failure undoes all of it: Prisma runs and commits each statement of a file on its own.
+DO $migration$ BEGIN
 
 -- AlterTable
 ALTER TABLE "CreatureTemplate" ADD COLUMN     "dmOnly" BOOLEAN;
@@ -40,3 +42,4 @@ CREATE TABLE "CampaignShownEntry" (
 -- AddForeignKey
 ALTER TABLE "CampaignShownEntry" ADD CONSTRAINT "CampaignShownEntry_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "Campaign"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+END $migration$;
