@@ -8,7 +8,8 @@
 //   ?v=2c  the class step of "Level up", a new class taken (?take=Rogue: one held)
 //   ?v=3d  the level-up's improvement with its parts
 //   ?v=change&what=class|species|background&to=Rogue   the window that trades one (fighter 5, High Elf, Acolyte);
-//          &at=Skills|Equipment|Spells|Hit points|What changes  on that step; &sub=  the subclass or subspecies; &custom  a Custom origin
+//          &at=Skills|Equipment|Spells|Hit points|What changes  on that step; &sub=  the subclass or subspecies; &custom  a Custom origin;
+//          &from=Bard  a caster with known spells in the fighter's place; &kept  the DM keeps the elf from players since
 //   ?v=4a  not built yet: what a changed background adds and removes        ?v=4b  only adds, removes nothing
 // The page marks <html data-ready> once nothing loads any more.
 // ============================================
@@ -178,17 +179,21 @@ function Mock() {
   );
 }
 
-/** A fighter the creator made, with its records, and two things typed by hand. */
+const KNOWN = [[0, 'Mage Hand'], [0, 'Vicious Mockery'], [0, 'Light'], [1, 'Healing Word'], [1, 'Faerie Fire'], [1, 'Sleep'], [1, 'Thunderwave'], [2, 'Invisibility'], [2, 'Shatter'], [3, 'Hypnotic Pattern'], [3, 'Dispel Magic']] as const;
+
+/** A fighter (or &from) the creator made, with its records, and two things typed by hand. */
 async function fighter(): Promise<Character> {
   const [{ classes }, options] = await Promise.all([api.listCampaignClasses(null), api.listCampaignCharacterOptions(null)]);
-  const cls = classes.find((c) => c.name === 'Fighter')!, subclass = { ...SRD.subclasses.find((s) => s.className === 'Fighter')!, source: 'srd' };
+  const from = q.get('from') ?? 'Fighter';
+  const cls = classes.find((c) => c.name === from)!, subclass = { ...SRD.subclasses.find((s) => s.className === from)!, source: 'srd' };
   const species = options.species.find((s) => s.name === 'Elf')!, background = options.backgrounds.find((b) => b.name === 'Acolyte')!;
-  const starter = sheet('Mara Flint', 'Fighter', 1, [10, 10, 10, 10, 10, 10], [], { hp: { current: 10, maximum: 10, temporary: 0 }, hitDice: [], featuresAndTraits: [], proficienciesAndLanguages: [], currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, spellcasting: { spells: [] } });
+  const starter = sheet('Mara Flint', from, 1, [10, 10, 10, 10, 10, 10], [], { hp: { current: 10, maximum: 10, temporary: 0 }, hitDice: [], featuresAndTraits: [], proficienciesAndLanguages: [], currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, spellcasting: { spells: [] } });
   const data = buildCharacter(starter.data as FifthEditionCharacterData, {
     ...emptyBuilderState(), name: 'Mara Flint', species: { name: 'Elf', id: species.id, subspecies: 'High Elf' }, background: { name: 'Acolyte', id: background.id },
-    cls: { name: 'Fighter', id: cls.id, level: 5, hitDie: 10, subclass: subclass.name }, method: 'manual', base: { strength: 16, dexterity: 14, constitution: 14, intelligence: 10, wisdom: 12, charisma: 8 },
-    languages: ['Draconic', 'Dwarvish', 'Giant'], classSkills: ['Athletics', 'Survival'], ...(q.has('custom') && { customOrigin: { strength: 2, constitution: 1 } }),
+    cls: { name: from, id: cls.id, level: 5, hitDie: CLASSES.find((c) => c.name === from)!.progression.hitDie, subclass: subclass.name }, method: 'manual', base: { strength: 16, dexterity: 14, constitution: 14, intelligence: 10, wisdom: 12, charisma: 8 },
+    languages: ['Draconic', 'Dwarvish', 'Giant'], classSkills: ['Athletics', 'Survival'], ...(q.has('from') && { spells: KNOWN.map(([level, name]) => ({ name, level })) }), ...(q.has('custom') && { customOrigin: { strength: 2, constitution: 1 } }),
   }, { species, background, cls: cls as never, subclass: subclass as never, library: classes as never, feats: [], mappings: [], spellLibrary: [] });
+  if (q.has('kept')) Object.assign(api, { getHeldEntries: async () => ({ classes: [], subclasses: [], species: [species], backgrounds: [], feats: [], mappings: [] }), listCampaignCharacterOptions: async () => ({ ...options, species: options.species.filter((s) => s !== species) }) });
   return { ...starter, campaignId: q.has('player') || q.has('dm') ? 'c1' : null, data: { ...data, featuresAndTraits: [...data.featuresAndTraits ?? [], 'Blessing of the Well'] } } as Character;
 }
 

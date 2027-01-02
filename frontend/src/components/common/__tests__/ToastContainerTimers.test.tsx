@@ -64,13 +64,13 @@ it('gives a card a close button big enough for a finger, with its cross in the m
 
 // Placed 16 px from the right, the stack was as wide as the screen left it, so
 // a long message met a phone's left edge. jsdom does no layout, so the class
-// that keeps it 16 px from both edges is what is checked.
-it('keeps the stack 16 px from both edges of a narrow screen', () => {
+// that keeps it 8 px from both edges, as wide as the top bar's card, is what is checked.
+it('keeps the stack 8 px from both edges of a narrow screen', () => {
   render(<ToastProvider><Trigger /><ToastContainer /></ToastProvider>);
   act(() => show('Saved the map', 'success', 5000));
 
   expect(screen.getByLabelText('Notifications').className.split(/\s+/))
-    .toEqual(expect.arrayContaining(['fixed', 'left-1/2', 'max-w-[calc(100vw-2rem)]']));
+    .toEqual(expect.arrayContaining(['fixed', 'left-1/2', 'max-w-[calc(100vw-1rem)]']));
 });
 
 it('draws a message on the solid colour of its kind, as the single toast does', () => {

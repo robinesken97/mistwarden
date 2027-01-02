@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/Input';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { SheetCharacterContext } from '@/hooks/useHeldEntries';
 import { BooksOf } from '@/hooks/useBookTitle';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { EditionContext } from '@/hooks/useOriginWords';
 import api from '@/services/api';
 import type { Character } from '@/types';
@@ -43,7 +44,7 @@ import type { DieFace } from '@/utils/rollFormula';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import { levelUpHpDie, levelUpHpWays, tableRulesOf } from '@/utils/rules/tableRules';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
-import { ChangesAndStays, GoesAndComes, StartingGear } from './WhatChanges';
+import { GoesAndComes, NewValues, StartingGear, WhatStays } from './WhatChanges';
 import { useChangeLibrary } from './useChangeLibrary';
 
 type Sheet = FifthEditionCharacterData;
@@ -115,6 +116,7 @@ export default function ChangeOriginWindow(props: ChangeOriginWindowProps) {
 
 function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignId, edition, optional, rules }: ChangeOriginWindowProps & { campaignId: string | null; edition?: string; optional: unknown; rules: unknown }) {
   const sheet = character.data as Sheet;
+  const phone = useMediaQuery('(max-width: 639px)');
   const words = originWords(edition);
   const noun = { class: 'class', species: words.one, background: 'background' }[what];
   const [picks, setPicks] = useState<Partial<BuilderState>>({});
@@ -299,8 +301,9 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
         <>
           <p className={PROSE}>Nothing is saved yet. Press <b className="font-semibold text-ink">Change to {now}</b> to write this to the sheet.</p>
           {(keepGear || plan.rows.some((r) => r.what === 'item')) && <StartingGear was={was} now={now} keep={keepGear} onKeep={setKeepGear} />}
+          {phone && <NewValues {...page} />}
         </>
-      )} aside={<ChangesAndStays {...page} />}>
+      )} aside={<>{!phone && <NewValues {...page} />}<WhatStays {...page} /></>}>
         <GoesAndComes {...page} />
       </StepColumns>
     );
@@ -313,7 +316,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       onStep={go} backOnly={!changed} onNext={() => (last ? void apply() : go(index + 1))} nextDisabled={!changed || (last && !!blocked)}
       finish={`Change to ${now}`} finishing="Changing" busy={saving} cancel unsaved={Object.keys(picks).length > 0 && (!plan || changed)} onClose={onClose}
       problem={problem ?? planned?.refused}
-      note={[none && `${was} is what the sheet has. Choose ${what !== 'class' ? 'another one' : stored?.cls?.subclass ? 'another class or subclass' : (offered.classes.find((c) => sameName(c.name, was))?.progression?.subclassLevel ?? 21) <= (stored?.cls?.level ?? 0) ? 'a subclass or another class' : 'another class'} to go on.`, changed && !last && 'Nothing is saved yet.', last && blocked, last && openWords(asked([...ASKED.slice(1).flatMap((a) => a.asks), 'subclass'])), leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
+      note={[none && `${was} is what the sheet has. Choose ${what !== 'class' ? 'another one' : stored?.cls?.subclass ? 'another class or subclass' : (offered.classes.find((c) => sameName(c.name, was))?.progression?.subclassLevel ?? 21) <= (stored?.cls?.level ?? 0) ? 'a subclass or another class' : 'another class'} to go on.`, !last && 'Nothing is saved yet.', last && blocked, last && openWords(asked([...ASKED.slice(1).flatMap((a) => a.asks), 'subclass'])), leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
       <fieldset disabled={saving} className="contents">{body()}</fieldset>
     </StepFrame>
   );

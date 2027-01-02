@@ -33,16 +33,16 @@ export function ToastFace({ type, message, action, onClose, closeLabel }: { type
     void Promise.resolve(action!.onClick()).finally(() => setBusy(false));
   };
   return (
-    // One line, or two, is as tall as the top cards' row (52 px with its border).
-    <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-[0.1875rem] pr-[0.1875rem] pl-4 text-ink')}>
+    // One line, or two, is as tall as the top cards' row (52 px with its border); a phone's with a button has 12 px round the button and covers the card behind it.
+    <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-[0.1875rem] pr-[0.1875rem] pl-4 text-ink', action && 'max-sm:py-3')}>
       <Icon data-tone={type} className={cn('size-5 shrink-0', tone)} aria-hidden="true" />
       {action ? (
         // Beside the words where they keep 8 rem, else under them (a phone).
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2.5 py-0.5">
-          <p className="min-w-32 flex-1 text-sm wrap-break-word">{message}</p>
+          <p className="min-w-32 flex-1 text-sm text-balance wrap-break-word">{message}</p>
           <Button variant="soft" className="-my-0.5 shrink-0" disabled={busy} onClick={act}>{action.label}</Button>
         </div>
-      ) : <p className="min-w-0 flex-1 text-sm wrap-break-word">{message}</p>}
+      ) : <p className="min-w-0 flex-1 text-sm text-balance wrap-break-word">{message}</p>}
       <button type="button" onClick={onClose} aria-label={closeLabel} className="touch-target inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
         <X className="size-5" aria-hidden="true" />
       </button>

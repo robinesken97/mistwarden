@@ -112,6 +112,22 @@ it('shows the scores as the new species has them, a placed bonus counted at once
   expect(await within(dialog()).findByRole('img', { name: new RegExp(`^Strength ${strength + 1},`) })).toBeInTheDocument();
 });
 
+it('names the cantrip that goes, and an open row does not say its features twice', async () => {
+  const before = made('Fighter', 5);
+  open('species', {
+    ...before, originPicks: [...before.originPicks ?? [], { id: 'lesson:high elf:cantrip', names: ['Fire Bolt'] }],
+    featuresAndTraits: before.featuresAndTraits!.map((f) => ((typeof f === 'string' ? f : f.name) === 'Cantrip' ? { ...(typeof f === 'string' ? { name: f } : f), description: 'You know one cantrip.' } : f)),
+  });
+  expect(within(dialog()).queryByText(/Nothing is saved yet/)).toBeInTheDocument();
+  await pick(/^Half-Orc/);
+  await toLastPage();
+  expect(within(dialog()).getByText('Cantrip (Fire Bolt)', { exact: false }).tagName).toBe('SPAN');
+  fireEvent.click(within(dialog()).getAllByRole('button', { name: /^Features/ })[0]);
+  const said = within(dialog()).getAllByText('Cantrip (Fire Bolt)', { exact: false });
+  expect(said).toHaveLength(1);
+  expect(said[0].tagName).toBe('B');
+});
+
 describe.each([['a player', false], ['the DM', true]])('%s', (_who, isGm) => {
   it('gives another class, told before it is saved, and Undo brings the sheet back whole', async () => {
     const before = made('Fighter', 5);

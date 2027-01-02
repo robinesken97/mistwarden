@@ -20,7 +20,7 @@ import type { FifthEditionCharacterData, FifthEditionClassLevel, FifthEditionInv
 import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOptions';
 import type { ItemSummary } from '@/types/items';
 import {
-  ABILITIES, asiLevels, emptyBuilderState, featBonus, flexibleValues, previewBuild, speciesNumbers, startingItems, weaponPickKey, weaponSlots, withClassFields, withWornGear,
+  ABILITIES, asiLevels, emptyBuilderState, featBonus, flexibleValues, previewBuild, speciesNumbers, spellbookSize, startingItems, weaponPickKey, weaponSlots, withClassFields, withWornGear,
   type BuilderFeat, type BuilderItem, type BuilderState, type Improvement, type Lesson,
 } from '@/utils/characterBuilder';
 import { withPicks, type FeaturePicks } from '@/utils/featureChoices';
@@ -1273,11 +1273,12 @@ function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, no
     }
     for (const level of improvements) out.push({ kind: 'improvement', field: 'improvements', level, left: made(c.improvements[level]) ? 0 : 1 });
     const row = prog.levels[c.level - 1];
+    const known = row?.spellsKnown ?? (scope.whole ? spellbookSize(c.name, c.level) : undefined) ?? 0;
     // Another subclass asks for spells only where it is what casts.
-    if ((scope.whole || c.row.progression.casterKind === 'none') && (row?.cantripsKnown || row?.spellsKnown)) {
+    if ((scope.whole || c.row.progression.casterKind === 'none') && (row?.cantripsKnown || known)) {
       const [cantrips, spells] = [c.spells.filter((s) => s.level === 0).length, c.spells.filter((s) => s.level > 0).length];
       const taught = now.lessons.filter((l) => l.pick?.withinKnown && keyIsOf(scope, 'now', lessonId(l.key))).reduce((sum, l) => sum + (state.lessons?.[l.key]?.spells.length ?? 0), 0);
-      out.push({ kind: 'spells', field: 'spells', cantrips: { count: row.cantripsKnown ?? 0, chosen: cantrips }, spells: { count: row.spellsKnown ?? 0, chosen: spells + taught }, left: left(row.cantripsKnown ?? 0, cantrips) + left(row.spellsKnown ?? 0, spells + taught) });
+      out.push({ kind: 'spells', field: 'spells', cantrips: { count: row?.cantripsKnown ?? 0, chosen: cantrips }, spells: { count: known, chosen: spells + taught }, left: left(row?.cantripsKnown ?? 0, cantrips) + left(known, spells + taught) });
     }
   }
   for (const offer of now.offers) if (keyIsOf(scope, 'now', offer.id) || twice.has(offer.id)) out.push({ kind: 'grant', field: 'grantPicks', offer, left: left(offer.count, offer.chosen.length) });

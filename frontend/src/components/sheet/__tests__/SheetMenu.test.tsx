@@ -18,12 +18,15 @@ const press = (name: RegExp) => fireEvent.click(screen.getByRole('menuitem', { n
 describe('the sheet menu', () => {
   it('shows a player what the old head offered them, Level up off with its reason', () => {
     const level = vi.fn();
+    const edit = vi.fn();
     render(<Sheet content={NONE} character={character(aldric, { campaignId: 'k1' })} live={lives()} onLevelUp={level} levelUpDisabled levelUpHint="Waiting for your DM"
-      onEdit={() => {}} printable onOpenLarge={() => {}} />);
+      onEdit={edit} printable onOpenLarge={() => {}} />);
     menu();
-    expect(entries()).toEqual(['Biography', 'Level upWaiting for your DM.', 'Edit', 'Print', 'Open large']);
+    expect(entries()).toEqual(['Biography', 'Level upWaiting for your DM.', 'Edit', 'Change class or race', 'Print', 'Open large']);
     press(/Level up/);
     expect(level).not.toHaveBeenCalled();
+    press(/Change class or race/);
+    expect(edit).toHaveBeenCalledWith('class');
   });
 
   it('gives the GM undo, XP and Inspiration', () => {

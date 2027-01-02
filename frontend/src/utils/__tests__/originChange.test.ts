@@ -121,6 +121,9 @@ describe('another class', () => {
     expect(open.find((o) => o.kind === 'grant')).toMatchObject({ field: 'grantPicks', offer: { expertise: true, count: 2 }, left: 2 });
     const bard = planChange(build('Fighter', 5), toClass('Bard'), LIBRARY).open;
     expect(bard.find((o) => o.kind === 'spells')).toMatchObject({ cantrips: { count: 3, chosen: 0 }, spells: { count: 8, chosen: 0 }, left: 11 });
+    // A wizard's book: 6 spells and 2 for each level after the first.
+    const wizard = planChange(build('Fighter', 5), toClass('Wizard'), LIBRARY).open;
+    expect(wizard.find((o) => o.kind === 'spells')).toMatchObject({ cantrips: { count: 4, chosen: 0 }, spells: { count: 14, chosen: 0 }, left: 18 });
     const done = planChange(build('Wizard', 1), toClass('Fighter', { choicePicks: { 'class:fighter:fighting style': [{ action: 'pick', feature: 'class:fighter:fighting style', option: 'defense' }] } }), LIBRARY);
     expect(features(done.sheet)).toContain('Fighting Style: Defense');
     expect(done.open.find((o) => o.kind === 'feature')).toMatchObject({ left: 0 });

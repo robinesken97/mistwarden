@@ -234,7 +234,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           <main className="flex min-h-0 flex-1 flex-col px-4">{children}</main>
 
           {problem && <p role="alert" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-danger-ink">{problem}</p>}
-          {note && <p role="status" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-ink-muted">{note}</p>}
+          {note && <p role="status" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-balance text-ink-muted">{note}</p>}
           <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 sm:short:py-1.5">
             {/* A long last button takes a line of its own on a phone: Back then fills its line too. */}
             {cancelFirst ? <Button type="button" variant="soft" className="min-w-0 grow" disabled={busy} onClick={leave}>Cancel</Button> : <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 max-sm:grow disabled:opacity-100 disabled:text-ink-muted" disabled={(!previous && !toTable) || busy}

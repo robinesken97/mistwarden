@@ -24,7 +24,7 @@ import { cn } from '@/utils/cn';
 import { classPickerIds, levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { offerLine, outsideSchools, schoolRefusal, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
-import { lessonSpells, rollWealth, spellsByLevel, startingExtra, startingGold, takesWealth, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
+import { lessonSpells, rollWealth, spellbookSize, spellsByLevel, startingExtra, startingGold, takesWealth, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
 import { picksFor } from '@/utils/startingGear';
 import { armorOf, classPreparedMax } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
@@ -259,8 +259,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
     return taught.includes(name) ? { disabled: true, action: 'Given' } : {};
   };
   const prepares = caster && highest && sheet && edition !== '2024' ? classPreparedMax(sheet, className) : undefined;
-  // Spells of 1st level and higher in a wizard's book (SRD 5.1, Wizard: Your Spellbook).
-  const book = caster && className.trim().toLowerCase() === 'wizard' ? 6 + 2 * (classLevel - 1) : undefined;
+  const book = caster ? spellbookSize(className, classLevel) : undefined;
   const tips = [
     book && `Your spellbook holds ${book} spells of 1st level and higher: six at level 1 and two more with each level. Pick them all here.`,
     prepares && `Prepared spells are the ones ready to cast, and you can change them after a long rest. ${book ? 'Choose them from your spellbook on the sheet.' : `Up to ${prepares} picks of 1st level and higher start prepared. With more, prepare them on the sheet.`}`,

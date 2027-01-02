@@ -56,11 +56,17 @@ function named(rows: readonly ChangedRow[]): ListRow[] {
 function NamedGroup({ name, note, rows, more = [], sheet }: { name: string; note: string; rows: readonly ChangedRow[]; more?: ListRow[]; sheet: FifthEditionCharacterData }) {
   const [open, setOpen] = useState(false);
   const texts = new Map(readFeatureEntries(sheet.featuresAndTraits).map((f) => [f.name, firstSentence(f.description)]));
+  // "Cantrip" says nothing alone: it goes with the spell chosen for it, where the sheet has that on record.
+  const label = (feature: string) => {
+    const spells = /cantrip$/i.test(feature) ? (sheet.originPicks ?? []).flatMap((p) => (p.id.startsWith('lesson:') && p.id.endsWith(`:${feature.toLowerCase()}`) ? p.names : [])) : [];
+    return spells.length === 1 ? `${feature} (${spells[0]})` : feature;
+  };
   const told = [...new Set(rows.flatMap((r) => (r.what === 'feature' && texts.get(r.name) ? [r.name] : [])))];
   return (
-    <ListGroup name={name} note={note} rows={[...named(rows).map((row) => (row.id !== 'feature' || !told.length ? row : {
-      ...row, open, onToggle: () => setOpen(!open), chevron: true,
-      details: { actions: <div className="flex flex-col gap-3">{told.map((n) => <p key={n}><b className="font-semibold text-ink">{n}.</b> <RuleText text={texts.get(n)!} /></p>)}</div> },
+    <ListGroup name={name} note={note} rows={[...named(rows.map((r) => (r.what === 'feature' ? { ...r, name: label(r.name) } : r))).map((row) => (row.id !== 'feature' || !told.length ? row : {
+      // Open, the line names only what has no head below.
+      ...row, parts: open ? row.parts?.filter((p) => !told.some((n) => label(n) === p)) : row.parts, open, onToggle: () => setOpen(!open), chevron: true,
+      details: { actions: <div className="flex flex-col gap-3">{told.map((n) => <p key={n}><b className="font-semibold text-ink">{label(n)}.</b> <RuleText text={texts.get(n)!} /></p>)}</div> },
     })), ...more]} />
   );
 }
@@ -117,10 +123,18 @@ export function GoesAndComes({ rows, was, now, before, after, forGood }: WhatCha
   );
 }
 
-/** What gets another number, what stays and why. */
-export function ChangesAndStays({ rows, maximum, was, now, before, after }: WhatChangesProps) {
-  const kept = (why: ChangedRow['why']) => rows.filter((r) => r.group === 'kept' && r.why === why);
+/** What gets another number. */
+export function NewValues({ rows, maximum, was }: WhatChangesProps) {
   const changes = rows.filter((r) => r.group === 'changed').map((r) => (r.what === 'hitPoints' && maximum !== undefined ? { ...r, to: maximum } : r)).filter((r) => r.from !== r.to);
+  return (
+    <ListGroup name="New values" rows={changes.map(figure)}
+      note={changes.some((r) => r.why === 'assumed') ? `The sheet does not say what its scores are made of. The bonuses of ${was} are taken off as the library has them.` : undefined} />
+  );
+}
+
+/** What stays and why. */
+export function WhatStays({ rows, was, now, before, after }: WhatChangesProps) {
+  const kept = (why: ChangedRow['why']) => rows.filter((r) => r.group === 'kept' && r.why === why);
   const carried = kept('carried');
   /** Lines on scores and slots: no names, but something said. */
   const said = (why: ChangedRow['why']): ListRow[] => kept(why).flatMap((r): ListRow[] => {
@@ -136,8 +150,6 @@ export function ChangesAndStays({ rows, maximum, was, now, before, after }: What
   const spellsStay = spells(before).some((s) => spells(after).includes(s));
   return (
     <>
-      <ListGroup name="New values" rows={changes.map(figure)}
-        note={changes.some((r) => r.why === 'assumed') ? `The sheet does not say what its scores are made of. The bonuses of ${was} are taken off as the library has them.` : undefined} />
       <NamedGroup name="What stays" note={spellsStay ? 'Level, gold, other spells and everything you added stay.' : 'Level, gold and everything you added stay.'} sheet={after} rows={kept('own')} more={[
         ...said('own'),
         ...(both.length ? [{ id: 'both', symbol: <CheckCheck aria-hidden="true" />, title: 'Given by both', parts: both.map((r) => (r.what === 'save' ? `${r.name} saving throw` : r.name)) }] : []),
