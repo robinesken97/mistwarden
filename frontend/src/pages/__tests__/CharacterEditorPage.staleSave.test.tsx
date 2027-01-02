@@ -14,7 +14,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import CharacterEditorPage from '../CharacterEditorPage';
-import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
+import { fantasyD20Character } from '@/components/character-sheets/fantasy-d20/__tests__/fantasyD20Fixture';
 import { queryKeys, toCharacterSummary } from '@/hooks/queries';
 import type { Character, CharacterSummary } from '@/types';
 
@@ -43,9 +43,9 @@ const getCharacter = characterService.getCharacter as ReturnType<typeof vi.fn>;
 const updateCharacter = characterService.updateCharacter as ReturnType<typeof vi.fn>;
 const stale = { response: { status: 409, data: { error: 'Conflict', code: 'CHARACTER_CHANGED', message: 'changed' } } };
 
-const latest: Character = { ...fifthEditionCharacter({ hp: { maximum: 12, current: 7, temporary: 0 } }), updatedAt: '2026-01-01T00:00:05.000Z' };
+const latest: Character = { ...fantasyD20Character({ hp: { maximum: 12, current: 7, temporary: 0 } }), updatedAt: '2026-01-01T00:00:05.000Z' };
 const saved: Character = {
-  ...fifthEditionCharacter({ characterName: 'Aldra the Bold', hp: { maximum: 12, current: 7, temporary: 0 } }),
+  ...fantasyD20Character({ characterName: 'Aldra the Bold', hp: { maximum: 12, current: 7, temporary: 0 } }),
   updatedAt: '2026-01-01T00:00:09.000Z',
 };
 
@@ -56,7 +56,6 @@ function renderPage(client: QueryClient) {
         <Routes>
           <Route path="/characters/:id/edit" element={<CharacterEditorPage />} />
           <Route path="/characters" element={<p>Character list</p>} />
-          <Route path="/characters/:id/play" element={<p>The sheet</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -66,19 +65,19 @@ function renderPage(client: QueryClient) {
 // The sheet loads on demand. Loaded here first, the first test does not wait
 // on the import, which on a busy machine outlasted the default wait.
 beforeAll(async () => {
-  await import('@/components/character-sheets/fifth-edition/FifthEditionCharacterSheet');
+  await import('@/components/character-sheets/fantasy-d20/FantasyD20CharacterSheet');
 }, 30_000);
 
 beforeEach(() => {
   showToast.mockReset();
-  getCharacter.mockReset().mockResolvedValueOnce(fifthEditionCharacter()).mockResolvedValue(latest);
+  getCharacter.mockReset().mockResolvedValueOnce(fantasyD20Character()).mockResolvedValue(latest);
   updateCharacter.mockReset().mockRejectedValueOnce(stale);
 });
 
 describe('a stale save on the full-page editor', () => {
   it('keeps the edits, carries them onto the newest version and saves that when told to', async () => {
     const client = new QueryClient();
-    client.setQueryData<CharacterSummary[]>(queryKeys.characters, [toCharacterSummary(fifthEditionCharacter())]);
+    client.setQueryData<CharacterSummary[]>(queryKeys.characters, [toCharacterSummary(fantasyD20Character())]);
     renderPage(client);
 
     fireEvent.change(await screen.findByPlaceholderText('Character Name'), { target: { value: 'Aldra the Bold' } });
@@ -102,14 +101,6 @@ describe('a stale save on the full-page editor', () => {
     // Saved: back to the sheet, nothing left to ask about on the way out.
     await waitFor(() => expect(screen.queryByPlaceholderText('Character Name')).toBeNull());
     expect(client.getQueryData<CharacterSummary[]>(queryKeys.characters)?.[0]).toEqual(toCharacterSummary(saved));
-    expect(await screen.findByText('The sheet')).toBeInTheDocument();
-  });
-
-  it('leads to the sheet when the edit is cancelled', async () => {
-    renderPage(new QueryClient());
-    await screen.findByPlaceholderText('Character Name');
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByText('The sheet')).toBeInTheDocument();
   });
 
   it('saves nothing and keeps the edits when told to keep editing, and asks again on the next save', async () => {

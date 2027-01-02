@@ -36,6 +36,9 @@ vi.mock('@/services/api', () => ({
 
 const stale = { response: { status: 409, data: { error: 'Conflict', code: 'CHARACTER_CHANGED', message: 'changed' } } };
 
+/** The window's step with the name. */
+const toName = () => fireEvent.click(screen.getByRole('button', { name: /^Name/ }));
+
 /** The character as stored after the GM took five hit points at the table. */
 function latestWith(overrides: Record<string, unknown>): Character {
   return { ...fifthEditionCharacter(overrides), updatedAt: '2026-01-01T00:00:05.000Z' };
@@ -59,6 +62,7 @@ describe('a stale save in the editor over a sheet', () => {
     const onClose = vi.fn();
     const onSaved = vi.fn();
     render(<CharacterSheetEditorModal character={fifthEditionCharacter()} onClose={onClose} onSaved={onSaved} />);
+    toName();
 
     fireEvent.change(screen.getByPlaceholderText('Character Name'), { target: { value: 'Aldra the Bold' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -88,6 +92,7 @@ describe('a stale save in the editor over a sheet', () => {
     getCharacter.mockResolvedValue({ character: latestWith({ hp: { maximum: 12, current: 7, temporary: 0 } }) });
     const onClose = vi.fn();
     render(<CharacterSheetEditorModal character={fifthEditionCharacter()} onClose={onClose} />);
+    toName();
 
     fireEvent.change(screen.getByPlaceholderText('Character Name'), { target: { value: 'Aldra the Bold' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -104,6 +109,7 @@ describe('a stale save in the editor over a sheet', () => {
     updateCharacter.mockRejectedValueOnce(stale);
     getCharacter.mockResolvedValue({ character: latestWith({ characterName: 'Aldra of the North' }) });
     render(<CharacterSheetEditorModal character={fifthEditionCharacter()} onClose={vi.fn()} />);
+    toName();
 
     fireEvent.change(screen.getByPlaceholderText('Character Name'), { target: { value: 'Aldra the Bold' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -134,7 +140,8 @@ describe('a stale save in the editor over a sheet', () => {
         <CharacterSheetEditorModal character={fifthEditionCharacter()} onClose={vi.fn()} />
       </AuthContext.Provider>
     );
-    fireEvent.change(screen.getByLabelText('Alignment'), { target: { value: 'Neutral' } });
+    fireEvent.click(screen.getByRole('button', { name: /^All fields/ }));
+    fireEvent.change(screen.getByLabelText('Alignment'), { target: { value: 'Chaotic Good' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'This character has changed' });
@@ -142,7 +149,7 @@ describe('a stale save in the editor over a sheet', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save my changes' }));
 
     await waitFor(() => expect(updateCharacter).toHaveBeenCalledTimes(2));
-    expect((updateCharacter.mock.calls[1][1] as SentBody).data).toMatchObject({ ...theirs, alignment: 'Neutral' });
+    expect((updateCharacter.mock.calls[1][1] as SentBody).data).toMatchObject({ ...theirs, alignment: 'Chaotic Good' });
     useStandIns.setState({ held: {} });
   });
 });

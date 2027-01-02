@@ -32,7 +32,7 @@ import FormatBar from '@/components/common/FormatBar';
 import Markdown from '@/components/common/Markdown';
 import { Button, Textarea } from '@/components/ui';
 import Modal, { HEAD_ACTION } from '@/components/ui/Modal';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import PdfViewer from './PdfViewer';
 import { apiErrorMessage } from '@/utils/errors';
 import api from '@/services/api';
@@ -335,13 +335,9 @@ export default function DocumentReader({
         )}
       </div>
     </Modal>
-    <ConfirmDialog
+    <UnsavedDialog
       isOpen={confirmingDiscard !== null}
-      title="Discard your changes?"
-      message={`Your changes to "${name}" have not been saved. If you ${confirmingDiscard === 'cancel' ? 'cancel' : 'close it'} now, they are lost.`}
-      confirmLabel="Discard changes"
-      cancelLabel="Keep editing"
-      variant="quiet"
+      title={confirmingDiscard === 'cancel' ? 'Stop editing without saving?' : undefined}
       onConfirm={discardChanges}
       onCancel={() => setConfirmingDiscard(null)}
     />

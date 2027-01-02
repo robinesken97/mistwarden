@@ -134,10 +134,10 @@ describe('ItemForm', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Old Longsword' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    const ask = screen.getByRole('dialog', { name: 'Discard changes?' });
+    const ask = screen.getByRole('dialog', { name: 'Close without saving?' });
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Close without saving?' })).toBeNull());
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(onClose).toHaveBeenCalledTimes(2);
