@@ -20,5 +20,4 @@ export function typedDice(text: string, dice: string): number | null {
   return total >= least && total <= most ? total : null;
 }
 
-export const TOTAL_HINT = 'Real dice? Type the total with your bonus.';
 export const TOTAL_WRONG = 'A total is a whole number from -20 to 99.';

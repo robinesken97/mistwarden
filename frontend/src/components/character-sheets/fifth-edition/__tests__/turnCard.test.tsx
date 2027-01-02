@@ -410,6 +410,18 @@ describe('a reaction with a choice', () => {
     act(() => useCombatEvents.getState().reset());
   });
 
+  it('asks for the new total where the failed save was typed, and sends it', async () => {
+    wrap(<ReactionCard offer={{ ...offer, text: "You failed the save against Orc's Fireball.", options: [{ key: 'again', name: 'Test Resolve', typed: true }] }} isGm={false} />);
+    const use = screen.getByRole('button', { name: 'Use' });
+    expect(use).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('New total of the save'), 'x');
+    expect(use).toBeDisabled();
+    await userEvent.clear(screen.getByLabelText('New total of the save'));
+    await userEvent.type(screen.getByLabelText('New total of the save'), '17');
+    await userEvent.click(use);
+    expect(socket.resolveReaction).toHaveBeenLastCalledWith('r3', 'use', { option: 'again', typed: { total: 17 } });
+  });
+
   it('comes up at the table and is answered where no event stands behind it: a turn that starts near the reactor', async () => {
     fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
     const { eventId: _event, ...moment } = { ...offer, id: 'r4', text: 'Cult Fanatic starts its turn near you.', options: [{ key: 'ward', name: 'Test Ward' }] };
