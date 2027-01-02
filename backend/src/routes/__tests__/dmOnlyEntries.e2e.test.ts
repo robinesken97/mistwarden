@@ -885,6 +885,46 @@ describe('the options of a choice', () => {
     }
   });
 
+  it('are not had by a typed one once the DM makes another pick, but once the DM picks it', async () => {
+    const owner = 'fighter';
+    const choice = (name: string, options: string[], more: object = {}) => ({ choice: { name, count: 2, options: options.map((o) => ({ name: o })), ...more } });
+    await prisma.featureMapping.createMany({ data: [
+      { kind: 'class', owner, name: 'alpha', source: SECRET, mapping: choice('Alpha', ['Left', 'Right', HIDDEN], { write: 'suffix' }) },
+      { kind: 'class', owner, name: 'beta', source: OPEN, mapping: choice('Beta', ['One', 'Two']) },
+    ] });
+    const origin = { kind: 'class', owner: 'Fighter', level: 1 };
+    const change = async (body: object) => expect((await agents.dm.post(`/api/characters/${id}/choices`).send(body)).body.message).toBeUndefined();
+    const library = async () => JSON.stringify((await agents.player.get(`/api/characters/${id}/library`).expect(200)).body);
+    try {
+      for (const [typed, body] of [
+        // By itself it is an option of the Fighting Style.
+        [HIDDEN, { action: 'pick', feature: 'class:fighter:beta', option: 'One' }],
+        [`Alpha (${HIDDEN})`, { action: 'pick', feature: 'class:fighter:beta', option: 'One' }],
+        [`Alpha (${HIDDEN})`, { action: 'pick', feature: 'class:fighter:alpha', option: 'Left' }],
+      ] as const) {
+        await prisma.character.update({ where: { id }, data: { data: fighter() as never } });
+        const entries = [...(typed === HIDDEN ? ['Alpha'] : []), typed, 'Beta'].map((name) => ({ name, description: '', origin }));
+        expect((await agents.player.put(`/api/characters/${id}`).send({ data: fighter({ featuresAndTraits: [...fighter().featuresAndTraits, ...entries] }) })).status).toBe(200);
+        await change(body);
+        expect([typed, body, (await library()).includes(HIDDEN)]).toEqual([typed, body, false]);
+      }
+      // The DM gives it: taken back and picked, in one go and one after the other.
+      const given = { feature: 'class:fighter:alpha', option: HIDDEN };
+      const typedOne = (await prisma.character.findUniqueOrThrow({ where: { id } })).data;
+      await change({ changes: [{ action: 'unpick', ...given }, { action: 'pick', ...given }] });
+      expect(await library()).toContain(HIDDEN);
+      await prisma.character.update({ where: { id }, data: { data: typedOne as never } });
+      await change({ action: 'unpick', feature: 'class:fighter:alpha', option: HIDDEN });
+      expect(await library()).not.toContain(HIDDEN);
+      await change({ action: 'pick', feature: 'class:fighter:alpha', option: HIDDEN });
+      expect(await library()).toContain(HIDDEN);
+      await change({ action: 'pick', feature: 'class:fighter:beta', option: 'Two' });
+      expect(await library()).toContain(HIDDEN);
+    } finally {
+      await prisma.featureMapping.deleteMany({ where: { owner, name: { in: ['alpha', 'beta'] } } });
+    }
+  });
+
   it('stay beside a further pick of who has one rightly', async () => {
     await prisma.featureMapping.create({ data: { kind: 'class', owner: 'fighter', name: 'more styles', source: OPEN, mapping: { level: 1, morePicks: { choice: STYLE, count: 1 } } } });
     try {

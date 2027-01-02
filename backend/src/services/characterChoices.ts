@@ -134,7 +134,7 @@ async function applyChoices(tx: Prisma.TransactionClient, campaignId: string | n
   const { sheet: changed, view } = hidden ? hidden.off(result.sheet, result.view) : result;
   // A sheet with no picks left keeps no empty list.
   const kept = readChoicePicks(changed.choices).length ? changed : (({ choices: _none, ...rest }) => rest)(changed);
-  const sheet = await withWrittenNames(campaignId, reader, data, await withLibrarySpells(tx, campaignId, reader, kept), tx);
+  const sheet = await withWrittenNames(campaignId, reader, changes, data, await withLibrarySpells(tx, campaignId, reader, kept), tx);
   const refusal = writeRefusal(data, sheet);
   if (refusal) return { ok: false, status: 400, error: refusal } as const;
   return { ok: true, sheet, whole: result.sheet, view, learn: result.learn } as const;

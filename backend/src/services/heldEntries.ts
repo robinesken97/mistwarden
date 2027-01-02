@@ -34,6 +34,7 @@ import { sheetItemLinks, sheetSpellLinks } from './itemLinks';
 import { dmOnlyRule, type DmOnlyRule, type LibraryReader } from './librarySources';
 import { sheetReadRule } from './sheetHp';
 import { readChoicePicks } from '../utils/rules/effects/choices';
+import type { ChoiceChange } from '../validators/characterChoices';
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -115,9 +116,11 @@ function wordsOnSheet(sheet: unknown): Set<string> {
     ...optionWords(sheet),
   ]);
 }
+/** The names of a sheet's features, of the old `features` field too. */
+const featureNames = (sheet: unknown): string[] => [...readFeatureEntries(rec(sheet).featuresAndTraits), ...readFeatureEntries(rec(sheet).features)].map((e) => e.name);
 /** The words that say which options of a choice a sheet has (services/featureMappings.ts choiceRowsFor). */
 const optionWords = (sheet: unknown): string[] => [
-  ...[...readFeatureEntries(rec(sheet).featuresAndTraits), ...readFeatureEntries(rec(sheet).features)].flatMap((e) => featureWord(e.name) ?? []),
+  ...featureNames(sheet).flatMap((name) => featureWord(name) ?? []),
   ...readChoicePicks(rec(sheet).choices).map(pickWord),
 ];
 const featureWord = (name: unknown): string | null => (text(name) ? `features|${text(name)}` : null);
@@ -171,15 +174,28 @@ export async function withTypedNames<T>(campaignId: string | null, reader: Libra
 /**
  * A sheet whose choices were changed (services/characterChoices.ts), with its note as withTypedNames leaves it. A feature may be
  * named anew for its picks, with what was typed into it and a pick's own text, so each new name of one is noted for who may not
- * see DM only entries. A pick is none: it was held to the options the sheet has, and says by itself what the sheet has of them.
+ * see DM only entries, and for who may where it takes the place of a noted one. A pick among `changes` is not noted, and loses
+ * the note it had: it was held to the options its maker is shown. Any other new pick was read off a feature's name (sheetPicks
+ * in rules/effects/choices.ts), whoever makes the change, and is as much typed as that name is.
  */
-export async function withWrittenNames(campaignId: string | null, reader: LibraryReader, before: unknown, after: Record<string, unknown>, db?: Prisma.TransactionClient): Promise<Record<string, unknown>> {
+export async function withWrittenNames(campaignId: string | null, reader: LibraryReader, changes: readonly ChoiceChange[], before: unknown, after: Record<string, unknown>, db?: Prisma.TransactionClient): Promise<Record<string, unknown>> {
   const { typedNames: _was, ...sheet } = after;
   const [had, words] = [wordsOnSheet(before), wordsOnSheet(sheet)];
-  const typed = [...typedOnSheet(before)].filter((w) => words.has(w));
-  const added = [...words].filter((w) => w.startsWith('features|') && !had.has(w));
-  if (added.length > 0 && !(await dmOnlyRule(campaignId, reader, db)).sees) typed.push(...added);
-  return { ...sheet, ...(typed.length > 0 && { typedNames: [...new Set(typed)].sort() }) };
+  const rule = typedRule(before);
+  const names = featureNames(before);
+  const noted = names.filter(rule.feature);
+  const asked = new Set(readChoicePicks(changes.filter((c) => c.action === 'pick' || c.action === 'swap').map((c) => ({ feature: c.feature, option: c.option }))).map(pickWord));
+  // By whole words, as names are compared; one that stands in a name nobody typed too is held by that.
+  const says = (name: string, option: string) => ` ${text(name)} `.includes(` ${text(option)} `);
+  const readOff = readChoicePicks(sheet.choices).filter((p) => !had.has(pickWord(p)) && !asked.has(pickWord(p))
+    && noted.some((n) => says(n, p.option)) && !names.some((n) => !rule.feature(n) && says(n, p.option)));
+  const typed = new Set([...[...typedOnSheet(before)].filter((w) => words.has(w) && !asked.has(w)), ...readOff.map(pickWord)]);
+  const added = featureNames(sheet).filter((n) => !had.has(featureWord(n) ?? ''));
+  const sees = added.length === 0 || (await dmOnlyRule(campaignId, reader, db)).sees;
+  const left = new Set(noted.filter((n) => !words.has(featureWord(n) ?? '')).map(mappingName));
+  for (const name of added) if (!sees || left.has(mappingName(name))) typed.add(featureWord(name) ?? '');
+  typed.delete('');
+  return { ...sheet, ...(typed.size > 0 && { typedNames: [...typed].sort() }) };
 }
 
 /** The words of the server's entries a player may see, of the DM only ones a 5E sheet of their own has, and the options such a sheet has with no note. */
