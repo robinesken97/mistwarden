@@ -42,6 +42,12 @@ function diceAre(campaignId: string, who: Who, word: 'screen' | 'hand'): void {
 /** Something of this creature was rolled or marked by hand: for the rest of the fight the server may not know of its attacks. */
 export const byHand = (campaignId: string, who: Who): void => diceAre(campaignId, who, 'hand');
 
+/** Whether this creature's dice are known to be thrown at the table: the campaign's are, or something of it was typed or said to be in this fight. */
+export const throwsByHand = (campaignId: string, who: Who, { dice }: CampaignSettings['automation']): boolean => {
+  const state = getState(campaignId);
+  return dice === 'table' || tokensOf(state, who).some((id) => state.dice?.[id] === 'hand');
+};
+
 /** An attack of this creature, with the dice the server rolls for it: a bare number was rolled at the table. */
 export function attackMade(campaignId: string, who: Who, expression: string): void {
   stirred(campaignId, who);

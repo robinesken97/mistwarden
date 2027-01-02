@@ -173,7 +173,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
 
   const top = (
     <>
-      <ChoiceSegments label="Method" hideLabel options={offered} value={state.method} onChange={method} />
+      <ChoiceSegments label="Method" hideLabel fit options={offered} value={state.method} onChange={method} />
       {state.method === 'standard' && <p className={cn(PROSE, 'mt-3')}>Give each score one of 15, 14, 13, 12, 10 and 8.</p>}
       {state.method === 'pointBuy' && <p className={cn(PROSE, 'mt-3')}>Points left: {POINT_BUY_BUDGET - spent} of {POINT_BUY_BUDGET}.</p>}
       {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter each score without its {words.one} bonus{speciesName ? ` (${speciesName})` : ''} and level improvements. Both are added on top.</p>}

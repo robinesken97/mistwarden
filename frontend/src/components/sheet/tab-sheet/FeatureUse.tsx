@@ -169,12 +169,17 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     return { node: <>{use.teleports.map((teleport, i) => <TeleportUse key={i} {...props} teleport={teleport} several={use.teleports.length > 1} spent={spent} />)}</> };
   }
   if (use.kind === 'state') {
-    const on = use.states.filter((state) => stateNow(props, state));
-    const short = use.states.some((state) => tooLittle(sheet, state));
-    // One that is on is the one to end; Awe and Fear are never both.
-    const shown = on.length > 0 ? on : use.states;
+    // One that goes with another state is offered only while that one is on.
+    const now = sheetStates(sheet, props.views.filter((v) => !v.pending && !v.effect.off).map((v) => v.effect));
+    const states = use.states.filter((state) => !state.with || now.has(state.with));
+    if (states.length === 0) return undefined;
+    const on = states.filter((state) => stateNow(props, state));
+    const short = states.some((state) => tooLittle(sheet, state));
+    // One that is on is the one to end; Awe and Fear are never both. Another of its group may be taken in its place, for no use.
+    const changes = on.length > 0 ? states.filter((state) => state.change && !on.includes(state) && on.some((o) => o.group === state.group)) : [];
+    const shown = on.length > 0 ? [...on, ...changes] : states;
     return {
-      node: <>{shown.map((state) => <StateUse key={state.key} {...props} state={state} choice={use.states.length > 1 && on.length === 0} spent={spent} />)}</>,
+      node: <>{shown.map((state) => <StateUse key={state.key} {...props} state={state} choice={states.length > 1 && !on.includes(state)} spent={spent && !changes.includes(state)} free={changes.includes(state)} />)}</>,
       part: on.length > 0 ? onText(props, on[0]) : short ? 'Too few points left' : undefined,
     };
   }
@@ -304,8 +309,8 @@ function TeleportUse({ table, sheet, index, feature, teleport, several, spent }:
  * A feature's state at the table (rules/effects/states.ts): "Use" starts it, and the server takes the use, the points and the action
  * (services/featureStates.ts). One that names a creature (`foeWithin`) has it chosen first: on the map, or by hand the target selected there. While it is on the same button takes it back, or ends it once its clock has run.
  */
-function StateUse({ table, sheet, views, icon, place, state, choice, spent, inside }: UseProps & {
-  state: StateOffer; /** One of several of its feature, named by its choice ("Awe"). */ choice?: boolean; spent: boolean; /** In an opened row, under its own name. */ inside?: boolean;
+function StateUse({ table, sheet, views, icon, place, state, choice, spent, free, inside }: UseProps & {
+  state: StateOffer; /** It takes the place of another of its group, which took the use already. */ free?: boolean; /** One of several of its feature, named by its choice ("Awe"). */ choice?: boolean; spent: boolean; /** In an opened row, under its own name. */ inside?: boolean;
 }) {
   const { busy, once, refused, told } = useAsked();
   const now = stateNow({ sheet, views }, state);
@@ -337,7 +342,7 @@ function StateUse({ table, sheet, views, icon, place, state, choice, spent, insi
   const stop = async () => { await table.socket.emitEffectEnd(view!.id, view!.canUndo); };
   const word = view ? (view.canUndo ? 'Undo' : 'End') : now ? 'On' : (choice ? /\(([^)]*)\)\s*$/.exec(state.name)?.[1] : undefined) ?? 'Use';
   // The DM may start it with nothing left, as the server lets them; one kept by hand is ended in the Effects tab.
-  const off = busy || (view ? !view.canEnd : now === 'hand' || (!table.isGm && (spent || tooLittle(sheet, state))));
+  const off = busy || (view ? !view.canEnd : now === 'hand' || (!table.isGm && !free && (spent || tooLittle(sheet, state))));
   const label = `${view ? word : 'Use'} ${choice || view || inside ? state.name : baseName(state.name)}`;
   const press = () => void once(view ? stop : start);
   return inside ? <Button type="button" variant="soft" disabled={off} onClick={press}>{word === 'Use' ? state.name : `${word} ${state.name}`}</Button>

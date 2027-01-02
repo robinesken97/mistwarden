@@ -13,6 +13,7 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import { cellCentre, cellOnMap, isHexGrid, nearestHexOnMap, tokenCentre } from '@/utils/tokenCentre';
 import { mapPxToGridPoint } from './coords';
 import { gridFrame, type MapGrid } from './layers/types';
+import { AIM_RING_REACH, furnitureScale, hpBarHeight, NAME_PLATE_HEIGHT, OVER_TOKEN_GAP, UNDER_TOKEN_GAP } from './namePlates';
 
 interface Box { position: Position; size?: { width: number; height: number } | null }
 interface Size { width: number; height: number }
@@ -84,7 +85,9 @@ export function useMapCentre(
       const { zoom, pan } = view.current;
       return !frame ? [] : Object.values(useGameStore.getState().tokens).filter((t) => names.includes(t.name)).map((t) => {
         const c = tokenCentre(t, frame), width = (t.size?.width ?? 1) * frame.gridSize * zoom, height = (t.size?.height ?? 1) * frame.gridSize * zoom;
-        return { x: c.x * zoom + pan.x - width / 2, y: c.y * zoom + pan.y - height / 2, width, height };
+        // With the hit points over it and the name under it (drawTokens.ts).
+        const scale = furnitureScale(frame.gridSize * zoom), over = AIM_RING_REACH + (OVER_TOKEN_GAP + hpBarHeight(true)) * scale, under = AIM_RING_REACH + (UNDER_TOKEN_GAP + NAME_PLATE_HEIGHT) * scale;
+        return { x: c.x * zoom + pan.x - width / 2, y: c.y * zoom + pan.y - height / 2 - over, width, height: over + height + under };
       });
     };
     useTableChrome.setState({ mapCentre, tokenBoxes });

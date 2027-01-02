@@ -152,16 +152,17 @@ export const MENU_ROW_CLASSES = {
  * past the left or the top. Every popover menu at a point is placed by it:
  * the map's token and door menus, the character menu of the roster and the
  * initiative tracker, and the Roll... pickers.
+ * `at.above`: where a menu flipped up ends, the top of the button it hangs under, so it never covers it.
  * `margin`: that far from every edge, for a window as tall as the screen allows.
  */
 export function flipOntoScreen(
-  at: { x: number; y: number },
+  at: { x: number; y: number; above?: number },
   size: { width: number; height: number },
   screen: { width: number; height: number },
   margin = 0,
 ): { x: number; y: number } {
   const x = at.x + size.width > screen.width ? Math.max(0, at.x - size.width) : at.x;
-  const y = at.y + size.height > screen.height ? Math.max(0, at.y - size.height) : at.y;
+  const y = at.y + size.height > screen.height ? Math.max(0, (at.above ?? at.y) - size.height) : at.y;
   if (!margin) return { x, y };
   const keep = (v: number, length: number, room: number) => Math.max(margin, Math.min(v, room - margin - length));
   return { x: keep(x, size.width, screen.width), y: keep(y, size.height, screen.height) };
