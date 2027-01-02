@@ -326,7 +326,7 @@ const SWITCH = {
 };
 async function search() {
   for (const [name, { panel, tab, list, command, on, opens }] of Object.entries(SWITCH)) {
-    for (const [how, slower, second] of [['', 1, false], [', a second page open', 1, true], [', answers 10 times slower', 10, false]]) {
+    for (const [how, wait, second] of [['', 0, false], [', a second page open', 0, true], [', answers after 130 ms', 130, false]]) {
       const read = await (await dm.api.get(`${C}${list}`)).json();
       const all = (read.items ?? read.maps).filter((x) => !x.hidden && !x.pinnedAt && !x.baseItemId && !x.campaignId === (name === 'Items'));
       const six = Array.from({ length: 6 }, (_, n) => all[Math.floor(((n + 0.5) / 6) * all.length)]);
@@ -338,7 +338,7 @@ async function search() {
       await page.locator(panel).click(); await page.waitForTimeout(700);
       if (tab) await page.locator(tab).click();
       await page.waitForTimeout(1500);
-      if (slower > 1) await page.route('**/api/**', async (route) => { const at = Date.now(); const answer = await route.fetch(); await new Promise((done) => setTimeout(done, (Date.now() - at) * (slower - 1))); await route.fulfill({ response: answer }); });
+      if (wait) await page.route('**/api/**', async (route) => { const at = Date.now(); const answer = await route.fetch(); await new Promise((done) => setTimeout(done, wait - (Date.now() - at))); await route.fulfill({ response: answer }); });
       page.on('requestfinished', async (q) => {
         const { pathname } = new URL(q.url());
         if (!pathname.startsWith('/api/') || q.resourceType() === 'image') return;
@@ -359,13 +359,11 @@ async function search() {
         await row(hit.name).locator(`button[aria-label^="More for"]`).first().click();
         const entry = page.locator(`[role=menuitem]:has-text("${command}")`).first();
         await entry.waitFor();
-        await page.evaluate(([word, title, from]) => {
-          const old = [...document.querySelectorAll('[data-table-part="library"] .row')].length;
-          void old; void from;
+        await page.evaluate(([word, title]) => {
           window.__table.until(word
-            ? `() => [...document.querySelectorAll('[data-table-part="library"] .row')].some((r) => r.textContent.includes(${JSON.stringify(title)}) && r.textContent.includes(${JSON.stringify(word)}))`
+            ? `() => [...document.querySelectorAll('[data-table-part="library"] [data-row-item], [data-table-part="library"] [data-open]')].some((r) => r.textContent.includes(${JSON.stringify(title)}) && r.textContent.includes(${JSON.stringify(word)}))`
             : `() => !document.querySelector('[role=menu]')`);
-        }, [on, hit.name, 0]);
+        }, [on, hit.name]);
         const before = sent.n;
         await entry.click();
         await page.waitForFunction(() => window.__table.shown !== null, null, { timeout: 30_000 });
