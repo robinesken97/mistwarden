@@ -376,7 +376,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // `currentMap` here is the map this page shows (viewedMap): the table's,
   // or one the GM is preparing. Every emit, request and filter below is for
   // it; the table's own map is the context's to follow (receiveTableMap).
-  const { viewedMap: currentMap, isPreparing, receiveTableMap, updateMap, upsertCampaignMap, registerViewedMapGuard, openToPrepare, userRole, campaign, updateCampaignSpiritLayer, gmViewBothPlanes, playerSpiritVisible, setPlayerSpiritVisible, activeVibeEffect, updateVibe } = useCampaign();
+  const { viewedMap: currentMap, isPreparing, refreshCurrentMap, receiveTableMap, updateMap, upsertCampaignMap, registerViewedMapGuard, openToPrepare, userRole, campaign, updateCampaignSpiritLayer, gmViewBothPlanes, playerSpiritVisible, setPlayerSpiritVisible, activeVibeEffect, updateVibe } = useCampaign();
   // A mood in force (the server's now-playing state) brings its own tint, drawn instead of the vibe's.
   const moodHue = useAtmosphereStore((s) => s.nowPlaying?.mood?.hue ?? null);
   const characterHpCache = useCharacterHp();
@@ -2659,7 +2659,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const doorNotices = useDoorNotices({ socket, isGM, mapId: currentMap?.id, walls: wallSegments, away: previewing, say: showToast });
 
   // A travel map (a square or hex miles wide): the party's route and the trail it has walked.
-  const travel = useTravelRoute({ campaignId: campaign?.id, map: currentMap, tokens, isGM, opensAlone: !compact });
+  const travel = useTravelRoute({ campaignId: campaign?.id, map: currentMap, tokens, isGM, opensAlone: !compact, reread: isPreparing ? refreshCurrentMap : undefined });
   const onTravelMap = isTravelMap(currentMap);
   /** The road ahead lies in unseen land: the fog tint rests while the route is planned. */
   const travelSight = travel.open || travel.drawing;
@@ -2671,10 +2671,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const plateBoxesRef = useRef<MapBox[]>([]);
   const travelGoal = travel.cells[travel.cells.length - 1];
   const goalPlace = travelGoal && tokens.find((t) => !t.party && t.position.x === travelGoal.x && t.position.y === travelGoal.y);
-  const travelOverlay = useMemo(() => (currentMap?.travel ? {
-    trail: currentMap.travel.trail, aside: partyBeside,
+  const travelOverlay = useMemo(() => (currentMap && onTravelMap ? {
+    trail: currentMap.travel?.trail ?? [], aside: partyBeside,
     ...(isGM && !previewing && { goal: ((goalPlace?.size.width ?? 0) * currentMap.gridSize) / 2, route: travel.cells, days: travel.plan.days, tip: travel.drawing ? `${milesWords(travel.plan.miles)}, ${hoursWords(travel.plan.hours)}` : undefined }),
-  } : null), [currentMap?.travel, currentMap?.gridSize, partyBeside, goalPlace?.size.width, isGM, previewing, travel.cells, travel.plan, travel.drawing]);
+  } : null), [currentMap, onTravelMap, partyBeside, goalPlace?.size.width, isGM, previewing, travel.cells, travel.plan, travel.drawing]);
   // p08: the DM's paint for difficult squares, and the Teleport card (opened from a token's menu).
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
   const shelterTool = useShelterTool({
@@ -4208,7 +4208,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * when two tools are up at once. When the button lifts each finishes what
    * it holds, in the same order.
    */
-  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, ...(travel.open || travel.drawing || (inputOwner === null && !showRuler) ? [travel.tool] : []), areaMove.tool, difficultTool.tool, shelterTool.tool, drawTool.tool, wallTool, lightTool, ...(inputOwner === 'summon' ? [summon.tool] : []), targets.tool, doorTool, fogTool, measuring, tokenTool];
+  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, travel.tool, areaMove.tool, difficultTool.tool, shelterTool.tool, drawTool.tool, wallTool, lightTool, ...(inputOwner === 'summon' ? [summon.tool] : []), targets.tool, doorTool, fogTool, measuring, tokenTool];
 
   // A mouse and a pen reach the tools as they happen. The mouse is never
   // captured, so a press that leaves the canvas behaves as it always has: a

@@ -11,10 +11,11 @@ const MAP = { id: 'm1', width: 40, height: 30, gridSize: 70, gridType: 'square',
 const PARTY = { id: 'p', mapId: 'm1', party: true, position: { x: 2, y: 2 } } as unknown as Token;
 const at = (x: number, y: number, via = 'mouse') => ({ via, gridCoords: { x, y } }) as unknown as PointerAt;
 
-const start = (isGM = true, map = MAP) => renderHook(() => useTravelRoute({ campaignId: 'c1', map, tokens: [PARTY], isGM }));
+const start = (isGM = true, map = MAP, party = PARTY, reread?: () => Promise<void>) => renderHook(({ party }) => useTravelRoute({ campaignId: 'c1', map, tokens: [party], isGM, reread }), { initialProps: { party } });
 type Hook = ReturnType<typeof start>['result'];
 /** One stroke from the party, `miles` squares to the east. */
 const stroke = (hook: Hook, miles: number) => {
+  act(() => hook.current.show());
   act(() => { hook.current.tool.down!(at(2, 2)); });
   for (let i = 1; i <= miles; i++) act(() => { hook.current.tool.move!(at(2 + i, 2)); });
 };
@@ -22,7 +23,7 @@ const stroke = (hook: Hook, miles: number) => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('useTravelRoute', () => {
-  it('draws from the party in one stroke, the card closed until it ends', () => {
+  it('draws from the party in one stroke, the card aside until it ends', () => {
     const { result } = start();
     stroke(result, 9);
     expect(result.current).toMatchObject({ open: false, drawing: true });
@@ -36,6 +37,8 @@ describe('useTravelRoute', () => {
   it('leaves a press elsewhere to the map until the card is open, then takes it as a bend', () => {
     const { result } = start();
     expect(result.current.tool.down!(at(20, 2))).toBe(false);
+    // Nor is the party drawn from: it is dragged to where it stands, as any token.
+    expect(result.current.tool.down!(at(2, 2))).toBe(false);
     act(() => result.current.show());
     act(() => { result.current.tool.down!(at(20, 2)); });
     act(() => result.current.tool.up!(at(20, 2)));
@@ -89,6 +92,21 @@ describe('useTravelRoute', () => {
     expect(result.current).toMatchObject({ canUndo: false, plan: { miles: 0 } });
   });
 
+  it('leaves the route and the stop behind where the DM drags the party off its trail', () => {
+    const held = { ...MAP, travel: { trail: [{ x: 1, y: 2 }, { x: 2, y: 2 }], route: [{ x: 2, y: 2 }, { x: 6, y: 2 }], stop: { night: true }, canTakeBack: true } } as unknown as CampaignMap;
+    const { result, rerender } = start(true, held);
+    expect(result.current).toMatchObject({ plan: { miles: 4 }, journey: { stop: { night: true } } });
+    rerender({ party: { ...PARTY, position: { x: 9, y: 9 } } });
+    expect(result.current).toMatchObject({ plan: { miles: 0 }, journey: { stop: null, canTakeBack: false }, cells: [{ x: 9, y: 9 }] });
+  });
+
+  it('ends a stroke along a road that leaves the map at its last square', () => {
+    const { result } = start();
+    stroke(result, 45);
+    expect(result.current.cells.slice(-1)[0]).toMatchObject({ x: 39, y: 2 });
+    expect(result.current.plan.miles).toBe(37);
+  });
+
   it('draws the way anew from a point in its middle', () => {
     const { result } = start();
     stroke(result, 9);
@@ -110,6 +128,18 @@ describe('useTravelRoute', () => {
     expect(result.current.plan.days).toEqual([12]);
     await act(() => result.current.go(['a'], 'long'));
     expect(sent.mock.calls[0]![2].rest).toBe('long');
+  });
+
+  it('reads a map that is only prepared again after a walk and after taking it back', async () => {
+    vi.spyOn(api, 'travelOnMap').mockResolvedValue({} as TravelApplied);
+    vi.spyOn(api, 'takeBackTravel').mockResolvedValue(undefined as never);
+    const reread = vi.fn().mockResolvedValue(undefined);
+    const { result } = start(true, MAP, PARTY, reread);
+    stroke(result, 3);
+    await act(() => result.current.go(['a']));
+    expect(reread).toHaveBeenCalledTimes(1);
+    await act(() => result.current.takeBack());
+    expect(reread).toHaveBeenCalledTimes(2);
   });
 
   it('opens the scene the party was put into, and says so where that failed', async () => {

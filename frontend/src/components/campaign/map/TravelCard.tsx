@@ -191,7 +191,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
     return {
       body: (
         <>
-          {way || <Hint>Draw from the party along the road, or tap where it bends. Only you see the route.</Hint>}
+          {way || <Hint>Draw from the party along the road, or tap where it bends. Only you see the route. Close this card to drag the party itself.</Hint>}
           <Seg<boolean> label="Ground for the next stroke" options={[{ value: false, label: 'Road' }, { value: true, label: 'Difficult' }]} value={travel.hard} onChange={(v) => travel.setHard(v === true)} size="field" />
           <Hint>Difficult ground takes twice as long.{plan.hours > 0 && ' Drag from any point of the route to redraw it from there.'}</Hint>
         </>
@@ -211,7 +211,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
       // Always in reach: on a phone the card is half a screen and its rows scroll under them.
       foot={(buttons || journey?.canTakeBack) && <ButtonRow more={more}>{buttons}</ButtonRow>}>
       {body}
-      {travel.problem && <Hint role="alert" className="text-danger-ink">{travel.problem}</Hint>}
+      {travel.problem && <Hint role="alert" className="text-danger-ink!">{travel.problem}</Hint>}
       {travel.dayOpen && <TravelDay day={travel.day} onDay={travel.setDay} onClose={closeDay} way={travel} />}
     </RailCard>
   );
