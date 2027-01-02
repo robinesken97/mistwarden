@@ -44,6 +44,7 @@ import { attacksWithoutRow } from '@/utils/rules/itemUse';
 import { equal, rowKey } from '@/utils/rules/sheetChanges';
 import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { hitDieOf, storedBackground, storedSpecies, withSlots } from '@/utils/sheetDefaults';
+import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { gearRows } from '@/utils/startingGear';
 
 type Sheet = FifthEditionCharacterData;
@@ -62,7 +63,6 @@ export interface ChangeLibrary {
   /** The campaign's items: counted starting gear is named by them, and a row that differs from its item is the person's own. */
   items?: readonly ItemSummary[];
   edition?: string;
-  optionalFeaturesOn?: boolean;
 }
 
 /**
@@ -78,10 +78,12 @@ export interface OriginChange {
   state: Partial<BuilderState>;
   /** Leaves the starting gear alone: none goes and none comes. */
   keepGear?: boolean;
+  /** The rows that come in place of the new one's starting gear: for undo, those the change took. */
+  gear?: readonly FifthEditionInventoryItem[];
 }
 
 export type ChangedKind = 'feature' | 'feat' | 'skill' | 'expertise' | 'save' | 'attack' | 'armor' | 'weapons' | 'tools' | 'languages' | 'spell' | 'item' | 'score' | 'choice'
-  | 'hitPoints' | 'hitDie' | 'hitPointRoll' | 'speed' | 'darkvision' | 'slots';
+  | 'hitPoints' | 'hitDie' | 'hitPointRoll' | 'armorClass' | 'speed' | 'darkvision' | 'slots';
 
 /** One line of what a change does. */
 export interface ChangedRow {
@@ -123,6 +125,8 @@ export interface PlannedChange {
   state: BuilderState;
   /** Picks of a feature's choice that do not fit, in words (featureChoices.ts). */
   leftOut: string[];
+  /** The starting gear that goes, as the sheet had it: what an undo gives back, and no more. */
+  took: FifthEditionInventoryItem[];
 }
 
 /** A change that cannot be made, in a sentence for the person. */
@@ -275,15 +279,16 @@ function readBuilt(sheet: Sheet, library: ChangeLibrary): { built: Built; unsure
   // Without classes that add up the level is counted on nothing, so that what grows with it still does.
   const held = split.length ? split : [{ name: 'Class', level: Math.max(1, Math.min(20, sheet.level || 1)) }];
   const spells = rows(sheet.spellcasting?.spells);
+  const entries = readFeatureEntries(sheet.featuresAndTraits);
   const classes = held.map((c): BuiltClass => {
     const row = classRow(library, c);
-    const own = readFeatureEntries(sheet.featuresAndTraits).find((f) => f.origin?.kind === 'subclass' && sameName(f.origin.owner, c.subclass) && f.origin.source);
+    const own = entries.find((f) => f.origin?.kind === 'subclass' && sameName(f.origin.owner, c.subclass) && f.origin.source);
     return {
       name: c.name, level: c.level, ...(c.subclass && { subclass: c.subclass }), known: !!row,
       row: row ?? emptyClass(c.name, hitDieOf(sheet, c.name, {}) ?? 8), sub: subRow(library, c.name, c.subclass, own?.origin?.source),
       spells: spells.filter((s) => sameName(s.class, c.name) && !s.alwaysPrepared).map((s) => ({ ...s, ...(s.librarySpellId && { librarySpellId: s.librarySpellId }) })),
       improvements: improvementsOf(sheet, c.name, c.level, library),
-      optionalFeatures: [],
+      optionalFeatures: rows(row?.progression.optionalFeatures).map((f) => f.name).filter((n) => entries.some((f) => f.origin?.kind === 'class' && sameName(f.origin.owner, c.name) && baseFeatureName(f.name) === baseFeatureName(n))),
     };
   });
   const first = classes[0];
@@ -321,7 +326,7 @@ function readBuilt(sheet: Sheet, library: ChangeLibrary): { built: Built; unsure
     speciesFeats: pick('species', species?.name, 'feats').map((n) => feat(n, library)),
     languages: [...padded(pick('species', species?.name, 'languages'), numbers.languageChoices ?? 0), ...pick('background', background?.name, 'languages')],
     grantPicks: Object.fromEntries(rows(sheet.originPicks).filter((p) => /#\d+\/|^twice:/.test(p.id)).map((p) => [p.id, p.names])),
-    choicePicks: choiceSteps(sheet),
+    choicePicks: choiceSteps(sheet), optionalFeatures: first.optionalFeatures,
     improvements: first.improvements, spells: first.spells.map(({ name, level, ritual, concentration, librarySpellId, description }) => ({ name, level, ritual, concentration, ...(librarySpellId && { librarySpellId }), ...(description && { description }) })),
     equipmentChoices, weaponPicks, lessons,
   };
@@ -390,7 +395,7 @@ export function storedState(sheet: Sheet, library: ChangeLibrary, of?: string): 
   const { built } = readBuilt(sheet, library);
   const at = of ? built.classes.findIndex((c) => sameName(c.name, of)) : 0;
   const c = built.classes[at];
-  return at <= 0 || !built.state.cls ? built.state : { ...built.state, cls: { name: c.name, level: c.level, hitDie: c.row.progression.hitDie, ...(c.subclass && { subclass: c.subclass }) }, improvements: c.improvements, spells: c.spells };
+  return at <= 0 || !built.state.cls ? built.state : { ...built.state, cls: { name: c.name, level: c.level, hitDie: c.row.progression.hitDie, ...(c.subclass && { subclass: c.subclass }) }, improvements: c.improvements, optionalFeatures: c.optionalFeatures, spells: c.spells };
 }
 
 // ── What the origins give, built by the creator ──
@@ -415,7 +420,7 @@ function buildCharacterOf({ state, classes }: Built, library: ChangeLibrary, bas
   const all = [...classes.map((c) => c.row), ...library.classes.filter((l) => !classes.some((c) => sameName(c.name, l.name)))];
   const subs = classes.flatMap((c) => (c.sub ? [{ ...c.sub, name: c.subclass!, className: c.name }] : []));
   const [first, ...others] = classes;
-  const shared = { library: all, edition: library.edition, mappings: rows(library.mappings), spellLibrary: rows(library.spells), optionalFeaturesOn: library.optionalFeaturesOn };
+  const shared = { library: all, edition: library.edition, mappings: rows(library.mappings), spellLibrary: rows(library.spells), optionalFeaturesOn: true };
   const made = previewBuild({
     ...state, base, customOrigin: state.customOrigin, abilityExtras: [], extraFeats: [], extras: [], items: [], choicePicks: {},
     cls: { name: first.name, level: first.level, hitDie: first.row.progression.hitDie, ...(first.subclass && { subclass: first.subclass }) },
@@ -881,6 +886,7 @@ function entryAgain(entry: LevelUpEntry, before: Sheet, now: Sheet, next: Built,
   const was = entry.choices ?? {};
   const made = c.improvements[entry.classLevel];
   const carried = scope.carried.has(entry.classLevel);
+  const optional = c.optionalFeatures.filter((n) => c.row.progression.optionalFeatures?.some((f) => f.level === entry.classLevel && sameName(f.name, n)));
   const learned = rows(now.spellcasting?.spells).filter((s) => sameName(s.class, c.name) && !before.spellcasting?.spells?.some((b) => sameName(b.name, s.name) && sameName(b.class, s.class)));
   return {
     ...rest, className: c.name, hpGain,
@@ -890,6 +896,7 @@ function entryAgain(entry: LevelUpEntry, before: Sheet, now: Sheet, next: Built,
       ...(carried && !!was.asi && { asi: was.asi }), ...(carried && !!was.feat && { feat: was.feat }),
       ...(made?.mode === 'feat' && made.feat && { feat: made.feat.name }),
       ...(learned.length > 0 && { spells: learned.map((s) => s.name) }),
+      ...(optional.length > 0 && { optionalFeatures: optional }),
     },
     changes,
   };
@@ -962,7 +969,7 @@ function nextBuilt(old: Built, change: OriginChange, at: number, library: Change
   const openImprovements = whole ? after.filter((n) => !carried.has(n)) : noneOpen;
   const improvements = Object.fromEntries(Object.entries(given.improvements ?? {}).filter(([n]) => openImprovements.includes(Number(n)))) as Record<number, Improvement>;
   const spells = (given.spells ?? (whole ? [] : gone.spells)) as BuiltClass['spells'];
-  const made: BuiltClass = { name, level: gone.level, ...(subclass && { subclass: sub?.name ?? subclass }), row, sub, known: !!found || gone.known, spells, improvements, optionalFeatures: given.optionalFeatures ?? [] };
+  const made: BuiltClass = { name, level: gone.level, ...(subclass && { subclass: sub?.name ?? subclass }), row, sub, known: !!found || gone.known, spells, improvements, optionalFeatures: given.optionalFeatures ?? (whole ? [] : gone.optionalFeatures) };
   if (!found && whole) made.known = false;
   const fresh = whole && at === 0;
   const state = merged({
@@ -1007,9 +1014,9 @@ function madeOwn(row: FifthEditionInventoryItem, library: ChangeLibrary): 'own' 
 }
 
 /** The starting gear of the old choice out of the inventory and the new one's in. An item changed since is the person's own. */
-function changedGear(sheet: Sheet, old: Built, next: Built, scope: Scope, library: ChangeLibrary): { inventory: FifthEditionInventoryItem[]; /** The places emptied, the last first. */ gone: number[]; /** Where the new rows stand. */ at: number; gave: string[]; rows: ChangedRow[] } {
+function changedGear(sheet: Sheet, old: Built, next: Built, scope: Scope, library: ChangeLibrary, back?: readonly FifthEditionInventoryItem[]): { inventory: FifthEditionInventoryItem[]; /** The places emptied, the last first. */ gone: number[]; /** Where the new rows stand. */ at: number; gave: string[]; took: FifthEditionInventoryItem[]; rows: ChangedRow[] } {
   const held = rows(sheet.inventory);
-  const same = { inventory: held, gone: [], at: held.length, gave: [], rows: [] };
+  const same = { inventory: held, gone: [], at: held.length, gave: [], took: [], rows: [] };
   if (scope.what === 'species' || !scope.whole || (scope.what === 'class' && scope.at !== 0)) return same;
   const kind = scope.what;
   const items = (built: Built): BuilderItem[] => (kind === 'class'
@@ -1021,6 +1028,7 @@ function changedGear(sheet: Sheet, old: Built, next: Built, scope: Scope, librar
   const quantity = new Map<number, number>();
   const gone = new Set<number>();
   const spared = new Set<number>();
+  const took: FifthEditionInventoryItem[] = [];
   for (const { name, quantity: n } of gave) {
     const named = held.flatMap((r, i) => (!gone.has(i) && !spared.has(i) && sameName(r.name, name) ? [{ i, why: madeOwn(r, library) ?? (held.some((h) => sameName(h.containedIn, r.name)) ? 'own' as const : undefined) }] : []));
     // Of several the one that is still as it was given.
@@ -1029,25 +1037,30 @@ function changedGear(sheet: Sheet, old: Built, next: Built, scope: Scope, librar
     const { i: at, why } = found;
     const row = held[at];
     if (why) { spared.add(at); report.push({ group: 'kept', what: 'item', name: row.name, why }); continue; }
-    const left = (quantity.get(at) ?? row.quantity ?? 1) - n;
+    const has = quantity.get(at) ?? row.quantity ?? 1;
+    const left = has - n;
+    took.push({ ...row, quantity: Math.min(has, n) });
     if (left > 0) quantity.set(at, left);
     else gone.add(at);
     report.push({ group: 'taken', what: 'item', name: row.name });
   }
   const worn = held.filter((r, i) => !gone.has(i) && r.equipped);
-  const comes = withWornGear(items(next).map((i) => ({ ...i }))).map((r) => {
+  const all = (back ? [...back] : withWornGear(items(next).map((i) => ({ ...i })))).map((r) => {
     // What is worn or in hand stays so: the new piece goes in the pack.
     const taken = r.equipped && worn.some((w) => (r.armor ? !!w.armor && (w.armor.kind === 'shield') === (r.armor.kind === 'shield') : !w.armor));
     if (!taken) return r;
     const { equipped: _on, ...rest } = r;
     return rest;
   });
-  report.push(...comes.map((r): ChangedRow => ({ group: 'added', what: 'item', name: r.name })));
-  const kept = held.map((r, i) => (quantity.has(i) ? { ...r, quantity: quantity.get(i) } : r));
+  report.push(...all.map((r): ChangedRow => ({ group: 'added', what: 'item', name: r.name })));
+  // What was taken off a stack goes back on it.
+  const stacks = new Map(rows(back).flatMap((r) => { const i = held.findIndex((h, n) => !gone.has(n) && equal({ ...h, quantity: 0 }, { ...r, quantity: 0 })); return i < 0 ? [] : [[i, r] as const]; }));
+  const comes = all.filter((_, i) => !back || ![...stacks.values()].includes(back[i]));
+  const kept = held.map((r, i) => (quantity.has(i) || stacks.has(i) ? { ...r, quantity: (quantity.get(i) ?? r.quantity ?? 1) + (stacks.get(i)?.quantity ?? 0) } : r));
   const inventory = placed(kept, gone, comes, kind === 'class' ? 'start' : 'end');
   // An attack made the person's own from a weapon that goes stays, with its numbers.
   report.push(...rows(sheet.attacks).filter((a) => gone.has(a.derivedFrom?.inventoryIndex ?? -1)).map((a): ChangedRow => ({ group: 'kept', what: 'attack', name: a.name, why: 'own' })));
-  return { inventory, gone: [...gone].sort((a, b) => b - a), at: comes.length ? inventory.indexOf(comes[0]) : 0, gave: comes.map((r) => `${r.quantity} ${r.name}`), rows: report };
+  return { inventory, gone: [...gone].sort((a, b) => b - a), at: comes.length ? inventory.indexOf(comes[0]) : 0, gave: comes.map((r) => `${r.quantity} ${r.name}`), took, rows: report };
 }
 
 /**
@@ -1060,16 +1073,18 @@ export function planChange(sheet: Sheet, change: OriginChange, library: ChangeLi
   if (at < 0) throw new OriginChangeError(`This character has no levels in ${change.of}.`);
   const { next, scope, openImprovements } = nextBuilt(old, change, at, library);
   const state: BuilderState = { ...next.state, ...(change.what === 'class' && { spells: next.classes[at].spells, improvements: next.classes[at].improvements }) };
-  if (!scope.whole && sameName(scope.old.sub || '-', scope.now.sub || '-')) return { sheet, preview: sheet, rows: [], open: [], state, leftOut: [] };
+  if (!scope.whole && sameName(scope.old.sub || '-', scope.now.sub || '-')) return { sheet, preview: sheet, rows: [], open: [], state, leftOut: [], took: [] };
 
   // Gear is no level's: worked out once, on the sheet as it is.
-  const gear = change.keepGear ? undefined : changedGear(sheet, old, next, scope, library);
+  const gear = change.keepGear ? undefined : changedGear(sheet, old, next, scope, library, change.gear);
   const changed = (was: Sheet) => {
     const made = changedAt(was, old, next, scope, library);
     return { ...made, ...withPicks(gear ? withGear(made.sheet, gear, scope) : made.sheet, rows(library.mappings), next.state.choicePicks ?? {}) };
   };
   const bare = ({ levelUps: _levels, ...rest }: Sheet): Sheet => rest as Sheet;
   const top = changed(sheet);
+  // What is shown is what a save writes: Armor Class and speed follow the sheet there.
+  const shown = settleDerivedStats(top.sheet);
 
   const recorded = (): Sheet => {
     const last = bare(top.sheet);
@@ -1094,9 +1109,9 @@ export function planChange(sheet: Sheet, change: OriginChange, library: ChangeLi
   let finished: Sheet | undefined;
   return {
     get sheet() { return (finished ??= recorded()); },
-    preview: top.sheet,
-    rows: changedRows(sheet, top.sheet, old, next, scope, top.was, top.now, unsure, gear?.rows ?? [], library),
-    open: openChoices(top.sheet, next, scope, top.was, top.now, openImprovements, library), state, leftOut: top.leftOut,
+    preview: shown,
+    rows: changedRows(sheet, shown, old, next, scope, top.was, top.now, unsure, gear?.rows ?? [], library),
+    open: openChoices(top.sheet, next, scope, top.was, top.now, openImprovements, library), state, leftOut: top.leftOut, took: gear?.took ?? [],
   };
 }
 
@@ -1151,6 +1166,7 @@ function changedRows(was: Sheet, now: Sheet, old: Built, next: Built, scope: Sco
     figure('slots', 'Pact Magic', s.pact?.total, t.pact?.total);
     for (const n of scope.carried) if (old.classes[scope.at].improvements[n]) out.push({ group: 'kept', what: 'score', name: `${scope.now.name} ${n}`, why: 'carried' });
   }
+  figure('armorClass', 'Armor Class', was.armorClass, now.armorClass);
   figure('speed', 'Speed', was.speed, now.speed);
   figure('darkvision', 'Darkvision', was.darkvisionFeet, now.darkvisionFeet);
 
@@ -1321,10 +1337,48 @@ export function addedPick(what: OriginChange['what'], stored: BuilderState, pick
   return sameOne(next, now) ? added : fieldsOf(what, patch);
 }
 
-/** What brings the origin of `before` back to a sheet changed since: undo. The dice as rolled then come back too, those on record. */
-export function changeBack(sheet: Sheet, before: Sheet, change: Pick<OriginChange, 'what' | 'of'> & { now: string; /** What `withHitDieRolls` added beside the levels on record. */ loose?: number }, library: ChangeLibrary): Sheet {
+/** What a change was, for the one that takes it back. */
+type Changed = Pick<OriginChange, 'what' | 'of'> & { now: string; /** What `withHitDieRolls` added beside the levels on record. */ loose?: number; /** The plan's `took`. */ took?: readonly FifthEditionInventoryItem[] };
+
+const planBack = (sheet: Sheet, before: Sheet, { what, of, now, loose = 0, took = [] }: Changed, library: ChangeLibrary, was: BuilderState): PlannedChange => {
+  const hp = sheet.hp && { ...sheet.hp, maximum: Math.max(1, sheet.hp.maximum - loose), current: Math.min(sheet.hp.current, Math.max(1, sheet.hp.current - loose)) };
+  return planChange({ ...sheet, ...(hp && { hp }) }, { what, ...(what === 'class' && { of: now }), state: fieldsOf(what, was), gear: took }, library);
+};
+
+/**
+ * What brings the origin of `before` back to a sheet changed since: undo. The dice as rolled then come back too, those on record.
+ * Of the gear only what the change itself took comes back, and only what it gave goes: what was kept, sold or found is play.
+ */
+export function changeBack(sheet: Sheet, before: Sheet, change: Changed, library: ChangeLibrary): Sheet {
   const was = storedState(before, library, change.of);
-  const hp = sheet.hp && { ...sheet.hp, maximum: Math.max(1, sheet.hp.maximum - (change.loose ?? 0)), current: Math.min(sheet.hp.current, Math.max(1, sheet.hp.current - (change.loose ?? 0))) };
-  const back = planChange({ ...sheet, ...(hp && { hp }) }, { what: change.what, ...(change.what === 'class' && { of: change.now }), state: fieldsOf(change.what, was) }, library).sheet;
-  return change.what === 'class' && was.cls && !sameName(was.cls.name, change.now) ? withHitDieRolls(back, was.cls.name, recordedRolls(before, was.cls.name)).sheet : back;
+  let { sheet: back } = planBack(sheet, before, change, library, was);
+  if (change.what === 'class' && was.cls && !sameName(was.cls.name, change.now)) back = withHitDieRolls(back, was.cls.name, recordedRolls(before, was.cls.name)).sheet;
+  // The record says again what the old one gave, also of gear that was kept or is long sold.
+  const owner = (change.what === 'class' ? was.cls : change.what === 'background' ? was.background : null)?.name;
+  const id = owner && originId(change.what, owner, 'gear');
+  const given = before.originPicks?.find((p) => p.id === id);
+  if (back.originPicks || given) back = { ...back, originPicks: [...rows(back.originPicks).filter((p) => p.id !== id), ...(given ? [given] : [])] };
+  if (!back.attacks) return back;
+  // An attack of a weapon that came back is that weapon's again, where nobody changed it.
+  const attacks = [...back.attacks];
+  for (const attack of rows(before.attacks)) {
+    const { derivedFrom, ...typed } = attack;
+    const name = before.inventory?.[derivedFrom?.inventoryIndex ?? -1]?.name;
+    const [row, at] = [rows(back.inventory).findIndex((i) => sameName(i.name, name)), attacks.findIndex((a) => equal(a, typed))];
+    if (name && row >= 0 && at >= 0) attacks[at] = { ...typed, derivedFrom: { ...derivedFrom, inventoryIndex: row } };
+  }
+  return { ...back, attacks };
+}
+
+/**
+ * Whether a player in a campaign could bring the old one back: the server lets them have the score bonuses that the rows they are
+ * sent (`sent`) give, no others (backend utils/originBonuses.ts). A background, and another subclass alone, touch no bonus.
+ */
+export function bringsBack(now: Sheet, before: Sheet, change: Changed, sent: ChangeLibrary): boolean {
+  const was = storedState(before, sent, change.of);
+  const old = change.of ?? was.cls?.name;
+  if (change.what === 'background' || (change.what === 'class' && sameName(old, change.now))) return true;
+  if (change.what === 'species' ? !pickedRow(sent.species, was.species) : !sent.classes.some((c) => sameName(c.name, old))) return false;
+  const bonuses = (sheet: Sheet) => ABILITIES.map((a) => rows(sheet.scoreParts?.[a]?.bonuses).map((b) => `${b.kind}|${lower(b.source)}|${b.amount}`).sort());
+  return equal(bonuses(planBack(now, before, change, sent, was).preview), bonuses(before));
 }
