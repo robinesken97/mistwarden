@@ -5,12 +5,13 @@
  */
 
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, fireEvent, waitFor } from '@testing-library/react';
 import { TokenLayer, TokenType, type Token } from '@/types';
 import { rememberFraming, resetFramingsForTests } from '@/hooks/useAssetFraming';
 import { api } from '@/services/api';
 import { pictureCut } from '@/utils/pictureCut';
 import TokenDetailsCard from '../TokenDetailsCard';
+import { useNameBox } from '../TokenPortrait';
 
 const owl = {
   id: 'tok-owl', name: 'Owl', imageUrl: '/api/assets/own.webp', position: { x: 4, y: 19 }, size: { width: 1, height: 1 },
@@ -205,5 +206,29 @@ describe('the banner', () => {
       rerender(<TokenDetailsCard token={owl} hp={null} mayMove imageSrc="blob:gone" onClose={vi.fn()} />);
       expect(portrait()).toBeInTheDocument();
     });
+  });
+});
+
+describe('a picture under a phone\'s handle', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
+
+  it('begins under it all the same when it is measured while the sheet is scrolled', () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    document.body.innerHTML = '<div role="dialog"><span data-handle-bar></span><div id="scroller"><div data-portrait><span class="portrait-banner"></span><h2>Owl</h2></div></div></div>';
+    const scroller = document.getElementById('scroller')!;
+    const rect = (top: number, height: number) => ({ top, bottom: top + height, left: 0, right: 384, width: 384, height }) as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.matches('[data-handle-bar]') ? rect(108, 6) : rect(100 - scroller.scrollTop, this.matches('h2') ? 20 : 176);
+    });
+    Range.prototype.getBoundingClientRect = () => rect(0, 20);
+    const under = () => renderHook(() => useNameBox(document.querySelector('h2'), 'Owl')).result.current?.under;
+
+    try {
+      expect(under()).toBe(24);
+      scroller.scrollTop = 130;
+      expect(under()).toBe(24);
+    } finally {
+      delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+    }
   });
 });

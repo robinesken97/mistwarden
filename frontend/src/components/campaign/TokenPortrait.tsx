@@ -66,9 +66,12 @@ export function useNameBox(words: HTMLElement | null, name: string | undefined):
       const scale = BANNER.height / frame.height;
       // The handle's bar with its ring and 8 px of air, where the head runs up under one.
       const bar = banner.closest('#wide-panel, [role=dialog]')?.querySelector('[data-handle-bar]')?.getBoundingClientRect();
+      // The bar stays while the banner scrolls away under it: where the banner begins when nothing is scrolled.
+      let begins = frame.top;
+      for (let box = banner.parentElement; box; box = box.parentElement) begins += box.scrollTop;
       const next = {
         top: Math.round((word.getBoundingClientRect().top - frame.top) * scale), right: Math.round((text.right - frame.left - frame.width / 2) * scale),
-        ...(bar?.height && { under: Math.max(0, Math.round((bar.bottom + 10 - frame.top) * scale)) }),
+        ...(bar?.height && { under: Math.max(0, Math.round((bar.bottom + 10 - begins) * scale)) }),
       };
       setBox((was) => (was?.top === next.top && was.right === next.right && was.under === next.under ? was : next));
     };
@@ -173,7 +176,7 @@ export default function PortraitHead({ src, name, token, gmView, onFail, buttons
   const free = (box && box.right < FACE_LEFT) || undefined;
   return (
     <>
-      <div data-portrait="" className={cn('relative -mx-4 -mt-4 px-4', low ? 'pt-17 max-sm:pt-13' : 'pt-31 max-sm:pt-24 max-sm:in-data-sheet:pt-27')}>
+      <div data-portrait="" className={cn('relative -mx-4 -mt-4 px-4', low ? 'pt-17 [--ring-row:0.25rem] max-sm:pt-13 max-sm:[--ring-row:1.25rem]' : 'pt-31 max-sm:pt-24 max-sm:in-data-sheet:pt-27')}>
         {whole ? (
           <button
             type="button" data-free={free} onClick={() => setShown(true)} aria-haspopup="dialog" aria-label={`Show the picture of ${name}`} title="Show the whole picture."
@@ -183,6 +186,7 @@ export default function PortraitHead({ src, name, token, gmView, onFail, buttons
           </button>
         ) : <div data-free={free} className={banner}><BannerPicture src={src} {...picture} /></div>}
         {buttons && <div className={cn(BUTTONS, 'portrait-buttons absolute top-4 right-4')}>{buttons}</div>}
+        {/* --ring-row: how far under this box's top the middle of the state rings stands (HeadName), 40 px under the buttons'. */}
         {/* They begin at one height, so a long name grows down, never up over a face. Not part of the button: the block is dragged by them, and over the low one a press goes through them. */}
         <div ref={setWords} className={cn('relative', low && 'pointer-events-none [&_:is(button,[tabindex])]:pointer-events-auto')}>{children}</div>
       </div>

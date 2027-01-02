@@ -385,7 +385,7 @@ function Rings({ head, onPick }: { head: HeadModel; onPick: () => void }) {
         </HeadState>
       ))}
       {rest > 0 && (
-        <button type="button" aria-label={`${rest} more effects`} onClick={onPick} className="hit-44 inline-flex h-7 min-w-8 items-center justify-center rounded-full border border-hairline px-2 text-sm font-bold text-ink">
+        <button type="button" aria-label={`${rest} more effects`} onClick={onPick} className="hit-44 inline-flex h-7 min-w-8 items-center justify-center rounded-full border border-hairline px-2 in-data-portrait:size-8 in-data-portrait:px-0 text-sm font-bold text-ink">
           <span className={INK}>{`+${rest}`}</span>
         </button>
       )}
