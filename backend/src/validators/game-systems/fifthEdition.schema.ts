@@ -834,6 +834,9 @@ export const fifthEditionCharacterDataSchema = z.object({
   // What each level-up through the assistant changed, so the last can be
   // undone where its fields still hold what it wrote (frontend utils/levelUp.ts).
   levelUps: sheetList(levelUpEntrySchema, 20).optional(),
+  // Mistwarden (2027-01-02): what was picked of what species, class, background and features offered, by the offer's id, so
+  // that another one takes away what the old one gave (frontend utils/originPicks.ts). It decides nothing on the server.
+  originPicks: sheetList(z.object({ id: shortText.min(1), names: sheetList(shortText, 100) }), 200).optional(),
   concentration: concentrationSchema.nullable().optional(),
   activeEffects: sheetList(activeEffectSchema, FIFTH_EDITION_ACTIVE_EFFECTS_MAX).optional(),
   // The unused d20 results a foretelling feature rolled after the last long rest; read by the owner and the GM
