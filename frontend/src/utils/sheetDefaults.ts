@@ -82,6 +82,44 @@ export function defaultHitDice(sheet: Sheet, pool: Pick<FifthEditionHitDice, 'cl
   return held && row ? { die: `d${row.progression.hitDie}`, maximum: held.level } : undefined;
 }
 
+/** Hit points and the one pool of Hit Dice as the class and level give them: what `followed` last found or wrote. */
+export interface Given { maximum?: number; dice?: string }
+
+/** What the one class of a sheet gives now; empty for several classes, or where its die is not known. */
+function givenBy(sheet: Sheet, library: SheetLibrary): { maximum: number; dice: FifthEditionHitDice & { maximum: number } } | undefined {
+  const [held, ...more] = countedClasses(sheet);
+  if (!held || more.length > 0 || (sheet.hitDice ?? []).length !== 1) return undefined;
+  const pool = sheet.hitDice![0];
+  const row = library.classes?.find((c) => same(c.name, held.name));
+  const die = row ? row.progression.hitDie : same(pool.class, held.name) ? hitDieSize(pool.die ?? pool.total ?? '') : undefined;
+  const maximum = die ? defaultHitPointMaximum({ ...sheet, hitDice: [{ ...pool, class: held.name, die: `d${die}` }] }, library) : undefined;
+  return die && maximum !== undefined ? { maximum, dice: { ...pool, class: held.name, die: `d${die}`, maximum: held.level } } : undefined;
+}
+const diceWords = (pool: FifthEditionHitDice) => `${pool.class} ${pool.maximum}${pool.die}`.toLowerCase();
+
+/**
+ * A sheet whose class, level or Constitution was typed: the hit point maximum and the Hit Dice go along while they are still what
+ * the sheet gave before (`given`), never over a number somebody typed. Who was unhurt stays so, and spent dice stay spent.
+ */
+export function followed(sheet: Sheet, given: Given | null, library: SheetLibrary): { sheet: Sheet; given: Given } {
+  const now = givenBy(sheet, library);
+  const pool = sheet.hitDice?.[0];
+  if (!now) return { sheet, given: given ?? {} };
+  // The first look only notes what follows by now.
+  const was: Given = given ?? { maximum: now.maximum, dice: diceWords(now.dice) };
+  const next = { ...sheet };
+  const kept: Given = {};
+  if (sheet.hp && was.maximum === sheet.hp.maximum) {
+    kept.maximum = now.maximum;
+    if (now.maximum !== sheet.hp.maximum) next.hp = { ...sheet.hp, maximum: now.maximum, current: sheet.hp.current >= sheet.hp.maximum ? now.maximum : Math.min(sheet.hp.current, now.maximum) };
+  }
+  if (pool && was.dice === diceWords(pool)) {
+    kept.dice = diceWords(now.dice);
+    if (kept.dice !== was.dice) next.hitDice = [{ ...now.dice, remaining: Math.max(0, now.dice.maximum - Math.max(0, (pool.maximum ?? 0) - pool.remaining)) }];
+  }
+  return { sheet: next.hp !== sheet.hp || next.hitDice !== sheet.hitDice ? next : sheet, given: kept };
+}
+
 /** The books the sheet's features of this origin name. */
 const booksOf = (sheet: Pick<Sheet, 'featuresAndTraits'>, kind: FeatureOrigin['kind'], owner: string) =>
   readFeatureEntries(sheet.featuresAndTraits).flatMap((f) => (f.origin?.kind === kind && same(f.origin.owner, owner) && f.origin.source ? [f.origin.source] : []));

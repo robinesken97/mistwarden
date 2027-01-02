@@ -62,6 +62,7 @@ import { WorkedOutAttacks } from './components/AttacksList';
 import AttackEditor from './components/AttackEditor';
 import { settleDerivedStats, withoutItem } from '@/utils/sheetMechanics';
 import { withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
+import { followed, type Given } from '@/utils/sheetDefaults';
 import EditorSections from '@/components/campaign/EditorSections';
 import CharacterSection from './editor/CharacterSection';
 import StatsSection from './editor/StatsSection';
@@ -638,6 +639,15 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
     formData.stats?.wisdom?.score,
     formData.stats?.charisma?.score,
   ]);
+
+  // Hit points and Hit Dice go along with a typed class, level or Constitution, while nobody typed them (sheetDefaults.ts followed).
+  const given = useRef<Given | null>(null);
+  useEffect(() => {
+    const { sheet, given: now } = followed(formData as FifthEditionCharacterData, given.current, library);
+    given.current = now;
+    if (sheet !== formData) setFormData((prev) => ({ ...prev, hp: sheet.hp, hitDice: sheet.hitDice }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as one of these changes, not as the numbers it writes do
+  }, [formData.level, formData.class, formData.stats?.constitution?.score, library.classes]);
 
   // Auto-calculate saving throws when proficiency or stats change
   useEffect(() => {
