@@ -152,8 +152,8 @@ async function mountDown(io: Server, campaignId: string, mapId: string, mounted:
       if (!offerOpen(card.id)) return refuse('That reaction is over');
       if (choice === 'use') {
         const late = (getState(campaignId).turnsBegun?.[rider.id] ?? 0) !== (fight.turnsBegun?.[rider.id] ?? 0);
-        const paid = late ? { ok: true as const } : changeEconomy(campaignId, rider.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
-        if (!paid.ok) return paid;
+        const spent = late ? { ok: true as const } : changeEconomy(campaignId, rider.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
+        if (!spent.ok) return spent;
       }
       await endOffer(io, card.id, choice, by);
       if (choice === 'use') {

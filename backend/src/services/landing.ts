@@ -218,8 +218,8 @@ const closeCard = (campaignId: string, choices: ReadonlyArray<{ option: Reaction
     const { option } = ready;
     const helped = (choices.find((c) => c.option.key === option.key)?.for ?? []).filter((f) => falling.has(f.id) && !f.floats);
     if (helped.length === 0) return refuse(FALL_OVER);
-    const paid = await payReaction(io, campaignId, card, ready, actor);
-    if (!paid.ok) return paid;
+    const spent = await payReaction(io, campaignId, card, ready, actor);
+    if (!spent.ok) return spent;
     for (const fall of helped) {
       if (option.hook.do === 'float') fall.floats = true;
       else if (option.hook.do === 'soften') fall.softened += Math.max(0, formulaValue(option.hook.amount, ready.sheet?.data));
