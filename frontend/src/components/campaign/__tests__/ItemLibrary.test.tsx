@@ -271,6 +271,24 @@ describe('Library › Items', () => {
     expect(await screen.findByText('Players can see Tin Whistle.')).toBeInTheDocument();
   });
 
+  // The marks are worked out for the list alone: the answer to a change has the bare row, its own mark empty or not there.
+  it.each([['no mark', {}], ['an empty mark', { dmOnly: null }]])('says of a DM only item at once whether the players see it, the answer having %s', async (_, bare) => {
+    const secret = { ...item({ id: 'i7', name: 'Sealed Casket', hidden: true }), dmOnly: true as const, shownToPlayers: false };
+    renderLibrary([secret]);
+    await open('Sealed Casket');
+    expect(screen.getByText('DM only. Players do not see it.')).toBeInTheDocument();
+    const own = { ...item({ id: 'o7', name: 'Sealed Casket', campaignId: 'campaign-1', baseItemId: 'i7' }), ...bare } as ItemSummary;
+    api.overrideCampaignItem.mockResolvedValue({ ...own, hidden: false });
+    pick('Sealed Casket', 'Show');
+    expect(await screen.findByText('Players can see Sealed Casket.')).toBeInTheDocument();
+    expect(screen.getByText('DM only. Shown to the players of this campaign.')).toBeInTheDocument();
+
+    api.updateCampaignItem.mockResolvedValue({ ...own, hidden: true });
+    pick('Sealed Casket', 'Hide');
+    expect(await screen.findByText('Sealed Casket is hidden from players.')).toBeInTheDocument();
+    expect(screen.getByText('DM only. Players do not see it.')).toBeInTheDocument();
+  });
+
   it('reads the list again when the server refuses', async () => {
     renderLibrary([LANTERN]);
     await open('Ferry Lantern');

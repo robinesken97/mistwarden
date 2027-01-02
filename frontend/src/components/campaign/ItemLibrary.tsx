@@ -278,7 +278,8 @@ function ItemLibraryContent() {
   const setHidden = (item: ItemSummary, hidden: boolean) => void run(async () => {
     // A server item is hidden by way of the campaign's own version of it.
     const saved = itemOrigin(item) === 'server' ? await api.overrideCampaignItem(campaignId!, item.id, { hidden }) : await api.updateCampaignItem(campaignId!, item.id, { hidden });
-    await putInList(item, saved);
+    // The answer is the bare row: what the list says of a DM only item (services/itemLinks.ts toldItem) goes with the switch.
+    await putInList(item, item.dmOnly ? { ...saved, dmOnly: true, shownToPlayers: !hidden } : saved);
     if (saved.id !== item.id) setOpenId(saved.id);
     return hidden ? `${item.name} is hidden from players.` : `Players can see ${item.name}.`;
   }, true);
