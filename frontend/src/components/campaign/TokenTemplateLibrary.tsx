@@ -194,6 +194,8 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         initiative: null,
         statBlock: template.statBlock || null,
         sightRadius: template.sightRadius ?? 0,
+        ...(template.object && { object: template.object }),
+        ...(template.siege && { siege: template.siege }),
       };
 
       const result = await api.addToken(

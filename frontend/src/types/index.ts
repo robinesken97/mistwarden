@@ -299,6 +299,9 @@ export interface TokenTemplate {
   showHpBar: boolean;
   statBlock: NpcStatBlock | null;
   sightRadius: number | null;
+  /** What an object is made of, and the siege weapon it is (Mistwarden, 2027-01-02). */
+  object?: import('@/utils/rules/worldRules').TokenObject | null;
+  siege?: import('@/utils/rules/siegeWeapons').TokenSiege | null;
   campaignId: string;
   createdById: string | null;
   createdAt: string;

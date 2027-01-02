@@ -5498,6 +5498,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           showHpBar: token.showHpBar,
           statBlock,
           sightRadius: token.sightRadius ?? null,
+          ...(token.object && { object: token.object }),
+          ...(token.siege && { siege: token.siege }),
         });
         showToast(`Saved ${tokenDisplayName(token)} as a template${descriptionLost ? ', without its description, which could not be read' : ''}`, descriptionLost ? 'warning' : 'success');
       } catch (err) {
