@@ -65,3 +65,11 @@ export function triggerParts(dice: string | null, type: string | null, save: { a
     save?.ability && (save.dc !== null ? <><DcPart save dc={save.dc} /><span className="ml-1">{save.ability.toUpperCase()}</span></> : save.ability.toUpperCase()),
   ].filter(Boolean);
 }
+
+/** What a trap is called where its label is empty, as in the DM's list of areas. */
+export const trapName = (area: Pick<MapArea, 'label'> | undefined) => area?.label ?? 'Trap';
+/** Whether the players have this trap on their map (the server's areaSentTo). */
+export const playersHave = (area: Pick<MapArea, 'audience' | 'hiddenFromPlayers'>) => area.audience === 'ALL' && !area.hiddenFromPlayers;
+
+/** What a check to disarm a trap came to, as the server answered it. */
+export const disarmWords = (done: { disabled: boolean; setOff?: boolean }) => (done.disabled ? 'The trap is disabled.' : done.setOff ? 'The check fails and the trap goes off.' : 'The check fails. The trap stays armed.');

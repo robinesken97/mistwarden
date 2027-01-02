@@ -3,6 +3,7 @@ import { it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CampaignRole, type DiceMacro, type DiceRollAck, type DiceRollEvent, type DiceRolledEvent } from '@/types';
 import { cardKey, useCombatEvents } from '@/stores/combatEventsStore';
+import { shownOnCard } from '@/stores/tableCardsStore';
 import LogFoot from '../LogFoot';
 
 // One stable component: a new one per render would remount the dialog under the test's hands.
@@ -249,6 +250,17 @@ it('names the DM\'s own secret roll after the creature, not the name the table r
   const window_ = screen.getByRole('dialog', { name: 'Secret roll' });
   expect(within(window_).getByText('Goblin')).toBeInTheDocument();
   expect(within(window_).queryByText('Unknown creature')).not.toBeInTheDocument();
+});
+
+it('leaves out the roll a table card sent and shows itself, and no other', async () => {
+  foot({ role: CampaignRole.GM });
+  let answer = () => {};
+  const sent = shownOnCard(new Promise<void>((done) => { answer = done; }));
+  arrive(rolled({}));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await act(async () => { answer(); await sent; });
+  arrive(rolled({}));
+  expect(screen.getByRole('dialog', { name: 'Secret roll' })).toBeInTheDocument();
 });
 
 it.each([
