@@ -121,10 +121,10 @@ export interface ReactionOffer {
 }
 
 /** One reaction an event card offers: its key, its name, and a spell's slot levels left (lowest first). */
-export interface ReactionChoice { key: string; name: string; slotLevels?: number[]; /** An opportunity attack's: the weapons it is made with, where not every one will do. */ weapons?: string[] }
+export interface ReactionChoice { key: string; name: string; slotLevels?: number[]; /** The dice it rolls, which its player may throw instead (`typed`). */ dice?: string; /** An opportunity attack's: the weapons it is made with, where not every one will do. */ weapons?: string[] }
 
 /** What a `use` names on an event card. */
-export interface ReactionAnswer { option?: string; slotLevel?: number }
+export interface ReactionAnswer { option?: string; slotLevel?: number; /** What the option's `dice` came to, thrown at the table, with the number that goes with them. */ typed?: number }
 
 /** Closes an event card: the event's own work (services/combatEvents.ts), which ends the card itself (endOffer). */
 export type EventCardClose = (io: Server, offer: ReactionOffer, choice: 'use' | 'skip', by: ReactionResolved['by'], answer: ReactionAnswer, actor?: EconomyActor) => Promise<Outcome>;

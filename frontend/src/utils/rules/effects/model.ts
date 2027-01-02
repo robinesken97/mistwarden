@@ -390,9 +390,10 @@ export type Modifier =
   | { kind: 'situation'; on: RollSelector & { kind: 'check' }; does: (typeof SITUATION_DOES)[number]; text: string; when?: StateTag[] }
   /**
    * More with a die its holder grants by the feature of the name `of` ("Bardic Inspiration"), for who gets it: `plus` is added with the die as it is rolled;
-   * `tempHp` and `gives` come as it is granted, as `automation.effects` says (dice.ts grantExtras, services/moments.ts afterGrant).
+   * `tempHp` and `gives` come as it is granted, as `automation.effects` says (dice.ts grantExtras, services/moments.ts afterGrant). `ac`: who holds it may
+   * add it to their Armor Class against one attack that hits, as a reaction, in place of a roll of their own (effects/reactions.ts).
    */
-  | { kind: 'grantMore'; of: string; plus?: Formula; tempHp?: Formula | DiceFormula; gives?: { modifiers: Modifier[]; duration: EffectDuration }; when?: StateTag[] }
+  | { kind: 'grantMore'; of: string; ac?: true; plus?: Formula; tempHp?: Formula | DiceFormula; gives?: { modifiers: Modifier[]; duration: EffectDuration }; when?: StateTag[] }
   /** Surprised, its holder can act on its first turn all the same once it switches on the state of this key, before anything else (Feral Instinct: rage; services/featureStates.ts). */
   | { kind: 'actSurprised'; state: string }
   /** A small rule of its holder's own (KNACKS). */
@@ -1065,7 +1066,8 @@ export interface Trigger {
    * regains what the hit dealt a creature, or half of it, after its defenses, and nothing for an object; with `type` only what it dealt of that damage type.
    */
   /** `refill`: the ward of that feature regains so many points, or with `perSpellLevel` so many for each level of the spell just cast. */
-  action: HookAction | { refill: string; amount?: Formula; perSpellLevel?: number } | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
+  /** `table`: a table of the feature's own, rolled on at a moment (FeatureTable; services/moments.ts). */
+  action: HookAction | { table: FeatureTable } | { refill: string; amount?: Formula; perSpellLevel?: number } | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
   when?: StateTag[];
   save?: { ability: AbilityKey; dc: Formula | 'sourceSpellDC'; half?: true };
   duration?: EffectDuration;
@@ -1091,6 +1093,18 @@ export interface Trigger {
   failedBy5?: EffectCondition;
   coats?: { minutes?: number; pieces: number };
   uses?: number;
+}
+
+/**
+ * A small table of a feature's own: a d`sides`, and the first of `rows` whose `upTo` is no lower than what it shows. Its `text` is said, and what it
+ * `does` happens as a trigger's action would, with that row's `duration`, `save` and `foesWithin`. Modifiers without a `duration` last as long as the state
+ * that set the roll off; a row without `does` is the table's to play out.
+ */
+export interface FeatureTable { sides: DiceFormula['sides']; rows: FeatureTableRow[] }
+export interface FeatureTableRow extends Pick<Trigger, 'duration' | 'save' | 'foesWithin'> {
+  upTo: number;
+  text: string;
+  does?: { heal: Formula | DiceFormula } | { tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType } | { modifiers: Modifier[] };
 }
 
 /** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */

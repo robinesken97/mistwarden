@@ -16,6 +16,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { effectSchema } from '../../validators/effects';
 import type { Effect, Modifier } from '../../utils/rules/effects/model';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
 import { collectModifiers, collectTriggers, sheetStates } from '../../utils/rules/effects/evaluate';
 import { clearState, getState, setState } from '../initiativeState';
 
@@ -37,7 +38,6 @@ const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2)
 const feature = (name: string, modifiers: Modifier[], entry: Extra = {}, more: Partial<Effect> = {}) => ({
   name, description: '', effects: [effectSchema.parse({ name, source: { kind: 'feature', name }, modifiers, ...more })], ...entry,
 });
-const pool = (max: number, used = 0) => ({ pool: { max, used, recharge: 'long' } });
 const uses = (max: number, used = 0, recharge = 'long') => ({ uses: { max, used, recharge } });
 const slots = (...levels: Array<[total: number, expended: number]>) => Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), { total: levels[i]?.[0] ?? 0, expended: levels[i]?.[1] ?? 0 }]));
 const sheet = (name: string, features: unknown[], extra: Extra = {}) => ({
@@ -325,5 +325,112 @@ describe('a spell slot spent, and another shape', () => {
     expect(await spend(1)).toMatchObject({ ok: true });
     const now = await eventually(read, (s) => (s.hp as unknown as { form: { current: number } }).form.current > 3);
     expect([now.hp.current, now.spellcasting.slots['1'].expended]).toEqual([20, 2]);
+  });
+});
+
+describe('a small table a feature rolls on as a state begins', () => {
+  const WILD = inState('Test Fury', { key: 'fury', duration: { rounds: 10 }, action: 'bonus' });
+  const surge = (rows: Extra[], sides = 4): Effect => effectSchema.parse({ name: 'Test Surge', source: { kind: 'feature', name: 'Test Surge' }, modifiers: [], trigger: { on: 'used', used: 'Test Fury', action: { table: { sides, rows } } } });
+  const begin = async (rows: Extra[], sides?: number) => { await store([entry('Test Fury', [WILD], uses(3)), entry('Test Surge', [surge(rows, sides)])]); await place(foe('orc', 2), foe('far', 20)); fight('hero', 'orc', 'far'); return switchTo(WILD, 'fury'); };
+  const names = async () => (await rows()).map((r) => (r.effect as unknown as Effect).name);
+  const hpOf = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)?.hp?.current;
+
+  it('rolls, says the row and gives what it does for as long as the state lasts', async () => {
+    expect(await begin([{ upTo: 4, text: 'A shell of light', does: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] } }, { upTo: 6, text: 'Nothing' }], 6).catch(() => null)).not.toBeNull();
+    await eventually(() => said.player, (t) => t.some((x) => /^Test Surge: [1-6]: /.test(x)));
+    const shown = Number(/^Test Surge: (\d)/.exec(said.player.find((t) => /^Test Surge: \d: /.test(t))!)![1]);
+    expect(await eventually(names, (n) => n.length === (shown <= 4 ? 2 : 1))).toEqual(shown <= 4 ? ['Test Fury', 'Test Surge (A shell of light)'] : ['Test Fury']);
+    await end((await rows())[0].id);
+    expect(await eventually(names, (n) => n.length === 0)).toEqual([]);
+  });
+
+  it('harms the foes near, with a save or at once, and none farther off', async () => {
+    await begin([{ upTo: 1, text: 'Cold fire', foesWithin: 10, does: { damage: 5, type: 'cold' } }, { upTo: 4, text: 'Cold fire', foesWithin: 10, does: { damage: 5, type: 'cold' } }]);
+    expect(await eventually(() => hpOf('orc'), (hp) => hp === 25)).toBe(25);
+    expect(await hpOf('far')).toBe(30);
+  });
+
+  it('goes with the state taken back', async () => {
+    await begin([{ upTo: 2, text: 'A haze', duration: { rounds: 5 }, does: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] } }, { upTo: 4, text: 'A haze', duration: { rounds: 5 }, does: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] } }]);
+    await eventually(names, (n) => n.length === 2);
+    expect(await undo((await rows())[0].id)).toMatchObject({ ok: true });
+    expect([await eventually(names, (n) => n.length === 0), await spentOf()]).toEqual([[], 0]);
+  });
+
+  it.each([['suggest', {}], ['auto', { dice: 'table' }]])('asks by a card that takes the die thrown at the table (%s, %o)', async (effects, more) => {
+    await automation({ effects, ...more });
+    await begin([{ upTo: 3, text: 'Warm rain', does: { tempHp: 6 } }, { upTo: 4, text: 'Nothing' }]);
+    const asked = await card();
+    expect(asked.options).toMatchObject([{ name: 'Test Surge', dice: '1d4' }]);
+    expect(await call(player, 'reaction.resolve', { id: asked.id, choice: 'use', typed: 5 })).toMatchObject({ ok: false });
+    expect(await call(player, 'reaction.resolve', { id: asked.id, choice: 'use', typed: 3 })).toMatchObject({ ok: true });
+    expect((await eventually(read, (s) => s.hp.temporary === 6)).hp.temporary).toBe(6);
+    expect(said.player).toContain('Test Surge: 3 (typed): Warm rain');
+  });
+
+  it('is said whole by hand', async () => {
+    await automation({ effects: 'manual' });
+    await begin([{ upTo: 3, text: 'Warm rain', does: { tempHp: 6 } }, { upTo: 4, text: 'Nothing' }]);
+    await eventually(() => said.player, (t) => t.some((x) => x === 'Test Surge: roll 1d4: 1 to 3, Warm rain; 4, Nothing (apply it by hand)'));
+    expect((await read()).hp.temporary).toBe(0);
+  });
+});
+
+describe('a given die', () => {
+  const VERSE = { ...feature('Test Verse', [{ kind: 'grantMore', of: 'Test Verse', ac: true, plus: 2 }], uses(3)), grant: { die: 6 } };
+  const give = () => call(player, 'character.die.grant', { fromCharacterId: heroId, featureIndex: 0, featureName: 'Test Verse', toCharacterId: allyId });
+  const held = async () => ((await read(allyId)) as unknown as { grantedDice?: Extra[] }).grantedDice ?? [];
+  const begin = async () => { await automation({ reactions: 'auto' }); await store([VERSE]); await give(); fight('orc', 'ally', 'hero'); };
+  const attack = (total: number) => call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'ally', roll: { expression: `1d1+${total - 1}` }, weapon: { name: 'Club' }, damage: { expression: '5', parts: [{ expression: '5', type: 'slashing' }] } });
+  const offered = () => eventually(() => offers.other.at(-1), (o) => !!o).then((o) => o!);
+  const acOf = async () => fifthEditionArmorClass((await read(allyId)) as never).value!;
+  const take = (id: string, more: Extra = {}) => call(other, 'reaction.resolve', { id, choice: 'use', ...more });
+  const hpNow = async () => (await read(allyId)).hp.current;
+
+  it('goes on the Armor Class against one attack, as a reaction, and turns the hit into a miss', async () => {
+    await begin();
+    expect(await held()).toEqual([{ die: 6, from: 'Vela', featureName: 'Test Verse', plus: 2, ac: true }]);
+    await attack(await acOf());
+    const asked = await offered();
+    expect(asked.options).toMatchObject([{ name: 'Test Verse: d6+2 on Armor Class', dice: '1d6+2' }]);
+    expect(await take(asked.id)).toMatchObject({ ok: true });
+    await settled();
+    expect([await held(), economy('ally')?.reaction, await hpNow()]).toEqual([[], true, 20]);
+  });
+
+  it('takes what the die showed on the table, and a hit stays one where it is not enough', async () => {
+    await begin();
+    await attack((await acOf()) + 5);
+    const asked = await offered();
+    for (const typed of [2, 9]) expect(await take(asked.id, { typed })).toMatchObject({ ok: false, error: expect.stringContaining('3 to 8') });
+    expect(await held()).toHaveLength(1);
+    expect(await take(asked.id, { typed: 4 })).toMatchObject({ ok: true });
+    expect([await eventually(hpNow, (hp) => hp === 15), await held()]).toEqual([15, []]);
+  });
+
+  it('is kept where the card is let pass, and goes on a damage roll instead', async () => {
+    await begin();
+    await attack(await acOf());
+    await call(other, 'reaction.resolve', { id: (await offered()).id, choice: 'skip' });
+    expect(await held()).toHaveLength(1);
+    expect(await call(other, 'dice.roll', { expression: '1d8', kind: 'damage', grantedDie: { characterId: allyId, index: 0, die: 6, from: 'Vela', featureName: 'Test Verse' } })).toMatchObject({ ok: true });
+    expect([(await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } })).expression, await held()]).toEqual(['1d8+1d6+2', []]);
+  });
+
+  it('offers nothing for a die that is not given for it, nor by hand', async () => {
+    await automation({ reactions: 'auto' });
+    await store([{ ...VERSE, effects: [] }]);
+    await give();
+    fight('orc', 'ally', 'hero');
+    await attack(await acOf());
+    await eventually(hpNow, (hp) => hp === 15);
+    expect(offers.other).toEqual([]);
+    await automation({ reactions: 'manual' });
+    await store([VERSE]);
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [])) } });
+    await give();
+    await attack(await acOf());
+    await eventually(hpNow, (hp) => hp === 15);
+    expect([offers.other, (await held()).length]).toEqual([[], 1]);
   });
 });

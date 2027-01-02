@@ -365,7 +365,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'weaponType': return `Weapon damage is ${m.type}`;
     case 'spellMod': return m.mod.do === 'saveHinder' ? 'Disadvantage for others on saves against your spells' : m.mod.do === 'noConcentration' ? `Casts ${m.mod.spell} without concentration` : m.mod.do === 'range' ? `Range of ${m.mod.spell} ${m.mod.feet} ft` : null;
     case 'situation': return `${m.does === 'adv' ? 'Advantage' : 'Double proficiency'} ${m.text}`;
-    case 'grantMore': return [m.plus !== undefined && `+${amountOf(m.plus)} with the die`, m.tempHp !== undefined && `${amountOf(m.tempHp)} temporary hit points`, m.gives?.modifiers.map((x) => (x.kind === 'condition' ? capital(x.condition) : modifierTitle(x))).filter(Boolean).join(', ')].filter(Boolean).join(', ') || null;
+    case 'grantMore': return [m.ac && 'may go on Armor Class as a reaction', m.plus !== undefined && `+${amountOf(m.plus)} with the die`, m.tempHp !== undefined && `${amountOf(m.tempHp)} temporary hit points`, m.gives?.modifiers.map((x) => (x.kind === 'condition' ? capital(x.condition) : modifierTitle(x))).filter(Boolean).join(', ')].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) || null;
     case 'actSurprised': return `Acts while surprised once ${m.state.replace(/-/g, ' ')} begins`;
     case 'saveAttack': return `${m.ability ? `${SHORT(m.ability)} save` : 'A save'} asked of ${m.area?.shape === 'one' ? 'a creature' : 'each creature in an area'}`;
     case 'turn': return m.hook.do === 'heal' ? `Regain ${[m.hook.dice && amountOf(m.hook.dice), m.hook.amount !== undefined && amountOf(m.hook.amount)].filter(Boolean).join(' + ')} hit points` : null;
@@ -558,6 +558,7 @@ export function triggerTitle(t: Trigger): string | null {
   const a = t.action;
   const does = 'heal' in a ? `Regain ${amountOf(a.heal)} hit points` : 'tempHp' in a ? `${amountOf(a.tempHp)} temporary hit points` : 'damage' in a ? `${capital(amountOf(a.damage))} ${a.type ? `${a.type} ` : ''}damage`
     : 'refill' in a ? `${a.refill} regains ${a.perSpellLevel ? `${a.perSpellLevel} points for each level of the spell` : `${amountOf(a.amount ?? 0)} points`}`
+    : 'table' in a ? `Roll 1d${a.table.sides} on its table: ${a.table.rows.map((r, i) => `${(a.table.rows[i - 1]?.upTo ?? 0) + 1 === r.upTo ? r.upTo : `${(a.table.rows[i - 1]?.upTo ?? 0) + 1} to ${r.upTo}`} ${low(r.text.replace(/\.$/, ''))}`).join('; ')}`
     : 'push' in a ? `Pushed ${a.push} ft` : 'prompt' in a ? a.prompt
       : 'modifiers' in a ? a.modifiers.map((m) => (m.kind === 'condition' ? capital(m.condition) : modifierTitle(m))).filter(Boolean).join(', ') || null : null;
   return does && t.save ? `${SHORT(t.save.ability)} save or ${low(does)}` : does;

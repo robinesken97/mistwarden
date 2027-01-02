@@ -120,7 +120,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const socket = useOptionalWebSocket()?.socket;
   const tableRoll = useTableRoll(socket);
   const { showToast } = useToast();
-  const timeout = useOptionalCampaign()?.campaign?.automation?.reactionTimeout;
+  const automation = useOptionalCampaign()?.campaign?.automation;
+  const timeout = automation?.reactionTimeout;
+  const diceAtTable = automation?.dice === 'table';
   const reactor = useGameStore((s) => s.tokens[offer.reactorTokenId]) as Token | undefined;
   const sheetQuery = useSheetQuery(reactor?.characterId);
   const sheet = sheetQuery.data;
@@ -189,12 +191,16 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       typed = d20 ? faces && typedOf(d20, faces) : await asked.typedRoll(attack, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
       if (!typed) return;
     }
+    // Dice the option rolls itself, on the table with that switch or the campaign's.
+    const throws = choice === 'use' && !!option?.dice && !!reactor?.characterId && (diceAtTable || !!readSheetView(reactor.characterId).realDice);
+    const own = throws ? await asked.typedRoll(option!.dice!, option!.name, { icon: <Dices aria-hidden="true" className="size-5" /> }) : null;
+    if (throws && !own) return;
     setBusy(true);
     const done = await (choice === 'use' && option
-      ? socket.resolveReaction(offer.id, choice, { option: option.key, ...(slot !== undefined && { slotLevel: slot }) })
+      ? socket.resolveReaction(offer.id, choice, { option: option.key, ...(slot !== undefined && { slotLevel: slot }), ...(own && { typed: own.total }) })
       : socket.resolveReaction(offer.id, choice));
     setBusy(false);
-    if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : done.error, 'error'); return; }
+    if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : own ? `${done.error} Your roll came to ${own.total}.` : done.error, 'error'); return; }
     // A readied spell is let go: it is cast from the sheet, without a slot.
     if (choice === 'use' && offer.kind === 'ready' && readied) showToast(`Cast ${readied.name} from the sheet now. It takes no slot.`, 'info');
     // The attack is rolled as any attack is: from here, for the reactor's token.

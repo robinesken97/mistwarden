@@ -24,7 +24,7 @@ import { startForm, withStoredForm } from '../../services/transform';
 import { onTurnChange } from '../../services/effectClock';
 import { changeInventory } from '../../services/itemGive';
 import { sensesOf } from '../../utils/visibilityRule';
-import { getState, setState } from '../initiativeState';
+import { clearState, getState, setState } from '../initiativeState';
 import { clearCeilings } from '../shared';
 import { emitCharacterUpdated, getSocketInstance } from '../utils';
 
@@ -444,6 +444,30 @@ describe('Wild Shape', () => {
     gm.emit('time.pass', { minutes: 120 }, () => undefined);
     expect(await ended).toMatchObject({ reason: 'duration' });
     expect((await sheetOf(druid)).hp.form).toBeUndefined();
+  });
+
+  it('takes the bonus action where a mapping says so, gives it back where the form is refused, and the action of no other druid', async () => {
+    const start = (creatureId: string) => call(gm, 'character.form.start', { characterId: druid, creatureId, source: { kind: 'feature' } });
+    const order = () => setState(campaignId, { active: true, round: 1, currentTokenId: 'fern', turnId: randomUUID(), combatants: [{ tokenId: 'fern', mapId, name: 'Fern', imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId: druid }] });
+    const turn = () => { const e = getState(campaignId).combatants[0]?.economy; return [!!e?.action, !!e?.bonus]; };
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { standardActions: 'auto' } } });
+    try {
+      order();
+      expect(await start(wolf)).toMatchObject({ ok: true });
+      expect(turn()).toEqual([false, false]);
+      await reset();
+      await prisma.featureMapping.create({ data: { kind: 'subclass', owner: 'circle of test', name: 'test swiftness', mapping: { transform: { class: 'druid', action: 'bonus' } } } });
+      order();
+      expect(await start(bear)).toMatchObject({ ok: false });
+      expect(turn()).toEqual([false, false]);
+      expect(await start(wolf)).toMatchObject({ ok: true });
+      expect(turn()).toEqual([false, true]);
+    } finally {
+      clearState(campaignId);
+      await prisma.featureMapping.deleteMany({ where: { owner: 'circle of test' } });
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+      await reset();
+    }
   });
 
   it('an instance mapping of another feature widens the limits by class level', async () => {

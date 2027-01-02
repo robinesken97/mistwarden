@@ -481,9 +481,9 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonusAction'), does: z.array(z.enum(BONUS_ACTION_MOVES)).min(1).max(BONUS_ACTION_MOVES.length), when: stateWhen }).strict(),
   z.object({ kind: z.literal('situation'), on: z.object({ kind: z.literal('check'), ability: abilityKey.optional(), skill: shortText.max(40).optional() }).strict(), does: z.enum(SITUATION_DOES), text: shortText.trim().min(1).max(100), when: stateWhen }).strict(),
   z.object({
-    kind: z.literal('grantMore'), of: shortText.trim().min(1).max(100), plus: formulaSchema.optional(), tempHp: z.union([formulaSchema, diceFormula.strict()]).optional(),
+    kind: z.literal('grantMore'), of: shortText.trim().min(1).max(100), ac: z.literal(true).optional(), plus: formulaSchema.optional(), tempHp: z.union([formulaSchema, diceFormula.strict()]).optional(),
     gives: z.object({ modifiers: z.array(z.lazy(() => modifierSchema)).min(1).max(8), duration: z.lazy(() => duration) }).strict().optional(), when: stateWhen,
-  }).strict().refine((m) => m.plus !== undefined || m.tempHp !== undefined || m.gives !== undefined, { message: 'Say what comes with the die' }),
+  }).strict().refine((m) => m.plus !== undefined || m.tempHp !== undefined || m.gives !== undefined || m.ac === true, { message: 'Say what comes with the die' }),
   z.object({ kind: z.literal('actSurprised'), state: stateKey }).strict(),
   // A save that keeps its holder at 1 hit point instead of 0 (Relentless Rage): effects/relentless.ts.
   z.object({
@@ -648,6 +648,22 @@ const duration = z.union([z.object({ rounds: whole(1, EFFECT_ROUNDS_MAX) }).stri
 const isMoment = (on: string): boolean => (MOMENTS as readonly string[]).includes(on);
 /** What asks something of an attack, which a moment has none of. */
 const HIT_ONLY = ['critical', 'dealing', 'firstRound', 'melee', 'weapon', 'weaponAttack', 'opportunity', 'bonus', 'option', 'mark', 'maxSize', 'needsForm', 'reaction', 'also'] as const;
+/** What a row of a table does, as a trigger would (model.ts FeatureTable). */
+const tableRow = z.object({
+  upTo: whole(1, 20), text: shortText.trim().min(1).max(300),
+  does: z.union([
+    z.object({ heal: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ tempHp: z.union([formulaSchema, diceFormula]) }).strict(),
+    z.object({ damage: z.union([formulaSchema, diceFormula]), type: damageType }).strict(), z.object({ modifiers: z.array(modifierSchema).min(1).max(8) }).strict(),
+  ]).optional(),
+  duration: duration.optional(), foesWithin: whole(5, 120).optional(),
+  save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
+}).strict()
+  .refine((r) => !!r.does || (!r.duration && !r.foesWithin && !r.save), { path: ['does'], error: 'A row with nothing but its text has no save, no time and no reach' })
+  .refine((r) => !r.duration || (!!r.does && 'modifiers' in r.does), { path: ['duration'], error: 'Only an effect lasts' })
+  .refine((r) => !r.foesWithin || (!!r.does && !('heal' in r.does) && !('tempHp' in r.does)), { path: ['foesWithin'], error: 'Only what harms falls on the foes near' })
+  .refine((r) => !r.save || !!r.foesWithin, { path: ['save'], error: 'The foes near save, not its holder' });
+const featureTable = z.object({ sides: diceFormula.shape.sides, rows: z.array(tableRow).min(2).max(20) }).strict()
+  .refine((t) => t.rows.every((r, i) => r.upTo > (t.rows[i - 1]?.upTo ?? 0)) && t.rows[t.rows.length - 1].upTo === t.sides, { path: ['rows'], error: 'The rows go up, and the last one to what the die shows at most' });
 const trigger = z.object({
   on: z.enum(['hit', 'natural1', 'damaged', 'enterArea', 'startTurnInArea', ...MOMENTS]),
   reaction: z.boolean().optional(),
@@ -659,7 +675,7 @@ const trigger = z.object({
   runUp: whole(5, 120).optional(),
   second: whole(5, 60).optional(),
   action: z.union([hookAction, z.object({ damage: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict(), z.object({ healDealt: z.enum(['all', 'half']), type: damageType.optional() }).strict(),
-    z.object({ refill: shortText.trim().min(1).max(100), amount: formulaSchema.optional(), perSpellLevel: whole(1, 10).optional() }).strict()]),
+    z.object({ refill: shortText.trim().min(1).max(100), amount: formulaSchema.optional(), perSpellLevel: whole(1, 10).optional() }).strict(), z.object({ table: z.lazy(() => featureTable) }).strict()]),
   when: stateWhen,
   save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
   duration: duration.optional(),
@@ -688,6 +704,7 @@ const trigger = z.object({
   uses: whole(1, 20).optional(),
 }).refine((t) => !(t.critical || t.dealing || t.oncePerTurn || t.ownTurn || t.firstRound) || isMoment(t.on) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing, oncePerTurn, ownTurn and firstRound do not go with damage of the attack\'s own' })
   .refine((t) => !('refill' in t.action) || (isMoment(t.on) && !t.foesWithin && !t.save && (t.action.amount === undefined) !== (t.action.perSpellLevel === undefined) && (!t.action.perSpellLevel || t.on === 'castSpell')), { path: ['action'], error: 'A ward is refilled at a moment, by a number, or after a cast by the level of its spell' })
+  .refine((t) => !('table' in t.action) || (isMoment(t.on) && t.on !== 'passes' && !t.save && !t.duration && !t.foesWithin && !t.hooks), { path: ['action'], error: 'A table is rolled on at a moment of its holder\'s, and its rows say the rest' })
   .refine((t) => !('healDealt' in t.action) || t.on === 'hit', { path: ['action'], error: 'Only a hit deals damage to heal by' })
   .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
   .refine((t) => !t.also || ('damage' in t.action && !!t.save), { path: ['also'], error: 'also goes with damage behind a save' })
