@@ -581,14 +581,13 @@ describe('4. the fight', () => {
     await endTurn(gm, ids.archer);
 
     await turnOf(ilvane.tokenId);
-    // Three darts of 1d4 + 1, all at the ogre: no attack roll, no save. 2 + 1 + 2 + 3.
-    const cast = await ilvane.must('combat.request', { kind: 'cast', mapId: table.mapId, actorTokenId: ilvane.tokenId, targetTokenIds: [ids.ogre], requestId: randomUUID(), spell: spell('Magic Missile', 1) });
+    // Three darts, all at the ogre: no attack roll, no save, and one roll of 1d4 + 1 for all of them.
+    table.dice([2, 4]);
+    const cast = await ilvane.must('combat.request', { kind: 'darts', mapId: table.mapId, actorTokenId: ilvane.tokenId, targetTokenIds: [ids.ogre], darts: [3], requestId: randomUUID(), spell: spell('Magic Missile', 1), damage: { expression: '1d4+1', parts: [{ expression: '1d4+1', type: 'force' }] } });
     await spendSlot(ilvane, 1);
-    table.dice([2, 4], [1, 4], [2, 4]);
-    const darts = await ilvane.must('dice.roll', { expression: '3d4+3', kind: 'damage', purpose: 'Magic Missile Damage', characterName: WIZARD.name, tokenId: ilvane.tokenId, mapId: table.mapId, sheetId: ilvane.characterId, castEventId: cast.eventId, damageParts: [{ expression: '3d4+3', type: 'force' }] });
     await table.barrier();
-    expect(gm.last('dice.rolled', (r) => r.id === darts.id)).toMatchObject({ result: 8, combatEventId: cast.eventId });
-    await gm.must('token.damage', { mapId: table.mapId, tokenId: ids.ogre, parts: [{ amount: 8, type: 'force' }], magical: true, spell: true, attackerCharacterId: ilvane.characterId });
+    expect(eventOf(gm, cast.eventId!)).toMatchObject({ damage: { total: 3 }, targets: [{ outcome: 'hit', darts: 3, damage: { amount: 9 } }] });
+    await accept(cast.eventId!);
     expect((await stored(ids.ogre)).hp).toMatchObject({ current: 0 });
     await table.check('round 3: Ilvane');
     await endTurn(ilvane, ilvane.tokenId);

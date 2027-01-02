@@ -48,6 +48,7 @@ const spells = [
   spell('Cure Wounds', 1, 'Touch', { healing: '1d8+mod', higherLevel: '1d8' }, 'A creature you touch regains a number of hit points.'),
   spell('Guiding Bolt', 1, '120 feet', { attackType: 'ranged', damage: '4d6 radiant', higherLevel: '1d6' }),
   spell('Magic Missile', 1, '120 feet', { damage: '1d4+1 force', projectiles: 3, projectilesPerSlot: 1 }),
+  spell('Sleep', 1, '90 feet', { hpPool: '5d8', damage: '5d8' } as never),
   spell('Scorching Ray', 2, '120 feet', { attackType: 'ranged', damage: '2d6 fire', projectiles: 3, projectilesPerSlot: 1 }),
   spell('Fireball', 3, '150 feet', { saveAbility: 'dexterity', damage: '8d6 fire', higherLevel: '1d6', area: { shape: 'sphere', sizeFt: 20 } as never }),
   spell('Costly Bolt', 3, '60 feet', { attackType: 'ranged', damage: '6d6 fire', components: 'V, S, M (a ruby worth at least 50 gp)' }),
@@ -179,6 +180,22 @@ describe('a press goes to the map first', () => {
       expect(again).toEqual(first);
     });
 
+    it('darts that hit by themselves ask for the one die that counts for all of them, and Back spends nothing', async () => {
+      await open();
+      await press('Magic Missile');
+      await bar();
+      await mark('orc', 'orc', 'wolf');
+      await answer('Cast 3 of 3');
+      expect(sent()).toEqual([]);
+      expect(screen.getByText(/^One roll counts for every dart\./)).toBeInTheDocument();
+      await answer('Back');
+      expect([cast.mock.calls.length, sent().length, useTargets.getState().marks.length]).toEqual([0, 0, 3]);
+      await answer('Cast 3 of 3');
+      await userEvent.type(screen.getByRole('textbox', { name: /^Your 1d4 force, \+1 is added/ }), '3{Enter}');
+      expect(sent()).toEqual([expect.objectContaining({ kind: 'darts', typed: [3] })]);
+      expect(cast).toHaveBeenCalledTimes(1);
+    });
+
     it('any other spell is cast as before, with no target asked for', async () => {
       await open();
       await press('Acid Splash');
@@ -224,6 +241,41 @@ describe('a press goes to the map first', () => {
     await answer('Cast 4 of 4');
     expect(sent()).toHaveLength(4);
     expect(cast.mock.calls.map(([request]) => request.slotLevel)).toEqual([3]);
+  });
+
+  it('Magic Missile: a target for each dart, one request for all of them, and the slot only once it is taken', async () => {
+    await open(caster({ '1': { total: 1, expended: 0 }, '2': { total: 1, expended: 0 } }));
+    await press('Magic Missile');
+    expect(await bar()).toMatchObject({ need: { kind: 'rays', count: 3, darts: true }, reachFt: { near: 120 } });
+    expect(useTargets.getState().choice!.mode).toBeUndefined();
+    expect(screen.getByText('Choose a target for each dart.')).toBeInTheDocument();
+    await mark('orc', 'wolf', 'orc');
+    await userEvent.click(button('Take back a dart from wolf'));
+    await mark('ally');
+    expect([cast.mock.calls.length, sent().length]).toEqual([0, 0]);
+    await answer('Cast 3 of 3');
+    expect(sent()).toEqual([expect.objectContaining({
+      kind: 'darts', targetTokenIds: ['orc', 'ally'], darts: [2, 1], damage: expect.objectContaining({ expression: '1d4+1', parts: [{ expression: '1d4+1', type: 'force' }] }), spell: expect.objectContaining({ name: 'Magic Missile', slotLevel: 1 }),
+    })]);
+    expect(cast.mock.calls.map(([request]) => [request.slotLevel, request.spend, request.damage])).toEqual([[1, true, undefined]]);
+  });
+
+  it('Magic Missile: a dart more with a higher slot, a refusal and every way out spend nothing', async () => {
+    await open(caster({ '1': { total: 1, expended: 0 }, '2': { total: 1, expended: 0 } }));
+    await press('Magic Missile');
+    await bar();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Slot level' }));
+    await userEvent.click(screen.getByRole('option', { name: '2nd level' }));
+    await mark('orc', 'orc', 'orc', 'orc');
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'No.' });
+    await answer('Cast 4 of 4');
+    expect(sent()).toEqual([expect.objectContaining({ darts: [4], spell: expect.objectContaining({ slotLevel: 2 }) })]);
+    await answer('Cancel');
+    await press('Magic Missile');
+    await bar();
+    await press('Magic Missile');
+    expect(useTargets.getState().choice).toBeNull();
+    expect(cast).not.toHaveBeenCalled();
   });
 
   it('a save on one creature, and Acid Splash on two', async () => {
@@ -372,6 +424,60 @@ describe('what is asked before', () => {
     await place();
     expect(sent()[0]).toMatchObject({ kind: 'save', casting: { metamagic: ['Careful Spell'], careful: ['ally'] } });
     expect(cast.mock.calls.map(([r]) => [r.metamagic, r.slotLevel])).toEqual([[['Careful Spell'], 3]]);
+  });
+
+  describe('Sculpt Spells', () => {
+    // Two creatures in the area placed (the orc and the wolf); the ally stands outside, and the caster is never listed.
+    const evoker = (more: object = {}) => caster({ '3': { total: 1, expended: 0 } }, { featuresAndTraits: [{ name: 'Sculpt Spells', description: '' }], ...more });
+    const over = (feet: number) => act(async () => placeTargetArea({ shape: 'sphere', anchorX: 300, anchorY: 3000 * 50 - 125, angle: 0, sizeFt: feet, widthFt: null, exact: true }));
+
+    it('asks whom to spare once the area lies, from the creatures in it, and sends them', async () => {
+      await open(evoker());
+      await press('Fireball');
+      await bar();
+      await over(5);
+      expect((await bar()).words).toEqual({ line: 'Choose up to 4 creatures to spare.', done: 'Spare', none: 'Spare nobody' });
+      const list = within(screen.getByRole('list', { name: 'Creatures in the area' }));
+      expect(list.getAllByRole('button').map((b) => b.textContent)).toEqual([expect.stringContaining('orc'), expect.stringContaining('wolf')]);
+      await mark('ally', 'pc');
+      expect(useTargets.getState().marks).toEqual([]);
+      expect([cast.mock.calls.length, sent().length]).toEqual([0, 0]);
+      await userEvent.click(list.getByRole('button', { name: /wolf/ }));
+      expect(list.getByRole('button', { name: /wolf/ })).toHaveAttribute('aria-pressed', 'true');
+      await answer('Spare 1');
+      expect(sent()).toEqual([expect.objectContaining({ kind: 'save', targetTokenIds: [], area: expect.objectContaining({ sizeFt: 5 }), casting: { sculpt: ['wolf'] } })]);
+      expect(cast).toHaveBeenCalledTimes(1);
+      expect(useTargets.getState().result).toMatchObject({ eventIds: ['e1'] });
+    });
+
+    it('nobody is an answer too; left, nothing is cast', async () => {
+      await open(evoker());
+      await press('Fireball');
+      await bar();
+      await over(5);
+      await answer('Cancel');
+      expect([cast.mock.calls.length, sent().length, useTargets.getState().choice]).toEqual([0, 0, null]);
+      await press('Fireball');
+      await bar();
+      await over(5);
+      await answer('Spare nobody');
+      expect(sent()).toHaveLength(1);
+      expect(sent()[0]).not.toHaveProperty('casting');
+    });
+
+    it('is not asked over an area with nobody else seen in it, nor of a caster without the feature', async () => {
+      await open(evoker());
+      await press('Fireball');
+      await bar();
+      await place();
+      expect(sent()).toHaveLength(1);
+      cleanup();
+      await open(caster({ '3': { total: 1, expended: 0 } }));
+      await press('Fireball');
+      await bar();
+      await over(5);
+      expect(sent()).toHaveLength(2);
+    });
   });
 
   it('Twinned Spell takes a second creature, and is not offered where the spell takes several', async () => {
@@ -651,7 +757,7 @@ describe('as before', () => {
 
   it('a spell no event can say is cast as before, and that is said', async () => {
     await open();
-    await press('Magic Missile');
+    await press('Sleep');
     await waitFor(() => expect(cast).toHaveBeenCalledTimes(1));
     expect(useTargets.getState()).toMatchObject({ choice: null, refusal: { text: CAST_UNROLLED } });
   });

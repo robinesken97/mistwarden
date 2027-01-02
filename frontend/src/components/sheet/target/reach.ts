@@ -21,8 +21,10 @@ import { againstFoe } from '@/utils/rules/effects/states';
 import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
 import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, isHurt, targetContext, targetReasons, tokenDistanceFt, withSituation, type AttackSurroundings, type ContextToken } from '@/utils/rules/targetContext';
-import { TABLE_RULE_DEFAULTS } from '@/utils/rules/tableRules';
-import { areaPath, areasAtTokens, pointInArea } from '@/utils/areaGeometry';
+import type { WallSegment } from '@/types/walls';
+import { blocksSight } from '@/utils/raycasting';
+import { TABLE_RULE_DEFAULTS, type TableRules } from '@/utils/rules/tableRules';
+import { areaHitFor, areaPath, areasAtTokens, goesRoundCorners, pointInArea, tokensInArea, type AreaFrame, type AreaSpec } from '@/utils/areaGeometry';
 import { cellAt, tokenCentre } from '@/utils/tokenCentre';
 
 /** `far`: as far as it goes at all, with disadvantage past `near`. */
@@ -149,6 +151,20 @@ export function spellStandsAt({ map }: Pick<RollTable, 'map'>, areas: NonNullabl
     ...(frame ? areas.filter((a) => named(a.label)) : [])
       .map((a, i) => ({ id: `area-${i}`, position: cellAt({ x: a.anchorX, y: a.anchorY }, frame!), size: { width: 1, height: 1 }, conditions: [] })),
   ];
+}
+
+/**
+ * The creatures an area of `spell` catches, of those drawn for this viewer, nearest to its caster first, the caster left out (Sculpt Spells).
+ * shortcut: the cone is the SRD's and a wall a spell raised is not counted; the server says in the end who is in the area.
+ */
+export function caughtIn({ attacker, map }: Pick<RollTable, 'attacker' | 'map'>, area: AreaSpec, spell: string, rules: Pick<TableRules, 'areaHit' | 'lineHit'> & Partial<Pick<TableRules, 'wallsStopAreas'>> = TABLE_RULE_DEFAULTS): string[] {
+  const plain = areaFrameOf(map, rules);
+  if (!plain) return [];
+  const walls = (rules.wallsStopAreas ?? TABLE_RULE_DEFAULTS.wallsStopAreas) && !goesRoundCorners(spell) ? (map.wallSegments ?? []).filter((w) => blocksSight(w as Pick<WallSegment, 'type'>)) : [];
+  const frame: AreaFrame = walls.length > 0 ? { ...plain, cover: { walls, round: () => false } } : plain;
+  const { outline } = areaPath({ ...area, from: tokenCentre(attacker, frame) }, frame);
+  return tokensInArea(map.tokens.filter((t) => t.id !== attacker.id && t.type !== 'object' && (t.layer ?? 'token') === 'token'), outline, frame, areaHitFor(area, frame))
+    .map((t) => ({ id: t.id, feet: tokenDistanceFt(attacker, t, map) })).sort((a, b) => a.feet - b.feet).map((t) => t.id);
 }
 
 /** For a mover past the reach (`passed`): of the darkness and fog only what lies on the attacker is left, which still hides it. */

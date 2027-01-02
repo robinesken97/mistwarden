@@ -13,13 +13,13 @@ import type { HitAsk } from '@/components/sheet/target/request';
 import type { AreaSpec } from '@/utils/areaGeometry';
 import type { RollMode } from '@/utils/rollModes';
 import type { ContextToken } from '@/utils/rules/targetContext';
-import type { CombatAttackRequest, CombatEventSent } from '@/utils/rules/effects/combatEvent';
+import type { CombatAttackRequest, CombatDartsRequest, CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { useCombatEvents } from './combatEventsStore';
 import { useGameStore } from './gameStore';
 import type { SpellArea } from '@/types/spells';
 
 /** `area`: its shape and size, for the map's area tool. */
-export type TargetNeed = { kind: 'one'; /** The actor itself: nothing to choose, it is sent at once (Shapechange). */ own?: true } | { kind: 'several'; max: number; /** At least so many, where one is too few (Twinned Spell). */ min?: number } | { kind: 'rays'; count: number } | { kind: 'area'; area: SpellArea };
+export type TargetNeed = { kind: 'one'; /** The actor itself: nothing to choose, it is sent at once (Shapechange). */ own?: true } | { kind: 'several'; max: number; /** At least so many, where one is too few (Twinned Spell); 0 where nobody is an answer too. */ min?: number; /** Only these, which the bar lists: the creatures in an area just placed (Sculpt Spells). */ of?: readonly string[] } | { kind: 'rays'; count: number; /** They are darts that hit by themselves (Magic Missile). */ darts?: true } | { kind: 'area'; area: SpellArea };
 
 /** How a choice is sent besides its targets. `mode`: picked by hand. `anyway`: the server's refusal that allows it was answered with yes. */
 export interface SendHow { mode?: RollMode; anyway?: true; /** The refusal about the spell's range (`range`) was answered with yes. */ beyondRange?: true }
@@ -36,7 +36,7 @@ export interface TargetChoice {
   source: { key: string; name: string; symbol: ReactNode; /** The ring's classes: what a spell does (SheetRow RING_TONE). */ ring?: string; ask?: HitAsk; sheet?: string };
   need: TargetNeed;
   /** The bar's words in place of the need's: a step before the targets ("Choose up to 3 creatures to spare."), and its button for several. */
-  words?: { line: string; done: string };
+  words?: { line: string; done: string; /** The button's word while nobody is marked, where that is an answer. */ none?: string };
   /** The slot levels it may be cast at, where the level says how many it takes; `to` is the choice at another one. */
   levels?: { at: number; of: readonly number[]; to: (level: number) => Pick<TargetChoice, 'need' | 'send' | 'without' | 'levels'> };
   /** Null: no reach is judged. */
@@ -81,7 +81,7 @@ interface TargetState {
   /** Said in the bar, in the server's words. With `anyway` the same can be sent again. It may outlive its choice. */
   refusal: { text: string; anyway: boolean; sheet?: string; /** What the yes sends: this question's answer and those given before it. */ how?: SendHow } | null;
   /** With real dice: the attacks whose d20s are asked for before they are sent, and where what was typed goes (null: nothing is sent). */
-  throwing: { attacks: readonly Pick<CombatAttackRequest, 'roll'>[]; answer: (faces: number[] | null) => void } | null;
+  throwing: { attacks: readonly Pick<CombatAttackRequest, 'roll'>[]; /** In place of attacks: the damage of darts that hit by themselves, one roll for all of them. */ darts?: CombatDartsRequest['damage']; answer: (faces: number[] | null) => void } | null;
   result: TargetResult | null;
   /** A lasting area just cast (Web), not on the map yet: the bar offers `place`. */
   offer: (TargetChoice['source'] & { holds?: { id?: string | null; name: string }; place: (held: boolean) => void }) | null;
@@ -117,10 +117,10 @@ const isLost = (choice: TargetChoice): boolean => {
   return lost?.key === choice.source.key && lost.actorTokenId === choice.actorTokenId && lost.turn === turnNow() && Date.now() - lost.at < LOST_MS;
 };
 
-/** Ask in the bar what the d20s of these attacks showed, in the order of the attacks; null where the player leaves the question. */
-export const askThrow = (attacks: readonly Pick<CombatAttackRequest, 'roll'>[]): Promise<number[] | null> => new Promise((resolve) => {
+/** Ask in the bar what the d20s of these attacks showed, in the order of the attacks, or the dice of one dart; null where the player leaves the question. */
+export const askThrow = (attacks: readonly Pick<CombatAttackRequest, 'roll'>[], darts?: CombatDartsRequest['damage']): Promise<number[] | null> => new Promise((resolve) => {
   get().throwing?.answer(null);
-  set({ throwing: { attacks, answer: (faces) => { set({ throwing: null }); resolve(faces); } } });
+  set({ throwing: { attacks, ...(darts && { darts }), answer: (faces) => { set({ throwing: null }); resolve(faces); } } });
 });
 
 /** An action was pressed: it replaces the choice and puts the last result away. The same row pressed again ends its choice, but for its `next` step. */
@@ -194,6 +194,7 @@ export function pressTarget(tokenId: string): void {
   const { choice, marks, sending, drawn } = get();
   if (!choice || sending || (tokenId === choice.actorTokenId && !choice.self) || (drawn && !drawn.has(tokenId))) return;
   const { need } = choice;
+  if (need.kind === 'several' && need.of && !need.of.includes(tokenId)) return;
   if (need.kind === 'one') {
     set({ marks: [tokenId], refusal: null });
     void sendTargets();
@@ -202,6 +203,9 @@ export function pressTarget(tokenId: string): void {
     if (on || marks.length < need.max) set({ marks: on ? marks.filter((id) => id !== tokenId) : [...marks, tokenId], refusal: null });
   } else if (need.kind === 'rays' && marks.length < need.count) set({ marks: [...marks, tokenId], refusal: null });
 }
+
+/** "ray" or "dart", for so many of them. */
+export const rayWord = (need: TargetNeed, n: number): string => `${need.kind === 'rays' && need.darts ? 'dart' : 'ray'}${n === 1 ? '' : 's'}`;
 
 /** Whether a press on a creature takes it now: an open choice of creatures, not of an area. */
 export const takesCreatures = ({ choice }: Pick<TargetState, 'choice'>): boolean => choice !== null && choice.need.kind !== 'area';

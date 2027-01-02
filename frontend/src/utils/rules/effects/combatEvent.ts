@@ -120,6 +120,8 @@ export interface CombatDamageTaken {
   warded?: number;
   /** The server changed the hit points (`automation.effects` auto), or proposed the change to the GM. */
   applied: boolean;
+  /** Server only, until it is applied: how many of its darts have struck, and what they took. */
+  struck?: { darts: number; amount: number; told: number; warded: number };
   /** Halved by a passed save. Never withheld: it follows from the outcome, which is shown. */
   half?: true;
   /** Each defense that changed it, once. Withheld unless the campaign's `playersSeeDefenses` is on and no GM-only effect is among their sources. */
@@ -311,6 +313,11 @@ export interface CombatTarget {
    * everyone else as any other success (combatEventView.ts): that it was left out would tell what it is.
    */
   leftOut?: (typeof SAVE_LEFT_OUT)[number];
+  /**
+   * How many darts of a spell that hits by itself (Magic Missile) struck it, or would have where Shield stopped them (`outcome` `miss`): its
+   * damage is the event's once for each, every dart against its defenses on its own. Withheld where the actor is masked, as the spell is.
+   */
+  darts?: number;
   /** GMs only: the hit on it was made to knock out (`knockOut` of the request), which a character's hit points read as the damage lands. */
   knockOut?: true;
   /** GMs only: its stat block traits that give its save advantage, which was not rolled: the d20 was made at the table, one die entered. */
@@ -393,6 +400,8 @@ export interface CombatHit {
   critDice?: number;
   /** Its d20 was typed (CombatAttackRequest `typed`), so its damage is asked for too. */
   typed?: true;
+  /** What the dice of a dart showed at the table (CombatDartsRequest `typed`). */
+  thrown?: number[];
   /** Its attacker did not ask to stop after the hit: the damage is rolled once the reaction window closes. */
   goesOn?: true;
   /** The fight's turn the hit was made in: a use once per turn counts there, however late the answer comes. Absent outside a fight. */
@@ -484,8 +493,10 @@ export interface CombatEvent {
   missed?: CombatHit;
   /** Server only: a reaction made a hit with rolled damage a miss, and that damage would have knocked the target out rather than killed it. */
   missedDown?: true;
-  /** Server only: the attack settled once, so its target was asked what it does about it (`attackOver`). */
+  /** Server only: it settled once, so the target of an attack was asked what it does about it (`attackOver`), and whoever answers a save was asked too (`combat.spare` settles it again). */
   targetAsked?: true;
+  /** GMs only: how many creatures the caster's Sculpt Spells may spare from this cast, for the DM to correct who they are (`combat.spare`). */
+  spares?: number;
   /** Server only: a reaction made the hit a miss whatever the Armor Class, so no number added later lifts it. */
   denied?: true;
   /** Server only, there exactly while the damage is not rolled yet: during `awaitsDamage`, and in the reaction window before it. */
@@ -763,7 +774,21 @@ export interface CombatCastRequest extends CombatPlainRequest {
   said?: { from?: string; options?: Array<Metamagic | 'Overchannel'> };
 }
 
-export type CombatRequest = CombatAttackRequest | CombatSaveRequest | CombatHealRequest | CombatEffectRequest | CombatCastRequest;
+/**
+ * A spell whose darts hit by themselves (SRD 5.1, Magic Missile): no attack roll and no save. Each creature once in `targetTokenIds`, and at
+ * the same place in `darts` how many of them strike it; together as many as the spell's row gives at this slot, which the server checks. All
+ * strike at the same moment, so `damage`, one dart's, is rolled once for all of them.
+ */
+export interface CombatDartsRequest extends CombatPlainRequest {
+  kind: 'darts';
+  darts: number[];
+  damage: { expression: string; parts?: DamageRollPart[]; terms?: RollTerm[] };
+  spell: { id?: string; name: string; slotLevel?: number };
+  /** The dice were thrown at the table: one total for each part of `damage` that has dice, in order, without its flat number. */
+  typed?: number[];
+}
+
+export type CombatRequest = CombatAttackRequest | CombatSaveRequest | CombatHealRequest | CombatEffectRequest | CombatCastRequest | CombatDartsRequest;
 
 /**
  * A cast's options (castingOptions.ts), each checked by the server against the actor's sheet and the spell's row:
@@ -831,6 +856,12 @@ export type CombatSaveAnswer =
   | { eventId: string; tokenId: string; choice: 'face'; face: number; ability?: AbilityKey }
   | { eventId: string; tokenId: string; choice: 'typed'; total: number; natural?: 1 | 20; ability?: AbilityKey }
   | { eventId: string; tokenId: string; choice: 'fail' };
+
+/**
+ * The DM corrects whom Sculpt Spells spares (`combat.spare`), while nothing of the event is applied: `on` puts the creature under it, a
+ * success without a roll that takes nothing; off, it makes its save as any other.
+ */
+export interface CombatSpare { eventId: string; tokenId: string; on: boolean }
 
 /** Extra dice added to a hit's damage: `expression` without a sign in front, `type` null for the weapon's own (the first part's). */
 export interface CombatDamageAddition {
