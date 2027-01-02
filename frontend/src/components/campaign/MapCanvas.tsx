@@ -5091,7 +5091,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const aimedAt = useRef(0);
   useEffect(() => { aimedAt.current = performance.now(); }, [aimed]);
   const followAim = useEffectEvent(() => {
-    if (performance.now() - aimedAt.current > AIM_SETTLE_MS) return;
     // Once it is sent, the attack's own card may cover the place.
     const actor = tableLayout === 'phone' && aimedFrom && !useTargets.getState().sending ? tokens.find((t) => t.id === aimedFrom) : undefined;
     if (!actor || !currentMap) return;
@@ -5101,7 +5100,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const free = aimFoot - openArea.y;
     if (at >= openArea.y && at <= canvasSize.height) keepInView(actor, { ...openArea, height: Math.max(free / 2, free - 2 * currentMap.gridSize * view.zoom) });
   });
-  useEffect(() => followAim(), [aimFoot]);
+  useEffect(() => { if (performance.now() - aimedAt.current <= AIM_SETTLE_MS) followAim(); }, [aimFoot]);
 
   /**
    * Select the next token along (`.`) or the one before (`,`): for the GM
