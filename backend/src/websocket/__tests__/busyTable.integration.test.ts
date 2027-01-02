@@ -57,7 +57,7 @@ import { REVEALS_PER_SECOND } from '../handlers/exploration';
 import { partsHeld, sees } from '../../__tests__/helpers/exploredParts';
 import { readMemory } from '../../utils/exploredMemory';
 
-jest.setTimeout(90000);
+jest.setTimeout(120000);
 
 const runId = randomUUID().slice(0, 8);
 const HEADROOM = 5;
@@ -147,11 +147,23 @@ function busiestOf(lists: Iterable<number[]>, windowMs: number): number {
 }
 
 /** Send an event with an acknowledgement; a refusal counts as an error. */
-async function sendWithAck(user: string, socket: ClientSocket, event: string, payload: unknown): Promise<AckAnswer> {
+async function sendWithAck(user: string, socket: ClientSocket, event: string, payload: unknown, waitMs = 10000): Promise<AckAnswer> {
   sent.push({ user, event, at: Date.now(), socket: socket.id });
-  const answer = (await socket.timeout(10000).emitWithAck(event, payload)) as AckAnswer;
+  const answer = (await socket.timeout(waitMs).emitWithAck(event, payload)) as AckAnswer;
   if (!answer.ok) errors.push(`${event}: ${answer.error}`);
   return answer;
+}
+
+/** What each change of hit points is answered, once the server has done all that follows it. */
+const hpAnswers: Array<Promise<AckAnswer>> = [];
+
+/**
+ * A click on an HP button. Its answer is kept to be waited for at the end: the server tells the table first and reads on for
+ * what the change calls for. A file that ended meanwhile left those reads running, and on a slow machine they failed the next
+ * file in the same worker.
+ */
+function changeHp(user: string, socket: ClientSocket, payload: { characterId: string; delta: number }): void {
+  hpAnswers.push(sendWithAck(user, socket, 'character.hp.update', payload, 100_000));
 }
 
 /**
@@ -295,7 +307,7 @@ describe('a fast combat', () => {
     for (const player of players) {
       const [laptop, tablet] = tabs.get(player.id)!;
       play.push(drags(player, laptop, 15));
-      play.push(repeat(10, 100, (i) => send(player.id, laptop, 'character.hp.update', { characterId: player.characterId, delta: i % 2 ? 1 : -1 })));
+      play.push(repeat(10, 100, (i) => changeHp(player.id, laptop, { characterId: player.characterId, delta: i % 2 ? 1 : -1 })));
       play.push(repeat(6, 500, (i) => send(player.id, laptop, 'chat.message', { content: `${player.id} says ${i}` })));
       play.push(repeat(2, 2000, () => send(player.id, laptop, 'dice.roll', { expression: '1d20+5', purpose: 'Longsword Attack' })));
       play.push(sketch(player, tablet));
@@ -310,7 +322,7 @@ describe('a fast combat', () => {
     // The GM, clicking.
     const [gmLaptop] = gmTabs;
     play.push(repeat(10, 100, () => send(gm.id, gmLaptop, 'map.change', { mapId })));
-    play.push(repeat(10, 100, (i) => send(gm.id, gmLaptop, 'character.hp.update', { characterId: players[i % 4].characterId, delta: -1 })));
+    play.push(repeat(10, 100, (i) => changeHp(gm.id, gmLaptop, { characterId: players[i % 4].characterId, delta: -1 })));
     play.push(repeat(3, 1000, (i) => send(gm.id, gmLaptop, 'dice.roll', { expression: '1d20+4', purpose: `Goblin ${i} Scimitar Attack` })));
     play.push(repeat(4, 500, (i) => send(gm.id, gmLaptop, 'chat.message', { content: `The goblins shriek ${i}` })));
     play.push(repeat(2, 1000, () => send(gm.id, gmLaptop, 'weather:request', { mapId })));
@@ -327,12 +339,12 @@ describe('a fast combat', () => {
     // The bridge: turns of parallel tool calls, two seconds apart.
     play.push((async () => {
       for (let i = 0; i < 10; i += 1) send(asBridge, bridge, 'initiative.add', { tokenId: `goblin-${i}`, mapId });
-      for (let i = 0; i < 8; i += 1) send(asBridge, bridge, 'character.hp.update', { characterId: players[i % 4].characterId, delta: -2 });
+      for (let i = 0; i < 8; i += 1) changeHp(asBridge, bridge, { characterId: players[i % 4].characterId, delta: -2 });
       for (let i = 0; i < 3; i += 1) send(asBridge, bridge, 'chat.message', { content: `Narration ${i}` });
       send(asBridge, bridge, 'map.change', { mapId });
       await sleep(2000);
       send(asBridge, bridge, 'initiative.start');
-      for (let i = 0; i < 8; i += 1) send(asBridge, bridge, 'character.hp.update', { characterId: players[i % 4].characterId, delta: 2 });
+      for (let i = 0; i < 8; i += 1) changeHp(asBridge, bridge, { characterId: players[i % 4].characterId, delta: 2 });
       for (let i = 0; i < 3; i += 1) send(asBridge, bridge, 'chat.message', { content: `More narration ${i}` });
       await sleep(2000);
       send(asBridge, bridge, 'initiative.next');
@@ -340,6 +352,7 @@ describe('a fast combat', () => {
     play.push(repeat(2, 2100, () => send(asBridge, bridge, 'dice.roll', { expression: '2d6+3', purpose: 'Bridge roll' })));
 
     await Promise.all(play);
+    await Promise.all(hpAnswers);
     // A slow machine is still working through the moves; one that is lost never comes.
     const allDropped = async () => {
       const now = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens);

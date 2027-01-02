@@ -55,9 +55,12 @@ export const EconomyUseSchema = z.object({
   anyway: z.literal(true).optional(),
   /** Where the player rolls: on screen, or real dice by hand (services/idleTurn.ts). */
   dice: z.enum(['screen', 'hand']).optional(),
+  /** With Search: the Perception total thrown with real dice. */
+  typed: TypedRollSchema.optional(),
   /** Cast as a ritual: 10 minutes more, no slot. */
   ritual: z.literal(true).optional(),
 }).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' })
+  .refine((d) => !d.typed || d.action === 'search', { error: 'Only Search takes a total thrown by hand' })
   .refine((d) => d.slot === 'bonus' || !(FEATURE_ACTIONS as readonly string[]).includes(d.action), { error: 'That is taken as a bonus action only' })
   .refine((d) => !!d.spell === (d.action === 'castLong') || (d.action === 'ready' && !!d.spell), { error: 'Ready and a long casting name a spell' })
   .refine((d) => d.action === 'castLong' || !d.ritual, { error: 'Only a long casting is a ritual' })

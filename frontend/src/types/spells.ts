@@ -3,6 +3,7 @@
 // campaignSpells.ts and services/spellLibrary.ts).
 // ============================================
 
+import type { DmOnlyMark } from '@/types/dmOnly';
 import type { AreaElement, AreaShape } from '@/constants/areaLimits';
 import type { GameSystem } from '@/types';
 import type { SpellCostKind } from '@/utils/rules/fifthEdition';
@@ -16,7 +17,7 @@ export interface SpellArea {
 }
 
 /** A spell as a campaign's list sends it: every field but the description. */
-export interface SpellSummary {
+export interface SpellSummary extends DmOnlyMark {
   id: string;
   name: string;
   /** "srd" for the seeded SRD 5.1 spells, "custom:<tag>" for one imported from Markdown, "custom" for every other. */

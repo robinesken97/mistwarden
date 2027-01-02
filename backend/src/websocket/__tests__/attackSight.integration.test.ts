@@ -13,7 +13,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { createTestUser } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
-import { clearState } from '../initiativeState';
+import { clearState, freshEconomy, setState } from '../initiativeState';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(60000);
@@ -227,5 +227,45 @@ describe('what the DM hides', () => {
     }
     // Without the fog its torch shows the hero to the goblin.
     expect(await attack(alice, 'hero', 'goblin')).toMatchObject({ d20: '1d20', why: [] });
+  });
+});
+
+/**
+ * "The attack occurs right before the creature leaves your reach" (SRD 5.1, Opportunity Attacks): the player the card was sent
+ * to makes it, though the creature walked out of the light or behind a wall with that step.
+ */
+describe('an opportunity attack on one that walks out of sight', () => {
+  const fight = () => setState(campaignId, {
+    active: true, round: 1, currentTokenId: 'goblin', turnId: randomUUID(),
+    combatants: ['goblin', 'hero'].map((tokenId, i) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 20 - i, hp: null, type: tokenId === 'hero' ? 'player' as const : 'npc' as const, disposition: null, characterId: tokenId === 'hero' ? heroId : null, economy: freshEconomy() })),
+  });
+  /** The goblin beside the hero walks to `x`; the hero's card is used. */
+  const walksOff = async (x: number, where: Parameters<typeof scene>[0]) => {
+    await scene({ lights: [WEST], ...where, change: { goblin: { position: { x: 3, y: 4 } }, owl: { position: { x: 1, y: 4 }, sightRadius: 0 } } });
+    fight();
+    gm.emit('token.move.start', { tokenId: 'goblin', mapId });
+    gm.emit('token.move.end', { tokenId: 'goblin', mapId, x, y: 4 });
+    const offer = () => heard.alice.find(([e]) => e === 'reaction.offer')?.[1] as { id: string; triggerName: string } | undefined;
+    await until(() => !!offer());
+    expect(offer()).toMatchObject({ triggerName: 'Goblin' });
+    expect(await ask('reaction.resolve', { id: offer()!.id, choice: 'use' }, alice)).toMatchObject({ ok: true });
+  };
+  const strike = () => ask('combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'goblin', roll: { expression: '1d1+19' }, damage: { expression: '1d1+4' }, weapon: { name: 'Longsword' }, weaponAttack: { range: 5 } }, alice);
+  afterEach(() => clearState(campaignId));
+
+  it.each([['into the dark', 9, {}], ['behind a wall', 9, { lights: [WEST, lightAt(9, 4)], walls: [{ id: 'w', x1: 400, y1: 0, x2: 400, y2: 500, type: 'wall' }] }]])('hits it: %s', async (_way, x, where) => {
+    await walksOff(x, where);
+    const answer = await strike();
+    expect(answer).toMatchObject({ ok: true });
+    await until(() => copy('alice', answer.eventId!)?.stage === 'resolved');
+    expect(copy('gm', answer.eventId!)).toMatchObject({ opportunity: true, targets: [{ outcome: 'hit' }] });
+    // It is out of sight all the same: no other attack on it is heard.
+    expect(await strike()).toMatchObject({ ok: false, error: 'Token not found' });
+  });
+
+  it('is refused on one the DM hid since', async () => {
+    await walksOff(9, {});
+    await scene({ lights: [WEST], change: { goblin: { position: { x: 9, y: 4 }, visible: false } } });
+    expect(await strike()).toMatchObject({ ok: false, error: 'Token not found' });
   });
 });

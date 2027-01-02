@@ -68,7 +68,7 @@ const HEALTH = STATE === 'degraded'
 
 const SETTINGS = {
   id: 's', instanceName: 'Mistwarden', timezone: 'UTC', allowRegistration: true, requireAdminApproval: true,
-  inviteLinksCreateAccounts: true, usersReadImportedTexts: true, themeId: 'mistwarden', customThemeColors: null, fontId: 'mistwarden',
+  inviteLinksCreateAccounts: true, usersCreateCampaigns: true, usersReadImportedTexts: true, themeId: 'mistwarden', customThemeColors: null, fontId: 'mistwarden',
   customLogoUrl: null, customFaviconUrl: null, customMascotUrl: null,
 };
 const CONFIG = {
@@ -84,6 +84,7 @@ const LIBRARY = {
   sources: EMPTY ? [] : [
     { tag: 'srd', name: 'SRD 5.1', edition: '2014', builtIn: true, importedAt: ago(200 * DAY), counts: counts(320, 319, 362, 12, 12, 9, 1, 1) },
     { tag: 'custom:hog', name: 'Harbour of Glass', edition: '2014', builtIn: false, importedAt: ago(19 * DAY), counts: counts(14, 6, 11, 1, 2, 0, 1, 0) },
+    { tag: 'custom:vow', name: 'Vault of Winter', edition: '2014', builtIn: false, importedAt: ago(5 * DAY), dmOnly: true, counts: counts(3, 2, 5, 0, 0, 1, 0, 1) },
     { tag: 'custom:ash', name: 'Ashes of the Old Road, the long second printing', edition: '2024', builtIn: false, importedAt: ago(3 * DAY), counts: counts(2, 0, 4, 0, 0, 1, 0, 2) },
     ...(NAMES ? [{ tag: LONG_BOOK, name: 'The Long Quill Almanac of Tides, Lanterns, Marshes and Everything the Harbour Forgot', edition: '2014', builtIn: false, importedAt: ago(2 * DAY), counts: counts(0, 0, 0, 0, 0, 30, 0, 30) }] : []),
   ],
@@ -91,7 +92,8 @@ const LIBRARY = {
     { kind: 'spells', name: 'Fire Bolt', sources: ['srd', 'custom:hog'], shown: ['srd', 'custom:hog'] },
     { kind: 'creatures', name: 'Bandit', sources: ['srd', 'custom:hog'], shown: ['srd', 'custom:hog'] },
     { kind: 'classes', name: 'Warden', sources: ['srd', 'custom:hog'], shown: ['custom:hog'] },
-    { kind: 'species', name: 'Moss Folk', sources: ['custom:ash', 'custom:hog', 'srd'], shown: ['custom:hog'], versions: [{ edition: '2014', fullest: 'custom:hog', sources: ['custom:ash', 'custom:hog', 'srd'], shown: null as string | null }] },
+    { kind: 'feats', name: 'Tide Reader', sources: ['custom:hog', 'custom:vow'], shown: ['custom:hog'], dmOnly: ['custom:vow'] },
+    { kind: 'species', name: 'Moss Folk', sources: ['custom:ash', 'custom:hog', 'custom:vow', 'srd'], dmOnly: ['custom:vow'], shown: ['custom:hog'], versions: [{ edition: '2014', fullest: 'custom:hog', sources: ['custom:ash', 'custom:hog', 'srd'], shown: null as string | null }] },
     { kind: 'subclasses', name: 'Order of the Tide', className: 'Warden', sources: ['custom:ash', 'custom:hog'], shown: ['custom:hog'], versions: [{ edition: '2014', fullest: 'custom:hog', sources: ['custom:ash', 'custom:hog'], shown: 'custom:ash' as string | null }] },
     ...Array.from({ length: NAMES }, (_, i) => {
       const sources = i % 3 === 0 ? [LONG_BOOK, 'custom:hog', 'srd'] : ['custom:ash', 'custom:hog'];
@@ -100,6 +102,12 @@ const LIBRARY = {
     }),
   ],
 };
+/** DM only: what differs from its book, and what a search finds. */
+let entries = EMPTY ? [] : [
+  { kind: 'items', id: 'e1', name: 'Bell of the Deep', source: 'custom:ash', dmOnly: true, ownMark: true },
+  { kind: 'spells', id: 'e2', name: 'Winter Light', source: 'custom:vow', dmOnly: false, ownMark: true },
+  { kind: 'creatures', id: 'e3', name: 'The Frozen Steward', source: 'custom:vow', dmOnly: true, ownMark: false },
+];
 const CLASSES = EMPTY ? [] : ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard']
   .map((name, i) => ({ id: `c${i}`, name, index: name.toLowerCase(), source: 'srd', icon: null, hitDie: 8 }));
 
@@ -157,7 +165,10 @@ Object.assign(api as unknown as Record<string, unknown>, {
   adminResetUserPassword: answer({ temporaryPassword: 'ABCD-EFGH-IJKL-MNOP' }),
   inviteAdminUser: answer({ user: USERS[0], expiresInDays: 7 }),
   getAdminActivity: answer(ACTIVITY),
-  getAdminLibrary: answer(LIBRARY),
+  getAdminLibrary: async () => answer({ ...LIBRARY })(),
+  updateAdminLibrarySource: async (tag: string, data: object) => { LIBRARY.sources = LIBRARY.sources.map((s) => (s.tag === tag ? { ...s, ...data } : s)); return {}; },
+  listAdminLibraryEntries: async (search: string) => ({ entries: entries.filter((e) => (search ? e.name.toLowerCase().includes(search.toLowerCase()) : e.ownMark)), more: false }),
+  setLibraryEntryDmOnly: async (_kind: string, id: string, dmOnly: boolean) => { entries = entries.map((e) => (e.id === id ? { ...e, dmOnly, ownMark: dmOnly !== (e.source === 'custom:vow') } : e)); return {}; },
   setAdminShownVersion: async ({ name, source }: { name: string; source: string | null }) => {
     for (const d of LIBRARY.duplicates) if (d.name === name && d.versions) d.versions = d.versions.map((v) => ({ ...v, shown: source }));
   },

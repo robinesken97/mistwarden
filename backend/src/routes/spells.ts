@@ -19,7 +19,7 @@ import { prisma } from '../config/database';
 import { seedSrdSpells, getSpellSeedStatus } from '../services/spellSeed';
 import { SeedSourceError } from '../services/creatureSeed';
 import { createSpell, updateSpell, deleteSpell, listSpells, readSpell, SPELL_NOT_FOUND, type SpellOutcome } from '../services/spellLibrary';
-import { readsInstanceText } from '../services/libraryText';
+import { libraryReader, readsInstanceText } from '../services/libraryText';
 import { importSpellMarkdown, deleteImportedSpells } from '../services/spellImport';
 import logger from '../utils/logger';
 
@@ -81,9 +81,9 @@ router.delete('/imported/:sourceTag', adminOnly, (req: AuthenticatedRequest, res
   sendSpellOutcome(res, () => deleteImportedSpells(req.params.sourceTag), 'Failed to delete the imported spells'));
 
 // The instance's spells, no campaign's, to read: the list without descriptions, one with the text this reader may read.
-router.get('/', authenticated, async (_req: AuthenticatedRequest, res: Response) => {
+router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json({ spells: await listSpells(null) });
+    return res.json({ spells: await listSpells(null, libraryReader(req)) });
   } catch (error) {
     logger.error('Error listing the instance spells:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list spells.' });
@@ -92,7 +92,7 @@ router.get('/', authenticated, async (_req: AuthenticatedRequest, res: Response)
 
 router.get('/:spellId', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const spell = await readSpell(null, req.params.spellId, () => readsInstanceText(req));
+    const spell = await readSpell(null, req.params.spellId, libraryReader(req), () => readsInstanceText(req));
     if (!spell) return res.status(404).json({ error: 'Not Found', message: SPELL_NOT_FOUND });
     return res.json(spell);
   } catch (error) {

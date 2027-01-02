@@ -45,7 +45,8 @@ import { effectConditions, secretConditions } from './effectConditions';
 import { asHiddenOn } from './fogCover';
 import { seenBy, inForce, resendEffects } from './effects';
 import { tellGms } from './falls';
-import { mappingRows } from './featureMappings';
+import { spellRowsInPlay } from './featureMappings';
+import { dmOnlyRule, SERVER } from './librarySources';
 import { canControlToken } from './permissions';
 import type { ReachMap } from './reactions';
 import { visibleFrom } from './spellLibrary';
@@ -124,15 +125,16 @@ const CHARMED = 'You are charmed: you cannot attack your charmer or target it wi
 export async function harmful(campaignId: string, request: CombatRequest): Promise<boolean> {
   if (request.kind === 'attack' || request.kind === 'save') return true;
   if (request.kind === 'heal') return false;
-  const mapped = await mappingRows();
+  const mapped = await spellRowsInPlay(campaignId, request.spell);
   const effect = spellEffectFor(request.spell.name, mapped);
   if (effect) return harmsItsTarget(effect);
   // Several, one of which its caster picks: harmful where any is.
   if (spellVariantsFor(request.spell.name, mapped).some(({ key }) => { const one = spellEffectFor(key, mapped); return !!one && harmsItsTarget(one); })) return true;
   const rows = await prisma.spellTemplate.findMany({
-    where: { AND: [visibleFrom(campaignId), { name: { equals: request.spell.name, mode: 'insensitive' } }] }, select: { damage: true, attackType: true, healing: true },
+    where: { AND: [visibleFrom(campaignId), { name: { equals: request.spell.name, mode: 'insensitive' } }] }, select: { id: true, campaignId: true, source: true, dmOnly: true, damage: true, attackType: true, healing: true },
   });
-  return rows.some((r) => !r.healing && !!(r.damage || r.attackType));
+  const { kept } = await dmOnlyRule(campaignId, SERVER);
+  return rows.some((r) => (!kept(r) || r.id === request.spell.id) && !r.healing && !!(r.damage || r.attackType));
 }
 
 /**

@@ -64,6 +64,9 @@ const STATUS: Record<CampaignStatus, string> = {
 
 const lastPlayed = (date: string | null) => (date ? since('Last played', date) : 'Never played');
 
+/** What stands in place of "Create campaign" where the server lets only administrators create one. */
+const ASK_DM = 'Ask your DM for an invitation.';
+
 export default function DashboardPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -184,6 +187,8 @@ export default function DashboardPage() {
   const listed = campaigns.filter((c) => c !== latest);
 
   const isNew = campaigns.length === 0;
+  // The server's setting: then only an administrator makes a campaign, by hand or from a file. The practice campaign is everybody's.
+  const mayCreate = user?.mayCreateCampaigns !== false;
   // With no campaign the empty state holds "Create campaign"; the row would be the same button twice.
   const emptyCampaigns = Boolean(campaignsQuery.data) && isNew && !error;
 
@@ -271,12 +276,12 @@ export default function DashboardPage() {
             )}
             {emptyCampaigns && (
               <EmptyState
-                title="Create a campaign to be its Dungeon Master (DM)."
+                title={mayCreate ? 'Create a campaign to be its Dungeon Master (DM).' : ASK_DM}
                 line={user?.displayName && invitationsQuery.data && invitations.length === 0
-                  ? <>Playing? Tell your DM your name here: <strong className="font-semibold text-ink">{user.displayName}</strong>. The invitation appears on this page.</>
+                  ? <>{mayCreate && 'Playing? '}Tell your DM your name here: <strong className="font-semibold text-ink">{user.displayName}</strong>. The invitation appears on this page.</>
                   : undefined}
                 // Somebody invited is here for that: the invitation above is the lit button.
-                action={<Button variant={invitations.length > 0 ? 'soft' : 'soft-accent'} icon={Plus} onClick={() => setShowCreateModal(true)}>Create campaign</Button>}
+                action={mayCreate && <Button variant={invitations.length > 0 ? 'soft' : 'soft-accent'} icon={Plus} onClick={() => setShowCreateModal(true)}>Create campaign</Button>}
               />
             )}
             {latest && (() => {
@@ -311,7 +316,8 @@ export default function DashboardPage() {
                 />
               );
             })}
-            {campaignsQuery.data && !emptyCampaigns && (
+            {campaignsQuery.data && !isNew && !mayCreate && <p className="py-3 text-sm text-ink-muted">{ASK_DM}</p>}
+            {campaignsQuery.data && !emptyCampaigns && mayCreate && (
               <OpenRow
                 data-menu={isNew ? undefined : 'create'}
                 lead={<RingSymbol><Plus /></RingSymbol>}
@@ -322,9 +328,9 @@ export default function DashboardPage() {
               />
             )}
             {/* A first visit sees all three ways in; afterwards Import stands behind the "...", and Practice once it has been opened. */}
-            {campaignsQuery.data && (isNew || !practiceOpened) && (
+            {campaignsQuery.data && (isNew || !practiceOpened || !mayCreate) && (
               <>
-                {isNew && <OpenRow lead={<RingSymbol><Upload /></RingSymbol>} title="Import campaign" line="From a .mistwarden file." label="Import campaign" onOpen={() => setShowImportDialog(true)} />}
+                {isNew && mayCreate && <OpenRow lead={<RingSymbol><Upload /></RingSymbol>} title="Import campaign" line="From a .mistwarden file." label="Import campaign" onOpen={() => setShowImportDialog(true)} />}
                 <OpenRow lead={<RingSymbol><GraduationCap /></RingSymbol>} title={practiceLabel} line="A ready scene to learn the table with." label={practiceLabel} disabled={openingPractice} onOpen={() => void openPracticeCampaign()} />
               </>
             )}
