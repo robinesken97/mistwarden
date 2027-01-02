@@ -2536,7 +2536,8 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
   if (held) await applyEvent(io, campaignId, event, held);
   await sendCombatEvent(io, campaignId, event);
   await offerToDamaged(io, campaignId, event);
-  await offerAfterRoll(io, campaignId, event, asked);
+  // Nor is anybody asked twice about saves the DM has corrected (spareTarget).
+  if (!asked || event.against?.kind !== 'dc') await offerAfterRoll(io, campaignId, event, asked);
   if (!asked) await bestEffort('combat.counter', () => savesCountered(io, campaignId, event));
 }
 

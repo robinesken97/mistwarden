@@ -493,7 +493,7 @@ export interface CombatEvent {
   missed?: CombatHit;
   /** Server only: a reaction made a hit with rolled damage a miss, and that damage would have knocked the target out rather than killed it. */
   missedDown?: true;
-  /** Server only: the attack settled once, so its target was asked what it does about it (`attackOver`). */
+  /** Server only: it settled once, so the target of an attack was asked what it does about it (`attackOver`), and whoever answers a save was asked too (`combat.spare` settles it again). */
   targetAsked?: true;
   /** GMs only: how many creatures the caster's Sculpt Spells may spare from this cast, for the DM to correct who they are (`combat.spare`). */
   spares?: number;
