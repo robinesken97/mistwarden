@@ -111,9 +111,10 @@ export async function endConcentrationOf<T extends { characterId: string } | { t
 /**
  * A failed concentration save of a character that a feature of its own keeps (srdFeatures.ts `keepsConcentration`): the
  * feature's name, or null where none does. One whose mapping counts no uses costs nothing and is taken first; one that
- * counts them spends one, under the sheet's lock, and with none left keeps nothing. The caller sends the sheet.
+ * counts them spends one, under the sheet's lock, and with none left keeps nothing. The caller sends the sheet. `secret`: a
+ * use spent would tell the sheet's readers of the DM's secret roll, so it is left to the DM (`could`), and nothing is kept.
  */
-export async function keepByFeature(characterId: string, spell: string): Promise<string | null> {
+export async function keepByFeature(characterId: string, spell: string, secret = false): Promise<{ name: string; could?: true } | null> {
   const before = await prisma.character.findUnique({ where: { id: characterId }, select: { campaignId: true, data: true } });
   const rows = await rowsInPlay(before?.campaignId ?? null, before?.data);
   return prisma.$transaction(async (tx) => {
@@ -128,14 +129,15 @@ export async function keepByFeature(characterId: string, spell: string): Promise
     const features = collectSheetFeatures(data);
     for (const { name, mapping } of keeping) {
       const index = features.findIndex((f) => mappingName(f.name) === name);
-      if (!mapping.uses) return index < 0 ? titled(name) : features[index].name;
+      if (!mapping.uses) return { name: index < 0 ? titled(name) : features[index].name };
       const entry = features[index];
       const uses = entry && readFeatureUses(entry.uses);
       if (!uses || uses.used >= uses.max) continue;
+      if (secret) return { name: entry.name, could: true };
       const next = features.map((f, i) => (i === index ? { ...f, uses: { ...uses, used: uses.used + 1 } } : f));
       const { features: _templates, ...sheet } = data as Record<string, unknown>;
       await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, featuresAndTraits: next }) } });
-      return entry.name;
+      return { name: entry.name };
     }
     return null;
   });

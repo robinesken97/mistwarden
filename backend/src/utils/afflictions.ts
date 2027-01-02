@@ -246,8 +246,8 @@ export function stateId(affliction: Affliction, state: AfflictionState): string 
   return [`${PREFIX}${affliction.id}`, ...parts, ...(state.incubating ? ['i'] : []), ...(state.deep ? ['deep'] : []), ...(state.sense ? [state.sense] : [])].join(';');
 }
 
-/** Ids that name tokens for the server alone: services/effects.ts NAMED and services/oncePerTarget.ts MARK. */
-const TOLD_NOBODY = [PREFIX, 'named:', 'once:'];
+/** Ids for the server alone: those that name tokens (services/effects.ts NAMED, services/oncePerTarget.ts MARK), and the row or combat event an effect came with (services/moments.ts cameWith). */
+const TOLD_NOBODY = [PREFIX, 'named:', 'once:', 'with:'];
 
 /** An effect's source as a player is sent it: without the state an affliction keeps in its id (a DC, an incubation, a d100), or the names a creature had. */
 export function playerSource<T extends { id?: string }>(source: T): T {
@@ -258,6 +258,8 @@ export function playerSource<T extends { id?: string }>(source: T): T {
 
 /** Whether this effect is a poison or a disease in a creature's system: suspended while the creature is petrified (SRD 5.1, Petrified). */
 export const isPoisonOrDisease = (effect: Pick<Effect, 'source'> | undefined): boolean => {
+  // The disease a Contagion spell puts on.
+  if (effect?.source.kind === 'spell' && effect.source.name.trim().toLowerCase() === 'contagion') return true;
   const kind = readStateId(effect?.source.id)?.affliction.kind;
   return kind === 'poison' || kind === 'disease';
 };

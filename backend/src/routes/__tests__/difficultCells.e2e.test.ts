@@ -88,4 +88,17 @@ describe('difficult terrain on a map', () => {
     expect((await put({ height: 10 })).status).toBe(200);
     expect(await painted()).toEqual([{ x: 1, y: 4 }, { x: 9, y: 2 }]);
   });
+
+  it('is kept on hexes too, each on the map, and stays on the picture as the grid becomes one of hexes', async () => {
+    const painted = async () => (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).difficultCells;
+    expect((await put({ height: 10, difficultCells: [{ x: 4, y: 4 }, { x: 5, y: 4 }] })).status).toBe(200);
+    expect((await put({ gridType: 'hexPointy' })).status).toBe(200);
+    // The hex row centred 288.7 px down lies in the square row from 250 to 300; the one above it (245.4) does not.
+    expect(await painted()).toEqual([{ x: 4, y: 4 }, { x: 5, y: 4 }]);
+    // Eleven rows of hexes fit on ten squares; a shifted row is one short.
+    expect((await put({ difficultCells: [{ x: 3, y: 10 }] })).status).toBe(200);
+    expect((await put({ difficultCells: [{ x: 9, y: 9 }] })).status).toBe(400);
+    expect((await put({ difficultCells: [{ x: 3, y: 11 }] })).status).toBe(400);
+    expect(await painted()).toEqual([{ x: 3, y: 10 }]);
+  });
 });

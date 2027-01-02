@@ -65,6 +65,7 @@ import { useFirearm } from './firearms';
 import { countShots, reloadSize, shotsFired, weaponRowOf } from '../utils/firearms';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { answeredOnce, type Repeated } from './answeredOnce';
+import { mindRefusal, unreached } from './spellResults';
 import { damageThrows, typedExpression, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets, termsReadBy } from './effects';
 import { resendInitiativeState } from './initiative';
@@ -305,6 +306,8 @@ export type CastAnswer = ItemCast & { spent: boolean; left: number | null; lastC
 
 export async function castFromItem(actor: ItemActor, character: Character, data: ChargesCast): Promise<Outcome<CastAnswer>> {
   const mode = await ammoChargesMode(actor.campaignId);
+  const stopped = actor.role === 'GM' || mode !== 'auto' ? null : await mindRefusal(actor.campaignId, character.id, character.data);
+  if (stopped) return refuse(stopped);
   const spending = spends(mode, data.spend);
   return changeInventory<CastAnswer>(actor, character, (sheet) => {
     const inventory = inventoryOf(sheet);
@@ -365,6 +368,8 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   if (!at.ok) return at;
   const scroll = scrollSpellOf(at.row);
   if (!scroll) return refuse(`${at.row.name} is no Spell Scroll`);
+  const stopped = actor.role === 'GM' || data.look || (await ammoChargesMode(actor.campaignId)) !== 'auto' ? null : await mindRefusal(actor.campaignId, character.id, character.data);
+  if (stopped) return refuse(stopped);
   if (!scroll.spell) return refuse('The scroll names no spell: name its spell first');
   const spellName = scroll.spell;
   const library = await librarySpell(actor.campaignId, spellName, actor.role === 'GM', sheet);
@@ -475,6 +480,7 @@ async function useGearNow(io: Server, actor: ItemActor, character: Character, da
   if (data.fire) return useFirearm(io, actor, character, { ...data, itemName: at.row.name });
   if (abilityBookOf(at.row)) return data.weapon || data.targetTokenId ? refuse(`${at.row.name} is read by the one who carries it`) : readBook(actor, character, { ...data, itemName: at.row.name });
   const potion = healingPotionOf(at.row);
+  if (potion && actor.role !== 'GM' && (await ammoChargesMode(actor.campaignId)) === 'auto' && (await unreached(actor.campaignId, { id: '', characterId: character.id })).shown) return refuse('No magic works here');
   const burning = burningGearOf(at.row);
   const gear = usedGearOf(at.row);
   if (!gear && !potion && !burning) return refuse(`${at.row.name} is not used this way`);

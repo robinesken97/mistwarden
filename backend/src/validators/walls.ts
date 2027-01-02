@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { CoordinateSchema } from './maps';
 import { MAP_LIMITS, MAX_EXPLORATION_REPORT_NUMBERS, MAX_FOG_CELLS, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from './mapLimits';
 import { byHandFields } from './typedRoll';
+import { OBJECT_ARMOR_CLASS, type ObjectSubstance } from '../utils/rules/worldRules';
+import { combatAttackFields } from './combatEvent';
+import { HitPartsSchema } from './effects';
 import { MAX_EXPLORED_PARTS } from '../utils/exploredParts';
 
 /** A door lock's limits: a DC as a save DC's, the creatures an Arcane Lock names, Knock's 10 minutes in rounds. */
@@ -11,6 +14,8 @@ export const DOOR_LOCK_LIMITS = { minDc: 1, maxDc: 30, maxPasses: 20, knockRound
 export const DUPLICATE_WALL_ID_MESSAGE = 'A wall segment with that id is already on this map';
 export const DUPLICATE_LIGHT_ID_MESSAGE = 'A light source with that id is already on this map';
 
+const WALL_TYPES = ['wall', 'door-closed', 'door-open', 'door-locked', 'window'] as const;
+
 export const WallSegmentSchema = z.object({
   id: z.string().uuid(),
   // Bounded (validators/maps.ts); where on the map is the route's check.
@@ -18,7 +23,7 @@ export const WallSegmentSchema = z.object({
   y1: CoordinateSchema,
   x2: CoordinateSchema,
   y2: CoordinateSchema,
-  type: z.enum(['wall', 'door-closed', 'door-open', 'door-locked', 'window']),
+  type: z.enum(WALL_TYPES),
   // A door's lock (services/doorLocks.ts): read on doors only.
   lockDc: z.number().int().min(DOOR_LOCK_LIMITS.minDc).max(DOOR_LOCK_LIMITS.maxDc).optional(),
   arcaneLock: z.boolean().optional(),
@@ -29,10 +34,31 @@ export const WallSegmentSchema = z.object({
   findDc: z.number().int().min(DOOR_LOCK_LIMITS.minDc).max(DOOR_LOCK_LIMITS.maxDc).optional(),
   breakDc: z.number().int().min(DOOR_LOCK_LIMITS.minDc).max(DOOR_LOCK_LIMITS.maxDc).optional(),
   stuck: z.literal(true).optional(),
+  // What it is made of and its hit points (services/structures.ts), and whether they are gone.
+  structure: z.strictObject({
+    substance: z.enum(Object.keys(OBJECT_ARMOR_CLASS) as [ObjectSubstance, ...ObjectSubstance[]]),
+    hp: z.strictObject({ current: z.number().int().min(0).max(99_999), max: z.number().int().min(1).max(99_999) }).refine((hp) => hp.current <= hp.max, { error: 'The hit points are not above their maximum' }),
+    ac: z.number().int().min(1).max(50).optional(),
+    damageThreshold: z.number().int().min(0).max(100).optional(),
+    was: z.enum(WALL_TYPES).optional(),
+  }).optional(),
+  broken: z.literal(true).optional(),
 });
 
 /** `door.knock`: Knock cast on one door of a map (services/doorLocks.ts). */
 export const DoorKnockSchema = z.object({ mapId: z.uuid({ error: 'Map not found' }), doorId: z.uuid({ error: 'Wall segment not found' }) }, { error: 'Map not found' });
+
+/** `wall.damage`: the DM's damage to a door or wall piece (services/structures.ts), or `strikeId`, a hit that waits for them (`wall.struck`), put on. */
+export const WallDamageSchema = z.object({
+  mapId: z.uuid({ error: 'Map not found' }), wallId: z.uuid({ error: 'Wall segment not found' }), parts: HitPartsSchema.optional(), strikeId: z.uuid().optional(),
+}, { error: 'Map not found' }).strict().refine((d) => d.parts || d.strikeId, { error: 'Say how much damage it takes' });
+/** `wall.dismiss`: a hit that waits for the DM let go. */
+export const WallDismissSchema = z.object({ strikeId: z.uuid({ error: 'That hit is over' }) }, { error: 'That hit is over' }).strict();
+/** `wall.attack`: a creature's attack on a door or wall piece: an attack of `combat.request` with `wallId` in place of its target. No spell, no reaction. */
+export const WallAttackSchema = combatAttackFields.omit({ targetTokenId: true, spell: true, casting: true, groupId: true, goesOn: true, castFrom: true, reaction: true, sweep: true, cover: true }).extend({ wallId: z.uuid({ error: 'Wall segment not found' }) }).strict();
+export type WallAttack = z.infer<typeof WallAttackSchema>;
+/** `wall.attack.damage`: what the dice of a hit showed, one total for each part with dice, its d20 typed before (`strikeId`). */
+export const WallAttackDamageSchema = z.object({ strikeId: z.uuid({ error: 'That hit is over' }), typed: z.array(z.number().int().min(-10_000).max(10_000)).min(1).max(8) }).strict();
 
 /** `door.try`: a locked door of the current map forced or picked (services/doorTry.ts), with real dice where `typed` is the total thrown; `ask` only answers what would be rolled. */
 export const DoorTrySchema = z.object({

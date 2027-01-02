@@ -16,6 +16,8 @@ export type TokenMovedEvent = {
   fogFollowed?: true;
   /** Every token that moved in this same action (a take-along teleport, a mount and its riders), this one included. One event is sent per token, and the first listener run settles the zones for all of them. */
   group?: readonly string[];
+  /** The map's tokens as the move left them, where the mover has them in hand. */
+  tokens?: readonly Token[];
   /** Where each token of the group stood before, by id, where the mover's handler says it: for what is judged on the map before the move. */
   groupFrom?: ReadonlyMap<string, { x: number; y: number }>;
   /**

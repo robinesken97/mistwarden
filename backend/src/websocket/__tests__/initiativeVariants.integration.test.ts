@@ -41,23 +41,29 @@ const now = () => {
   return `${state.round} ${state.currentTokenId}`;
 };
 const values = () => Object.fromEntries(getState(campaignId).combatants.map((c) => [c.tokenId, c.initiative]));
-/** Sends an initiative event and waits for the order to change. */
+/** Passes the turn. Answered once all it asks for is done, so the next step finds nothing of it under way. */
 const step = async (event: 'initiative.next' | 'initiative.previous') => {
-  const before = getState(campaignId).turnId;
-  gm.emit(event, { turnId: before });
-  await until(() => getState(campaignId).turnId !== before);
-  await sleep(100);
+  expect(await ask(event, { turnId: getState(campaignId).turnId })).toMatchObject({ ok: true });
   return now();
 };
-const roll = async (tokenId: string, by = gm) => {
+/** Rolls, which nothing answers: the order the DM is sent with the new value (`keeps`: with the one it has) comes once the roll is stored. */
+const roll = async (tokenId: string, by = gm, keeps = false) => {
+  const before = values()[tokenId] ?? null;
+  const sent = new Promise<void>((resolve, reject) => {
+    const late = setTimeout(() => reject(new Error(`No order with a roll of ${tokenId}`)), 8000);
+    const heard = ({ combatants }: { combatants: CombatantEntry[] }) => {
+      if ((combatants.find((c) => c.tokenId === tokenId)?.initiative ?? null) === before && !keeps) return;
+      clearTimeout(late);
+      gm.off('initiative.state', heard);
+      resolve();
+    };
+    gm.on('initiative.state', heard);
+  });
   by.emit('initiative.roll', { tokenId, mapId });
-  await until(() => getState(campaignId).combatants.some((c) => c.tokenId === tokenId && c.initiative !== null));
-  await sleep(200);
+  await sent;
 };
 const start = async () => {
-  gm.emit('initiative.start');
-  await until(() => getState(campaignId).active);
-  await sleep(200);
+  expect(await ask('initiative.start')).toEqual({ ok: true });
 };
 
 beforeAll(async () => {
@@ -137,9 +143,7 @@ describe('Thief\'s Reflexes', () => {
   it('has its second turn passed by Next round too', async () => {
     order(['thief', 18], ['orc', 12], ['ogre', 5]);
     await start();
-    gm.emit('initiative.nextRound');
-    await until(() => getState(campaignId).round === 2);
-    await sleep(200);
+    expect(await ask('initiative.nextRound')).toMatchObject({ ok: true });
     expect(now()).toBe('2 thief');
     expect(values().thief).toBe(18);
   });
@@ -189,9 +193,7 @@ describe('Thief\'s Reflexes', () => {
 
     clearState(campaignId);
     order(['thief', 18], ['orc', 12]);
-    gm.emit('initiative.start', { surprised: ['thief'] });
-    await until(() => getState(campaignId).active);
-    await sleep(200);
+    expect(await ask('initiative.start', { surprised: ['thief'] })).toEqual({ ok: true });
     expect(await step('initiative.next')).toBe('1 orc');
     expect(await step('initiative.next')).toBe('2 thief');
   });
@@ -233,9 +235,7 @@ describe('side initiative', () => {
     await roll('thief');
     // Not a number a d20 gives: only a kept value reads so afterwards.
     setState(campaignId, { ...getState(campaignId), combatants: getState(campaignId).combatants.map((c) => (c.tokenId === 'orc' ? c : { ...c, initiative: 40 })) });
-    await roll('ally', player);
-    await until(() => playerHasRolled(campaignId, 'ally'));
-    await sleep(200);
+    await roll('ally', player, true);
     expect(playerHasRolled(campaignId, 'ally')).toBe(true);
     expect(values()).toEqual({ thief: 40, orc: null, ally: 40 });
   });
@@ -244,7 +244,6 @@ describe('side initiative', () => {
     await variant('side');
     order(['thief', 40], ['orc', 50], ['ogre', 50]);
     await roll('ogre');
-    await until(() => values().orc !== 50);
     const { thief, orc, ogre } = values();
     expect(thief).toBe(40);
     expect(ogre).toBeLessThanOrEqual(21);

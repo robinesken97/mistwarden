@@ -286,6 +286,34 @@ export function hexDistance(from: Point, to: Point, frame: GridFrame): number {
   return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
 }
 
+/** The six hexes round one, on the map or not. */
+export function hexNeighbours(cell: Point, frame: GridFrame): Point[] {
+  const a = hexAxes(frame);
+  const { p, l } = toLattice(a, cell);
+  const { q, r } = axial(p, l);
+  return [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]].map(([dq, dr]) => {
+    const next = fromAxial(q + dq, r + dr);
+    return fromLattice(a, next.p, next.l);
+  });
+}
+
+/**
+ * The hexes on the straight line between two, one per step, `to` included and `from` not. Where the line runs between
+ * two hexes the same one is taken each time, but for one off the map, where the other is on it.
+ */
+export function hexLine(from: Point, to: Point, frame: GridFrame): Point[] {
+  const steps = hexDistance(from, to, frame);
+  const a = cellCentre(from, frame);
+  const b = cellCentre(to, frame);
+  const nudge = { x: frame.gridSize * 1e-3, y: frame.gridSize * 7e-4 };
+  return Array.from({ length: steps }, (_, i) => {
+    const t = (i + 1) / steps;
+    const at = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    const cell = cellAt({ x: at.x + nudge.x, y: at.y + nudge.y }, frame);
+    return cellOnMap(cell, frame) ? cell : cellAt({ x: at.x - nudge.x, y: at.y - nudge.y }, frame);
+  });
+}
+
 /**
  * The direction of a move that keeps to one straight line of cells (along a row, a column or a diagonal; on hexes along
  * one of their three axes), as one step of it; null for any other move and for none.

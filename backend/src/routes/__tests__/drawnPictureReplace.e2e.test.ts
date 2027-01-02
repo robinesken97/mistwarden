@@ -33,6 +33,9 @@ import { pngHeader } from '../../__tests__/helpers/animatedPictures';
 import { DRAWN_MAP_TAG } from '../../validators/assetLimits';
 import { storedFilePath } from '../../utils/storedPath';
 
+// Five sign-ins, each a password hash, in the setup.
+jest.setTimeout(30000);
+
 const app = createTestApp();
 
 type Agent = ReturnType<typeof request.agent>;
