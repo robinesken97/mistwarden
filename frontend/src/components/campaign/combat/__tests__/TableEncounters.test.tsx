@@ -190,7 +190,7 @@ describe('the DM', () => {
     at(true);
     await tell('encounter.spotted', event);
     await press('Roll initiative');
-    expect(screen.getByText('No longer on the map')).toBeTruthy();
+    expect(screen.getByText('No longer on the map.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Look' })).toBeTruthy();
   });
 });
@@ -319,7 +319,7 @@ describe('a night broken by creatures', () => {
     on('m1');
     act(() => useBeforeFight.setState({ night }));
     await press('Fight');
-    expect(screen.getByText('None of the characters is on this map')).toBeTruthy();
+    expect(screen.getByText('None of the characters is on this map.')).toBeTruthy();
     expect(socket.startEncounter).not.toHaveBeenCalled();
   });
 

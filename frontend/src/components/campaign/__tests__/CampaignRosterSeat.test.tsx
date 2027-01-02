@@ -79,7 +79,7 @@ it('shows the refusal of the server', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'More for Bea' }));
   fireEvent.click(screen.getByRole('button', { name: 'Make DM' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Make them DM' }));
-  expect(await screen.findByText('Only the DM, the campaign owner, or an admin can transfer the DM role')).toBeInTheDocument();
+  expect(await screen.findByText('Only the DM, the campaign owner, or an admin can transfer the DM role.')).toBeInTheDocument();
 });
 
 it('is absent for a player, but for one who owns the campaign', async () => {

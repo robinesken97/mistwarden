@@ -541,7 +541,7 @@ function TrapRow({ area }: { area: MapArea }) {
       <Row
         lead={<span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary"><Bomb className="size-5" /></span>}
         title={area.label ?? 'Trap'}
-        line={<PartsLine spoken parts={[`${actions} ${actions === 1 ? 'action' : 'actions'}`, ...(area.disabled ? ['Disabled'] : [])]} />}
+        line={<PartsLine spoken parts={[`${actions} ${actions === 1 ? 'action' : 'actions'}`, ...(area.disabled ? ['Turned off'] : [])]} />}
         trailing={<span className={cn('w-11 text-center text-xl font-bold text-ink', TRIM)}>{initiative}</span>}
       />
     </div>

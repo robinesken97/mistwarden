@@ -566,7 +566,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
         if (cells && cells.length === 6 && cells.every(Boolean)) {
           block.abilities = Object.fromEntries(ABILITY_ORDER.map((k, n) => [k, Number(cells[n])]));
         } else {
-          errors.push('Ability scores: the row under STR … CHA does not hold six scores');
+          errors.push('The ability scores need six numbers in the row under STR to CHA');
         }
       }
       continue;
@@ -694,7 +694,7 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     // A lair section read after the block wins over one from elsewhere.
     const givenLair = LAIR_LISTS.filter((key) => !lists[key].length && lore?.lair[key]);
     for (const key of givenLair) lists[key].push(lore!.lair[key]!);
-    if (armorClasses > 1) errors.push(`${armorClasses} Armor Class lines under one heading: one stat block each`);
+    if (armorClasses > 1) errors.push(`There are ${armorClasses} Armor Class lines under one heading, and each stat block needs its own heading`);
     for (const { entry, names } of offers) {
       warnings.push(`"${entry.name}": read with the ${names.length === 1 ? 'entry' : `${names.length} entries`} under it as its options: ${names.map((n) => `"${n}"`).join(', ')}`);
     }
@@ -709,9 +709,9 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
       if (!challengeLine) warnings.push('No Challenge line: stored without a rating');
       if (!lists.actions.length) warnings.push('No actions: check the book');
     }
-    if (!block.abilities) errors.push('Ability scores: no STR … CHA table');
+    if (!block.abilities) errors.push('The table of ability scores (STR to CHA) is missing');
     if (!hpLine) warnings.push('No Hit Points line: stored without a number');
-    if (block.speed === undefined) errors.push('Speed: missing');
+    if (block.speed === undefined) errors.push('The Speed is missing');
 
     const type = typeLine ? splitTypeLine(typeLine) : null;
     if (!type) warnings.push('No size and type line');

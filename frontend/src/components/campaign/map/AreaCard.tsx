@@ -52,7 +52,10 @@ type AreaFacts = Pick<MapArea, 'label' | 'shape' | 'sizeFt' | 'widthFt' | 'eleme
 const damageType = (type: string | null): DamageType | null => ((DAMAGE_TYPES as readonly string[]).includes(type ?? '') ? type as DamageType : null);
 
 /** The card's title: the area's label, else its look and shape ("Fire circle"). */
-export const areaTitle = (area: Pick<MapArea, 'label' | 'shape' | 'element'>) => area.label ?? `${areaStyle(area.element).name} ${area.shape === 'sphere' ? 'circle' : area.shape}`;
+export const areaTitle = (area: Pick<MapArea, 'label' | 'shape' | 'element'>) => {
+  const shape = area.shape === 'sphere' ? 'circle' : area.shape;
+  return area.label ?? (area.element === 'none' ? shape[0].toUpperCase() + shape.slice(1) : `${areaStyle(area.element).name} ${shape}`);
+};
 
 /** The line under the title as parts: size, dice with their type, the look, and who sees it. */
 export function areaFactParts(area: AreaFacts) {
@@ -68,8 +71,8 @@ export function areaFactParts(area: AreaFacts) {
         <DiceTerm groups={[{ expression: area.damage, type }]} size={18} />
       </span>
     ),
-    // The look, unless the damage already names it.
-    (!area.damage || !type || damageTypeName(type) !== look) && <span key="look" className="whitespace-nowrap">{lookSymbol}{look}</span>,
+    // The look, unless the damage already names it or there is none: a bare "None" says of nothing what is missing.
+    area.element !== 'none' && (!area.damage || !type || damageTypeName(type) !== look) && <span key="look" className="whitespace-nowrap">{lookSymbol}{look}</span>,
     area.audience === 'GM' && <span key="gm" className="whitespace-nowrap"><EyeOff aria-hidden="true" strokeWidth={1.6} className={cn(SYMBOL, 'size-[18px] text-ink-secondary')} />DM only</span>,
   ].filter(Boolean);
 }

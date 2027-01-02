@@ -1131,7 +1131,7 @@ describe('the door menu', () => {
   it.each([
     [{ ok: true, suppressed: false }, 'The door is unlocked.'],
     [{ ok: true, suppressed: true }, 'The door is unlocked and its Arcane Lock is suppressed for 10 minutes.'],
-    [{ ok: false, error: 'That door is not locked' }, 'That door is not locked'],
+    [{ ok: false, error: 'That door is not locked' }, 'That door is not locked.'],
   ])("the DM's Knock asks the server and says the answer: %o", async (ack, words) => {
     h.knock.mockReset().mockResolvedValue(ack);
     renderWithDoor('door-locked');

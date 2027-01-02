@@ -186,7 +186,7 @@ describe('a check the DM asks for', () => {
   it('has a switch for what the app cannot know, and sends it only where it is on', async () => {
     store().checkAsked({ ...PROMPT, offers: [LORE] });
     show(false);
-    expect(within(screen.getByRole('list', { name: 'Situation' })).getByText('Double proficiency +6')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Situation' })).getByText('Double proficiency +6, only about old stonework')).toBeInTheDocument();
     await press('Roll');
     expect(socket.answerCheck).toHaveBeenLastCalledWith({ requestId: 'q1', creatureId: 'brann' });
     act(() => store().checkAsked({ ...PROMPT, requestId: 'q2', offers: [LORE] }));
@@ -282,6 +282,12 @@ describe('the DM\'s running request', () => {
     expect(card).toHaveTextContent('Rolled 17');
     await press('Roll for Ogre');
     expect(socket.answerCheck).toHaveBeenCalledWith({ requestId: 'q1', creatureId: 'ogre' });
+    // The result that just came in is scrolled to: on a phone it lay under the list's fade.
+    const scrolled = vi.fn(function (this: HTMLElement) { return this.dataset.result; });
+    Element.prototype.scrollIntoView = scrolled as never;
+    act(() => store().requestArrived({ ...REQUEST, creatures: [REQUEST.creatures[0], { ...REQUEST.creatures[1], result: { total: 5, success: false } }] }));
+    expect(scrolled.mock.results.map((r) => r.value)).toEqual(['ogre']);
+    act(() => store().requestArrived(REQUEST));
     await press('End');
     expect(socket.closeCheck).toHaveBeenLastCalledWith('q1');
     await press('Withdraw');

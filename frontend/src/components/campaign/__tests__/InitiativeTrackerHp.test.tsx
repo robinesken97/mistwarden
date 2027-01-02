@@ -161,7 +161,7 @@ describe('a trap in the order', () => {
     seat.role = 'GM';
     const { rerender } = render(<InitiativeTracker />);
     expect(titles()).toEqual(['Fast', 'Spout', 'Lair actions', 'Darts', 'Goblin', 'Blades']);
-    expect(document.querySelectorAll('[data-trap-row]')[1]).toHaveTextContent(/2 actions.*Disabled/);
+    expect(document.querySelectorAll('[data-trap-row]')[1]).toHaveTextContent(/2 actions.*Turned off/);
     seat.role = 'PLAYER';
     rerender(<InitiativeTracker key="player" />);
     expect(document.querySelectorAll('[data-trap-row]')).toHaveLength(0);
