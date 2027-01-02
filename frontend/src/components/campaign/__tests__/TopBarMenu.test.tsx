@@ -25,7 +25,7 @@ describe('TopBarMenu', () => {
     press(screen.getByRole('button', { name: 'Tour' }));
     expect(onSelect).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(list).not.toBeInTheDocument());
-    expect(document.body.hasAttribute('data-window-open')).toBe(false);
+    await waitFor(() => expect(document.body.hasAttribute('data-window-open')).toBe(false));
   });
 
   it('closes on a press outside it, and on Escape with the keys back on its button', () => {

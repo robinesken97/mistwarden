@@ -567,6 +567,9 @@ The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only i
 owner and the DM are sent them, and a save that leaves one out keeps it. A level
 lowered by hand takes `needsExhaustion` down with it.
 
+`chaseExhaustion`, kept and sent the same way, is how many of the levels a chase brought. A
+save with `rest` takes them off, by the campaign's `chaseExhaustionRest`.
+
 ### `POST /api/campaigns/:campaignId/maps/:mapId/travel`, `POST …/travel/scene` and `POST …/travel/undo`
 
 The journey on a travel map: a map with `feetPerSquare` over 100. **DM only**; anyone else gets `403`.
@@ -1015,6 +1018,7 @@ A row may also name `libraryTable: { source, key }`, a table of the instance's l
 - `creatures`: `{ name, count? }`, looked up in the creature library
 - `damage`: `{ dice, type? }` and `healing`: `{ dice }`, for each creature the result is applied to
 - `effects`: `{ name, conditions?, modifiers?, rounds? }`, an effect put on each of them: up to 5 conditions, up to 10 modifiers as an effect has them, and without `rounds` until the DM ends it
+- `hindrance`: `{ check?, feet? }`, what is in the way in a chase (see Chases in the WebSocket documentation): `check` is `{ kind: 'ability' | 'save', ability, dc }` or `{ kind: 'skill', skill, dc }`, `feet` what a failure costs. The row's `damage` and `effects` are then a failure's too. Outside a chase it does nothing
 
 An amount is dice or a whole number, never less than 0. The roll then answers `coins`, `items` (with `itemId` where the name is found), `creatures` (with `creatureId` and `challengeRating`) `damage`, `healing`, `effects` and `missing`, the library tables that are not stored; each only where there is any. Damage, healing and effects wait for `tables/apply`. Only with the campaign's `effects` automation on `auto` does a roll that names `targets` do them at once, and answers `applied`, or `applyError` where it could not. A chain of `tableId`s stops after five tables (`truncated`). A result deeper than that by any other way, over 100 rolls or over 100 different items or creatures is refused with `400`.
 

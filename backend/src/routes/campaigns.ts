@@ -20,6 +20,7 @@ import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type LeftBehind, type TakeOutRefusal } from '../services/campaignMembers';
 import { broadcastMapData } from '../websocket/shared';
 import { clearStealth } from '../services/stealth';
+import { forgetChases } from '../services/chaseState';
 import { afterEncounterSettings, clearEncounters } from '../services/encounters';
 import { clearRollRequests } from '../services/rollRequests';
 import { clearRestOffers } from '../services/restOffers';
@@ -1456,6 +1457,7 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
     clearCombatState(campaignId);
     clearStealth(campaignId);
     clearEncounters(campaignId);
+    forgetChases(campaignId);
     clearRollRequests(campaignId);
     clearRestOffers(campaignId);
     clearEventPrompts(campaignId);
