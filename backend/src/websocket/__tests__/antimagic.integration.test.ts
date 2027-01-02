@@ -291,6 +291,8 @@ describe('a creature on another plane over the field', () => {
     await change('orc', { position: { x: 3, y: 7 } });
     heard.gm.length = 0;
     await walk('orc', 9, 7);
+    // What was sent to the DM before this question's answer has arrived with it.
+    await list();
     return heard.gm.filter(([e]) => e === 'trigger.fired' || e === 'effect.hook').length;
   };
 
