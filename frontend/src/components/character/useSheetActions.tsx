@@ -12,7 +12,7 @@
  * `canSpendHitDice`); the server checks it again.
  */
 
-import { abilityList } from '@/utils/sheetSaveRefusal';
+import { abilityList, bonusesStayed } from '@/utils/sheetSaveRefusal';
 import type { HitDieRoll } from '@/utils/hitDice';
 import { useLayoutEffect, useRef, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
 import { Heart } from 'lucide-react';
@@ -40,6 +40,9 @@ import { addPicks, withPicks, type FeaturePicks } from '@/utils/featureChoices';
 import { restSwaps, sheetChoices } from '@/utils/rules/effects/choices';
 import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
+import ChangeOriginWindow, { type ChangeDone } from './changeOrigin/ChangeOriginWindow';
+import type { OriginChange } from '@/utils/originChange';
+import { sameValue } from '@/utils/reapplyEdits';
 import { undoLastLevelUp } from '@/utils/levelUp';
 import UndoLevelUpDialog from '@/components/character/UndoLevelUpDialog';
 import { setFeatureUsed, takeRest, type RestKind, type RestTable } from '@/utils/featureUses';
@@ -169,6 +172,8 @@ export interface SheetActionProps {
   /** Why no level can be gained with this sheet, which need not be saved yet; undefined where one can. */
   levelUpOff: (sheet: FifthEditionCharacterData) => string | undefined;
   onUndoLevelUp?: () => void;
+  /** Opens the window that trades the species, the background or this class for another one. */
+  onChangeOrigin?: (what: OriginChange['what'], of?: string) => void;
   /** The DM's yes to the next level, where the campaign asks for it (Campaign.requireLevelUpApproval), and whether it is given. */
   onAllowLevelUp?: (allow: boolean) => void;
   levelUpAllowed?: boolean;
@@ -244,6 +249,7 @@ const saveProblem = (error: unknown, fallback: string) =>
 export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, askTotal, askTyped, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, viewerId, onCharacterChanged, socket, rollContext, rollName, onRoll, shown }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [levelUp, setLevelUp] = useState<{ className?: string } | null>(null);
+  const [origin, setOrigin] = useState<{ what: OriginChange['what']; of?: string } | null>(null);
   const [undoOpen, setUndoOpen] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [undoProblem, setUndoProblem] = useState<string | null>(null);
@@ -326,6 +332,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     return saveSheet(change).finally(() => { unsaved.current.taps--; });
   };
 
+  // Nothing saved since: the sheet from before, whole. Else the old origin comes back to the sheet as it is now.
+  const undoOrigin = (changed: Character, done: ChangeDone) => {
+    saveSheet((sheet) => (sameValue(sheet, changed.data) ? done.before : done.back(sheet)))
+      .then(() => showToast?.(`${done.was} is back.`, 'success'))
+      .catch((error: unknown) => showToast?.(saveProblem(error, `${done.was} could not be brought back.`), 'error'));
+  };
+
   // A change to the sheet as stored now, saved with the version it was read
   // at through the normal character update (the server checks owner or GM).
   // `change` runs again on every retry, so it must be a pure function of the
@@ -345,7 +358,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           unsaved.current.stored = saved;
           keepOwner(saved);
           onCharacterChanged?.(saved);
-          return;
+          return saved;
         } catch (error) {
           if (apiErrorStatus(error) !== 409 || attempt >= SAVE_RETRIES) throw error;
         }
@@ -1037,6 +1050,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     levelUpDisabled: !!levelUpOff(sheetNow),
     levelUpHint: levelUpOff(sheetNow),
     levelUpOff,
+    onChangeOrigin: builds ? (what, of) => setOrigin({ what, of }) : undefined,
     onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     // A player's character alone waits for it.
     onAllowLevelUp: isGm && requireLevelUpApproval && character.campaignId && character.userId !== viewerId ? (allow) => {
@@ -1119,6 +1133,16 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             if (bonusesKept?.length) showToast?.(increaseNotTaken(bonusesKept), 'warning');
             keepOwner(saved);
             onCharacterChanged?.(saved);
+          }}
+        />
+      )}
+      {origin && (
+        <ChangeOriginWindow character={character} {...origin} isGm={isGm} onClose={() => setOrigin(null)}
+          onApplied={(saved, done, bonusesKept) => {
+            setOrigin(null);
+            keepOwner(saved);
+            onCharacterChanged?.(saved);
+            showToast?.(`${done.was} is now ${done.now}.${bonusesKept?.length ? ` ${bonusesStayed(bonusesKept)}` : ''}`, bonusesKept?.length ? 'warning' : 'success', 0, { label: 'Undo', onClick: () => undoOrigin(saved, done) });
           }}
         />
       )}
@@ -1238,7 +1262,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     </>
   );
 
-  return { sheetProps, rollMode, setRollMode, sheetProblem, dialogOpen: levelUp !== null || undoOpen || rest !== null || itemActions.open, dialogs };
+  return { sheetProps, rollMode, setRollMode, sheetProblem, dialogOpen: levelUp !== null || origin !== null || undoOpen || rest !== null || itemActions.open, dialogs };
 }
 
 /** What a rest will change on the sheet as shown, said before it is taken: the sheet before and after it, and takeRest's words. */

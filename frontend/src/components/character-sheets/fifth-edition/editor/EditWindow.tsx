@@ -2,8 +2,8 @@
 /**
  * "Edit character" as the creator's window: what the sheet was made of in the creator's own steps, and every field of the sheet
  * under "All fields". The form and its save are the editor's (FifthEditionCharacterEditor.tsx); this only shows them. A level is
- * gained and taken back by the level-up's own windows. Another species, class or background gives nothing here yet: each step
- * says what can be changed.
+ * gained and taken back by the level-up's own windows, and another species, class or background is chosen in a window of its
+ * own (character/changeOrigin), which trades what it gives.
  */
 
 import { useContext, useState, type ReactNode } from 'react';
@@ -33,6 +33,7 @@ import { classSymbol, optionSymbol } from '@/utils/libraryRowContent';
 import { proposeClassSplit, type Ability } from '@/utils/levelUp';
 import { pickedRow } from '@/utils/onePerName';
 import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
+import type { OriginChange } from '@/utils/originChange';
 import { originWords } from '@/utils/originWords';
 import { hitDieOf, storedBackground, storedSpecies } from '@/utils/sheetDefaults';
 import EditedScore from './EditedScore';
@@ -49,6 +50,8 @@ export interface EditHost {
   levelUpOff?: (sheet: EditorForm['data']) => string | undefined;
   /** Opens the question that takes the last level back. */
   onUndoLevelUp?: () => void;
+  /** Opens the window that trades the species, the background or this class for another one. */
+  onChange?: (what: OriginChange['what'], of?: string) => void;
   /** Above every step: the session has ended. */
   notice?: ReactNode;
   /** Something changed here is not saved yet. */
@@ -82,8 +85,16 @@ export const AllFieldsLink = ({ onClick }: { onClick: () => void }) => (
   <button type="button" onClick={onClick} className="touch-hit font-semibold whitespace-nowrap text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand">All fields</button>
 );
 
+/** A note under buttons: its lines are of even length, so no word stands alone on the last. */
+const NOTE = cn(PROSE, 'mt-3 text-balance');
+
+/** Opens the window that trades it. It stands off where someone else has to, which the text `why` says. */
+const ChangeButton = ({ word, of, why, onPress }: { word: string; of?: string; why: string; onPress?: () => void }) => (
+  <Button type="button" variant="soft" className="w-full" aria-label={of && `Change ${word} ${of}`} disabled={!onPress} aria-describedby={onPress ? undefined : why} onClick={onPress}>{`Change ${word}`}</Button>
+);
+
 /** Species and background: what the library says about the one the sheet has, and its name on the sheet. */
-function OriginStep({ form, kind, onByHand }: { form: EditorForm; kind: 'race' | 'background'; onByHand: () => void }) {
+function OriginStep({ form, host, kind, onChange, onByHand }: { form: EditorForm; host: EditHost; kind: 'race' | 'background'; onChange?: () => void; onByHand: () => void }) {
   const words = originWords(form.library.edition);
   const { options, waiting, failed } = useLibraryRows(form.campaignId, 'options');
   const was = form.opened[kind] ?? '';
@@ -92,8 +103,13 @@ function OriginStep({ form, kind, onByHand }: { form: EditorForm; kind: 'race' |
   const word = kind === 'race' ? words.one : 'background';
   const field = (
     <Block className="not-first:mt-6 max-sm:mb-2">
+      {(onChange || host.standsIn) && <ChangeButton word={word} why={`change-${kind}`} onPress={onChange} />}
+      {host.standsIn && <p id={`change-${kind}`} className={NOTE}>Only the character&apos;s own player or the DM can change the {word}.</p>}
+      {onChange && host.unsaved && <p className={NOTE}>This saves your changes first.</p>}
+      <div className={cn((onChange || host.standsIn) && 'mt-6')}>
       <TextEntry label={`Name of the ${word}`} id={`edit-${kind}`} maxLength={SHEET_SHORT_TEXT_MAX} value={now} error={form.errors[kind]} onChange={(value) => form.update(kind, value)}
-        hint={<>The name alone changes here. What it gives is changed in <AllFieldsLink onClick={onByHand} />.</>} />
+        hint={<>The name alone changes here. What it gives is changed {onChange && 'with the button above, or by hand '}in <AllFieldsLink onClick={onByHand} />.</>} />
+      </div>
       {!!was && now !== was && <BackTo to={was} label={label} onClick={() => form.update(kind, was)} />}
     </Block>
   );
@@ -107,11 +123,8 @@ function OriginStep({ form, kind, onByHand }: { form: EditorForm; kind: 'race' |
   return species ? <SpeciesStep state={state} set={() => {}} stored={field} species={options.species} /> : <BackgroundStep state={state} set={() => {}} stored={field} backgrounds={options.backgrounds} numbers={numbers} />;
 }
 
-/** A note under the classes: its lines are of even length, so no word stands alone on the last. */
-const NOTE = cn(PROSE, 'mt-3 text-balance');
-
 /** The sheet's classes, each opens like the creator's. */
-function ClassesStep({ form, host, onLevelUp, onUndo, onByHand }: { form: EditorForm; host: EditHost; onLevelUp?: (className?: string) => void; onUndo?: () => void; onByHand: () => void }) {
+function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { form: EditorForm; host: EditHost; onLevelUp?: (className?: string) => void; onChange?: (className: string) => void; onUndo?: () => void; onByHand: () => void }) {
   const phone = useMediaQuery('(max-width: 639px)');
   const client = useContext(QueryClientContext);
   const { classes: library, waiting } = useLibraryRows(form.campaignId, 'classes');
@@ -138,10 +151,11 @@ function ClassesStep({ form, host, onLevelUp, onUndo, onByHand }: { form: Editor
         picks={(
           <>
             {prog?.subclassTitle && !c.subclass && <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p>}
-            {onLevelUp && split.complete && classes.length > 1 && (
+            {(onLevelUp || onChange || host.standsIn) && (
               // On the opened row's lighter ground a button is ink at 10 %, as in the sheet's opened rows.
-              <div className={cn('grid', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
-                <Button type="button" variant="soft" disabled={off} aria-describedby={off ? 'edit-levels' : undefined} onClick={() => onLevelUp(c.name)}>{`Level up ${c.name}`}</Button>
+              <div className={cn('grid gap-2', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
+                {onLevelUp && split.complete && classes.length > 1 && <Button type="button" variant="soft" disabled={off} aria-describedby={off ? 'edit-levels' : undefined} onClick={() => onLevelUp(c.name)}>{`Level up ${c.name}`}</Button>}
+                {(onChange || host.standsIn) && <ChangeButton word="class" of={classes.length > 1 ? c.name : undefined} why="edit-levels" onPress={onChange && (() => onChange(c.name))} />}
               </div>
             )}
           </>
@@ -177,13 +191,13 @@ function ClassesStep({ form, host, onLevelUp, onUndo, onByHand }: { form: Editor
             {last ? `Remove level takes back ${last.className} ${last.classLevel}, the last level gained.` : 'There is no level-up on record to take back.'}
           </p>
         </>
-      ) : <p className={NOTE}>{host.standsIn ? 'Only the character\'s own player or the DM can change the class and the level.' : 'To gain a level or take one back, open the sheet and choose Level up in its menu.'}</p>}
+      ) : <p id="edit-levels" className={NOTE}>{host.standsIn ? 'Only the character\'s own player or the DM can change the class and the level.' : 'To gain a level or take one back, open the sheet and choose Level up in its menu.'}</p>}
       {!host.standsIn && (
         <p className={NOTE}>
           Class and level can be written by hand in <AllFieldsLink onClick={onByHand} />.
         </p>
       )}
-      {onLevelUp && host.unsaved && <p className={NOTE}>{last ? 'Both save your changes first.' : 'Level up saves your changes first.'}</p>}
+      {(onLevelUp || onChange) && host.unsaved && <p className={NOTE}>These buttons save your changes first.</p>}
     </StepColumns>
   );
 }
@@ -217,11 +231,12 @@ interface Props {
   /** Both save first where something changed. */
   onLevelUp?: (className?: string) => void;
   onUndoLevelUp?: () => void;
+  onChange?: EditHost['onChange'];
   /** To where class and level are written by hand. */
   onByHand: () => void;
 }
 
-export default function EditWindow({ form, host, bonusesToo, step, onStep, details, allFields, accent, saving, problem, note, onSave, onClose, onLevelUp, onUndoLevelUp, onByHand }: Props) {
+export default function EditWindow({ form, host, bonusesToo, step, onStep, details, allFields, accent, saving, problem, note, onSave, onClose, onLevelUp, onUndoLevelUp, onChange, onByHand }: Props) {
   const { data, library } = form;
   const words = originWords(library.edition);
   const steps: FrameStep[] = [
@@ -241,9 +256,9 @@ export default function EditWindow({ form, host, bonusesToo, step, onStep, detai
         facts={[data.characterName, data.race, ...(complete ? classes.map((c) => `${c.name} ${c.level}`) : [data.class]), data.background].filter((f): f is string => !!f?.trim())}
         onStep={(i) => onStep(steps[i].id)} onNext={() => onStep(steps[index + 1].id)} finish="Save" finishing="Saving" busy={saving} problem={problem} note={note} onSave={onSave} onClose={onClose}>
         {host.notice}
-        {at === 'species' && <OriginStep key="race" form={form} kind="race" onByHand={onByHand} />}
-        {at === 'class' && <ClassesStep form={form} host={host} onLevelUp={onLevelUp} onUndo={onUndoLevelUp} onByHand={onByHand} />}
-        {at === 'background' && <OriginStep key="background" form={form} kind="background" onByHand={onByHand} />}
+        {at === 'species' && <OriginStep key="race" form={form} host={host} kind="race" onChange={onChange && (() => onChange('species'))} onByHand={onByHand} />}
+        {at === 'class' && <ClassesStep form={form} host={host} onLevelUp={onLevelUp} onChange={onChange && ((name) => onChange('class', name))} onUndo={onUndoLevelUp} onByHand={onByHand} />}
+        {at === 'background' && <OriginStep key="background" form={form} host={host} kind="background" onChange={onChange && (() => onChange('background'))} onByHand={onByHand} />}
         {at === 'abilities' && <AbilitiesStep form={form} bonusesToo={bonusesToo} />}
         {at === 'details' && (
           <StepColumns><div className="mx-auto w-full sm:max-w-[22rem]" style={accent}><BlockStack>{details}</BlockStack></div></StepColumns>

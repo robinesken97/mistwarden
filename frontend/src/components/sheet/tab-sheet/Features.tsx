@@ -197,12 +197,14 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
 }
 
 /** An origin's head: symbol, name, a class's level, and the info sign that opens its description where this sheet can read it. */
-function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
+function GroupHead({ group, campaignId, onEdit }: { group: FeatureGroup; campaignId: string | null; onEdit?: (step: string) => void }) {
+  const words = useOriginWords();
   const [open, setOpen] = useState(false);
   const readable = useLibraryReadable(campaignId);
   const origin = useOriginSymbol(campaignId);
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   const panel = `origin-${group.key}`;
+  const step = group.kind === 'Other' ? undefined : HEAD_SYMBOL[group.kind];
   // The symbol inline before the word, cut to its ink as the sketch draws it; a subclass shows its class's.
   const title = group.kind === 'Other' ? group.name : (
     <OriginGlyph kind={group.kind === 'Subclass' ? 'class' : HEAD_SYMBOL[group.kind]} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name} symbol={group.kind === 'Species' ? origin('species', group.name) : undefined}>{group.name}</OriginGlyph>
@@ -214,7 +216,9 @@ function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: str
           : group.kind === 'Other' ? 'Typed by hand' : undefined}>
         {title}
       </BlockHeader>
-      {chip && <Unfold open={open} data-under-head=""><div id={panel} className="mb-3 pt-3 text-sm leading-5 text-ink"><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div></Unfold>}
+      {chip && <Unfold open={open} data-under-head=""><div id={panel} className="mb-3 pt-3 text-sm leading-5 text-ink"><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} />
+        {/* To where another one is chosen: the editor, on its step. */}
+        {onEdit && step && <Button variant="soft" className="mt-4 w-full" onClick={() => onEdit(step)}>{`Change ${kindWord(group.kind, words).toLowerCase()}`}</Button>}</div></Unfold>}
     </>
   );
 }
@@ -268,7 +272,7 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
       )}
       {groups.map((group) => (
         <RowGroup as="div" key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${kindWord(group.kind, words)}: ${group.name}`}>
-          <GroupHead group={group} campaignId={campaignId} />
+          <GroupHead group={group} campaignId={campaignId} onEdit={props.onEdit} />
           {group.items.map(({ feature, index }) => (
             <FeatureRow key={index} {...shared} feature={feature} index={index} group={group} pool={pools.find((p) => p.index === index && p.name === feature.name)}
               gift={gifts.find((g) => g.index === index)} pooledAbove={pooledAbove.includes(index)} />

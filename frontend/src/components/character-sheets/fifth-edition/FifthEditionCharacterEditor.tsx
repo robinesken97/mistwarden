@@ -1310,7 +1310,7 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
       {edit && <KeepCopy character={character} />}
       </ScrollBody>
   );
-  // Level up and "Remove level" work on the stored sheet: what was changed here is saved first.
+  // Level up, "Remove level" and another class or origin work on the stored sheet: what was changed here is saved first.
   const savedFirst = (then: () => void) => {
     if (dirtyRef.current) void handleSubmit(then);
     else { onDone?.(); then(); }
@@ -1336,6 +1336,7 @@ const Editor: React.FC<FifthEditionCharacterEditorProps> = ({
           onSave={() => { if (dirtyRef.current || corrected) void handleSubmit(); else onDone?.(); }} onClose={onCancel}
           onByHand={byHand}
           onLevelUp={edit.onLevelUp && ((className) => savedFirst(() => edit.onLevelUp!(className)))}
+          onChange={edit.onChange && ((what, of) => savedFirst(() => edit.onChange!(what, of)))}
           onUndoLevelUp={edit.onUndoLevelUp && (() => savedFirst(edit.onUndoLevelUp!))} />
       ) : (
         <>

@@ -395,7 +395,7 @@ export function SubclassField({ id, prog, level, options, value, source, onChang
     <>
       <EditorField label="Subclass" htmlFor={id} hint={prog.subclassTitle ? `${prog.subclassTitle}, chosen from level ${prog.subclassLevel}.` : undefined}>
         <Select id={id} value={held?.id ?? ''} onChange={(e) => { const s = options.find((x) => x.id === e.target.value); onChange(s?.name, s?.source); }} className={SELECT_BOX}>
-          <option value="">Choose later</option>
+          <option value="">{(!held && value) || 'Choose later'}</option>
           {options.map((s) => <option key={s.id} value={s.id}>{/* Without a campaign both editions are listed. */options.some((x) => x !== s && sameName(x.name, s.name)) ? `${s.name} (${title(s.source)})` : s.name}</option>)}
         </Select>
       </EditorField>
