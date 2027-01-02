@@ -7,7 +7,7 @@
  * caught it; these two dialogs now do too.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { Character, CampaignMembership } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../CharacterSheetEditorModal';
@@ -83,12 +83,13 @@ describe('a sheet that cannot be drawn', () => {
     expect(screen.queryByText('Error loading character sheet')).toBeNull();
   });
 
-  it('shows an error inside the sheet editor, which stays open', () => {
+  it('shows an error in place of the sheet editor, in a window that closes', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    render(<CharacterSheetEditorModal character={broken} onClose={() => {}} />);
+    const onClose = vi.fn();
+    render(<CharacterSheetEditorModal character={broken} onClose={onClose} />);
 
-    expect(screen.getByText('Error loading character sheet')).toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'Edit Character Sheet: Shadow Assassin' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close dialog' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Error loading character sheet' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Close/ }));
+    expect(onClose).toHaveBeenCalled();
   });
 });

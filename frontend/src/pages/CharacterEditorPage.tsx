@@ -1,20 +1,20 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 // ============================================
 // Character Editor Page
-// Allows editing characters for any game system
+// Allows editing characters for any game system; a 5E sheet is edited on its own page, in the window every sheet opens.
 // ============================================
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { canEditCharacterIn, characterEditRefusal } from '@/services/permissions';
-import { useParams, useNavigate } from 'react-router';
+import { Navigate, useParams, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, AlertCircle, Loader2, Lock, Download, FileText, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, AlertCircle, Loader2, Lock, Download, FileText } from 'lucide-react';
 import NewCharacterTemplateModal from '@/components/character/NewCharacterTemplateModal';
 import CharacterSheetSkeleton from '@/components/skeletons/CharacterSheetSkeleton';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import SignedOutNotice from '@/components/common/SignedOutNotice';
-import { useTable } from '@/hooks/useTable';
+import { useTable, type CharacterRoute } from '@/hooks/useTable';
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
 import { reportSignedIn, reportSignedOut } from '@/services/unsavedWork';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,7 +23,6 @@ import characterService from '@/services/character.service';
 import { storeCharacterInList } from '@/hooks/queries';
 import campaignService from '@/services/campaign.service';
 import { CharacterSheetRouter } from '@/components/character-sheets/CharacterSheetRouter';
-import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import type { Character, Campaign } from '@/types';
 import { GameSystem } from '@/types';
 import { isSupportedOrNoSystem } from '@/constants/game-systems';
@@ -362,17 +361,16 @@ export default function CharacterEditorPage() {
     );
   }
 
+  if (character.gameSystem === GameSystem.FIFTH_EDITION) {
+    return <Navigate to={`/characters/${character.id}/play`} replace state={{ ...route, edit: true } satisfies CharacterRoute} />;
+  }
+
   // Main editor
   return (
     <>
-    <ConfirmDialog
+    <UnsavedDialog
       isOpen={confirmLeave}
-      title="Unsaved changes"
-      icon={AlertTriangle}
-      message="You have unsaved changes. Are you sure you want to leave? Your changes will be lost."
-      confirmLabel="Leave"
-      cancelLabel="Stay"
-      variant="warning"
+      title="Leave without saving?"
       onConfirm={() => navigate('/characters', { state: route })}
       onCancel={() => setConfirmLeave(false)}
     />
@@ -452,20 +450,14 @@ export default function CharacterEditorPage() {
       {/* Character Sheet Editor */}
       <div className="p-4">
         {signedOut && <SignedOutNotice />}
-        {/* Without a campaign the sheet's library links read the instance's library, as on the play page. */}
-        <InstanceLibraryContext.Provider value={!character.campaignId}>
-          <CharacterSheetRouter
-            onDirtyChange={setHasUnsavedChanges}
-            onEditStart={() => { editingFromRef.current = characterRef.current; }}
-            character={character}
-            mode="edit"
-            isDm={(campaign?.userRole ?? campaign?.memberships?.find((m) => m.userId === user?.id)?.role) === 'GM'}
-            onSave={handleSheetSave}
-            onCancel={handleCancel}
-            // Only 5E has a page for the sheet itself.
-            onEditEnd={character.gameSystem === GameSystem.FIFTH_EDITION ? () => navigate(`/characters/${character.id}/play`, { replace: true, state: route }) : undefined}
-          />
-        </InstanceLibraryContext.Provider>
+        <CharacterSheetRouter
+          onDirtyChange={setHasUnsavedChanges}
+          onEditStart={() => { editingFromRef.current = characterRef.current; }}
+          character={character}
+          mode="edit"
+          onSave={handleSheetSave}
+          onCancel={handleCancel}
+        />
       </div>
     </div>
 

@@ -12,7 +12,7 @@ import { ListBody } from '@/components/common/ChangeList';
 import SheetRow from '@/components/sheet/SheetRow';
 import { cn } from '@/utils/cn';
 
-export type ConfirmVariant = 'danger' | 'warning' | 'info' | 'quiet';
+export type ConfirmVariant = 'danger' | 'warning' | 'info' | 'quiet' | 'unsaved';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -28,7 +28,7 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   /**
    * Visual style of the confirm button (default: "danger"). "quiet" is the log sketch's question (leiste-neu 5e): a lilac
-   * trash tile, two soft buttons, the word red, and a two-line title centred on the tile.
+   * trash tile, two soft buttons, the word red, and a two-line title centred on the tile. "unsaved" is UnsavedDialog's.
    */
   variant?: ConfirmVariant;
   /** Show spinner and disable buttons while action is in progress */
@@ -73,6 +73,12 @@ const VARIANT_CONFIG: Record<ConfirmVariant, {
   quiet: {
     icon: Trash2,
     ink: 'text-brand-ink',
+    button: 'soft',
+    confirmClass: 'text-danger-ink!',
+  },
+  unsaved: {
+    icon: AlertTriangle,
+    ink: 'text-warning-ink',
     button: 'soft',
     confirmClass: 'text-danger-ink!',
   },
@@ -129,7 +135,7 @@ export default function ConfirmDialog({
         <>
           <Button
             type="button"
-            variant={variant === 'quiet' ? 'soft' : 'secondary'}
+            variant={variant === 'quiet' ? 'soft' : variant === 'unsaved' ? 'primary' : 'secondary'}
             onClick={handleCancel}
             disabled={isLoading}
           >
@@ -162,4 +168,18 @@ export default function ConfirmDialog({
       )}
     </Modal>
   );
+}
+
+/**
+ * The one question before unsaved work is lost: staying is the primary button, losing it is said in the danger ink. A caller words it
+ * itself only where something other than a window with changes goes (a page, a draft, the editing alone).
+ */
+export function UnsavedDialog({
+  title = 'Close without saving?',
+  message = 'Your changes will be lost.',
+  confirmLabel = 'Discard',
+  cancelLabel = 'Keep editing',
+  ...rest
+}: Pick<ConfirmDialogProps, 'isOpen' | 'onConfirm' | 'onCancel'> & Partial<Pick<ConfirmDialogProps, 'title' | 'message' | 'confirmLabel' | 'cancelLabel'>>) {
+  return <ConfirmDialog {...rest} variant="unsaved" title={title} message={message} confirmLabel={confirmLabel} cancelLabel={cancelLabel} />;
 }

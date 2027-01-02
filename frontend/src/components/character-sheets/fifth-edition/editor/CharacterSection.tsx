@@ -3,7 +3,7 @@
 
 import { originWords } from '@/utils/originWords';
 import { useId, type Dispatch, type SetStateAction } from 'react';
-import { Palette, User, X } from 'lucide-react';
+import { ChevronDown, Palette, User, X } from 'lucide-react';
 import NumberField from '@/components/ui/NumberField';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Block } from '@/components/ui/Block';
@@ -59,6 +59,8 @@ interface Props {
   onLevel: (level: number) => void;
   onLevelFocus: () => void;
   onLevelBlur: () => void;
+  /** Without class, level, species and background, which have steps of their own (EditWindow). */
+  brief?: boolean;
 }
 
 function Circle({ htmlFor, title, src, alt }: { htmlFor: string; title: string; src: string | null | undefined; alt: string }) {
@@ -82,8 +84,8 @@ function Picture({ label, input, onChange, title, src, alt, children, notes }: {
         <input id={input} type="file" accept="image/*" aria-label={title} onChange={onChange} className="peer sr-only" />
         <Circle htmlFor={input} title={title} src={src} alt={alt} />
         {children}
-        {notes}
       </div>
+      {notes}
     </Block>
   );
 }
@@ -94,7 +96,7 @@ const RemovePicture = ({ onClick, children }: { onClick: () => void; children: s
   </button>
 );
 
-export default function CharacterSection({ form, standsIn, pictures, colour, onLevel, onLevelFocus, onLevelBlur }: Props) {
+export default function CharacterSection({ form, standsIn, pictures, colour, onLevel, onLevelFocus, onLevelBlur, brief }: Props) {
   const { data, errors, update, opened } = form;
   const id = useId();
   const words = originWords(form.library.edition);
@@ -110,7 +112,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
             {pictures.portrait && <RemovePicture onClick={pictures.onRemovePortrait}>Remove portrait</RemovePicture>}
           </Picture>
           <Picture label="Token picture" input="token-upload" onChange={pictures.onToken} title="Choose a token picture" src={pictures.token} alt={data.characterName || 'Character'}
-            notes={<PortraitNotes error={errors.tokenImage} personal={pictures.personal} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="mt-2 text-center text-sm leading-5" />}>
+            notes={<PortraitNotes error={errors.tokenImage} personal={pictures.personal} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="hint text-center text-sm! text-ink-muted" />}>
             {pictures.token && <RemovePicture onClick={pictures.onRemoveToken}>Remove picture</RemovePicture>}
           </Picture>
         </div>
@@ -120,30 +122,34 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
         value={data.characterName || ''} onChange={(value) => update('characterName', value)} error={errors.characterName}
         hint={standsIn ? 'The name, picture, class and level are for its own player.' : data.playerName ? `Player: ${data.playerName}` : undefined} />
 
+      {!brief && (
+        <>
+          <div className="field-row grid grid-cols-2 gap-x-2">
+            <TextEntry label="Class" id="fifth-edition-class" icon={classIcon(data.class)} placeholder="e.g. Fighter" maxLength={SHEET_SHORT_TEXT_MAX} disabled={standsIn}
+              value={data.class || ''} onChange={(value) => update('class', value)} error={errors.class} />
+            <EditorField label="Level" htmlFor="fifth-edition-level">
+              <span className="contents" onFocus={onLevelFocus} onBlur={onLevelBlur}>
+                <NumberField id="fifth-edition-level" min={1} max={20} fallback={1} value={data.level} onChange={onLevel} disabled={standsIn} aria-describedby={standsIn ? undefined : 'fifth-edition-level-hint'}
+                  aria-invalid={errors.level ? true : undefined} className={cn(NUMBER_BOX, 'w-full', errors.level && 'border-danger-ink!')} />
+              </span>
+              {errors.level && <p className="text-sm leading-5 text-danger-ink">{errors.level}</p>}
+              {!standsIn && data.level !== opened.level && opened.level > 0 && <BackTo to={opened.level} label="Level" onClick={() => onLevel(opened.level)} />}
+            </EditorField>
+            {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">A new level here changes only the proficiency bonus. Level up does the rest.</p>}
+          </div>
+          <div className="field-row grid grid-cols-2 gap-x-2">
+            <TextEntry label={words.One} id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g. Human" maxLength={SHEET_SHORT_TEXT_MAX}
+              value={data.race || ''} onChange={(value) => update('race', value)} error={errors.race} />
+            <TextEntry label="Background" id="fifth-edition-background" icon={<SymbolGlyph src={optionSymbol('background').src} className="block size-3.5" />} placeholder="e.g. Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
+              value={data.background || ''} onChange={(value) => update('background', value)} />
+          </div>
+          {(['race', 'background'] as const).map((key) => !!opened[key] && data[key] !== opened[key] && (
+            <BackTo key={key} to={opened[key]} label={key === 'race' ? words.One : 'Background'} onClick={() => update(key, opened[key])} />
+          ))}
+        </>
+      )}
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Class" id="fifth-edition-class" icon={classIcon(data.class)} placeholder="e.g., Fighter" maxLength={SHEET_SHORT_TEXT_MAX} disabled={standsIn}
-          value={data.class || ''} onChange={(value) => update('class', value)} error={errors.class} />
-        <EditorField label="Level" htmlFor="fifth-edition-level">
-          <span className="contents" onFocus={onLevelFocus} onBlur={onLevelBlur}>
-            <NumberField id="fifth-edition-level" min={1} max={20} fallback={1} value={data.level} onChange={onLevel} disabled={standsIn} aria-describedby={standsIn ? undefined : 'fifth-edition-level-hint'}
-              aria-invalid={errors.level ? true : undefined} className={cn(NUMBER_BOX, 'w-full', errors.level && 'border-danger-ink!')} />
-          </span>
-          {errors.level && <p className="text-sm leading-5 text-danger-ink">{errors.level}</p>}
-          {!standsIn && data.level !== opened.level && opened.level > 0 && <BackTo to={opened.level} label="Level" onClick={() => onLevel(opened.level)} />}
-        </EditorField>
-        {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">A new level here changes only the proficiency bonus. Level up in the sheet menu does the rest.</p>}
-      </div>
-      <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label={words.One} id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
-          value={data.race || ''} onChange={(value) => update('race', value)} error={errors.race} />
-        <TextEntry label="Background" id="fifth-edition-background" icon={<SymbolGlyph src={optionSymbol('background').src} className="block size-3.5" />} placeholder="e.g., Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
-          value={data.background || ''} onChange={(value) => update('background', value)} />
-      </div>
-      {(['race', 'background'] as const).map((key) => !!opened[key] && data[key] !== opened[key] && (
-        <BackTo key={key} to={opened[key]} label={key === 'race' ? words.One : 'Background'} onClick={() => update(key, opened[key])} />
-      ))}
-      <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Alignment" id="fifth-edition-alignment" placeholder="e.g., Lawful Good" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Alignment" id="fifth-edition-alignment" placeholder="e.g. Lawful Good" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.alignment || ''} onChange={(value) => update('alignment', value)} />
         <NumberEntry label="Experience Points" icon={elementSymbol('xp')} id="fifth-edition-experience" min={0} fallback={0} value={data.experiencePoints ?? 0}
           onChange={(value) => update('experiencePoints', value)}>
@@ -155,9 +161,11 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
 
       <EditorField label="Theme color">
         <button type="button" title="Change theme color" aria-label={`Theme color: ${colour.has ? current : 'Default'}`} aria-expanded={colour.open} onClick={() => colour.setOpen((open) => !open)}
-          className={cn(FIELD_BOX, 'flex w-full items-center justify-center gap-2')}>
+          className={cn(FIELD_BOX, 'grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2')}>
           <Palette aria-hidden="true" className="size-4.5 text-ink-secondary" />
           <span className="[text-box:trim-both_cap_alphabetic]">{colour.has ? current : 'Default'}</span>
+          {/* As a closed select shows it (fields-mid): the word on the box's own middle. */}
+          <ChevronDown aria-hidden="true" className="-mr-1 size-4.5 justify-self-end text-ink-muted" />
         </button>
         {colour.has && <BackTo to="Default" label="Theme color" onClick={colour.clear} />}
         {colour.open && (
@@ -181,7 +189,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
                 onChange={(e) => { if (e.target.value === '' || /^#[0-9A-Fa-f]{0,6}$/.test(e.target.value)) colour.custom(e.target.value); }}
                 className={cn(FIELD_BOX, 'w-full')} />
             </div>
-            <p className="hint text-center text-sm text-ink-muted">Enter hex code (e.g., #b91c1c)</p>
+            <p className="hint text-center text-sm text-ink-muted">Enter hex code (e.g. #b91c1c)</p>
             {errors.themeColor && <p role="alert" className="text-center text-sm text-danger-ink">{errors.themeColor}</p>}
             {colour.isCustom && colour.hex && <p className="text-center text-sm text-ink-muted">Custom: {colour.hex}</p>}
           </Block>
