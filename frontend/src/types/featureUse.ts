@@ -11,5 +11,7 @@ export type FeatureUseRequest = Use & (
   | { do: 'trade'; way: 'slot' | 'points'; level: number }
   /** So many points of a price that is chosen, on `target` where it falls on another creature. */
   | { do: 'spend'; points: number; target?: Creature }
+  /** The ally that may attack or move at once: a card asks its player. */
+  | { do: 'order'; target: Creature }
 );
 export type FeatureUseAck = { ok: true; warning?: string; /** A card asks first: nothing is spent yet. */ asked?: true; /** Answered from memory: the earlier use counted. */ repeated?: true } | { ok: false; error: string };

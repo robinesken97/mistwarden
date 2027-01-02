@@ -391,6 +391,7 @@ export function modifierTitle(m: Modifier): string | null {
       const more = [m.each.dice && `${m.each.dice} more ${m.each.dice === 1 ? 'die' : 'dice'}`, m.each.amount && `${m.each.amount} more`, m.each.rounds && `${m.each.rounds} more ${m.each.rounds === 1 ? 'round' : 'rounds'}`].filter(Boolean).join(' and ');
       return does && `${does}, ${more} for each ${m.per ? `${m.per} points` : 'point'} more`;
     }
+    case 'allyActs': return `An ally may ${m.does.map((d) => (d === 'attack' ? 'attack' : `move${m.half ? ' half its speed' : ''}`)).join(' or ')} at once`;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
   }
@@ -485,6 +486,7 @@ export function modifierLine(m: Modifier): string {
     const most = formulaText(m.most);
     return [onAction(m.action), `for ${m.least ?? 1}${most === String(m.least ?? 1) ? '' : ` to ${most ?? 'some'}`} of ${m.from ? [m.from].flat()[0] : 'its own points or uses'}`, m.to && `one creature within ${m.feet ?? 5} ft`].filter(Boolean).join(', ');
   }
+  if (m.kind === 'allyActs') return [onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.feet} ft`, m.reaction && 'with its reaction', m.safe && 'without opportunity attacks'].filter(Boolean).join(', ');
   if (m.kind === 'extraAttack') return EXTRA_AFTER[m.after];
   if (m.kind === 'itemGate') return 'For anyone else its effects do nothing.';
   if (m.kind === 'summonBuff') return ['While in use', m.spells && `summoned with ${m.spells.join(' or ')}`, m.types && `${m.types.join(' or ')} only`].filter(Boolean).join(', ');

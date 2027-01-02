@@ -10,6 +10,7 @@
  * - A request sent again with its `requestId` gets the first one's answer, so a double press pays once.
  */
 
+import { randomUUID } from 'crypto';
 import type { Character, Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
@@ -19,23 +20,33 @@ import { lockAndRead, takeNamedCost, takeOwnUse } from '../utils/featureSpend';
 import { forPoints } from '../utils/chosenCost';
 import { toJson } from '../utils/prisma-json';
 import { baseFeatureName } from '../utils/rules/effects';
+import { opposed } from '../utils/rules/effects/aura';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { sheetModifiers } from '../utils/rules/effects/evaluate';
 import { formulaValue } from '../utils/rules/effects/formula';
-import { readEffects, type Modifier } from '../utils/rules/effects/model';
+import { readEffects, type AllyActs, type Modifier } from '../utils/rules/effects/model';
+import { costPayerNames, type FeatureCost } from '../utils/rules/fifthEdition';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetAfterTrade, traded } from '../utils/slotTrade';
+import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
 import type { FeatureUseOf, FeatureUseRequest } from '../validators/featureUse';
+import { economyOf, getState } from '../websocket/initiativeState';
+import type { Token } from '../websocket/shared';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { slotClaim, takeClaim } from './combatCosts';
-import { resolveTargets } from './effects';
+import { oneAtATime, sheetOf } from './combatEvents';
+import { campaignEffectsMode, resolveTargets } from './effects';
+import { tellGms } from './falls';
 import { featureUser, oneUseAtATime, type HealMember } from './featureHeal';
 import { NotPaid } from './featureSave';
+import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
 import { afterUse, carryUse, holderOfCharacter, type MomentHolder } from './moments';
+import { canReact, endOffer, giveFreeMove, isDown, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type EventCardClose } from './reactions';
+import { sidesOf } from './sides';
 import { formOf } from './transform';
-import { mapTokens } from './turnEconomy';
+import { campaignSettings, changeEconomy, mapTokens, surpriseRefusal } from './turnEconomy';
 import { noteSpent } from './turnEvents';
 
 export type FeatureUsed = { ok: true; warning?: string; asked?: true } | { ok: false; error: string };
@@ -74,6 +85,7 @@ const run = (using: Using): Promise<FeatureUsed> => {
   switch (data.do) {
     case 'trade': return trade(using, data);
     case 'spend': return spend(using, data);
+    case 'order': return order(using, data);
   }
 };
 
@@ -111,6 +123,19 @@ async function takeLimit(tx: Prisma.TransactionClient, { character, entry, data 
   const spent = await takeOwnUse(tx, character.id, data.featureIndex, entry.name);
   if (!spent.ok) throw new NotPaid(spent.error);
   return spent.character;
+}
+
+/** What a use costs: `cost` of the feature that pays, else one of its own uses where it counts them. The DM goes on without, and is told. */
+async function payUse(tx: Prisma.TransactionClient, using: Using, cost: FeatureCost | undefined): Promise<Character | null> {
+  const { character, entry, gm, warnings, data } = using;
+  const payers = cost ? costPayerNames(cost) : [entry.name];
+  if (!cost && !entry.uses) return null;
+  const limit = cost ? await takeLimit(tx, using, payers) : null;
+  const paid = cost ? await takeNamedCost(tx, character.id, cost) : await takeOwnUse(tx, character.id, data.featureIndex, entry.name);
+  if (paid.ok) return paid.character;
+  if (!gm) throw new NotPaid(paid.error);
+  warnings.push(paid.error);
+  return limit;
 }
 
 /**
@@ -177,4 +202,85 @@ async function spend(using: Using, { points, target, at }: FeatureUseOf<'spend'>
   const used = await carryUse(io, member.campaignId, holder, { source: { kind: 'feature', name }, trigger: { on: 'used', ...forPoints(block, points) } }, sheet,
     !onto ? undefined : harms ? { tokenId: onto.at.token.id } : { other: onto.at }, { pay, price: `${points} ${payers[0]}` });
   return used.ok ? done(using, used.asked && { asked: true }) : used;
+}
+
+// ── An ally acts at once (model.ts AllyActs) ──
+
+const ACT_WORDS = { attack: 'attack', move: 'move' } as const;
+const HIDDEN_BAR = 'It cannot take reactions now';
+
+/**
+ * The card goes to the ally's player and the DM, and costs the ally its reaction only as it is used. The attack is then rolled from the ally's own sheet, as
+ * in answer to a reaction's card, and a move is its player's to make. Without cards (outside a fight, effects by hand) it is said.
+ * An effect hidden from the players that keeps the ally from reacting is told to the DM alone: the order is given, and no card comes.
+ */
+async function order(using: Using, { target, at }: FeatureUseOf<'order'>): Promise<FeatureUsed> {
+  const { io, member, sheet, entry, own } = using;
+  const { campaignId } = member;
+  const block = blocksOf(sheet, entry, 'allyActs')[at ?? 0];
+  if (!block) return refuse(`${entry.name} lets nobody act`);
+  const named = await targetOf(using, target, block.feet);
+  if (!named.ok) return named;
+  const { token, mapId } = named.at;
+  const who = tokenPublicName(token);
+  if (own && (token.id === own.token.id || (token.characterId && token.characterId === own.token.characterId))) return refuse(`${entry.name} is for another creature`);
+  const sides = own ? await sidesOf(campaignId, [own.token, token]) : null;
+  if (sides && opposed(sides.get(own!.token.id), sides.get(token.id))) return refuse(`${entry.name} is for an ally`);
+  if (await isDown(campaignId, token)) return refuse(`${who} is at 0 hit points`);
+  const fight = getState(campaignId);
+  const entryOf = () => getState(campaignId).combatants.find((c) => c.tokenId === token.id);
+  const asks = fight.active && !!mapId && !!entryOf() && (await campaignEffectsMode(campaignId)) !== 'manual';
+  const bar = block.reaction ? await cannotReact(campaignId, token, using.settings.rules) : null;
+  if (bar && bar !== HIDDEN_BAR) return refuse(`${who}: ${bar}`);
+  const made = await carryOut(using, block.action, (tx) => payUse(tx, using, block.cost), block.cost ? costPayerNames(block.cost) : []);
+  if (!made.ok) return made;
+  const name = entry.name.slice(0, 100);
+  const acts = block.does.map((d) => `${ACT_WORDS[d]}${d === 'move' && block.half ? ' up to half its speed' : ''}`).join(' or ');
+  const does = `${who} may ${acts} at once${block.reaction ? ', with its reaction' : ''}`;
+  if (bar) await tellGms(campaignId, name, `${name}: ${does}, but an effect hidden from the players keeps it from reacting: nobody was asked.`, token.id);
+  if (bar || !asks) {
+    if (!bar) await sayOf(io, campaignId, named.at, name, `${does} (by hand)`);
+    return done(using);
+  }
+  await offerReaction(io, campaignId, token, {
+    kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: own?.token.id ?? null, triggerName: own ? tokenPublicName(own.token) : null,
+    text: `${name}: ${does}.`, mode: 'auto', options: block.does.map((d) => ({ key: d, name: d === 'attack' ? 'Attack' : `Move${block.half ? ' up to half your speed' : ''}` })),
+  }, reactionTimeoutMs(using.settings.automation), closeOrder(campaignId, name, block), { on: `order:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, ...(!block.reaction && { free: true as const }) });
+  return done(using, { asked: true });
+}
+
+/** Why this creature takes no reaction now, or null. */
+async function cannotReact(campaignId: string, token: Token, rules: Parameters<typeof surpriseRefusal>[1]): Promise<string | null> {
+  const fighting = getState(campaignId).active ? getState(campaignId).combatants.find((c) => c.tokenId === token.id) : undefined;
+  if (fighting && economyOf(fighting).reaction) return 'the reaction is used this round';
+  return surpriseRefusal(fighting, rules, 'react') ?? (canReact(token) ? null : 'it is incapacitated') ?? (await reactionsBarred(campaignId, [token])).get(token.id) ?? null;
+}
+
+const closeOrder = (campaignId: string, name: string, block: AllyActs): EventCardClose => (io, card, choice, by, answer) => oneAtATime(card.id, async () => {
+  if (!offerOpen(card.id)) return refuse('That is over');
+  if (choice === 'use') {
+    const picked = answer.option ?? (card.options!.length === 1 ? card.options![0].key : undefined);
+    if (!block.does.some((d) => d === picked)) return refuse('Pick one of those offered');
+    const token = (await mapTokens(campaignId, card.mapId))?.tokens.find((t) => t.id === card.reactorTokenId);
+    if (!token || (await isDown(campaignId, token))) return refuse('It cannot act now');
+    if (block.reaction) {
+      const barred = await cannotReact(campaignId, token, (await campaignSettings(campaignId)).rules);
+      if (barred) return refuse(barred);
+      const spent = changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
+      if (!spent.ok) return spent;
+      void skipEventCardsOf(campaignId, token.id, { late: false, exceptId: card.id });
+      await resendInitiativeState(io, campaignId);
+    }
+    if (picked === 'move' && block.safe) giveFreeMove(campaignId, token.id);
+    await sayOf(io, campaignId, { token, mapId: card.mapId }, name, picked === 'attack' ? `${tokenPublicName(token)} attacks at once: roll it from its sheet` : `${tokenPublicName(token)} moves at once${block.half ? ', up to half its speed' : ''}${block.safe ? ', without provoking opportunity attacks' : ''}`);
+  }
+  await endOffer(io, card.id, choice, by);
+  return { ok: true };
+});
+
+/** Said to the DMs and the creature's owner; of one without a sheet to the DMs alone. */
+async function sayOf(io: Server, campaignId: string, { token }: MomentHolder, name: string, text: string): Promise<void> {
+  const sheet = await sheetOf(campaignId, token);
+  if (sheet) await say(io, campaignId, sheet, name, text, token.visible === false);
+  else await tellGms(campaignId, name, `${name}: ${text}`, token.id);
 }

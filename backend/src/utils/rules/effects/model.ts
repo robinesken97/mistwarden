@@ -405,7 +405,9 @@ export type Modifier =
   /** Points or uses traded for a spell slot, or a slot for them, as its holder asks (services/featureUse.ts). */
   | ({ kind: 'slotTrade' } & SlotTrade)
   /** A use whose price its holder chooses, and what it does grows with it (services/featureUse.ts). */
-  | ({ kind: 'chosenCost' } & ChosenCost);
+  | ({ kind: 'chosenCost' } & ChosenCost)
+  /** A use that lets an ally act at once (services/featureUse.ts). */
+  | ({ kind: 'allyActs' } & AllyActs);
 /**
  * What a `knack` does:
  * - `neverSurprised`: no suggestion names its holder as surprised while it is conscious (services/stealth.ts suggestSurprise);
@@ -511,7 +513,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost', 'allyActs'];
 
 /**
  * A spell modifier, by what it does:
@@ -655,6 +657,21 @@ export interface ChosenCost {
   duration?: EffectDuration;
   each: { dice?: number; amount?: number; rounds?: number };
 }
+
+/**
+ * A use on one ally within `feet`, whose player is asked by a card, in a fight: it may make one attack at once, or `move`, `half` its speed alone and with
+ * `safe` without provoking opportunity attacks. `reaction`: it takes the ally's reaction. The use costs `cost`, else one of the feature's own uses where it counts them.
+ */
+export interface AllyActs {
+  does: Array<(typeof ALLY_ACTS)[number]>;
+  feet: number;
+  reaction?: true;
+  half?: true;
+  safe?: true;
+  cost?: FeatureCost;
+  action?: 'action' | 'bonus';
+}
+export const ALLY_ACTS = ['attack', 'move'] as const;
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */
 export const SAVE_ATTACK_SHAPES = ['cone', 'line', 'sphere', 'one'] as const;

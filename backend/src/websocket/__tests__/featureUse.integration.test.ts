@@ -256,3 +256,75 @@ describe('a price that is chosen, and what grows with it', () => {
     expect([await spentOf(), (await read()).hp.temporary]).toEqual([2, 0]);
   });
 });
+
+describe('an ally attacks or moves at once', () => {
+  const name = 'Test Signal';
+  const signal = (block: Extra = {}) => store([feature(name, [{ kind: 'allyActs', does: ['attack', 'move'], feet: 30, reaction: true, action: 'bonus', ...block } as Modifier], uses(3))]);
+  const order = (tokenId = 'ally', socket = player) => use({ do: 'order', target: { tokenId } }, name, 0, socket);
+  const answer = (socket: ClientSocket, id: string, more: Extra = { choice: 'use', option: 'attack' }) => call(socket, 'reaction.resolve', { id, ...more });
+  const card = () => eventually(() => offers.other[0], (o) => !!o);
+
+  it('asks the ally\'s player, whose reaction it takes as it is used, once', async () => {
+    await signal();
+    fight('hero', 'ally', 'orc');
+    expect(await order()).toMatchObject({ ok: true, asked: true });
+    const offer = await card();
+    expect([offer.reactorTokenId, offer.options?.map((o) => o.key), offers.player.length]).toEqual(['ally', ['attack', 'move'], 0]);
+    expect([await spentOf(), economy('hero')?.bonus, economy('ally')?.reaction ?? false]).toEqual([1, true, false]);
+    expect(await answer(player, offer.id)).toMatchObject({ ok: false });
+    expect((await Promise.all([answer(other, offer.id), answer(other, offer.id)])).filter((a) => a.ok)).toHaveLength(1);
+    expect(economy('ally')?.reaction).toBe(true);
+    await eventually(() => said.other, (s) => s.some((t) => t.includes('attack')));
+  });
+
+  it('takes no reaction where the rule asks for none, nor where the ally lets it pass', async () => {
+    await signal({ reaction: undefined, does: ['move'] });
+    fight('hero', 'ally', 'orc');
+    await order();
+    expect(await answer(other, (await card()).id, { choice: 'use' })).toMatchObject({ ok: true });
+    expect(economy('ally')?.reaction ?? false).toBe(false);
+    await signal();
+    fight('hero', 'ally', 'orc');
+    offers.other.length = 0;
+    await order();
+    expect(await answer(other, (await card()).id, { choice: 'skip' })).toMatchObject({ ok: true });
+    expect(economy('ally')?.reaction ?? false).toBe(false);
+  });
+
+  it('asks nobody who has no reaction, is down, a foe, too far off or its own user, and takes nothing', async () => {
+    await signal({ feet: 10 });
+    fight('hero', 'ally', 'orc');
+    for (const id of ['orc', 'hero']) expect(await order(id)).toMatchObject({ ok: false });
+    setState(campaignId, { ...getState(campaignId), combatants: getState(campaignId).combatants.map((c) => (c.tokenId === 'ally' ? { ...c, economy: { ...economy('ally'), reaction: true } } : c)) } as never);
+    expect(await order()).toMatchObject({ ok: false, error: expect.stringContaining('reaction') });
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [], { hp: { current: 0, maximum: 40, temporary: 0 } })) } });
+    fight('hero', 'ally', 'orc');
+    expect(await order()).toMatchObject({ ok: false });
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [])) } });
+    await signal({ feet: 5 });
+    expect(await order()).toMatchObject({ ok: false, error: expect.stringContaining('5 feet') });
+    expect([await spentOf(), economy('hero')?.bonus ?? false, offers.other.length]).toEqual([0, false, 0]);
+  });
+
+  it('tells the DM alone of a hidden effect that keeps the ally from reacting', async () => {
+    await signal();
+    fight('hero', 'ally', 'orc');
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: allyId, hidden: true, effect: toJson({ name: 'Test Hex', source: { kind: 'spell', name: 'Test Hex' }, modifiers: [{ kind: 'noReactions' }] }) } });
+    const told = await order();
+    expect(told).toMatchObject({ ok: true });
+    await eventually(() => said.gm, (s) => s.some((t) => t.includes(name) && t.includes('hidden')));
+    expect([offers.other.length, JSON.stringify([told, said.player, said.other]).includes('hidden')]).toEqual([0, false]);
+  });
+
+  it('is only said where effects are kept by hand, and outside a fight', async () => {
+    await automation({ effects: 'manual' });
+    await signal();
+    fight('hero', 'ally', 'orc');
+    expect(await order()).toMatchObject({ ok: true });
+    await eventually(() => said.other, (s) => s.some((t) => t.includes('by hand')));
+    clearState(campaignId);
+    await automation({});
+    expect(await order()).toMatchObject({ ok: true });
+    expect(offers.other).toHaveLength(0);
+  });
+});

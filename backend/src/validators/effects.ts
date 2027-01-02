@@ -21,6 +21,7 @@ import {
   type FeatureRecharge,
 } from '../utils/rules/fifthEdition';
 import {
+  ALLY_ACTS,
   CONTEXT_TAGS,
   DAMAGE_TYPES,
   DEFENSE_PIERCES,
@@ -572,6 +573,10 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => !!m.duration === ('modifiers' in m.does), { path: ['duration'], message: 'An effect, and nothing else, lasts' })
     .refine((m) => !m.each.rounds || (!!m.duration && 'rounds' in m.duration), { path: ['each'], message: 'Only a number of rounds grows' })
     .refine((m) => grows(m.does as Pick<ChosenCost, 'does'>['does'], m.each), { path: ['each'], message: 'There are no such dice, or no such number, to grow' }),
+  z.object({
+    kind: z.literal('allyActs'), does: z.array(z.enum(ALLY_ACTS)).min(1).max(2), feet: whole(5, 1000), reaction: z.literal(true).optional(), half: z.literal(true).optional(), safe: z.literal(true).optional(),
+    cost: fromReader(readFeatureCost, 'cost').optional(), action: z.enum(['action', 'bonus']).optional(),
+  }).strict().refine((m) => m.does.includes('move') || (!m.half && !m.safe), { message: 'Half the speed, and without opportunity attacks, is of a move' }),
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
