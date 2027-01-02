@@ -1032,6 +1032,7 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
     await tx.tokenTemplate.create({
       data: {
         ...t, hp: t.hp ?? Prisma.JsonNull, statBlock: t.statBlock ? toJson(t.statBlock) : Prisma.JsonNull,
+        object: t.object ? toJson(t.object) : Prisma.JsonNull, siege: t.siege ? toJson(t.siege) : Prisma.JsonNull,
         disposition: t.disposition ?? null, createdById: gmId, campaignId,
       },
     });

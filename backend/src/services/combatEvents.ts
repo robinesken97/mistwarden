@@ -138,6 +138,7 @@ import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/ru
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
 import { ABOUT_TARGET, allyNearTarget, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt } from '../utils/rules/targetContext';
 import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
+import { siegeCover } from '../utils/siegeCover';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
 import { spellcastingOf } from '../utils/creatureSpells';
@@ -294,7 +295,7 @@ export async function spellRowOf(campaignId: string, spell: NonNullable<CombatSa
  * healing that names neither a spell nor a feature. Healing goes by `withheld`. What a feature does is read off the stored sheet (featureSaveOf), what a weapon's hit asks for by the server.
  */
 async function wholeByLibrary(campaignId: string, event: CombatEvent, tokens: readonly Token[]): Promise<boolean> {
-  if (event.feature) return true;
+  if (event.feature || event.siege) return true;
   if (!event.spell) return event.kind === 'attack';
   const { id, name } = event.spell;
   const row = await spellRowOf(campaignId, { name, ...(id && { id }) });
@@ -1013,7 +1014,7 @@ export const requestCombat = (io: Server, member: CombatMember, request: CombatR
   once(member, request.requestId, async () => resolveRequest(io, member, await requestAsked(member, request)));
 
 /** A request that is itself a reaction already chosen on a card: `pay` spends it, in place of anything of the turn, once nothing else refuses it. */
-interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** The feature's own DC, in place of the spell save DC. */ dc?: number; /** An attack its target turned on another creature: it is not turned again. */ redirected?: { note?: string }; /** The feature that asks for the save, with what a failure leaves. */ feature?: { name: string; effect?: Effect; move?: number }; /** Who may read its damage (CombatEvent.damageFor). */ damageFor?: string[] }
+interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** The feature's own DC, in place of the spell save DC. */ dc?: number; /** An attack its target turned on another creature: it is not turned again. */ redirected?: { note?: string }; /** The feature that asks for the save, with what a failure leaves. */ feature?: { name: string; effect?: Effect; move?: number }; /** Who may read its damage (CombatEvent.damageFor). */ damageFor?: string[]; /** A siege weapon's shot (CombatEvent.siege). */ siege?: true }
 
 /**
  * A save that a rule of the table asks for with its own DC (a spray of fire, services/firearms.ts): the asker's own request
@@ -1022,6 +1023,10 @@ interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 
  */
 export const requestRuleSave = (io: Server, member: CombatMember, request: CombatSaveRequest, dc: number): Promise<RequestAnswer> =>
   resolveRequest(io, member, request, { pay: async () => ({ ok: true }), onSuccess: 'none', dc });
+
+/** A siege weapon's shot, made by who fires it (services/siege.ts, which has checked and counted the step): an attack roll, or a save against the weapon's `dc`. */
+export const requestSiegeShot = (io: Server, member: CombatMember, request: CombatAttackRequest | CombatSaveRequest, save?: { dc: number; half: boolean }): Promise<RequestAnswer> =>
+  resolveRequest(io, member, request, { pay: async () => ({ ok: true }), onSuccess: save?.half ? 'half' : 'none', ...(save && { dc: save.dc }), siege: true });
 
 /** Whether a request spends a use of a feature: Flurry of Blows, a frenzy, an option of a cast (Metamagic, Overchannel, Sculpt Spells), also one only told. */
 function usesFeature(request: CombatRequest & TurnFields): boolean {
@@ -1148,6 +1153,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ...(ask && { feature: { name: ask.name, ...(ask.effect && { effect: ask.effect }), ...(ask.immunity && { immunity: ask.immunity }), ...(ask.toZero && { toZero: true as const }), ...(ask.move && { move: ask.move }), ...(ask.passed && { passed: ask.passed }), ...(ask.hinders && { hinders: ask.hinders }) } }),
     ...(asReaction?.feature && { feature: asReaction.feature }),
     ...(thrown && { flask: thrown.flask }),
+    ...(asReaction?.siege && { siege: true as const }),
     ...(request.kind === 'attack' && isMeleeAttack(request) && { melee: true as const }),
     ...(attackKind && { attackKind }),
     ...(request.kind === 'attack' && actor && now.active && now.currentTokenId === actor.id && ranUp(campaignId, actor, targets[0].token)),
@@ -1249,7 +1255,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, actor!.id, event.id, claim) : { ok: true, warnings: [], undo: null };
   if (!counted.ok) return counted;
   // A weapon's attack fires its ammunition (SRD 5.1); a thrown weapon keeps its own piece.
-  const shot = request.kind === 'attack' && !request.spell && !request.weaponAttack?.thrown && request.weapon ? { attack: request.weapon.name, properties: request.weaponAttack?.properties } : null;
+  const shot = request.kind === 'attack' && !request.spell && !asReaction?.siege && !request.weaponAttack?.thrown && request.weapon ? { attack: request.weapon.name, properties: request.weaponAttack?.properties } : null;
   const piece = thrown ? await takeThrown(member, actorSheet!.id, thrown.name, request.spend)
     : shot && actorSheet ? await fireShot(member, actorSheet.id, shot.attack, shot.properties) : null;
   if (piece && !piece.ok) {
@@ -1708,7 +1714,10 @@ async function resolveAttack(
   if (added.length > 0) event.roll.dice = dice.map((d, i) => ({ ...d, total: (added[i].total ?? 0) * (d.dice.startsWith('-') ? -1 : 1) }));
   await rollExtraD20(io, asked, event, token);
   const base = await armorClassOf(campaignId, token);
-  const cover = request.cover ? { label: coverLabel(request.cover), amount: COVER_BONUS[request.cover] } : undefined;
+  // A siege tower covers who is inside, where that is more than the cover the request names.
+  const inside = siegeCover(asked.table.tokens, token, asked.actor);
+  const level = inside && COVER_BONUS[inside] > COVER_BONUS[request.cover ?? 'none'] ? inside : request.cover;
+  const cover = level ? { label: coverLabel(level), amount: COVER_BONUS[level] } : undefined;
   const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
   // Half cover an effect on the target gives (`cover`), where the attack's own is less: a part of its Armor Class, so the attacker is not told of it.
   const ignores = request.spell ? spellIgnores(mods) : attackIgnores(request.weaponAttack ?? {}, mods).map((i) => i.ignore);
@@ -1739,7 +1748,7 @@ async function resolveAttack(
   const mayHit = target.outcome === 'miss' && !!actorSheet;
   if (request.damage && mode !== 'manual' && (target.outcome !== 'miss' || mayHit)) {
     // What the hit deals besides, where the request left it out (services/hitFollowUps.ts).
-    const damage = await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true, event.ranFt);
+    const damage = event.siege ? request.damage : await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true, event.ranFt);
     const traits: HitTraits = {
       ...spellTraits(!!request.spell), ...(!request.spell && { attack: true }),
       // A creature's own trait is read here: its player's page is not sent the stat block. A sheet's attacks, a form's too, say it themselves.
@@ -2115,6 +2124,14 @@ const saveTagsFor = async (campaignId: string, event: CombatEvent, token: Token,
 });
 const eventSaveTags = async (campaignId: string, event: CombatEvent) => saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await spellRowsInPlay(campaignId, event.spell)) : readEffects([event.feature?.effect])?.[0] });
 
+/** What a siege tower the creature is in adds to its Dexterity save (SRD 5.1, Cover); undefined for none. */
+async function siegeSaveCover(campaignId: string, event: CombatEvent, token: Token, ability: AbilityKey): Promise<{ label: string; amount: number } | undefined> {
+  if (ability !== 'dex' || objectOf(token)) return undefined;
+  const tokens = (await tableMap(campaignId, event.targets[0].creature.mapId))?.tokens ?? [];
+  const level = siegeCover(tokens, token, tokens.find((t) => t.id === event.actor?.tokenId) ?? null);
+  return level ? { label: coverLabel(level, 'Dex save'), amount: COVER_BONUS[level] } : undefined;
+}
+
 /** Roll one target's save (the server, or its player as `asked` says) and fill its outcome and damage. */
 async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number; typed?: TypedRoll; ability?: AbilityKey } | undefined, audience: SaveAudience): Promise<void> {
   if (event.against?.kind !== 'dc') return;
@@ -2127,7 +2144,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   if (abilities) target.ability = ability;
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none). So
   // does the spell where someone who reads the roll is not sent who cast it.
-  const saved = await rollRowSave(io, campaignId, row, ability, (audience.actorTold && (event.spell?.name ?? event.feature?.name)) || 'Save', null, undefined, {
+  const saved = await rollRowSave(io, campaignId, row, ability, (audience.actorTold && (event.spell?.name ?? event.feature?.name)) || 'Save', null, await siegeSaveCover(campaignId, event, token, ability), {
     ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }), ...(answer?.typed && { typed: answer.typed }),
     ...(disadvantage && { disadvantage }),
     combat: { combatEventId: event.id, audience, ...(token.nameHidden && { tokenId: token.id }) }, tags,

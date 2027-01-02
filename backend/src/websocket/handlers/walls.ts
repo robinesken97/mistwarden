@@ -28,7 +28,7 @@ import { withMagicalDarkness, zonesAfterWalls } from '../../services/areaZones';
 import { echoedOpId } from '../opId';
 import { ackFrom, refuseRequest } from '../ack';
 import { readTokens } from '../../utils/prisma-json';
-import { announceDoors, arcaneLockApplied, arcaneLocksApplied, closedByPlayer, KNOCK_GM_ONLY, creaturesOf, DOOR_LOCKED, isDoor, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
+import { announceDoors, arcaneLockApplied, arcaneLocksApplied, closedByPlayer, KNOCK_GM_ONLY, creaturesOf, DOOR_BROKEN, DOOR_LOCKED, isDoor, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
 import { triggersAfterDoorOpened } from '../../services/areaTriggers';
 import { tryDoor } from '../../services/doorTry';
 import { DoorKnockSchema, DoorTrySchema } from '../../validators/walls';
@@ -269,6 +269,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
           // refused if it went out of it.
           const door = existing[idx];
           if (!seesDoor(door, map, sight)) return { refused: 'You cannot see that door', current: door };
+          if (door.broken) return { refused: DOOR_BROKEN, current: door };
           const targetType = sent.type;
           const currentType = existing[idx].type;
           // Locked doors cannot be opened by players, but for an Arcane Lock's
@@ -315,7 +316,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       // The sender's page skips the echo of its own edit, having drawn it. Where what is stored is not what it drew (a
       // secret door shut, a wall again; a stuck one freed), the event goes without the id, so the page takes it.
       const theirs = wallSentTo(role, after);
-      const asDrawn = role === 'GM' ? theirs.stuck === sent.stuck : theirs.type === sent.type;
+      const asDrawn = role === 'GM' ? theirs.stuck === sent.stuck && theirs.broken === sent.broken && theirs.structure?.hp.current === sent.structure?.hp.current : theirs.type === sent.type;
       await emitToMapReadersAs(io, campaignId, mapId, 'wall:updated', (role) =>
         wallChangeSentTo(role, mapId, before, after, asDrawn ? echoedOpId(data) : {})
       );
@@ -479,7 +480,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       // unlocked, is told nothing, and is not sent the map again.
       const { before, stored } = outcome.done;
       // Without the sender's id where a door was freed, as wall:update: the page takes the list, not writing `stuck` back.
-      const asDrawn = stored.every((wall, i) => wall.stuck === next[i].stuck);
+      const asDrawn = stored.every((wall, i) => wall.stuck === next[i].stuck && wall.broken === next[i].broken && wall.structure?.hp.current === next[i].structure?.hp.current);
       await emitToMapReadersAs(io, campaignId, mapId, 'walls:replaced', (role) =>
         wallsReplacedSentTo(role, mapId, before, stored, asDrawn ? echoedOpId(data) : {})
       );

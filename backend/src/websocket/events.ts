@@ -48,6 +48,7 @@ import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
 import { registerCreatureCombatHandlers } from './handlers/creatureCombat';
 import { registerCombatHandlers } from './handlers/combat';
+import { registerSiegeHandlers } from './handlers/siege';
 import { registerTurnUndeadHandlers } from './handlers/turnUndead';
 import { registerEventPromptHandlers } from './handlers/eventPrompts';
 import { registerTransformHandlers } from './handlers/transform';
@@ -428,6 +429,7 @@ export function registerEventHandlers(io: Server): void {
     // Mistwarden, 2026-12-18: a stat block creature in combat, the GM's alone.
     registerCreatureCombatHandlers(io, socket);
     registerCombatHandlers(io, socket);
+    registerSiegeHandlers(io, socket);
     registerTurnUndeadHandlers(io, socket);
     registerEventPromptHandlers(io, socket);
     registerTransformHandlers(io, socket);

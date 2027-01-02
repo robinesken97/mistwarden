@@ -239,7 +239,7 @@ export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | '
   id: 'plain', stage: 'plain', round: 'plain', secret: 'plain', createdAt: 'plain',
   kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped',
   heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
-  missed: 'kept', missedDown: 'kept', denied: 'kept', targetAsked: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept', ranFt: 'kept',
+  missed: 'kept', missedDown: 'kept', denied: 'kept', targetAsked: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', siege: 'kept', melee: 'kept', attackKind: 'kept', ranFt: 'kept',
   opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', damageFor: 'kept', byPlayer: 'kept', open: 'kept',
 };
 const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));

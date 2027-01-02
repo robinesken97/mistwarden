@@ -11,6 +11,7 @@ import type { FogState, FogOperation, CarriedLight } from '../types/walls';
 import type { CreatureCombatState } from '../utils/creatureState';
 import type { TokenSummon } from '../validators/tokens';
 import type { TokenObject } from '../utils/rules/worldRules';
+import type { SiegeLogEntry, TokenSiege } from '../utils/rules/siegeWeapons';
 import type { FormSight } from '../utils/visibilityRule';
 import type { SentMemory } from '../utils/exploredMemory';
 import type { Server } from 'socket.io';
@@ -132,6 +133,10 @@ export interface Token {
   boons?: 'on' | 'off' | null;
   /** Mistwarden, 2026-12-25: what an object token is made of (utils/rules/worldRules.ts objectOf). The GM's alone: not in PLAYER_TOKEN_FIELDS. GM-only on write. */
   object?: TokenObject | null;
+  /** Mistwarden, 2027-01-02: the siege weapon an object token is (utils/rules/siegeWeapons.ts); a player is sent its steps alone (utils/tokenMask.ts). GM-only on write. */
+  siege?: TokenSiege | null;
+  /** The steps taken of late, to take them back (services/siege.ts). The GM's alone: not in PLAYER_TOKEN_FIELDS. Written only by the server. */
+  siegeLog?: SiegeLogEntry[];
   /** Mistwarden, 2027-01-01: the whole party's one token on a travel map, at most one a map; no fog covers it. GM-only on write. */
   party?: boolean;
   /** A place's own scene. The GM's alone: not in PLAYER_TOKEN_FIELDS. Emptied when that scene is deleted. GM-only on write. */
@@ -428,6 +433,23 @@ export const SOCKET_CEILINGS = {
   'door.try': {
     windows: [{ limit: 5, windowMs: SECOND }],
     refusal: 'Too many tries at a door at once. Wait a moment, then try again.',
+  },
+  'wall.damage': gmEvent('hits on walls'),
+  'wall.attack': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many attacks at once. Wait a moment, then try again.',
+  },
+  'wall.attack.damage': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many attacks at once. Wait a moment, then try again.',
+  },
+  'siege.step': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many steps at once. Wait a moment, then try again.',
+  },
+  'siege.undo': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many steps taken back at once. Wait a moment, then try again.',
   },
   'door.knock': {
     windows: [{ limit: 5, windowMs: SECOND }],

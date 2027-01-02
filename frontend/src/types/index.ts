@@ -1309,6 +1309,10 @@ export interface Token {
   elevation?: number;
   /** Mistwarden, 2026-12-25: what an object token is made of (backend utils/rules/worldRules.ts); GM only, never sent to a player. */
   object?: import('@/utils/rules/worldRules').TokenObject | null;
+  /** Mistwarden, 2027-01-02: the siege weapon an object token is (utils/rules/siegeWeapons.ts); a player is sent its steps and `done` alone (`SiegeSent`). */
+  siege?: import('@/utils/rules/siegeWeapons').TokenSiege | null;
+  /** The steps taken of late, the DM's alone; written by the server only. */
+  siegeLog?: import('@/utils/rules/siegeWeapons').SiegeLogEntry[];
 }
 
 export interface Position {
@@ -1907,6 +1911,8 @@ export interface UpdateTokenRequest {
   elevation?: number;
   /** Mistwarden, 2026-12-25: what an object token is made of (backend utils/rules/worldRules.ts); GM only, never sent to a player. */
   object?: import('@/utils/rules/worldRules').TokenObject | null;
+  /** Mistwarden, 2027-01-02: the siege weapon it is (utils/rules/siegeWeapons.ts); GM only. */
+  siege?: import('@/utils/rules/siegeWeapons').TokenSiege | null;
 }
 
 // ============================================

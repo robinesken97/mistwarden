@@ -796,16 +796,17 @@ export function wallSentTo(role: string | undefined, wall: WallSegment): WallSeg
 
 /** A wall as anyone but the GM is sent it: a locked door as a closed one, a secret door that is shut as a wall, and nothing of either (services/doorLocks.ts). */
 function playersWall(wall: WallSegment): WallSegment {
-  const { lockDc: _dc, arcaneLock: _arcane, lockPasses: _passes, lockSuppressedRounds: _knock, secret, findDc: _find, breakDc: _break, stuck: _stuck, ...seen } = wall;
+  const { lockDc: _dc, arcaneLock: _arcane, lockPasses: _passes, lockSuppressedRounds: _knock, secret, findDc: _find, breakDc: _break, stuck: _stuck, structure: _structure, ...seen } = wall;
   if (secret && (seen.type === 'door-closed' || seen.type === 'door-locked')) return { ...seen, type: 'wall' };
   return seen.type === 'door-locked' ? { ...seen, type: 'door-closed' } : seen;
 }
 
-/** Whether two walls match in every field a member is sent. The lock's and a secret door's fields are the GM's alone, so a player's copies have none. */
+/** Whether two walls match in every field a member is sent. The lock's, a secret door's and the structure's fields are the GM's alone, so a player's copies have none. */
 function sameWall(a: WallSegment, b: WallSegment): boolean {
   return a.id === b.id && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2 && a.type === b.type
     && a.lockDc === b.lockDc && a.arcaneLock === b.arcaneLock && a.lockPasses === b.lockPasses && a.lockSuppressedRounds === b.lockSuppressedRounds
-    && a.secret === b.secret && a.findDc === b.findDc && a.breakDc === b.breakDc && a.stuck === b.stuck;
+    && a.secret === b.secret && a.findDc === b.findDc && a.breakDc === b.breakDc && a.stuck === b.stuck
+    && a.broken === b.broken && JSON.stringify(a.structure) === JSON.stringify(b.structure);
 }
 
 /**

@@ -374,6 +374,8 @@ export async function prepareCampaignExport(
       showHpBar: template.showHpBar,
       statBlock: template.statBlock,
       sightRadius: template.sightRadius,
+      object: template.object,
+      siege: template.siege,
     });
   }
 

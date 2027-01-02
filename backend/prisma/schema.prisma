@@ -1806,6 +1806,9 @@ model TokenTemplate {
   showHpBar   Boolean @default(false)
   statBlock   Json? // NpcStatBlock or null
   sightRadius Float? // For dynamic lighting (grid squares)
+  /// What an object is made of (utils/rules/worldRules.ts TokenObject), and the siege weapon it is (utils/rules/siegeWeapons.ts TokenSiege); null for neither
+  object      Json?
+  siege       Json?
 
   // Ownership
   createdById String?

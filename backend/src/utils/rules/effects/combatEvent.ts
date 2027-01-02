@@ -495,6 +495,8 @@ export interface CombatEvent {
   redirected?: true;
   /** GMs only: the flask of the actor's inventory this attack throws (services/thrownFlasks.ts), taken from it when it was asked for. */
   flask?: ThrownFlask;
+  /** Server only: a siege weapon's shot (services/siege.ts), worked by the actor: nothing the actor's own features or weapons do goes with it. */
+  siege?: true;
   /** Server only: the attack is a melee weapon's, by the range its request names. */
   melee?: true;
   /** Server only: a melee or a ranged attack, a weapon's or a spell's, for the reactions that ask; absent where nothing says. */
