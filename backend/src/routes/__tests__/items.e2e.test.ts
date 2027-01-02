@@ -90,7 +90,8 @@ beforeAll(async () => {
   for (const p of [player, otherPlayer]) {
     await prisma.campaignMembership.create({ data: { userId: p.id, campaignId, role: 'PLAYER', characterIds: [] } });
   }
-});
+  // Four sign-ins, the first of them on a machine that has yet to load everything.
+}, 30000);
 
 afterAll(async () => {
   await prisma.itemTemplate.deleteMany({ where: { OR: [{ source: `custom:${tag}` }, { name: { endsWith: run } }] } });
