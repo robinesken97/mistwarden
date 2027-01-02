@@ -7,6 +7,9 @@
  *   RISES     lying still: by more than --limit MB an hour over the blank page; in use, where memory comes and goes: what is left
  *             once collected is over the first reading by 150 MB (it warms up) and --limit an hour. A small leak wants more --minutes.
  *   PILES UP  held at its highest more than 2.5 times what is left once collected: canvases dropped and made anew, say.
+ *             This browser also falls behind with its garbage now and then, where Safari on the same build did not: run it again,
+ *             and compare builds with `__XPC_JSC_useGC=0` set before the command. Nothing is collected then, and what the page
+ *             grows by is the garbage it makes, much the same every time.
  *
  * macOS only. On the seed of measure-table.mjs and against a production build: the development one holds memory of its own.
  *
