@@ -81,23 +81,27 @@ export function AttackStrip({ event, nobody, busy, onDismiss, onStart }: StripPr
 /** `onFight`: what broke the rest can be fought here. It is the main action then, and going on with the rest the quiet one. */
 interface NightProps { night: NightView; busy?: boolean; onResume: () => void; onFight?: () => void }
 
+/** Put away, from the strip and from its card. */
+const LATER = { label: 'Later', title: 'The rest waits in Pass time.' };
+
 export function NightStrip({ night, busy, onDismiss, onLook, onResume, onFight }: NightProps & StripProps & { onLook: () => void }) {
   return (
     <TableStrip
       title="Long rest"
       icon={Moon}
-      lead={() => brokenWords(night)}
+      lead={(short) => brokenWords(night, short)}
+      shorter
       said={brokenWords(night)}
       notes={nightNotes(night)}
-      dismiss={{ title: 'The rest waits in Pass time.', onClick: onDismiss, label: 'Later' }}
+      dismiss={{ ...LATER, onClick: onDismiss }}
       busy={busy}
       onOpen={onLook}
-      actions={[{ label: 'Look', onClick: onLook, soft: true }, { label: 'Go on resting', onClick: onResume, soft: !!onFight, loading: busy && !onFight }, ...(onFight ? [{ label: 'Fight', onClick: onFight, loading: busy }] : [])]}
+      actions={[{ label: 'Look', title: 'Opens who is awake and who sleeps, to wake them or end the night.', onClick: onLook, soft: true }, { label: 'Go on resting', onClick: onResume, soft: !!onFight, loading: busy && !onFight }, ...(onFight ? [{ label: 'Fight', onClick: onFight, loading: busy }] : [])]}
     />
   );
 }
 
-export function NightCard({ night, busy = false, takesFocus, onResume, onFight, onEnd, onWake, onClose }: NightProps & { takesFocus?: boolean; onEnd: () => void; onWake: (characterId: string) => void; onClose: () => void }) {
+export function NightCard({ night, busy = false, takesFocus, onResume, onFight, onEnd, onWake, onDismiss }: NightProps & StripProps & { takesFocus?: boolean; onEnd: () => void; onWake: (characterId: string) => void }) {
   const tokens = useGameStore((s) => s.tokens);
   const tokenOf = (characterId: string) => Object.values(tokens).find((t) => t.characterId === characterId)?.id ?? null;
   const rows = (those: NightView['awake'], wake = false) => (
@@ -132,7 +136,7 @@ export function NightCard({ night, busy = false, takesFocus, onResume, onFight, 
       )}
       grouped
       primary={onFight ? { label: 'Fight', onClick: onFight, loading: busy } : { label: 'Go on resting', onClick: onResume, loading: busy }}
-      secondary={{ label: 'Close', onClick: onClose, disabled: busy }}
+      secondary={{ ...LATER, onClick: onDismiss, disabled: busy }}
       takesFocus={takesFocus}
       className={cn(CARD, 'text-pretty')}
     />

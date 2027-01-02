@@ -42,9 +42,9 @@ function brokenBy(by: NonNullable<NightView['by']>): string {
   const text = by.text.trim().replace(/\.$/, '');
   return /^\d+ [\p{L}-]+$/u.test(text) ? text : 'an encounter';
 }
-/** "The long rest is broken by 3 Wolves after 2 hours." */
-export const brokenWords = ({ by, restedMinutes }: Pick<NightView, 'by' | 'restedMinutes'>): string =>
-  `The long rest is broken${by ? ` by ${brokenBy(by)}` : ''} ${restedMinutes > 0 ? `after ${clock(restedMinutes)}` : 'in its first minute'}.`;
+/** "The long rest is broken by 3 Wolves after 2 hours." `short`: without the time. */
+export const brokenWords = ({ by, restedMinutes }: Pick<NightView, 'by' | 'restedMinutes'>, short = false): string =>
+  `The long rest is broken${by ? ` by ${brokenBy(by)}` : ''}${short ? '' : restedMinutes > 0 ? ` after ${clock(restedMinutes)}` : ' in its first minute'}.`;
 /** What becomes of it. */
 export const NIGHT_GOES_ON = 'Less than an hour of combat or travel: go on resting. An hour or more: the rest starts over.';
 

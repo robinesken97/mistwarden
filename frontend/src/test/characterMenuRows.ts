@@ -29,7 +29,7 @@ export function characterMenuRows(): string[] {
     if (!(row instanceof HTMLButtonElement)) throw new Error(`an unknown row: ${row.outerHTML}`);
     const attributes = Array.from(row.attributes).map((a) => a.name);
     const off = attributes.includes('disabled') ? ' (off)' : '';
-    if (attributes.filter((a) => a !== 'disabled').join() !== 'class') throw new Error(`"${row.textContent}" carries ${attributes.join(', ')}`);
+    if (attributes.filter((a) => a !== 'disabled' && a !== 'title').join() !== 'class') throw new Error(`"${row.textContent}" carries ${attributes.join(', ')}`);
     const look = LOOKS[row.className];
     if (look === undefined) throw new Error(`"${row.textContent}" looks unlike any item: ${row.className}`);
     // A menu without symbols (the initiative's, as its sketch draws it) is its words alone.
