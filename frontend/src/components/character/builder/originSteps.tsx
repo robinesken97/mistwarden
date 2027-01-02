@@ -117,6 +117,8 @@ export interface OriginStepProps {
   set: (patch: Partial<BuilderState>) => void;
   /** Editing a character: what can be changed about the one it has. The list and every choice inside it stay away. */
   stored?: ReactNode;
+  /** Another one for a finished character: from the library only, a name of one's own is typed on its sheet, and a class keeps its level. */
+  another?: boolean;
 }
 
 /** A species row's line: bonuses (six alike folded to "+1 to all"), speed, subspecies. */
@@ -135,16 +137,18 @@ function speciesLine(s: SpeciesRow) {
 /** The list's search and its group of rows, then "Your own" with the add row. */
 function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn, hitDie, children }: {
   noun: string; plural: string; group: string; search: string; onSearch: (s: string) => void; count: number;
-  own: ReactNode; onOwn: (name: string, hitDie: number) => void; hitDie?: boolean; children: ReactNode;
+  own: ReactNode; /** Without it only the library's are offered. */ onOwn?: (name: string, hitDie: number) => void; hitDie?: boolean; children: ReactNode;
 }) {
   return (
     <>
       <SearchBox value={search} onChange={onSearch} aria-label={`Search ${plural}`} placeholder={`Search ${plural}`} />
       <RowGroup title={group} count={count} as="div">{children}</RowGroup>
-      <RowGroup title="Your own" as="div">
-        {own && <ChoiceList>{own}</ChoiceList>}
-        <OwnEntry label={`Add your own ${noun}`} field={`Name of your own ${noun}`} placeholder={`Your own ${noun}`} hitDie={hitDie} onOwn={onOwn} />
-      </RowGroup>
+      {onOwn && (
+        <RowGroup title="Your own" as="div">
+          {own && <ChoiceList>{own}</ChoiceList>}
+          <OwnEntry label={`Add your own ${noun}`} field={`Name of your own ${noun}`} placeholder={`Your own ${noun}`} hitDie={hitDie} onOwn={onOwn} />
+        </RowGroup>
+      )}
     </>
   );
 }
@@ -175,7 +179,7 @@ export const Detail = ({ label, empty, children }: { label: string; empty: strin
 const FIELDS = 'flex flex-col gap-6';
 export const factIcon = (Icon: typeof Ruler) => <Icon className={RULED_ICON} aria-hidden="true" />;
 
-export function SpeciesStep({ state, set, stored, species }: OriginStepProps & { species: SpeciesRow[] }) {
+export function SpeciesStep({ state, set, stored, another, species }: OriginStepProps & { species: SpeciesRow[] }) {
   const words = useOriginWords();
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
@@ -268,7 +272,7 @@ export function SpeciesStep({ state, set, stored, species }: OriginStepProps & {
         <StoredOne group={words.One} lead={speciesDisc(row ?? state.species)} title={state.species.subspecies || state.species.name} // With a subspecies its bonuses are not the species' alone: the details add them up.
           line={row ? (state.species.subspecies ? row.name : speciesLine(row)) : NOT_LISTED}>{stored}</StoredOne>
       ) : <ChooseColumn noun={words.one} plural={words.many} group={words.Many} search={search} onSearch={setSearch} count={found.length}
-        onOwn={(name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
+        onOwn={another ? undefined : (name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
         own={state.species && !row && <ChoiceRow selected title={state.species.name} line={`Your own ${words.one}`} lead={speciesDisc(state.species)} onClick={() => undefined} />}>
         <TwoUp items={found} render={(s) => (
           <ChoiceRow key={s.id} selected={s === entry} title={s.name} lead={speciesDisc(s)}
@@ -400,7 +404,7 @@ export function SubclassField({ id, prog, level, options, value, source, onChang
   );
 }
 
-export function ClassStep({ state, set, classes, subclasses, detail, Ring = ClassRing }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined; /** Draws a class's ring in place of the builder's own marks. */ Ring?: typeof ClassRing }) {
+export function ClassStep({ state, set, another, classes, subclasses, detail, Ring = ClassRing }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined; /** Draws a class's ring in place of the builder's own marks. */ Ring?: typeof ClassRing }) {
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = classes.find((c) => c.id === state.cls?.id);
@@ -413,7 +417,7 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
       intro={row ? (detail?.id === row.id ? detail.description : null) : 'Your own class'}
       first={(
         <div className={FIELDS}>
-          <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />
+          {!another && <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />}
           {prog && (
             <SubclassField id="builder-subclass" prog={prog} level={level} options={subclasses.filter((s) => row && sameName(s.className, row.name))} value={state.cls.subclass} source={state.cls.subclassSource}
               onChange={(subclass, subclassSource) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass, subclassSource } })} />
@@ -425,7 +429,7 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
   return (
     <StepColumns aside={phone ? undefined : <Detail label="Selected class" empty="Choose a class, or add your own.">{details(false)}</Detail>}>
       <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
-        onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] })}
+        onOwn={another ? undefined : (name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] })}
         own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={parts([<DieWord die={state.cls.hitDie} />])} lead={<Ring name={state.cls.name} />} onClick={() => undefined} open={phone ? details(true) : undefined} />}>
         <TwoUp items={found} render={(c) => (
           <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<Ring name={c.name} />}
@@ -445,7 +449,7 @@ const skillWord = (name: string) => {
   return <span className={cn('whitespace-nowrap', VALUE_WORD)}><Icon className={PART_ICON} aria-hidden="true" />{name}</span>;
 };
 
-export function BackgroundStep({ state, set, stored, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
+export function BackgroundStep({ state, set, stored, another, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
   const [search, setSearch] = useState('');
   const phone = useMediaQuery('(max-width: 639px)');
   const row = pickedRow(backgrounds, state.background?.id ? state.background : null);
@@ -526,7 +530,7 @@ export function BackgroundStep({ state, set, stored, backgrounds, numbers }: Ori
       {stored && state.background ? (
         <StoredOne group="Background" lead={backgroundDisc()} title={state.background.name} line={row ? lineOf(row) : NOT_LISTED}>{stored}</StoredOne>
       ) : <ChooseColumn noun="background" plural="backgrounds" group="Backgrounds" search={search} onSearch={setSearch} count={found.length}
-        onOwn={(name) => set({ background: { name }, backgroundSkills: [] })}
+        onOwn={another ? undefined : (name) => set({ background: { name }, backgroundSkills: [] })}
         own={state.background && !row && <ChoiceRow selected title={state.background.name} line="Your own background" lead={<ClassRing name={state.background.name} />} onClick={() => undefined} />}>
         <ChoiceList>
           {found.map((b) => (

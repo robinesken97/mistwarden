@@ -115,6 +115,8 @@ export type OpenChoice = { left: number } & (
 export interface PlannedChange {
   /** The new sheet, to be saved whole. Its levels on record are written as it is first read: a screen that only shows `rows` and `open` does not wait for them. */
   readonly sheet: Sheet;
+  /** The new sheet with its levels on record as they were, there at once: for a picker that asks what the character has. */
+  preview: Sheet;
   rows: ChangedRow[];
   open: OpenChoice[];
   /** The creator's state the new sheet was made from: a screen shows it in the creator's steps and hands back what it changed. */
@@ -1058,7 +1060,7 @@ export function planChange(sheet: Sheet, change: OriginChange, library: ChangeLi
   if (at < 0) throw new OriginChangeError(`This character has no levels in ${change.of}.`);
   const { next, scope, openImprovements } = nextBuilt(old, change, at, library);
   const state: BuilderState = { ...next.state, ...(change.what === 'class' && { spells: next.classes[at].spells, improvements: next.classes[at].improvements }) };
-  if (!scope.whole && sameName(scope.old.sub || '-', scope.now.sub || '-')) return { sheet, rows: [], open: [], state, leftOut: [] };
+  if (!scope.whole && sameName(scope.old.sub || '-', scope.now.sub || '-')) return { sheet, preview: sheet, rows: [], open: [], state, leftOut: [] };
 
   // Gear is no level's: worked out once, on the sheet as it is.
   const gear = change.keepGear ? undefined : changedGear(sheet, old, next, scope, library);
@@ -1092,6 +1094,7 @@ export function planChange(sheet: Sheet, change: OriginChange, library: ChangeLi
   let finished: Sheet | undefined;
   return {
     get sheet() { return (finished ??= recorded()); },
+    preview: top.sheet,
     rows: changedRows(sheet, top.sheet, old, next, scope, top.was, top.now, unsure, gear?.rows ?? [], library),
     open: openChoices(top.sheet, next, scope, top.was, top.now, openImprovements, library), state, leftOut: top.leftOut,
   };
@@ -1249,4 +1252,79 @@ function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, no
   for (const lesson of now.lessons) if (lesson.pick && keyIsOf(scope, 'now', lessonId(lesson.key))) out.push({ kind: 'lesson', field: 'lessons', lesson, left: left(lesson.pick.count, state.lessons?.[lesson.key]?.spells.length ?? 0) });
   for (const choice of sheetChoices(sheet, rows(library.mappings))) if (keyIsOf(scope, 'now', choice.feature) && choice.count > 0) out.push({ kind: 'feature', field: 'choicePicks', choice, left: choice.open });
   return out;
+}
+
+// ── The new class's hit dice ──
+
+/** The levels of a class whose hit points are its hit die's, rolled or average: every one but the character's first, which is the whole die. */
+export function hitDieLevels(sheet: Sheet, className: string): number[] {
+  const at = rows(sheet.classes).findIndex((c) => sameName(c.name, className));
+  const level = at < 0 ? 0 : sheet.classes![at].level;
+  return Array.from({ length: level }, (_, i) => i + 1).filter((n) => at > 0 || n > 1);
+}
+
+/**
+ * The changed sheet with the new class's hit dice as rolled instead of the average `planChange` counts, by class level.
+ * A level on record keeps its roll, as one gained by the level-up does; `loose` is what the others add, which nothing records.
+ */
+export function withHitDieRolls(sheet: Sheet, className: string, rolled: Readonly<Record<number, number>>): { sheet: Sheet; loose: number } {
+  const average = averageHitDie(hitDieOf(sheet, className, {}) ?? 8);
+  const by = (level: number) => (rolled[level] === undefined ? 0 : rolled[level] - average);
+  const entries = rows(sheet.levelUps);
+  const onRecord = new Set(entries.filter((e) => sameName(e.className, className)).map((e) => e.classLevel));
+  const loose = hitDieLevels(sheet, className).filter((n) => !onRecord.has(n)).reduce((sum, n) => sum + by(n), 0);
+  let sum = loose;
+  const levelUps = entries.map((e): LevelUpEntry => {
+    const own = sameName(e.className, className) && hitDieLevels(sheet, className).includes(e.classLevel) && rolled[e.classLevel] !== undefined;
+    const [before, after] = [sum, sum + (own ? by(e.classLevel) : 0)];
+    sum = after;
+    if (!before && !after && !own) return e;
+    return {
+      ...e,
+      ...(own && { hpRoll: rolled[e.classLevel], hpGain: e.hpGain + after - before, choices: { ...e.choices, hp: 'roll' as const } }),
+      // What undoing the level puts back counts the dice before it too.
+      changes: e.changes.map((c) => ((c.path === 'hp.maximum' || c.path === 'hp.current') && typeof c.before === 'number' && typeof c.after === 'number'
+        ? { ...c, before: c.before + before, after: c.after + after } : c)),
+    };
+  });
+  const hp = sheet.hp && { ...sheet.hp, maximum: Math.max(1, sheet.hp.maximum + sum), current: sheet.hp.current > 0 ? Math.max(1, sheet.hp.current + sum) : sheet.hp.current };
+  return { sheet: { ...sheet, ...(hp && { hp }), ...(sheet.levelUps && { levelUps }) }, loose };
+}
+
+/** The rolls of a class's hit dice on record, by class level: what bringing the class back puts in again. */
+export const recordedRolls = (sheet: Sheet, className: string): Record<number, number> =>
+  Object.fromEntries(rows(sheet.levelUps).flatMap((e) => (sameName(e.className, className) && e.hpRoll !== undefined ? [[e.classLevel, e.hpRoll]] : [])));
+
+// ── What a screen hands in, and back again ──
+
+/** The creator's fields a change of one kind may hold. Any other (a Custom origin, gold, scores, a name) is no part of it and stays as the sheet has it. */
+const FIELDS: Readonly<Record<OriginChange['what'], readonly (keyof BuilderState)[]>> = {
+  species: ['species', 'speciesChoices', 'flexibleSplit', 'speciesSkills', 'speciesFeats', 'languages', 'lessons', 'grantPicks', 'choicePicks'],
+  background: ['background', 'backgroundSkills', 'languages', 'lessons', 'grantPicks', 'choicePicks'],
+  class: ['cls', 'classSkills', 'improvements', 'optionalFeatures', 'equipmentChoices', 'weaponPicks', 'spells', 'lessons', 'grantPicks', 'choicePicks'],
+};
+const fieldsOf = (what: OriginChange['what'], state: Partial<BuilderState>): Partial<BuilderState> =>
+  Object.fromEntries(FIELDS[what].filter((f) => state[f] !== undefined).map((f) => [f, state[f]]));
+
+const CHOSEN = { species: 'species', background: 'background', class: 'cls' } as const;
+const partOf = (o: object | null | undefined) => (o && ('subclass' in o ? o.subclass : 'subspecies' in o ? o.subspecies : undefined)) || '';
+const sameOne = (a: { name: string; source?: string } | null | undefined, b: { name: string; source?: string } | null | undefined) =>
+  !!a && !!b && sameName(a.name, b.name) && (!a.source || !b.source || a.source === b.source);
+
+/** The picks of a change after one more: another one starts them anew, and the one the sheet has is no change at all. */
+export function addedPick(what: OriginChange['what'], stored: BuilderState, picks: Partial<BuilderState>, patch: Partial<BuilderState>): Partial<BuilderState> {
+  const key = CHOSEN[what];
+  const has = stored[key], next = patch[key], now = picks[key] ?? has;
+  const added = { ...picks, ...fieldsOf(what, patch) };
+  if (next === undefined) return added;
+  if (sameOne(next, has) && (!sameOne(now, has) || partOf(next) === partOf(has))) return {};
+  return sameOne(next, now) ? added : fieldsOf(what, patch);
+}
+
+/** What brings the origin of `before` back to a sheet changed since: undo. The dice as rolled then come back too, those on record. */
+export function changeBack(sheet: Sheet, before: Sheet, change: Pick<OriginChange, 'what' | 'of'> & { now: string; /** What `withHitDieRolls` added beside the levels on record. */ loose?: number }, library: ChangeLibrary): Sheet {
+  const was = storedState(before, library, change.of);
+  const hp = sheet.hp && { ...sheet.hp, maximum: Math.max(1, sheet.hp.maximum - (change.loose ?? 0)), current: Math.min(sheet.hp.current, Math.max(1, sheet.hp.current - (change.loose ?? 0))) };
+  const back = planChange({ ...sheet, ...(hp && { hp }) }, { what: change.what, ...(change.what === 'class' && { of: change.now }), state: fieldsOf(change.what, was) }, library).sheet;
+  return change.what === 'class' && was.cls && !sameName(was.cls.name, change.now) ? withHitDieRolls(back, was.cls.name, recordedRolls(before, was.cls.name)).sheet : back;
 }

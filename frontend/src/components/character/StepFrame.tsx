@@ -64,6 +64,8 @@ export interface StepFrameProps {
   onCreateNow?: () => void;
   /** Editing a stored character: `finish` stands beside Next on every step and saves. */
   onSave?: () => void;
+  /** A change is given up: a Cancel beside Next on every step. A phone has the close button alone. */
+  onCancel?: () => void;
   onClose: () => void;
   /** Closing leads to the table one came from: the close button says so, and the first step's Back does it too. */
   toTable?: boolean;
@@ -125,7 +127,7 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, onClose, toTable = false, problem, note, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, onCancel, onClose, toTable = false, problem, note, children }: StepFrameProps) {
   // Escape waits for a running save, as the X does.
   const frame = useFocusTrap(true, busy ? undefined : onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -231,6 +233,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               : <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-[calc(100%_+_4px)] max-sm:flex-none" labels={track.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />}
             <div className="flex shrink-0 items-center gap-2 max-sm:flex-1">
               {onSkip && !last && <Button type="button" variant="soft-ghost" className="sm:-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
+              {onCancel && <Button type="button" variant="soft-ghost" className="-ml-3 !px-3 max-sm:hidden" disabled={busy} onClick={onCancel}>Cancel</Button>}
               {!(editing && last) && <Button type="button" variant={editing ? 'soft' : 'soft-accent'} className="max-sm:flex-1" disabled={busy || nextDisabled} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>
                 {last ? <><Check className="ink-gap size-[1.125rem] shrink-0" aria-hidden="true" /><span className={CAP}>{busy ? finishing : finish}</span></>
                   : <><span className={CAP}>{steps[index + 1].label}</span><ArrowRight className="-mr-[.1875rem] -ml-1.5 size-[1.125rem] shrink-0" aria-hidden="true" /></>}

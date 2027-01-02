@@ -114,19 +114,21 @@ export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | nul
   );
 }
 
-export function ImprovementsCard({ state, set, numbers, prog, feats, facts, featsAllowed = true, freeFeat = false }: {
+export function ImprovementsCard({ state, set, numbers, prog, feats, facts, featsAllowed = true, freeFeat = false, only }: {
   state: BuilderState; set: (patch: Partial<BuilderState>) => void; numbers: SpeciesNumbers; prog: ClassProgression | undefined; feats: FeatRow[];
   facts?: FeatFacts;
   /** The campaign's Feats rule: off, an improvement is scores only and no extra feat is offered. A species feat stays: it is the species'. */
   featsAllowed?: boolean;
   /** The campaign's free feat at level 1 (tableRules.ts freeFeatAtLevel1): the first extra feat is offered from the start and has no remove button. Only with Feats on. */
   freeFeat?: boolean;
+  /** A finished character's change: only the choices it asks for, without the extra feats. */
+  only?: { levels: readonly number[]; speciesFeats: boolean };
 }) {
   const words = useOriginWords();
   const free = freeFeat && featsAllowed;
   useEffect(() => { if (free && state.extraFeats.length === 0) set({ extraFeats: [null] }); }, [free, state.extraFeats.length, set]);
   const modes = featsAllowed ? MODES : MODES.filter(([m]) => m !== 'feat');
-  const levels = asiLevels(prog, state.cls?.level ?? 0);
+  const levels = only?.levels ?? asiLevels(prog, state.cls?.level ?? 0);
   const first = asiLevels(prog, 20)[0];
   const setExtra = (i: number, f: BuilderFeat | null) => set({ extraFeats: state.extraFeats.map((x, j) => (j === i ? f : x)) });
 
@@ -161,8 +163,9 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
     );
   };
 
-  const count = (numbers.featChoices ?? 0) + levels.length + state.extraFeats.length;
-  const note = levels.length > 0 ? null
+  const speciesFeats = only && !only.speciesFeats ? 0 : numbers.featChoices ?? 0;
+  const count = speciesFeats + levels.length + state.extraFeats.length;
+  const note = levels.length > 0 || only ? null
     : !state.cls ? 'Choose a class for its ability score improvements.'
       : first ? `${state.cls.name} gets its first ability score improvement at level ${first}.`
         : `${state.cls.name} lists no ability score improvements here. Use an extra feat or a bonus with a custom source.`;
@@ -170,16 +173,16 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
   return (
     <RowGroup title="Improvements and feats" count={state.cls ? `${state.cls.name} ${state.cls.level}` : undefined}>
       {note && <p className={PROSE}>{note}</p>}
-      {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className={cn(PROSE, 'mt-4')}>Your {words.one} gives a feat: add it as an extra feat.</p>}
+      {!only && !numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className={cn(PROSE, 'mt-4')}>Your {words.one} gives a feat: add it as an extra feat.</p>}
       {/* The one slot's segments stand right under the head. */}
-      <div data-box={!numbers.featChoices && levels.length === 1 ? '' : undefined} className="flex flex-col gap-6 [&:not(:first-child,.group-head+*)]:mt-6">
-        {Array.from({ length: numbers.featChoices ?? 0 }, (_, i) => (
+      <div data-box={!speciesFeats && levels.length === 1 ? '' : undefined} className="flex flex-col gap-6 [&:not(:first-child,.group-head+*)]:mt-6">
+        {Array.from({ length: speciesFeats }, (_, i) => (
           <div key={`s${i}`} role="group" aria-label={`${words.One} feat ${i + 1}`} className="flex flex-col gap-3">
             {featField(`${words.One} feat`, state.speciesFeats[i] ?? null, (f) => setSpecies(i, f))}
           </div>
         ))}
         {levels.map(slot)}
-        {state.extraFeats.map((feat, i) => (
+        {!only && state.extraFeats.map((feat, i) => (
           <div key={i} role="group" aria-label={free && i === 0 ? 'Level 1 feat' : `Extra feat ${i + 1}`} className="flex items-start gap-2">
             <div className="flex min-w-0 flex-1 flex-col gap-3">{featField(free && i === 0 ? 'Level 1 feat' : 'Extra feat', feat, (f) => setExtra(i, f))}</div>
             {!(free && i === 0) && (
@@ -189,7 +192,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
         ))}
       </div>
       {/* The list's action row under a hairline: 12 from a feat's words, 16 from a box. Its own 12 below do not widen the next head's 28. */}
-      {featsAllowed && (
+      {featsAllowed && !only && (
         <div className={cn('-mb-3', count > 0 && 'mt-4 border-t border-hairline [:has(>:last-child_[data-feat-text]:last-child)+&]:mt-3')}>
           <AddRow label="Extra feat" onClick={() => set({ extraFeats: [...state.extraFeats, null] })} />
         </div>

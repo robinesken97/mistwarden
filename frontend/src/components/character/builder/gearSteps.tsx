@@ -93,6 +93,23 @@ function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: Wea
   return fields.length ? <div className="field-row mt-4 grid gap-6">{fields}</div> : null;
 }
 
+/** A line of the class's starting equipment that offers several: which one, and the weapon where it names a kind. */
+export function StartingLine({ state, set, campaignId, lines, line }: StepProps & { lines: readonly (readonly string[])[]; line: number }) {
+  const options = lines[line];
+  const chosen = Math.min(state.equipmentChoices[line] ?? 0, options.length - 1);
+  return (
+    <RowGroup title="Choose one" as="div">
+      <OneOf label={`Starting equipment, line ${line + 1}`}>
+        {options.map((o, j) => (
+          <Option key={j} campaignId={campaignId} name={o} selected={j === chosen}
+            onClick={() => { const next = [...state.equipmentChoices]; next[line] = j; set({ equipmentChoices: next }); }} />
+        ))}
+      </OneOf>
+      <WeaponPicks campaignId={campaignId} state={state} set={set} slots={weaponSlots(lines, state.equipmentChoices).filter((s) => s.line === line)} />
+    </RowGroup>
+  );
+}
+
 export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {
   /** The items as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['items'] | null>(null);
@@ -145,18 +162,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           {lines.length === 0 && !rolledInstead && <p className={PROSE}>{className ? `${className} lists no starting equipment here. Add what you carry under More equipment.` : 'Choose a class for its starting equipment, or add items under More equipment.'}</p>}
           {lines.map((options, i) => {
             if (options.length === 1) return null;
-            const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
-            return (
-              <RowGroup key={i} title="Choose one" as="div">
-                <OneOf label={`Starting equipment, line ${i + 1}`}>
-                  {options.map((o, j) => (
-                    <Option key={j} campaignId={campaignId} name={o} selected={j === chosen}
-                      onClick={() => { const next = [...state.equipmentChoices]; next[i] = j; set({ equipmentChoices: next }); }} />
-                  ))}
-                </OneOf>
-                {picks(i)}
-              </RowGroup>
-            );
+            return <StartingLine key={i} state={state} set={set} campaignId={campaignId} lines={lines} line={i} />;
           })}
           {fixed.length > 0 && (
             <RowGroup title="Always yours" as="div">
@@ -183,7 +189,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
 }
 
 /** What the species or a feat teaches: the spells picked for it, in the picker a choice's option has on the sheet. */
-function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Lesson }) {
+export function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Lesson }) {
   const [draft, setDraft] = useState<SpellDraft | null>(null);
   /** The spells picked in the open picker, by lower-cased name. */
   const [found] = useState(() => new Map<string, BuilderState['spells'][number]>());

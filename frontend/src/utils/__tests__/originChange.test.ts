@@ -5,7 +5,7 @@ import { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } from '@/tes
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState } from '../characterBuilder';
 import { levelUp, undoLastLevelUp, type LevelUpChoices } from '../levelUp';
-import { OriginChangeError, planChange, storedState, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
+import { addedPick, changeBack, hitDieLevels, OriginChangeError, planChange, recordedRolls, storedState, withHitDieRolls, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
 import { readProficiencyGroups } from '../proficiencies';
 import { featureDescription } from '../levelUp';
 
@@ -631,4 +631,69 @@ it('a book’s text never reaches the sheet with a new class', () => {
   const { sheet } = planChange(build('Fighter', 1), toClass('Lamplighter', {}, null), library);
   expect(JSON.stringify(sheet)).not.toContain('The text of the book.');
   expect(JSON.stringify(sheet)).toContain(featureDescription({ ...cls('Monk'), name: 'Lamplighter', source: 'custom:book' }, 'Martial Arts'));
+});
+
+describe('the new class’s hit dice', () => {
+  it('a level on record keeps its roll, the others only move the hit points', () => {
+    // Levels 1 and 2 from the creator, 3 and 4 gained.
+    const fighter = gain(gain(build('Fighter', 2), 'Fighter', { subclass: sub('Fighter') }), 'Fighter', { asi: { strength: 2 } });
+    const { sheet } = planChange(fighter, toClass('Wizard'), LIBRARY);
+    expect(hitDieLevels(sheet, 'Wizard')).toEqual([2, 3, 4]);
+    const made = withHitDieRolls(sheet, 'Wizard', { 2: 6, 3: 1, 4: 5 });
+    // The average of a d6 is 4.
+    expect(made.loose).toBe(2);
+    expect(made.sheet.hp).toMatchObject({ maximum: sheet.hp!.maximum + 2 - 3 + 1, current: sheet.hp!.current + 2 - 3 + 1 });
+    expect(recordedRolls(made.sheet, 'Wizard')).toEqual({ 3: 1, 4: 5 });
+    const undone = undoLastLevelUp(made.sheet)!;
+    expect(undone.kept.filter((path) => path.startsWith('hp'))).toEqual([]);
+    expect(undone.sheet.hp!.maximum).toBe(undoLastLevelUp(sheet)!.sheet.hp!.maximum + 2 - 3);
+    expect(undoLastLevelUp(undone.sheet)!.sheet.hp!.maximum).toBe(undoLastLevelUp(undoLastLevelUp(sheet)!.sheet)!.sheet.hp!.maximum + 2);
+  });
+  it('a class taken later has its first level rolled too', () => {
+    const both = gain(build('Fighter', 2), 'Rogue');
+    expect(hitDieLevels(both, 'Rogue')).toEqual([1]);
+    expect(hitDieLevels(both, 'Fighter')).toEqual([2]);
+  });
+});
+
+describe('the picks a screen hands in', () => {
+  const sheet = build('Fighter', 3);
+  const stored = storedState(sheet, LIBRARY);
+  const rogue = { cls: { name: 'Rogue', level: 3, hitDie: 8 }, classSkills: [], spells: [] };
+  it('hold nothing that is no part of the change', () => {
+    expect(addedPick('species', stored, {}, { species: { name: 'Human' }, customOrigin: null, gold: 5 })).toEqual({ species: { name: 'Human' } });
+  });
+  it('the one the sheet has is no change, and another one starts anew', () => {
+    const picks = addedPick('class', stored, addedPick('class', stored, {}, rogue), { classSkills: ['Stealth'] });
+    expect(picks).toEqual({ ...rogue, classSkills: ['Stealth'] });
+    expect(addedPick('class', stored, picks, { cls: { name: 'Fighter', level: 3, hitDie: 10 } })).toEqual({});
+    expect(addedPick('class', stored, picks, { cls: { name: 'Bard', level: 3, hitDie: 8 } })).toEqual({ cls: { name: 'Bard', level: 3, hitDie: 8 } });
+    // Its subclass alone.
+    expect(addedPick('class', stored, {}, { cls: { ...stored.cls!, subclass: 'Another' } })).toMatchObject({ cls: { subclass: 'Another' } });
+  });
+});
+
+describe('undo', () => {
+  it('brings the class back with what was rolled, also after hit points changed', () => {
+    const fighter = gain(gain(build('Fighter', 2), 'Fighter', { subclass: sub('Fighter'), hp: { roll: 9 } }), 'Fighter', { asi: { strength: 2 } });
+    const made = withHitDieRolls(planChange(fighter, toClass('Wizard'), LIBRARY).sheet, 'Wizard', { 2: 6, 3: 1 });
+    const hurt = { ...made.sheet, hp: { ...made.sheet.hp!, current: made.sheet.hp!.maximum - 3 } };
+    const back = changeBack(hurt, fighter, { what: 'class', now: 'Wizard', loose: made.loose }, LIBRARY);
+    expect(back.hp).toMatchObject({ maximum: fighter.hp!.maximum, current: fighter.hp!.maximum - 3 });
+    expect(recordedRolls(back, 'Fighter')).toEqual({ 3: 9 });
+    expect(features(back).sort()).toEqual(features(fighter).sort());
+    expect(back.stats).toEqual(fighter.stats);
+  });
+  it('brings back an improvement the other class has no level for', () => {
+    const fighter = build('Fighter', 6, { improvements: { 4: { mode: 'one', abilities: ['strength'], feat: null }, 6: { mode: 'one', abilities: ['dexterity'], feat: null } } });
+    const rogue = planChange(fighter, toClass('Rogue'), LIBRARY).sheet;
+    expect(rogue.stats).not.toEqual(fighter.stats);
+    expect(changeBack(rogue, fighter, { what: 'class', now: 'Rogue' }, LIBRARY).stats).toEqual(fighter.stats);
+  });
+  it('a Custom origin stays through a change and back', () => {
+    const custom = build('Fighter', 1, { customOrigin: { charisma: 2, wisdom: 1 } });
+    const orc = planChange(custom, toSpecies('Half-Orc'), LIBRARY).sheet;
+    expect(orc.stats).toEqual(custom.stats);
+    expect(changeBack(orc, custom, { what: 'species', now: 'Half-Orc' }, LIBRARY).stats).toEqual(custom.stats);
+  });
 });
