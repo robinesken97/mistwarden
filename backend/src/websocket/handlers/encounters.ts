@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 // ============================================
 // An encounter in sight and the players' initiative (services/encounters.ts,
-// services/initiativeAsks.ts): encounter.start, encounter.dismiss,
+// services/initiativeAsks.ts): encounter.start, encounter.join, encounter.dismiss,
 // encounter.reset, initiative.ask.all. All the GM's alone.
 //
 // Each answers through its acknowledgement: `{ ok: true, ... }` or
@@ -14,7 +14,7 @@ import { Server } from 'socket.io';
 import type { ZodType } from 'zod';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { dismissEncounter, ENCOUNTER_DM_ONLY, resetEncounters, startEncounter } from '../../services/encounters';
+import { dismissEncounter, ENCOUNTER_DM_ONLY, joinEncounter, resetEncounters, startEncounter } from '../../services/encounters';
 import { askInitiative } from '../../services/initiative';
 import type { EconomyActor, Outcome } from '../../services/turnEconomy';
 import { EncounterDismissSchema, EncounterStartSchema, NothingSchema } from '../../validators/encounters';
@@ -48,6 +48,12 @@ export function registerEncounterHandlers(io: Server, socket: AuthenticatedSocke
   socket.on('encounter.start', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refused(data, ack); return; }
     void handle('encounter.start', EncounterStartSchema, data, ack, (d) => startEncounter(io, actor(), d));
+  });
+
+  /** ENCOUNTER.JOIN — the GM adds creatures to the fight that runs, as encounter.start does before one: shown, added, marked and rolled for; nobody in it already is marked (EncounterStartSchema). */
+  socket.on('encounter.join', (data: unknown, ack?: unknown) => {
+    if (socket.role !== 'GM') { refused(data, ack); return; }
+    void handle('encounter.join', EncounterStartSchema, data, ack, (d) => joinEncounter(io, actor(), d));
   });
 
   /** ENCOUNTER.DISMISS — the GM closes the open encounter without a fight; its pairs are told again only once they lost sight of each other (EncounterDismissSchema). */

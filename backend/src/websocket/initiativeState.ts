@@ -790,6 +790,13 @@ export async function loadCombatStates(): Promise<number> {
   return loaded;
 }
 
+const emptiedListeners = new Set<(campaignId: string, rounds: number) => void>();
+/** Hear of every fight that is over because its last combatant was deleted (removeCombatants); the writer waits for the call, so a listener works later. The returned function stops it. */
+export function onFightEmptied(listener: (campaignId: string, rounds: number) => void): () => void {
+  emptiedListeners.add(listener);
+  return () => { emptiedListeners.delete(listener); };
+}
+
 /**
  * Drop the combatants `gone` names, when a token or a whole map is deleted.
  * An entry whose token is gone used to linger for the GM (the projection kept
@@ -797,9 +804,12 @@ export async function loadCombatStates(): Promise<number> {
  * disagreed about the order. Returns whether anything was dropped.
  */
 export function removeCombatants(campaignId: string, gone: (entry: CombatantEntry) => boolean): boolean {
-  const next = withoutCombatants(getState(campaignId), gone);
+  const before = getState(campaignId);
+  const { active, round } = before;
+  const next = withoutCombatants(before, gone);
   if (!next) return false;
   setState(campaignId, next);
+  if (active && !next.active) for (const listener of emptiedListeners) listener(campaignId, round);
   return true;
 }
 
