@@ -31,7 +31,7 @@ import { changeCharacterHitPoints } from '../handlers/characters';
 jest.setTimeout(30000);
 
 interface Named { characterId: string; name: string }
-interface NightView { restMinutes: number; restedMinutes: number; brokenMinutes: number; awake: Named[]; asleep: Named[] }
+interface NightView { restMinutes: number; restedMinutes: number; brokenMinutes: number; by?: { text: string; creatures?: Array<{ count: number; name: string }> }; awake: Named[]; asleep: Named[] }
 type Answer = Record<string, unknown> & { ok: boolean; error?: string; night?: NightView; offered?: number } & Partial<EncounterStarted>;
 
 const runId = randomUUID().slice(0, 8);
