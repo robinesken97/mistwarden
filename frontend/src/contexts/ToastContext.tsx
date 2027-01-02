@@ -37,6 +37,8 @@ interface ToastContextValue {
   toasts: ToastItem[];
   showToast: (message: string, type?: ToastType, duration?: number, action?: ToastAction) => void;
   dismissToast: (id: string) => void;
+  /** Takes away every toast with an action: it was for the person who was signed in. */
+  dropActions: () => void;
 }
 
 // ============================================
@@ -66,8 +68,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const dropActions = useCallback(() => setToasts((prev) => prev.filter((t) => !t.action)), []);
+
   return (
-    <ToastContext.Provider value={{ toasts, showToast, dismissToast }}>
+    <ToastContext.Provider value={{ toasts, showToast, dismissToast, dropActions }}>
       {children}
     </ToastContext.Provider>
   );
@@ -97,6 +101,9 @@ export function useToast(): Pick<ToastContextValue, 'showToast' | 'dismissToast'
 export function useOptionalToast(): ToastContextValue['showToast'] | undefined {
   return useContext(ToastContext)?.showToast;
 }
+
+/** For AuthContext, which some tests mount alone. */
+export const useDropToastActions = (): ToastContextValue['dropActions'] | undefined => useContext(ToastContext)?.dropActions;
 
 /** Internal hook used only by ToastContainer */
 export function useToastStack(): ToastContextValue {
