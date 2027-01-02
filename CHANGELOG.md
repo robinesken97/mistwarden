@@ -285,6 +285,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The name of a class feature nobody typed vouches for an option of a **DM only** book only where it is a whole part of the name, not one word of it.
 - A concentration save the DM rolls in secret is the DM's alone. The player was sent the total, and a failed one was offered on their sheet or ended the spell. Now the save only goes from the sheet, as when the DM puts it aside, and the DM ends the concentration or lets it go on.
 - Taking a hit or a cast back also takes back the effect that one of your features set at that moment, such as a bonus for bringing a foe to 0 hit points. An earlier one it took the place of returns.
+- An effect whose hit was taken back stays away: after a restart of the server too, when the DM undoes or applies a later hit, and when a save for it is answered only afterwards. Taking back a siege weapon's shot ends such effects as well.
 - The head of a 5E sheet shows what is there when the library's answer lacks a part.
 
 ## [2.0.0] - 2026-12-27

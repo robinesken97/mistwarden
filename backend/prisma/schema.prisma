@@ -1427,6 +1427,8 @@ model CombatEvent {
   secret       Boolean    @default(false)
   /// When it closed because nobody answered it (services/unansweredCards.ts): nothing of it lands any more. `data` and `told` stay as they were.
   unansweredAt DateTime?
+  /// The use of the turn behind it was taken back: the effects its moments set are over, and none of them comes back (services/moments.ts momentsTakenBack)
+  useTakenBack Boolean    @default(false)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   rolls        DiceRoll[]
