@@ -615,7 +615,7 @@ export default function DesktopTable({
       // A tablet's sheet is narrow and centred: where it leaves the map tools' strip free, they reach down to the tabs.
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const aside = !!lying && !!tabList.current && room.clientWidth - lying.offsetLeft - lying.offsetWidth >= TOOLS_STRIP_REM * rem;
-      useTableChrome.setState({ mapTop: room.getBoundingClientRect().top, sheetUp: !!sheet && !aside, toolbarFoot: aside ? room.clientHeight - tabList.current!.offsetTop : null });
+      useTableChrome.setState({ sheetUp: !!sheet && !aside, toolbarFoot: aside ? room.clientHeight - tabList.current!.offsetTop : null });
       const bar = titleBar.current;
       next.top = bar ? bar.offsetTop + bar.offsetHeight + banner : 0;
       // A phone on its side has its tabs in the top bar, so only its panel lies on the left.
@@ -629,6 +629,7 @@ export default function DesktopTable({
       // The same object while the cover stays as it is, so a resize that changes nothing draws nothing.
       const was = useTableChrome.getState().mapCover;
       if (COVER_SIDES.some((side) => was[side] !== next[side])) useTableChrome.setState({ mapCover: next });
+      useTableChrome.setState({ mapTop: Math.round(room.getBoundingClientRect().top) });
       setLies(!!sheet && sheet.getBoundingClientRect().right + 8 > window.innerWidth - (mapRail ? mapRail + 16 : 8) - CARD_COLUMN.rem * rem);
       // A phone's head stands on the cards (sketch no. 94): they keep their foot above the tabs and leave it room at the top.
       // `drawnPeek`: one that closes keeps the cards off it until it has gone.

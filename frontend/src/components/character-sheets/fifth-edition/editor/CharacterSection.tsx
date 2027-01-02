@@ -108,11 +108,11 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
       {pictures.allowed && (
         <div className="field-row grid grid-cols-2 gap-x-2">
           <Picture label="Portrait" input={pictures.portraitInputId} onChange={pictures.onPortrait} title="Choose a portrait" src={pictures.portrait} alt="Portrait"
-            notes={<PortraitNotes error={errors.portrait} personal={false} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="" />}>
+            notes={<PortraitNotes error={errors.portrait} personal={false} errorClassName="hint mt-0! text-center text-sm! [&+*]:mt-3!" noteClassName="" />}>
             {pictures.portrait && <RemovePicture onClick={pictures.onRemovePortrait}>Remove portrait</RemovePicture>}
           </Picture>
           <Picture label="Token picture" input="token-upload" onChange={pictures.onToken} title="Choose a token picture" src={pictures.token} alt={data.characterName || 'Character'}
-            notes={<PortraitNotes error={errors.tokenImage} personal={pictures.personal} errorClassName="mt-2 text-center text-sm leading-5" noteClassName="hint text-center text-sm! text-ink-muted" />}>
+            notes={<PortraitNotes error={errors.tokenImage} personal={pictures.personal} errorClassName="hint mt-0! text-center text-sm! [&+*]:mt-3!" noteClassName="hint mt-0! text-center text-sm! text-ink-muted" />}>
             {pictures.token && <RemovePicture onClick={pictures.onRemoveToken}>Remove picture</RemovePicture>}
           </Picture>
         </div>

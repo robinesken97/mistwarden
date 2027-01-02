@@ -603,9 +603,10 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     const tap = map.isTemplate || preparing ? undefined : active
       ? (preparedMapId ? { label: 'Back to the table', title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); }, busy: false } : undefined)
       : { label: 'Open to prepare', title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: openingId === map.id };
+    // A narrow panel leaves the room to the name: the button says Show there.
     const end = map.isTemplate
       ? <SheetRowButton className={ROW_BUTTON} aria-label={`Use template ${map.name}`} title="Use template: a fresh copy, opened on your screen only." disabled={openingId === map.id} onClick={() => { void handleUseTemplate(map); }}>Use</SheetRowButton>
-      : !active && <SheetRowButton className={cn(ROW_BUTTON, 'px-2.5! text-sm! whitespace-nowrap')} aria-label={`${SHOW}: ${map.name}`} title="The players move to this scene." disabled={switchingToId === map.id} onClick={() => setActive(map)}>{SHOW}</SheetRowButton>;
+      : !active && <SheetRowButton className={cn(ROW_BUTTON, 'px-2.5! text-sm! whitespace-nowrap')} aria-label={`${SHOW}: ${map.name}`} title={`${SHOW}.`} disabled={switchingToId === map.id} onClick={() => setActive(map)}><span>Show<span className="@max-[30rem]:hidden"> to players</span></span></SheetRowButton>;
     return (
       <Fragment key={map.id}>
         <Row
@@ -640,7 +641,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     );
   };
   const shared = sharedRows(near.drawn);
-  const rows = (list: CampaignMap[]) => <div className="row-list">{shared.take(list).map(sceneRow)}</div>;
+  const rows = (list: CampaignMap[]) => <div className="row-list @container">{shared.take(list).map(sceneRow)}</div>;
   const group = (title: string, list: CampaignMap[], { count = true } = {}) => list.length > 0 && (
     <RowGroup key={title} title={title} count={count ? list.length : undefined}>{rows(list)}</RowGroup>
   );
@@ -660,10 +661,11 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     );
   };
   const countIn = (path: string, list: CampaignMap[]) => list.filter((m) => m.folder === path || m.folder?.startsWith(`${path}/`)).length;
-  /** The folders' groups over `list`, each under its path, then what stands in no folder. */
+  /** What stands in no folder, then the folders' groups over `list`, each under its path. */
   const byFolder = (list: CampaignMap[], unit: string) => {
     const all = unit === 'template' ? withFolders(folders, list.map((m) => m.folder)) : folders;
     return [
+      loose(list, unit, all),
       ...shownFolders(all, new Set(all.filter((path) => folded.has(foldKey(path, unit))))).map((path) => {
         const count = countIn(path, list);
         // A template folder with no template in it is a scene folder.
@@ -671,12 +673,11 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         const open = !folded.has(foldKey(path, unit));
         return (
           <RowGroup as="div" key={`folder:${path}`}>
-            <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onMenu={toggleMenu} onToggle={() => toggleFolder(foldKey(path, unit))} />
+            <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onToggle={() => toggleFolder(foldKey(path, unit))} />
             <Unfold open={open}>{open && rows(list.filter((m) => m.folder === path))}</Unfold>
           </RowGroup>
         );
       }),
-      loose(list, unit, all),
     ];
   };
 
@@ -784,7 +785,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               <TokenRoster bare query={query} onEditToken={(token) => { if (viewedMap) setQuickEdit({ token, mapId: viewedMap.id }); }} />
             ) : (
               <div {...menuHandlers}>
-                {tab === 'templates' && <p className="pt-6 text-sm leading-5 text-ink-muted">Templates are never active and never reach players.</p>}
+                {tab === 'templates' && <p className="hint mt-6! text-sm text-ink-muted">Templates are never active and never reach players.</p>}
                 {sceneList()}
                 {shared.more() && <div ref={near.end} />}
               </div>

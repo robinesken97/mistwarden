@@ -161,7 +161,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
     const isOpen = !h.folded.has(folder.name);
     return (
       <RowGroup as="div" key={folder.name}>
-        <FolderHead title={folder.title} count={rows.length} unit="item" open={isOpen} menuKey={folder.name ? `f:${folder.name}` : undefined} menuOpen={!!folder.name && menu?.key === `f:${folder.name}`} onMenu={toggleMenu} onToggle={() => h.toggleFolder(folder.name)} />
+        <FolderHead title={folder.title} count={rows.length} unit="item" open={isOpen} menuKey={h.isGM && folder.name ? `f:${folder.name}` : undefined} menuOpen={!!folder.name && menu?.key === `f:${folder.name}`} onToggle={() => h.toggleFolder(folder.name)} />
         <Unfold open={isOpen}>{isOpen && list(rows)}</Unfold>
       </RowGroup>
     );

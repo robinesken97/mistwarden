@@ -22,10 +22,10 @@ import { isInvisibleToken } from '@/utils/tokenMask';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { fillSymbolDisc, SYMBOL_INK, tokenIcon, tokenLetter } from '../tokenSymbols';
 import { mapRgb } from '../themeRgb';
-import { waySide } from '@/utils/travelRoute';
+import { wayPoints, waySide } from '@/utils/travelRoute';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { drawTargetBadge, drawTargetShade, TARGET_DIM_ALPHA, type TargetLook } from './drawTargets';
-import { AIM_RING_REACH, drawHpBar, drawNamePlate, NAME_PLATE_HEIGHT, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, plateAside, type MapBox, type NamePlateMarks, type TokenNameMode } from '../namePlates';
+import { AIM_RING_REACH, drawHpBar, drawNamePlate, NAME_PLATE_HEIGHT, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, plateAside, clearest, coveredBy, type Obstacles, type MapBox, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
@@ -39,12 +39,19 @@ function heldOnOwnSquare(token: Token, drawnAt: { x: number; y: number } | null)
   return drawnAt !== null && drawnAt.x === token.position.x && drawnAt.y === token.position.y;
 }
 
+/** The party's marker on a travel map is at least so wide on screen. */
+const PARTY_MIN = 16;
+/** From a place's rim to its name on a travel map: the ring of a route's end (drawTravelTip) runs between. */
+const TRAVEL_PLATE_GAP = 8;
+
 export interface TokenDrawState {
   /**
    * A travel map, and the cells of the ways on it. It has a handful of places on many cells: their names stay readable however
    * far the map is zoomed out, on the side away from the way, and the party's marker stands beside the place it has reached (`partyAt`).
    */
   travelWay?: readonly { x: number; y: number }[];
+  /** What lies on that way beside the tokens (map units): the marks of the nights. */
+  travelMarks?: ReadonlyArray<{ x: number; y: number; r: number }>;
   partyAt?: { x: number; y: number };
   /** Takes the boxes of the name plates, in map units: a tip drawn over the tokens keeps off them. */
   plateBoxes?: MapBox[];
@@ -565,7 +572,21 @@ export function drawTokens(
   /** Whether the loop drew the held token, on its own square. */
   let heldDrawn = false;
   /** The name plates, drawn after every token so none is covered by a neighbour. */
-  const plates: Array<{ of: { x: number; y: number }; x: number; y: number; name: string; marks: NamePlateMarks }> = [];
+  const plates: Array<{ of: { x: number; y: number }; up: boolean; r: number; x: number; y: number; name: string; marks: NamePlateMarks }> = [];
+  /** On a travel map, what the names keep off, where everything stands once it has come to rest (screen px). */
+  const roundOf = (t: Token) => {
+    const at = (t.party && state.partyAt) || tokenCentre(t, frame);
+    return { x: at.x * zoom, y: at.y * zoom, r: Math.max(t.size.width * gridSize * zoom, t.party ? PARTY_MIN : 0) / 2 };
+  };
+  const seen = state.travelWay ? state.tokens.filter((t) => isTokenVisibleTo(t, view)) : [];
+  const party = seen.filter((t) => t.party).map(roundOf)[0];
+  const clearOf: Obstacles | null = state.travelWay ? {
+    way: wayPoints(state.travelWay, frame).map((p) => ({ x: p.x * zoom, y: p.y * zoom })),
+    round: [
+      ...seen.map(roundOf),
+      ...(state.travelMarks ?? []).map((m) => ({ x: m.x * zoom, y: m.y * zoom, r: m.r * zoom })),
+    ],
+  } : null;
   /** HP bars, drawn after every token as the plates are, so a token below never covers one. */
   const bars: Array<{ x: number; y: number; discPx: number; hp: { current: number; max: number; temp: number }; fill: string; alpha: number; playersSee?: boolean }> = [];
   /** The state badges, over the bars and plates as the mock layers them. */
@@ -618,8 +639,9 @@ export function drawTokens(
     const own = token.party && state.partyAt && tokenCentre(token, frame);
     const centre = own ? { x: stands.x + state.partyAt!.x - own.x, y: stands.y + state.partyAt!.y - own.y } : stands;
 
-    const tokenWidth = token.size.width * gridSize;
-    const tokenHeight = token.size.height * gridSize;
+    const least = state.travelWay && token.party ? PARTY_MIN / zoom : 0;
+    const tokenWidth = Math.max(token.size.width * gridSize, least);
+    const tokenHeight = Math.max(token.size.height * gridSize, least);
     const tokenX = centre.x - tokenWidth / 2;
     const tokenY = centre.y - tokenHeight / 2;
 
@@ -882,7 +904,7 @@ export function drawTokens(
     if (target === 'picked') targetBadges.push({ x: centerX, y: centerY, r: radius * zoom, rays: targets?.rays?.get(token.id) ?? null });
     if (!compact && (nameShown || cue || target === 'dim')) {
       plates.push({
-        of: { x: centerX, y: centerY }, x: centerX, y: side && side.y > 0.2 ? 2 * centerY - underneath - (NAME_PLATE_HEIGHT * scale) / zoom : underneath, name: nameShown ? plateName : '',
+        of: { x: centerX, y: centerY }, up: !!side && side.y > 0.2, r: radius, x: centerX, y: underneath, name: nameShown ? plateName : '',
         marks: {
           nameHidden: nameShown && isGM && token.nameHidden === true, tokenHidden: isGM && isHiddenFromPlayers, eye: saidOnPlate && isGM && isHiddenFromPlayers,
           elevation: nameShown && !masked ? token.elevation : undefined, active, disposition: cue ?? undefined, outOfReach: target === 'dim',
@@ -901,12 +923,27 @@ export function drawTokens(
     drawHpBar(ctx, bar.x, bar.y, zoom, bar.discPx, bar.hp, bar.fill, state.hpNumbers, scale, bar.playersSee);
     ctx.restore();
   }
+  const names: MapBox[] = [];
   for (const plate of plates) {
     const { nameRoom } = state, { panOffset: pan } = viewport, h = NAME_PLATE_HEIGHT * scale;
-    let moved: number | null = 0;
-    const w = drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.marks, scale, nameRoom && ((wide) =>
-      (moved = plateAside({ x: plate.x * zoom + pan.x - wide / 2, y: plate.y * zoom + pan.y, w: wide, h }, { x: plate.of.x * zoom + pan.x, y: plate.of.y * zoom + pan.y }, nameRoom.view, nameRoom.covered))));
-    if (w > 0) state.plateBoxes?.push({ x: plate.x + (moved ?? 0) / zoom - w / 2, y: plate.y, w, h: h / zoom });
+    let moved: { x: number; y: number } | null = { x: 0, y: 0 };
+    const of = { x: plate.of.x * zoom, y: plate.of.y * zoom }, from = { x: plate.x * zoom, y: plate.y * zoom };
+    /** To the side as far as the view, the card and the rail ask (canvas px, so the pan is added). */
+    const roomFor = (box: MapBox) => (nameRoom ? plateAside({ ...box, x: box.x + pan.x, y: box.y + pan.y }, { x: of.x + pan.x, y: of.y + pan.y }, nameRoom.view, nameRoom.covered) : 0);
+    const w = drawNamePlate(ctx, plate.x, plate.y, zoom, plate.name, plate.marks, scale, clearOf && ((wide) => {
+      const gap = plate.r * zoom + TRAVEL_PLATE_GAP;
+      const upright = (away: number, x = of.x - wide / 2) => (plate.up ? [-away - h, away] : [away, -away - h]).map((y) => ({ x, y: of.y + y }));
+      const beside = [{ x: of.x + gap, y: of.y - h / 2 }, { x: of.x - gap - wide, y: of.y - h / 2 }];
+      const places = [...upright(gap), ...beside, ...upright(gap - TRAVEL_PLATE_GAP / 2), ...upright(gap, of.x - gap), ...upright(gap, of.x + gap - wide)].flatMap((at) => {
+        const box = { ...at, w: wide, h }, aside = roomFor(box);
+        return aside === null ? [] : [{ ...box, x: box.x + aside }];
+      });
+      // Another name weighs more than the way, less than another place. Never on the party.
+      const best = clearest(places, (box) => party && coveredBy(box, { way: [], round: [party] }, 0) ? Infinity : coveredBy(box, clearOf, TRAVEL_PLATE_GAP / 2 - 0.5) + 100 * names.filter((n) => box.x < n.x + n.w && box.x + box.w > n.x && box.y < n.y + n.h && box.y + box.h > n.y).length);
+      if (best) names.push(best);
+      return (moved = best && { x: best.x + wide / 2 - from.x, y: best.y - from.y });
+    }) || undefined);
+    if (w > 0) state.plateBoxes?.push({ x: plate.x + (moved?.x ?? 0) / zoom - w / 2, y: plate.y + (moved?.y ?? 0) / zoom, w, h: h / zoom });
   }
   for (const row of badgeRows) {
     ctx.save();

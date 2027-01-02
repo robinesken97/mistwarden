@@ -131,7 +131,7 @@ describe('a written backstory draft', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Write with AI' }));
     await keep();
     fireEvent.click(screen.getByRole('button', { name: 'Write with AI' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Close without saving?' })).getByRole('button', { name: 'Discard' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Discard changes?' })).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
     // A fresh panel has nothing to lose.
     await open();
@@ -242,7 +242,7 @@ describe('session summary help', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
     expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Close without saving?' })).getByRole('button', { name: 'Discard' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Discard changes?' })).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
   });
 

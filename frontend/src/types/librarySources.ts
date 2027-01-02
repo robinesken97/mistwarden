@@ -82,6 +82,8 @@ export interface BookImportRow {
   name: string;
   status: string;
   warnings?: string[];
+  /** Why a refused row was refused. */
+  errors?: string[];
   /** Creatures only, what the file holds for one: the entries of its lair actions and regional effects, and its description's characters. */
   lairActionItems?: number; regionalEffectItems?: number; descriptionLength?: number;
 }

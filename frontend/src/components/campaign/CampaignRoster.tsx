@@ -884,9 +884,8 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         className={cn(
           'cursor-pointer select-none [-webkit-touch-callout:none] [&_input]:select-text',
           UNFOLD_SURFACE,
-          // 16 px round a row with a bar (sketch), 15 over an opened one's name.
-          shownHp && 'py-4!',
-          open && 'relative pt-[0.9375rem]! pb-0!',
+          // An opened row has no hairline: its 1 px joins the 12 over the name.
+          open && 'relative pt-[0.8125rem]! pb-0!',
           rowDrags && 'active:cursor-grabbing',
         )}
         fill={open ? undefined : 'hover:before:bg-moss-green/5'}
@@ -898,8 +897,8 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
           <span className="parts-line flex flex-col">
             {facts(<PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine>, ...classFacts(character.classes))}
             {character.standIn && <span className="mt-3"><PresenceLine userName={character.standIn.name} online={character.standIn.online}>{character.standIn.name} stands in</PresenceLine></span>}
-            {/* In the colours and tiers of the map's bars, 10.5 px under the name (sketch .bar). */}
-            {shownHp && <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className="mt-[0.65625rem] h-1.5 bg-fill!" />}
+            {/* In the colours and tiers of the map's bars, 12 px under the line's lowest ink: a class symbol hangs 3 px under the words. */}
+            {shownHp && <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className={cn('h-1.5 bg-fill!', character.classes?.length && !character.standIn ? 'mt-[.9375rem]' : 'mt-3')} />}
           </span>
         )}
         trailing={trailing}

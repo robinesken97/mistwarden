@@ -24,6 +24,8 @@ type State =
 
 async function readState(): Promise<State> {
   try {
+    // Asked first, as the form itself answers 404 where there is none.
+    if ((await api.getServerConfig()).sheetForm?.available === false) return { kind: 'none' };
     const bytes = await api.getSheetForm();
     const { countMatchedFields } = await import('@/utils/sheetForm/fillSheetForm');
     return { kind: 'present', ...(await countMatchedFields(bytes)) };

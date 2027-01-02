@@ -7,7 +7,7 @@ import { damageByType } from '@/utils/rules/effects';
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 
-const options = { character: { id: 'char-1', name: 'Aldra' }, user: { id: 'user-1', displayName: 'Robin' }, campaignId: null, joined: false, paused: false };
+const options = { character: { id: 'char-1', name: 'Aldra' }, user: { id: 'user-1', displayName: 'Robin' }, campaignId: null, joined: false };
 
 describe('usePlayRolls rollForResult', () => {
   it('rolls here without a table and gives back the roll, its d20 readable', async () => {
@@ -38,12 +38,12 @@ describe('usePlayRolls rollForResult', () => {
   });
 });
 
-describe('a damage roll made here (paused, or without a table)', () => {
+describe('a damage roll made here (away from the table)', () => {
   const parts = [{ expression: '1d8+4', type: 'piercing' as const }, { expression: '1d4', type: 'radiant' as const }];
   const PURPOSE = 'Longbow Damage (piercing, radiant, Divine Favor +1d4)';
 
   it('keeps its typed parts as the server does, from a click and from a cast', async () => {
-    const { result } = renderHook(() => usePlayRolls({ ...options, campaignId: 'camp-1', paused: true }));
+    const { result } = renderHook(() => usePlayRolls({ ...options, campaignId: 'camp-1' }));
     await act(async () => { await result.current.roll('1d8+4+1d4', PURPOSE, parts); });
     await act(async () => { await result.current.rollTotal('1d8+4+1d4', PURPOSE, parts); });
     expect(result.current.entries).toHaveLength(2);

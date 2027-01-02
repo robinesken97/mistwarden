@@ -115,7 +115,7 @@ export default function NewCharacterChooser({ campaigns, campaignId: from, draft
       {builds(way) && (
         <RowGroup title={campaign ? 'Sources of this campaign' : 'Sources of the server library'} icon={BookOpen}>
           {sources.data?.length === 0
-            ? <Row lead={<SymbolDisc icon={BookOpen} ring={CHOICE_RING} className="size-10" />} off title="No books yet" line="An administrator imports the SRD from the Spell Library's import menu." />
+            ? <Row lead={<SymbolDisc icon={BookOpen} ring={CHOICE_RING} className="size-10" />} off title="No books yet" line="An administrator imports the SRD at a campaign's table: Library, Spells, +, Import SRD character options." />
             : <PartsLine center spoken parts={(sources.data ?? []).map(sourceName)} />}
         </RowGroup>
       )}

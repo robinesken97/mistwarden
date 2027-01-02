@@ -1,5 +1,5 @@
 /**
- * "Include audio assets" puts a campaign's sound in its archive, and an
+ * "Include audio" puts a campaign's sound in its archive, and an
  * import plays it again.
  *
  * Sound files are used only by the atmosphere: each time-of-day period's
@@ -142,9 +142,9 @@ describe('a campaign exported without audio', () => {
     expect(vibe.periods.map((p) => p.audio)).toEqual([null, null]);
     expect(vibe.atmosphereAudio ?? null).toBeNull();
     expect(result.warnings).toEqual([
-      "The archive holds no track for the atmosphere's Night period, so it has none. Export with Include audio assets ticked to bring tracks across.",
-      'The archive holds no file for the ambient track, so none is playing. Export with Include audio assets ticked to bring it across.',
-      'The archive holds no file for the tracks rain, crickets of the playlist "Crypt", so they were left out. Export with Include audio assets ticked to bring tracks across.',
+      "The archive holds no track for the atmosphere's Night period, so it has none. Export with Include audio ticked to bring tracks across.",
+      'The archive holds no file for the ambient track, so none is playing. Export with Include audio ticked to bring it across.',
+      'The archive holds no file for the tracks rain, crickets of the playlist "Crypt", so they were left out. Export with Include audio ticked to bring tracks across.',
     ]);
     // The playlist itself comes across, empty, for the GM to fill again.
     expect(await importedPlaylists(result.campaignId)).toEqual([{ name: 'Crypt', shuffle: true, tracks: [] }]);

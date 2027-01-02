@@ -28,6 +28,7 @@ export interface SceneLightingProps {
 /** The sentence while the scene has walls or lights and dynamic lighting is off. */
 function idleNote(walls: number, lights: number): string | null {
   const what = [...(walls > 0 ? ['walls'] : []), ...(lights > 0 ? ['lights'] : [])].join(' and ');
+  if (walls > 0) return `This scene has ${what}. Until Dynamic lighting is on, the players see only its doors and windows.`;
   return what ? `This scene has ${what}. They change nothing the players see until Dynamic lighting is on.` : null;
 }
 
