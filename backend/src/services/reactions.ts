@@ -773,6 +773,7 @@ export function registerReactionHooks(): void {
   unhook = onTokenMoved(async (event) => {
     const io = getSocketInstance();
     await grapplesAfterMove(io, event);
+    if (event.kind === 'undo') return;
     await opportunityAttacksAfterMove(io, event);
     await offerAsItComes(io, event);
     await afterWalk(io, event);

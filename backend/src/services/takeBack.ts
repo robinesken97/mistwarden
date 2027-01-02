@@ -119,6 +119,12 @@ async function copiesBefore(io: Server, campaignId: string, eventId: string, use
   const on = ({ was, is }: Partial<Whole>) => { const id = (was ?? is)?.targetCharacterId; return typeof id === 'string' ? [id] : []; };
   const sheets = new Set(rows.flatMap((r) => (r.kind === 'effect' ? on(r.change as unknown as Partial<Whole>) : r.kind === 'sheet' || r.kind === 'hitPoints' ? [r.rowId] : [])));
   const maps = new Set(rows.flatMap((r) => (r.kind === 'area' && r.mapId ? [r.mapId] : [])));
+  await primeCopies(io, told, campaignId, userId, sheets, maps);
+  return told;
+}
+
+/** Besides the map, the order and the effects (viewsBefore): every member's copies of these sheets and of the areas of these maps. */
+export async function primeCopies(io: Server, told: ChangedOnly, campaignId: string, userId: string, sheets: ReadonlySet<string>, maps: ReadonlySet<string>): Promise<void> {
   await told.during(() => told.prime(async () => {
     for (const row of await prisma.character.findMany({ where: { campaignId, id: { in: [...sheets] } } })) {
       await emitCharacterUpdated(campaignId, row, { characterId: row.id, userId, tokensChanged: false });
@@ -126,7 +132,6 @@ async function copiesBefore(io: Server, campaignId: string, eventId: string, use
     }
     for (const mapId of maps) await resendAreas(campaignId, mapId);
   }));
-  return told;
 }
 
 /** An event as stored, closed or not. */

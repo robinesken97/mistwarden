@@ -116,7 +116,8 @@ function withWalk({ straight: _before, ...e }: TurnEconomy, walk: StraightWalk |
   return { ...e, ...(walk && { straight: walk }) };
 }
 
-const turnOf = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
+/** The turn now, as a move's feet are counted to it. */
+export const turnOf = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
 
 /** The tokens one player is sent (services/effects.ts seenBy): none under the map's painted fog but their own. */
 type Shown = ReadonlySet<string>;

@@ -1,0 +1,53 @@
+// Added for Mistwarden on 2027-01-02.
+import { fightTurned, orderChanged, wordsOf } from '../tableUndo';
+import type { CombatantEntry, CombatState } from '../../websocket/initiativeState';
+
+const one = (tokenId: string, initiative: number | null = 10): CombatantEntry => ({ tokenId, mapId: 'm', name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc', disposition: null, characterId: null });
+const order = (ids: Array<string | CombatantEntry>, more: Partial<CombatState> = {}): CombatState => ({ active: true, round: 1, currentTokenId: 'a', turnId: 't1', combatants: ids.map((c) => (typeof c === 'string' ? one(c) : c)), ...more });
+const idsOf = (s: CombatState | null) => s?.combatants.map((c) => c.tokenId);
+
+describe('the order with a change turned', () => {
+  it('puts one taken out back before who stood after it, beside what came since', () => {
+    const change = { was: order(['a', 'b', 'c']), is: order(['a', 'c']), ids: ['b'] };
+    expect(idsOf(fightTurned(order(['a', 'c', 'new']), change, false))).toEqual(['a', 'b', 'c', 'new']);
+    expect(idsOf(fightTurned(order(['a', 'b', 'c', 'new']), change, true))).toEqual(['a', 'c', 'new']);
+    expect(fightTurned(order(['a', 'b', 'c']), change, false)).toBeNull();
+  });
+  it('gives it its turn back unless another has begun since', () => {
+    const change = { was: order(['a', 'b']), is: order(['b'], { currentTokenId: 'b', turnId: 't2' }), ids: ['a'] };
+    expect(fightTurned(order(['b'], { currentTokenId: 'b', turnId: 't2' }), change, false)).toMatchObject({ currentTokenId: 'a', turnId: 't1' });
+    expect(fightTurned(order(['b', 'c'], { currentTokenId: 'c', turnId: 't3' }), change, false)).toMatchObject({ currentTokenId: 'c', turnId: 't3' });
+  });
+  it('sets an initiative back, and leaves one that was set since', () => {
+    const change = { was: order([one('a', 5), 'b']), is: order(['b', one('a', 8)]), ids: ['a'] };
+    expect(fightTurned(order(['b', one('a', 8)]), change, false)?.combatants.map((c) => [c.tokenId, c.initiative])).toEqual([['a', 5], ['b', 10]]);
+    expect(fightTurned(order(['b', one('a', 9)]), change, false)).toBeNull();
+  });
+  it('sets the order back around one who joined since, not over an order changed since', () => {
+    const change = { was: order(['a', 'b', 'c']), is: order(['c', 'a', 'b']) };
+    expect(idsOf(fightTurned(order(['c', 'new', 'a', 'b']), change, false))).toEqual(['a', 'new', 'b', 'c']);
+    expect(fightTurned(order(['b', 'a', 'c']), change, false)).toBeNull();
+  });
+  it('a turn spent is no change of the order', () => {
+    expect(orderChanged(order(['a', 'b']), order(['a', 'b'], { currentTokenId: 'b' }))).toBe(false);
+    expect(orderChanged(order(['a', 'b']), order(['b', 'a']))).toBe(true);
+  });
+});
+
+describe('the words of a step', () => {
+  const goblin = { rowId: 'g', name: 'Goblin' };
+  const token = (key: string, was: unknown, is: unknown) => [{ table: 'token' as const, rowId: 'g', mapId: 'm', differences: [{ path: key.split('.'), was, is }] }];
+  it.each([
+    [token('position', { x: 1 }, { x: 2 }), 'Goblin moved', 'Goblin is back where it was.'],
+    [token('visible', true, false), 'Goblin hidden', 'Goblin is shown again.'],
+    [token('hp.current', 12, 7), 'Goblin: 12 to 7 hit points', 'Goblin is back at 12 hit points.'],
+    [[{ table: 'token' as const, rowId: 'g', mapId: 'm', was: { id: 'g' }, is: null }], 'Goblin deleted', 'Goblin is back on the map.'],
+    [[{ table: 'token' as const, rowId: 'g', mapId: 'm', differences: [{ path: ['conditions'], gone: [], came: ['Poisoned'] }] }], 'Goblin: Poisoned set', 'Goblin has the conditions it had before.'],
+    [[{ table: 'effect' as const, rowId: 'e', was: null, is: { effect: { name: 'Bless' } } }], 'Bless put on Goblin', 'Bless on Goblin is ended again.'],
+  ])('%#', (changes, label, back) => {
+    expect(wordsOf(goblin, changes)).toMatchObject({ label, back });
+  });
+  it('names nobody where the name is not told', () => {
+    expect(wordsOf({ rowId: 'g', name: '' }, [{ table: 'effect', rowId: 'e', was: null, is: { effect: { name: 'Bless' } } }])).toEqual({ label: 'Bless put on', back: 'Bless is ended again.', again: 'Bless is there again.' });
+  });
+});

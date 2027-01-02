@@ -1126,8 +1126,9 @@ export async function areasAfterMove(io: Server, event: TokenMovedEvent): Promis
     && (await featureAuraMaps(event.campaignId, await prisma.map.findMany({ where: { id: event.mapId, campaignId: event.campaignId }, select: { id: true, tokens: true } }))).size === 0) return;
   const movers = event.group ?? [event.tokenId];
   for (const id of movers) await followToken(event.campaignId, event.mapId, id, event.groupFrom?.get(id) ?? (id === event.tokenId ? event.from : undefined));
-  await bestEffort('area.path', () => pathDamage(io, event));
+  if (event.kind !== 'undo') await bestEffort('area.path', () => pathDamage(io, event));
   const { seen } = await workOutZones(io, event.campaignId, event.mapId);
+  if (event.kind === 'undo') return;
   // Each token of a group move has its own event, with its own way: each meets what it entered there.
   await bestEffort('area.enter', () => enterDamage(io, event));
   if (seen?.auras.length) await bestEffort('aura.enter', () => enterAuras(io, event, seen));
