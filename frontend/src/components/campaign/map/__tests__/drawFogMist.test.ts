@@ -7,6 +7,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { clipOutFog, drawFog, mistTileBoost, punchOutFog } from '../layers/drawFog';
 import type { Viewport } from '../layers/types';
+import { cellCentre } from '@/utils/tokenCentre';
+import { fogHexes, tokenFogCell } from '@/utils/tokenFog';
 import { recordingContext as recorded } from '@/test/recordingCanvas';
 
 function recordingContext() {
@@ -25,6 +27,29 @@ function recordingContext() {
 }
 
 const viewport = { gridSize: 10, mapWidth: 3, mapHeight: 2, zoom: 1 } as unknown as Viewport;
+
+describe('the fog of a hex map', () => {
+  const frame = { gridType: 'hexPointy', gridSize: 10, width: 6, height: 5, gridOffsetX: 3, gridOffsetY: 2 } as const;
+
+  it('gives every hex to the square of the token that stands on it, and each only once', () => {
+    const hexes = fogHexes(frame);
+    for (let x = -3; x < 9; x++) for (let y = -3; y < 9; y++) {
+      const at = cellCentre({ x, y }, frame);
+      if (at.x < 0 || at.y < 0 || at.x > 60 || at.y > 50) continue;
+      const cell = tokenFogCell({ position: { x, y }, size: { width: 1, height: 1 } }, frame);
+      expect(hexes.flatMap((of, i) => (of.some((h) => Math.hypot(h.x - at.x, h.y - at.y) < 0.01) ? [i] : []))).toEqual([cell]);
+    }
+  });
+
+  it('is drawn in hexes, without squares or rounded corners', () => {
+    const { ctx, calls } = recorded(document.createElement('canvas'));
+    punchOutFog(ctx as never, new Set([0, 1]), undefined, { ...viewport, mapWidth: 6, mapHeight: 5, gridType: 'hexPointy', gridOffsetX: 3, gridOffsetY: 2 } as Viewport);
+    const hidden = fogHexes(frame).slice(2).flat().length;
+    expect(calls.filter((c) => c.method === 'moveTo')).toHaveLength(hidden);
+    expect(calls.filter((c) => c.method === 'lineTo')).toHaveLength(hidden * 5);
+    expect(calls.filter((c) => c.method === 'rect')).toHaveLength(0);
+  });
+});
 
 describe('the mist over a player’s fog', () => {
   it.each([[0], [null], [undefined]])('fills every hidden cell opaque first (mistTime %s)', (mistTime) => {

@@ -72,6 +72,15 @@ describe('MenuPanel', () => {
     expect(names()).toEqual(['Add or edit rolls']);
   });
 
+  it('keeps the first row as far from the search field as from a line after it, and 8 px where rows follow', () => {
+    const first = () => screen.getAllByRole('option')[0]!.className;
+    const { rerender } = render(<Menu items={ROLLS} look={LOOK} />);
+    expect(first()).toMatch(/(^| )mt-2( |$)/);
+    rerender(<Menu items={[{ label: 'All', selected: true }, ...ROLLS.map((r) => ({ ...r, group: 'Weapons' }))]} look={LOOK} />);
+    expect(first()).toContain('mt-[calc(var(--grp-line)');
+    expect(first()).not.toMatch(/(^| )mt-2( |$)/);
+  });
+
   it('stands 8 px over its trigger where there is no room below, by its drawn height (the border counts)', () => {
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200);
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -115,5 +124,11 @@ describe('a menu that scrolls or has group heads', () => {
     expect(screen.getByRole('option', { name: /^Club/ })).toHaveClass('pointer-coarse:border-y-6', 'pointer-coarse:py-0', 'pointer-coarse:min-h-11', 'pointer-coarse:bg-clip-padding');
     rerender(<Menu items={ROLLS} look={{ compact: true }} />);
     expect(screen.getByRole('option', { name: /^Club/ })).not.toHaveClass('pointer-coarse:border-y-6');
+  });
+
+  it('lets a name with no tag run on through the tags\' column', () => {
+    render(<Menu items={[{ label: 'Pond by the road', hint: 'Last used', selected: true }, { label: 'Camp under the pines', selected: false }]} />);
+    expect(screen.getByText('Camp under the pines')).toHaveClass('col-span-2');
+    expect(screen.getByText('Pond by the road')).not.toHaveClass('col-span-2');
   });
 });

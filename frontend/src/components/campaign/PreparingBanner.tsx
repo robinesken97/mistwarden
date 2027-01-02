@@ -29,8 +29,8 @@ import { Info } from 'lucide-react';
 import { useCampaign, TableKeptMovingError, type PreparingEnded } from '@/contexts/CampaignContext';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { TABLE_CARD } from '@/constants/layout';
-import { useCombatState } from '@/stores/gameStore';
-import { CampaignRole } from '@/types';
+import { useCombatState, useGameStore } from '@/stores/gameStore';
+import { CampaignRole, TokenType } from '@/types';
 import { floatingBanner, useTableChrome } from '@/stores/tableChromeStore';
 import { useToast } from '@/contexts/ToastContext';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -71,6 +71,8 @@ export default function PreparingBanner() {
   const { showToast } = useToast();
   const tableSwitch = useTableSwitch();
   const fighting = useCombatState().active;
+  /** Creatures of the scene the players do not see yet: those of a fight on the way stand hidden at first. */
+  const unseen = useGameStore((st) => Object.values(st.tokens).filter((t) => t.type === TokenType.NPC && t.visible === false).length);
   const [leaving, setLeaving] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -138,7 +140,10 @@ export default function PreparingBanner() {
     <>
       {live}
       <div ref={floatingBanner} role="region" aria-label="On the way" data-table-card="" className={cn('flex items-center gap-x-4 pl-4 pr-2 py-2 text-sm text-ink', TABLE_CARD, 'absolute right-[max(0.5rem,env(safe-area-inset-right))] top-17 z-[31] max-w-[calc(100%-1rem)]')}>
-        <p className="min-w-0 leading-5 [overflow-wrap:anywhere]">On the way through <b className="font-semibold">{travelMap.name}</b>.</p>
+        <div className="min-w-0 space-y-1 leading-5 [overflow-wrap:anywhere]">
+          <p>On the way through <b className="font-semibold">{travelMap.name}</b>.</p>
+          {unseen > 0 && <p className="text-ink-muted">{unseen === 1 ? '1 creature is' : `${unseen} creatures are`} hidden. Select {unseen === 1 ? 'it' : 'them'} on the map, then press Reveal to Players.</p>}
+        </div>
         <Button type="button" variant="secondary" className={cn(BAR_BUTTON, 'shrink-0 whitespace-nowrap')} onClick={() => { void tableSwitch.requestSwitch(travelMap); }} loading={tableSwitch.switching} title="The whole table goes back to the travel map, where the party stopped.">
           Back to the travel map
         </Button>
@@ -152,6 +157,7 @@ export default function PreparingBanner() {
     <p id="preparing-what-reaches-the-table" className="basis-full text-xs">
       Edits to this map reach no player. The campaign's own controls still change every player's screen: the
       Spirit Layer (opening it, its style, who is in the realm), the music, the moods, the time of day and the session controls.
+      Travel on a map you prepare passes time for the whole campaign.
     </p>
   );
   const confirm = tableSwitch.pending && (

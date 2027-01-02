@@ -9,6 +9,8 @@
 import type { FogState } from '@/types/walls';
 import { mapSizePx, viewportFrame, type Viewport } from './types';
 import { fogCellBox, fogOrigin, type FogOrigin } from '../coords';
+import { isHexGrid, type GridFrame } from '@/utils/tokenCentre';
+import { fogHexes } from '@/utils/tokenFog';
 
 export interface FogDrawState {
   isGM: boolean;
@@ -152,11 +154,41 @@ function drawSmallShadow(ctx: CanvasRenderingContext2D, outline: (target: Canvas
   return true;
 }
 
-/** A fog grid's cells and where they start (map/coords.ts fogCellBox). */
-type FogCells = { fogCols: number; fogRows: number; cellPx: number } & FogOrigin;
+/** A fog grid's cells and where they start (map/coords.ts fogCellBox), and on a hex map the hexes each of them is drawn as. */
+type FogCells = { fogCols: number; fogRows: number; cellPx: number; hexes?: FogHexes } & FogOrigin;
+interface FogHexes { at: ReturnType<typeof fogHexes>; frame: GridFrame; corners: Array<{ x: number; y: number }> }
 
-/** Fill or outline one cell's box. */
+let lastHexes: FogHexes | undefined;
+/** The hexes of a hex map's fog, kept from frame to frame: the mist is drawn many times a second. */
+function hexesOf(viewport: Viewport): FogHexes | undefined {
+  const frame = viewportFrame(viewport);
+  if (!isHexGrid(frame)) return undefined;
+  if (!lastHexes || (Object.keys(frame) as Array<keyof GridFrame>).some((key) => lastHexes!.frame[key] !== frame[key])) {
+    const turn = frame.gridType === 'hexFlat' ? 0 : Math.PI / 6, r = frame.gridSize / Math.sqrt(3);
+    lastHexes = { frame, at: fogHexes(frame), corners: Array.from({ length: 6 }, (_, i) => ({ x: r * Math.cos(turn + (i * Math.PI) / 3), y: r * Math.sin(turn + (i * Math.PI) / 3) })) };
+  }
+  return lastHexes;
+}
+
+/** A hex at the map's edge reaches past it: the fog does not. */
+function clipToMap(ctx: CanvasRenderingContext2D, { hexes }: FogCells): void {
+  if (!hexes) return;
+  ctx.beginPath();
+  ctx.rect(0, 0, hexes.frame.width * hexes.frame.gridSize, hexes.frame.height * hexes.frame.gridSize);
+  ctx.clip();
+}
+
+/** Fill or outline one cell: its box, or its hexes. */
 function cellRect(ctx: CanvasRenderingContext2D, idx: number, fog: FogCells, fill = false): void {
+  if (fog.hexes) {
+    if (fill) ctx.beginPath();
+    for (const c of fog.hexes.at[idx] ?? []) {
+      fog.hexes.corners.forEach((p, i) => (i === 0 ? ctx.moveTo(c.x + p.x, c.y + p.y) : ctx.lineTo(c.x + p.x, c.y + p.y)));
+      ctx.closePath();
+    }
+    if (fill) ctx.fill();
+    return;
+  }
   const b = fogCellBox(idx % fog.fogCols, Math.floor(idx / fog.fogCols), fog);
   if (fill) ctx.fillRect(b.x, b.y, b.w, b.h);
   else ctx.rect(b.x, b.y, b.w, b.h);
@@ -228,7 +260,7 @@ type Near = { minX: number; minY: number; maxX: number; maxY: number };
 /** Adds what a player's fog hides to the current path: the hidden cells and the rounded corners that reach into clear ones. */
 function hiddenPath(ctx: CanvasRenderingContext2D, revealed: ReadonlySet<number>, exempt: ReadonlySet<number> | undefined, viewport: Viewport, near?: Near): void {
   const origin = fogOrigin(viewportFrame(viewport));
-  const cells: FogCells = { fogCols: viewport.mapWidth, fogRows: viewport.mapHeight, cellPx: viewport.gridSize, ...origin };
+  const cells: FogCells = { fogCols: viewport.mapWidth, fogRows: viewport.mapHeight, cellPx: viewport.gridSize, hexes: hexesOf(viewport), ...origin };
   const { fogCols: cols, fogRows: rows } = cells;
   // With `near`, only the cells in that box and one round it, for the fillets.
   const at = (i: number, from: number, to: number, start = 0) => start + (i + 2) * cells.cellPx > from && start + (i - 1) * cells.cellPx < to;
@@ -237,7 +269,7 @@ function hiddenPath(ctx: CanvasRenderingContext2D, revealed: ReadonlySet<number>
   for (let idx = 0; idx < cols * rows; idx++) {
     if (hidden(idx % cols, Math.floor(idx / cols))) cellRect(ctx, idx, cells);
   }
-  addFogFillets(ctx, hidden, cols, rows, cells.cellPx, exempt, origin);
+  if (!cells.hexes) addFogFillets(ctx, hidden, cols, rows, cells.cellPx, exempt, origin);
 }
 
 /**
@@ -277,8 +309,10 @@ export function drawFog(
   // GM fog (semi-transparent, from full fogState)
   if (state.isGM && state.fogState) {
     const { fogCols, fogRows, cellPx, revealed } = state.fogState;
-    const cells: FogCells = { fogCols, fogRows, cellPx, ...origin };
+    // Fog stored in cells of another size than the grid's stays in its boxes.
+    const cells: FogCells = { fogCols, fogRows, cellPx, hexes: fogCols === viewport.mapWidth && fogRows === viewport.mapHeight ? hexesOf(viewport) : undefined, ...origin };
     ctx.save();
+    clipToMap(ctx, cells);
     const hidden: number[] = [];
     for (let row = 0; row < fogRows; row++) {
       for (let col = 0; col < fogCols; col++) {
@@ -294,7 +328,7 @@ export function drawFog(
     if (state.mistTime !== undefined && hidden.length > 0) {
       const isHidden = (c: number, r: number) => c >= 0 && r >= 0 && c < fogCols && r < fogRows && !revealed[r * fogCols + c];
       cellsPath(ctx, hidden, cells);
-      addFogFillets(ctx, isHidden, fogCols, fogRows, cellPx, undefined, origin);
+      if (!cells.hexes) addFogFillets(ctx, isHidden, fogCols, fogRows, cellPx, undefined, origin);
       ctx.fillStyle = 'rgba(15, 12, 25, 0.55)';
       ctx.fill();
     } else {
@@ -313,8 +347,9 @@ export function drawFog(
     const cellPx = viewport.gridSize;
     const fogCols = viewport.mapWidth;
     const fogRows = viewport.mapHeight;
-    const cells: FogCells = { fogCols, fogRows, cellPx, ...origin };
+    const cells: FogCells = { fogCols, fogRows, cellPx, hexes: hexesOf(viewport), ...origin };
     ctx.save();
+    clipToMap(ctx, cells);
     const hidden: number[] = [];
     for (let row = 0; row < fogRows; row++) {
       for (let col = 0; col < fogCols; col++) {
@@ -332,7 +367,7 @@ export function drawFog(
       const hiddenSet = new Set(hidden);
       const outline = (target: CanvasRenderingContext2D) => {
         cellsPath(target, hidden, cells);
-        addFogFillets(target, (c, r) => c >= 0 && r >= 0 && c < fogCols && r < fogRows && hiddenSet.has(r * fogCols + c), fogCols, fogRows, cellPx, state.exemptCells, origin);
+        if (!cells.hexes) addFogFillets(target, (c, r) => c >= 0 && r >= 0 && c < fogCols && r < fogRows && hiddenSet.has(r * fogCols + c), fogCols, fogRows, cellPx, state.exemptCells, origin);
       };
       // shadowBlur counts canvas pixels and ignores the transform: scale by it (zoom and the screen's density).
       const scale = typeof ctx.getTransform === 'function' ? Math.abs(ctx.getTransform().a) : viewport.zoom;

@@ -96,6 +96,8 @@ export interface TravelStop {
   placeTokenId?: string;
   /** The day's march ended here, short of the route's end. */
   night?: boolean;
+  /** The calendar as they stopped: a fight takes its time. */
+  at?: GameDate;
 }
 export interface MapTravel {
   /** Every cell they have walked, oldest first: everyone who sees the map sees it. */

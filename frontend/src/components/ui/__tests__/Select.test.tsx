@@ -185,8 +185,9 @@ describe('Select', () => {
     const rows = within(menu).getAllByRole('option');
     expect(rows.map((r) => r.textContent)).toEqual(['All sources', 'All imported', 'Ashen Ledger of the Northern ValeASH', 'The Long Quill AlmanacQUILL']);
     expect(within(menu).getByRole('option', { name: 'The Long Quill Almanac' })).toHaveAttribute('aria-selected', 'true');
-    // Every row has the same slots (words, tag, check), so the columns line up.
-    expect(rows.every((r) => r.children.length === 3)).toBe(true);
+    // Every row fills the same three columns (words, tag, check), so the checks line up: words without a tag take two.
+    const columns = (r: HTMLElement) => [...r.children].reduce((n, c) => n + (c.classList.contains('col-span-2') ? 2 : 1), 0);
+    expect(rows.map(columns)).toEqual([3, 3, 3, 3]);
   });
 
   it("shows an option's short form when closed and its full words in the menu, never cut off", () => {
