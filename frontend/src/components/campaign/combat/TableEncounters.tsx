@@ -132,10 +132,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   };
   /** Into the fight that runs: no card waits, the order has them. Who is surprised and what did not work is said. */
   const join = async (sent: EncounterStartEvent, met: ReadonlyArray<{ tokenId: string; name: string }>) => {
-    // As the order is at the press. In all three lists: the server refuses a mark on a token it is not given to add.
-    const inIt = new Set(useGameStore.getState().combat.combatants.map((c) => c.tokenId));
-    const left = (ids: string[] = []) => ids.filter((id) => !inIt.has(id));
-    const answer = await ask(socket.joinEncounter({ ...sent, tokenIds: left(sent.tokenIds), show: left(sent.show), surprised: left(sent.surprised) }));
+    const answer = await ask(socket.joinEncounter(sent));
     if (!answer) return;
     const nameOf = (id: string) => met.find((c) => c.tokenId === id)?.name ?? 'A creature';
     const joined = answer.added.map(nameOf);

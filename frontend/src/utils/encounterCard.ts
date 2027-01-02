@@ -192,7 +192,7 @@ export function besidesFighters(event: EncounterSpottedEvent, fighting: Readonly
 export interface EncounterChanges { leftOut: ReadonlySet<string>; byHand: Readonly<Record<string, boolean>> }
 export const NO_CHANGES: EncounterChanges = { leftOut: new Set(), byHand: {} };
 
-/** What one press sends, without those in the fight that runs (`fighting`): the creatures left in and every character, the hidden ones shown, the marks of those that join. */
+/** What one press sends, without those in the fight that runs (`fighting`; the server refuses a mark on a token it is not given to add): the creatures left in and every character, the hidden ones shown, the marks of those that join. */
 export function encounterStart(event: EncounterSpottedEvent, leftOut: ReadonlySet<string>, isSurprised: (tokenId: string) => boolean, fighting: ReadonlySet<string> = new Set()): EncounterStartEvent {
   const creatures = metCreatures(event.pairs).filter((c) => !leftOut.has(c.tokenId) && !fighting.has(c.tokenId));
   const tokenIds = [...creatures, ...metCharacters(event.pairs).filter((c) => !fighting.has(c.tokenId))].map((c) => c.tokenId);

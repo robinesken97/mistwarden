@@ -235,7 +235,7 @@ describe('the DM, around a fight', () => {
     expect(screen.getByText('Spy: In combat, but the players do not see it. Still under the fog.')).toBeTruthy();
   });
 
-  it('leaves out who already fights, from the card and from all three lists it sends, also one added as it is pressed', async () => {
+  it('leaves out who already fights, from the card and from all three lists it sends', async () => {
     socket.joinEncounter.mockResolvedValue(started({ added: ['rat'] }));
     at(true);
     order([{ ...ARIA, initiative: 9 }, entry('spy', 'Spy', { initiative: 12 })], true);
