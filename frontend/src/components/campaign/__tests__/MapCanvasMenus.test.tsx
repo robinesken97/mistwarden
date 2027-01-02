@@ -348,7 +348,7 @@ const HEIGHT = 'Height (On the ground) ▸';
 /** The DM's menu: the token's play, the fight, its place, what players see, the token itself, Remove. */
 const gm = (play: string[] = ['Roll'], mount = false) => [
   ...play, 'Apply effect',
-  '---', 'Add to Initiative',
+  '---', 'Add to Initiative', 'Hide with Stealth',
   '---', ROTATE, SIZE, HEIGHT, ...(mount ? [MOUNT] : []), 'Move to scene ▸',
   '---', 'Players see ▸',
   '---', 'Edit', 'More ▸',

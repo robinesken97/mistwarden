@@ -422,7 +422,7 @@ describe('the bar beside the selected token', () => {
     click(at(0, 19));
     const bar = screen.getByRole('toolbar', { name: 'Anything actions' });
     expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(
-      ['Roll', 'Edit Token', 'Hide from Players', 'Remove from Map', 'More actions'],
+      ['Roll', 'Edit Token', 'Hide with Stealth', 'Hide from Players', 'Remove from Map', 'More actions'],
     );
 
     // A key on the map, as after a click on it: its focus stop has the keyboard.

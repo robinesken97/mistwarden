@@ -1860,7 +1860,7 @@ Clicked too far? **Previous turn**, the first entry of the **...** menu beside *
 **Encounters.** In a 5E campaign, when a hostile creature and the party come into each other's sight outside a fight, a strip at the top of your map says who met whom and who would be surprised. **Look** opens the card with all of it, **Roll initiative** starts the fight, **Dismiss** puts it away. Two more strips may come before that:
 
 - **Creatures near**: on a scene with dynamic lighting, hostile creatures are within 60 feet and neither side sees the other yet. **Ask for Stealth** asks the whole party in one press.
-- **An attack outside a fight**: the strip says who attacked whom, and **Start combat** begins with the attacker's Stealth counted for surprise.
+- **An attack outside a fight.** The strip says who attacked whom, and **Start combat** begins with the attacker's Stealth counted for surprise.
 
 Players see none of the strips. **Encounters** and **Creatures near**, under **Automation in detail** in the **Rules** tab, turn them off.
 
@@ -2104,7 +2104,7 @@ Maps made before this setting existed have fog on, exactly as they always did.
 
 ### Revealing and Hiding
 
-Press **DM tools** on the map's rail. Its card opens left of the rail, with the tabs **Fog**, **Walls**, **Lights**, on a square grid **Terrain**, **Spirit** while the [spirit layer](#the-spirit-layer) is offered, and in a 5E campaign **[Sneak](#checks-stealth-and-xp)** (press **DM tools** again or the card's ✕ to hide it, and a card taller than the room left scrolls). On the **Fog** tab, pick a mode:
+Press **DM tools** on the map's rail. Its card opens left of the rail, with the tabs **Fog**, **Walls**, **Lights**, on a square grid **Terrain**, **Spirit** while the [spirit layer](#the-spirit-layer) is offered, and in a 5E campaign **Sneak** (see [Checks, Stealth and XP](#checks-stealth-and-xp)). Press **DM tools** again or the card's ✕ to hide it. A card taller than the room left scrolls. On the **Fog** tab, pick a mode:
 
 - **Reveal**: drag a box over the map to show that area to players.
 - **Hide**: drag a box to cover an area back up.
