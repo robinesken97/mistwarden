@@ -23,6 +23,7 @@ import { potionDrunk } from '../../services/potions';
 import { forgetTakenRests, offerRests } from '../../services/restOffers';
 import { clearStealth } from '../../services/stealth';
 import * as timePassing from '../../services/timePassing';
+import * as dice from '../../utils/dice-parser';
 import { applyTravel } from '../../services/travelDay';
 import { backgroundWork } from '../../utils/backgroundWork';
 import { toJson } from '../../utils/prisma-json';
@@ -325,7 +326,7 @@ describe('the night watch', () => {
         await prisma.activeEffect.deleteMany({ where: { campaignId } });
         await prisma.timeClock.deleteMany({ where: { campaignId } });
         await prisma.mapArea.deleteMany({ where: { mapId } });
-        await prisma.character.update({ where: { id: brannId }, data: { data: toJson({ ...data('Brann'), longRest: { minutes: 960, passed: true } }) } });
+        await prisma.character.update({ where: { id: brannId }, data: { data: toJson({ ...data('Brann'), inventory: [{ id: 'torch', name: 'Torch', quantity: 5 }], longRest: { minutes: 960, passed: true } }) } });
         await set({ tokens: toJson([{ ...brann(), ...lit(LAMP, 'Torch') }, isra()]) });
         for (const [name, rounds] of [['Short', 5], ['Long', 6000]] as const) { await ward(name, rounds); await area(name, rounds); }
         await prisma.timeClock.create({ data: { campaignId, key: `potion:${brannId}`, minutes: 1, source: 'Potion of Growth' } });
@@ -436,7 +437,11 @@ describe('the night watch', () => {
 
       it('holds the clock again where the night is broken a second time after a fight', async () => {
         await stage();
+        // Early, so that the torch still burns at the second break.
+        const real = dice.rollDice;
+        jest.spyOn(dice, 'rollDice').mockImplementationOnce((...args) => ({ ...real(...args), total: 10 }));
         const first = await brokenLate(brannId);
+        expect(first.restedMinutes).toBe(9);
         await fight('brann', 'isra');
         await endCombat(server.io, dm());
         await settled();
