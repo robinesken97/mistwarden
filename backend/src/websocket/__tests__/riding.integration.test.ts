@@ -299,7 +299,9 @@ describe('the height of a pair', () => {
 
   it('not one that acts alone, unless they control it', async () => {
     await stage([horse(5, { controlledBy: null, ...flying }), riding({ mountActs: 'alone' })], 'hero');
-    expect([(await put('alice', 'hero', { elevation: 20 })).status, await heights()]).toEqual([403, [0, 0]]);
+    const refused = await put('alice', 'hero', { elevation: 20 });
+    // As any move that something only the DM knows stops: the mount may be one they are not sent.
+    expect([refused.status, refused.body.message, await heights()]).toEqual([409, 'It cannot move there now', [0, 0]]);
     expect((await put('gm', 'hero', { elevation: 20 })).status).toBe(200);
     await stage([horse(5, flying), riding({ mountActs: 'alone' })], 'hero');
     expect([(await put('alice', 'hero', { elevation: 20 })).status, await heights()]).toEqual([200, [20, 20]]);

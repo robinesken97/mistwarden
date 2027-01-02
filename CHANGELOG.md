@@ -201,6 +201,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- The DM's **Undo** of a hit brings back the concentration its failed save had ended, with its effects, areas and summoned creatures and the rounds left, however the save was answered. It came back only where the hit took the caster to 0 hit points. **Apply again** ends it without a new roll.
 - An opportunity attack comes up also where the creature climbs or sinks on its way through the reach (5E). Only the two ends of such a move were looked at.
 - A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.
 - A menu that opens upwards near the lower edge of the screen no longer covers the row or button it belongs to, in the Party and on the character sheet.
