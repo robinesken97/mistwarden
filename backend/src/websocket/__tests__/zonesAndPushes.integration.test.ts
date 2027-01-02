@@ -117,7 +117,7 @@ const dealt = () => until(() => of('gm', 'area.damage').length === 1, 'area.dama
 
 beforeAll(async () => {
   for (const who of WHO) ids[who] = (await createTestUser({ email: email(who), displayName: `Zone ${who}` })).id;
-  campaignId = (await prisma.campaign.create({ data: { name: `Zone ${runId}`, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `Zone ${runId}`, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION', showOlderMessages: true } })).id;
   const make = async (userId: string, name: string, data: unknown) => (await prisma.character.create({ data: { userId, campaignId, name, gameSystem: 'FIFTH_EDITION', data: toJson(data) } })).id;
   lockId = await make(ids.alice, 'Aldra', warlock());
   bobPc = await make(ids.bob, 'Brannoc', sheet('Brannoc'));

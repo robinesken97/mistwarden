@@ -61,8 +61,6 @@
   --color-disc-centre: rgb(var(--rgb-disc-centre));
   --color-disc-edge: rgb(var(--rgb-disc-edge));
   --color-disc-glyph: rgb(var(--rgb-disc-glyph));
-  /* The band the sheet's and creature block's tabs stand on; a light theme takes the fill (below). */
-  --color-tabband: rgb(var(--rgb-bg-surface-dark));
   --color-danger: rgb(var(--rgb-danger));
   --color-spirit: rgb(var(--rgb-spirit));
 
@@ -768,7 +766,6 @@ select:not([multiple], [size]) {
 [data-scheme='light'] {
   --color-float-edge: rgb(var(--rgb-ink) / 0.1);
   --disc-outline: rgb(var(--rgb-ink) / 0.16);
-  --color-tabband: rgb(var(--rgb-bg-surface-light));
 }
 /* A floating card's drop shadow is much lighter on paper (the dark values are written on each card). */
 [data-scheme='light'] :is([class*='shadow-[0_12px_32px'], [class*='shadow-[0_10px_20px'], [class*='0_8px_24px_rgb']) { --tw-shadow-color: rgb(0 0 0 / 0.18); }

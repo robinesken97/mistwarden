@@ -375,7 +375,7 @@ Get a single campaign's details. The embedded `maps` and `characters` arrays con
 
 ### `PUT /api/campaigns/:id`
 
-Update campaign properties (GM only). Every field is optional and is validated when present: `name` (1–200 characters), `description` (up to 5000, or `null` to clear), `status` (`PREPARATION`, `COMPLETED` or `ARCHIVED`, and only while no session is running or paused; starting, pausing and ending a session set the others), `gameSystem` (or `null`), `vibeSettings`, `spiritLayerEnabled`, `spiritLayerStyle`, `spiritLayerTool` (the DM tools have a Spirit tab; off by default), `calendar` (the in-game date as `{ day, minute }`, the day counted from 1 January of year 1 in years of 365 days, or `null` to keep none), `chatCooldownEnabled`, `chatCooldownSeconds` (1–300), `playersMayDraw` (whether players may draw on the map; the GM always may), `endSessionAfterHours` (hours without play after which an open session ends by itself: `0` for never, `12`, `24`, the default, or `48`), `useCreatureSize` (Creature size from stat block: a token placed from a creature takes its size; on, the default for a new campaign; off, it starts at 1×1; the token route itself takes whatever size it is sent), `playersReadImportedTexts` (the campaign's players read the description of a spell imported from Markdown; off, the default, only the GM and an administrator do), `playersSeeDefenses` (players are sent a creature's damage defenses: resistance, immunity, vulnerability and the damage before and after; off, the default, only the GM and the owner of the character hit are), `automation` (how far the table automates each rule; the map sent replaces the stored one, and a rule left out has its default; in a 5E campaign its `encounters`, `off` or `suggest`, the default, decides whether the GM is told over the socket when a hostile creature and the party come into each other's sight outside a fight). A bad value is a `400` whose `message` describes the first problem found. Most name the field; a value of the wrong type for `name` or `description`, a `spiritLayerStyle` over 100 characters and most `vibeSettings` problems get a generic message such as "Invalid input: expected string, received number".
+Update campaign properties (GM only). Every field is optional and is validated when present: `name` (1–200 characters), `description` (up to 5000, or `null` to clear), `status` (`PREPARATION`, `COMPLETED` or `ARCHIVED`, and only while no session is running or paused; starting, pausing and ending a session set the others), `gameSystem` (or `null`), `vibeSettings`, `spiritLayerEnabled`, `spiritLayerStyle`, `spiritLayerTool` (the DM tools have a Spirit tab; off by default), `calendar` (the in-game date as `{ day, minute }`, the day counted from 1 January of year 1 in years of 365 days, or `null` to keep none), `chatCooldownEnabled`, `chatCooldownSeconds` (1–300), `showOlderMessages` (members who are not the GM read chat, rolls and combat events from before they joined; off, they still read what they wrote, rolled and were whispered; off for a new campaign), `playersMayDraw` (whether players may draw on the map; the GM always may), `endSessionAfterHours` (hours without play after which an open session ends by itself: `0` for never, `12`, `24`, the default, or `48`), `useCreatureSize` (Creature size from stat block: a token placed from a creature takes its size; on, the default for a new campaign; off, it starts at 1×1; the token route itself takes whatever size it is sent), `playersReadImportedTexts` (the campaign's players read the description of a spell imported from Markdown; off, the default, only the GM and an administrator do), `playersSeeDefenses` (players are sent a creature's damage defenses: resistance, immunity, vulnerability and the damage before and after; off, the default, only the GM and the owner of the character hit are), `automation` (how far the table automates each rule; the map sent replaces the stored one, and a rule left out has its default; in a 5E campaign its `encounters`, `off` or `suggest`, the default, decides whether the GM is told over the socket when a hostile creature and the party come into each other's sight outside a fight, and `encountersNear`, of the same values, whether before that, when hostile creatures are near). A bad value is a `400` whose `message` describes the first problem found. Most name the field; a value of the wrong type for `name` or `description`, a `spiritLayerStyle` over 100 characters and most `vibeSettings` problems get a generic message such as "Invalid input: expected string, received number".
 
 **Request:** Partial campaign fields.
 
@@ -443,7 +443,8 @@ messages arriving while someone scrolls back cannot shift the window.
 
 **Response `200`:** `{ messages, pagination }`, where `pagination` is
 `{ limit, hasMore, nextCursor }`. Follow `nextCursor` until `hasMore` is false to
-reach the first message in the campaign.
+reach the first message in the campaign. A member who is not the GM reaches the
+first one since they joined, unless the campaign's `showOlderMessages` is on.
 
 Dice rolls are not chat messages and never appear here — see
 `GET /api/campaigns/:id/dice-rolls`, which is the only path that applies the
@@ -563,6 +564,40 @@ The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only i
 owner and the DM are sent them, and a save that leaves one out keeps it. A level
 lowered by hand takes `needsExhaustion` down with it.
 
+### `POST /api/campaigns/:campaignId/maps/:mapId/travel`, `POST …/travel/scene` and `POST …/travel/undo`
+
+The journey on a travel map: a map with `feetPerSquare` over 100. **DM only**; anyone else gets `403`.
+
+`travel` takes what `/travel/apply` takes, in a 5E campaign, with a `route`: the cells from the party's token on,
+`{ x, y, hard? }`, each beside the one before it. `hard` is difficult terrain on the way to that cell.
+A gap, another start or a map without the party is `400` and nothing moves. The campaign's table named
+"Random encounters" is rolled for each four hours of the day begun, before anyone walks. The party walks to the
+first thing that comes, to the end of the day's march (`hours`, 8 where it is 0) or to the end of the way.
+Named `hours` that fit into what is left of eight are walked as named; past eight they are those of the whole day.
+Food and water are asked once a calendar day for each character, and the saves of a forced march for the
+hours of the whole day. `rest: "long"` lets the night pass first: they set out at 08:00, or once the rest is over. Without a calendar
+only such a rest ends a day. The same `dayId` again walks nothing and answers the day again. One walk runs at a time in a campaign. It answers
+as `apply` does, with the `miles` walked. The time passes with the walk in every `effects` mode, and a later
+`confirm` of that day passes none.
+
+`scene` takes `{ sceneId | templateId, characterIds, creatures? }`, `creatures` as `{ name, count }`. It puts the characters
+into that scene, or into a new one made from the template, and the creatures hidden from the players, and answers
+`{ map }`. A character who stands there already is not put in twice, and a repeat at the same stop makes no second
+setup. The table does not switch. A scene of another campaign is `404`.
+An NPC's sheet comes in as its token stands on another scene, `visible`, `nameHidden` and `obscured` included, and hidden where it stands on none.
+When the table goes back to the travel map from that scene (`set-current`), an open encounter is marked as fought.
+
+`undo` takes back the last walk: the party, the trail, the fog, the calendar, the sheets, and the effects, areas and lights whose time
+ran on. It is `409`, and nothing changes, once anything else has happened since: a sheet, the map, its fog, the time or an effect
+changed, a scene was set up, or the day was confirmed by hand. Chat lines and rolls stay in the log.
+If somebody else wrote to the same sheets, effects or map while the party walked, that walk cannot be taken back; the DM is told by an `effect.hook` line.
+
+The map then carries `travel`. Players and spectators are sent `{ trail }` and nothing else. The DM's has
+`trail`, `route`, `stop` (`encounter`, `placeTokenId` or `night`), `today` (`hours`, `miles`, `began`), `lastSceneId` and `canTakeBack`. A
+scene the party was put into carries `travelFrom` (`{ mapId, name }`) for the DM. Tokens take `party` (one
+a map), `sceneId` (the scene a place opens, emptied when that is deleted) and `hiddenGround` (1 to 3 cells round a hidden place that
+stay under the fog). The last two are sent to the DM alone.
+
 ### `POST /api/campaigns/:campaignId/downtime/preview` and `POST /api/campaigns/:campaignId/downtime/apply`
 
 The days between adventures by SRD 5.1: lifestyle, downtime activities,
@@ -603,7 +638,7 @@ same way: `ventured` holds `checks` (each with `total`, null where the DM rolls
 it, and `passed`), the `gainCp` added to the purse, and `complication` where one
 came of it, with the `text` of the campaign's table `Downtime complications`. With `passTime` the days pass for the campaign
 as `time.pass` does, ending with a long rest, in the request that is the first to
-store the `downtimeId`; `timePassed` says whether they did.
+store the `downtimeId`; `timePassed` says whether they did, to a repeat too (null where the days were applied before the server kept it).
 
 ### `POST /api/campaigns/:campaignId/encounter/rate`
 
@@ -849,6 +884,8 @@ Entries are ordered by time, then id. An event kept from the caller leaves no tr
 
 **Visibility is enforced here, not in the client.** Rolls and messages follow the rules of their own routes. An event is sent as the caller was last sent it live, whether they were connected or not: a scene change, a deleted, renamed, hidden or handed on token, a changed role or switch takes nothing away and adds nothing, and an event they were not sent stays out. A roll their copy does not name is kept from them. Who joined later, or was a GM then, reads what a player with no creature was sent. An event from before these copies were kept is judged as the caller stands now, and never says more than it did when it was made: a creature its rolls name to others only stays masked, a creature's new owner reads what it did before as any other member and no total of a save they did not roll (a character every member reads aside), a secret event reaches nobody but GMs and who rolled for its actor, and a creature whose token is gone, or on a map the table is not showing, is masked or left out for everyone but GMs. An event that cannot be read is left out with its rolls.
 
+A member who is not the GM is sent nothing from before they joined, unless the campaign's `showOlderMessages` is on: what they wrote and rolled themselves and what was whispered to them is theirs in any case.
+
 Rolls and events from before the GM last cleared the history are excluded; an event made before and changed after stays, without the rolls from before. Messages stay.
 
 ### `GET /api/campaigns/:campaignId/dice-rolls`
@@ -863,7 +900,7 @@ Roll history for a campaign, newest first; rolls with the same timestamp are ord
 
 **Visibility is enforced here, not in the client.** A GM receives every roll in the campaign. Anyone else receives public rolls plus their *own* secret rolls, and never another user's — matching what the live `dice.rolled` socket event delivers. Filtering client-side would still have put the rolls on the wire, so the rule lives in the query.
 
-Rolls made before the GM last cleared the history are excluded (see `Campaign.rollHistoryClearedAt`). They remain in the table: clearing hides rolls from this endpoint rather than deleting them, so the secret-roll audit trail survives an accidental Clear.
+A member who is not the GM is sent the rolls since they joined, and `total` counts those alone, unless the campaign's `showOlderMessages` is on. Rolls made before the GM last cleared the history are excluded (see `Campaign.rollHistoryClearedAt`). They remain in the table: clearing hides rolls from this endpoint rather than deleting them, so the secret-roll audit trail survives an accidental Clear.
 
 The server takes a `dice.roll` whatever the session's state: rolls made while it is **paused** are kept and listed.
 
@@ -1069,11 +1106,12 @@ Copy a token template to another campaign. Requires GM role in both the source a
 
 ### `GET /api/campaigns/:campaignId/export`
 
-Export a campaign as a `.mistwarden` ZIP archive. Requires GM role. Each user may export 20 campaigns an hour, and run one archive operation (export, import or preview) at a time; a request past either answers `429` with a `message` saying so.
+Export a campaign as a `.mistwarden` ZIP archive. Requires GM role. It carries the caller's own notes (`notes/notes-<n>.json`) with folder, place, `shared` and the order of the folders, and the pictures and sounds their text names; nobody else's notes. An import makes them the importer's and points those addresses at its copies. Each user may export 20 campaigns an hour, and run one archive operation (export, import or preview) at a time; a request past either answers `429` with a `message` saying so.
 
 **Query params:**
 - `includeAudio` — `true` to include audio assets (default: `false`): the campaign's ambient track and playlist tracks (and any track an older atmosphere period still names, kept but never played). An import plays the imported copies.
 - `includeTokens` — `false` to exclude tokens on maps (default: `true`)
+- `includeNotes` — `false` to leave the caller's own notes out (default: `true`)
 
 **Response:** Binary ZIP file with `Content-Type: application/zip` and `Content-Disposition: attachment`, sent as it is made (no `Content-Length`). A campaign whose files would make an archive over 500 MB, the most an import accepts, answers `422` with `error: "Export Too Large"` and a `message` giving the size.
 
@@ -1175,6 +1213,8 @@ the most one account can. Delete one you no longer need to make room."
 }
 ```
 
+An optional `requestId` (1 to 100 characters) makes one character of a request sent more than once: the same again, from the same account, answers `200` with the character it made before, for as long as that exists.
+
 A 5E character may also send `choiceChanges`, the picks of the choices its features bring, each as the body of the sheet's choices route (`action`, `feature`, `option`): they are applied to the sheet with that route's rules, and one the rules refuse answers `400` with its reason.
 
 For a character with a game system, `name` is written into the sheet's `characterName`, and your display name into `playerName`, before the sheet is checked; a Flexible sheet (no game system) gets neither. A 5E sheet needs at least the fields above; a sheet that does not pass answers `400` with `validationErrors`, as on `PUT`.
@@ -1270,7 +1310,7 @@ Create a new map (GM only).
 }
 ```
 
-`width` and `height` are in grid squares, each a whole number from 1 to 500; anything else answers `400`. `name` may be at most 200 characters once trimmed, or the request answers `400`. `gridSize` (pixels per square, 10 to 500) and `feetPerSquare` (1 to 100) are optional, and a value outside those ranges is replaced with the default (50 and 5). `PUT /api/campaigns/:id/maps/:mapId` applies the same limits but answers `400` instead of using a default; a name or size equal to the one already stored is accepted as it is.
+`width` and `height` are in grid squares, each a whole number from 1 to 500; anything else answers `400`. `name` may be at most 200 characters once trimmed, or the request answers `400`. `gridSize` (pixels per square, 10 to 500) and `feetPerSquare` (1 to 158400, which is 30 miles) are optional, and a value outside those ranges is replaced with the default (50 and 5). `PUT /api/campaigns/:id/maps/:mapId` applies the same limits but answers `400` instead of using a default; a name or size equal to the one already stored is accepted as it is.
 
 The grid's look is the map's, the same for everyone: `PUT /api/campaigns/:id/maps/:mapId` takes `gridColor` (`#rrggbb`), `gridOpacity` (0.1 to 1) and `gridLineWidth` (1, 2 or 3 on-screen pixels: thin, medium, thick), each answering `400` when outside that. A map starts black at 0.4 and 2 pixels, the look the grid had before it could be set, and so does one from an archive that does not name a look. `gridLinesHidden` (a boolean, default `false`) hides the drawn lines for everyone, for a picture that has a grid of its own: snapping, measuring and fog squares go on using the grid, and `gridOpacity` keeps its value for when the lines come back (it cannot be 0: the floor is 0.1). Every change of one of them, or of a per-map flag, is sent to whoever may read the map as one `map:settings:updated` carrying the four flags and the four look fields.
 
@@ -1679,7 +1719,7 @@ of the campaign it is in, and to everyone for a `GLOBAL` asset. For anyone
 else `tags` is an empty list, and `search` does not find the asset by them.
 `GET /api/assets/:id` and `PATCH /api/assets/:id/scope` answer by the same rule.
 
-A token picture or sound of a campaign you do not run, unless you uploaded it, has a plain name (`Token`, `Audio`) in `GET /api/assets/:id` and its download. So has any other track the DM plays, or has next, from their own library or the server's, while the DM has **Players see titles** off (the default).
+A token picture or sound of a campaign you do not run, or of someone else's own library, is answered `404` by `GET /api/assets/:id`, and its download has a plain name (`token`, `audio`). A track of the server's library that the DM plays, or has next, has a plain name in both, while the DM has **Players see titles** off (the default).
 
 **Response:** the assets, shortened here, and the page they are on.
 
@@ -1733,7 +1773,7 @@ A request may carry at most 100 text fields. A field name is at most 100 bytes, 
 
 ### `GET /api/assets/:id`
 
-Get a single asset's metadata, in the shape the list gives it, without `canChange`. `tags` is an empty list unless they are yours to read, as in the list. A token picture or a sound the list leaves out that you may still load, such as one on the map, is named `Token` or `Audio`, without its description, and downloads as `token` or `audio`.
+Get a single asset's metadata, in the shape the list gives it, without `canChange`. `tags` is an empty list unless they are yours to read, as in the list. A token picture or a sound of a campaign you do not run or of someone else's own library, such as one on the map, is answered `404`, though its file is served. Any other the list leaves out is named `Token` or `Audio`, without its description. Both download as `token` or `audio`.
 
 ---
 

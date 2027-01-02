@@ -67,6 +67,8 @@ export const DOCUMENT_READ_RETRY_MS = 10 * 60 * 1000;
 export const MAX_UNREAD_DOCUMENTS_READ_FOR_REMOVAL = 100;
 
 const ADDRESS = /\/api\/assets\/(?:maps|tokens|avatars|audio|documents)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![0-9A-Za-z_-])/gi;
+/** The same with the server it was copied with, if any. */
+const ADDRESS_ANYWHERE = new RegExp(`(?:https?://[^\\s/()<>"']+)?${ADDRESS.source}`, 'gi');
 const NAMED_REFERENCES: Record<string, string> = { sol: '/', hyphen: '-', dash: '-', period: '.', colon: ':', lowbar: '_' };
 
 /** Character references read as Markdown reads them, for the ones an address can be spelt with. */
@@ -86,6 +88,14 @@ export function assetIdsNamedIn(text: string, limit = MAX_IDS_PER_DOCUMENT): Set
     if (ids.size >= limit) break;
   }
   return ids;
+}
+
+/**
+ * A text with each asset's address as `addressOf` says by its id, one with a server in front of it included; one it says
+ * nothing of stays as written. Addresses spelt with character references stay too.
+ */
+export function withAssetAddresses(text: string, addressOf: (assetId: string) => string | undefined): string {
+  return text.replace(ADDRESS_ANYWHERE, (whole: string, id: string) => addressOf(id.toLowerCase()) ?? whole);
 }
 
 /** The asset ids a document's bytes name: its first MAX_SCANNED_BYTES, read as UTF-8. */

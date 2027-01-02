@@ -18,10 +18,10 @@
  *   (attacks against it at advantage; the ally it is meant for is the effect's
  *   `source.id`), or "Helped" on the ally (ability checks at advantage).
  *   "Helped against" is over once that ally has attacked it (services/combatCosts.ts endHelp).
+ *   Until then it serves that ally alone (utils/rules/targetContext.ts helpsAnother).
  *   "Helped" is over once its creature has rolled an ability check (services/combatCosts.ts endHelped). Outside a fight Help with a
  *   task takes nothing and gives the same (helpOutsideFight).
  *   Search rolls Perception against who hides, or asks the DM to (services/checkPurposes.ts searchAction).
- *   shortcut: "Helped against" serves every attacker until the ally has attacked.
  *   Ready with a `spell` casts it to be let go later, `castLong` and `castOn` are a casting time of a minute or more (services/heldSpells.ts).
  *   With `slot` bonus also what a feature alone gives as a bonus action (Fast Hands: a Sleight of Hand check, thieves' tools): the
  *   slot is marked, the check is rolled as any other.
@@ -97,6 +97,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextEffect, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { applyEffect, endRows, mayName, seenBy, sendEffectsState, termsReadBy, type EffectMember } from './effects';
+import { tellAttackOutsideFight } from './encounters';
 import { checkBonus } from './rollRequests';
 import { takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
@@ -900,7 +901,8 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   };
   contests.set(held.contest.id, held);
   // A grapple and a shove are attacks: they give the position away.
-  await bestEffort('stealth.attack', () => endHiding(actor.campaignId, attacker, 'attack'));
+  await bestEffort('stealth.attack', () => endHiding(actor.campaignId, attacker, 'attack', target));
+  await tellAttackOutsideFight(io, actor.campaignId, data.mapId, attacker, target);
   stirred(actor.campaignId, { tokenId: attacker.id });
   wardsAnswered(actor.campaignId, attacker.id);
   await bestEffort('combat.ward', () => endWardOf(io, actor.campaignId, attacker, 'attack', null));

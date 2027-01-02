@@ -250,6 +250,7 @@ async function teleport(io: Server, actor: EconomyActor, data: TeleportRequest):
     await taken?.undo();
     return refuse(written.refused ?? 'That did not work');
   }
+  once.acted({ ok: true, check, moved: true });
 
   if (written.vanishes) vanished.set(token.id, { campaignId: actor.campaignId, mapId: map.id });
   await broadcastMapData(io, actor.campaignId, written.row);

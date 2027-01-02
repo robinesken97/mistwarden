@@ -13,13 +13,14 @@ import { GAME_SYSTEM_SHORT_LABELS } from '@/constants/game-systems';
 import AssetPicker from '@/components/assets/AssetPicker';
 import { detectMapGrid, type GridDetectionResult } from '@/utils/detectMapGrid';
 import { MAP_LIMITS } from '@/constants/mapLimits';
-import { detectedGridForMap, feetPerSquareWithinLimits } from '@/utils/mapSize';
+import GridScaleField from './GridScaleField';
+import { detectedGridForMap } from '@/utils/mapSize';
 import MapGridShapeFields from './MapGridShapeFields';
 import GridDetected from './GridDetected';
-import { NUMBER_BOX } from './npcEditor/shared';
 import SceneConditions from './SceneConditions';
 import type { GridType } from '@/utils/tokenCentre';
 import { diagonalStepCosts } from '@/utils/geometry';
+import { isTravelMap, stepsWords } from '@/utils/travelRoute';
 import { Button, Modal } from '@/components/ui';
 import { ScrollBody } from '@/components/ui/Modal';
 import { extractAssetId } from '@/utils/assetUrl';
@@ -33,7 +34,6 @@ import { Block, BlockHeader, BlockRow, BlockRows, Hint } from '@/components/ui/B
 import { FIELD, FieldLabel, OnOff, SCENE_SEG, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
-const FEET_CHOICES = [['5', '5 ft'], ['10', '10 ft'], ['custom', 'Custom']] as const;
 
 interface EditMapModalProps {
   isOpen: boolean;
@@ -139,8 +139,7 @@ export default function EditMapModal({
   const [pictureHeight, setPictureHeight] = useState<number | null>(null);
   const [gridLinesHidden, setGridLinesHidden] = useState(false);
   const [aligning, setAligning] = useState(false);
-  const [feetPreset, setFeetPreset] = useState<'5' | '10' | 'custom'>('5');
-  const [feetCustom, setFeetCustom] = useState(5);
+  const [feetPerSquare, setFeetPerSquare] = useState(5);
   const [diagonalRule, setDiagonalRule] = useState<'flat' | 'alternating'>('flat');
   const [snapTokens, setSnapTokens] = useState(true);
   const [lightingEnabled, setLightingEnabled] = useState(false);
@@ -157,7 +156,6 @@ export default function EditMapModal({
   const [detectedGrid, setDetectedGrid] = useState<GridDetectionResult | null>(null);
   const [isDetecting, setIsDetecting] = useState(false);
 
-  const feetPerSquare = feetPreset === 'custom' ? feetCustom : parseInt(feetPreset);
 
   // How many cells of the grid now set the picture spans across.
   const cellsAcross = pictureWidth !== null && gridSize > 0 ? pictureWidth / gridSize : width;
@@ -191,10 +189,7 @@ export default function EditMapModal({
       setMapAssetId(extractAssetId(map.imageUrl));
       setSpiritAssetId(extractAssetId(map.spiritLayerUrl));
       setNightAssetId(extractAssetId(map.nightImageUrl));
-      const fps = map.feetPerSquare ?? 5;
-      if (fps === 5) setFeetPreset('5');
-      else if (fps === 10) setFeetPreset('10');
-      else { setFeetPreset('custom'); setFeetCustom(fps); }
+      setFeetPerSquare(map.feetPerSquare ?? 5);
       setDiagonalRule((map.diagonalRule as 'flat' | 'alternating') ?? 'flat');
       setSnapTokens(map.snapTokens ?? true);
       setLightingEnabled(map.lightingEnabled ?? false);
@@ -498,31 +493,7 @@ export default function EditMapModal({
                     </div>
 
                     {/* Grid Scale */}
-                    <Block>
-                      <FieldLabel as="div">Grid scale</FieldLabel>
-                      <div className="flex gap-2 items-center">
-                        <ChoiceSegments
-                          label="Grid scale"
-                          hideLabel
-                          value={feetPreset}
-                          options={FEET_CHOICES}
-                          onChange={setFeetPreset}
-                          className={cn(SCENE_SEG, 'flex-1')}
-                        />
-                        {feetPreset === 'custom' && (
-                          <input
-                            type="number"
-                            value={feetCustom}
-                            onChange={(e) => setFeetCustom(feetPerSquareWithinLimits(e.target.value))}
-                            min={MAP_LIMITS.minFeetPerSquare}
-                            max={MAP_LIMITS.maxFeetPerSquare}
-                            className={cn(NUMBER_BOX, 'w-18!')}
-                            placeholder="ft"
-                          />
-                        )}
-                      </div>
-                      <Hint>How many feet each grid square represents.</Hint>
-                    </Block>
+                    <GridScaleField key={map.id} feet={feetPerSquare} onFeet={setFeetPerSquare} hex={gridType !== 'square'} />
 
                     {/* Diagonal Movement: hexes have no diagonals */}
                     {gridType === 'square' && (
@@ -537,7 +508,7 @@ export default function EditMapModal({
                         describedBy="diagonal-note-edit"
                       />
                       <Hint id="diagonal-note-edit">
-                        Flat: every square costs the same ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default). Alternating: {diagonalStepCosts(feetPerSquare, 'alternating').join('/')} ft diagonals ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FANTASY_D20]} default).
+                        Flat: every square costs the same ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default). Alternating: {stepsWords(diagonalStepCosts(feetPerSquare, 'alternating'), feetPerSquare)} diagonals ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FANTASY_D20]} default).
                       </Hint>
                     </Block>
                     )}
@@ -619,7 +590,7 @@ export default function EditMapModal({
                       <BlockRow label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again." hintId="edit-map-explored-help">
                         <OnOff label="Remember explored areas" checked={explorationEnabled} disabled={!lightingEnabled} onChange={setExplorationEnabled} describedBy="edit-map-explored-help" />
                       </BlockRow>
-                      <BlockRow label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)." hintId="edit-map-fog-help">
+                      <BlockRow label="Fog of war" hint={isTravelMap({ feetPerSquare }) ? 'Opens along the party’s trail. Off, players see the whole map.' : 'Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies).'} hintId="edit-map-fog-help">
                         <OnOff label="Fog of war" checked={fogEnabled} onChange={setFogEnabled} describedBy="edit-map-fog-help" />
                       </BlockRow>
                     </BlockRows>

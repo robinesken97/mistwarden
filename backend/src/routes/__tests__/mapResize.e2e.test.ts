@@ -121,8 +121,41 @@ describe('resizing a map', () => {
 
   it('leaves walls and lights alone for any other change', async () => {
     const mapId = await newMap();
-    expect((await edit(mapId, { name: 'Great Hall', feetPerSquare: 10 })).status).toBe(200);
+    expect((await edit(mapId, { name: 'Great Hall', gridOpacity: 0.5 })).status).toBe(200);
     expect(await stored(mapId)).toEqual({ walls: [WALL], lights: [LAMP] });
+  });
+
+  it('keeps each light reaching as many feet when the feet per square change, as a carried one does', async () => {
+    const mapId = await newMap();
+    expect((await edit(mapId, { feetPerSquare: 10 })).status).toBe(200);
+    expect(await stored(mapId)).toEqual({ walls: [WALL], lights: [{ ...LAMP, brightRadius: LAMP.brightRadius / 2, dimRadius: LAMP.dimRadius / 2 }] });
+    // With the picture at once.
+    expect((await edit(mapId, { feetPerSquare: 5, gridSize: 100 })).status).toBe(200);
+    expect((await stored(mapId)).lights).toEqual([{ ...LAMP, x: 300, y: 500 }]);
+  });
+
+  it.each([1, 3, 7, 50, 100])('gives the same light there and back over %s feet per square, also where its radii are cut', async (feet) => {
+    const mapId = await newMap();
+    const lights = [{ ...LAMP, brightRadius: 0, dimRadius: 1 }, { ...LAMP, id: '11111111-1111-4111-8111-111111111112', brightRadius: 30, dimRadius: 60 }];
+    await prisma.map.update({ where: { id: mapId }, data: { lights: toJson(lights) } });
+    expect((await edit(mapId, { feetPerSquare: feet })).status).toBe(200);
+    for (const l of (await stored(mapId)).lights) {
+      expect(l.brightRadius).toBeLessThanOrEqual(100);
+      expect(l.dimRadius).toBeGreaterThanOrEqual(0.5);
+    }
+    expect((await edit(mapId, { feetPerSquare: 11 })).status).toBe(200);
+    expect((await edit(mapId, { feetPerSquare: 5 })).status).toBe(200);
+    expect((await stored(mapId)).lights).toEqual(lights);
+  });
+
+  it('forgets the kept reach once the light is given other radii', async () => {
+    const mapId = await newMap();
+    await prisma.map.update({ where: { id: mapId }, data: { lights: toJson([{ ...LAMP, brightRadius: 0, dimRadius: 1 }]) } });
+    await edit(mapId, { feetPerSquare: 50 });
+    const [cut] = (await stored(mapId)).lights;
+    await prisma.map.update({ where: { id: mapId }, data: { lights: toJson([{ ...cut, dimRadius: 2 }]) } });
+    await edit(mapId, { feetPerSquare: 5 });
+    expect((await stored(mapId)).lights).toEqual([{ ...LAMP, brightRadius: 0, dimRadius: 20 }]);
   });
 });
 
@@ -162,6 +195,9 @@ describe('a page open on the map', () => {
       expect((await edit(mapId, { gridSize: 100 })).status).toBe(200);
       expect((await walls).segments).toEqual([{ ...WALL, x1: 200, y1: 400, x2: 600, y2: 400 }]);
       expect((await lights).lights).toEqual([{ ...LAMP, x: 300, y: 500 }]);
+      const rescaled = waitForEvent<{ mapId: string; lights: typeof LAMP[] }>(page, 'lights:replaced');
+      expect((await edit(mapId, { feetPerSquare: 10 })).status).toBe(200);
+      expect((await rescaled).lights).toEqual([{ ...LAMP, x: 300, y: 500, brightRadius: LAMP.brightRadius / 2, dimRadius: LAMP.dimRadius / 2 }]);
     } finally {
       page.disconnect();
     }

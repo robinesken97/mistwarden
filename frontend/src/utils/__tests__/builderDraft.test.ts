@@ -2,7 +2,8 @@
 /** The builder's draft on this device: kept, read, dropped, and settled on a library that changed. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyBuilderState, type BuilderState } from '@/utils/characterBuilder';
-import { draftKey, dropDraft, keepDraft, readDraft, settleDraft, stillGone, stillMoved } from '@/utils/builderDraft';
+import type { SpellSummary } from '@/types/spells';
+import { creationId, draftKey, dropDraft, keepDraft, readDraft, settleDraft, settleSpells, stillGone, stillMoved } from '@/utils/builderDraft';
 
 const KEY = draftKey('u1', 'c1');
 const state = (over: Partial<BuilderState> = {}): BuilderState => ({ ...emptyBuilderState(), name: 'Aldra', ...over });
@@ -27,6 +28,33 @@ describe('a draft on this device', () => {
     }
     localStorage.setItem(KEY, '{"v":1,"state":{"name":"Aldra"}}');
     expect(readDraft(KEY)).toEqual({ state: state(), step: 0, rolls: [], skipped: [] });
+  });
+});
+
+describe('the id a character is created with', () => {
+  it('is the same for the same choices of one draft, after a reload too, and another for others', () => {
+    const draft = { id: 'd1', state: state({ cls: { name: 'Cleric', level: 1, hitDie: 8 } }), step: 7, rolls: [], skipped: [], join: true };
+    keepDraft(KEY, draft);
+    expect(creationId('d1', readDraft(KEY)!)).toBe(creationId('d1', draft));
+    expect(creationId('d1', { ...draft, state: { ...draft.state, name: 'Mira' } })).not.toBe(creationId('d1', draft));
+    expect(creationId('d1', { ...draft, join: false })).not.toBe(creationId('d1', draft));
+    expect(creationId('d2', draft)).not.toBe(creationId('d1', draft));
+  });
+});
+
+describe('the spells of a class that is from another book now', () => {
+  const row = (id: string, name: string, classes: string[]) => ({ id, name, level: 1, classes }) as unknown as SpellSummary;
+  const library = [row('n1', 'Bless', ['Cleric', 'Paladin']), row('n2', 'Shield', ['Wizard']), row('n3', 'Odd Light', [])];
+  const spell = (name: string, librarySpellId?: string) => ({ name, level: 1, ...(librarySpellId && { librarySpellId }) });
+
+  it('go where its list does not hold them or the library has them no more, and are named', () => {
+    const settled = settleSpells([spell('Bless', 'old'), spell('Shield', 'n2'), spell('Lantern Hymn', 'gone'), spell('Odd Light', 'n3'), spell('My own')], library, 'Cleric', undefined);
+    expect(settled.left).toEqual(['Shield', 'Lantern Hymn']);
+    expect(settled.spells).toEqual([spell('Bless', 'n1'), spell('Odd Light', 'n3'), spell('My own')]);
+  });
+
+  it('stay where no spell of the library names the class', () => {
+    expect(settleSpells([spell('Shield', 'n2')], library, 'Lamplighter', undefined).left).toEqual([]);
   });
 });
 

@@ -25,6 +25,7 @@ import { sameFields } from '../utils/sameFields';
 import { getSocketInstance } from '../websocket/utils';
 import { answeredOnce } from './answeredOnce';
 import { sendChatMessage } from './chat';
+import logger from '../utils/logger';
 import { campaignEffectsMode } from './effects';
 import { ImportSourceFields, importSource, type ImportOutcome } from './creatureImport';
 import { campaignItems } from './itemLinks';
@@ -147,13 +148,9 @@ function byName<T extends { name: string; campaignId: string | null }>(rows: rea
   return found;
 }
 
-/** The result's items and creatures with the id of the library row of their name, where the campaign lists one. */
-async function withLinks(campaignId: string, userId: string, result: TableResult) {
-  const wanted = result.items?.some((i) => i.value === undefined);
-  // A family entry ("Armor, +1, +2, or +3") is no item of its own: its name stays text.
-  const items = wanted ? byName((await campaignItems(campaignId, { userId, isGm: true }, true)).filter((i) => !isItemFamily(i.name))) : null;
-  const names = result.creatures?.map((c) => c.name) ?? [];
-  const creatures = names.length === 0 ? null : byName(await prisma.creatureTemplate.findMany({
+/** The creatures of the campaign's library with these names, case aside, by the name in lower case: the campaign's own before the instance's. */
+export async function creaturesNamed(campaignId: string, userId: string, names: readonly string[]) {
+  return byName(names.length === 0 ? [] : await prisma.creatureTemplate.findMany({
     where: { AND: [
       { OR: [{ campaignId: null }, { campaignId }] },
       (await campaignLibrary(campaignId, { userId, isGm: true })).hidden,
@@ -162,6 +159,15 @@ async function withLinks(campaignId: string, userId: string, result: TableResult
     select: { id: true, name: true, campaignId: true, challengeRating: true },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   }));
+}
+
+/** The result's items and creatures with the id of the library row of their name, where the campaign lists one. */
+async function withLinks(campaignId: string, userId: string, result: TableResult) {
+  const wanted = result.items?.some((i) => i.value === undefined);
+  // A family entry ("Armor, +1, +2, or +3") is no item of its own: its name stays text.
+  const items = wanted ? byName((await campaignItems(campaignId, { userId, isGm: true }, true)).filter((i) => !isItemFamily(i.name))) : null;
+  const names = result.creatures?.map((c) => c.name) ?? [];
+  const creatures = await creaturesNamed(campaignId, userId, names);
   return {
     ...result,
     ...(result.items && { items: result.items.map((item) => {
@@ -169,7 +175,7 @@ async function withLinks(campaignId: string, userId: string, result: TableResult
       return row ? { ...item, name: row.name, itemId: row.id } : item;
     }) }),
     ...(result.creatures && { creatures: result.creatures.map((creature) => {
-      const row = creatures!.get(creature.name.toLowerCase());
+      const row = creatures.get(creature.name.toLowerCase());
       return row ? { ...creature, name: row.name, creatureId: row.id, challengeRating: row.challengeRating } : creature;
     }) }),
   };
@@ -199,7 +205,11 @@ async function rollNow(campaignId: string, userId: string, start: StoredTable, o
   const result = { rollId: randomUUID(), ...rolled, ...(targets && (await appliedAtOnce(campaignId, userId, rolled, targets))) };
   if (!share) return { ...result, shared: false };
   const content = result.steps.map((step) => step.result).join('\n').slice(0, MAX_CHAT_MESSAGE_LENGTH);
-  const outcome = await sendChatMessage(getSocketInstance(), { campaignId, userId, role: 'GM' }, { content, type: 'GM' });
+  // The roll stands, and so does what it did to its targets: a message that fails is told beside it.
+  const outcome = await sendChatMessage(getSocketInstance(), { campaignId, userId, role: 'GM' }, { content, type: 'GM' }).catch((error: unknown) => {
+    logger.error('A table\'s roll could not be shared; the roll stands', { err: error, campaignId });
+    return { ok: false as const, error: 'The message could not be sent' };
+  });
   return { ...result, shared: outcome.ok, ...(!outcome.ok && { shareError: outcome.error }) };
 }
 

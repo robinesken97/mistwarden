@@ -15,7 +15,7 @@ import { sheetLevel } from './levelUpRules';
 
 /** Something learned or made over more than one stretch of days: `days` done `of` those it takes. */
 export interface DowntimeProject { kind: 'training' | 'crafting' | 'magicItem' | 'level'; name: string; days: number; of: number }
-export interface DowntimeKept { /** The ids of the last stretches of days applied, the latest first. */ applied?: string[]; projects?: DowntimeProject[] }
+export interface DowntimeKept { /** The ids of the last stretches of days applied, the latest first. */ applied?: string[]; /** Those of them whose days the campaign's time passed with. */ passed?: string[]; /** Those whose days it did not pass with. One in neither was applied before they were kept. */ stood?: string[]; projects?: DowntimeProject[] }
 
 /** An activity's checks. `complication`: its chance in percent. `gainCp` is for each check passed, with `all` once where all of them are. */
 export interface Venture { checks: Array<{ skill: string; dc: number }>; gainCp: number; all?: true; complication: number }
