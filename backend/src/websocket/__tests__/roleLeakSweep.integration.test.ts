@@ -13496,7 +13496,7 @@ describe('what a feature\'s use does (feature.use), by a player and by a creatur
     ] })) } });
     const hiddenData = before.find((c) => c.id === hiddenSheetId)!.data as object;
     await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...hiddenData, featuresAndTraits: [
-      feature(GLOOM, [{ kind: 'placesArea', feet: 60, range: 300, lasts: { rounds: 10 }, reach: 'all', grants: { speed: 0 } }, { kind: 'rollAhead', count: 2, sides: 6, does: 'add' }, { kind: 'makesItem', item: { name: `${GLOOM} shard` }, atMost: 1, lasts: { rounds: 10 } }]),
+      { ...feature(GLOOM, [{ kind: 'placesArea', feet: 60, range: 300, lasts: { rounds: 10 }, reach: 'all', grants: { speed: 0 } }, { kind: 'rollAhead', count: 2, sides: 6, does: 'add' }, { kind: 'makesItem', item: { name: `${GLOOM} shard` }, atMost: 1, lasts: { rounds: 10 } }]), ...uses },
       feature(`${GLOOM} call`, [{ kind: 'allyActs', does: ['attack'], feet: 300 }]),
     ] }) } });
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
