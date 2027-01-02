@@ -11,8 +11,9 @@ import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import StepTrack from '@/components/ui/StepTrack';
 import TitleTile from '@/components/ui/TitleTile';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import { moveFocus } from '@/components/ui/menu';
-import { useScrollMore } from '@/components/ui/ScrollCue';
+import { useScrollMore, type ScrollMore } from '@/components/ui/ScrollCue';
 import { TABLE_CARD } from '@/constants/layout';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -64,6 +65,12 @@ export interface StepFrameProps {
   onCreateNow?: () => void;
   /** Editing a stored character: `finish` stands beside Next on every step and saves. */
   onSave?: () => void;
+  /** A change can be given up: a Cancel beside Next on every step, on a phone in Back's place on the first. It does what the X does. */
+  cancel?: boolean;
+  /** Something is chosen that closing loses: Cancel, the X and Escape ask first, in these words where they say what. */
+  unsaved?: boolean | string;
+  /** Awaited before Cancel, the X and Escape do anything; false, and the window stays as it is. */
+  beforeLeave?: () => Promise<boolean>;
   onClose: () => void;
   /** Closing leads to the table one came from: the close button says so, and the first step's Back does it too. */
   toTable?: boolean;
@@ -72,15 +79,21 @@ export interface StepFrameProps {
 }
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-const FADE = '[mask-image:linear-gradient(#000_calc(100%_-_32px),transparent)] max-sm:[mask-image:linear-gradient(#000_calc(100%_-_72px),transparent)]';
+/** Under the head's line, over the footer's, or both. */
+const FADE: Record<ScrollMore, string | undefined> = {
+  none: undefined,
+  start: '[mask-image:linear-gradient(transparent,#000_24px)]',
+  end: '[mask-image:linear-gradient(#000_calc(100%_-_32px),transparent)] max-sm:[mask-image:linear-gradient(#000_calc(100%_-_72px),transparent)]',
+  both: '[mask-image:linear-gradient(transparent,#000_24px,#000_calc(100%_-_32px),transparent)] max-sm:[mask-image:linear-gradient(transparent,#000_24px,#000_calc(100%_-_72px),transparent)]',
+};
 
-/** A scrolling column that fades out while more lies under it. */
+/** A scrolling column that fades out where more lies past its ends. */
 function Column({ children }: { children: ReactNode }) {
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   return (
     // Fields stand in the middle of their column (rules §5). A head or note that opens the column stands 28 px under the line above, the column's own 16 counted.
     // A head after an add row or a list of values (phone, stacked columns) counts the 12 px that row has under its ink.
-    <div ref={ref} className={cn('fields-mid min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem] [&_.row-group:has(>button:last-child,>[data-row-air]:last-child)+.row-group>.group-head]:[--sub-above:0.75rem] sm:[&>p:first-child]:mt-3 sm:[&>:first-child>p:first-child]:mt-3', (more === 'end' || more === 'both') && FADE)}>
+    <div ref={ref} className={cn('fields-mid min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem] [&_.row-group:has(>button:last-child,>[data-row-air]:last-child)+.row-group>.group-head]:[--sub-above:0.75rem] sm:[&>p:first-child]:mt-3 sm:[&>:first-child>p:first-child]:mt-3', FADE[more])}>
       {children}
     </div>
   );
@@ -92,6 +105,9 @@ const LOW = {
   columns: '[@media(max-height:700px)]:flex-none [@media(max-height:700px)]:[&>*]:overflow-visible',
 };
 
+/** Under a `top` that ends in a row, the columns' first heads and the line between them count the 12 px that row has under its ink. */
+const UNDER_ROW = '[&>:first-child:has(>.row-group:last-child)+div>div>.row-group:first-child>.group-head]:[--sub-above:1.75rem] [&>:first-child:has(>.row-group:last-child)+div>[data-divider]]:mt-3';
+
 /**
  * A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. In a low window `top` and the
  * columns scroll as one, by CSS alone: an on-screen keyboard makes a window low, and a field drawn anew would lose it.
@@ -101,7 +117,7 @@ export function StepColumns({ children, aside, top, halves, wide }: { children: 
   const body = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   if (phone) return <Column>{top}{children}{aside}</Column>;
   return (
-    <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, (body.more === 'end' || body.more === 'both') && FADE)}>
+    <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, !!top && UNDER_ROW, FADE[body.more])}>
       {top && <div className="shrink-0 pt-4">{top}</div>}
       <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : cn(/* The list: 51rem, its longest row on one line in both halves. The details: the rest, up to two columns of reading text. */ 'lg:grid-cols-[minmax(0,1fr)_1px_clamp(22.5rem,100%_-_54.0625rem,74rem)]', wide ? 'grid-cols-[minmax(0,1fr)_1px_22.5rem]' : 'grid-cols-[minmax(0,1fr)_1px_19.5rem]')) : '', !!top && LOW.columns)}>
         <Column>{children}</Column>
@@ -117,17 +133,20 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   if (!count && !mark) return null;
   return (
     <span aria-hidden="true" title={count ? `${count} ${count > 1 ? 'choices' : 'choice'} open.` : undefined}
-      className={cn('absolute -right-[15px] -bottom-0.5 flex size-3.5 items-center justify-center rounded-full shadow-[0_0_0_2px_var(--color-surface)]',
-        count || mark === 'done' ? 'bg-accent text-accent-text' : 'bg-fill-on text-ink-muted')}>
+      className={cn('absolute left-[calc(100%+1px)] -bottom-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full shadow-[0_0_0_2px_var(--color-surface)]',
+        (count ?? 0) > 9 && 'px-1', count || mark === 'done' ? 'bg-accent text-accent-text' : 'bg-fill-on text-ink-muted')}>
       {count ? <span className={cn(CAP, 'text-[11px] leading-none font-bold')}>{count}</span>
         : mark === 'done' ? <Check className="size-2.5" strokeWidth={3.5} /> : <Minus className="size-2.5" strokeWidth={3.5} />}
     </span>
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, onClose, toTable = false, problem, note, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, cancel = false, unsaved = false, beforeLeave, onClose, toTable = false, problem, note, children }: StepFrameProps) {
   // Escape waits for a running save, as the X does.
-  const frame = useFocusTrap(true, busy ? undefined : onClose);
+  const [asking, setAsking] = useState(false);
+  const away = unsaved ? () => setAsking(true) : onClose;
+  const leave = beforeLeave ? () => void beforeLeave().then((ok) => { if (ok) away(); }) : away;
+  const frame = useFocusTrap(true, busy ? undefined : leave);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const rail = useFocusTrap(stepsOpen, () => setStepsOpen(false)) as RefObject<HTMLElement | null>;
@@ -139,6 +158,10 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
   const last = index >= track.length - 1;
   const previous = steps[index - 1];
   const editing = !!onSave;
+  // On a phone the facts have a row of their own under the title, which then has room beside it.
+  const stacked = editing || cancel;
+  const phone = useMediaQuery('(max-width: 639px)');
+  const cancelFirst = cancel && phone && !previous;
 
   // A change of step puts the keyboard and a screen reader at the new step's head.
   useEffect(() => {
@@ -153,16 +176,16 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
         className="relative flex h-full w-full sm:gap-2 sm:p-2">
         {stepsOpen && <div className="absolute inset-0 z-10 sm:hidden" onClick={() => setStepsOpen(false)} />}
         <nav ref={rail} aria-label="Steps" onKeyDown={moveFocus}
-          className={cn(TABLE_CARD, 'shrink-0 self-start p-1 sm:w-23 sm:px-0.5 sm:max-h-full sm:overflow-y-auto', stepsOpen ? cn('max-sm:absolute max-sm:right-2 max-sm:z-20 max-sm:w-60 max-sm:overflow-y-auto',
-            // Editing, the facts stand under the title: the menu opens over them, never through a line.
-            editing ? 'max-sm:top-[53px] max-sm:max-h-[calc(100%_-_61px)]' : 'max-sm:top-[68px] max-sm:max-h-[calc(100%_-_76px)]') : 'max-sm:hidden')}>
+          className={cn(TABLE_CARD, 'shrink-0 self-start p-1 sm:min-w-23 sm:px-0.5 sm:max-h-full sm:overflow-y-auto', stepsOpen ? cn('max-sm:absolute max-sm:right-2 max-sm:z-20 max-sm:w-60 max-sm:overflow-y-auto',
+            // With the facts under the title the menu opens over them, never through a line.
+            stacked ? 'max-sm:top-[53px] max-sm:max-h-[calc(100%_-_61px)]' : 'max-sm:top-[68px] max-sm:max-h-[calc(100%_-_76px)]') : 'max-sm:hidden')}>
           <ol className="flex flex-col gap-1">
             {steps.map((s, i) => (
               <li key={s.id} className={cn(s.apart && 'mt-1 border-t border-hairline pt-2')}>
                 <button type="button" aria-disabled={(backOnly && i > index) || undefined} onClick={() => { if (backOnly && i > index) return; setStepsOpen(false); onStep(i); }} aria-current={i === index ? 'step' : undefined}
                   aria-label={`${s.label}${marks[i] ? ` (${marks[i]})` : ''}`}
                   className={cn('flex w-full items-center rounded-xl text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-                    'sm:h-14 sm:short:h-[2.625rem] sm:flex-col sm:justify-center sm:gap-1.5 max-sm:h-11 max-sm:px-3 max-sm:text-base', editing ? 'max-sm:gap-1.5' : 'max-sm:gap-4',
+                    'sm:h-14 sm:short:h-[2.625rem] sm:flex-col sm:justify-center sm:gap-1.5 sm:px-2 sm:whitespace-nowrap max-sm:h-11 max-sm:px-3 max-sm:text-base', editing ? 'max-sm:gap-1.5' : 'max-sm:gap-4',
                     i === index ? 'bg-fill-on text-brand-ink' : backOnly && i > index ? 'cursor-default text-ink-muted opacity-50' : 'text-ink-muted hover:bg-fill hover:text-ink')}>
                   {/* Editing has no marks, so the word stands 6 px from its symbol; else the gap holds the mark. */}
                   <span aria-hidden="true" className={cn('relative flex h-[1.0625rem] w-5 shrink-0 items-center justify-center [&>svg]:size-[1.0625rem]', editing && 'max-sm:w-[1.0625rem]')}>
@@ -178,13 +201,13 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
         </nav>
 
         <div className={cn(TABLE_CARD, 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:rounded-none max-sm:border-0')}>
-          <header className={cn('flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5', editing && 'max-sm:flex-wrap')}>
+          <header className={cn('flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5', stacked && 'max-sm:flex-wrap')}>
             <TitleTile icon={icon} className="rounded-lg short:hidden" />
             {/* A low window (a phone on its side): head and foot are one line high each, for the step itself. */}
-            {/* On a phone the text still starts where the rows' text does, 12 px after the tile. Editing, the facts have a row of their own under it. */}
-            <div className={cn('flex min-w-0 flex-1 flex-col gap-3 max-sm:ml-1 short:flex-row short:items-center short:gap-4', editing && 'max-sm:contents')}>
-              <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5 short:shrink-0', editing && 'max-sm:ml-1 max-sm:min-w-0 max-sm:flex-1')}>{title}</h1>
-              {facts.length > 0 && <p data-facts className={cn('min-w-0 overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted', editing && 'max-sm:order-last max-sm:mt-1 max-sm:basis-full')}>
+            {/* On a phone the text still starts where the rows' text does, 12 px after the tile, or the facts have a row of their own under it. */}
+            <div className={cn('flex min-w-0 flex-1 flex-col gap-3 max-sm:ml-1 short:flex-row short:items-center short:gap-4', stacked && 'max-sm:contents')}>
+              <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5 short:shrink-0', stacked && 'max-sm:ml-1 max-sm:min-w-0 max-sm:flex-1')}>{title}</h1>
+              {facts.length > 0 && <p data-facts className={cn('min-w-0 overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted', stacked && 'max-sm:order-last max-sm:mt-1 max-sm:basis-full')}>
                 {/* Pulled left by a separator's width, so that the one at the start of a line is clipped away. */}
                 <span className="flex items-center max-sm:-ml-[9px] max-sm:flex-wrap max-sm:gap-y-3">
                   {facts.map((fact, i) => (
@@ -195,12 +218,12 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               </p>}
             </div>
             <Button type="button" variant="soft-ghost" className="-my-0.5 !px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
-              <List className={cn('size-4 shrink-0', !onCreateNow && 'ink-gap')} aria-hidden="true" />{/* With the menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onCreateNow && 'sr-only')}>Steps</span>
+              <List className={cn('size-4 shrink-0', !onCreateNow && !cancel && 'ink-gap')} aria-hidden="true" />{/* Beside the menu, or a title as long as "Change background", a phone has no room for the word too. */}<span className={cn(CAP, (onCreateNow || cancel) && 'sr-only')}>Steps</span>
             </Button>
             <div className="-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
               {onCreateNow && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onCreateNow}>Create as it is</Button>}
               {onCreateNow && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
-              <IconButton ghost size="hit" icon={X} label={toTable ? 'Back to the table' : 'Close'} disabled={busy} onClick={onClose} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />
+              <IconButton ghost size="hit" icon={X} label={toTable ? 'Back to the table' : 'Close'} disabled={busy} onClick={leave} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />
             </div>
           </header>
 
@@ -219,17 +242,19 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           <main className="flex min-h-0 flex-1 flex-col px-4">{children}</main>
 
           {problem && <p role="alert" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-danger-ink">{problem}</p>}
-          {note && <p role="status" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-ink-muted">{note}</p>}
+          {note && <p role="status" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-balance text-ink-muted">{note}</p>}
           <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 sm:short:py-1.5">
-            <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 disabled:opacity-100 disabled:text-ink-muted" disabled={(!previous && !toTable) || busy}
-              aria-label={previous ? `Back: ${previous.label}` : toTable ? 'Back to the table' : 'Back'} onClick={() => (previous ? onStep(index - 1) : onClose())}>
+            {/* A long last button takes a line of its own on a phone: Back then fills its line too. */}
+            {cancelFirst ? <Button type="button" variant="soft" className="min-w-0 grow" disabled={busy} onClick={leave}>Cancel</Button> : <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 max-sm:grow disabled:opacity-100 disabled:text-ink-muted" disabled={(!previous && !toTable) || busy}
+              aria-label={previous ? `Back: ${previous.label}` : toTable ? 'Back to the table' : 'Back'} onClick={() => (previous ? onStep(index - 1) : leave())}>
               <ArrowLeft className="ink-gap -ml-[.1875rem] size-[1.125rem] shrink-0" aria-hidden="true" />
               <span className={cn(CAP, 'max-sm:hidden')}>{previous?.label ?? (toTable ? 'Table' : 'Back')}</span><span className={cn(CAP, 'sm:hidden')}>Back</span>
-            </Button>
+            </Button>}
             {step.apart ? <span className="flex-1 max-sm:hidden" />
               : <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-[calc(100%_+_4px)] max-sm:flex-none" labels={track.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />}
-            <div className="flex shrink-0 items-center gap-2 max-sm:flex-1">
+            <div className="flex shrink-0 items-center gap-2 max-sm:flex-[999_1_0%]">
               {onSkip && !last && <Button type="button" variant="soft-ghost" className="sm:-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
+              {cancel && !phone && <Button type="button" variant="soft-ghost" className="-ml-3 !px-3" disabled={busy} onClick={leave}>Cancel</Button>}
               {!(editing && last) && <Button type="button" variant={editing ? 'soft' : 'soft-accent'} className="max-sm:flex-1" loading={last && busy} disabled={busy || nextDisabled} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>
                 {last ? <>{!busy && <Check className="ink-gap size-[1.125rem] shrink-0" aria-hidden="true" />}<span className={CAP}>{busy ? finishing : finish}</span></>
                   : <><span className={CAP}>{steps[index + 1].label}</span><ArrowRight className="-mr-[.1875rem] -ml-1.5 size-[1.125rem] shrink-0" aria-hidden="true" /></>}
@@ -239,6 +264,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           </footer>
         </div>
       </div>
+      <UnsavedDialog isOpen={asking} message={typeof unsaved === 'string' ? unsaved : undefined} onConfirm={onClose} onCancel={() => setAsking(false)} />
     </div>,
     document.body,
   );

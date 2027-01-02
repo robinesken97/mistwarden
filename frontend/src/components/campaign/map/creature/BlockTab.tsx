@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 // The creature block's "Block" tab: what a turn needs, in groups of the sheet's own rows. A row opens to the entry's text.
 
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
 import { ArrowRightFromLine, Ban, Eye, PawPrint, RotateCcw, Ruler, Sparkles } from 'lucide-react';
 import { bondWords } from '@/utils/growthDrafts';
 import type { NpcStatBlock } from '@/types';
@@ -40,7 +40,8 @@ import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import type { CreatureParts, EntryList } from '../creatureParts';
-import { damageGroups, damageRolls, reachParts, said, saveOf } from './model';
+import { cancelTargets } from '@/stores/targetStore';
+import { damageGroups, damageRolls, namedEntry, reachParts, said, saveOf } from './model';
 import { BUTTON, entryIcon, entrySymbol, INLINE, REACH_INK, RULER_INK, saveMark, UNDO_ICON } from './entryParts';
 import type { RunningAttack } from './runningSpell';
 import type { CreatureAim } from './useCreatureAim';
@@ -124,6 +125,8 @@ export default function BlockTab({ source = '', statBlock, creature, onRoll, sta
   const critical = useCriticalDamage(source);
   // Place area stands on the block beside a map only: the library's reads.
   const places = !!useContext(SpellAreaCampaign) && !!onRoll;
+  // A legendary action is counted before its target is chosen: a second tap meanwhile counts nothing.
+  const counting = useRef(false);
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
   const table = useOptionalCampaign();
   // The DM's panel alone: a player who runs a companion has none.
@@ -140,12 +143,30 @@ export default function BlockTab({ source = '', statBlock, creature, onRoll, sta
     const used = () => { if (list !== 'lairActions' && list !== 'regionalEffects') creature?.rolled(list, item); };
     const roll = (option: RollOption) => { attackPressed(source, option.purpose); onRoll?.(option.expression, option.purpose); used(); };
     // The attack first, the target on the map: the name and the die start it. A second die stays damage only.
-    const target = onRoll && aim && list !== 'regionalEffects'
-      ? aim({ key: `${list}:${item.name}`, name: item.name, description: item.description, symbol: entrySymbol(item.name, !!rolls.attack), ...(item.spell && { spell: item.spell }), sent: used })
+    const aimKey = `${list}:${item.name}`;
+    const count = counted?.legendary;
+    // Called off or refused, the action counted for it comes back; not where no answer came, as the server may have taken it.
+    const dropped = count && { dropped: (lost: boolean) => { if (!lost) void count.giveBack(); } };
+    const own = onRoll && aim && list !== 'regionalEffects'
+      ? aim({ key: aimKey, name: item.name, description: item.description, symbol: entrySymbol(item.name, !!rolls.attack), ...(item.spell && { spell: item.spell }), sent: used, ...dropped })
       : null;
+    // A legendary action without dice of its own makes an attack of the block: its press starts that one.
+    const named = !own && list === 'legendaryActions' ? namedEntry(item.description, statBlock.actions ?? []) : null;
+    const namedAttack = named && actionRolls(named, kind).attack;
+    const target = own ?? (named && onRoll && aim
+      ? aim({ key: aimKey, name: named.name, description: named.description, symbol: entrySymbol(named.name, !!namedAttack), sent: () => creature?.rolled('actions', named), ...dropped })
+      : null);
     // Without a target it is today's press: the attack's die, or the damage of a save.
-    const start = target && (() => { if (rolls.attack) attackPressed(source, rolls.attack.purpose); target.start(rolls.attack ? () => roll(rolls.attack!) : rolls.damage.length ? () => damageRolls(item.description, rolls.damage).forEach(roll) : null); });
-    const buttons = counted?.buttons ?? [];
+    const begin = own ? (() => { if (rolls.attack) attackPressed(source, rolls.attack.purpose); own.start(rolls.attack ? () => roll(rolls.attack!) : rolls.damage.length ? () => damageRolls(item.description, rolls.damage).forEach(roll) : null); })
+      : target && (() => { if (namedAttack) attackPressed(source, namedAttack.purpose); target.start(namedAttack ? () => roll(namedAttack) : null); });
+    const start = target && begin && (!count ? begin : () => {
+      if (target.aiming) return cancelTargets();
+      if (counting.current) return;
+      counting.current = true;
+      void count.spend().then((ok) => { if (ok) begin(); }).finally(() => { counting.current = false; });
+    });
+    // Its Use is that same press.
+    const buttons = (counted?.buttons ?? []).map((b) => (count && start ? { ...b, onClick: start } : b));
     const recharge = buttons.find((b) => b.die);
     const rest = buttons.filter((b) => !b.die);
     const undo = (b: RollButton) => /^(Give back|Ready)\b/.test(b.name ?? '');

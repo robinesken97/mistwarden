@@ -30,7 +30,7 @@ const character = { ...fifthEditionCharacter({ class: 'Wizard', level: 3, classe
 
 function Host() {
   const host = useSheetHost({ character, membership, campaign });
-  return <><button type="button" onClick={host.onEdit}>Edit</button>{host.dialogs}</>;
+  return <><button type="button" onClick={() => host.onEdit?.()}>Edit</button>{host.dialogs}</>;
 }
 
 it('lets experience typed in the editor open Level up, before it is saved', async () => {

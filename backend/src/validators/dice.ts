@@ -120,3 +120,6 @@ export const DiceRollSchema = z.object(
 );
 
 export type DiceRollInput = z.infer<typeof DiceRollSchema>;
+
+/** `dice.hand`: the characters whose dice this page's player throws by hand, all of them. */
+export const DiceHandSchema = z.object({ characterIds: z.array(z.string().min(1).max(100)).max(100) }).strict();

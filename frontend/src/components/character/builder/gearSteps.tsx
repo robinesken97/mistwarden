@@ -24,7 +24,7 @@ import { cn } from '@/utils/cn';
 import { classPickerIds, levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { offerLine, outsideSchools, schoolRefusal, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
-import { lessonSpells, rollWealth, spellsByLevel, startingExtra, startingGold, takesWealth, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
+import { lessonSpells, rollWealth, spellbookSize, spellsByLevel, startingExtra, startingGold, takesWealth, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
 import { picksFor } from '@/utils/startingGear';
 import { armorOf, classPreparedMax } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
@@ -93,6 +93,23 @@ function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: Wea
   return fields.length ? <div className="field-row mt-4 grid gap-6">{fields}</div> : null;
 }
 
+/** A line of the class's starting equipment that offers several: which one, and the weapon where it names a kind. */
+export function StartingLine({ state, set, campaignId, lines, line, note }: StepProps & { lines: readonly (readonly string[])[]; line: number; note?: string }) {
+  const options = lines[line];
+  const chosen = Math.min(state.equipmentChoices[line] ?? 0, options.length - 1);
+  return (
+    <RowGroup title="Choose one" as="div" note={note}>
+      <OneOf label={`Starting equipment, line ${line + 1}`}>
+        {options.map((o, j) => (
+          <Option key={j} campaignId={campaignId} name={o} selected={j === chosen}
+            onClick={() => { const next = [...state.equipmentChoices]; next[line] = j; set({ equipmentChoices: next }); }} />
+        ))}
+      </OneOf>
+      <WeaponPicks campaignId={campaignId} state={state} set={set} slots={weaponSlots(lines, state.equipmentChoices).filter((s) => s.line === line)} />
+    </RowGroup>
+  );
+}
+
 export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {
   /** The items as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['items'] | null>(null);
@@ -145,18 +162,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           {lines.length === 0 && !rolledInstead && <p className={PROSE}>{className ? `${className} lists no starting equipment here. Add what you carry under More equipment.` : 'Choose a class for its starting equipment, or add items under More equipment.'}</p>}
           {lines.map((options, i) => {
             if (options.length === 1) return null;
-            const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
-            return (
-              <RowGroup key={i} title="Choose one" as="div">
-                <OneOf label={`Starting equipment, line ${i + 1}`}>
-                  {options.map((o, j) => (
-                    <Option key={j} campaignId={campaignId} name={o} selected={j === chosen}
-                      onClick={() => { const next = [...state.equipmentChoices]; next[i] = j; set({ equipmentChoices: next }); }} />
-                  ))}
-                </OneOf>
-                {picks(i)}
-              </RowGroup>
-            );
+            return <StartingLine key={i} state={state} set={set} campaignId={campaignId} lines={lines} line={i} />;
           })}
           {fixed.length > 0 && (
             <RowGroup title="Always yours" as="div">
@@ -183,7 +189,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
 }
 
 /** What the species or a feat teaches: the spells picked for it, in the picker a choice's option has on the sheet. */
-function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Lesson }) {
+export function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Lesson }) {
   const [draft, setDraft] = useState<SpellDraft | null>(null);
   /** The spells picked in the open picker, by lower-cased name. */
   const [found] = useState(() => new Map<string, BuilderState['spells'][number]>());
@@ -253,8 +259,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
     return taught.includes(name) ? { disabled: true, action: 'Given' } : {};
   };
   const prepares = caster && highest && sheet && edition !== '2024' ? classPreparedMax(sheet, className) : undefined;
-  // Spells of 1st level and higher in a wizard's book (SRD 5.1, Wizard: Your Spellbook).
-  const book = caster && className.trim().toLowerCase() === 'wizard' ? 6 + 2 * (classLevel - 1) : undefined;
+  const book = caster ? spellbookSize(className, classLevel) : undefined;
   const tips = [
     book && `Your spellbook holds ${book} spells of 1st level and higher: six at level 1 and two more with each level. Pick them all here.`,
     prepares && `Prepared spells are the ones ready to cast, and you can change them after a long rest. ${book ? 'Choose them from your spellbook on the sheet.' : `Up to ${prepares} picks of 1st level and higher start prepared. With more, prepare them on the sheet.`}`,
@@ -264,8 +269,8 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   // A caster's note stands on the list it explains: under its first head. Side by side, its sentences have the room under "Add spells".
   const why = (
     <span className="flex flex-col gap-3">
-      <span className="parts-line block">{facts(row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '',
-        prepares ? `You can prepare ${prepares}` : '', highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
+      <span className="parts-line block">{facts(...[[row?.cantripsKnown, 'cantrips'], [row?.spellsKnown, 'spells']].map(([n, kind]) => (!n ? '' : state.spells.length ? `${n} ${kind} known` : `Choose ${n} ${kind}`)),
+        prepares ? `You can prepare ${prepares}` : '', highest ? slotPart(`Slots up to ${levelInWords(highest)}`) : '')}</span>
       {told([...(wide ? [] : tips), ...(state.spells.length > 0 ? ['The check mark beside a spell removes it.'] : [])])}
     </span>
   );

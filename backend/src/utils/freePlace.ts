@@ -6,7 +6,8 @@ import { cellOnMap, hexDistance, isHexGrid, type GridFrame } from './tokenCentre
 export interface Standing { position: { x: number; y: number }; size?: { width: number; height: number } | null }
 const sizeOf = (t: Standing) => ({ width: t.size?.width ?? 1, height: t.size?.height ?? 1 });
 
-const meets = (a: Standing, b: Standing, hex: boolean): boolean => {
+/** Whether two creatures stand on the same ground. */
+export const meets = (a: Standing, b: Standing, hex: boolean): boolean => {
   if (hex) return a.position.x === b.position.x && a.position.y === b.position.y;
   const [s, o] = [sizeOf(a), sizeOf(b)];
   return a.position.x < b.position.x + o.width && b.position.x < a.position.x + s.width && a.position.y < b.position.y + o.height && b.position.y < a.position.y + s.height;

@@ -66,6 +66,20 @@ describe('unpacking taken back', () => {
     expect(packedAgain(unpackPack(two, 0, []), two, unpackPack(two, 0, []))).toEqual(two);
   });
 
+  it('refuses where a new thing was changed, or something else was put into the new container', () => {
+    const on = (name: string, more: object) => after.map((row) => (row.name === name ? { ...row, ...more } : row));
+    for (const now of [on('Bedroll', { notes: 'A map is sewn in.' }), on('Waterskin', { equipped: true }), on('Backpack', { notes: 'Torn.' }), on('Dagger', { containedIn: 'backpack' })]) {
+      expect(() => packedAgain(now, before, after)).toThrow(PACK_CHANGED);
+    }
+    // What the server adds to a row, or writes out, is no change.
+    expect(packedAgain(on('Bedroll', { equipped: false, notes: '', effects: [] }), before, after)).toEqual(before);
+    // Another backpack was there already: what is in one stays.
+    const two = [...before, { name: 'Backpack' }];
+    const opened = unpackPack(two, 1, []);
+    const kept = opened.map((row) => (row.name === 'Dagger' ? { ...row, containedIn: 'Backpack' } : row));
+    expect(packedAgain(kept, two, opened)[0]).toEqual({ name: 'Dagger', containedIn: 'Backpack' });
+  });
+
   it('refuses where a thing is gone or used, or a row came since', () => {
     const used = after.map((row) => (row.name === 'Rations (1 day)' ? { ...row, quantity: 9 } : row));
     for (const now of [after.slice(0, -1), used, [...after, { name: 'Shield' }]]) expect(() => packedAgain(now, before, after)).toThrow(PACK_CHANGED);

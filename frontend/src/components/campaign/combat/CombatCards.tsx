@@ -12,7 +12,7 @@
 
 import { withSymbol } from '@/components/ui/nameSymbol';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Dices, Redo2, Shield, ShieldCheck, ShieldOff, Sparkles, Sword, Undo2, WandSparkles } from 'lucide-react';
+import { ChevronDown, Dices, Redo2, Shield, ShieldCheck, ShieldOff, SkipForward, Sparkles, Sword, Undo2, WandSparkles } from 'lucide-react';
 import { EventTargets, abilityOf } from '@/components/campaign/combat/EventLog';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { StateDisc } from '@/components/campaign/tokenCard/stateTone';
@@ -99,6 +99,7 @@ export interface SavePromptCardProps {
 
 export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable, realDice = false, busy = false, onAnswer }: SavePromptCardProps) {
   const { eventId, tokenId, abilities } = prompt;
+  const at = prompt.at === undefined ? {} : { at: prompt.at };
   const [entered, setEntered] = useState('');
   const byHand = atTable || realDice;
   const total = entered ? typedTotal(entered) : undefined;
@@ -113,7 +114,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
   const bonus = own === null ? null : own + (prompt.d20?.[ability!]?.modifier ?? 0);
   const plus = ability ? prompt.d20?.[ability]?.plus : undefined;
   const withAbility = abilities && choice ? { ability: choice } : {};
-  const roll = () => { if (!busy && total !== null && (!byHand || total !== undefined)) onAnswer(total === undefined ? { eventId, tokenId, choice: 'roll', ...withAbility } : { eventId, tokenId, choice: 'typed', total, ...withAbility }); };
+  const roll = () => { if (!busy && total !== null && (!byHand || total !== undefined)) onAnswer(total === undefined ? { eventId, tokenId, choice: 'roll', ...withAbility, ...at } : { eventId, tokenId, choice: 'typed', total, ...withAbility, ...at }); };
   const cast = <>{WAND}<What>{prompt.spell}</What></>;
   const lead = prompt.by && prompt.spell ? <><Who>{prompt.by}</Who> casts {cast}{' at\u00a0you'}</>
     : prompt.action ? <>{prompt.by && <><Who>{prompt.by}</Who>&apos;s </>}<What>{actionWords(prompt.action)}</What> asks for a <What>saving throw</What></>
@@ -124,7 +125,8 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
       title="Saving throw"
       icon={ShieldCheck}
       lead={<LeadWithDc dc={prompt.dc} ability={abilities ? null : prompt.ability}>{lead}</LeadWithDc>}
-      note={event?.damage && <RuleText text={event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : event.onSuccess?.damage === 'full' ? 'A success takes the damage, a fail drops to 0 hit points.' : 'A fail takes the full damage, a success half.'} />}
+      // What a hit's own save decides is not the damage of the hit.
+      note={event?.damage && event.against?.kind !== 'ac' && <RuleText text={event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : event.onSuccess?.damage === 'full' ? 'A success takes the damage, a fail drops to 0 hit points.' : 'A fail takes the full damage, a success half.'} />}
       row={(
         <StaticLibraryRow
           symbol={<TokenSymbolAvatar token={token} name={prompt.name} type={token?.type ?? TokenType.PLAYER} disposition={token?.disposition} className="size-10" />}
@@ -138,7 +140,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
         />
       )}
       primary={{ label: byHand || entered ? 'Use total' : 'Roll save', onClick: roll, disabled: busy || total === null || (byHand && total === undefined) }}
-      secondary={{ label: 'Let it fail', onClick: () => onAnswer({ eventId, tokenId, choice: 'fail' }), disabled: busy }}
+      secondary={{ label: 'Let it fail', onClick: () => onAnswer({ eventId, tokenId, choice: 'fail', ...at }), disabled: busy }}
       className={cn(PLACE, 'max-w-[28rem]')}
     >
       <Hint>{total === null ? TOTAL_WRONG : totalHint(ability ? prompt.d20?.[ability]?.mode : undefined, { byHand, noBonus: bonus === null })}</Hint>
@@ -196,35 +198,38 @@ interface GmCardProps {
   onLater?: () => void;
 }
 
-export function SavesCard({ event, busy = false, folded = false, onLater, onSpare, onRoll, onResolve }: GmCardProps & { onRoll: (tokenId: string) => void; onResolve: () => void; /** DRAFT (dev page, variant B of the covered-targets question): the list starts folded to the head while saves are missing. */ folded?: boolean }) {
+export function SavesCard({ event, busy = false, folded = false, onLater, onSpare, onRoll, onPass, onResolve }: GmCardProps & { onRoll: (tokenId: string) => void; /** A hit's save: it is not made, and nothing of what it decides follows. */ onPass?: (tokenId: string) => void; onResolve: () => void; /** DRAFT (dev page, variant B of the covered-targets question): the list starts folded to the head while saves are missing. */ folded?: boolean }) {
   const [open, setOpen] = useState(!folded);
   const waiting = event.targets.filter((t) => t.pending).map((t) => gmName(t.creature));
+  const ofHit = event.against?.kind === 'ac';
   return (
     <PromptCard
       title={eventTitle(event)}
       icon={eventIcon(event)}
       lead={<EventLead event={event} />}
-      note={`${event.targets.length - waiting.length} of ${event.targets.length} saves are in. Waiting for ${listed(waiting)}.`}
+      note={ofHit ? `The hit asks ${listed(waiting)} for a saving throw, with real dice. What follows waits for it.` : `${event.targets.length - waiting.length} of ${event.targets.length} saves are in. Waiting for ${listed(waiting)}.`}
       row={!open ? (
         <li className="list-none"><Button variant="soft-ghost" className="w-full justify-between" onClick={() => setOpen(true)}>Show the saves<ChevronDown aria-hidden="true" className="size-5 shrink-0" /></Button></li>
       ) : (
         <TargetList>
           <EventTargets className={ROWS} event={withoutDamage(event)} actionOf={(row) => {
-            const roll = row.state === 'waiting' && row.creature.tokenId !== null && (
+            const roll = row.state === 'waiting' && row.creature.tokenId !== null && (ofHit && onPass ? (
+              <IconButton icon={SkipForward} label="Skip the save" title="No save: only the hit lands, no half damage." size="hit" disabled={busy} onClick={() => onPass(row.creature.tokenId!)} />
+            ) : (
               <IconButton icon={Dices} label={`Roll the save for ${row.creature.realName ?? row.creature.name}`} title={`Roll for ${row.creature.realName ?? row.creature.name}`} size="hit" disabled={busy} onClick={() => onRoll(row.creature.tokenId!)} />
-            );
+            ));
             const spare = spareButton(event, row, busy, onSpare);
             return roll && spare ? <span className="flex flex-col gap-3">{roll}{spare}</span> : roll || spare;
           }} />
         </TargetList>
       )}
       ruled
-      primary={{ label: 'Roll the rest and go on', onClick: onResolve, disabled: busy, soft: true }}
+      primary={{ label: ofHit ? 'Roll and go on' : 'Roll the rest and go on', onClick: onResolve, disabled: busy, soft: true }}
       secondary={onLater && { label: 'Later', onClick: onLater }}
       aria-label={`${eventTitle(event)}, saves`}
       className={cn(PLACE, 'max-w-[36rem]')}
     >
-      <AutomationHint ruleKey="dice">This rolls for everyone still waiting. The result opens by itself when every save is in.</AutomationHint>
+      <AutomationHint ruleKey="dice">{ofHit ? 'This has the app roll the save. The result opens by itself once every save of the hit is in.' : 'This rolls for everyone still waiting. The result opens by itself when every save is in.'}</AutomationHint>
     </PromptCard>
   );
 }

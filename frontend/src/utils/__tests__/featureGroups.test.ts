@@ -28,7 +28,7 @@ describe('groupFeatures', () => {
       ['Class', 'Wizard', 5, ['Spellcasting']],
       ['Subclass', 'School of Evocation', undefined, ['Sculpt Spells']],
       ['Class', 'Fighter', 2, ['Second Wind']],
-      ['Species', 'Elf', undefined, ['Keen Senses', 'Fey Ancestry']],
+      ['Species', 'High Elf', undefined, ['Keen Senses', 'Fey Ancestry']],
       ['Background', 'Acolyte', undefined, ['Shelter of the Faithful']],
       ['Feat', 'Feats', undefined, ['Alert']],
       ['Other', 'Other', undefined, ['Keen Eye']],
@@ -46,6 +46,11 @@ describe('groupFeatures', () => {
     expect(groups.find((g) => g.kind === 'Class' && g.name === 'Fighter')!.items.map((i) => i.index)).toEqual([1]);
     expect(groups[groups.length - 2].items.map((i) => i.index)).toEqual([7]);
     expect(groups[groups.length - 1].items.map((i) => i.index)).toEqual([0]);
+  });
+
+  it('names a species as the sheet does, a subspecies’s traits with it, and keeps the library’s name for its text', () => {
+    const trait = (name: string, owner: string) => ({ name, description: '', origin: { kind: 'species' as const, owner } });
+    expect(groupFeatures(sheet(), [trait('Trance', 'Elf'), trait('Cantrip', 'High Elf')])).toMatchObject([{ kind: 'Species', name: 'High Elf', owner: 'Elf', items: [{}, {}] }]);
   });
 
   it('takes a stored origin before the sentence, and reads the level of a sheet with no class split', () => {

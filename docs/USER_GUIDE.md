@@ -80,7 +80,7 @@ Navigate to your Mistwarden URL and enter your email and password. If Multi-Fact
 
 If you connect over IPv6, your internet provider usually gives your home or office a whole block of addresses, and the first limit counts all of them as one, as it counts everyone behind one IPv4 address.
 
-Only two passwords from one internet address are checked at the same moment. A third person on that address pressing **Sign in** in the same second sees "Too many password checks from your address at once. Please try again in a moment." Trying again a moment later works, and it counts towards neither limit.
+Only two passwords from one internet address are checked at the same moment. Whoever else on that address presses **Sign in** in the same second waits a moment for their turn, so a whole group gets in together. With more than ten waiting, the next one sees "Too many password checks from your address at once. Please try again in a moment." Trying again a moment later works, and it counts towards neither limit.
 
 When the second limit locks an account, the Admin Panel's **Activity** tab gets a line naming the account and the address the last wrong password came from (see [The activity log](#the-activity-log-admins)).
 

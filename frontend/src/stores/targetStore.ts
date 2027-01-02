@@ -54,8 +54,8 @@ export interface TargetChoice {
   send: (targets: string[], area?: AreaSpec, how?: SendHow) => Promise<Sent>;
   /** Today's plain roll; null where there is none. */
   without: (() => void) | null;
-  /** The choice ended and nothing of it was taken. */
-  dropped?: () => void;
+  /** The choice ended and nothing of it was taken. `lost`: no answer came to it, so the server may have taken it after all. */
+  dropped?: (lost: boolean) => void;
   /** Part of it was taken and the rest is asked about: what is shown of the part when the choice is left. */
   held?: TargetResult;
 }
@@ -130,7 +130,7 @@ export function chooseTargets(choice: TargetChoice, next = false): void {
   set({ ...EMPTY, choice, result: null, offer: null, aside: [] });
   throwing?.answer(null);
   // A further step of the same action hands its `dropped` on: nothing is dropped then.
-  if (!sending && now?.dropped !== choice.dropped) now?.dropped?.();
+  if (!sending && now && now.dropped !== choice.dropped) now.dropped?.(isLost(now));
   if (choice.need.kind === 'one' && choice.need.own) pressTarget(choice.actorTokenId);
 }
 
@@ -144,7 +144,7 @@ export const cancelTargets = (): void => {
   // What was taken of it (`held`) is shown all the same.
   set({ ...EMPTY, ...(choice?.held && !sending && { result: choice.held }) });
   throwing?.answer(null);
-  if (!sending) choice?.dropped?.();
+  if (!sending && choice) choice.dropped?.(isLost(choice));
 };
 
 /** A hit whose damage this viewer still has to roll, or a cast whose new form they still have to choose (Polymorph). */
@@ -285,7 +285,7 @@ export async function sendTargets(anyway?: true): Promise<void> {
   // Back from the dice: the target is chosen anew where it is one, several stay marked.
   if (sent.cancelled && open) return set({ sending: false, ...(choice.need.kind === 'one' && { marks: [] }) });
   // Refused after the choice had gone: nothing will send it again.
-  if (!open && !sent.lost) choice.dropped?.();
+  if (!open && !sent.lost) choice.dropped?.(isLost(choice));
   if (sent.cancelled) return;
   if (sent.plain && choice.without && open && !isLost(choice)) {
     set({ ...EMPTY, refusal: { text: WITHOUT_TARGET, anyway: false, sheet } });
