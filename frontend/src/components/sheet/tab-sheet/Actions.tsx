@@ -45,7 +45,7 @@ import type { BonusAction } from '@/utils/bonusMoves';
 import { activeUntil, OPTIONAL_ROWS, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
 import { typedTotal, TOTAL_HINT, TOTAL_WRONG } from '@/utils/typedTotal';
-import SheetRow, { SheetRowButton } from '../SheetRow';
+import SheetRow, { ROW_SLOT, SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
 import { useHiding } from './hiding';
 import { useOwnToken } from './ownToken';
@@ -395,7 +395,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
     const bonusOff = way && move ? turn.why(way) : undefined;
     const back = until && (key === 'dash' || key === 'disengage') ? () => undo(key) : undefined;
     const byBonus = !!back && !!move && turn.byBonus(key as 'dash' | 'disengage');
-    const look = label ? BUTTON : 'w-18 px-0 text-sm';
+    const look = label ? BUTTON : cn(ROW_SLOT, 'px-0 text-sm');
     const active = cn(look, 'bg-fill-on! text-brand-ink!');
     // The DM says the trigger happened: the player gets the reaction card (ready.fire).
     if (key === 'ready' && until && isGm && !economy.readied?.released) return <Button variant="soft-accent" aria-label={`Fire ${combatant.name}'s readied action`} onClick={() => void socket.fireReady(tokenId).then(said)} className={look}>Fire</Button>;

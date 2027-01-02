@@ -13,7 +13,7 @@ import SlotGem from '@/components/ui/SlotGem';
 import { facts as parted } from '@/components/common/rowParts';
 import type { TabProps } from '../types';
 import { SMALL_SELECT } from '../smallSelect';
-import SheetRow, { SheetRowButton, type SheetDetails } from '../SheetRow';
+import SheetRow, { ROW_SLOT, SheetRowButton, type SheetDetails } from '../SheetRow';
 import { AddCondition, AddEffect, AddLasting } from './AddRows';
 import StatusPill from '@/components/ui/StatusPill';
 import { useStandUp } from '@/components/campaign/tokenCard/moveModes';
@@ -119,7 +119,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, roll, core, live, openRow, props
   // Where this page holds no token (the play page), the owner is offered it and the server says whether it is theirs.
   const mayStand = !!gm || (fighter ? controlsToken(fighter, props.viewerId, role) : live?.movementCounted === true);
   // "Give back" and "Stand up" need the creature block's 96 px: with one of them in the list, the whole column takes it.
-  const slot = (!gm && views.some((v) => v.canGiveBack && !v.pending)) || (mayStand && !!standUp && [...mods.conditions, ...(data.conditions ?? [])].some((name) => conditionKey(name) === 'prone')) ? 'w-24' : 'w-18';
+  const slot = (!gm && views.some((v) => v.canGiveBack && !v.pending)) || (mayStand && !!standUp && [...mods.conditions, ...(data.conditions ?? [])].some((name) => conditionKey(name) === 'prone')) ? 'w-24' : ROW_SLOT;
   // The answer to an affliction's step outlives its row, which the step replaces or ends.
   const [answer, setAnswer] = useState<(AfflictionSaid & { characterId: string }) | null>(null);
 

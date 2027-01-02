@@ -679,7 +679,7 @@ export default function DesktopTable({
       className={cn(
         'flex shrink-0',
         // Over the panel beside it (z-35): as the sketch, its shadow falls on the panel.
-        layout === 'wide' && cn(TABLE_CARD, 'absolute top-17 z-[36] max-h-[calc(100%-4.75rem)] w-[4.875rem] flex-col gap-1 overflow-y-auto overscroll-contain p-1 pr-[0.1875rem]', EDGE_LEFT),
+        layout === 'wide' && cn(TABLE_CARD, 'absolute top-17 z-[36] max-h-[calc(100%-4.75rem)] w-[4.875rem] flex-col gap-1 overflow-y-auto overscroll-contain px-0.5 py-1', EDGE_LEFT),
         layout === 'tablet' && cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[43] h-[3.625rem] items-center px-1', EDGE_LEFT, EDGE_RIGHT),
         layout === 'phone' && cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[43] h-[3.625rem] items-center px-px', EDGE_LEFT, EDGE_RIGHT),
         layout === 'phone-landscape' && cn(TABLE_CARD, 'pointer-events-auto h-13 items-center px-px'),
@@ -708,10 +708,10 @@ export default function DesktopTable({
               'relative flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-colors',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
               // The column fits 768 px of height (an iPad on its side) at 56 px a tab, at 48 (still a finger's size) up to 800 px.
-              layout === 'wide' && 'h-14 [@media(max-height:50rem)]:h-12 flex-col gap-1.5 rounded-xl px-1 text-xs',
+              layout === 'wide' && 'h-14 [@media(max-height:50rem)]:h-12 flex-col gap-1.5 rounded-xl text-xs',
               layout === 'tablet' && 'h-12 min-w-0 flex-1 flex-col gap-1.5 rounded-xl px-1 text-xs',
-              // A phone's share the card by their words, each at least a finger wide.
-              phone && 'h-12 min-w-11 flex-auto flex-col gap-1.5 rounded-xl px-0.5 text-xs',
+              // A phone's share the card by their words, each at least a finger wide. The open one is filled: 8 px beside its word.
+              phone && cn('h-12 min-w-11 flex-col gap-1.5 rounded-xl text-xs', shown ? 'px-2' : 'flex-auto px-0.5'),
               // Same weight when chosen: a semibold long word overflowed the tab.
               shown ? 'bg-fill-on text-brand-ink' : 'text-ink-muted hover:text-ink hover:bg-fill',
             )}

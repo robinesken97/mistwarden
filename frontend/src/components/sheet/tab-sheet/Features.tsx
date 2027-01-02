@@ -37,7 +37,7 @@ import { hasMarkdown } from '@/utils/plainText';
 import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
 import { featureNotes } from '@/utils/rules/effects/evaluate';
-import SheetRow, { SheetRowButton } from '../SheetRow';
+import SheetRow, { ROW_SLOT, SheetRowButton } from '../SheetRow';
 import { useFeatureAim, type FeatureAim } from '../target/useFeatureAim';
 import type { TabProps } from '../types';
 import { featureUse, paidUses, useFeatureTable, type FeatureTable } from './FeatureUse';
@@ -132,7 +132,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     const off = !ownHeal.cost && spentOut;
     control = { node: <SheetRowButton disabled={off} aria-label={`Use ${feature.name}`} onClick={() => onHealByHand!(index, glyph)}>Use</SheetRowButton>, part: off ? 'No uses left' : undefined };
   } else if (points && poolActions && isSorcery(feature.name)) {
-    control = { node: <span className="block w-18"><SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} /></span> };
+    control = { node: <span className={`block ${ROW_SLOT}`}><SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} /></span> };
   } else if (choice) {
     const word = choice.open > 0 ? 'Choose' : 'Change';
     control = { node: <SheetRowButton aria-label={`${word} ${choice.name}`} onClick={() => onChoose(choice.feature)}>{word}</SheetRowButton>, part: `${choice.picked.length} of ${choice.count} chosen` };
