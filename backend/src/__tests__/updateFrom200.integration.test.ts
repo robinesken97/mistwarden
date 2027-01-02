@@ -168,4 +168,86 @@ describe('this version\'s server on that database', () => {
     // eslint-disable-next-line no-control-regex -- the log's colours
     expect(printed.replace(/\u001b\[\d+m/g, '').split('\n').filter((line) => /\[(error|warn)\]/.test(line) && !noFile.test(line))).toEqual([]);
   });
+
+  describe('deleting there', () => {
+    type Rows = Map<string, Map<string, Record<string, unknown>>>;
+    const snapshot = (): Promise<Rows> => on(NEW, async (db) => {
+      const { rows } = await db.query<{ t: string; k: string[] }>(`SELECT p.table_name AS t, array_agg(k.column_name::text) AS k FROM information_schema.table_constraints p
+        JOIN information_schema.key_column_usage k USING (constraint_schema, constraint_name)
+        WHERE p.constraint_type = 'PRIMARY KEY' AND p.table_schema = 'public' AND p.table_name NOT IN ('session', 'SystemLog') GROUP BY 1`);
+      const all: Rows = new Map();
+      for (const { t, k } of rows) all.set(t, new Map((await db.query<{ j: Record<string, unknown> }>(`SELECT row_to_json(x) AS j FROM "${t}" x`)).rows.map(({ j }) => [k.map((c) => j[c]).join('|'), j])));
+      return all;
+    });
+    const idOf = (sql: string, ...args: string[]) => on(NEW, async (db) => (await db.query<{ id: string }>(sql, args)).rows[0].id);
+    const userId = (name: string) => idOf('SELECT id FROM "User" WHERE email = $1', `${name}@test.invalid`);
+    const campaign = () => idOf(`SELECT id FROM "Campaign" WHERE name = 'The Drowned Bell'`);
+    const signIn = async (name: string): Promise<string> => {
+      const res = await fetch(`${address}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: `${name}@test.invalid`, password: 'Throw-Away-Pass1!' }) });
+      return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    };
+
+    /**
+     * Deletes `url` as `who`. Every row gone has to name `id`, or a row that went for that reason; of the rows that stay, the
+     * columns that changed and those that still name `id` are answered.
+     */
+    async function deleted(who: string, url: string, id: string): Promise<{ strangers: string[]; changed: string[]; left: string[] }> {
+      const cookie = await signIn(who);
+      const before = await snapshot();
+      expect((await fetch(`${address}/api${url}`, { method: 'DELETE', headers: { cookie } })).status).toBe(200);
+      // What follows the answer: a deleted account's files.
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const after = await snapshot();
+      const gone = [...before].flatMap(([t, rows]) => [...rows].filter(([key]) => !after.get(t)?.has(key)).map(([key, row]) => ({ t, key, text: JSON.stringify(row), id: row.id as string | undefined })));
+      const reasons = new Set([id]);
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const row of gone) if (row.id && !reasons.has(row.id) && [...reasons].some((r) => row.text.includes(r))) { reasons.add(row.id); grew = true; }
+      }
+      const changed = new Set<string>();
+      const left = new Set<string>();
+      for (const [t, rows] of after) for (const [key, row] of rows) for (const column of Object.keys(row)) {
+        const was = before.get(t)?.get(key);
+        if (was && column !== 'updatedAt' && JSON.stringify(was[column]) !== JSON.stringify(row[column])) changed.add(`${t}.${column}`);
+        if (JSON.stringify(row[column])?.includes(id)) left.add(`${t}.${column}`);
+      }
+      return { strangers: gone.filter((row) => ![...reasons].some((r) => row.text.includes(r))).map((row) => `${row.t} ${row.key}`), changed: [...changed].sort(), left: [...left].sort() };
+    }
+
+    it('a character takes its own, and stays a name in what was played', async () => {
+      const id = await idOf(`SELECT c.id FROM "Character" c JOIN "User" u ON u.id = c."userId" WHERE u.email = 'ana@test.invalid' AND c."campaignId" IS NOT NULL`);
+      const campaignId = await campaign();
+      await on(NEW, (db) => db.query(`INSERT INTO "TimeClock" ("campaignId", key, minutes) VALUES ($1, $2, 30)`, [campaignId, `stable:${id}`]));
+      const { strangers, changed, left } = await deleted('ana', `/characters/${id}`, id);
+      expect(strangers).toEqual([]);
+      expect(changed).toEqual(['CampaignMembership.characterIds']);
+      // Its token stays the DM's, with its place in the fight, the events and the saved state of a session.
+      expect(left).toEqual(['Campaign.combatState', 'CombatEvent.data', 'Map.tokens', 'Session.savedState']);
+    });
+
+    it('a scene takes what lay on it', async () => {
+      const campaignId = await campaign();
+      const id = await idOf(`SELECT id FROM "Map" WHERE name = 'The wilds'`);
+      expect(await deleted('dm', `/campaigns/${campaignId}/maps/${id}`, id)).toEqual({ strangers: [], changed: [], left: [] });
+    });
+
+    it('an account takes its own, and its words and drawings stay without a name', async () => {
+      const id = await userId('ana');
+      const { strangers, changed, left } = await deleted('admin', `/users/${id}`, id);
+      expect(strangers).toEqual([]);
+      // Who wrote or drew it is taken off, and the account off every list.
+      expect(changed).toEqual(['CampaignDocument.shownAt', 'CampaignDocument.shownTo', 'CharacterTemplate.createdById', 'GalleryPicture.shownAt', 'GalleryPicture.shownTo', 'MapDrawing.authorId', 'Message.userId']);
+      // An id nobody has any more: who moved a token, and whom an event of the fight was told.
+      expect(left).toEqual(['CombatEvent.told', 'Map.tokens', 'Session.savedState']);
+    });
+
+    it('a campaign takes all of its own, and gives the characters and files back to their owners', async () => {
+      const id = await campaign();
+      const { strangers, changed, left } = await deleted('dm', `/campaigns/${id}`, id);
+      expect(strangers).toEqual([]);
+      expect(changed).toEqual(['Asset.campaignId', 'Asset.scope', 'Character.campaignId', 'Character.data']);
+      // The folder a file lies in is named for the campaign it was uploaded to.
+      expect(left).toEqual(['Asset.filePath', 'Asset.thumbnailPath']);
+    });
+  });
 });
