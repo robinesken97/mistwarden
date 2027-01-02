@@ -5,7 +5,7 @@ import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import { diceOfToken } from '@/utils/diceWord';
-import type { AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { AntimagicListAck, AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDefiedAck, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type { LastingChange, LastingEnd, LastingSpell } from '@/utils/rules/effects/lasting';
 import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
@@ -122,7 +122,7 @@ export interface FormStartRequest {
 }
 /** One creature a cast took hold of, whose new form is still to be chosen (`awaitsForm` of its event; backend services/castForms.ts). */
 export interface WaitingCast { eventId: string; tokenId: string }
-export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView } | { ok: false; error: string };
+export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView; /** What the turn did not allow, where it was done all the same. */ warning?: string } | { ok: false; error: string };
 /** A creature the character's feature allows as a form, as `character.form.options` lists it (backend services/transform.ts formOptions). */
 export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null; picture?: string }
 /** `limit`: what the list was chosen by, for the line above it; without `maxCr` for a cast at a creature this viewer does not read whole. */
@@ -1080,6 +1080,16 @@ class SocketClient {
     this.socket?.emit('effect.hide', { id, hidden });
   }
 
+  /** What pauses in each area where no magic works, for the GM; `antimagic.state` brings the same when it changes. */
+  emitAntimagicList(): Promise<AntimagicListAck> {
+    return this.askFor<AntimagicListAck>('antimagic.list', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The GM says that a creature acted against its geas: 5d10 psychic damage, once in 24 hours. */
+  emitEffectDefied(id: string): Promise<EffectDefiedAck> {
+    return this.askFor<EffectDefiedAck>('effect.defied', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Move an effect's mark (Hunter's Mark) to another creature; the new state comes as `effects.state`. */
   emitEffectMark(id: string, target: CreatureRef): Promise<EffectMarkAck> {
     return this.askFor<EffectMarkAck>('effect.mark', { id, target }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
@@ -1388,7 +1398,7 @@ class SocketClient {
     return this.askFor<ContestAck>('contest.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
   }
 
-  /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. An event card's `use` names its pick (`ReactionOffer.options`): `option`, a spell's `slotLevel`, and the new total of a save it asks to be `typed`. */
+  /** Answer a reaction card: `use` spends the reaction, `skip` lets it pass. An event card's `use` names its pick (`ReactionOffer.options`): `option`, a spell's `slotLevel`, and as `typed` the new total of a save it asks for, or what an option's `dice` came to on the table. */
   resolveReaction(id: string, choice: 'use' | 'skip', pick?: { option?: string; slotLevel?: number; typed?: TypedRoll }): Promise<DoneAck> {
     return this.askFor<DoneAck>('reaction.resolve', { id, choice, ...pick }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
@@ -1565,6 +1575,11 @@ class SocketClient {
     return this.askAndSayRefusal<DoneAck>('combat.apply', { eventId });
   }
 
+  /** GM: take back what an applied event did, to one target or to all, or put it on `again`. `changedToo`: also what somebody changed since. */
+  undoCombatEvent(eventId: string, how: { targetTokenId?: string; again?: true; changedToo?: true } = {}): Promise<DoneAck> {
+    return this.askAndSayRefusal<DoneAck>('combat.undo', { eventId, ...how });
+  }
+
   /** An event as this member may see it, each time it changes (same id); open ones come again with `reactions.request_state`. */
   onCombatEvent(callback: EventCallback<CombatEventSent>) {
     this.addListener('combat.event', callback);
@@ -1602,8 +1617,8 @@ class SocketClient {
   }
 
   /** Back to the character's own shape. */
-  revertForm(characterId: string): Promise<DoneAck> {
-    return this.askFor<{ ok: true }>('character.form.revert', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
+  revertForm(characterId: string): Promise<DoneAck & { warning?: string }> {
+    return this.askFor<{ ok: true; warning?: string }>('character.form.revert', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
   }
 
   /** The creatures the character may become now, for its owner and the GM; nothing said on a refusal (a read). */

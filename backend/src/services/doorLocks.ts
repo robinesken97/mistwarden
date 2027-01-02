@@ -35,13 +35,14 @@ import type { WallSegment } from '../types/walls';
 import { DOOR_LOCK_LIMITS } from '../validators/walls';
 import { toJson } from '../utils/prisma-json';
 import { clampTokenPosition, withMapsLocked } from '../utils/mapTokens';
-import { wallChangeReachesPlayers, wallChangeSentTo } from '../utils/spirit-layer';
+import { wallChangeReachesPlayers, wallChangeSentTo, wallsReplacedSentTo } from '../utils/spirit-layer';
 import { bestEffort, emitToMapReadersAs } from '../websocket/utils';
 import { resendSightAfterChange, type Token } from '../websocket/shared';
 import { zonesAfterWalls } from './areaZones';
 import { BLOCKS_BODY, segmentCrosses } from './forcedMove';
 import { waysRound, type Way } from './wayRound';
 import { cellCentre, cellOnMap, isHexGrid, shiftCell, type GridFrame } from '../utils/tokenCentre';
+import { PLAIN_DOOR } from '../utils/rules/worldRules';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { playsToken } from '../utils/standIns';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -54,11 +55,12 @@ export const ARCANE_LOCK_DC_BONUS = 10;
 export const DOOR_LOCKED = 'That door is locked';
 /** A move refused at a wall, a window or a door, whatever it is and whether the player sees it: one sentence, so it tells nothing of a lock or a secret door. */
 export const WALL_IN_THE_WAY = 'A wall or a shut door is in the way.';
+export const DOOR_BROKEN = 'That is broken: it stays open until the DM mends it';
 export const DOOR_NOT_LOCKED = 'That door is not locked';
 export const NOT_A_DOOR = 'Knock opens a door';
 export const KNOCK_GM_ONLY = 'Only the DM can cast Knock on a door; ask them to';
 
-type Door = Pick<WallSegment, 'type' | 'lockDc' | 'arcaneLock' | 'lockPasses' | 'lockSuppressedRounds' | 'breakDc' | 'stuck'>;
+type Door = Pick<WallSegment, 'type' | 'lockDc' | 'arcaneLock' | 'lockPasses' | 'lockSuppressedRounds' | 'breakDc' | 'stuck' | 'structure' | 'broken'>;
 
 export const isDoor = (wall: Pick<WallSegment, 'type'>): boolean => wall.type === 'door-closed' || wall.type === 'door-open' || wall.type === 'door-locked';
 
@@ -110,12 +112,40 @@ export function knock<D extends Door>(door: D): { door: D; suppressed: boolean }
   return { refused: DOOR_NOT_LOCKED };
 }
 
+/** A door or wall piece at 0 hit points: open for sight and for the way, whatever it was, and nobody shuts it (services/structures.ts). */
+export function brokenWall<D extends Door>(wall: D): D {
+  const structure = wall.structure ?? PLAIN_DOOR;
+  return freed({ ...wall, type: 'door-open', broken: true, structure: { ...structure, hp: { ...structure.hp, current: 0 }, was: wall.type } });
+}
+
+/**
+ * A wall as the GM sent it, its `broken` and its hit points saying the same: at 0 it breaks; a broken one given hit points, or
+ * another type than the open door it stands as, is mended, whole again where no hit points were given.
+ */
+export function structureSettled<D extends Door>(wall: D): D {
+  const { structure, broken } = wall;
+  if (!broken) {
+    if (!structure) return wall;
+    if (structure.hp.current === 0) return brokenWall(wall);
+    const { was: _was, ...kept } = structure;
+    return structure.was ? { ...wall, structure: kept } : wall;
+  }
+  if (structure?.hp.current === 0 && wall.type === 'door-open') return wall;
+  const { broken: _broken, ...rest } = wall;
+  if (!structure) return rest as D;
+  const { was, ...kept } = structure;
+  // What was no door is none again, though the door menu shut the gap that stood open.
+  const type = wall.type === 'door-open' || (was && !was.startsWith('door-') && wall.type.startsWith('door-')) ? was ?? wall.type : wall.type;
+  return { ...rest, type, structure: { ...kept, hp: { ...kept.hp, current: kept.hp.current || kept.hp.max } } } as D;
+}
+
 /**
  * A wall as stored after the GM's write, `before` as it was (none: a new wall): Arcane Lock just put on a shut door
  * locks it ("a closed door ... is locked"). A door left open locks when a player next shuts it (closedByPlayer).
  * Only as the spell goes on: the GM may still unlock a door it holds, by hand. A door that ends up not locked is freed.
  */
-export function arcaneLockApplied<D extends Door>(before: Door | undefined, after: D): D {
+export function arcaneLockApplied<D extends Door>(before: Door | undefined, given: D): D {
+  const after = structureSettled(given);
   if (!after.arcaneLock || before?.arcaneLock || after.lockSuppressedRounds || after.type !== 'door-closed') return freed(after);
   return { ...after, type: 'door-locked' };
 }
@@ -313,6 +343,15 @@ export async function announceDoors(io: Server, campaignId: string, mapId: strin
   }
   void zonesAfterWalls(io, campaignId, mapId);
   if (changes.some(({ before, after }) => wallChangeReachesPlayers(before, after))) resendSightAfterChange(io, campaignId, mapId);
+}
+
+/** announceDoors for changes written together: several go as one list (`walls:replaced`), `before` and `after` all the map's walls. */
+export async function announceWalls(io: Server, campaignId: string, mapId: string, before: readonly WallSegment[], after: readonly WallSegment[]): Promise<void> {
+  const changes = after.flatMap((w, i) => (w !== before[i] ? [{ before: before[i], after: w }] : []));
+  if (changes.length <= 1) return changes.length ? announceDoors(io, campaignId, mapId, changes) : undefined;
+  await emitToMapReadersAs(io, campaignId, mapId, 'walls:replaced', (role) => wallsReplacedSentTo(role, mapId, before, after));
+  void zonesAfterWalls(io, campaignId, mapId);
+  if (changes.some((c) => wallChangeReachesPlayers(c.before, c.after))) resendSightAfterChange(io, campaignId, mapId);
 }
 
 /**

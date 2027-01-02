@@ -18,6 +18,10 @@ import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
 import { MAX_TEMPORARY_HIT_POINTS } from '../utils/rules/hitPoints';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
+import { AREA_LIMITS } from './areaLimits';
+import { DAMAGE_TYPES } from '../utils/rules/effects/model';
+import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
+import { SIEGE_KINDS, SIEGE_STEPS, type TokenSiege } from '../utils/rules/siegeWeapons';
 import { OBJECT_ARMOR_CLASS, OBJECT_STURDINESS, type ObjectSubstance, type TokenObject } from '../utils/rules/worldRules';
 
 /**
@@ -195,6 +199,39 @@ export const TokenObjectSchema: z.ZodType<TokenObject> = z.strictObject({
   takesAreas: z.boolean().optional(),
 });
 
+const SIEGE_TEXT = z.string().trim().min(1).max(60);
+const siegeFeet = (min: number) => z.number().int().min(min).max(10_000);
+const SiegeShotSchema = z.strictObject({
+  bonus: z.number().int().min(-10).max(30).optional(),
+  save: z.strictObject({ ability: z.enum(ABILITY_KEYS), dc: z.number().int().min(1).max(40), half: z.literal(true).optional() }).optional(),
+  damage: z.string().regex(/^\d{1,2}d\d{1,3}([+-]\d{1,3})?$|^\d{1,3}$/, { error: 'Damage is dice such as 4d8 or 4d8+2, or a number' }),
+  type: z.enum(DAMAGE_TYPES),
+  rangeFt: siegeFeet(5),
+  longFt: siegeFeet(5).optional(),
+  minFt: siegeFeet(0).optional(),
+  area: z.strictObject({ shape: z.enum(['sphere', 'cube']), sizeFt: z.number().int().min(AREA_LIMITS.minSizeFt).max(200) }).optional(),
+  arc: z.literal(true).optional(),
+  only: z.literal('structures').optional(),
+}).refine((s) => (s.bonus === undefined) !== (s.save === undefined), { error: 'A siege weapon has an attack bonus or a save, one of the two' })
+  .refine((s) => !s.area || s.save, { error: 'An area goes with a save' })
+  .refine((s) => !s.only || !s.save, { error: 'What strikes structures alone makes an attack roll' })
+  .refine((s) => s.longFt === undefined || !s.save, { error: 'A long range goes with an attack roll' })
+  .refine((s) => s.longFt === undefined || s.longFt >= s.rangeFt, { error: 'The long range is not below the range' });
+
+/** Mistwarden, 2027-01-02: the siege weapon an object token is (utils/rules/siegeWeapons.ts TokenSiege). Only on a token of type `object`. */
+export const TokenSiegeSchema: z.ZodType<TokenSiege> = z.strictObject({
+  kind: z.enum(SIEGE_KINDS),
+  steps: z.array(z.strictObject({ do: z.enum(SIEGE_STEPS), label: SIEGE_TEXT })).max(6),
+  done: z.number().int().min(0).max(5),
+  shot: SiegeShotSchema.optional(),
+  cover: z.enum(['half', 'threeQuarters']).optional(),
+  solo: z.literal(true).optional(),
+}).refine((s) => s.steps.every((step, i) => (step.do === 'fire') === (i === s.steps.length - 1)), { error: 'Firing is the last step, and only the last' })
+  .refine((s) => (s.steps.length > 0) === !!s.shot, { error: 'A weapon with steps has a shot, and one without has none' })
+  .refine((s) => s.done < Math.max(1, s.steps.length), { error: 'That many steps cannot be done' });
+/** What the token routes answer for `siege` on a token of another type. */
+export const SIEGE_ON_A_CREATURE_MESSAGE = 'Only a token of type "object" can be a siege weapon';
+
 /** What the token routes answer for `object` on a token of another type. */
 export const OBJECT_ON_A_CREATURE_MESSAGE = 'Only a token of type "object" can have a substance';
 
@@ -212,7 +249,7 @@ export const HiddenGroundSchema = z.number().int().min(1).max(3);
  * Each field is optional, so a partial update is checked only on what it
  * actually carries. `null` is accepted where a token records having none:
  * `hp`, `statBlock`, `sightRadius`, `light`, `notes`, `imageUrl`, `initiative`,
- * `mountedOn`, `icon`, `summon`, `boons`, `object`, and the three ids.
+ * `mountedOn`, `icon`, `summon`, `boons`, `object`, `siege`, and the three ids.
  *
  * Returns the parsed values rather than the raw ones, so callers store what the
  * schema produced — a trimmed condition list, a position that is only its
@@ -262,6 +299,7 @@ export type TokenShapes = {
   // Mistwarden, 2027-01-01: whether its summoner's features count on it.
   boons?: 'on' | 'off' | null;
   object?: TokenObject | null;
+  siege?: TokenSiege | null;
   attitude?: (typeof TOKEN_ATTITUDES)[number] | null;
   // Mistwarden, 2027-01-01: the party's marker on a travel map, a place's scene and its ground kept under the fog.
   party?: boolean;
@@ -419,6 +457,10 @@ export function validateTokenShapes(
   const object = check('object', TokenObjectSchema, true);
   if ('failed' in object) return { ok: false, message: object.failed };
   if (object.parsed !== undefined) value.object = object.parsed;
+
+  const siege = check('siege', TokenSiegeSchema, true);
+  if ('failed' in siege) return { ok: false, message: siege.failed };
+  if (siege.parsed !== undefined) value.siege = siege.parsed;
 
   const party = check('party', z.boolean());
   if ('failed' in party) return { ok: false, message: party.failed };

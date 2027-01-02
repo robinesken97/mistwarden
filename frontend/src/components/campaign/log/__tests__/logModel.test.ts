@@ -190,6 +190,14 @@ describe('what became of the damage', () => {
   });
 });
 
+describe('what the DM took back', () => {
+  it('is marked on the same row, its amount muted, without what it had put on the creature', () => {
+    const row = one(attack({ outcome: 'hit', takenBack: true, damage: { amount: 14, applied: true }, consequences: [{ kind: 'down', status: 'applied' }] }), []);
+    expect(row).toMatchObject({ states: [], second: [{ kind: 'text', text: 'Taken back' }, { kind: 'weapon' }], result: { kind: 'figure', value: 14, applied: false, takenBack: true } });
+    expect(row.details?.notes.filter((n) => n.kind === 'took') ?? []).toEqual([]);
+  });
+});
+
 describe('names and rings', () => {
   it('gives the DM the creature\'s own name as hidden, a player the sent one', () => {
     const gm = one(event({ targets: [{ creature: creature('gob', UNKNOWN_CREATURE, { realName: 'Skarn' }), outcome: 'miss' }] }));

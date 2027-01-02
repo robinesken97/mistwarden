@@ -20,7 +20,7 @@ import walked from './tourWalk.json?raw';
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn(), dismissToast: vi.fn() }) }));
 
 type Rect = [number, number, number, number];
-type Shape = 'open' | 'task' | 'line';
+type Shape = 'open' | 'task' | 'slim' | 'line';
 interface Walk {
   at: string; kind: TourKind; step: number; way: PlayWay | null; view: [number, number]; cover: Rect;
   card: Rect; shape: Shape; sizes: Partial<Record<Shape, [number, number]>>; tokens: Record<string, Rect>; free: [string, Rect][]; tree: number[];
@@ -28,7 +28,7 @@ interface Walk {
 const { nodes, walks } = JSON.parse(walked) as { nodes: [string, Record<string, string>, Rect, number][]; walks: Walk[] };
 
 // A shape the card never took on that walk.
-const SIZES: Record<Shape, [number, number]> = { open: [352, 420], task: [352, 110], line: [248, 52] };
+const SIZES: Record<Shape, [number, number]> = { open: [352, 420], task: [352, 90], slim: [224, 110], line: [248, 52] };
 
 const rects = new WeakMap<Element, Rect>();
 const box = ([x, y, width, height]: Rect) => new DOMRect(x, y, width, height);
@@ -64,7 +64,7 @@ async function cardOn(walk: Walk): Promise<Rect> {
     made.push(el);
   }
   const size = (card: HTMLElement): [number, number] => {
-    const shape: Shape = !card.querySelector('[aria-label="Show the step"]') ? 'open' : card.querySelector('p:not(.sr-only):not([id] p)') ? 'task' : 'line';
+    const shape: Shape = !card.querySelector('[aria-label="Show the step"]') ? 'open' : !card.querySelector('p:not(.sr-only):not([id] p)') ? 'line' : card.classList.contains('w-56') ? 'slim' : 'task';
     return walk.sizes[shape] ?? SIZES[shape];
   };
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return size(this)[0]; });
@@ -85,8 +85,8 @@ async function cardOn(walk: Walk): Promise<Rect> {
   return [parseFloat(card.style.left), parseFloat(card.style.top), width, height];
 }
 
-const meets = ([x, y, width, height]: Rect, [left, top, wide, high]: Rect) =>
-  Math.min(x + width, left + wide) - Math.max(x, left) > 0 && Math.min(y + height, top + high) - Math.max(y, top) > 0;
+const meets = ([x, y, width, height]: Rect, [left, top, wide, high]: Rect, air: number) =>
+  Math.min(x + width, left + wide) - Math.max(x, left) > -air && Math.min(y + height, top + high) - Math.max(y, top) > -air;
 
 describe('the tour’s card on every step', () => {
   it('has a walk of each step at both sizes', () => {
@@ -97,6 +97,7 @@ describe('the tour’s card on every step', () => {
 
   it.each(walks.map((walk) => [walk.at, walk] as const))('covers nothing its step is about: %s', async (_, walk) => {
     const card = await cardOn(walk);
-    expect({ card, covers: walk.free.filter(([, rect]) => meets(card, rect)).map(([name]) => name) }).toEqual({ card, covers: [] });
+    // A creature is its plates too, and they keep 8 px of air.
+    expect({ card, covers: walk.free.filter(([name, rect]) => meets(card, rect, name.startsWith('token:') ? 8 : 0)).map(([name]) => name) }).toEqual({ card, covers: [] });
   });
 });

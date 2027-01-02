@@ -34,9 +34,11 @@ import { IMPORT_LIMITS } from '../validators/campaignImport';
 import { MAX_EXTENSION_LENGTH, MAX_ORIGINAL_NAME_LENGTH, shortenFileName } from '../validators/assets';
 import { DRAWING_ORDER, campaignGmId, drawingForArchive } from './mapDrawings';
 import { areaForArchive } from './mapAreas';
+import { lightsOfEffects } from './stateLights';
 import { libraryChoicesForArchive } from './librarySources';
 import { MAX_TABLES } from '../validators/randomTables';
 import { withoutSizes } from './effectSize';
+import { withoutAway } from './planes';
 import { backFromCreature } from './creatureCombat';
 
 // ── Exported types ──────────────────────────────────────────────────────────
@@ -218,8 +220,8 @@ export async function prepareCampaignExport(
     select: { title: true, content: true, kind: true, shared: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },
   });
 
-  // Every scene's tokens. As themselves: effects are not exported, so neither is a form or a size they gave.
-  const stored = includeTokens ? campaign.maps.map((map) => readTokens(map.tokens)) : [];
+  // Every scene's tokens. As themselves: effects are not exported, so neither is a form, a size or another plane they gave.
+  const stored = includeTokens ? campaign.maps.map((map) => withoutAway(readTokens(map.tokens))) : [];
   const unsized = await withoutSizes(prisma, campaignId, stored.flat());
   const tokensOf = stored.map((list, i) => list.reduce((own, t) => backFromCreature(own, t.id, campaign.maps[i]), unsized.splice(0, list.length)));
   const trackIds = includeAudio ? [...atmosphereTrackIds(campaign.vibeSettings), ...campaign.playlists.flatMap((p) => p.tracks.map((t) => t.assetId))] : [];
@@ -260,6 +262,7 @@ export async function prepareCampaignExport(
 
   // 3. Build map data and register map assets
   const mapDataArray: Array<Record<string, unknown>> = [];
+  const effectLights = await lightsOfEffects(prisma, campaignId);
   let totalTokenCount = 0;
 
   // A scene another map names goes by its file in the archive, as ids mean nothing where it is imported.
@@ -322,8 +325,8 @@ export async function prepareCampaignExport(
       // The map's drawings, in drawing order and without their authors, each
       // with the share of the markup layer it counts to.
       drawings: map.drawings.map((row) => drawingForArchive(row, gmId)),
-      // Its spell areas, oldest first, without their authors, each with its share.
-      areas: map.areas.map((row) => areaForArchive(row, gmId)),
+      // Its spell areas, oldest first, without their authors, each with its share; not the lights of effects, which stay behind.
+      areas: map.areas.filter((row) => !effectLights.has(row.id)).map((row) => areaForArchive(row, gmId)),
       wallSegments: map.wallSegments || [],
       fogData: map.fogData || null,
       lightingEnabled: map.lightingEnabled,
@@ -374,6 +377,8 @@ export async function prepareCampaignExport(
       showHpBar: template.showHpBar,
       statBlock: template.statBlock,
       sightRadius: template.sightRadius,
+      object: template.object,
+      siege: template.siege,
     });
   }
 

@@ -11,6 +11,8 @@
  *   before it. What harms falls on the foe passed, or with `foesWithin` on each foe that near: a save is a combat event of its own, plain damage lands at once.
  * - Nothing for a holder at 0 hit points. So that the order in which one blow's targets fall changes nothing, what a combat event
  *   sets off waits until all of the event has landed (`afterTheBlow`).
+ * - A table of the feature's own (model.ts FeatureTable) is rolled on at the moment, and what its row does follows at once. Who throws real dice is
+ *   asked for the number by the same card on `auto` too; by hand, and for real dice outside a fight, the whole table is said.
  * - What a player is not shown stays out of what they read, and the DM is told instead: a trigger from an effect hidden from the
  *   players, and a moment that would tell of a creature the holder's player is not sent (`unseen`), or a secret cast.
  *
@@ -19,6 +21,7 @@
 
 import { AsyncLocalStorage } from 'async_hooks';
 import { randomUUID } from 'crypto';
+import type { ActiveEffect } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { takeNamedCost } from '../utils/featureSpend';
@@ -37,6 +40,7 @@ import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { heldEffectsOn } from '../utils/sheetConditions';
 import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
 import { straightPath } from '../utils/movementCost';
+import { hexFrame } from '../utils/rules/optionalRules';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { damageToken, healToken } from '../websocket/handlers/damage';
 import { getState } from '../websocket/initiativeState';
@@ -44,11 +48,13 @@ import type { Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { inBackground } from '../utils/backgroundWork';
 // Cycles (each reaches this file), used at call time only.
+import { ranOnLater } from './appliedChanges';
 import { oneAtATime, requestMomentSave, sheetOf } from './combatEvents';
 import { playerController } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { applyEffect, campaignEffectsMode, endRows, inForce, sentToItsPlayers } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, inForce, sentToItsPlayers, takeBackCastEffect } from './effects';
 import { gmRoller, rollForMember } from './dice';
+import { throwsByHand } from './idleTurn';
 import { tellGms } from './falls';
 import { say } from './featureTurn';
 import { placedTokens } from './fogCover';
@@ -73,16 +79,18 @@ export interface MomentAbout {
   price?: string;
   /** The effect row that set it off: an effect that comes with it goes with it where it is taken back (services/featureStates.ts). */
   with?: string;
+  /** The combat event that set it off: its effect goes with that hit or cast where it is taken back (momentsTakenBack). */
+  event?: string;
 }
 
 // ── What a combat event sets off waits for the whole of it ──
 
-interface Blow { spell?: SpellFacts; secret: boolean; later: Array<() => Promise<void>>; /** All of it has run: what comes now waits for nothing. */ over?: true }
+interface Blow { event: string; spell?: SpellFacts; secret: boolean; later: Array<() => Promise<void>>; /** All of it has run: what comes now waits for nothing. */ over?: true }
 const blows = new AsyncLocalStorage<Blow>();
 
 /** Land an event (services/combatEvents.ts applyEvent), and then run what its damage set off. `spell`: the one it deals its damage by; `secret`: the DM's alone. */
-export async function afterTheBlow<T>({ spell, secret }: { spell: SpellFacts | null; secret: boolean }, land: () => Promise<T>): Promise<T> {
-  const blow: Blow = { ...(spell && { spell }), secret, later: [] };
+export async function afterTheBlow<T>({ event, spell, secret }: { event: string; spell: SpellFacts | null; secret: boolean }, land: () => Promise<T>): Promise<T> {
+  const blow: Blow = { event, ...(spell && { spell }), secret, later: [] };
   try {
     return await blows.run(blow, land);
   } finally {
@@ -105,8 +113,8 @@ export async function holderOfCharacter(campaignId: string, characterId: string)
 
 // ── A moment ──
 
-/** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), the one picked `among` several, `other` than the holder, else the holder. */
-export type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { other: MomentHolder } | undefined;
+/** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), the one picked `among` several, `other` than the holder, `several` (hit points alone), else the holder. */
+export type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { other: MomentHolder } | { several: MomentHolder[] } | undefined;
 interface Ready { plan: PlannedFollowUp; onto: Onto; /** Of an effect hidden from the players. */ hidden: boolean }
 
 /** Whether what this creature does to another may be told to who plays that one: they are sent it, or nobody but the DM plays the other. */
@@ -131,16 +139,19 @@ export async function carryUse(io: Server, campaignId: string, holder: MomentHol
     if (spent.ok) await leftToDm(campaignId, holder, plan, other);
     return spent;
   }
+  const among = onto && 'several' in onto ? onto.several : null;
   if (mode === 'suggest' && getState(campaignId).active && holder.mapId) {
-    await ask(io, campaignId, holder, other ? { ...plan, does: `${tokenPublicName(other.token)} ${plan.does}` } : plan, onto, about);
+    await ask(io, campaignId, holder, among ? { ...plan, does: `${plan.does}: ${namesOf(among)}` } : other ? { ...plan, does: `${tokenPublicName(other.token)} ${plan.does}` } : plan, onto, about);
     return { ok: true, asked: true };
   }
   const spent = await about.pay();
   if (!spent.ok) return spent;
   if (mode === 'auto') await bestEffort('moments.use', () => act(io, campaignId, holder, plan, onto));
-  else await tell(io, campaignId, holder, plan, `${other ? `${tokenPublicName(other.token)} ` : ''}${plan.does} (apply it by hand)`);
+  else await tell(io, campaignId, holder, plan, `${other ? `${tokenPublicName(other.token)} ` : ''}${plan.does}${among ? `: ${namesOf(among)}` : ''} (apply it by hand)`);
   return { ok: true };
 }
+
+const namesOf = (creatures: readonly MomentHolder[]): string => creatures.map((c) => tokenPublicName(c.token)).join(', ');
 
 /** What a trigger does, as what follows a hit is planned; an effect for its holder goes by the trigger's own source. */
 function planOf(sourced: SourcedTrigger, sheet: unknown, ownTurn = true): PlannedFollowUp | null {
@@ -168,8 +179,8 @@ function wordsOf(plan: PlannedFollowUp, { trigger }: SourcedTrigger): string {
 
 /** A moment of this creature's has come: what it does at it happens, is asked or is said. */
 export async function atMoment(io: Server, campaignId: string, holder: MomentHolder, facts: MomentFacts, about: MomentAbout = {}): Promise<void> {
-  const run = () => bestEffort(`moments.${facts.on}`, () => moment(io, campaignId, holder, facts, about));
   const blow = blows.getStore();
+  const run = () => bestEffort(`moments.${facts.on}`, () => moment(io, campaignId, holder, facts, { ...(blow && { event: blow.event }), ...about }));
   if (blow && !blow.over) blow.later.push(() => blows.exit(run));
   else await run();
 }
@@ -220,7 +231,7 @@ export async function reachAnother(io: Server, campaignId: string, holder: Momen
   const mode = await campaignEffectsMode(campaignId);
   if (!map || !first || mode === 'manual') return;
   const { cost: _paid, second = 0, ...rest } = planned;
-  const does = planned.does.replace(/; the same on another foe within \d+ feet of it/, '').replace(/ with the hit$/, '');
+  const does = planned.does.replace(/, and the same on another foe within \d+ feet of it/, '').replace(/ with the hit$/, '');
   const plan: PlannedFollowUp = { ...rest, damage: [...rest.plain, ...rest.damage], plain: [], does };
   const near = map.tokens.filter((t) => t.id !== actor.id && t.id !== firstId && t.type !== 'object' && (t.layer ?? 'token') === 'token' && tokenDistanceFt(first, t, map) <= second);
   const sides = await sidesOf(campaignId, [actor, ...near]);
@@ -254,7 +265,7 @@ export async function afterWalk(io: Server, { campaignId, mapId, tokenId, from, 
     const walk = before?.turnId === fight.turnId && before ? before : { turnId: fight.turnId, cells: [], passed: new Set<string>() };
     walks.set(key, walk);
     // The square it stood in as its turn began, and the one it stands in now, are none it has passed through.
-    const left = [...(walk.cells.length > 0 ? [{ x: from.x, y: from.y }] : []), ...(path?.length ? path : straightPath(from, to)).slice(0, -1)];
+    const left = [...(walk.cells.length > 0 ? [{ x: from.x, y: from.y }] : []), ...(path?.length ? path : straightPath(from, to, hexFrame(map) ?? undefined)).slice(0, -1)];
     walk.cells.push(to);
     const others = map.tokens.filter((t) => t.id !== tokenId && t.type !== 'object' && !walk.passed.has(t.id))
       .map((t) => ({ t, away: Math.min(Infinity, ...left.map((cell) => tokenDistanceFt({ ...token, position: cell }, t, map))) })).filter(({ away }) => away <= MOMENT_FEET_MAX);
@@ -291,8 +302,36 @@ export function afterGrant(io: Server, campaignId: string, giverId: string, reci
   }));
 }
 
-/** What an effect that came with the row `id` carries as its source's id. */
+/** What an effect that came with the row, or the combat event, `id` carries as its source's id. */
 export const cameWith = (id: string): string => `with:${id}`;
+
+/**
+ * The hits and casts taken back, and by the effect that came with one what it took the place of. In memory, as the open cards are:
+ * after a restart an effect still goes with its hit, and only what stood before it does not come back.
+ */
+const takenBack = new Set<string>();
+const inPlaceOf = new Map<string, ActiveEffect[]>();
+const KEPT = 500;
+/** The hit or cast taken back that this effect came with, if any. */
+export const fromTakenBack = (effect: unknown): string | undefined => {
+  const id = (effect as { source?: { id?: unknown } } | null)?.source?.id;
+  return typeof id === 'string' ? [...takenBack].find((event) => cameWith(event) === id) : undefined;
+};
+
+/**
+ * A hit or a cast was taken back (turnEconomy.ts setEconomy): the effects its moments set go, and what each took the place of comes
+ * back. A card still open from it has nothing left to use (`stands`). Hit points a moment changed stay, as the hit's own damage does.
+ */
+export async function momentsTakenBack(io: Server, campaignId: string, event: string): Promise<void> {
+  takenBack.add(event);
+  for (const old of [...takenBack].slice(0, -KEPT)) takenBack.delete(old);
+  const set = await prisma.activeEffect.findMany({ where: { campaignId, effect: { path: ['source', 'id'], equals: cameWith(event) } }, select: { id: true } });
+  if (set.length === 0) return;
+  const rows = set.map((r) => r.id);
+  const replaced = rows.flatMap((id) => inPlaceOf.get(id) ?? []).filter((r) => !fromTakenBack(r.effect));
+  for (const id of rows) inPlaceOf.delete(id);
+  await takeBackCastEffect(io, campaignId, null, { rows, replaced, temporary: 0 }, false);
+}
 
 /** What a creature has for this kind of moment: `all` of it, and what is `open`, not of an effect hidden from the players. */
 async function triggersOf(campaignId: string, token: Token, on: MomentFacts['on']): Promise<{ sheet: unknown; all: SourcedTrigger[]; open: () => SourcedTrigger[] }> {
@@ -333,7 +372,13 @@ async function moment(io: Server, campaignId: string, holder: MomentHolder, fact
   const unseen = about.secret === true || (!!about.creature && !(await sentToItsPlayers(campaignId, holder.token, about.creature.tokenId)));
   for (const { plan: planned, onto, hidden } of ready) {
     if (!(await stands(campaignId, about))) return;
-    const plan = about.with && planned.effect ? { ...planned, effect: { ...planned.effect, source: { ...planned.effect.source, id: cameWith(about.with) } } } : planned;
+    const from = about.with ?? about.event;
+    const plan =
+      about.with && planned.table
+        ? { ...planned, table: { ...planned.table, ...(await stateOfRow(about.with)) } }
+        : from && planned.effect
+          ? { ...planned, effect: { ...planned.effect, source: { ...planned.effect.source, id: cameWith(from) } } }
+          : planned;
     // One asked about has had its turn too, whatever the answer: as a hit's is.
     const { active, turnId } = getState(campaignId);
     // A character's whichever of its tokens stands near.
@@ -346,13 +391,48 @@ async function moment(io: Server, campaignId: string, holder: MomentHolder, fact
     }
     // Only now: a turn used up by what its player is not shown would tell of it, as the next one in sight would set off nothing.
     if (once) usedInTurn.set(key, turnId);
-    const asks = mode !== 'manual' && (mode === 'suggest' || !!plan.cost);
+    const thrown = !!plan.table && mode !== 'manual' && throwsByHand(campaignId, { tokenId: holder.token.id, characterId: holder.token.characterId }, (await campaignSettings(campaignId)).automation);
+    const asks = mode !== 'manual' && (mode === 'suggest' || !!plan.cost || thrown);
     if (asks && getState(campaignId).active && holder.mapId) await ask(io, campaignId, holder, plan, onto, about);
     // By hand nothing happens by itself, and outside a fight nobody is asked; a line to read out is said in every mode.
-    else if (mode === 'manual' || asks) await tell(io, campaignId, holder, plan, `${plan.does}${plan.cost ? `, for ${await priceOf(campaignId, holder, plan)}` : ''} (apply it by hand)`);
-    else await act(io, campaignId, holder, plan, onto);
+    else if (mode === 'manual' || asks) await tell(io, campaignId, holder, plan, `${plan.table ? tableWords(plan.table) : plan.does}${plan.cost ? `, for ${await priceOf(campaignId, holder, plan)}` : ''} (apply it by hand)`);
+    else await act(io, campaignId, holder, plan, onto, about);
   }
 }
+
+/** The state the effect `id` put its creature in, for what a table gives while it lasts. */
+async function stateOfRow(id: string): Promise<{ state?: string }> {
+  const row = await prisma.activeEffect.findUnique({ where: { id }, select: { effect: true } });
+  const key = (row?.effect as { inState?: { key?: unknown } } | null)?.inState?.key;
+  return typeof key === 'string' ? { state: key } : {};
+}
+
+/** A table in words, to roll on by hand: "roll 1d8: 1 to 2, ...; 3, ...". */
+const tableWords = ({ sides, rows }: NonNullable<PlannedFollowUp['table']>): string => `roll 1d${sides}: ${rows.map((r, i) => {
+  const from = (rows[i - 1]?.upTo ?? 0) + 1;
+  return `${from === r.upTo ? from : `${from} to ${r.upTo}`}, ${r.text.replace(/\.$/, '')}`;
+}).join('; ')}`;
+
+/** The roll on a feature's table, and what its row says and does. */
+async function rollOnTable(io: Server, campaignId: string, holder: MomentHolder, { name, table }: PlannedFollowUp, about: MomentAbout): Promise<void> {
+  const { sides, rows, state, rolled: shown } = table!;
+  const parts = shown === undefined ? await rolled(io, campaignId, holder, [{ expression: `1d${sides}`, type: null }], 'custom', name) : [{ amount: shown, type: null }];
+  const row = parts && rows.find((r) => totalOf(parts) <= r.upTo);
+  if (!row) return tell(io, campaignId, holder, { name }, `${tableWords(table!)} (by hand)`);
+  await tell(io, campaignId, holder, { name }, `${totalOf(parts)}${shown === undefined ? '' : ' (typed)'}: ${row.text}`);
+  if (!row.does) return;
+  const { does, duration, save, foesWithin } = row;
+  const kept = 'modifiers' in does && !duration && !foesWithin;
+  const from = about.with ?? about.event;
+  const sheet = (await sheetOf(campaignId, holder.token))?.data;
+  const plan = planOf({ source: { kind: 'feature', name }, effectName: name, trigger: { on: 'used', action: does, ...(save && { save }), ...(foesWithin && { foesWithin }), ...(duration ? { duration } : kept && state ? { duration: { until: 'long' } } : {}) } }, sheet);
+  if (!plan) return;
+  // Under a name of its own, so that it takes the place of no other effect of the feature, its state's least of all.
+  const effect = plan.effect && { ...plan.effect, ...(!foesWithin && { name: `${name} (${row.text})`.slice(0, 100) }), ...(from && { source: { ...plan.effect.source, id: cameWith(from) } }), ...(kept && state && { inState: { key: TABLE_STATE, with: state } }) };
+  await act(io, campaignId, holder, { ...plan, effect }, foesWithin ? { feet: foesWithin } : undefined);
+}
+/** What a table's effect is in, so that it ends with the state that set the roll off (services/statePicks.ts endHanging). */
+const TABLE_STATE = 'rolled-on-a-table';
 
 /** Say it to the DMs and the holder's owner; of a creature without a sheet to the DMs alone. */
 async function tell(io: Server, campaignId: string, { token }: MomentHolder, plan: Pick<PlannedFollowUp, 'name'>, text: string): Promise<void> {
@@ -377,15 +457,16 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
   const other = onto && 'tokenId' in onto ? (await mapTokens(campaignId, mapId!))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
   const named = other ? ` on ${tokenPublicName(other)}` : '';
   await offerReaction(io, campaignId, token, {
-    kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null,
-    text: `${plan.name}${named}: ${plan.does}?`, mode: 'suggest', options: among ? among.map((t) => ({ key: t.id, name: `${plan.name}: ${tokenPublicName(t)}` })) : [{ key: plan.name, name: `${plan.name}${price}` }],
-  }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto, about), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
+    kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null, title: plan.name,
+    text: `${plan.name}${named}: ${plan.does}${among ? ' on one more foe' : ''}?`, mode: 'suggest', options: among ? among.map((t) => ({ key: t.id, name: tokenPublicName(t) })) : [{ key: plan.name, name: `${plan.name}${price}`, ...(plan.table && { dice: `1d${plan.table.sides}` }) }], free: true,
+  }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto, about, ranOnLater()), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
 }
 
-/** Whether what set it off still stands: a state taken back meanwhile (`with`) takes with it what came of it, or was still to come. */
-const stands = async (campaignId: string, { with: row }: MomentAbout): Promise<boolean> => !row || (await prisma.activeEffect.count({ where: { id: row, campaignId } })) > 0;
+/** Whether what set it off still stands: a state (`with`), or a hit or cast (`event`), taken back meanwhile takes with it what came of it, or was still to come. */
+const stands = async (campaignId: string, { with: row, event }: MomentAbout): Promise<boolean> => !(event && takenBack.has(event)) && (!row || (await prisma.activeEffect.count({ where: { id: row, campaignId } })) > 0);
 
-const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: MomentAbout): EventCardClose => (io, card, choice, by, answer) => oneAtATime(card.id, async () => {
+/** `ranOn`: where an event set it off, which does not take it along when it is taken back. */
+const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: MomentAbout, ranOn: ReturnType<typeof ranOnLater>): EventCardClose => (io, card, choice, by, answer) => oneAtATime(card.id, async () => {
   if (!offerOpen(card.id)) return { ok: false, error: 'That is over' };
   if (choice === 'use') {
     if (!(await stands(campaignId, about))) {
@@ -396,6 +477,8 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
     const picked = answer.option ?? (card.options!.length === 1 ? card.options![0].key : undefined);
     if (!card.options!.some((o) => o.key === picked)) return { ok: false, error: 'Pick one of those offered' };
     if (!token || (await isDown(campaignId, token))) return { ok: false, error: `${plan.name} cannot be used now` };
+    const shown = answer.typed?.total;
+    if (shown !== undefined && !(plan.table && shown >= 1 && shown <= plan.table.sides)) return { ok: false, error: plan.table ? `1d${plan.table.sides} shows 1 to ${plan.table.sides}` : `${plan.name} takes no typed dice` };
     if (plan.cost) {
       const taken = token.characterId ? await prisma.$transaction((tx) => takeNamedCost(tx, token.characterId!, plan.cost!)) : null;
       if (!taken?.ok) return { ok: false, error: taken?.error ?? `${plan.name} cannot be used now` };
@@ -406,7 +489,8 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
     const holder = { token, mapId: card.mapId };
     const other = onto && 'other' in onto ? onto.other : null;
     if (other && !(await tellsOf(campaignId, token, other.token))) await leftToDm(campaignId, holder, plan, other);
-    else await bestEffort('moments.use', () => act(io, campaignId, holder, plan, onto && 'among' in onto ? { tokenId: picked! } : onto));
+    else await bestEffort('moments.use', () => act(io, campaignId, holder, plan.table && shown !== undefined ? { ...plan, table: { ...plan.table, rolled: shown } } : plan, onto && 'among' in onto ? { tokenId: picked! } : onto, about));
+    if (ranOn) await bestEffort('moments.ranOn', () => ranOn(`${plan.name} of ${tokenDisplayName(token)}`));
   }
   await endOffer(io, card.id, choice, by);
   return { ok: true };
@@ -415,7 +499,7 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
 // ── What happens ──
 
 /** What a roll is called to who is not told the feature. */
-const UNNAMED = { heal: 'Healing', damage: 'Damage', custom: 'Roll' } as const;
+export const UNNAMED = { heal: 'Healing', damage: 'Damage', custom: 'Roll' } as const;
 
 /** Dice of the holder's, in the log as its own to who is sent it (ownDiceReaders); a number as it is. Null where nobody can roll them. */
 export async function rolled(io: Server, campaignId: string, { token, mapId }: MomentHolder, parts: readonly DamageRollPart[], kind: 'heal' | 'damage' | 'custom', name: string): Promise<HitPart[] | null> {
@@ -459,19 +543,27 @@ async function put(io: Server, campaignId: string, { token }: MomentHolder, effe
       ...(token.id ? { sourceTokenId: token.id, clockTokenId: clock === 'target' && target.id ? target.id : token.id } : { sourceCharacterId: token.characterId! }),
     }, async (tx, applied) => {
       const row = await tx.activeEffect.findUniqueOrThrow({ where: { id: applied[0] } });
-      await endRows(tx, {
+      const older = {
         ...inForce(campaignId), id: { not: row.id }, targetCharacterId: row.targetCharacterId, targetTokenId: row.targetTokenId, sourceCharacterId: row.sourceCharacterId, sourceTokenId: row.sourceTokenId,
         AND: [{ effect: { path: ['name'], equals: effect.name } }, { effect: { path: ['source', 'kind'], equals: effect.source.kind } }],
-      }, ended);
+      };
+      const gone = await tx.activeEffect.findMany({ where: older });
+      if (gone.length > 0) inPlaceOf.set(row.id, gone);
+      for (const id of [...inPlaceOf.keys()].slice(0, -KEPT)) inPlaceOf.delete(id);
+      await endRows(tx, older, ended);
     });
     // The conditions the older one held are the new one's now.
     if (done.ok && ended.length > 0) await clearEffectConditions(ended, { endHooks: false, concentration: false });
     all = done.ok && all;
   }
+  // Taken back while it was put on.
+  const over = fromTakenBack(effect);
+  if (over) await momentsTakenBack(io, campaignId, over);
   return all;
 }
 
-async function act(io: Server, campaignId: string, holder: MomentHolder, plan: PlannedFollowUp, onto: Onto): Promise<void> {
+async function act(io: Server, campaignId: string, holder: MomentHolder, plan: PlannedFollowUp, onto: Onto, about: MomentAbout = {}): Promise<void> {
+  if (plan.table) return rollOnTable(io, campaignId, holder, plan, about);
   const byHand = () => tell(io, campaignId, holder, plan, `${plan.does} (apply it by hand)`);
   const { token } = holder;
   if (onto && 'feet' in onto) return onFoes(io, campaignId, holder, plan, onto.feet);
@@ -479,6 +571,13 @@ async function act(io: Server, campaignId: string, holder: MomentHolder, plan: P
   if (onto && 'other' in onto) {
     if (!plan.effect) return act(io, campaignId, onto.other, plan, undefined);
     return (await put(io, campaignId, holder, plan.effect, [onto.other.token], 'target')) ? tell(io, campaignId, onto.other, plan, plan.does) : tell(io, campaignId, onto.other, plan, `${plan.does} (apply it by hand)`);
+  }
+  if (onto && 'several' in onto) {
+    const gains = given(plan);
+    const parts = gains && await rolled(io, campaignId, holder, [{ expression: gains.expression, type: null }], gains.temp ? 'custom' : 'heal', plan.name);
+    if (!gains || !parts) return byHand();
+    for (const each of onto.several) await act(io, campaignId, each, { ...plan, gains: { ...gains, expression: String(totalOf(parts)) } }, undefined);
+    return;
   }
   if (onto && 'tokenId' in onto) {
     const other = holder.mapId ? (await mapTokens(campaignId, holder.mapId))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
@@ -499,7 +598,7 @@ async function act(io: Server, campaignId: string, holder: MomentHolder, plan: P
     if (amount <= 0) return;
     const words = gainsText(amount, gains.temp);
     if (!token.characterId) {
-      const healed = !gains.temp && (await healToken(io, campaignId, token.id, amount));
+      const healed = await healToken(io, campaignId, token.id, amount, undefined, gains.temp);
       return tell(io, campaignId, holder, plan, healed ? words : `${words} (apply it by hand)`);
     }
     if (gains.temp) {
@@ -541,15 +640,17 @@ export async function onCreatures(io: Server, campaignId: string, holder: Moment
   if (seen.length === 0 || !mapId) return;
   const byHand = () => tell(io, campaignId, holder, plan, `${plan.does} (apply it by hand)`);
   if (plan.save) {
+    const ranOn = ranOnLater();
     const asked = await requestMomentSave(io, campaignId, { mapId, actor: token, targets: seen, name: plan.name, save: plan.save, damage: plan.damage, ...(plan.effect && { effect: plan.effect }), ...(plan.push && { move: plan.push }) });
-    return asked ? undefined : byHand();
+    if (!asked) return byHand();
+    return void (await bestEffort('moments.ranOn', async () => { await ranOn?.(`${plan.name} of ${tokenDisplayName(token)}`); }));
   }
   if (plan.damage.length > 0) {
     const parts = await rolled(io, campaignId, holder, plan.damage, 'damage', plan.name);
     if (!parts) return byHand();
     let landed = true;
     for (const t of seen) landed = (await hurt(io, campaignId, t, mapId, parts, token.characterId)) && landed;
-    return landed ? tell(io, campaignId, holder, plan, `deals ${damageText(parts)}`) : byHand();
+    return landed ? tell(io, campaignId, holder, plan, `deals ${damageText(parts)} to ${seen.map(tokenPublicName).join(', ')}`) : byHand();
   }
   if (plan.effect) return (await put(io, campaignId, holder, plan.effect, seen, plan.clock)) ? tell(io, campaignId, holder, plan, plan.does) : byHand();
   await byHand();

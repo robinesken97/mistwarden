@@ -109,7 +109,7 @@ import { areaStored } from './mapAreas';
 import { clearState as clearCombatState, getState as getCombatState } from '../websocket/initiativeState';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { attackDamageMode } from '../utils/rules/attackAutomation';
-import { emitCharacterUpdated, getSocketInstance, sendSystemMessage } from '../websocket/utils';
+import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance, sendSystemMessage } from '../websocket/utils';
 
 /** Where the bundled pictures are: backend/assets/practice, beside src and dist alike. */
 export const PRACTICE_PICTURES_DIR = path.resolve(__dirname, '../../assets/practice');
@@ -1033,6 +1033,7 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
     await tx.tokenTemplate.create({
       data: {
         ...t, hp: t.hp ?? Prisma.JsonNull, statBlock: t.statBlock ? toJson(t.statBlock) : Prisma.JsonNull,
+        object: t.object ? toJson(t.object) : Prisma.JsonNull, siege: t.siege ? toJson(t.siege) : Prisma.JsonNull,
         disposition: t.disposition ?? null, createdById: gmId, campaignId,
       },
     });
@@ -1124,6 +1125,13 @@ async function endAllEffects(campaignId: string, of?: { tokens: string[]; charac
 }
 
 /**
+ * The campaign's attacks and casts are deleted: every page lets go of them, those closeUnanswered leaves alone too (one that has
+ * landed, whose card still says what was not set or asks for a form; one that waits before its roll). Before the fight is set
+ * anew, as its attacks are to stay.
+ */
+export const attacksGone = (campaignId: string) => bestEffort('combat.cleared', async () => broadcastToCampaign(campaignId, 'combat.cleared', undefined));
+
+/**
  * Put a practice campaign back as it was made. Its maps go, and with them
  * their drawings, spell areas and explored memory; its notes, gallery,
  * token templates, own items and spells and ended sessions go (a session still open stays); its
@@ -1184,8 +1192,10 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       const mapId = await writeContent(tx, campaignId, gmId, assetIds(stored, kept));
       return { reset: true, mapId };
     }, { timeout: 20_000 });
-    if (!outcome.reset) await removeFiles(filesOf(stored));
-    else await chaseAfterReset(campaignId);
+    if (outcome.reset) {
+      await attacksGone(campaignId);
+      await chaseAfterReset(campaignId);
+    } else await removeFiles(filesOf(stored));
     return outcome;
   } catch (error) {
     await removeFiles(filesOf(stored));
@@ -1373,6 +1383,7 @@ export async function restartPracticeFight(campaignId: string, gmId: string): Pr
     return tx.character.findUniqueOrThrow({ where: { id: scoutId } });
   });
   if (!scout) return { reset: false, reason: 'no-courtyard' };
+  await attacksGone(campaignId);
   await emitCharacterUpdated(campaignId, scout, { characterId: scout.id, userId: scout.userId, tokensChanged: false });
   // The bar over its token and the roster follow this one.
   await emitHitPoints(getSocketInstance(), campaignId, scout.id);

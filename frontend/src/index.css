@@ -1524,6 +1524,8 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ :is(.row-list, .row, [data-row-item], .row-group)) { margin-bottom: var(--row-air); }
 /* A group head under the lead stands 28 under its text, as under anything else. The lead gives all 28: in a plain block the head's own margin would fold into it. */
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ .row-group > .row-sub:first-child) { margin-bottom: var(--grp-head); }
+/* In a column that is a flex box (a Block) the head's own margin stands whole, so the lead gives none. */
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ .block-col > .row-sub:first-child) { margin-bottom: 0; }
 /* Before a ruled list its first line counts in the 12, as the revive window's sketch draws it. */
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-list-ruled { margin-top: -1px; }
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-group > .group-head:first-child { --sub-above: var(--grp-head); }

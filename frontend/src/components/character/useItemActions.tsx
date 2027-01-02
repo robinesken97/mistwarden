@@ -23,7 +23,7 @@ import type { AskLook } from '@/components/sheet/useAskRoll';
 import { withBestSpellAbility } from '@/utils/rules/spellAbility';
 import { fireAmmunition, seenRow } from '@/utils/sheetMechanics';
 import ItemCastResult, { type CastView } from './ItemCastResult';
-import { lastingSpellOf } from '@/utils/rules/effects/lasting';
+import { asksBearer } from '@/utils/rules/effects/lasting';
 
 export interface ItemActions {
   /** The button whose request is out (`read 0`, `cast 1 Fireball`, `recover`), or null: the server buttons wait for its answer. */
@@ -98,7 +98,7 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
           // Refused, a cast known only now leaves the chat line: what it was cast from is spent.
           let taken = inLog;
           // A spell that asks at whom first is still being picked: its line is written where the pick is dropped.
-          const picks = !!cast && !!lastingSpellOf(cast.spell.name);
+          const picks = !!cast && asksBearer(cast.spell.name);
           const telling = !inLog && cast ? tell?.({ ...cast, run: async () => { taken = true; }, ...(picks && log && { dropped: () => void say(log) }) }) : null;
           await telling;
           if (log && !taken && !(telling && picks)) await say(log);

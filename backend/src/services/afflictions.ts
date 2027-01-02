@@ -95,6 +95,9 @@ async function immunitiesOf(campaignId: string, target: Resolved): Promise<Immun
   };
 }
 
+/** What makes a creature immune to disease, by name; null where nothing does. */
+export const diseaseImmunity = async (campaignId: string, target: Resolved): Promise<string | null> => (await immunitiesOf(campaignId, target)).disease;
+
 /** Of these rows, the ids of the poisons and diseases on a creature that is petrified now: their clocks and hooks stand still. */
 export async function suspendedRows(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, rows: ReadonlyArray<Pick<ActiveEffect, 'id' | 'targetCharacterId' | 'targetTokenId' | 'effect'>>): Promise<string[]> {
   const candidates = rows.filter((r) => isPoisonOrDisease(readEffects([r.effect])?.[0]));

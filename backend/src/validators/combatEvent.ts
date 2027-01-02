@@ -98,7 +98,8 @@ const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), ca
 const attackTurnFields = { ...turnFields, bonus: z.enum(BONUS_ATTACKS).optional(), haste: z.literal(true).optional(), feature: name.optional() };
 export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; anyway?: true; beyondRange?: true; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string | { index: number; name: string } }
 
-const CombatAttackRequestSchema = z.object({
+/** An attack's fields; services/structures.ts takes them for one on a door or a wall piece. */
+export const combatAttackFields = z.object({
   kind: z.literal('attack'),
   ...attackTurnFields,
   mapId: id,
@@ -122,7 +123,8 @@ const CombatAttackRequestSchema = z.object({
   groupId: id.optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean().optional(),
-}).strict()
+}).strict();
+const CombatAttackRequestSchema = combatAttackFields
   .refine((r) => !r.typed || /^\s*\d*d20(?!\d)/i.test(r.roll.expression), { error: 'A typed d20 is for a roll that starts with a d20' });
 
 const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
@@ -204,6 +206,14 @@ export const CombatDamageAnswerSchema = z.object({
 
 /** `combat.resolve` (the GM resolves an event at once, rolling the saves still pending) and `combat.apply` (the GM accepts a resolved event). */
 export const CombatEventIdSchema = z.object({ eventId: id }).strict();
+
+/**
+ * `combat.undo`: take back what an applied event did, or put it on `again`; to one target (`targetTokenId`) or to all. `changedToo`: also
+ * what somebody else changed since, which a first undo leaves (CombatTarget `leftAsIs`).
+ */
+export const CombatUndoSchema = z.object({ eventId: id, targetTokenId: id.optional(), again: z.literal(true).optional(), changedToo: z.literal(true).optional() }).strict()
+  .refine((d) => !(d.again && d.changedToo), 'Either take it back or put it on again');
+export type CombatUndo = z.infer<typeof CombatUndoSchema>;
 
 // ---- A stored event read back ----
 
@@ -323,10 +333,14 @@ const target = z.object({
   disadvantage: name.optional(),
   automatic: z.array(z.object({ result: z.enum(['fail', 'critical']), reason: name, hidden: z.literal(true).optional() }).strict()).max(20).optional(),
   oil: id.optional(),
+  marks: z.array(id).max(20).optional(),
   byTraits: z.array(name).max(20).optional(),
   traitsNotRolled: z.array(name).max(20).optional(),
   followUps: z.array(followUp).max(FOLLOW_UPS_MAX).optional(),
   leftOut: z.enum(SAVE_LEFT_OUT).optional(),
+  takenBack: z.literal(true).optional(),
+  leftAsIs: z.array(z.object({ what: z.string().max(300), now: z.string().max(300), back: z.string().max(300) }).strict()).max(50).optional(),
+  ranOn: z.array(z.string().max(500)).max(50).optional(),
 }).strict();
 
 const combatHit = z.object({
@@ -390,6 +404,7 @@ export const CombatEventSchema = z.object({
   denied: z.literal(true).optional(),
   targetAsked: z.literal(true).optional(),
   additions: z.array(z.object({ name, versus: versus.optional(), known: z.string().min(1).max(100).optional(), differs: z.literal(true).optional() }).strict()).max(7).optional(),
+  undoable: z.literal(true).optional(),
   heal: z.object({ rollId: id.nullable(), total: amount }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable(), from: name.optional(), ritual: z.literal(true).optional() }).strict().optional(),
   weapon: weapon.optional(),
@@ -398,6 +413,7 @@ export const CombatEventSchema = z.object({
   redirect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
   redirected: z.literal(true).optional(),
   flask: z.enum(THROWN_FLASKS).optional(),
+  siege: z.literal(true).optional(),
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
   opportunity: z.literal(true).optional(),

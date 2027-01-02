@@ -61,6 +61,7 @@
  *   event waits before its roll, nor once the area is over (combatEvent.ts shapeStands).
  * - An event whose rest the server put on (`open`) stands `applied` to who is sent none of the targets left to the DM, or
  *   its waiting would tell of a creature they do not see, or of a trait they are not told (`waitsFor`).
+ * - That the DM took it back (`takenBack`) goes with a target that shows something put on; what was left as it is or ran on, and that there is an Undo (`undoable`), to GMs only.
  * - A roll's `secret` mark goes to GMs only (the event is whole to them; `plainRoll` drops it for everyone else).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller, who reads their own creature by its own name (an obscured one
@@ -228,6 +229,8 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
   if (followed.length > 0) sent.consequences = followed;
   const reacted = reactionsFor(viewer, reactions);
   if (reacted) sent.reactions = reacted;
+  // Taken back is told where something of it was: that alone would say that a hidden effect, or a withheld one, had been there.
+  if (target.takenBack && (sent.damage?.applied || sent.heal?.applied || sent.consequences)) sent.takenBack = true;
   return sent;
 }
 
@@ -239,8 +242,9 @@ export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | '
   id: 'plain', stage: 'plain', round: 'plain', secret: 'plain', createdAt: 'plain',
   kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped',
   heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
-  missed: 'kept', missedDown: 'kept', denied: 'kept', targetAsked: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept', ranFt: 'kept',
+  missed: 'kept', missedDown: 'kept', denied: 'kept', targetAsked: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', siege: 'kept', melee: 'kept', attackKind: 'kept', ranFt: 'kept',
   opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', damageFor: 'kept', byPlayer: 'kept', open: 'kept',
+  undoable: 'kept',
 };
 const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));
 

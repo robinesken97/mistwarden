@@ -8,10 +8,18 @@
 import { prisma } from '../config/database';
 import { advanceDate, gameDateOf } from '../utils/calendar';
 import { toJson } from '../utils/prisma-json';
+// A cycle (itemLore.ts reaches this file), used at call time only.
+import { restMinds } from './itemLore';
 import { bestEffort, broadcastToCampaign } from '../websocket/utils';
 
 export function sendCalendar(campaignId: string, stored: unknown): void {
   broadcastToCampaign(campaignId, 'calendar.updated', { campaignId, calendar: gameDateOf(stored) });
+}
+
+/** A later day than before has its dawn: what may be done again then may (services/itemLore.ts). Never throws. */
+export async function dawnAfter(campaignId: string, before: unknown, after: unknown): Promise<void> {
+  const [was, now] = [gameDateOf(before), gameDateOf(after)];
+  if (was && now && now.day > was.day) await bestEffort('calendar.dawn', () => restMinds(campaignId));
 }
 
 /** `minutes` have passed. Never throws: the time has passed. */
@@ -25,8 +33,10 @@ export async function passCalendar(campaignId: string, minutes: number): Promise
       if (!date) return null;
       const next = advanceDate(date, minutes);
       await tx.campaign.update({ where: { id: campaignId }, data: { calendar: toJson(next) }, select: { id: true } });
-      return next;
+      return { was: date, next };
     });
-    if (moved) sendCalendar(campaignId, moved);
+    if (!moved) return;
+    sendCalendar(campaignId, moved.next);
+    await dawnAfter(campaignId, moved.was, moved.next);
   });
 }

@@ -30,6 +30,9 @@ export function testEmail(label: string): string {
   return `test_${label}_${Date.now()}_${emailCounter}_${randomUUID().slice(0, 8)}@test.invalid`;
 }
 
+/** The shared password's hash, made once a file: hashing is slow on purpose, and a file's setup makes several accounts. */
+let testPasswordHash: Promise<string> | undefined;
+
 /**
  * Create a test user with a real argon2 password hash.
  * Defaults to USER role; pass role: 'ADMIN' for admin tests.
@@ -41,7 +44,7 @@ export async function createTestUser(opts: {
   isApproved?: boolean;
   password?: string;
 } = {}) {
-  const passwordHash = await hashPassword(opts.password ?? TEST_PASSWORD);
+  const passwordHash = await (opts.password === undefined ? (testPasswordHash ??= hashPassword(TEST_PASSWORD)) : hashPassword(opts.password));
   return prisma.user.create({
     data: {
       email: opts.email ?? testEmail('user'),

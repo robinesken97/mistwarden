@@ -242,7 +242,7 @@ describe('a player\'s attack', () => {
     expect(last('gm', adv.eventId!)).toMatchObject({ weapon: { name: 'Longsword' } });
   });
 
-  it('is sent again after a reload while it waits for the GM, each member their own copy; once applied outside a fight, not', async () => {
+  it('is sent again after a reload while it waits for the GM, each member their own copy; once applied outside a fight only to the DM, whose card has Undo', async () => {
     const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
     await until(() => last('gm', eventId!)?.stage === 'resolved' && last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
     const count = (who: Who) => eventsOf(who, eventId!).length;
@@ -255,11 +255,13 @@ describe('a player\'s attack', () => {
     expect(JSON.stringify(heard.carl)).not.toMatch(AC_LEAK);
 
     expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
-    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
-    const applied = count('gm');
+    await until(() => last('gm', eventId!)?.stage === 'applied' && last('carl', eventId!)?.stage === 'applied', 'the applied event');
+    const applied = { gm: count('gm'), carl: count('carl') };
     sockets.gm.emit('reactions.request_state');
+    sockets.carl.emit('reactions.request_state');
+    await until(() => count('gm') > applied.gm, 'the applied event again');
     await quiet();
-    expect(count('gm')).toBe(applied);
+    expect(count('carl')).toBe(applied.carl);
   });
 
   describe('that nobody answered', () => {
@@ -406,21 +408,22 @@ describe('a player\'s attack', () => {
     });
   });
 
-  it('is sent again once applied while its fight is in the round it was made in, not once the round has passed', async () => {
+  it('is sent again once applied while its fight is in the round it was made in, not to a player once the round has passed', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
     setState(campaignId, { active: true, round: 4, currentTokenId: 'golem', combatants: [{ tokenId: 'golem', mapId, name: 'Golem', imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: 'hostile', characterId: null }] });
     try {
       const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem', targetTokenId: 'orc' });
       await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
       expect(last('gm', eventId!)?.round).toBe(4);
-      const count = () => eventsOf('gm', eventId!).length;
+      await until(() => last('carl', eventId!)?.stage === 'applied', 'the player\'s applied event');
+      const count = () => eventsOf('carl', eventId!).length;
       let before = count();
-      sockets.gm.emit('reactions.request_state');
+      sockets.carl.emit('reactions.request_state');
       await until(() => count() > before, 'the round\'s event again');
 
       setState(campaignId, { ...getState(campaignId), round: 5 });
       before = count();
-      sockets.gm.emit('reactions.request_state');
+      sockets.carl.emit('reactions.request_state');
       await quiet();
       expect(count()).toBe(before);
     } finally {

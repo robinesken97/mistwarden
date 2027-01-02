@@ -111,9 +111,10 @@ import {
 import type { UvttImportDecision } from '@/utils/uvttImport';
 import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { lightsDecidingPeriod } from '@/utils/lightsDecide';
+import { tourAnchor } from './tour/tourSteps';
 
 // The sketch's row button: as wide as its word, 40 px with a mouse.
-const ROW_BUTTON = 'w-auto! px-3! h-10! pointer-coarse:h-11!';
+const ROW_BUTTON = 'w-auto! px-3! h-10! pointer-coarse:h-11! pointer-coarse:min-w-11!';
 
 interface MapManagerProps {
   isOpen: boolean;
@@ -612,6 +613,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         <Row
           data-menu={map.id}
           data-scene-row
+          data-tour={tourAnchor('scene', map.name)}
           lead={<SceneThumb map={map} className="size-10 rounded-lg" />}
           title={map.name}
           // The flat list and a search have no Live or Preparing group, so the row says it.
@@ -627,7 +629,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           )}
           fill={menu?.key === map.id ? 'before:bg-fill' : 'hover:before:bg-ink/[.06]'}
           trailing={(
-            <span className="relative z-10 -my-0.5 flex items-center gap-1">
+            <span className={cn('relative z-10 flex items-center gap-1', !end && '-my-0.5')}>
               {end}
               {openingId === map.id || switchingToId === map.id
                 ? <span className="grid size-11 place-items-center">{spinner}</span>

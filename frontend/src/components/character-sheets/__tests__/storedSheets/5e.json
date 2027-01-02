@@ -544,6 +544,39 @@
         "bindsWearing": false,
         "lifted": true
       },
+      "mind": {
+        "scores": {
+          "int": 13,
+          "wis": 9,
+          "cha": 17
+        },
+        "voice": "telepathy",
+        "senses": {
+          "hearing": 120,
+          "vision": 90,
+          "darkvision": 60,
+          "blindsight": 30
+        },
+        "languages": [
+          "Mind language one",
+          "Mind language two"
+        ],
+        "alignment": "Mind alignment text",
+        "nature": "Mind nature text",
+        "purpose": "Mind purpose text"
+      },
+      "artifact": [
+        {
+          "id": "artifact property id",
+          "kind": "minorGood",
+          "text": "Artifact property text",
+          "modifiers": [
+            {
+              "kind": "noReactions"
+            }
+          ]
+        }
+      ],
       "itemSpells": {
         "spells": [
           {
@@ -1051,7 +1084,8 @@
         "damage": 25,
         "hidden": true,
         "disadvantage": true,
-        "total": 7
+        "total": 7,
+        "own": true
       }
     ]
   },
@@ -1096,6 +1130,11 @@
         "daily": {
           "dice": "3d6",
           "minutes": 90
+        },
+        "spell": {
+          "key": "feeblemind",
+          "dc": 15,
+          "minutes": 90
         }
       }
     }
@@ -1118,6 +1157,7 @@
       "from": "from 3304",
       "featureName": "featureName 3305",
       "plus": 2,
+      "ac": true,
       "on": [
         "check"
       ]

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NpcStatBlockSchema } from './statBlock';
 import { STAT_BLOCK_LIMITS } from './statBlockLimits';
-import { TokenSizeSchema, TokenHpSchema, TokenSightRadiusSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
+import { TokenSizeSchema, TokenHpSchema, TokenSightRadiusSchema, TokenObjectSchema, TokenSiegeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
 
 // ── Shared sub-schemas ──────────────────────────────────────────────────────
 
@@ -26,6 +26,9 @@ export const CreateTokenTemplateSchema = z.object({
   showHpBar: z.boolean().default(false),
   statBlock: NpcStatBlockSchema.nullable().optional(),
   sightRadius: TokenSightRadiusSchema.nullable().optional(),
+  // What an object is made of, and the siege weapon it is; refused on a creature by the routes.
+  object: TokenObjectSchema.nullable().optional(),
+  siege: TokenSiegeSchema.nullable().optional(),
 });
 
 export const UpdateTokenTemplateSchema = z.object({
@@ -40,6 +43,9 @@ export const UpdateTokenTemplateSchema = z.object({
   showHpBar: z.boolean().optional(),
   statBlock: NpcStatBlockSchema.nullable().optional(),
   sightRadius: TokenSightRadiusSchema.nullable().optional(),
+  // What an object is made of, and the siege weapon it is; refused on a creature by the routes.
+  object: TokenObjectSchema.nullable().optional(),
+  siege: TokenSiegeSchema.nullable().optional(),
 }).refine(
   (obj) => Object.keys(obj).length > 0,
   { message: 'At least one field must be provided' }
@@ -58,6 +64,9 @@ export const SaveTokenAsTemplateSchema = z.object({
   showHpBar: z.boolean().default(false),
   statBlock: NpcStatBlockSchema.nullable().optional(),
   sightRadius: TokenSightRadiusSchema.nullable().optional(),
+  // What an object is made of, and the siege weapon it is; refused on a creature by the routes.
+  object: TokenObjectSchema.nullable().optional(),
+  siege: TokenSiegeSchema.nullable().optional(),
 });
 
 export type CreateTokenTemplateInput = z.infer<typeof CreateTokenTemplateSchema>;

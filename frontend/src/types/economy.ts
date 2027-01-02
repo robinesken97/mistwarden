@@ -278,6 +278,8 @@ export interface ReactionOffer {
   /** The creature leaving reach; null for a readied action. */
   triggerTokenId: string | null;
   triggerName: string | null;
+  /** What it asks about, where that is no reaction (a feature just used): the card's title. */
+  title?: string;
   /** One line for the card. */
   text: string;
   /** The automation mode it was offered in: `auto` opens the card at once, `suggest` waits to be tapped. */
@@ -286,7 +288,9 @@ export interface ReactionOffer {
   expiresAt: number | null;
   /** An event card's: the combat event it answers, and the reactions the creature can take (`reaction.resolve` names one as `option`, a spell's slot as `slotLevel`). */
   eventId?: string;
-  options?: Array<{ key: string; name: string; slotLevels?: number[]; weapons?: string[]; /** A failed save whose total was typed is rolled again: the answer carries the new total. */ typed?: true }>;
+  options?: Array<{ key: string; name: string; slotLevels?: number[]; weapons?: string[]; /** A failed save whose total was typed is rolled again: the answer carries the new total. */ typed?: true; /** The dice it rolls, which its player may throw instead (`typed` in the answer, with the number that goes with them). */ dice?: string }>;
+  /** Using it costs no reaction: what a feature or an item does at a moment of its holder's. */
+  free?: true;
 }
 
 /** `reaction.resolved`: the card closed. */

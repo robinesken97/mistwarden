@@ -3,15 +3,16 @@
 // The cards of a combat event (Robin's target-pick mock, steps 3 to 5; moved here from pages/dev/targetPick/Panels.tsx), each on PromptCard:
 // - SavePromptCard: a save asked of a player's creature. Roll save, Let it fail; where the campaign rolls at the table also the d20 typed in.
 // - SavesCard: the GM while the saves come in: who has rolled what, who still waits, Roll the save for one, Roll the rest and go on for all.
-// - ResultCard: the GM's resolved event: what each target takes and what goes on it, Apply. Applied, it only stays to say what was not set.
+// - ResultCard: the GM's resolved event: what each target takes and what goes on it, Apply. Applied, it says what was not set and offers Undo,
+//   for all and for each target; taken back, the same button applies it again, or takes back what was left because somebody changed it since.
 // They only show what they are given (an event or a prompt as the server sent it) and call back; CombatPrompts.tsx wires them to the table.
 // The targets' rows are the dice log's own (EventLog.tsx EventTargets). What the mock had and the server has no word for is left out: a
-// countdown, a save's advantage and its parts, Edit amounts, Undo.
+// countdown, a save's advantage and its parts, Edit amounts.
 // ============================================
 
 import { withSymbol } from '@/components/ui/nameSymbol';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Dices, ShieldCheck, Sparkles, Sword, WandSparkles } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, Dices, Redo2, ShieldCheck, Sparkles, Sword, Undo2, WandSparkles } from 'lucide-react';
 import { EventTargets, abilityOf } from '@/components/campaign/combat/EventLog';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { StateDisc } from '@/components/campaign/tokenCard/stateTone';
@@ -36,6 +37,7 @@ import { cn } from '@/utils/cn';
 import { listed } from '@/utils/listed';
 import { eventHead, eventWord, notSetOn, rowCreature } from '@/utils/combatEventRows';
 import { allEvents, type CombatEventsState } from '@/stores/combatEventsStore';
+import { takenBackNote, undoAll, undoOf, type Undo } from '@/utils/undoCards';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { totalHint } from '@/components/sheet/askedRoll';
@@ -259,9 +261,15 @@ function followUpDoes({ does, save }: CombatFollowUp): string {
 }
 const FOLLOW_UP_SAID: Partial<Record<CombatFollowUp['result'], string>> = { saved: 'Passed the save', immune: 'Immune', notFor: 'Does nothing to it' };
 
-/** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
-export function TargetList({ children }: { children: ReactNode }) {
+/** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. `results`: the keys of the rows with a result (`data-result` on the row): a new one is scrolled to, over the fade. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
+export function TargetList({ results, children }: { results?: readonly string[]; children: ReactNode }) {
   const own = useRef<HTMLLIElement | null>(null);
+  const seen = useRef(results);
+  useEffect(() => {
+    const newest = results?.find((key) => !seen.current?.includes(key));
+    seen.current = results;
+    if (newest !== undefined) [...own.current!.querySelectorAll<HTMLElement>('[data-result]')].find((row) => row.dataset.result === newest)?.scrollIntoView({ block: 'nearest' });
+  }, [results]);
   const { ref, more } = useScrollMore<HTMLLIElement>(own, 'y');
   // A list that scrolls ends in the middle of a row, never on a row's edge: that, with the fade, says it goes on. Measured again with every render and resize.
   useLayoutEffect(() => {
@@ -320,7 +328,7 @@ function damageRolled(event: CombatEventSent): ReactNode {
   );
 }
 
-export function ResultCard({ event, effectsMode, busy = false, onLater, onApply, onDone }: GmCardProps & { /** The campaign's Effects rule: under `auto` only a player's event still waits. */ effectsMode: AutomationMode; onApply: () => void; /** An applied event's card closes. */ onDone: () => void }) {
+export function ResultCard({ event, effectsMode, busy = false, onLater, onApply, onDone, onUndo }: GmCardProps & { /** The campaign's Effects rule: under `auto` only a player's event still waits. */ effectsMode: AutomationMode; onApply: () => void; /** An applied event's card closes. */ onDone: () => void; /** Takes back what was applied, to one target or to all, or the other way round. */ onUndo?: (undo: Undo) => void }) {
   const title = eventTitle(event);
   const attack = event.against?.kind === 'ac';
   const applied = event.stage === 'applied';
@@ -341,7 +349,8 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
   const landed = event.targets.some((t) => t.damage?.applied || t.heal?.applied || t.consequences?.some((c) => c.status === 'applied'));
   const ac = event.targets[0]?.ac;
   // Applied: the rows say "not set", the note says why. An attack's numbers stand in its row, so the note only names the AC.
-  const note = applied ? 'The creature takes no more effects, or the caster no longer concentrates on the spell.' : (
+  const undo = applied && onUndo && event.undoable ? undoAll(event) : null;
+  const note = applied ? [notSet(event).size > 0 && 'The creature takes no more effects, or the caster no longer concentrates on the spell.', takenBackNote(event)].filter(Boolean).join(' ') || 'Applied.' : (
     <>
       {attack ? (typeof ac === 'number' && `Against AC ${ac}. `) : damageRolled(event)}
       {event.against && !event.damage && conditions.length > 0 && `A ${attack ? 'hit' : 'fail'} leaves the target ${listed(conditions)}. `}
@@ -355,11 +364,15 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       icon={eventIcon(event)}
       lead={<EventLead event={event} />}
       note={note}
-      row={<TargetList><EventTargets className={ROWS} event={event} /><FollowUps event={event} /></TargetList>}
+      row={<TargetList><EventTargets className={ROWS} event={event} actionOf={undo && event.targets.length > 1 ? (row) => {
+        const one = undoOf(event, row.key);
+        const name = row.creature.realName ?? row.creature.name;
+        return one && <IconButton icon={one.again ? Redo2 : Undo2} label={`${one.label} for ${name}`} title={`${one.label} for ${name}`} size="hit" disabled={busy} onClick={() => onUndo!(one)} />;
+      } : undefined} /><FollowUps event={event} /></TargetList>}
       ruled
       primary={applied ? { label: 'Done', onClick: onDone } : { label: verb, onClick: onApply, disabled: busy }}
-      secondary={applied || !onLater ? undefined : { label: 'Later', onClick: onLater, disabled: busy }}
-      aria-label={`${title}, ${applied ? 'not all set' : 'result'}`}
+      secondary={undo ? { label: undo.label, onClick: () => onUndo!(undo), disabled: busy } : applied || !onLater ? undefined : { label: 'Later', onClick: onLater, disabled: busy }}
+      aria-label={`${title}, ${!applied ? 'result' : notSet(event).size > 0 ? 'not all set' : 'applied'}`}
       className={cn(PLACE, 'max-w-[36rem]')}
     >
       {applied ? null

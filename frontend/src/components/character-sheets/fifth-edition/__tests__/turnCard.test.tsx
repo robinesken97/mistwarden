@@ -261,7 +261,7 @@ describe('the contest and reaction cards', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
     expect(socket.requestCombat).toHaveBeenCalledOnce();
     expect(ok).toHaveBeenCalledTimes(rolls);
-    expect(await screen.findByText(answer.error)).toBeTruthy();
+    expect(await screen.findByText(answer.error, { exact: false })).toBeTruthy();
   });
 
   it('offers a form\'s own melee attacks, never the character\'s weapons', async () => {
@@ -335,6 +335,19 @@ describe('the contest and reaction cards with the switch for real dice', () => {
   afterEach(() => localStorage.clear());
   const type = async (value: string) => userEvent.type(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), `${value}{Enter}`);
 
+  it('says of what costs no reaction that it costs none, and is used on the one creature picked', async () => {
+    const offer: ReactionOffer = {
+      id: 'r9', kind: 'event', eventId: 'e9', reactorTokenId: 'reactor', reactorName: 'Wren', triggerTokenId: null, triggerName: null, mapId: 'm', text: 'Arc Strike: 4 lightning damage on one more foe?', mode: 'auto', expiresAt: null, free: true,
+      options: [{ key: 'ogre', name: 'Ogre' }, { key: 'rat', name: 'Rat' }],
+    } as ReactionOffer;
+    wrap(<ReactionCard offer={offer} isGm={false} />);
+    expect(screen.getByText('Use it now?')).toBeInTheDocument();
+    expect(screen.getByText('Pick one. It costs no reaction.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Rat' }));
+    expect(screen.getByRole('button', { name: 'Use' })).toBeEnabled();
+  });
+
   it('sends the typed total of a grapple, with the sheet\'s bonus added', async () => {
     wrap(<ContestCard contest={contest} isGm={false} userId="u1" onDone={vi.fn()} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Roll Athletics for Brann' }));
@@ -349,6 +362,14 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Roll the d20 twice and type the lower.');
     await type('4');
     expect(socket.rollContest).toHaveBeenCalledExactlyOnceWith({ contestId: 'c1', side: 'attacker', skill: 'athletics', typed: { total: 10 } });
+  });
+
+  it('sends what the dice of a reaction came to, with the number that goes with them', async () => {
+    const given: ReactionOffer = { id: 'r9', kind: 'event', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: null, triggerName: null, text: 'Goblin hits you.', mode: 'auto', expiresAt: null, options: [{ key: 'die:0:test verse', name: 'Test Verse: d6+2 on Armor Class', dice: '1d6+2' }] };
+    wrap(<ReactionCard offer={given} isGm={false} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+    await type('5');
+    await waitFor(() => expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r9', 'use', { option: 'die:0:test verse', typed: { total: 7 } }));
   });
 
   it('asks for the reaction\'s attack before it spends the reaction, and logs the typed total where no map shows the two', async () => {
@@ -400,6 +421,15 @@ describe('a reaction with a choice', () => {
     id: 'r3', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic',
     text: 'Cult Fanatic\'s attack hits you.', mode: 'auto', expiresAt: null, options: [{ key: 'dodge', name: 'Uncanny Dodge' }, { key: 'shield', name: 'Shield', slotLevels: [1, 3] }],
   };
+
+  it('asks about a feature just used in its name, not as a reaction', () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    wrap(<><TableNoticeHost /><TableTurnPrompts userId="u1" isGm={false} /></>);
+    act(() => useCombatEvents.getState().offerArrived({ ...offer, id: 'r5', title: 'Test Gift', text: 'Test Gift: heal 8?', options: [{ key: 'Test Gift', name: 'Test Gift (1 point)' }] }));
+    expect(screen.getByRole('heading', { name: 'Test Gift' })).toBeInTheDocument();
+    expect(screen.queryByText('Reaction')).toBeNull();
+    act(() => useCombatEvents.getState().reset());
+  });
 
   it('asks for the new total where the failed save was typed, and sends it', async () => {
     wrap(<ReactionCard offer={{ ...offer, text: "You failed the save against Orc's Fireball.", options: [{ key: 'again', name: 'Test Resolve', typed: true }] }} isGm={false} />);

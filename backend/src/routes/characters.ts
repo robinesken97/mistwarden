@@ -855,7 +855,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A Horror d100 sheet in the shape before 1.7.0, from a tab opened
     // before the upgrade or a script, is converted to the rebuilt sheet first.
     let sheetData: unknown = data;
-    const sent = sheetKeepingHiddenSaves(sheetAsSent(sheetSystem, data), character.data);
+    // The DM was sent every save: what they send is all there is.
+    const sent = isGm ? sheetAsSent(sheetSystem, data) : sheetKeepingHiddenSaves(sheetAsSent(sheetSystem, data), character.data);
     if (sheetSystem && data !== undefined) {
       const validationResult = validateCharacterData(
         sheetSystem,

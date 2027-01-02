@@ -21,6 +21,7 @@ import { creatureSpaces, entersSpaces, standsInTheWay } from '@/utils/moveSpaces
 import { opposed, type Side } from '@/utils/rules/effects/aura';
 import { targetContext } from '@/utils/rules/targetContext';
 import { type FreeGround, type WallSteps, difficultCellSet, freeGround, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
+import { isHexGrid } from '@/utils/tokenCentre';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { collectModifiers } from '@/utils/rules/effects/evaluate';
 
@@ -125,12 +126,11 @@ function useSheetStrides(characterId: string | null | undefined, socket?: Heard)
 
 /**
  * The measured path's token and its budget: the token on the ruler's start
- * square (the selected one first where several stand there), on a square
- * grid. Null for a ruler started on an empty square, which stays the plain ruler. With the movement rule off it has no
+ * square (the selected one first where several stand there). Null for a ruler started on an empty square, which stays the plain ruler. With the movement rule off it has no
  * budget, as out of a fight.
  */
 export function useMovePath(
-  map: Pick<CampaignMap, 'gridType' | 'feetPerSquare' | 'diagonalRule' | 'difficultCells' | 'width' | 'height'> | null, tokens: readonly Token[], origin: Cell | null, selectedTokenId: string | null,
+  map: Pick<CampaignMap, 'gridType' | 'feetPerSquare' | 'diagonalRule' | 'difficultCells' | 'width' | 'height'> & Partial<Pick<CampaignMap, 'gridSize' | 'gridOffsetX' | 'gridOffsetY'>> | null, tokens: readonly Token[], origin: Cell | null, selectedTokenId: string | null,
   /** The squares areas make difficult terrain (utils/areaGeometry.ts areaDifficultCells), counted as painted ones. */
   areaCells: ReadonlySet<string> = NO_CELLS,
   /** Whether the campaign's movement rule is on. */
@@ -150,12 +150,15 @@ export function useMovePath(
   /** The areas' ground without the kinds that are free to the token (utils/movementCost.ts isFreeArea), of spells' areas alone where it `strides`. */
   groundWithout?: (free: FreeGround, strides: boolean) => { cells: ReadonlySet<string>; costs: ReadonlyMap<string, number> },
 ): MovePathSource | null {
-  const square = !!map && (map.gridType ?? 'square') === 'square';
+  const { gridType = 'square', gridSize = 0, gridOffsetX = 0, gridOffsetY = 0, width = 0, height = 0 } = map ?? {};
+  // A hex map's frame: a token of any size stands on one hex of it.
+  const hex = useMemo(() => (isHexGrid({ gridType }) ? { gridType, gridSize, gridOffsetX, gridOffsetY, width, height } : undefined), [gridType, gridSize, gridOffsetX, gridOffsetY, width, height]);
+  const onMap = !!map;
   const token = useMemo(() => {
-    if (!square || !origin) return null;
-    const there = tokens.filter((t) => covers(t, origin));
+    if (!onMap || !origin) return null;
+    const there = tokens.filter((t) => covers(hex ? { position: t.position, size: { width: 1, height: 1 } } : t, origin));
     return there.find((t) => t.id === selectedTokenId) ?? there[0] ?? null;
-  }, [square, origin, tokens, selectedTokenId]);
+  }, [onMap, hex, origin, tokens, selectedTokenId]);
   const fighting = useTurnMovement(token?.id);
   const moved = counted ? fighting : null;
   const cells = map?.difficultCells;
@@ -182,9 +185,9 @@ export function useMovePath(
     };
     return creatureSpaces(token, others, {
       isFoe: (t) => opposed(sides.get(t.id), sides.get(token.id)) && !passes.split(' ').includes(t.id), sizeOf,
-      nimble, enters: entersSpaces(token.statBlock), feetPerSquare: feet,
+      nimble, enters: entersSpaces(token.statBlock), feetPerSquare: feet, hex: !!hex,
     });
-  }, [acts, token, tokens, creatures, nimble, passes, map?.feetPerSquare]);
+  }, [acts, token, tokens, creatures, nimble, passes, map?.feetPerSquare, hex]);
   const difficult = useMemo(() => (strides === 'all' ? NO_CELLS : strides ? (ofKind ?? magic).cells : new Set([...difficultCellSet(cells), ...(ofKind?.cells ?? areaCells), ...(freeKinds?.creatures ? [] : spaces.slow)])), [strides, magic, cells, areaCells, spaces, ofKind, freeKinds]);
   const ground = strides === 'all' ? NO_COSTS : ofKind ? ofKind.costs : strides ? magic.costs : costly;
   // Dragging a creature costs double, whatever a foot costs (SRD 5.1, Grappling), as the server counts it on the creature's turn.
@@ -196,7 +199,6 @@ export function useMovePath(
   const x = token?.position.x;
   const y = token?.position.y;
   const size = token?.size;
-  const { width, height } = map ?? {};
   // Crawling, and climbing or swimming without the speed, cost double, as the server counts it (services/movement.ts).
   // A condition only the DM sees counts no feet.
   // shortcut: a character's climbing or swimming speed lives in its sheet's effects, which this map does not read; it counts as none here, the server's count is right.
@@ -208,7 +210,7 @@ export function useMovePath(
   const free = moved?.moving === 'fly' || (fly > 0 && ((token?.elevation ?? 0) > 0 || /^\s*(?:0\b|fly\b)/i.test(String(statSpeed))))
     || token?.statBlock?.traits?.some((t) => /^\s*incorporeal movement\b/i.test(t.name)) === true;
   return useMemo(
-    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed, blocked: spaces.blocked, ...(counted && walls && !free && { walls }) }, movedFt, budgetFt, ...(acts && width && height && { map: { width, height } }) }),
-    [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, spaces, movedFt, budgetFt, acts, width, height, counted, walls, free],
+    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed, blocked: spaces.blocked, ...(counted && walls && !free && { walls }), ...(hex && { hex }) }, movedFt, budgetFt, ...(acts && width && height && { map: { width, height } }) }),
+    [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, spaces, movedFt, budgetFt, acts, width, height, counted, walls, free, hex],
   );
 }

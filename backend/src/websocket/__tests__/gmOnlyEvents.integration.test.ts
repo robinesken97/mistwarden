@@ -65,6 +65,7 @@ const tokenC = randomUUID();
 const tokenD = randomUUID();
 /** A player's proposed effect waiting for the GM, made fresh before each test (the GM's accept uses it up). */
 let pendingEffectId = '';
+let geasId = '';
 /** A cleric's token, and the card of its Turn Undead that waits for the GM (services/turnUndead.ts), made fresh before each test. */
 const tokenE = randomUUID();
 let clericId = '';
@@ -78,6 +79,7 @@ let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
 const waitingEventId = randomUUID();
 const resolvedEventId = randomUUID();
+const appliedEventId = randomUUID();
 /** The player's character with one lasting change (services/lastingChanges.ts), as before each test. */
 let characterId = '';
 const lasting = lastingEntry({ kind: 'hpMax', reduceBy: 2 }, { id: randomUUID(), source: 'Wraith', ends: 'removeCurse', givenAt: '2026-12-21T10:00:00.000Z' });
@@ -151,8 +153,10 @@ const PAYLOADS: Record<string, () => unknown> = {
   'check.request': () => ({ targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } }),
   'combat.apply': () => ({ eventId: resolvedEventId }),
   'combat.resolve': () => ({ eventId: waitingEventId }),
+  'combat.undo': () => ({ eventId: appliedEventId }),
   'condition.source': () => ({ tokenId: tokenB, condition: 'frightened', sourceTokenId: null }),
   'effect.accept': () => ({ id: pendingEffectId }),
+  'effect.defied': () => ({ id: geasId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
   'encounter.dismiss': () => ({ encounterId: randomUUID() }),
   'encounter.join': () => ({ mapId, tokenIds: [tokenD] }),
@@ -184,6 +188,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
   'stealth.ask.party': () => ({}),
+  'antimagic.list': () => ({}),
   'stealth.compare': () => ({}),
   'stealth.roll.group': () => ({ tokenIds: [tokenA] }),
   'surprise.suggest': () => ({}),
@@ -202,6 +207,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'wall:add': () => ({ mapId, segment: { ...wall, id: randomUUID(), x2: 250 } }),
   'wall:remove': () => ({ mapId, segmentId: wallId }),
   'walls:replace': () => ({ mapId, segments: [] }),
+  'wall.damage': () => ({ mapId, wallId: lockedDoorId, parts: [{ amount: 3, type: 'bludgeoning' }] }),
+  'wall.dismiss': () => ({ strikeId: randomUUID() }),
 };
 
 /**
@@ -224,6 +231,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'stealth.ask.party': 'check.prompt',
   'combat.apply': 'combat.event',
   'combat.resolve': 'combat.event',
+  'combat.undo': 'combat.event',
   'condition.source': 'effects.state',
   'effect.accept': 'effects.state',
   'effect.hide': 'effects.state',
@@ -270,7 +278,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts), and the pace the group travelled at (services/travelPace.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
+const GM_ALONE = ['antimagic.list', 'effect.defied', 'wall.damage', 'wall.dismiss', 'breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -367,6 +375,9 @@ beforeEach(async () => {
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
   })).id;
+  geasId = (await prisma.activeEffect.create({
+    data: { campaignId, targetTokenId: tokenA, effect: { name: 'Geas', source: { kind: 'spell', name: 'Geas' }, modifiers: [] } },
+  })).id;
   await prisma.character.update({ where: { id: characterId }, data: { data: playerSheet() } });
   afflictionRowId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenC, hidden: true, effect: { name: 'Sewer Plague', source: { kind: 'condition', name: 'Sewer Plague', id: 'aff:sewer-plague;x=1' }, modifiers: [] } },
@@ -379,7 +390,10 @@ beforeEach(async () => {
   await prisma.combatEvent.createMany({ data: [
     { id: waitingEventId, campaignId, data: combatEvent(waitingEventId, 'rolled', { pending: true }) },
     { id: resolvedEventId, campaignId, data: combatEvent(resolvedEventId, 'resolved', { outcome: 'fail', damage: { amount: 0, applied: false, defenses: [] } }) },
+    { id: appliedEventId, campaignId, data: combatEvent(appliedEventId, 'applied', { outcome: 'fail', damage: { amount: 1, applied: true, defenses: [] } }) },
   ] });
+  // What it changed (services/appliedChanges.ts), for the undo.
+  await prisma.appliedChange.create({ data: { campaignId, eventId: appliedEventId, kind: 'token', rowId: tokenA, mapId, change: { differences: [] } } });
   clearState(campaignId);
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [
     { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },
@@ -527,10 +541,21 @@ describe('the DM, sending the same payloads', () => {
     expect(await outcome).toBe(broadcast);
   });
 
+  /** A hit on the door that the DM has still to put on: the campaign leaves damage to them. */
+  const hitThatWaits = async () => {
+    const struck = waitForEvent<{ strikeId: string }>(gm, 'wall.struck');
+    gm.emit('wall.attack', { kind: 'attack', mapId, actorTokenId: tokenA, wallId: lockedDoorId, roll: { expression: '1d1+40' }, damage: { expression: '1d1' }, weapon: { name: 'Club' } });
+    const { strikeId } = await struck;
+    // The attack took an action, which the table hears of before it listens.
+    await expectNoEvent(gm, 'never-sent', 400);
+    return { strikeId };
+  };
+
   it.each(GM_ALONE)('%s is answered to the DM, and the table hears nothing of it', async (event) => {
     beforeTheFight(event);
+    const payload = event === 'wall.dismiss' ? await hitThatWaits() : PAYLOADS[event]();
     const heard = record(player);
-    const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, PAYLOADS[event](), resolve));
+    const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, payload, resolve));
     expect(answer).toMatchObject({ ok: true });
     await expectNoEvent(player, 'never-sent', 400);
     expect(heard).toEqual([]);

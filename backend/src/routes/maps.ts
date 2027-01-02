@@ -23,6 +23,7 @@ import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
 import { dropMootOpportunities } from '../services/reactions';
 import { rescaleSizes, throughForm, withoutSizes } from '../services/effectSize';
+import { withoutAway } from '../services/planes';
 import { allInTrueForm, backFromCreature, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
 import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
@@ -37,7 +38,7 @@ import { storedFilePath } from '../utils/storedPath';
 import { inBackgroundAfter } from '../utils/backgroundWork';
 import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, playersAmong, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
-import { SummonCastSchema, validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, OBJECT_ON_A_CREATURE_MESSAGE, type TokenHpChange } from '../validators/tokens';
+import { SummonCastSchema, validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, OBJECT_ON_A_CREATURE_MESSAGE, SIEGE_ON_A_CREATURE_MESSAGE, type TokenHpChange } from '../validators/tokens';
 import { applyTokenHpChange } from '../utils/rules/hitPoints';
 import { remapCells, remapFog } from '../utils/remapFog';
 import { remapMemory, sentMemory, storedMemory, type SentMemory } from '../utils/exploredMemory';
@@ -85,6 +86,7 @@ import { fogCoverOf, FOG_SELECT, type FoggedMap } from '../services/fogCover';
 import { afterFogChange, afterFogEdited, fogChange, fogHasChanged, sendFogChange, tokensAcross, type FogChange } from '../services/fogChange';
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
+import { lightsOfEffects } from '../services/stateLights';
 import { controlSavesOnDamage } from '../services/effectControl';
 import { askBoons, grownToken } from '../services/companions';
 import { growthOf, withoutBoons } from '../utils/companionGrowth';
@@ -94,7 +96,8 @@ import { forgetQueuedReveals, lockMemories, resetExploration } from '../websocke
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid } from '../utils/tokenCentre';
-import { arcaneLockApplied, arcaneLocksApplied, freed, openedDoors, playerMoveRefused, storedWalls } from '../services/doorLocks';
+import { siegeActionsKept } from '../utils/rules/siegeWeapons';
+import { arcaneLockApplied, arcaneLocksApplied, freed, openedDoors, playerMoveRefused, storedWalls, structureSettled } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
@@ -1464,9 +1467,12 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     if (difficultCells !== undefined) {
       const cells = DifficultCellsSchema.safeParse(difficultCells);
       if (!cells.success) return res.status(400).json({ error: 'Validation Error', message: `difficultCells: ${cells.error.issues[0]?.message ?? 'invalid'}` });
-      const across = typeof updateData.width === 'number' ? updateData.width : existingMap.width;
-      const down = typeof updateData.height === 'number' ? updateData.height : existingMap.height;
-      if (cells.data.some((c) => c.x >= across || c.y >= down)) return res.status(400).json({ error: 'Validation Error', message: 'difficultCells: every square must be on the map' });
+      const sized = (key: 'width' | 'height' | 'gridSize' | 'gridOffsetX' | 'gridOffsetY'): number => (typeof updateData[key] === 'number' ? updateData[key] as number : existingMap[key]);
+      const grid = {
+        width: sized('width'), height: sized('height'), gridSize: sized('gridSize'), gridOffsetX: sized('gridOffsetX'), gridOffsetY: sized('gridOffsetY'),
+        gridType: typeof updateData.gridType === 'string' ? updateData.gridType : existingMap.gridType,
+      };
+      if (!cells.data.every((c) => cellOnMap(c, grid))) return res.status(400).json({ error: 'Validation Error', message: 'difficultCells: every square must be on the map' });
       updateData.difficultCells = toJson([...new Map(cells.data.map((c) => [`${c.x},${c.y}`, c])).values()]);
     }
 
@@ -1666,9 +1672,8 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
           if (remapped) updateData.fogData = toJson(remapped);
           fogMoved.fog = true;
           // Painted difficult terrain stays on the picture as fog does, unless this edit sends its own list.
-          // shortcut: a hex map counts none, so its stored squares are left alone until both grids are square.
           const painted = Array.isArray(current.difficultCells) ? (current.difficultCells as DifficultCells) : [];
-          if (difficultCells === undefined && painted.length && !isHexGrid(current) && !isHexGrid(grid)) {
+          if (difficultCells === undefined && painted.length) {
             updateData.difficultCells = toJson(remapCells(painted, current, grid, kx, ky).slice(0, DIFFICULT_CELLS_MAX));
           }
           await lockMemories(tx, campaignId, id);
@@ -1937,7 +1942,7 @@ export async function copyMapLocked(tx: Prisma.TransactionClient, campaignId: st
   // A plain copy is what its source is: a template's copy is a template.
   const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
   const battleFeet = readTravel(source.travel)?.battleFeet;
-  const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, readTokens(source.tokens)), kind === 'duplicate', source), source.feetPerSquare) : [];
+  const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, withoutAway(readTokens(source.tokens))), kind === 'duplicate', source), source.feetPerSquare) : [];
   const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
   const lights = Array.isArray(source.lights) ? source.lights : [];
   // A map stored over a cap before it existed is not copied past it.
@@ -2006,7 +2011,9 @@ export async function copyMapLocked(tx: Prisma.TransactionClient, campaignId: st
       data: drawings.map(({ id: _id, mapId: _mapId, points, ...rest }) => ({ ...rest, mapId: map.id, points: toJson(points) })),
     });
   }
-  const areas = await tx.mapArea.findMany({ where: { mapId: id } });
+  // Not the lights of effects, which stay with the creatures they are on.
+  const effectLights = await lightsOfEffects(tx, source.campaignId);
+  const areas = (await tx.mapArea.findMany({ where: { mapId: id } })).filter((area) => !effectLights.has(area.id));
   // The copy's tokens have ids of their own, in the same order: an area follows the copy of its token, or nobody.
   const sourceTokens = readTokens(source.tokens);
   const copyOf = new Map(tokens.map((t, i) => [sourceTokens[i]?.id, t.id]));
@@ -2221,6 +2228,9 @@ export async function tokenToAdd(campaignId: string, reader: LibraryReader, toke
   if (shapes.value.object && tokenType !== 'object') {
     return refusal(400, 'Validation Error', OBJECT_ON_A_CREATURE_MESSAGE);
   }
+  if (shapes.value.siege && tokenType !== 'object') {
+    return refusal(400, 'Validation Error', SIEGE_ON_A_CREATURE_MESSAGE);
+  }
   const disposition = tokenData.disposition !== undefined ? tokenData.disposition : null;
   if (disposition !== null && !VALID_TOKEN_DISPOSITIONS.includes(disposition)) {
     return refusal(400, 'Validation Error', 'Invalid token disposition');
@@ -2338,6 +2348,7 @@ export async function tokenToAdd(campaignId: string, reader: LibraryReader, toke
     ...(shapes.value.ignoresMagicalDarkness && { ignoresMagicalDarkness: true }),
     ...(newHidden.length > 0 && { hiddenConditions: newHidden }),
     ...(shapes.value.object && { object: shapes.value.object }),
+    ...(shapes.value.siege && { siege: shapes.value.siege }),
     ...(shapes.value.party && { party: true }),
     ...(shapes.value.sceneId && { sceneId: shapes.value.sceneId }),
     ...(shapes.value.hiddenGround && { hiddenGround: shapes.value.hiddenGround }),
@@ -2693,7 +2704,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object', 'attitude', 'party', 'sceneId', 'hiddenGround', 'boons'];
+      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object', 'siege', 'attitude', 'party', 'sceneId', 'hiddenGround', 'boons'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2811,6 +2822,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(shapes.value.seesInvisible !== undefined && { seesInvisible: shapes.value.seesInvisible }),
       ...(shapes.value.ignoresMagicalDarkness !== undefined && { ignoresMagicalDarkness: shapes.value.ignoresMagicalDarkness }),
       ...(shapes.value.object !== undefined && { object: shapes.value.object }),
+      ...(shapes.value.siege !== undefined && { siege: shapes.value.siege }),
       ...(shapes.value.party !== undefined && { party: shapes.value.party }),
       ...(shapes.value.sceneId !== undefined && { sceneId: shapes.value.sceneId }),
       ...(shapes.value.hiddenGround !== undefined && { hiddenGround: shapes.value.hiddenGround }),
@@ -2924,6 +2936,16 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (tokens[index].object && tokens[index].type !== 'object') {
         if (changes.object) return { status: 400, error: 'Validation Error', message: OBJECT_ON_A_CREATURE_MESSAGE };
         delete tokens[index].object;
+      }
+      if (tokens[index].siege && tokens[index].type !== 'object') {
+        if (changes.siege) return { status: 400, error: 'Validation Error', message: SIEGE_ON_A_CREATURE_MESSAGE };
+        delete tokens[index].siege;
+      }
+      if (shapes.value.siege !== undefined || !tokens[index].siege) {
+        // The steps taken before the DM changed it are no longer there to take back, and its stat block says the new numbers.
+        delete tokens[index].siegeLog;
+        const { siege, statBlock } = tokens[index];
+        if (siege && statBlock && updates.statBlock === undefined) tokens[index].statBlock = { ...statBlock, actions: siegeActionsKept(statBlock.actions, current.siege, siege) };
       }
       // The change goes on the hit points as stored now, under the lock.
       if (hpChange) {
@@ -3825,7 +3847,7 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
         return { status: 404, error: 'Not Found', message: 'Wall segment not found' };
       }
       const before = existing[segIndex];
-      existing[segIndex] = freed({ ...before, type: type.data });
+      existing[segIndex] = freed(structureSettled({ ...before, type: type.data }));
       await tx.map.update({ where: { id }, data: { wallSegments: toJson(existing) } });
       return { done: { before, after: existing[segIndex] } };
     });

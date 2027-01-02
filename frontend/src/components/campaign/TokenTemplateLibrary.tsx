@@ -194,6 +194,8 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         initiative: null,
         statBlock: template.statBlock || null,
         sightRadius: template.sightRadius ?? 0,
+        ...(template.object && { object: template.object }),
+        ...(template.siege && { siege: template.siege }),
       };
 
       const result = await api.addToken(
@@ -621,7 +623,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
         </EditorField>
       </div>
       <Block>
-        <ChoiceSegments label="Disposition" value={disposition} onChange={setDisposition} className={cn(SCENE_SEG, '[&_[role=radio]]:px-1 max-[389px]:[&_[role=radiogroup]]:auto-cols-auto pointer-coarse:[&_[role=radiogroup]]:auto-cols-auto')}
+        <ChoiceSegments fit label="Disposition" value={disposition} onChange={setDisposition} className={cn(SCENE_SEG, '[&_[role=radio]]:px-1')}
           options={[['', 'None'], ['friendly', 'Friendly'], ['neutral', DISPOSITION_WORDS.neutral], ['hostile', 'Hostile']]} />
       </Block>
       <Block>
