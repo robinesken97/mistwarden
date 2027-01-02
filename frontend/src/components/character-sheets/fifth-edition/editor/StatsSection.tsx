@@ -91,7 +91,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
       <EditorSwitch label="Inspiration" hint="Your DM gives it. Switch it on when you get it and off when you have used it." checked={inspirationCount(data.inspiration) > 0}
         onChange={(on) => update('inspiration', on ? Math.max(1, inspirationCount(data.inspiration)) : 0)} />
 
-      <RowGroup title="Saving throws" note="Worked out from your ability scores and proficiency. The box beside each one is for anything else that adds to it, such as Aura of Protection or a Ring of Protection.">
+      <RowGroup title="Saving throws" note="Worked out from your ability scores and proficiency. The box beside each one is for anything the sheet does not know. Aura of Protection and a Ring of Protection count by themselves.">
         <div aria-hidden="true" className="flex justify-end gap-3 pb-2 text-xs text-ink-muted">
           <span className="w-14 text-center">Other</span><span className="w-10 text-center">Bonus</span>
         </div>

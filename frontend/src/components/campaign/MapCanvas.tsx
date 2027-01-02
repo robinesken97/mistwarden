@@ -7224,8 +7224,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <p className="text-sm text-warm-gray mb-2">No scene is open.</p>
             <p className="text-xs text-stone-gray">
               {!isGM ? 'The DM has not opened a scene yet.'
-                : campaign?.maps?.some((m) => !m.isTemplate) ? 'Open a scene from Scenes in the Library.'
-                : 'Create a scene under Scenes in the Library to get started.'}
+                : campaign?.maps?.some((m) => !m.isTemplate) ? 'Open one in the Scenes tab.'
+                : 'Make one in the Scenes tab: +, New scene.'}
             </p>
           </div>
         </div>

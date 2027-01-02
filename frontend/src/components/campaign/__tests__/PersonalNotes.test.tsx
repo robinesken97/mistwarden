@@ -416,10 +416,10 @@ describe('PersonalNotes folders', () => {
     getNote.mockImplementation((_c: string, id: string) => Promise.resolve({ note: { ...full(id, id === 'n2' ? 'Second' : 'Third', ''), folder: 'Act I' } }));
   });
 
-  it('lists the notes in no folder first, then each folder with its notes in the order sent, and moves one down', async () => {
+  it('lists the notes in no folder last, after each folder with its notes in the order sent, and moves one down', async () => {
     render(<PersonalNotes />);
     await screen.findByText('First');
-    expect(titles()).toEqual(['First', 'Second', 'Third']);
+    expect(titles()).toEqual(['Second', 'Third', 'First']);
     const heading = screen.getByRole('button', { name: 'No folder, 1 note' });
     expect(heading.compareDocumentPosition(screen.getByText('First')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Only folders with a note in them, each with its count.
@@ -514,7 +514,7 @@ describe('PersonalNotes folders', () => {
     expect(screen.queryByText(/top level/i)).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'Session notes' }));
     expect(screen.getByRole('button', { name: 'No folder, 1 note' })).toBeInTheDocument();
-    expect(titles()).toEqual(['Session loose', 'Session filed']);
+    expect(titles()).toEqual(['Session filed', 'Session loose']);
     expect(screen.queryByText(/top level/i)).toBeNull();
   });
 

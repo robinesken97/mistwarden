@@ -5,7 +5,7 @@
  * from what that version stored: 1.4.0 kept token notes and names of any
  * length and had no fog, lighting or exploration flags on a map; both
  * recorded a picture's format as the browser declared it, and 1.5.0's
- * "Include audio assets" wrote no sound while saying it had.
+ * "Include audio" wrote no sound while saying it had.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -185,7 +185,7 @@ describe('an archive exported by 1.5.0', () => {
 
     expect(result).toMatchObject({ mapCount: 1, tokenCount: 2, creatureCount: 1, tokenTemplateCount: 1, skipped: [] });
     expect(result.warnings).toEqual([
-      "The archive holds no track for the atmosphere's Dawn and Night periods, so they have none. Export with Include audio assets ticked to bring tracks across.",
+      "The archive holds no track for the atmosphere's Dawn and Night periods, so they have none. Export with Include audio ticked to bring tracks across.",
     ]);
     const campaign = await imported(result.campaignId);
     const [stored] = campaign.maps;

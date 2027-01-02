@@ -237,7 +237,7 @@ describe('Library › Options', () => {
   });
 
   it('tells the DM where more come from, in every list but the conditions, and no player', async () => {
-    const words = /An administrator imports books, under Administration/;
+    const words = /An administrator imports books in the Library tab of the Admin Panel/;
     const { unmount } = renderLibrary();
     await screen.findByRole('button', { name: /^Dwarf/ });
     expect(screen.queryByText(words)).toBeNull();

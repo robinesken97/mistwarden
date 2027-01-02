@@ -910,10 +910,10 @@ describe('the ⋯ list', () => {
     state.leavePage = () => undefined;
   });
 
-  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s Members and colour, everyone's rows and Leave campaign after them, which asks first", async (role) => {
+  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s Members and color, everyone's rows and Leave campaign after them, which asks first", async (role) => {
     state.role = role;
     renderTable();
-    expect(rowNames(openList('More'))).toEqual(['Members and colour', ...everyone, 'Leave campaign']);
+    expect(rowNames(openList('More'))).toEqual(['Members and color', ...everyone, 'Leave campaign']);
     fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
     await listClosed('More');
     // The question outlives the menu that asked it.

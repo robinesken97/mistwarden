@@ -106,7 +106,7 @@ Once inside the campaign, choose **Campaign settings** in the top bar (a gear, o
 - **Members**: everyone in the campaign, with **Invite player** as the last row
   - The role picker makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role))
   - The **⋯** menu has **Make DM**, which hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)), and **Remove** (see [Removing a Player](#removing-a-player))
-  - The ring round each member's picture is their color, for the laser pointer, pings and new drawings. Everyone gets one of their own on joining. You can change any of them with **Color** in their **⋯** menu, and a player changes their own under **⋯ › Members and colour**
+  - The ring round each member's picture is their color, for the laser pointer, pings and new drawings. Everyone gets one of their own on joining. You can change any of them with **Color** in their **⋯** menu, and a player changes their own under **⋯ › Members and color**
 - **Invitations**: an invitation link that is on, and the players you have invited by name who have not answered yet, each with an **×** to withdraw the invitation. Point at a row for the date it runs out
 - **Export**: **Export campaign**, with the music too if you switch on **Include audio** (see [Exporting a Campaign](#exporting-a-campaign))
 - **Reset campaign**: in the practice campaign only. It puts the scenes, tokens, notes, chat and everything else there back as they were. Members and their own characters stay
@@ -623,7 +623,7 @@ A scene template is a scene you keep to make others from: an inn, a crossroads, 
 
 In the Scenes panel, **Move to folder** in a scene's or template's **⋯** menu files it in a folder: pick one of the folders shown or type a new one. A `/` puts a folder inside another ("Act I/Arc C"), at most four deep. An empty name means no folder. Folders open and shut with a click on their row, and this device remembers which are shut. **Move up** and **Move down** in a scene's menu, or a folder's own **⋯** menu, change the order. A scene never moved stays where its name falls ("Room 2" before "Room 10"). The search field at the top finds scenes, or templates on the **Templates** tab, by name, inside folders too, and shows each one's folder. Scenes in no folder come last, after the folders, under **No folder**. Without any folder the list is headed **Scenes**. The **All scenes in one list** button beside the search (a list icon) shows every scene once in one list by name instead, each with its folder, and this device remembers the choice. Moving scenes is for the folder view, so their **⋯** menus leave it out there. Players never see your folders.
 
-Your notes have folders of the same kind, listed much as scenes are, with a search field above. The notes in no folder come first, under **No folder**, then each folder, nested and foldable. Tap a note to open it: it reads laid out, **Edit** (a pencil) edits it and **Preview** (an eye) reads it again, and **All notes** goes back to the list. The Notes panel has the tabs **My notes**, which are private, and **Sessions**, the recaps everyone reads (plus **Drafts** for the AI's drafts). Your lore notes are not there: they are in **Handouts** (see [Sharing Rulebooks and Handouts](#sharing-handouts)). **+** has **New note** and **New session note**, which go into the folder you last opened or used. A folder's **⋯** has **New note here** and moves the folder, and a note's **⋯** moves the note.
+Your notes have folders of the same kind, listed much as scenes are, with a search field above. Each folder comes first, nested and foldable, and the notes in none last, under **No folder**. Tap a note to open it: it reads laid out, **Edit** (a pencil) edits it and **Preview** (an eye) reads it again, and **All notes** goes back to the list. The Notes panel has the tabs **My notes**, which are private, and **Sessions**, the recaps everyone reads (plus **Drafts** for the AI's drafts). Your lore notes are not there: they are in **Handouts** (see [Sharing Rulebooks and Handouts](#sharing-handouts)). **+** has **New note** and **New session note**, which go into the folder you last opened or used. A folder's **⋯** has **New note here** and moves the folder, and a note's **⋯** moves the note.
 
 ### Creature size
 
@@ -1326,7 +1326,7 @@ Export your campaign as a portable `.mistwarden` archive and import it on anothe
 
 A large campaign takes as long to export as your connection needs; nothing gives up after a set time. Choose where to save within a minute or so: on a large campaign, the web proxy that comes with Mistwarden gives up on a download that nothing has taken for longer than that, and the export has to be started again.
 
-**Size limit.** A campaign archive can hold up to 500 MB of pictures, sound and campaign data, which is the most an import accepts. If the campaign's files add up to more, **Export campaign** says how large they are instead of making an archive no server could import. If leaving out audio would bring it under the limit, the message says so. Otherwise remove maps or pictures the campaign no longer uses and export again. Each person can export 20 campaigns an hour, one at a time.
+**Size limit.** A campaign archive can hold up to 500 MB of pictures, sound and campaign data, which is the most an import accepts. If the campaign's files add up to more, the tab says so before you export, with their size. If leaving out audio would bring it under the limit, it says that too. Otherwise remove maps or pictures the campaign no longer uses. Whoever runs the server can also raise the limit there, with the setting `CAMPAIGN_ARCHIVE_MAX_MB` (see [Development](DEVELOPMENT.md)). Each person can export 20 campaigns an hour, one at a time.
 
 **What's included:**
 - All maps (images, grid settings, wall segments, fog, lighting, weather with its sheltered areas, placed spell areas, and the drawings, those for you alone included)
@@ -1982,7 +1982,7 @@ Two optional rules in the **Rules** tab, under **Rests and checks**, are off unt
 - **Healer's kit for Hit Dice.** The first Hit Die a character spends after a rest takes one use of a healer's kit from their inventory. Without one a player is refused; you are not.
 - **Hit Dice in a fight.** On their turn a character may spend up to half of their Hit Dice with an action, once between rests. A short rest gives back a quarter of all Hit Dice, a long rest gives back all.
 
-Both rules hold at the table, with dice rolled on screen or by hand. A sheet used away from the table, or while the session is paused, still takes the healer's kit, but it knows of no fight, so no turn, action or limit of half is checked there.
+Both rules hold at the table, with dice rolled on screen or by hand. A sheet used away from the table still takes the healer's kit, but it knows of no fight, so no turn, action or limit of half is checked there.
 
 ### Days Between Adventures
 

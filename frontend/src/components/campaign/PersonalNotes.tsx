@@ -28,8 +28,8 @@
  * players, who read it in their Lore tab, marked from the GM, read-only.
  *
  * Mistwarden, 2026-12-12: the list is ordered like the Scenes. The two pickers
- * are gone: a search field, the notes in no folder under "No folder", then the
- * folders, nested and foldable (kept per device), each with its notes. A tap
+ * are gone: a search field, the folders, nested and foldable (kept per device),
+ * each with its notes. A tap
  * opens a note, which reads rendered when it has text (the pencil edits, the
  * eye reads) and starts in the editor only when new or empty. "All notes" goes
  * back to the list. A folder's ⋯ makes a note in it and moves it among its
@@ -771,8 +771,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
             ))
           ) : (
             <>
-              {listed.some((n) => !n.folder) && folderGroup('')}
               {tree(null).map(folderGroup)}
+              {listed.some((n) => !n.folder) && folderGroup('')}
             </>
           )}
           {shared.more() && <div ref={near.end} />}

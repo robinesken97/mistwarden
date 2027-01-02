@@ -228,7 +228,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'session',
     title: 'Start the session',
-    body: 'Start session opens play: players move their tokens only while a session is live. Pause holds the table. End session closes it, with notes for next time.',
+    body: 'Start session opens play, Pause holds the table and End session closes it, with notes for next time. While it is paused or has ended, only you move tokens.',
     task: 'Start a session.',
     targets: ['start-session', 'panel-session'],
     openers: ['tab-session'],

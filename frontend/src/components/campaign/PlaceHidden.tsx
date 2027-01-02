@@ -33,7 +33,7 @@ export default function PlaceHiddenRow() {
   const on = usePlaceHidden((s) => s.on);
   return (
     <div className="pt-3">
-      <SettingsRow bare label="Hidden" hint={on ? 'Hostile creatures you place from Creatures and Templates are hidden from the players.' : 'The players see what you place from Creatures and Templates at once.'} hintId="place-hidden-help">
+      <SettingsRow bare label="Hidden" hint={on ? 'Hostile creatures you place from Creatures and Saved tokens are hidden from the players.' : 'The players see what you place from Creatures and Saved tokens at once.'} hintId="place-hidden-help">
         <OnOff label="Hidden" checked={on} onChange={setPlaceHidden} describedBy="place-hidden-help" />
       </SettingsRow>
     </div>

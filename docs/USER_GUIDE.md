@@ -225,7 +225,7 @@ On a phone, on a tablet held upright and in a browser window narrower than 1,024
 **The top bar on a phone.** It is slimmer: the session's state is a dot, and **⋯** rises as a sheet. For the DM, **View** stays in the bar, and **AI writing help** where the server offers it. In **⋯** are, from the top:
 
 - for the DM, the **Scenes** and **Library** tabs as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**, **Options**, **Tables**, with saved tokens under **Tokens › Saved tokens**), then **Mapmaker** where it is offered, **Music** and **Campaign settings**
-- for everyone else, **Music** and **Members and colour**, where you change your own color (the owner of a campaign that somebody else runs has **Owner settings** in its place)
+- for everyone else, **Music** and **Members and color**, where you change your own color (the owner of a campaign that somebody else runs has **Owner settings** in its place)
 - **Keyboard shortcuts** where a mouse or trackpad is connected, **Tour**, **DM guide** or **Player guide**, **Display on this device**, **Campaign info** and **Profile**
 - **Leave campaign**, for a player or spectator who does not own the campaign
 
@@ -385,7 +385,7 @@ The Character Editor is where you fill in every detail about your character — 
 
 *Screenshot pending — Character editor with 5E sheet open.*
 
-Click **Save** to save your progress. A timestamp in the header shows when your character was last saved. If you try to leave with changes you haven't saved, you'll be asked to confirm first — that covers the back arrow and closing or reloading the browser tab. After a save, leaving is silent. Anything you type while a save is still going through stays in the editor, which then stays open with it, counted as unsaved, until you press **Save** again.
+Click **Save** to save your progress. A timestamp in the header shows when your character was last saved. If you try to leave with changes you haven't saved, you'll be asked to confirm first — that covers the back arrow, **Cancel** and closing or reloading the browser tab. After a save, leaving is silent. Anything you type while a save is still going through stays in the editor, which then stays open with it, counted as unsaved, until you press **Save** again.
 
 **If a save is refused for length.** When a box is too long or a list has too many entries, a message starting "Not saved." names the first five boxes at fault and what is wrong with each, such as `backstory: Can be at most 100,000 characters`, and says how many more there are. Nothing you typed is lost. The editor stays open. Shorten or remove what the message names, then press **Save** again. A sheet saved before a limit existed still opens as it was. The limit is checked the next time you save. This works the same in the editor that opens over a character sheet on the My characters page or at the table.
 
@@ -782,7 +782,7 @@ The rail on the map's right edge holds the tools and the controls for your own v
 | **Fit map** | Shows the whole map in the space available |
 | **Mapmaker** | In **⋯**, not on the rail. The DM's, on a map drawn in Mistwarden or one with no picture: paints the map's picture with brushes and textures, shapes, rooms that add their own walls, stamps, a fill bucket, text and more, on the DM's screen until **Save** makes it the map's picture (see [Drawing a map](GM_GUIDE.md#drawing-a-map)) |
 
-**Your colour.** Every member of a campaign gets a colour of their own on joining. Your laser pointer, your pings and your new drawings take it. To change it, open **⋯ › Members and colour**, then **⋯** beside your name, and choose **Color**. The DM finds the same menu under **Members** in **Campaign settings**, for everyone.
+**Your colour.** Every member of a campaign gets a colour of their own on joining. Your laser pointer, your pings and your new drawings take it. To change it, open **⋯ › Members and color**, then **⋯** beside your name, and choose **Color**. The DM finds the same menu under **Members** in **Campaign settings**, for everyone.
 
 To move the view, drag an empty part of the map, or scroll with the wheel or two fingers on a trackpad; on a touch screen, drag it with one finger.
 
