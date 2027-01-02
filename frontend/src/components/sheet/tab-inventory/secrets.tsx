@@ -27,6 +27,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { itemDisplayName } from '@/utils/libraryRowContent';
 import { itemKey } from '@/utils/rules/itemUse';
 import { sentence } from './gear';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const DM = CAMPAIGN_ROLE_SHORT[CampaignRole.GM];
 
@@ -191,14 +192,16 @@ export function CurseWindow({ name, target, start, shown, campaignId, characterI
   const { busy, change } = useSecretChange(refetch);
   const [curse, setCurse] = useState<ItemCurse>(start ?? NEW_CURSE);
   const [problem, setProblem] = useState<string | null>(null);
+  const unsaved = useUnsaved(JSON.stringify(curse) !== JSON.stringify(start ?? NEW_CURSE), onClose, { busy });
   const save = () => {
     const text = curse.text.trim();
     if (!text) { setProblem(CURSE_NEEDS_TEXT); return; }
     void change(() => api.setItemCurse(campaignId, characterId, target, { ...curse, text }), () => { showToast(`The curse of ${name} is set.`, 'success'); onClose(); });
   };
   return (
-    <Modal mid open onClose={onClose} title="Curse" icon={Skull} size="sm" phoneSheet
-      footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button variant="soft-accent" loading={busy} onClick={save}>Save</Button></>}>
+    <Modal mid open onClose={unsaved.close} title="Curse" icon={Skull} size="sm" phoneSheet
+      footer={<><Button variant="soft" onClick={unsaved.close}>Cancel</Button><Button variant="soft-accent" loading={busy} onClick={save}>Save</Button></>}>
+      {unsaved.dialog}
       <div className="flex flex-col gap-6">
         <CurseFields curse={curse} onChange={(next) => { setProblem(null); setCurse(next); }} problem={problem ?? undefined} shown={shown} />
       </div>

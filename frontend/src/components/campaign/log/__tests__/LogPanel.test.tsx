@@ -48,7 +48,7 @@ vi.mock('../parts', async (importOriginal) => {
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, status: 'connected', joinedEpoch: 1 }) }));
 const me = { id: 'me', displayName: 'Dana' };
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: me }) }));
-vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => () => undefined }));
+vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => () => undefined, useLeaveGuard: () => undefined }));
 const campaign = { id: 'c-1', status: 'ACTIVE', memberships: [], characters: [] };
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign, userRole: table.role }) }));
 vi.mock('@/services/api', () => {

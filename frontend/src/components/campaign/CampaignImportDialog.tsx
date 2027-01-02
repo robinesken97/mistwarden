@@ -34,6 +34,7 @@ import { formatFileSize, dayText } from '@/utils/format';
 import { groupThousands } from '@/utils/itemCost';
 import { FIELD, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 interface CampaignImportDialogProps {
   isOpen: boolean;
@@ -116,6 +117,8 @@ export default function CampaignImportDialog({
     onClose();
   };
 
+  const unsaved = useUnsaved(isOpen && step === 'preview' && campaignName !== (preview?.campaignName ?? ''), handleClose);
+
   const handleFileSelect = async (selectedFile: File) => {
     setFile(selectedFile);
     setLoading(true);
@@ -179,7 +182,7 @@ export default function CampaignImportDialog({
     // The same two buttons while it imports, Cancel off and the main one busy: the footer does not leave when it is pressed.
     (step === 'preview' || step === 'importing') && preview ? (
       <>
-        <Button onClick={handleClose} disabled={importing} variant="soft">
+        <Button onClick={unsaved.close} disabled={importing} variant="soft">
           Cancel
         </Button>
         <Button variant="soft-accent" onClick={handleImport} disabled={!campaignName.trim()} loading={importing} className={main}>
@@ -224,7 +227,7 @@ export default function CampaignImportDialog({
   return (
     <Modal mid
       open={isOpen}
-      onClose={handleClose}
+      onClose={unsaved.close}
       title={step === 'done' ? 'Import complete' : step === 'error' ? 'Import failed' : 'Import campaign'}
       icon={Upload}
       size="md"
@@ -236,6 +239,7 @@ export default function CampaignImportDialog({
       {/* fitContent keeps the buttons in sight while the archive's rows scroll, and the body fades where there is more; the room round it (-m-1 p-1) is for the focus rings the scrolling box would cut, and for the tops of a trimmed first line. */}
       {/* 8 px of room: the last row's switch has a 44 px hit area that reaches 6 px past its words, which would read as more to scroll. */}
       <div ref={bodyRef} className={cn('min-h-0 flex-1 scroll-py-12 overflow-y-auto -ml-1 -my-2 pl-1 py-2', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
+        {unsaved.dialog}
         {/* ── UPLOAD STEP ── */}
         {step === 'upload' && (
           <div>

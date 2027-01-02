@@ -103,7 +103,7 @@ export function StepColumns({ children, aside, top, halves, wide }: { children: 
   return (
     <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, (body.more === 'end' || body.more === 'both') && FADE)}>
       {top && <div className="shrink-0 pt-4">{top}</div>}
-      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : cn('lg:grid-cols-[minmax(0,1fr)_1px_22.5rem]', wide ? 'grid-cols-[minmax(0,1fr)_1px_22.5rem]' : 'grid-cols-[minmax(0,1fr)_1px_19.5rem]')) : '', !!top && LOW.columns)}>
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : cn(/* The list: 51rem, its longest row on one line in both halves. The details: the rest, up to two columns of reading text. */ 'lg:grid-cols-[minmax(0,1fr)_1px_clamp(22.5rem,100%_-_54.0625rem,74rem)]', wide ? 'grid-cols-[minmax(0,1fr)_1px_22.5rem]' : 'grid-cols-[minmax(0,1fr)_1px_19.5rem]')) : '', !!top && LOW.columns)}>
         <Column>{children}</Column>
         {/* Two columns with different jobs are parted by a hairline in the middle of the gap. */}
         {aside && <span aria-hidden="true" data-divider="" className="my-6 bg-hairline" />}
@@ -150,8 +150,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
   return createPortal(
     <div ref={windowMotion} className="fixed inset-0 z-50 bg-canvas text-ink">
       <div ref={frame} role="dialog" aria-modal="true" aria-label={title}
-        // ≥1800 px: the whole frame at 125 %, as the large-screen board asks.
-        className="relative flex h-full w-full sm:gap-2 sm:p-2 min-[1800px]:[zoom:1.25]">
+        className="relative flex h-full w-full sm:gap-2 sm:p-2">
         {stepsOpen && <div className="absolute inset-0 z-10 sm:hidden" onClick={() => setStepsOpen(false)} />}
         <nav ref={rail} aria-label="Steps" onKeyDown={moveFocus}
           className={cn(TABLE_CARD, 'shrink-0 self-start p-1 sm:w-23 sm:px-0.5 sm:max-h-full sm:overflow-y-auto', stepsOpen ? cn('max-sm:absolute max-sm:right-2 max-sm:z-20 max-sm:w-60 max-sm:overflow-y-auto',

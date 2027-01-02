@@ -160,6 +160,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 - Dice are thrown over the map: they bounce off each other, roll out, turn their results to you and fly into the log one after the other. The log shows a roll at once and its figures as the dice turn. A natural 20 glows, a natural 1 lands dull and cracks. 6 and 9 are underlined on every die. With reduced motion the dice only lie there, and **Simple** shows the same throw without 3D graphics.
 - On a wide screen the **Atmosphere** card stands beside the tabs, where an open tab's panel stands, and the tabs stay in use: a press on one opens it in place of the card.
+- Dice in rules text, in the library, notes, handouts, the sheet and the character builder, carry their die's symbol. In a table there a word or a die no longer breaks in the middle, a first column of dice or numbers is as narrow as its longest entry, and a table wider than the text scrolls on its own.
+- In **Administration › Users** the roles stand under each other, and the two switches in a user's menu say what they allow: **Manage global assets** and **Edit all templates**, here, in the activity log and in the guide.
 - On a hex map the edge of the fog follows the hexes instead of cutting them into squares.
 - **Edit** on a 5E sheet opens the creator's window: the species, classes, background and abilities the character has, each ability score with its base and its bonuses, and every field of the sheet under **All fields**. Only the DM corrects a bonus of a character in a campaign. **Level up** and **Remove level** are in its **Class** step, and the sheet's own page opens it in place. Closing a window with unsaved changes asks the same question everywhere, with **Keep editing** first.
 - The tabs of the character sheet, the Library, Scenes, Notes, campaign settings, administration, the stat block and the DM tools look calmer: no dark band, the open tab has a line in the accent colour under it. On the character's own wide page the count of effects stands beside the word, no longer on it.
@@ -191,6 +193,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The way to a first character is shorter: accepting an invitation opens the campaign, or a new character for it, every **Create character** opens the window with the campaign chosen, also for a blank sheet, and the new character's sheet opens once it is made. Coming from the table, **Back to the table** leads back there.
 - In the character builder **Save as draft** is now **Create as it is**, and asks first: it made the character, and the steps did not come back. **Level up** is in the sheet's menu without a campaign too, with the reason it is off, and **Level** in the editor says what it does not change.
 - In the character builder the starting level, the subclass and the subspecies stand over the long text, where they are seen without scrolling.
+- In the character builder and at a level-up the details of a race, class or background use the free width and, on a large screen, two columns. What the choice gives comes first and the book's story last, under **From the book**, closed where it is long. Everything is a quarter smaller on screens from 1800 px, where it was enlarged twice.
 - **Remember me** on the sign-in page is on to begin with.
 - Players and spectators no longer find a campaign's token pictures and sounds in the asset library and its pickers, except those they uploaded: the names told them what is to come. The map still shows the pictures, and the music still plays.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
@@ -199,6 +202,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A window with something typed in it no longer loses the text to the browser's **Back**, a reload, Escape or a press beside it: every dialog with text fields asks first, in the same words.
 - An opportunity attack comes up also where the creature climbs or sinks on its way through the reach (5E). Only the two ends of such a move were looked at.
 - A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.
 - A menu that opens upwards near the lower edge of the screen no longer covers the row or button it belongs to, in the Party and on the character sheet.

@@ -25,9 +25,9 @@ import AbilityWord from '@/components/ui/AbilityWord';
 import Modal from '@/components/ui/Modal';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
 import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '@/components/character/stepSymbols';
-import { AddRow, ChoiceRow, DetailHead, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
+import { AddRow, ChoiceRow, DetailHead, FromTheBook, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
-import { abilityWords, ClassGlyph, ClassRing, effectLine, factIcon, Detail, FeatureRows, firstSentence, multiclassText, primary, SavesFact, WHOLE_ROW } from '@/components/character/builder/originSteps';
+import { abilityWords, ClassGlyph, ClassRing, effectLine, factIcon, Detail, DetailParts, FeatureRows, firstSentence, multiclassText, primary, SavesFact, WHOLE_ROW } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList } from '../components/FactList';
@@ -800,6 +800,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const others = library.filter((c) => !has(c));
   const phone = useMediaQuery('(max-width: 639px)');
   const intro = selected && classIntro(selected.name, detail?.description);
+  const book = intro && intro === detail?.description?.trim() ? intro : undefined;
   const gains = preview ? [...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((name) => {
     const text = detail && featureDescription(detail, name);
     return { name, text, line: effectLine(name, { level: preview.classLevel, origin: { kind: 'class', owner: selected!.name }, short: shortOf(detail?.shorts, name), text }) };
@@ -851,11 +852,12 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   const opened = selected && preview && (
     <>
       {subclassPick}
-      {intro && <LibraryText text={intro} className="text-ink-secondary" />}
+      {intro && !book && <LibraryText text={intro} className="text-ink-secondary" />}
       {facts}
       {newFeatures}
       {proficiencies}
       {prerequisites}
+      <FromTheBook text={book} className={WHOLE_ROW} />
       {loading}
     </>
   );
@@ -882,13 +884,8 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   return (
     <StepColumns aside={selected && preview && !phone ? (
       <Detail label="Selected class" empty="">
-        <DetailHead ring={<Ring name={selected.name} />} title={selected.name} intro={intro} />
-        {facts}
-        {subclassPick}
-        {newFeatures}
-        {proficiencies}
-        {prerequisites}
-        {loading}
+        <DetailHead ring={<Ring name={selected.name} />} title={selected.name} intro={book ? undefined : intro} />
+        <DetailParts facts={<>{facts}{subclassPick}{proficiencies}</>} rows={<>{newFeatures}{prerequisites}</>} story={<><FromTheBook text={book} />{loading}</>} />
       </Detail>
     ) : undefined}>
       {held.length > 0 && <RowGroup title={held.length > 1 ? 'Your classes' : 'Your class'}><ChoiceList>{held.map(choice)}</ChoiceList></RowGroup>}

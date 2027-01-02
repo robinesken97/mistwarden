@@ -26,6 +26,7 @@ import { levelName } from '@/utils/sheetMechanics';
 import { setInnatePick } from '@/utils/innateSpells';
 import { innateSpells, type InnateSpell } from '@/utils/rules/effects';
 import { addLibrarySpells, addTypedSpell } from '@/utils/sheetSpells';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -73,6 +74,7 @@ export function SpellPickWindow({ sheet, pickKey, campaignId, changeSpells, onCl
   onClose: () => void;
 }) {
   const [name, setName] = useState('');
+  const unsaved = useUnsaved(!campaignId && name !== '', onClose);
   const found = innateSpells(sheet).filter(isPick);
   const of = found.find((s) => s.key === pickKey);
   if (!of) return null;
@@ -97,13 +99,14 @@ export function SpellPickWindow({ sheet, pickKey, campaignId, changeSpells, onCl
     );
   }
   return (
-    <Modal mid open onClose={onClose} title={title} icon={Sparkles} size="sm" phoneSheet
+    <Modal mid open onClose={unsaved.close} title={title} icon={Sparkles} size="sm" phoneSheet
       footer={(
         <>
-          <Button variant="soft" onClick={onClose}>Cancel</Button>
+          <Button variant="soft" onClick={unsaved.close}>Cancel</Button>
           <Button variant="soft-accent" disabled={!typed} onClick={() => take(name)}>Choose</Button>
         </>
       )}>
+      {unsaved.dialog}
       <form onSubmit={(e) => { e.preventDefault(); if (typed) take(name); }}>
         <Field label="Name" hint={names && `One of ${names.join(', ')}.`}>
           {(props) => <Input {...props} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" data-autofocus />}
@@ -128,6 +131,8 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
   const thirds = sheetClassLevels(sheet).filter((c) => c.casting?.casterKind === 'third' && /^(fighter|rogue)$/i.test(c.name)).map((c) => c.name);
   const several = casting.length > 1;
   const [cls, setCls] = useState(casting.find((c) => c.toLowerCase() === sheet.spellcasting?.class?.trim().toLowerCase()) ?? casting[0]);
+
+  const unsaved = useUnsaved(!campaignId && name !== '', onClose);
 
   if (campaignId) {
     return (
@@ -160,13 +165,14 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
     onClose();
   };
   return (
-    <Modal mid open onClose={onClose} title="Add spell" icon={Sparkles} size="sm" phoneSheet
+    <Modal mid open onClose={unsaved.close} title="Add spell" icon={Sparkles} size="sm" phoneSheet
       footer={(
         <>
-          <Button variant="soft" onClick={onClose}>Cancel</Button>
+          <Button variant="soft" onClick={unsaved.close}>Cancel</Button>
           <Button variant="soft-accent" disabled={!name.trim()} onClick={addByHand}>Add</Button>
         </>
       )}>
+      {unsaved.dialog}
       <form className="flex flex-col gap-6" onSubmit={(e) => { e.preventDefault(); addByHand(); }}>
         <Field label="Name">
           {(props) => <Input {...props} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" data-autofocus />}

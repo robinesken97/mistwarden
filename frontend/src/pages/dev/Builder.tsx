@@ -55,6 +55,41 @@ const ELF_TEXTS = {
   Cantrip: 'You know one cantrip of your choice from the wizard spell list.',
   'Extra Language': 'You can speak, read and write one extra language of your choice.',
 };
+// As long as a book's own: a quoted passage, heads and a table of dice, for the details' "From the book".
+const HALF_ELF_TEXT = [
+  '> *The pilot kept two names, one for the quay and one for the reeds. Ask for the wrong one and she would not turn her head, but she brought every boat home.*',
+  'Half-elves stand between two worlds and are at home in neither. They have the curiosity and the drive of their human parent and the senses and the love of nature of the elven one.',
+  '### Diplomats or Wanderers',
+  'Many of them settle where people of every kind meet, in harbours and market towns. Others take to the road early, and find company among those who do not ask where somebody belongs.',
+  '### Half-Elf Names',
+  'They take the names of either people. One who grew up among humans often carries an elven name, and one raised by elves a human one.',
+  '- Names from the quay: Brannoc, Ilse, Tamsin and Wendel, short enough to be called over the water.',
+  '- Names from the reeds: Aelirra, Faelar and Sylvenna, which the harbour folk shorten at once.',
+  'A young half-elf ages as a human does and reaches adulthood at twenty, but lives for much longer, often past a hundred and eighty years. Those who stay in one place outlive their first friends, and many leave before that.',
+].join('\n\n');
+const HALF_ELF_TEXTS = {
+  Darkvision: 'Thanks to your elf blood, you have superior vision in dark and dim conditions.',
+  'Fey Ancestry': 'You have advantage on saving throws against being charmed, and magic can’t put you to sleep.',
+  'Skill Versatility': 'You gain proficiency in two skills of your choice.',
+};
+const CLERIC_TEXT = [
+  'A cleric is a go-between for the living and the powers they pray to. Where the temple bell falls silent, a cleric carries the rite out into the world, with a mace in one hand and a healing word on the tongue.',
+  '### Creating a Cleric',
+  'Which power do you serve, and what does it ask of you? Settle that first: your domain follows from it, and so does much of what you can do.',
+  '### Hit Points',
+  'You start with 8 + your Constitution modifier. For every level after the first you gain 1d8 (or 5) + your Constitution modifier, and you regain hit points with your d8 Hit Dice on a short rest.',
+  '### Proficiencies',
+  '**Armor:** Light armor, medium armor, shields\n**Weapons:** Simple weapons\n**Tools:** None\n**Saving Throws:** Wisdom, Charisma',
+  '### Equipment',
+  'You start with a mace (1d6 bludgeoning damage), scale mail, a light crossbow (1d8 piercing damage) with 20 bolts, a shield and a holy symbol.',
+].join('\n\n');
+const ACOLYTE_TEXT = [
+  'You served in a temple and know its rites. You are no cleric by that alone: serving at an altar is not the same as channeling divine power.',
+  '### Suggested Characteristics',
+  'Acolytes are shaped by what they saw in their temples, and by the people who came there for help.',
+  '| d8 | Personality Trait |\n|---|---|\n| 1 | I see omens in every event and action. |\n| 2 | Nothing can shake my optimistic attitude. |\n| 3 | I quote, or misquote, sacred texts in almost every situation. |\n| 4 | I am tolerant of other faiths and respect what others hold holy. |',
+  '| d6 | Ideal |\n|---|---|\n| 1 | **Tradition.** The old rites have to be kept. |\n| 2 | **Charity.** I always try to help those in need. |',
+].join('\n\n');
 const ALL: Record<Ability, number> = { strength: 1, dexterity: 1, constitution: 1, intelligence: 1, wisdom: 1, charisma: 1 };
 const bg = (name: string, data: Partial<BackgroundData>, description = '', texts: Record<string, string> = {}) =>
   row<BackgroundData>(`b-${name.toLowerCase().replace(/ /g, '-')}`, name, { skills: [], tools: [], languages: [], equipment: [], ...data }, description, texts);
@@ -68,7 +103,8 @@ const OPTIONS: CharacterOptions = {
       subspecies: [{ ...sub('High Elf', { intelligence: 1 }), traits: Object.keys(ELF_TEXTS).slice(4), languageChoices: 1, proficiencies: ['Longsword', 'Shortsword', 'Shortbow', 'Longbow'] }],
     }, 'Graceful, long-lived people with keen senses who rest in a trance instead of sleeping.', ELF_TEXTS),
     species('Gnome', { intelligence: 2 }, 25, { subspecies: [sub('Rock Gnome', { constitution: 1 })] }),
-    species('Half-Elf', { charisma: 2 }, 30, { abilityChoices: 2 }),
+    species('Half-Elf', { charisma: 2 }, 30, { abilityChoices: 2, darkvision: 60, languages: ['Common', 'Elvish'], languageChoices: 1, traits: Object.keys(HALF_ELF_TEXTS),
+      subspecies: [sub('Harbour Half-Elf', { wisdom: 1 }), sub('Reed Half-Elf')] }, HALF_ELF_TEXT, HALF_ELF_TEXTS),
     species('Half-Orc', { strength: 2, constitution: 1 }, 30),
     species('Halfling', { dexterity: 2 }, 25, { subspecies: [sub('Lightfoot', { charisma: 1 })] }),
     species('Human', ALL, 30),
@@ -76,7 +112,7 @@ const OPTIONS: CharacterOptions = {
   ],
   backgrounds: [
     bg('Acolyte', { skills: ['Insight', 'Religion'], languageChoices: 2, gold: 15, feature: 'Shelter of the Faithful', equipment: ['Holy symbol', 'Prayer book', '5 sticks of incense', 'Vestments', 'Common clothes'] },
-      'You served in a temple and know its rites.', { 'Shelter of the Faithful': 'As an acolyte, you command the respect of those who share your faith.' }),
+      ACOLYTE_TEXT, { 'Shelter of the Faithful': 'As an acolyte, you command the respect of those who share your faith.' }),
     bg('Glass Diver', { skills: ['Athletics'], skillChoices: { count: 1 }, feature: 'Deep Breath' }),
     bg('Harbour Clerk', { skills: ['History', 'Insight'], feature: 'Ledger Access' }),
   ],
@@ -206,6 +242,8 @@ if (SAMPLE) {
   Object.assign(CHOSEN, CLERIC_STATE);
 }
 const LIBRARY: SpellSummary[] = SAMPLE ? CLERIC_SPELLS : [...SPELLS, ...OTHERS];
+// ?sp=Half-Elf: that species, with a text as long as a book's.
+if (q.get('sp')) CHOSEN.species = { name: q.get('sp')!, id: `s-${q.get('sp')!.toLowerCase()}`, ...(q.get('sub') ? { subspecies: q.get('sub')! } : {}) };
 const step = Number(q.get('step') ?? 0);
 const INITIAL = q.has('empty') ? { step } : {
   step,
@@ -228,7 +266,7 @@ Object.assign(api, {
     const cls = CLASSES.find((c) => c.id === id)!;
     if (SAMPLE && cls.name === 'Cleric') return clericDetail(cls);
     const wizard = cls.name === 'Wizard';
-    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? (q.get('c') === 'books' ? BOOK_EVOCATION : [EVOCATION]) : cls.name === 'Bard' ? [LORE] : cls.name === 'Cleric' ? [LIFE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
+    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : cls.name === 'Cleric' ? CLERIC_TEXT : '', subclasses: wizard ? (q.get('c') === 'books' ? BOOK_EVOCATION : [EVOCATION]) : cls.name === 'Bard' ? [LORE] : cls.name === 'Cleric' ? [LIFE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
   },
   listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => (q.get('c') === 'books' ? BOOK_OPTIONS : OPTIONS),
   listFeatureMappings: async () => (SAMPLE ? CLERIC_MAPPINGS : []),

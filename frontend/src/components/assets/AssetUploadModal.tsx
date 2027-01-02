@@ -21,6 +21,7 @@ import { ASSET_LIMITS, DRAWN_MAP_TAGS, DRAWN_MAP_TAG_REFUSAL } from '@/constants
 import { assetNameFrom } from '@/utils/assetName';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 import type { HandoutRow } from '@/utils/handouts';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 /** Who sees a handout, as its row in Handouts names it. */
 type HandoutSeen = HandoutRow['seen'];
@@ -344,6 +345,9 @@ export default function AssetUploadModal({
     }
   };
 
+  // The name is filled in from the file, so a picked file alone asks nothing.
+  const unsaved = useUnsaved(isOpen && (description !== '' || tags.length > 0 || tagInput !== ''), handleClose, { busy: uploading });
+
   if (!isOpen) return null;
 
   // Scope descriptions shown below the selector
@@ -390,14 +394,14 @@ export default function AssetUploadModal({
   return (
     <Modal mid
       open={isOpen}
-      onClose={handleClose}
+      onClose={unsaved.close}
       title={isDocument ? 'Upload a document' : 'Upload asset'}
       icon={Upload}
       size="md"
       closeDisabled={uploading}
       footer={
         <>
-          <Button onClick={handleClose} disabled={uploading} variant="secondary">
+          <Button onClick={unsaved.close} disabled={uploading} variant="secondary">
             Cancel
           </Button>
           <Button onClick={handleUpload} disabled={!selectedFile || !name.trim() || uploading}>
@@ -406,6 +410,7 @@ export default function AssetUploadModal({
         </>
       }
     >
+      {unsaved.dialog}
       <div className="flex flex-col gap-6">
         {error && (
           <p ref={errorRef} role="alert" className="text-sm text-danger-ink">

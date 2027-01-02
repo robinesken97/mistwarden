@@ -65,6 +65,7 @@ import { baseFits, dependentName, familyOfBase, isBaseDependent, variantName, ty
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
 import { LIBRARY_ICONS } from './libraryIcons';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 // shortcut: the first 200 matches are drawn, as in the sheet's picker, so thousands of imported items stay light on an old iPad; a virtual list if that is ever too few.
 const SHOWN_MAX = 200;
@@ -612,6 +613,8 @@ export function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
   const cursed = CURSED.has(item.name.trim().toLowerCase());
   const valid = chosen !== undefined && count >= 1 && count <= 10_000 && (!cursed || !!unidentified.trim());
 
+  const unsaved = useUnsaved(unidentified !== '' || JSON.stringify(curse) !== JSON.stringify(NEW_CURSE), onClose, { busy: giving });
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!valid) return;
@@ -637,17 +640,18 @@ export function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
     <Modal mid
       icon={Gift}
       open
-      onClose={onClose}
+      onClose={unsaved.close}
       closeDisabled={giving}
       size="sm"
       title="Give item"
       subtitle={name}
       footer={<>
         {/* Two equal buttons at every width (mock itemvar 15). */}
-        <Button type="button" variant="soft" className="sm:grow! sm:basis-0!" onClick={onClose} disabled={giving}>Cancel</Button>
+        <Button type="button" variant="soft" className="sm:grow! sm:basis-0!" onClick={unsaved.close} disabled={giving}>Cancel</Button>
         <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={formId} loading={giving} disabled={!valid}>Give</Button>
       </>}
     >
+      {unsaved.dialog}
       <form id={formId} onSubmit={(e) => void submit(e)}>
         <BlockStack>
           {roster.isLoading && <p className="text-sm text-ink-muted">Loading characters</p>}

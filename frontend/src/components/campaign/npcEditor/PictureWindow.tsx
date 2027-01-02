@@ -25,6 +25,7 @@ import { extractAssetId } from '@/utils/assetUrl';
 import { cn } from '@/utils/cn';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import { FIELD_BOX } from './shared';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 interface PictureWindowProps {
   token: Token;
@@ -49,6 +50,7 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
   const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
   const [showDuplicateNamePrompt, setShowDuplicateNamePrompt] = useState(false);
   const [duplicateName, setDuplicateName] = useState('');
+  const [offeredName, setOfferedName] = useState('');
   // Mistwarden, 2026-12-05: Adjust framing, for the picture the token shows.
   const [framingOpen, setFramingOpen] = useState<'circle' | 'card' | null>(null);
   const framedAssetId = framingAssetId(current.imageUrl);
@@ -116,6 +118,7 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
       try {
         const original = await api.getCreature(campaign.id, current.creatureTemplateId);
         setDuplicateName(original.name);
+        setOfferedName(original.name);
 
         // Check for existing duplicates to warn
         const { creatures } = await api.listCreatures(campaign.id, {
@@ -133,6 +136,7 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
         }
       } catch {
         setDuplicateName(current.name);
+        setOfferedName(current.name);
       }
       setShowDuplicateNamePrompt(true);
     } finally {
@@ -166,6 +170,7 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
   }, [campaign, current.creatureTemplateId, current.imageUrl, duplicateName, saveUpdate, showToast, onClose]);
 
   const closePrompt = () => { setShowDuplicateNamePrompt(false); setDuplicateWarning(null); };
+  const unsaved = useUnsaved(showDuplicateNamePrompt && duplicateName !== offeredName, closePrompt, { busy: isSavingToCreature });
 
   return (
     <>
@@ -208,15 +213,16 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
       {showDuplicateNamePrompt && (
         <Modal
           open
-          onClose={closePrompt}
+          onClose={unsaved.close}
           title="Save image to template"
           icon={ImageIcon}
           size="sm"
           footer={<>
-            <Button variant="soft" onClick={closePrompt}>Cancel</Button>
+            <Button variant="soft" onClick={unsaved.close}>Cancel</Button>
             <Button variant="primary" loading={isSavingToCreature} disabled={!duplicateName.trim()} onClick={handleConfirmDuplicate}>Create and save</Button>
           </>}
         >
+          {unsaved.dialog}
           <form onSubmit={(e) => { e.preventDefault(); void handleConfirmDuplicate(); }}>
             <ModalLead className="text-wrap!">This is an SRD creature. A custom copy will be created in your campaign library.</ModalLead>
             <div className="flex flex-col gap-3">

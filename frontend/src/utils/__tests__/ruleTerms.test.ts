@@ -35,7 +35,8 @@ describe('cutRuleTerms', () => {
     'Choose acid, cold, fire, lightning, or thunder.',
     '[damage:poison|Poison damage] is no condition, a [condition:poisoned|poisoned] creature has one.',
     // Dice.
-    '[dice|1d10 + 3] and [dice|1d6-1], but roll a d20',
+    '[dice|1d10 + 3] and [dice|1d6-1], but roll a [die|d20]',
+    'two [die|d6s], a [die|d100], no d7, no id20 and no d20-like stone',
     '[dice|1d4 + 1] [damage:force|force damage]',
     '[dice|1d8] + [dice|1d6]',
     'Roll [dice|1d4]\n- 1 nothing',

@@ -36,6 +36,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import OpenRow from '@/components/common/OpenRow';
 import { RingSymbol } from '@/components/common/ChangeList';
 import { RowMore, useRowMenu } from './panelList';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const DEFAULT_CROSSFADE = 4;
 /** How far an arrow key moves the seek bar (s). */
@@ -837,6 +838,9 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
       return next;
     });
   };
+  const values = JSON.stringify([name, tracks.map((t) => t.assetId)]);
+  const [opened] = useState(values);
+  const unsaved = useUnsaved(values !== opened, onClose, { busy: saving });
   const hintId = useId();
   const dragged = useRef<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -863,18 +867,19 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
   return (
     <Modal mid
       open
-      onClose={onClose}
+      onClose={unsaved.close}
       title={playlist ? 'Edit playlist' : 'New playlist'}
       icon={ListMusic}
       closeDisabled={saving}
       fitViewport
       footer={
         <>
-          <Button variant="soft" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button variant="soft" onClick={unsaved.close} disabled={saving}>Cancel</Button>
           <Button variant="soft-accent" onClick={save} loading={saving} disabled={!playlist && !name.trim() && tracks.length === 0}>{playlist ? 'Save' : 'Create'}</Button>
         </>
       }
     >
+      {unsaved.dialog}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Field label="Name" required>
           {(props) => <Input {...props} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Name of the playlist" />}
