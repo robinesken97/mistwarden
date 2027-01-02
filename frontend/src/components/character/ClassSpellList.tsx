@@ -22,6 +22,7 @@ import { SpellText, spellFacts } from '@/components/campaign/SpellLibrary';
 import { StepColumns } from '@/components/character/StepFrame';
 import { HowItWorks, type Term } from '@/components/character/StepTask';
 import { PROSE } from '@/components/character/builder/lists';
+import { COMPACT_LAYOUT_QUERY, PHONE_QUERY } from '@/constants/layout';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { RING_TONE } from '@/utils/spellKinds';
 import { rangeInBrief } from '@/utils/libraryRowContent';
@@ -82,9 +83,9 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
   const [time, setTime] = useState('');
   const two = useMediaQuery('(width >= 90rem)');
   const wide = useMediaQuery('(width >= 140rem)');
-  const phone = useMediaQuery('(max-width: 639px)');
+  const phone = useMediaQuery(PHONE_QUERY);
   /** No room for a second column (an iPad held upright): a spell's text opens under its row, as on a phone. */
-  const one = useMediaQuery('(width < 64rem)');
+  const one = useMediaQuery(COMPACT_LAYOUT_QUERY);
   const book = cls.way === 'book';
   const rows = sheet.spellcasting?.spells ?? [];
 

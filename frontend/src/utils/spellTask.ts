@@ -1,5 +1,6 @@
 // Added for Mistwarden on 2027-01-02.
 /** What a class's spell step asks for, in words: its title and sentence, how far it is, what is open, and what goes past the rules. Every choice past them stays allowed. */
+import { listed } from '@/utils/listed';
 import { nameKey } from '@/utils/onePerName';
 import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
 
@@ -34,7 +35,7 @@ export const ordinalLevel = (level: number) => `${ORDINALS[level]} level`;
 const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** "2 cantrips and 4 spells": what is open, in words. */
 export const leftWords = ({ cantrips, spells, prepare }: SpellsLeft) =>
-  [cantrips && counted(cantrips, 'cantrip'), spells && counted(spells, 'spell'), prepare && `${prepare} to prepare`].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  listed([cantrips ? counted(cantrips, 'cantrip') : '', spells ? counted(spells, 'spell') : '', prepare ? `${prepare} to prepare` : ''].filter(Boolean));
 export const levelsUpTo = (highest: number) => (highest <= 1 ? '1st level' : highest === 2 ? '1st and 2nd level' : `1st to ${ordinalLevel(highest)}`);
 /** Whose list the class chooses from: a Fighter's casting subclass has the Wizard's. */
 export const listName = (c: Pick<OpenClassSpells, 'lists'>) => c.lists[c.lists.length - 1];
