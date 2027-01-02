@@ -487,7 +487,7 @@ export async function tableMap(campaignId: string, mapId: string, stood?: { toke
 }
 
 /** A token as the event names it: its public name, and its own for GMs where that differs. */
-function creatureOf(token: Token, mapId: string): CombatCreature {
+export function creatureOf(token: Token, mapId: string): CombatCreature {
   const name = tokenPublicName(token);
   return {
     tokenId: token.id, mapId, ...(token.characterId && { characterId: token.characterId }), name,

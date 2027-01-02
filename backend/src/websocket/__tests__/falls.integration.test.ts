@@ -13,6 +13,7 @@ import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/w
 import { createTestUser } from '../../__tests__/helpers/db';
 import { backgroundWork } from '../../utils/backgroundWork';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { openCombatEvents } from '../../services/combatEvents';
 import { clearFalls } from '../../services/landing';
 import { forgetFlyers } from '../../services/falls';
 import { resendInitiative } from '../../services/initiative';
@@ -211,6 +212,14 @@ describe('a mount that falls with its rider', () => {
     expect([rider.mountedOn ?? null, rider.elevation, rider.conditions, await hpOf(mageId)]).toEqual([null, 0, [], 200]);
   });
 
+  it('taken back, mount and rider are up again as they were', async () => {
+    await stage(pair());
+    await stop();
+    for (const id of ['harpy', 'rider']) expect(await ask('gm', 'token.fall', { undo: lines('gm').find((l) => l.tokenId === id && l.fall?.undo)!.fall!.undo })).toMatchObject({ ok: true });
+    await quiet();
+    expect(await Promise.all(['harpy', 'rider'].map(tokenOf))).toMatchObject([{ elevation: 40, hp: { current: 200 } }, { elevation: 40, hp: { current: 200 }, mountedOn: 'harpy', position: { x: 2, y: 1 } }]);
+  });
+
   it('auto: neither', async () => {
     await stage(pair());
     await stop();
@@ -289,7 +298,24 @@ describe('by hand', () => {
     const dying = await fallAndBack({ ...low, current: 0, temporary: 0 }, { successes: 1, failures: 1 }, 21);
     expect([dying.down.deathSaves.failures, dying.now.deathSaves]).toEqual([2, { successes: 1, failures: 1 }]);
     const healed = await fallAndBack({ ...low, current: 30, temporary: 0 }, none, 21, () => ask('gm', 'character.hp.update', { characterId: mageId, delta: 4 }));
-    expect([healed.down.hp.current, healed.now.hp.current]).toEqual([9, 34]);
+    // Left as it is and told, and back with a second press.
+    const told = lines('gm').at(-1)!;
+    expect([healed.down.hp.current, healed.now.hp.current, told.text]).toEqual([9, 13, 'The fall of ilse is taken back. ilse: hit points changed since: 13 stays, without the fall it would be 34.']);
+    expect(await ask('gm', 'token.fall', { undo: told.fall!.undo })).toMatchObject({ ok: true });
+    expect([(await stored()).hp.current, await ask('gm', 'token.fall', { undo: told.fall!.undo })]).toEqual([34, expect.objectContaining({ ok: false })]);
+  });
+
+  it('keeps its record to itself, after a restart too', async () => {
+    await stage([harpy({ elevation: 30 })]);
+    await ask('gm', 'token.fall', { mapId, tokenId: 'harpy', typed: { total: 9 } });
+    const undo = lines('gm').at(-1)!.fall!.undo!;
+    for (const who of WHO) expect(heard[who].filter(([e]) => e.startsWith('combat.event'))).toEqual([]);
+    expect([await openCombatEvents(campaignId, 'GM', ids.gm), await openCombatEvents(campaignId, 'PLAYER', ids.bob)]).toEqual([[], []]);
+    clearFalls();
+    expect(await ask('gm', 'token.fall', { undo })).toMatchObject({ ok: true });
+    await quiet();
+    for (const who of WHO) expect(heard[who].filter(([e]) => e.startsWith('combat.event'))).toEqual([]);
+    expect(await tokenOf('harpy')).toMatchObject({ elevation: 30, hp: { current: 200 }, conditions: [] });
   });
 
   it('with dice at the table a player\'s creature waits for the total in auto too', async () => {

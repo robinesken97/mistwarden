@@ -494,6 +494,8 @@ export interface CombatEvent {
   additions?: CombatAddition[];
   /** GMs only: it is applied and changed something that can be taken back (services/takeBack.ts). */
   undoable?: true;
+  /** Server only: no event of the table's, but the record by which a fall is taken back (services/landing.ts). Sent to nobody. */
+  record?: true;
   heal?: CombatHealRolled;
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip); of a told cast also what gave it (a feature, an item) and that it was a ritual. */
   spell?: { id: string | null; name: string; slotLevel: number | null; from?: string; ritual?: true };

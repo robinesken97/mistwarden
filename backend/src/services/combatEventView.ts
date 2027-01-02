@@ -13,6 +13,7 @@
  * - A reaction (`reactions`): how many points it took off, or takes in another's place or deals back, is the GMs', its roll goes where the reactor's rolls are the viewer's
  *   to read, and a stat block's own (`hidden`) to GMs only; one by a creature the viewer is told no name of only where it stopped the
  *   event, without its name; while its card is open no player is told so (`dmWindow`).
+ * - A `record` is no event of the table's and goes to nobody, a GM included.
  * - A secret event goes to the GMs and the actor's controller only.
  * - What the actor acts with goes where the actor's name goes, not where the actor is masked: `weapon`, `spell`, `feature` (its name alone), `options`,
  *   the damage's `traits`, and a target's `passedBy` and `disadvantage` (the names of the caster's options). Nor does the
@@ -244,7 +245,7 @@ export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | '
   heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
   missed: 'kept', missedDown: 'kept', denied: 'kept', targetAsked: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept', ranFt: 'kept',
   opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', damageFor: 'kept', byPlayer: 'kept', open: 'kept',
-  undoable: 'kept',
+  undoable: 'kept', record: 'kept',
 };
 const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));
 
@@ -291,6 +292,7 @@ const damageParts = (event: CombatEvent, { parts, total }: NonNullable<CombatEve
 
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
+  if (stored.record) return null;
   if (stored.stage === 'resolved' && restTold(stored, viewer)) return projectCombatEvent({ ...stored, stage: 'applied' }, viewer);
   const { area, ...plain } = stored;
   const event: CombatEvent = area && !stored.announced && shapeStands(stored) ? stored : plain;

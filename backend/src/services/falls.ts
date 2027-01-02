@@ -51,16 +51,22 @@ export function fallReason(conditions: readonly string[] | null | undefined, spe
 const conditionsOf = (token: Token): string[] =>
   [...(token.conditions ?? []), ...(!token.characterId && token.hp && token.hp.max > 0 && token.hp.current <= 0 ? ['Unconscious'] : [])];
 
-/** By campaign and token: whether it flew when last looked at, and whether its fall has been told. */
-const seen = new Map<string, Map<string, { flew: boolean; told: boolean }>>();
+/** By campaign and token: whether it flew when last looked at, whether its fall has been told, and whether a fall of it is being taken back. */
+type Known = { flew: boolean; told: boolean; rising?: true };
+const seen = new Map<string, Map<string, Known>>();
 
 /** Forget the campaign's flyers (its fight is over). */
 export const forgetFlyers = (campaignId: string): void => { seen.delete(campaignId); };
 
-/** A fall taken back: the creature is in the air again, and the cause it fell by does not drop it a second time. */
-export function heldAloft(campaignId: string, tokenId: string): void {
-  const known = seen.get(campaignId) ?? new Map<string, { flew: boolean; told: boolean }>();
-  seen.set(campaignId, known.set(tokenId, { flew: true, told: true }));
+/** Take a fall back: `lift` puts the creature in the air again, and the cause it fell by does not drop it a second time, however often it is looked at meanwhile. */
+export async function heldAloft<T>(campaignId: string, tokenId: string, lift: () => Promise<T>): Promise<T> {
+  const known = seen.get(campaignId) ?? new Map<string, Known>();
+  seen.set(campaignId, known.set(tokenId, { flew: true, told: true, rising: true }));
+  try {
+    return await lift();
+  } finally {
+    delete seen.get(campaignId)?.get(tokenId)?.rising;
+  }
 }
 
 /** Whether the creature was seen to fall and is not down yet. */
@@ -68,13 +74,13 @@ export const fallsNow = (campaignId: string, tokenId: string): boolean => seen.g
 
 /** Begin the fall of each of these creatures that falls now, all of one call together. Reads and marks in one step, so two sends at once begin it once. */
 export function noticeFalls(campaignId: string, tokens: readonly Token[], movers: ReadonlyMap<string, { speeds: CreatureSpeeds; flight: Flight }>): void {
-  const known = seen.get(campaignId) ?? new Map<string, { flew: boolean; told: boolean }>();
+  const known = seen.get(campaignId) ?? new Map<string, Known>();
   seen.set(campaignId, known);
   const falling: FallFrom[] = [];
   for (const token of tokens) {
     const mover = movers.get(token.id);
-    if (!mover) continue;
     const before = known.get(token.id);
+    if (!mover || before?.rising) continue;
     const height = token.elevation ?? 0;
     // A rider is held by its mount.
     const reason = height > 0 && !token.mountedOn ? fallReason(conditionsOf(token), mover.speeds, mover.flight, before?.flew === true) : null;

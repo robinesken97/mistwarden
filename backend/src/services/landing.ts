@@ -16,21 +16,22 @@
  *   points, death saves and concentration saves act as always, then puts Prone on a creature that took any.
  * - Under Feather Fall it sinks 60 feet a round and lands on its feet. One that is not down yet keeps an effect of that name
  *   and sinks on as each of its turns starts.
- * - The DM's line on a fall that is over names it (`fall.undo`): taking it back lifts the creature again, ends that Prone and gives back
- *   what the fall took: hit points, temporary ones and death saves, and nobody is dead of it any more. What changed them since stays.
- *   shortcut: the points of a ward, a form that ended, a concentration, the reaction and the slot stay lost; the DM gives those back by hand.
+ * - What landing changed is kept as the changes of an applied combat event are (services/appliedChanges.ts), under a stored event that goes to
+ *   nobody (`record`), whose id is the fall's. The DM's line names it (`fall.undo`), and taking it back is that undo (services/takeBack.ts): the height, the
+ *   mount, hit points with all they met, and Prone. What somebody changed since stays and is told; a second press takes that back too.
+ *   shortcut: the reaction and the slot stay spent, as they are paid before it lands; the DM gives those back by hand.
  *
- * What is open, and what can be taken back, is held in memory: after a restart the DM lands it by hand.
+ * What is open is held in memory: after a restart the DM lands it by hand.
  */
 
 import { randomUUID } from 'crypto';
-import { isDeepStrictEqual } from 'util';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
 import { fallingDamage } from '../utils/movementCost';
 import { opposed } from '../utils/rules/effects/aura';
+import type { CombatEvent } from '../utils/rules/effects/combatEvent';
 import { FALL_MOMENT, type Effect } from '../utils/rules/effects/model';
 import { formulaValue } from '../utils/rules/effects/formula';
 import type { ReactionOption } from '../utils/rules/effects/reactions';
@@ -39,27 +40,26 @@ import { CLIMBERS_KIT_EFFECT } from '../utils/rules/itemUse';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
 import type { TokenFall } from '../validators/falls';
-import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
-import { damageToken, healToken } from '../websocket/handlers/damage';
+import { changeCharacterHitPoints } from '../websocket/handlers/characters';
+import { damageToken } from '../websocket/handlers/damage';
 import { getState } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
-import { bestEffort, emitCharacterUpdated, notifyCharacterChanged } from '../websocket/utils';
+import { bestEffort } from '../websocket/utils';
 // Cycles (each reaches this file through falls.ts), used at call time only.
-import { oneAtATime, payReaction, reactionsOf, readyToReact, sheetOf } from './combatEvents';
-import { settleHitPoints } from './bindingConditions';
+import { recordApplied } from './appliedChanges';
+import { creatureOf, oneAtATime, payReaction, reactionsOf, readEvent, readyToReact, sheetOf, storeEvent } from './combatEvents';
 import { gmRoller, rollForMember } from './dice';
 import { playerController } from './effectClock';
-import { onCharacter } from './effectConditions';
 import { applyEffect, campaignEffectsMode, endEffect, inForce, sentToItsPlayers } from './effects';
 import { heldAloft, tellGms } from './falls';
 import { mappingRows } from './featureMappings';
 import { placedTokens } from './fogCover';
 import { playersSeeing, sightAudience } from './forcedMove';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, whoNotices, type EventCardClose } from './reactions';
-import { emitHitPoints } from './sheetHp';
 import { sidesOf } from './sides';
 import { ridesByRules } from './riding';
 import { comeOff } from './unseating';
+import { undoEvent } from './takeBack';
 import { afterTokenMoved } from './tokenMoved';
 import { campaignSettings, isProne, mapTokens, modeOf, type Outcome } from './turnEconomy';
 
@@ -73,14 +73,6 @@ interface Falling extends FallFrom {
   byHand: boolean; typed?: { total: number };
   /** The fall of the mount that took it along. */ under?: Falling;
 }
-/** A fall that is over, as taking it back needs it. */
-interface Landed { campaignId: string; mapId: string; tokenId: string; name: string; characterId: string | null; from: number; to: number; taken: number; lost: Lost | null; /** It lies prone, by this fall or before it; `proneId` is the effect this fall put on. */ prone: boolean; proneId: string | null }
-
-/** What keeps a sheet's hit points, in every game system. */
-type HpFields = { hp?: unknown; hitPoints?: unknown; deathSaves?: unknown };
-/** What a creature had before the damage of a fall and after it. */
-type Lost = { token: { current: number; temp: number } } | { sheet: { before: HpFields; after: HpFields; /** It was not prone. */ stood: boolean } };
-
 /** What `token.fall` is answered: `waits` where a reaction is asked first; `taken` is the damage that got through. */
 export interface FallAnswer { fallId: string; waits?: true; taken?: number; prone?: boolean }
 
@@ -90,7 +82,8 @@ export type FallTold = { id: string; expression: string | null; types?: true } |
 const falling = new Map<string, Falling>();
 /** Tokens on their way down: taken off `falling`, and not yet hurt and apart from their mount. */
 const comingDown = new Set<string>();
-const landed = new Map<string, Landed>();
+/** What a fall that is over came to, for the answer to whoever began it by hand. */
+const landed = new Map<string, Pick<FallAnswer, 'taken' | 'prone'>>();
 const LANDED_MAX = 500;
 /** SRD 5.1, Feather Fall: "A falling creature's rate of descent slows to 60 feet per round until the spell ends." */
 const FLOAT_FT = 60;
@@ -299,7 +292,14 @@ async function land(io: Server, fall: Falling, typed?: { total: number }): Promi
   if (typed && !fall.floats && (typed.total < dice || typed.total > dice * 6)) return refuse(expression ? `${expression} shows ${dice} to ${dice * 6}` : 'A fall of less than 10 feet deals no damage');
   comingDown.add(tokenId);
   try {
-    return (await drop(io, fall)) ? await comeDown(io, fall, token, expression, typed) : refuse(FALL_OVER);
+    if (!(await drop(io, fall))) return refuse(FALL_OVER);
+    const fight = getState(campaignId);
+    const record: CombatEvent = {
+      id: fall.id, kind: 'effect', stage: 'applied', record: true, groupId: null, actor: null, targets: [{ creature: creatureOf(token, mapId) }], against: null,
+      round: fight.active ? fight.round : null, turn: null, secret: true, createdAt: new Date().toISOString(),
+    };
+    await storeEvent(campaignId, record);
+    return await recordApplied(campaignId, record, () => comeDown(io, fall, token, expression, typed));
   } finally {
     comingDown.delete(tokenId);
   }
@@ -310,99 +310,51 @@ async function comeDown(io: Server, fall: Falling, token: Token, expression: str
   const who = tokenDisplayName(token);
   const down = await lower(io, campaignId, mapId, tokenId, (from) => from - (fall.floats ? Math.min(FLOAT_FT, fall.feet) : fall.feet));
   if (!down) return refuse('Token not found');
-  const keep = (more: Pick<Landed, 'taken' | 'prone' | 'proneId'> & { lost?: Lost | null }) => {
+  const keep = (came: Pick<FallAnswer, 'taken' | 'prone'>) => {
     if (landed.size >= LANDED_MAX) landed.delete(landed.keys().next().value!);
-    landed.set(fall.id, { campaignId, mapId, tokenId, name: who, characterId: token.characterId ?? null, ...down, lost: null, ...more });
+    landed.set(fall.id, came);
   };
   const apart = async () => { if (token.mountedOn && await ridesByRules(campaignId)) await comeOff(io, campaignId, mapId, tokenId, { prone: false, words: '', quiet: true }); };
   if (fall.floats) {
     // Held up alone, its mount gone from under it.
     if (!fall.under?.floats) await apart();
-    keep({ taken: 0, prone: false, proneId: null });
+    keep({ taken: 0, prone: false });
     if (down.to > 0) await putOn(io, campaignId, token, FLOATING);
     await say(fall, down.to > 0 ? `${who} sinks 60 ft a round under Feather Fall: ${down.to} ft up.` : `${who} lands on its feet under Feather Fall.`, { undo: fall.id });
     return { ok: true, fallId: fall.id, taken: 0, prone: false };
   }
   const total = expression ? await rollFall(io, fall, token, expression, typed) : 0;
   if (total === null) {
-    keep({ taken: 0, prone: false, proneId: null });
+    keep({ taken: 0, prone: false });
     await say(fall, `${who} is down. The damage was not rolled (${expression}): deal it by hand.`, { undo: fall.id });
     return { ok: true, fallId: fall.id };
   }
   // Its mount fell with it: on the ground the two are apart.
   await apart();
-  const { taken, lost } = await hurt(io, campaignId, mapId, token, Math.max(0, total - fall.softened));
+  const taken = await hurt(io, campaignId, mapId, token, Math.max(0, total - fall.softened));
   // One that keeps no hit points here is hurt all the same where anything is left of the damage.
   const hit = (taken ?? total - fall.softened) > 0;
   const proneId = hit && token.type !== 'object' && !isProne(token) ? await putOn(io, campaignId, token, PRONE) : null;
+  // Also where dropping to 0 hit points laid it down first (services/bindingConditions.ts): it is this fall's, and goes with it.
+  if (proneId) await prisma.activeEffect.updateMany({ where: { id: proneId }, data: { setConditions: ['prone'] } });
   const prone = hit && (proneId !== null || isProne(token));
-  keep({ taken: taken ?? 0, prone, proneId, lost });
+  keep({ taken: taken ?? 0, prone });
   const less = fall.softened > 0 ? ` (${fall.by.join(' and ')}: ${Math.min(total, fall.softened)} less)` : '';
   const damage = !expression ? 'no damage' : taken === null && hit ? `${total - fall.softened} bludgeoning damage, to deal by hand` : `${taken ?? 0} bludgeoning damage`;
   await say(fall, `${who} fell ${fall.feet} ft: ${damage}${less}${prone ? ', prone' : ''}.`, { undo: fall.id });
   return { ok: true, fallId: fall.id, taken: taken ?? 0, prone };
 }
 
-const hpFields = (data: unknown): HpFields => {
-  const { hp, hitPoints, deathSaves } = (data ?? {}) as HpFields;
-  return { hp, hitPoints, deathSaves };
-};
-
-/** Deal the damage through the creature's defenses: what got through, null where its hit points are not kept here, and what it lost by it. */
-async function hurt(io: Server, campaignId: string, mapId: string, token: Token, amount: number): Promise<{ taken: number | null; lost: Lost | null }> {
-  if (amount === 0) return { taken: 0, lost: null };
+/** Deal the damage through the creature's defenses; what got through, or null where its hit points are not kept here. */
+async function hurt(io: Server, campaignId: string, mapId: string, token: Token, amount: number): Promise<number | null> {
+  if (amount === 0) return 0;
   const traits = { magical: false, attack: false };
   if (token.characterId) {
-    const id = token.characterId;
-    const was = await prisma.character.findFirst({ where: { id, campaignId }, select: { data: true } });
-    let after: HpFields = {};
-    const done = await changeCharacterHitPoints(io, campaignId, id, -amount, { type: 'bludgeoning', ...traits }, null, false, async (tx) => {
-      after = hpFields((await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true } })).data);
-    });
-    return done ? { taken: done.taken, lost: { sheet: { before: hpFields(was?.data), after, stood: !isProne(token) } } } : { taken: null, lost: null };
+    const done = await changeCharacterHitPoints(io, campaignId, token.characterId, -amount, { type: 'bludgeoning', ...traits });
+    return done ? done.taken : null;
   }
-  const { hp } = (await mapTokens(campaignId, mapId, true))?.tokens.find((t) => t.id === token.id) ?? token;
   const done = await damageToken(io, campaignId, { mapId, tokenId: token.id, parts: [{ amount, type: 'bludgeoning' }], traits });
-  if ('error' in done) return { taken: null, lost: null };
-  return { taken: done.amount, lost: hp ? { token: { current: Math.max(0, hp.current - done.hp.current), temp: Math.max(0, hp.temp - done.hp.temp) } } : null };
-}
-
-/**
- * Give back what a fall took, and no more. A sheet nobody changed since is put back as it was, one dead of the fall too; else what was lost is healed.
- * shortcut: until the undo of applied damage (services/takeBack.ts) is there, which plays what came since again.
- */
-async function giveBack(io: Server, campaignId: string, { tokenId, characterId, lost }: Landed): Promise<void> {
-  if (!lost) return;
-  if ('token' in lost) {
-    const healed = lost.token.current + lost.token.temp > 0 ? await healToken(io, campaignId, tokenId, lost.token.current) : null;
-    if (healed && lost.token.temp > 0) await healToken(io, campaignId, tokenId, healed.hp.temp + lost.token.temp, undefined, true);
-    return;
-  }
-  if (!characterId) return;
-  const { before, after, stood } = lost.sheet;
-  const back = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
-    const row = await tx.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true } });
-    if (!row || !isDeepStrictEqual(hpFields(row.data), after)) return null;
-    // A form that ended with the fall is over: its hit points do not come back without it.
-    const form = (after.hp as { form?: unknown } | undefined)?.form;
-    const hp = before.hp && !form ? { ...before.hp, form: undefined } : before.hp;
-    const stored = { ...(row.data as object), ...before, ...(hp !== undefined && { hp }) };
-    return tx.character.update({ where: { id: characterId }, data: { data: toJson(stored) } });
-  });
-  if (!back) {
-    const numbers = ({ hp, hitPoints }: HpFields) => { const own = (hp ?? hitPoints ?? {}) as { current?: number; temporary?: number }; return { current: own.current ?? 0, temp: own.temporary ?? 0 }; };
-    const [was, is] = [numbers(before), numbers(after)];
-    if (was.current > is.current) await changeCharacterHitPoints(io, campaignId, characterId, was.current - is.current, undefined, null, false, undefined, false, undefined, false, { source: 'Fall' });
-    if (was.temp > is.temp) await grantCharacterTemporaryHp(io, campaignId, characterId, (held) => held + was.temp - is.temp);
-    return;
-  }
-  await emitHitPoints(io, campaignId, characterId, () => ({ deathSaves: before.deathSaves ?? null }));
-  await emitCharacterUpdated(campaignId, back, { characterId, tokensChanged: false });
-  void notifyCharacterChanged(campaignId, characterId);
-  await settleHitPoints(campaignId, characterId);
-  // At 0 hit points it was laid prone with the rest (services/bindingConditions.ts), which healing does not end.
-  if (stood) await onCharacter(campaignId, characterId, async (_tx, have) => ({ next: have.filter((c) => c.trim().toLowerCase() !== 'prone') }));
+  return 'error' in done ? null : done.amount;
 }
 
 /** Put an effect of the rules on the creature; its row, or null where it takes none (immune to being prone). */
@@ -449,19 +401,19 @@ export async function fallByHand(io: Server, campaignId: string, data: TokenFall
   return over ? { ok: true, fallId, taken: over.taken, prone: over.prone } : { ok: true, fallId, waits: true };
 }
 
-/** Undo a fall that is over: up again, no longer prone by it, the hit points back. */
+/** Take back a fall that is over, or, pressed again, what was left because somebody had changed it since. */
 async function takeBack(io: Server, campaignId: string, id: string): Promise<Outcome<FallAnswer>> {
-  const was = landed.get(id);
-  if (!was || was.campaignId !== campaignId || !landed.delete(id)) return refuse('That fall is taken back already, or too long ago');
+  const gone = refuse('That fall is taken back already, or too long ago');
+  const was = await readEvent(campaignId, id);
   const gm = await gmRoller(campaignId);
-  if (was.proneId && gm) await endEffect(io, gm, was.proneId);
-  const rows = was.to > 0 ? await rowsOn(campaignId, { id: was.tokenId, characterId: was.characterId }) : [];
-  for (const row of rows) if (gm && named(row, FLOATING)) await endEffect(io, gm, row.id);
-  await giveBack(io, campaignId, was);
-  // Before it is up, so that what dropped it does not drop it again at once.
-  heldAloft(campaignId, was.tokenId);
-  await lower(io, campaignId, was.mapId, was.tokenId, () => was.from);
-  await tellGms(campaignId, 'Falling', `The fall of ${was.name} is taken back.`, was.tokenId);
+  if (!was?.record || !gm) return gone;
+  const { creature, takenBack, leftAsIs } = was.targets[0];
+  if (takenBack && !leftAsIs) return gone;
+  const done = await heldAloft(campaignId, creature.tokenId, () => undoEvent(io, { campaignId, userId: gm.userId, role: 'GM' }, { eventId: id, ...(takenBack && { changedToo: true }) }));
+  if (!done.ok) return refuse(done.error);
+  const now = (await readEvent(campaignId, id))?.targets[0];
+  const left = (now?.leftAsIs ?? []).map((l) => `${l.what} changed since: ${l.now} stays, without the fall it would be ${l.back}.`);
+  await tellGms(campaignId, 'Falling', [`The fall of ${creature.realName ?? creature.name} is taken back.`, ...left, ...(now?.ranOn ?? [])].join(' '), creature.tokenId, left.length > 0 ? { fall: { undo: id } } : undefined);
   return { ok: true, fallId: id };
 }
 
